@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addLine, resolveLines, resolveOptions } from "@/lib/cart";
+import { addLine, OPTION_ID_MAX, resolveLines, resolveOptions } from "@/lib/cart";
 import { splitCombo } from "@/components/painel/combo-lost";
 import { comboSaves, parseComboItems, saleView, type SaleRow } from "@/lib/combo";
 import { onSaleAt, parseSaleHours, saleText } from "@/lib/sale-hours";
@@ -46,6 +46,17 @@ describe("combo", () => {
     const coca = before.options[1].choices[0].id;
     const after = saleView(c, map(c, { ...soda, description: "Fanta uva\nGuaraná\nCoca cola" }, fries), "food");
     expect(resolveOptions(after.options, [coca]).chosen.map((o) => o.name)).toContain("Coca cola");
+  });
+
+  it("sabores que começam igual aparecem todos, como no produto vendido sozinho", () => {
+    const flavours = ["Frango com catupiry e bacon", "Frango com catupiry e milho", "Carne seca com requeijão", "Carne seca com requeijão e milho", "Queijo"];
+    const pastel = row({ id: "pastel", name: "Pastel", description: `Sabores: ${flavours.join(", ")}` });
+    expect(saleView(pastel, map(pastel), "food").asks[0].choices).toEqual(flavours);
+    const c = combo([{ productId: "pastel", qty: 1 }, { productId: "fries", qty: 1 }]);
+    const [, group] = saleView(c, map(c, pastel, fries), "food").options;
+    expect(group.choices.map((x) => x.name)).toEqual(flavours);
+    expect(new Set(group.choices.map((x) => x.id)).size).toBe(5);
+    expect(Math.max(...group.choices.map((x) => x.id.length))).toBeLessThanOrEqual(OPTION_ID_MAX);
   });
 
   it("estoque é o do item que acaba primeiro; item fora de venda tira o combo", () => {

@@ -67,9 +67,9 @@ export function VerificationCard({ storeId, v, enabled }: { storeId: string; v: 
         </CardTitle>
         <Badge tone={tone}>{label}</Badge>
       </CardHeader>
-      <CardBody className="grid gap-4 text-[13.5px]">
+      <CardBody className="grid grid-cols-[minmax(0,1fr)] gap-4 text-[13.5px]">
         {v?.prohibited && (
-          <p className="flex items-center gap-2 rounded-lg bg-danger/10 px-3 py-2 font-semibold text-danger">
+          <p className="flex items-center gap-2 rounded-lg bg-danger/10 px-3 py-2 font-semibold text-danger-deep">
             <XCircle className="size-4 shrink-0" /> O agente acha que a loja pode vender algo proibido.
           </p>
         )}
@@ -94,7 +94,7 @@ export function VerificationCard({ storeId, v, enabled }: { storeId: string; v: 
           </ul>
         )}
         {sources.length > 0 && (
-          <div className="grid gap-1">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
             <p className="text-[12px] font-semibold text-fg-3">Páginas consultadas</p>
             {sources.map((s) => (
               <a

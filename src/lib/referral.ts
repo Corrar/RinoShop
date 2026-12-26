@@ -2,12 +2,14 @@ import "server-only";
 import { randomInt } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { db } from "./db";
-import { onlyDigits } from "./utils";
+import { phoneDigits } from "./utils";
+import { dayEnd, localDayKey } from "./dates";
+import { storeZone, type StoreZone } from "./store-zone";
 import { couponHeadline } from "./cart";
 import { visibleStoreWhere } from "./billing";
 import { sendPushToUser } from "./push";
 import { isStaffOf } from "./store-team";
-import { FRIEND_DAYS, REFERRAL_MONTH_MAX, REWARD_DAYS, type ReferralRules } from "./referral-rules";
+import { FRIEND_DAYS, REFERRAL_MONTH_MAX, REWARD_DAYS, referralCodeOf, type ReferralRules } from "./referral-rules";
 
 /* ==========================================================================
    "Indique um amigo". A loja liga e paga os dois descontos.
@@ -22,7 +24,6 @@ const DAY = 86_400_000;
 /** sem 0/O, 1/I/L: a pessoa pode ditar o código */
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const randomCode = (n: number) => Array.from({ length: n }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
-const phoneKey = (p: string | null | undefined) => onlyDigits(p).replace(/^55(?=\d{10,11}$)/, "");
 
 const rulesSelect = { referralEnabled: true, referralType: true, referralValue: true, referralMinOrder: true } satisfies Prisma.StoreSelect;
 
@@ -39,12 +40,12 @@ const worksThere = async (userId: string, store: { id: string; ownerId: string }
 export type ReferralOffer = { storeSlug: string; storeName: string; rules: ReferralRules; invited: number; ordered: number };
 
 /**
- * O convite para mostrar a esta pessoa nesta loja; null = programa desligado ou ela ainda não pode indicar.
+ * O convite para mostrar a esta pessoa nesta loja; null = programa desligado, loja fora do ar ou ela ainda não pode indicar.
  * `beforeDone`: a tela do pedido pede antes de ele terminar e só mostra depois de concluído.
  */
 export async function referralOffer(storeId: string, userId: string | null | undefined, beforeDone = false): Promise<ReferralOffer | null> {
   if (!userId) return null;
-  const s = await db.store.findUnique({ where: { id: storeId }, select: { id: true, slug: true, name: true, ownerId: true, ...rulesSelect } });
+  const s = await db.store.findFirst({ where: { AND: [await visibleStoreWhere(), { id: storeId }] }, select: { id: true, slug: true, name: true, ownerId: true, ...rulesSelect } });
   if (!s?.referralEnabled || (await worksThere(userId, s))) return null;
   const [done, link] = await Promise.all([
     db.order.count({ where: { storeId, userId, channel: "APP", status: beforeDone ? { not: "CANCELLED" } : "COMPLETED" }, take: 1 }),
@@ -71,18 +72,20 @@ export async function referralCode(storeSlug: string, userId: string): Promise<s
   return code;
 }
 
-export const findReferralLink = async (code: string) =>
-  /^[A-Z0-9]{8}$/.test(code)
+export const findReferralLink = async (raw: string) => {
+  const code = referralCodeOf(raw);
+  return code
     ? db.referralLink.findFirst({
         where: { code, user: { active: true }, store: { AND: [await visibleStoreWhere(), { referralEnabled: true }] } },
         select: {
           id: true,
           userId: true,
           user: { select: { name: true, phone: true } },
-          store: { select: { id: true, slug: true, name: true, logoUrl: true, brandColor: true, ownerId: true, ...rulesSelect } },
+          store: { select: { id: true, slug: true, name: true, logoUrl: true, brandColor: true, ownerId: true, state: true, ...rulesSelect } },
         },
       })
     : null;
+};
 export type FoundLink = NonNullable<Awaited<ReturnType<typeof findReferralLink>>>;
 export const linkRules = (l: FoundLink) => rulesOf(l.store);
 
@@ -90,8 +93,8 @@ export type FriendCheck = "OK" | "SELF" | "TEAM" | "TAKEN" | "CUSTOMER";
 
 /** Este amigo pode aceitar? A indicação é só para quem nunca pediu nesta loja. */
 export async function friendCheck(link: FoundLink, friend: { id: string; phone?: string | null }): Promise<FriendCheck> {
-  const phone = phoneKey(friend.phone);
-  if (link.userId === friend.id || (phone && phone === phoneKey(link.user.phone))) return "SELF";
+  const phone = phoneDigits(friend.phone);
+  if (link.userId === friend.id || (phone && phone === phoneDigits(link.user.phone))) return "SELF";
   if (await worksThere(friend.id, link.store)) return "TEAM";
   const [taken, before] = await Promise.all([
     db.referral.count({ where: { storeId: link.store.id, friendId: friend.id } }),
@@ -111,7 +114,7 @@ const REFUSED: Record<Exclude<FriendCheck, "OK">, string> = {
 };
 export const refusedText = (c: Exclude<FriendCheck, "OK">) => REFUSED[c];
 
-const personalCoupon = (storeId: string, userId: string, r: ReferralRules, days: number, title: string, prefix: string) => ({
+const personalCoupon = (storeId: string, tz: StoreZone, userId: string, r: ReferralRules, days: number, title: string, prefix: string) => ({
   storeId,
   userId,
   code: `${prefix}-${randomCode(6)}`,
@@ -119,7 +122,8 @@ const personalCoupon = (storeId: string, userId: string, r: ReferralRules, days:
   ...r,
   maxUses: 1,
   oncePerCustomer: true,
-  endsAt: new Date(Date.now() + days * DAY),
+  // até 23h59 do último dia, como os cupons da loja e o "Acaba hoje" da tela
+  endsAt: dayEnd(localDayKey(new Date(Date.now() + days * DAY), tz), tz),
 });
 
 /** O amigo aceita (num toque, nunca ao abrir o link): ganha o cupom do primeiro pedido */
@@ -133,7 +137,7 @@ export async function acceptReferral(code: string, friend: { id: string; phone?:
     await db.$transaction([
       // uma por pessoa em cada loja: o índice único barra dois toques juntos e desfaz o cupom
       db.referral.create({ data: { storeId: link.store.id, linkId: link.id, friendId: friend.id, ...rules } }),
-      db.coupon.create({ data: { ...personalCoupon(link.store.id, friend.id, rules, FRIEND_DAYS, `Presente de ${link.user.name.split(" ")[0]}`, "AMIGO"), firstOrderOnly: true } }),
+      db.coupon.create({ data: { ...personalCoupon(link.store.id, storeZone(link.store.state), friend.id, rules, FRIEND_DAYS, `Presente de ${link.user.name.split(" ")[0]}`, "AMIGO"), firstOrderOnly: true } }),
     ]);
   } catch (e) {
     if ((e as { code?: string }).code === "P2002") throw new ReferralError(REFUSED.TAKEN);
@@ -155,22 +159,22 @@ export async function rewardReferral(orderId: string): Promise<{ userId: string 
     if (!o?.userId || o.status !== "COMPLETED" || o.channel !== "APP") return null;
     const ref = await tx.referral.findUnique({
       where: { storeId_friendId: { storeId: o.storeId, friendId: o.userId } },
-      select: { id: true, linkId: true, rewardedAt: true, createdAt: true, discountType: true, discountValue: true, minOrder: true, link: { select: { userId: true, user: { select: { phone: true } } } }, friend: { select: { name: true } }, store: { select: { name: true, slug: true } } },
+      select: { id: true, linkId: true, rewardedAt: true, createdAt: true, discountType: true, discountValue: true, minOrder: true, link: { select: { userId: true, user: { select: { phone: true } } } }, friend: { select: { name: true } }, store: { select: { name: true, slug: true, state: true } } },
     });
     if (!ref || ref.rewardedAt || ref.createdAt > o.createdAt || o.subtotal < (ref.minOrder ?? 0)) return null;
     // trava o link: dois amigos concluindo juntos não passam do limite do mês
     await tx.$queryRaw`SELECT 1 FROM "ReferralLink" WHERE "id" = ${ref.linkId} FOR UPDATE`;
-    const phone = phoneKey(o.customerPhone);
+    const phone = phoneDigits(o.customerPhone);
     const [month, samePhone] = await Promise.all([
       tx.referral.count({ where: { linkId: ref.linkId, rewardedAt: { gte: new Date(Date.now() - 30 * DAY) } } }),
       phone ? tx.order.count({ where: { storeId: o.storeId, userId: ref.link.userId, customerPhone: phone }, take: 1 }) : 0,
     ]);
-    if (month >= REFERRAL_MONTH_MAX || samePhone || (phone && phone === phoneKey(ref.link.user.phone))) return null;
+    if (month >= REFERRAL_MONTH_MAX || samePhone || (phone && phone === phoneDigits(ref.link.user.phone))) return null;
     const claimed = await tx.referral.updateMany({ where: { id: ref.id, rewardedAt: null }, data: { rewardedAt: new Date() } });
     if (!claimed.count) return null;
     const rules: ReferralRules = { discountType: ref.discountType === "FIXED" ? "FIXED" : "PERCENT", discountValue: ref.discountValue, minOrder: ref.minOrder };
     const friend = ref.friend.name.split(" ")[0];
-    await tx.coupon.create({ data: personalCoupon(o.storeId, ref.link.userId, rules, REWARD_DAYS, `Você indicou ${friend}`, "INDICOU") });
+    await tx.coupon.create({ data: personalCoupon(o.storeId, storeZone(ref.store.state), ref.link.userId, rules, REWARD_DAYS, `Você indicou ${friend}`, "INDICOU") });
     return { userId: ref.link.userId, friend, rules, store: ref.store };
   });
   if (!won) return null;
@@ -191,13 +195,23 @@ export async function myCoupons(userId: string) {
       where: { userId, active: true, uses: 0, OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
       orderBy: { endsAt: "asc" },
       take: 20,
-      select: { id: true, title: true, discountType: true, discountValue: true, minOrder: true, endsAt: true, store: { select: { id: true, slug: true, name: true, logoUrl: true, brandColor: true, state: true } } },
+      select: { id: true, title: true, discountType: true, discountValue: true, minOrder: true, firstOrderOnly: true, endsAt: true, store: { select: { id: true, slug: true, name: true, logoUrl: true, brandColor: true, state: true } } },
     }),
     visibleStoreWhere(),
   ]);
   if (!rows.length) return [];
-  const up = new Set((await db.store.findMany({ where: { AND: [visible, { id: { in: rows.map((r) => r.store.id) } }] }, select: { id: true } })).map((s) => s.id));
-  return rows.filter((r) => up.has(r.store.id));
+  const [stores, bought] = await Promise.all([
+    db.store.findMany({ where: { AND: [visible, { id: { in: rows.map((r) => r.store.id) } }] }, select: { id: true } }),
+    // cupom do primeiro pedido: quem já tem pedido (não cancelado) na loja não consegue mais usar, como em orders.ts
+    db.order.findMany({
+      where: { userId, status: { not: "CANCELLED" }, storeId: { in: rows.filter((r) => r.firstOrderOnly).map((r) => r.store.id) } },
+      distinct: ["storeId"],
+      select: { storeId: true },
+    }),
+  ]);
+  const up = new Set(stores.map((s) => s.id));
+  const customerOf = new Set(bought.map((o) => o.storeId));
+  return rows.filter((r) => up.has(r.store.id) && !(r.firstOrderOnly && customerOf.has(r.store.id)));
 }
 
 /** Números e últimas indicações para o painel da loja (só primeiros nomes) */

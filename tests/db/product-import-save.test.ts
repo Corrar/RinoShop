@@ -53,9 +53,46 @@ describe("saveImportRows", () => {
     expect(await db.product.count({ where: { storeId, name: { equals: "Corte", mode: "insensitive" } } })).toBe(1);
   });
 
-  it("atualização com tipo de preço troca o tipo", async () => {
-    await saveImportRows(storeId, [row("Corte", 3600, { priceType: "FIXED" })], null);
-    expect(await db.product.findFirstOrThrow({ where: { storeId, name: "Corte" } })).toMatchObject({ price: 3600, priceType: "FIXED" });
+  it("a foto mostra só o número: o preço muda e o \"a partir de\" continua", async () => {
+    await saveImportRows(storeId, [row("Corte", 3600, { priceType: "FIXED", section: "Cabelo" })], null, { bySection: true });
+    expect(await db.product.findFirstOrThrow({ where: { storeId, name: "Corte" } })).toMatchObject({ price: 3600, priceType: "FROM" });
+  });
+
+  it("a foto diz \"a partir de\": o produto de preço fixo passa a dizer também", async () => {
+    await saveImportRows(storeId, [row("Escova", 5000, { section: "Cabelo" })], null);
+    await saveImportRows(storeId, [row("Escova", 4500, { priceType: "FROM", section: "Cabelo" })], null, { bySection: true });
+    expect(await db.product.findFirstOrThrow({ where: { storeId, name: "Escova" } })).toMatchObject({ price: 4500, priceType: "FROM" });
+  });
+
+  it("foto: mesmo nome em outra seção vira outro produto, sem mexer no preço do primeiro", async () => {
+    const foto = (over: Partial<ImportRow>) => row("Calabresa", 600, { priceType: "FIXED", section: "Esfihas", description: "Massa aberta", ...over });
+    await saveImportRows(storeId, [row("Calabresa", 4500, { priceType: "FIXED", section: "Pizzas", description: "Com cebola" })], null, { bySection: true });
+    expect(await saveImportRows(storeId, [foto({})], null, { bySection: true })).toEqual({ created: 1, updated: 0, cut: 0 });
+    const achar = () => db.product.findMany({ where: { storeId, name: { startsWith: "Calabresa" } }, orderBy: { name: "asc" }, select: { name: true, price: true, section: true, description: true } });
+    const pizza = { name: "Calabresa", price: 4500, section: "Pizzas", description: "Com cebola" };
+    expect(await achar()).toEqual([pizza, { name: "Calabresa (Esfihas)", price: 600, section: "Esfihas", description: "Massa aberta" }]);
+    // ler a mesma página de novo atualiza a esfiha, sem duplicar
+    expect(await saveImportRows(storeId, [foto({ price: 700 })], null, { bySection: true })).toEqual({ created: 0, updated: 1, cut: 0 });
+    expect(await achar()).toMatchObject([pizza, { name: "Calabresa (Esfihas)", price: 700 }]);
+  });
+
+  it("duas linhas que dão no mesmo produto novo: entra uma vez", async () => {
+    await saveImportRows(storeId, [row("Frango", 4700, { section: "Pizzas" })], null);
+    const linhas = [row("Frango", 600, { section: "Esfihas", priceType: "FIXED" }), row("Frango (Esfihas)", 650, { section: "Esfihas", priceType: "FIXED" })];
+    expect(await saveImportRows(storeId, linhas, null, { bySection: true })).toEqual({ created: 1, updated: 0, cut: 0 });
+    expect(await db.product.findMany({ where: { storeId, name: "Frango (Esfihas)" }, select: { price: true } })).toEqual([{ price: 600 }]);
+  });
+
+  it("foto: quem nunca separou por seção tem o produto atualizado, não duplicado", async () => {
+    await saveImportRows(storeId, [row("Vitamina", 900, { section: "Destaques" })], null);
+    expect(await saveImportRows(storeId, [row("Vitamina", 1100, { section: "Bebidas", priceType: "FIXED" })], null, { bySection: true })).toEqual({ created: 0, updated: 1, cut: 0 });
+    expect(await db.product.findMany({ where: { storeId, name: { startsWith: "Vitamina" } }, select: { price: true, section: true } })).toEqual([{ price: 1100, section: "Destaques" }]);
+  });
+
+  it("planilha: vale só o nome, mesmo em outra seção (é o que a tela promete)", async () => {
+    await saveImportRows(storeId, [row("Pudim", 900, { section: "Sobremesas" })], null);
+    expect(await saveImportRows(storeId, [row("Pudim", 1000, { section: "Doces" })], null)).toEqual({ created: 0, updated: 1, cut: 0 });
+    expect(await db.product.findFirstOrThrow({ where: { storeId, name: "Pudim" } })).toMatchObject({ price: 1000, section: "Sobremesas" });
   });
 
   it("preço novo num item sob orçamento vira preço fixo e aparece na loja", async () => {

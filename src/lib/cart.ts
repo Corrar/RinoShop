@@ -1,9 +1,9 @@
 import type { SaleWindow } from "./sale-hours";
 import { money } from "./format";
-import { normalize } from "./utils";
+import { normalize, phoneDigits } from "./utils";
 import { rewardFor, type LoyaltyRules, type RewardProduct, type RewardStatus } from "@/lib/loyalty";
-import type { StoreKind } from "./verticals";
-import { cleanPriceType, priceEstimate, type PriceType } from "./price-type";
+import { freeDeliveryName, type StoreKind } from "./verticals";
+import { cleanPriceType, priceEstimate, showsSubtotal, type PriceType } from "./price-type";
 import { parseSlot, slotText } from "./preferred-slot";
 import type { StoreZone } from "@/lib/store-zone";
 import { missingChoice, type ChoiceAsk } from "./choice-ask";
@@ -18,14 +18,11 @@ import { ANSWER_MAX, answerLabel, cleanAnswers, type Answered, type ServiceQuest
 export type FulfillmentMode = "DELIVERY" | "PICKUP";
 export type PaymentMethod = "PIX" | "CARD" | "CASH";
 
-export const PAYMENT_LABEL: Record<PaymentMethod, string> = {
-  PIX: "Pix",
-  CARD: "Cartão na entrega",
-  CASH: "Dinheiro",
-};
-
 /** nome curto, na ordem em que as formas aparecem */
 export const PAYMENT_NAME: Record<PaymentMethod, string> = { PIX: "Pix", CARD: "Cartão", CASH: "Dinheiro" };
+/** Onde o cartão é passado. Serviço não tem entrega: é na loja ou no atendimento, no endereço do cliente */
+export const cardPlace = (mode: FulfillmentMode | null, kind?: StoreKind) =>
+  kind === "service" ? (mode === "PICKUP" ? "no local" : "no atendimento") : mode === "PICKUP" ? "na retirada" : "na entrega";
 const PAYMENTS = Object.keys(PAYMENT_NAME) as PaymentMethod[];
 
 /** Formas de pagamento que a loja aceita ("PIX,CASH"), na ordem fixa. Vazio ou estragado = todas. */
@@ -81,7 +78,8 @@ export const isComboPart = (optionId: string) => optionId.startsWith("vem_");
 
 export const MAX_OPTION_GROUPS = 8;
 export const MAX_OPTION_CHOICES = 20;
-export const MAX_OPTION_PRICE = 500_00;
+/** o mesmo máximo do preço do produto (MAX_MONEY_CENTS) */
+export const MAX_OPTION_PRICE = 1_000_000_00;
 /** tempo extra de uma opção de serviço: até 4 h, de 15 em 15 */
 export const MAX_OPTION_MINUTES = 240;
 
@@ -218,6 +216,12 @@ export type CartCoupon = {
 
 export const MAX_QTY = 99;
 export const NOTE_MAX = 140;
+/** itens diferentes num pedido (a sacola avisa e o servidor recusa com o mesmo texto) */
+export const MAX_LINES = 50;
+export const TOO_MANY_LINES = `Um pedido aceita até ${MAX_LINES} itens diferentes. Tire alguns e envie o restante em outro pedido.`;
+/** maior nota que dá para pedir troco: acima disso é erro de digitação */
+export const CHANGE_FOR_MAX = 10_000_00;
+export const CHANGE_FOR_WRONG = "Confira o valor do troco.";
 
 /** Preço efetivo (promoção válida só quando menor que o preço cheio) */
 export function unitPrice(p: Pick<CartProduct, "price" | "promoPrice">): number {
@@ -326,6 +330,34 @@ export function setLineNote(lines: StoredLine[], key: string, note: string): Sto
   return next;
 }
 
+/** A linha guardada ainda pode ir no pedido? (à venda, com as mesmas opções e sem ter passado a exigir receita) */
+export const lineStillSold = (line: Pick<StoredLine, "options">, p: CartProduct | undefined): boolean =>
+  p !== undefined && p.available && !p.requiresPrescription && resolveOptions(p.options ?? [], line.options).ok;
+
+/** Aviso do que saiu da sacola sozinho. Remédio que passou a exigir receita tem o motivo dele e o que fazer */
+export function removedLinesText(gone: readonly StoredLine[], products: ReadonlyMap<string, CartProduct>): string {
+  const rx = new Map<string, string>();
+  for (const l of gone) {
+    const p = products.get(l.productId);
+    if (p?.requiresPrescription) rx.set(l.productId, p.name);
+  }
+  const others = gone.filter((l) => !rx.has(l.productId)).length;
+  const out: string[] = [];
+  if (others)
+    out.push(
+      others === 1
+        ? "1 item saiu da sacola porque não está mais disponível como antes."
+        : `${others} itens saíram da sacola porque não estão mais disponíveis como antes.`,
+    );
+  if (rx.size)
+    out.push(
+      rx.size === 1
+        ? `${[...rx.values()][0]} saiu da sacola porque agora precisa de receita. Fale com a farmácia pelo WhatsApp.`
+        : `${rx.size} remédios saíram da sacola porque agora precisam de receita. Fale com a farmácia pelo WhatsApp.`,
+    );
+  return out.join(" ");
+}
+
 /** Resolve linhas guardadas contra o catálogo: descarta produtos removidos/indisponíveis (e remédio com receita) e aplica preço atual */
 export function resolveLines(stored: StoredLine[], products: Map<string, CartProduct>): CartLine[] {
   const out: CartLine[] = [];
@@ -379,10 +411,10 @@ export function findCoupon<T extends Pick<CartCoupon, "code">>(coupons: T[], cod
   return coupons.find((x) => normalizeCode(x.code) === c) ?? null;
 }
 
-export function couponHeadline(c: Pick<CartCoupon, "discountType" | "discountValue">): string {
+export function couponHeadline(c: Pick<CartCoupon, "discountType" | "discountValue">, kind?: StoreKind): string {
   if (c.discountType === "PERCENT") return `${c.discountValue}% OFF`;
   if (c.discountType === "FIXED") return `${brl(c.discountValue).replace(",00", "")} OFF`;
-  if (c.discountType === "FREE_DELIVERY") return "Entrega grátis";
+  if (c.discountType === "FREE_DELIVERY") return freeDeliveryName(kind);
   return "Brinde";
 }
 
@@ -390,9 +422,9 @@ export function couponHeadline(c: Pick<CartCoupon, "discountType" | "discountVal
  * Onde o desconto vale, dito sempre no cartão do cupom: o título é texto livre da loja
  * (ex.: "R$ 5 OFF na marmitex"), mas o desconto vale para os itens do pedido todo.
  */
-export function couponScope(discountType: string): string | null {
+export function couponScope(discountType: string, kind: StoreKind): string | null {
   if (discountType === "PERCENT" || discountType === "FIXED") return "Vale no pedido todo";
-  if (discountType === "FREE_DELIVERY") return "Na taxa de entrega";
+  if (discountType === "FREE_DELIVERY") return kind === "service" ? "Na taxa de deslocamento" : "Na taxa de entrega";
   return null;
 }
 
@@ -440,6 +472,10 @@ export function evaluateCoupon(
     returning?: boolean;
     /** códigos que o cliente (com conta) já usou em pedidos não cancelados desta loja */
     usedCoupons?: readonly string[];
+    /** a sacola tem item, mesmo que nenhum com preço (sob orçamento) */
+    hasItems?: boolean;
+    /** a taxa só não apareceu porque falta escolher o bairro (deliveryFeePending) */
+    feePending?: boolean;
   },
 ): CouponResult {
   const base: CouponResult = {
@@ -452,7 +488,8 @@ export function evaluateCoupon(
     missing: 0,
     needsLogin: false,
   };
-  if (ctx.subtotal <= 0) return { ...base, reason: "Adicione itens à sacola para usar o cupom." };
+  if (ctx.subtotal <= 0)
+    return { ...base, reason: ctx.hasItems ? "Este cupom precisa de um item com preço na sacola." : "Adicione itens à sacola para usar o cupom." };
   // boas-vindas: sem conta não dá para saber se é o primeiro pedido; quem já comprou não usa
   if (coupon.firstOrderOnly && ctx.guest)
     return { ...base, needsLogin: true, reason: "Este cupom é para o primeiro pedido na loja. Entre na sua conta para usar." };
@@ -481,6 +518,7 @@ export function evaluateCoupon(
       if (ctx.mode !== "DELIVERY") return { ...base, reason: "Este cupom vale só para pedidos com entrega." };
       // entrega já grátis: o cupom não muda nada e não deve gastar o uso do cliente
       if (ctx.deliveryFee === 0) return { ...base, reason: "A entrega deste pedido já é grátis." };
+      if (ctx.deliveryFee == null && ctx.feePending) return { ...base, reason: "Escolha o bairro da entrega para usar este cupom." };
       // taxa a combinar: não há valor para zerar, e o pedido não diria que a entrega é grátis
       if (ctx.deliveryFee == null) return { ...base, reason: "A taxa de entrega aqui é combinada com a loja, então este cupom não vale." };
       return { ...base, valid: true, deliveryDiscount: Math.max(0, ctx.deliveryFee) };
@@ -490,6 +528,13 @@ export function evaluateCoupon(
       return { ...base, reason: "Cupom inválido." };
   }
 }
+
+/** Cupom que vai no pedido: com o prêmio do cartão ele não entra (não somam), e sem nada com preço não há o que descontar */
+export const couponToSend = (coupon: string | null | undefined, o: { rewardApplied: boolean; unpriced: boolean }) =>
+  o.rewardApplied || o.unpriced ? null : (coupon ?? null);
+
+/** Cupom que fica na sacola depois do envio: só sai o que foi no pedido */
+export const couponAfterSend = (current: string | null, sent: string | null | undefined) => (current === (sent ?? null) ? null : current);
 
 /* --------------------------------- totais --------------------------------- */
 
@@ -576,11 +621,25 @@ export function deliveryQuote(rules: DeliveryRules, neighborhood: string): Deliv
   return { fee: rules.deliveryFee, served: true };
 }
 
+/**
+ * A taxa ainda depende do bairro (nenhum escolhido, ou o escolhido não é atendido)? Bairro fora da lista de quem
+ * entrega em todos é mesmo "a combinar". `hoodRequired`: a sacola exige o bairro (a cidade tem lista); sem ele o
+ * pedido pode ir sem bairro, e aí vale a taxa padrão da loja.
+ */
+export function deliveryFeePending(rules: DeliveryRules, neighborhood: string, hoodRequired = false): boolean {
+  const noHood = rules.deliveryZones.length > 0 && !hoodKey(neighborhood);
+  const range = deliveryFeeRange(rules);
+  if (noHood && hoodRequired && range.min !== range.max) return true;
+  return deliveryQuote(rules, neighborhood).fee == null && (rules.deliveryZonesOnly || noHood);
+}
+
 /** Menor e maior taxa possível (para "Entrega R$ 3 a R$ 8" na loja) */
 export function deliveryFeeRange(rules: DeliveryRules): { min: number | null; max: number | null } {
   const fees = rules.deliveryZones.map((z) => z.fee);
   if (!rules.deliveryZonesOnly && rules.deliveryFee != null) fees.push(rules.deliveryFee);
   if (!fees.length) return { min: rules.deliveryZonesOnly ? null : rules.deliveryFee, max: rules.deliveryZonesOnly ? null : rules.deliveryFee };
+  // bairro grátis na lista não vale para os outros, em que a taxa é a combinar
+  if (!rules.deliveryZonesOnly && rules.deliveryFee == null && Math.max(...fees) === 0) return { min: null, max: null };
   return { min: Math.min(...fees), max: Math.max(...fees) };
 }
 
@@ -589,6 +648,8 @@ export function computeTotals(input: {
   mode: FulfillmentMode | null;
   /** taxa de entrega da loja (centavos); null = a combinar */
   deliveryFee: number | null;
+  /** a taxa só não apareceu porque falta escolher o bairro (deliveryFeePending) */
+  feePending?: boolean;
   coupon: CartCoupon | null;
   /** prêmio do cartão fidelidade em uso: quando vale, o cupom sai e entra o desconto do prêmio */
   reward?: { rules: LoyaltyRules; product: RewardProduct | null } | null;
@@ -607,7 +668,7 @@ export function computeTotals(input: {
     : null;
   const rewardStatus = prize?.status ?? null;
   // prêmio que não vale neste pedido (falta o produto, produto sumiu) não derruba o cupom
-  const coupon = input.coupon && rewardStatus !== "OK" ? evaluateCoupon(input.coupon, { subtotal, mode: input.mode, deliveryFee, guest: input.guest, returning: input.returning, usedCoupons: input.usedCoupons }) : null;
+  const coupon = input.coupon && rewardStatus !== "OK" ? evaluateCoupon(input.coupon, { subtotal, mode: input.mode, deliveryFee, guest: input.guest, returning: input.returning, usedCoupons: input.usedCoupons, hasItems: count > 0, feePending: input.feePending }) : null;
   const loyaltyDiscount = rewardStatus === "OK" ? (prize?.discount ?? 0) : 0;
   const discount = coupon?.valid ? coupon.discount : 0;
   const deliveryDiscount = coupon?.valid ? Math.min(coupon.deliveryDiscount, deliveryFee ?? 0) : 0;
@@ -625,6 +686,8 @@ export const brl = (cents: number) => money(cents).replace(/ /g, " ");
 export type OrderCustomer = {
   name: string;
   address?: string;
+  /** "Rinópolis, SP" (vazio = não se sabe de que cidade é a rua) */
+  city?: string;
   reference?: string;
 };
 
@@ -698,7 +761,7 @@ export function buildOrderMessage(input: OrderMessageInput): string {
     if (l.note) out.push(`   _Obs.: ${l.note}_`);
   }
   out.push("");
-  out.push(`Subtotal: ${brl(t.subtotal)}`);
+  if (showsSubtotal(t.subtotal, t.estimate)) out.push(`Subtotal: ${brl(t.subtotal)}`);
   if (t.coupon?.valid && t.discount > 0) out.push(`Desconto (cupom ${t.coupon.code}): -${brl(t.discount)}`);
   if (t.loyaltyDiscount > 0) out.push(`Prêmio do cartão fidelidade: -${brl(t.loyaltyDiscount)}`);
   const feeLabel = o.kind === "service" ? "Taxa de deslocamento" : "Taxa de entrega";
@@ -718,6 +781,7 @@ export function buildOrderMessage(input: OrderMessageInput): string {
   if (o.mode === "DELIVERY") {
     out.push(o.kind === "service" ? "*Atendimento no seu endereço*" : "*Entrega*");
     out.push(o.customer.address?.trim() || "(endereço não informado)");
+    if (o.customer.address?.trim() && o.customer.city) out.push(o.customer.city);
     if (o.customer.reference?.trim()) out.push(`Ref.: ${o.customer.reference.trim()}`);
   } else if (o.mode === "PICKUP") {
     out.push(o.kind === "service" ? "*Atendimento no local*" : "*Retirada no local*");
@@ -729,8 +793,8 @@ export function buildOrderMessage(input: OrderMessageInput): string {
   out.push("");
 
   if (o.payment) {
-    let pay = PAYMENT_LABEL[o.payment];
-    if (o.payment === "CARD" && o.mode === "PICKUP") pay = o.kind === "service" ? "Cartão no local" : "Cartão na retirada";
+    let pay = PAYMENT_NAME[o.payment];
+    if (o.payment === "CARD") pay += ` ${cardPlace(o.mode, o.kind)}`;
     if (o.payment === "CASH") pay += o.changeFor && o.changeFor > 0 ? ` (troco para ${brl(o.changeFor)})` : " (sem troco)";
     out.push(`*Pagamento:* ${pay}`);
   } else if (quoteOnly(o.lines)) out.push("*Pagamento:* a combinar");
@@ -750,6 +814,10 @@ export function buildOrderMessage(input: OrderMessageInput): string {
 
 /** Pedido só de orçamento: todo item é "sob orçamento" (sem preço, não faz sentido escolher pagamento) */
 export const quoteOnly = (lines: readonly { priceType?: string | null }[]) => lines.length > 0 && lines.every((l) => l.priceType === "QUOTE");
+
+/** Só orçamento e nem um adicional pago: cupom e prêmio não têm o que descontar */
+export const nothingPriced = (lines: readonly { priceType?: string | null; lineTotal: number }[]) =>
+  quoteOnly(lines) && lines.every((l) => l.lineTotal <= 0);
 
 /* --------------------------- validação do checkout --------------------------- */
 
@@ -778,11 +846,11 @@ export function validateCheckout(o: {
 }): CheckoutErrors {
   const e: CheckoutErrors = {};
   if (!o.lines.length) e.items = "Sua sacola está vazia.";
+  else if (o.lines.length > MAX_LINES) e.items = TOO_MANY_LINES;
   if (o.modes.length && (!o.mode || !o.modes.includes(o.mode))) e.mode = "Escolha entrega ou retirada.";
   if (o.name.trim().length < 2) e.name = "Informe seu nome.";
   if (o.phone !== undefined) {
-    let d = o.phone.replace(/\D/g, "");
-    if (d.startsWith("55") && d.length > 11) d = d.slice(2);
+    const d = phoneDigits(o.phone);
     if (d.length < 10 || d.length > 11) e.phone = "Informe seu WhatsApp com DDD.";
   }
   if (o.mode === "DELIVERY" && o.address.trim().length < 5) e.address = "Informe o endereço de entrega.";
@@ -793,6 +861,7 @@ export function validateCheckout(o: {
   else if (o.payment && o.payments && !o.payments.includes(o.payment)) e.payment = paymentRefused(o.payments);
   if (o.payment === "CASH" && o.changeFor && o.changeFor > 0 && o.changeFor < o.total)
     e.changeFor = `O troco precisa ser para um valor maior que ${brl(o.total)}.`;
+  if (o.payment === "CASH" && o.changeFor && o.changeFor > CHANGE_FOR_MAX) e.changeFor = CHANGE_FOR_WRONG;
   return e;
 }
 

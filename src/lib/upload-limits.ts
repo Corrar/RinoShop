@@ -23,5 +23,6 @@ export function uploadPlan(file: { size: number; type: string }, crop: boolean):
   if (file.type === "image/gif") return file.size > MAX_UPLOAD_BYTES ? { kind: "error", message: UPLOAD_TOO_BIG } : { kind: "direct" };
   if (file.size > MAX_SOURCE_BYTES) return { kind: "error", message: "Imagem grande demais — o limite é 25 MB." };
   if (crop) return { kind: "crop" };
-  return file.size > MAX_UPLOAD_BYTES ? { kind: "shrink" } : { kind: "direct" };
+  // o servidor não abre AVIF: o navegador converte, de qualquer tamanho
+  return file.size > MAX_UPLOAD_BYTES || file.type === "image/avif" ? { kind: "shrink" } : { kind: "direct" };
 }

@@ -10,10 +10,14 @@ import { StoreLogo } from "@/components/brand/store-visuals";
 import { CategoryIcon } from "@/components/brand/category-icon";
 import { ActionButton, ActionForm, ConfirmSubmit } from "@/components/admin/action-form";
 import { StatusBadge } from "@/components/admin/bits";
+import { offAppReason, SHOP_STATUS, storeAppHref } from "@/components/admin/texts";
 import { getStoreDetail, promoState, PROMO_STATE_LABEL } from "@/lib/queries/admin";
+import { lastDay } from "@/lib/ad-slots";
 import { db } from "@/lib/db";
-import { STORE_STATUS_LABEL, SUBSCRIPTION_STATUS, SUBSCRIPTION_STATUS_LABEL, TRANSACTION_STATUS_LABEL, type StoreStatus, type SubscriptionStatus, type TransactionStatus } from "@/lib/constants";
+import { SUBSCRIPTION_STATUS, SUBSCRIPTION_STATUS_LABEL, TRANSACTION_STATUS_LABEL, type SubscriptionStatus, type TransactionStatus } from "@/lib/constants";
 import { date, dateTime, money, number, phone, toDateInput } from "@/lib/format";
+import { feeRangeText, storeFeeRange } from "@/lib/delivery-text";
+import { sum } from "@/lib/finance";
 import { approveStore, deleteStore, rejectStore, setStoreStatus, setStoreVerified, updateStoreSubscription } from "../actions";
 import { setStoreCity } from "../city-actions";
 import { SERVED_CITIES, servedCityByName } from "@/lib/served-cities";
@@ -22,6 +26,7 @@ import { requireAdmin } from "@/lib/auth";
 import { VerificationCard } from "@/components/admin/verification-card";
 import { needsVerification, verificationEnabled, verifyStore } from "@/lib/store-verification/run";
 import { rateLimit } from "@/lib/rate-limit";
+import { contactRate } from "@/lib/kpi";
 import { after } from "next/server";
 
 // "Verificar de novo" roda o agente depois da resposta (after): até 5 min
@@ -46,6 +51,9 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
   const { store: s, metrics, revenue } = detail;
   const now = new Date();
   const deleted = s.status === "DELETED";
+  const appHref = storeAppHref(s);
+  // pago e ainda não começou: excluir a loja estorna (closeStore), e o Pix é devolvido à mão
+  const toReturn = sum(s.promotions.filter((p) => promoState(p, now) === "SCHEDULED").flatMap((p) => p.transactions.map((t) => t.amount)));
   // loja em análise com verificação perdida ou que falhou: o admin abrindo a página já retoma
   if (s.status === "PENDING" && (await needsVerification(s.id)) && (await rateLimit(`verify:${s.id}`, 2, 600)).ok)
     after(() => verifyStore(id, { trigger: "retry" }).then(() => undefined));
@@ -61,7 +69,8 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
           <StoreLogo name={s.name} logoUrl={s.logoUrl} color={s.brandColor} size={64} />
           <div className="min-w-0">
             <div className="mb-1.5 flex flex-wrap items-center gap-2">
-              <StatusBadge status={s.status} label={deleted ? "Excluída" : (STORE_STATUS_LABEL[s.status as StoreStatus] ?? s.status)} />
+              <StatusBadge status={s.status} label={SHOP_STATUS[s.status]} />
+              {s.status === "ACTIVE" && !appHref && <Badge tone="danger">Fora do app: {offAppReason(s)}</Badge>}
               {s.verified && (
                 <Badge tone="sky">
                   <BadgeCheck className="size-3" /> Verificada
@@ -127,8 +136,8 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
               <BadgeCheck className="size-4" /> {s.verified ? "Remover selo" : "Verificar"}
             </ActionButton>
           )}
-          {s.status !== "PENDING" && !deleted && (
-            <a href={`/loja/${s.slug}`} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-semibold text-fg-2 hover:bg-hover hover:text-fg">
+          {appHref && (
+            <a href={appHref} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-semibold text-fg-2 hover:bg-hover hover:text-fg">
               Ver no app <ArrowUpRight className="size-4" />
             </a>
           )}
@@ -176,7 +185,7 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
           value={number(metrics.contacts)}
           rows={[
             { label: "WhatsApp", value: number(metrics.whatsapp) },
-            { label: "Conversão", value: metrics.views ? `${((metrics.contacts / metrics.views) * 100).toFixed(1).replace(".", ",")}%` : "—" },
+            { label: "Conversão", value: metrics.views ? `${(contactRate(metrics.contacts, metrics.views) * 100).toFixed(1).replace(".", ",")}%` : "—" },
           ]}
         />
         <ToneStatCard
@@ -207,7 +216,7 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
                 <Info label="Telefone" value={phone(s.phone)} />
                 <Info label="Instagram" value={s.instagram ? `@${s.instagram}` : null} />
                 <Info label="E-mail" value={s.email} />
-                <Info label="Entrega" value={s.deliveryAvailable ? `Sim · taxa ${money(s.deliveryFee)}` : "Não"} />
+                <Info label="Entrega" value={s.deliveryAvailable ? `Sim · ${feeRangeText(storeFeeRange(s))}` : "Não"} />
                 <Info label="Cadastro" value={date(s.createdAt)} />
                 <Info
                   label="Termos aceitos"
@@ -276,7 +285,7 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
                           <div className="font-medium">{p.title}</div>
                           <div className="text-[12px] text-fg-3">
                             {p.adProduct.name} · {date(p.startsAt, { day: "2-digit", month: "short" })} →{" "}
-                            {date(p.endsAt, { day: "2-digit", month: "short", year: "2-digit" })}
+                            {date(lastDay(p.endsAt), { day: "2-digit", month: "short", year: "2-digit" })}
                           </div>
                         </td>
                         <td>
@@ -363,7 +372,7 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
               )}
             </CardHeader>
             <CardBody>
-              <Sunken className="mb-4 flex items-center justify-between px-4 py-3">
+              <Sunken className="flex items-center justify-between px-4 py-3">
                 <span>
                   <span className="block text-[12px] text-fg-3">Plano atual</span>
                   <b className="text-lg">{s.subscription?.plan.name ?? "Sem assinatura"}</b>
@@ -372,7 +381,8 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
                   {s.subscription ? `${money(s.subscription.plan.priceMonthly)}/mês` : "—"}
                 </span>
               </Sunken>
-              <ActionForm action={updateStoreSubscription} className="grid grid-cols-1 gap-3">
+              {!deleted && (
+              <ActionForm action={updateStoreSubscription} className="mt-4 grid grid-cols-1 gap-3">
                 <input type="hidden" name="storeId" value={s.id} />
                 <Field label="Plano">
                   <Select name="planId" defaultValue={s.subscription?.planId ?? plans[0]?.id}>
@@ -406,19 +416,26 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
                   </ConfirmSubmit>
                 </div>
               </ActionForm>
+              )}
             </CardBody>
           </Card>
 
           {!deleted && (
           <Card className="border-danger/30">
             <CardHeader>
-              <CardTitle className="text-danger">Zona de perigo</CardTitle>
+              <CardTitle className="text-danger!">Zona de perigo</CardTitle>
             </CardHeader>
             <CardBody className="grid grid-cols-1 gap-3 text-[13px] text-fg-3">
               <p>
                 Excluir tira a loja do app, do painel do lojista e das listas, e cancela os pedidos em aberto. Pedidos,
                 avaliações e o livro-caixa continuam guardados. O endereço da loja fica livre para outra.
               </p>
+              {toReturn > 0 && (
+                <p className="font-medium text-ink">
+                  Esta loja pagou {money(toReturn)} por destaque que ainda não começou. Ao excluir, o pagamento vira estornado e você devolve o Pix pelo
+                  banco.
+                </p>
+              )}
               <ActionButton
                 action={deleteStore}
                 fields={{ id: s.id }}
@@ -426,6 +443,7 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
                 size="md"
                 confirm={`Excluir ${s.name}?`}
                 confirmLabel="Excluir loja"
+                goTo="/admin/lojas"
               >
                 Excluir loja
               </ActionButton>

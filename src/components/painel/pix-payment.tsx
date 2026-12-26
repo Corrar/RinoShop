@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useState, useTransition } from "react";
 import { runAction, safeAction } from "@/lib/safe-action";
 import { copyText } from "@/components/site/copy-code-button";
 import { toast } from "@/components/ui/toast";
@@ -12,6 +12,7 @@ import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ActionState } from "./action-state";
 import { ActionButton } from "./confirm-button";
+import { refreshWhenReachable } from "./poll-outcome";
 
 /** Losango do PIX (marca simplificada) */
 function PixIcon() {
@@ -72,9 +73,15 @@ export function PixPayment({
   // aguardando o admin: confere a situação a cada 30s (a página redireciona quando pagar)
   useEffect(() => {
     if (!claimed) return;
-    const t = window.setInterval(() => router.refresh(), 30_000);
+    const t = window.setInterval(() => void refreshWhenReachable(() => router.refresh()), 30_000);
     return () => window.clearInterval(t);
   }, [claimed, router]);
+
+  const [checking, startCheck] = useTransition();
+  const checkNow = () =>
+    startCheck(async () => {
+      if (!(await refreshWhenReachable(() => router.refresh()))) toast.error("Sem conexão agora. Tente de novo em instantes.");
+    });
 
   async function copy() {
     if (!(await copyText(pixCopyPaste))) {
@@ -90,7 +97,7 @@ export function PixPayment({
       <section className="grid gap-5 rounded-[20px] bg-card shadow-float p-5 sm:p-7">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F7F4] px-2.5 py-1 text-[12px] font-semibold text-[#00796B]">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-mint-soft px-2.5 py-1 text-[12px] font-semibold text-mint-deep">
               <PixIcon /> Pagamento via PIX
             </span>
             <p className="mt-3 text-[36px] font-extrabold leading-none tracking-[-0.02em] text-ink">{money(amount)}</p>
@@ -99,7 +106,7 @@ export function PixPayment({
           <span
             className={cn(
               "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-semibold tabular-nums",
-              expired ? "bg-coral-soft text-coral" : "bg-[#FFF5D9] text-[#946200]",
+              expired ? "bg-coral-soft text-coral" : "bg-amber-soft text-amber-deep",
             )}
           >
             <Timer className="size-3.5" />
@@ -155,7 +162,7 @@ export function PixPayment({
         </div>
 
         {isMock && (
-          <p className="rounded-xl border border-amber/40 bg-[#FFF8E6] px-4 py-3 text-[12.5px] leading-relaxed text-[#7a5200]">
+          <p className="rounded-xl border border-amber/40 bg-amber-soft px-4 py-3 text-[12.5px] leading-relaxed text-amber-deep">
             Modo demonstração: nenhum valor é cobrado de verdade. O QR Code é ilustrativo e o botão “Já paguei” confirma o
             pagamento na hora.
           </p>
@@ -169,7 +176,7 @@ export function PixPayment({
         )}
 
         {claimed ? (
-          <div role="status" className="flex gap-3 rounded-xl border border-mint/30 bg-[#E6F7F4] px-4 py-3.5 text-[13px] leading-relaxed text-[#00594F]">
+          <div role="status" className="flex gap-3 rounded-xl border border-mint/30 bg-mint-soft px-4 py-3.5 text-[13px] leading-relaxed text-mint-deep">
             <Hourglass className="mt-0.5 size-4 shrink-0" />
             <p>
               <b className="block text-[13.5px]">Aguardando confirmação do PIX</b>
@@ -195,8 +202,8 @@ export function PixPayment({
             Cancelar pedido
           </ActionButton>
           {claimed ? (
-            <Button type="button" variant="outline" size="lg" onClick={() => router.refresh()}>
-              <RefreshCw className="size-4" /> Atualizar situação
+            <Button type="button" variant="outline" size="lg" onClick={checkNow} disabled={checking}>
+              <RefreshCw className={cn("size-4", checking && "animate-spin")} /> Atualizar situação
             </Button>
           ) : expired && !isMock ? (
             <ActionButton action={renewAction} variant="primary" size="lg">

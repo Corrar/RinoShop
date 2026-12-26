@@ -29,7 +29,8 @@ describe("loja pronta para vender", () => {
 
   it("produtos sob consulta: não pede produtos nem fotos e a lista fecha", () => {
     const c = checklistItems({ ...complete, catalogOnRequest: true }, { ...all, products: 0, withPhoto: 0 });
-    expect(c.items.some((i) => i.key === "produtos" || i.key === "fotos")).toBe(false);
+    // sem produto não há sacola, e o cupom não teria onde valer
+    expect(c.items.some((i) => ["produtos", "fotos", "cupom"].includes(i.key))).toBe(false);
     expect(c.done).toBe(c.total);
   });
 

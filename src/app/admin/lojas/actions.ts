@@ -7,6 +7,7 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { SUBSCRIPTION_STATUS } from "@/lib/constants";
+import { multilineText } from "@/components/painel/schemas";
 import { closeStore, finishStoreRemoval } from "@/lib/store-removal";
 import type { ActionState } from "@/components/admin/action-state";
 import { fail, formObject, idSchema, invalid, ok } from "../_lib/action-utils";
@@ -28,22 +29,25 @@ export async function approveStore(_prev: ActionState, fd: FormData): Promise<Ac
   const p = idSchema.safeParse(formObject(fd));
   if (!p.success) return invalid(p.error);
   // loja excluída não volta (o slug já foi liberado para outra loja)
-  const store = await db.store.findFirst({ where: { id: p.data.id, deletedAt: null, status: { not: "DELETED" } } });
+  const store = await db.store.findFirst({
+    where: { id: p.data.id, deletedAt: null, status: { not: "DELETED" } },
+    include: { owner: { select: { email: true } } },
+  });
   if (!store) return fail("Loja não encontrada.");
   // recusada (pelo agente ou pelo admin) também pode ser aprovada: o admin tem a palavra final
   if (store.status !== "PENDING" && store.status !== "REJECTED") return fail("Esta loja não está aguardando aprovação.");
   await db.store.update({ where: { id: store.id }, data: { status: "ACTIVE", rejectReason: null } });
-  // o lojista estava esperando "em análise": avisa no celular
+  // o lojista estava esperando "em análise": avisa no celular e por e-mail
   after(() => notifyOwnerApproved(store));
   revalidateStore(store.id);
-  return ok(`${store.name} aprovada e já aparece no app.`);
+  return ok(`Loja aprovada: ${store.name} já aparece no app.`);
 }
 
 const statusSchema = z.object({ id: z.string().min(1), status: z.enum(["ACTIVE", "SUSPENDED"]) });
 
 const rejectSchema = z.object({
   id: z.string().min(1),
-  reason: z.string().trim().max(300, "Use no máximo 300 caracteres.").optional(),
+  reason: multilineText(300).optional(),
 });
 
 /** Recusa o cadastro (loja em análise): sai da fila e o lojista vê o motivo no painel */
@@ -123,7 +127,7 @@ export async function deleteStore(_prev: ActionState, fd: FormData): Promise<Act
   await requireAdmin();
   const p = idSchema.safeParse(formObject(fd));
   if (!p.success) return invalid(p.error);
-  const store = await db.store.findUnique({ where: { id: p.data.id }, select: { id: true, slug: true, status: true } });
+  const store = await db.store.findUnique({ where: { id: p.data.id }, select: { id: true, name: true, slug: true, status: true } });
   if (!store || store.status === "DELETED") return fail("Loja não encontrada.");
   // exclusão lógica: a loja some do app, mas pedidos, avaliações e o caixa ficam; os pedidos
   // abertos são cancelados devolvendo cupom, prêmio e estoque
@@ -132,7 +136,7 @@ export async function deleteStore(_prev: ActionState, fd: FormData): Promise<Act
   after(() => finishStoreRemoval([store.id], cancelled));
   revalidateStore();
   revalidatePath("/admin");
-  redirect("/admin/lojas");
+  return ok(`${store.name} foi excluída.`);
 }
 
 /** Roda de novo a verificação automática (depois da resposta: o resultado aparece em instantes) */

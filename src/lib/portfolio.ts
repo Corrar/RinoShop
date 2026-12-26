@@ -3,6 +3,7 @@
  * Regras e validação puras, usadas no painel, nas ações do servidor, na vitrine e nos testes.
  */
 import { z } from "zod";
+import { multilineText } from "@/components/painel/schemas";
 import { isOwnImage } from "./images";
 
 export type PortfolioKind = "GALLERY" | "BEFORE_AFTER";
@@ -41,7 +42,7 @@ export const portfolioInput = z
     kind: z.enum(["GALLERY", "BEFORE_AFTER"], { message: "Escolha o tipo do trabalho." }),
     title: text(60, "Use até 60 caracteres.").min(1, "Dê um título ao trabalho."),
     details: text(60, "Use até 60 caracteres.").default(""),
-    description: text(400, "Use até 400 caracteres.").default(""),
+    description: multilineText(400).default(""),
     images: imageList,
     productId: z
       .string()

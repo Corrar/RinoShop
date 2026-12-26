@@ -10,11 +10,12 @@ export function SubmitButton({
   pendingText,
   variant = "primary",
   size = "md",
+  disabled,
   ...props
 }: ComponentProps<"button"> & { pendingText?: string; variant?: ButtonVariant; size?: ButtonSize }) {
   const { pending } = useFormStatus();
   return (
-    <Button type="submit" variant={variant} size={size} disabled={pending || props.disabled} {...props}>
+    <Button type="submit" {...props} variant={variant} size={size} disabled={pending || disabled}>
       {pending && <Loader2 className="size-4 animate-spin" />}
       {pending && pendingText ? pendingText : children}
     </Button>

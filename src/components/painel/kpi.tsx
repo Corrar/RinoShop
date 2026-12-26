@@ -3,12 +3,7 @@ import { TrendingDown, TrendingUp } from "lucide-react";
 import { Emoji } from "@/components/brand/emoji";
 import { cn } from "@/lib/utils";
 
-/** Variação contra o período anterior ("+12%", "novo") */
-export function delta(current: number, prev: number) {
-  if (!prev) return current > 0 ? { up: true, text: "novo" } : null;
-  const d = (current - prev) / prev;
-  return { up: d >= 0, text: `${d >= 0 ? "+" : ""}${Math.round(d * 100)}%` };
-}
+export { delta } from "@/lib/kpi";
 
 export function Kpi({
   emoji,
@@ -37,7 +32,7 @@ export function Kpi({
           <span
             className={cn(
               "inline-flex items-center gap-0.5 rounded-full px-1.5 py-px text-[11px] font-semibold [&_svg]:size-3",
-              delta.up ? "bg-mint-soft text-[#2e7d4f]" : "bg-coral-soft text-coral",
+              delta.up ? "bg-mint-soft text-mint-deep" : "bg-coral-soft text-coral",
             )}
             title="Comparado ao período anterior"
           >

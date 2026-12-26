@@ -17,6 +17,12 @@ import { StoreMap } from "./store-map";
 import { Sheet, SheetHeader } from "./sheet";
 import type { StoreContacts, StoreInfoData } from "./types";
 
+/** Sem valor no meio, o texto da faixa já é "Taxa conforme o bairro" */
+function feeByZone(store: Parameters<typeof deliveryFeeRange>[0]): string {
+  const range = deliveryFeeRange(store);
+  return range?.max == null ? feeRangeText(range) : `${feeRangeText(range)}, conforme o bairro`;
+}
+
 /** Sheet "Informações da loja": status, entrega, endereço, horários, contatos e pagamento */
 export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] }) {
   const { infoOpen, closeInfo, store } = useStorePage();
@@ -46,7 +52,7 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
             icon={<Clock className="size-[17px] sm:size-[18px]" />}
             tone={store.open ? "mint" : "muted"}
             title={store.open ? "Aberto agora" : unknownHours(store) ? "Horário não informado" : "Fechado agora"}
-            text={unknownHours(store) ? "A loja ainda não informou. Chame no WhatsApp para confirmar." : store.openLabel}
+            text={unknownHours(store) ? `A loja ainda não informou.${c.whatsapp ? " Chame no WhatsApp para confirmar." : c.phone ? " Ligue para confirmar." : ""}` : store.openLabel}
           />
           {store.garage ? null : store.deliveryAvailable ? (
             <InfoTile
@@ -56,7 +62,7 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
               text={[
                 store.kind === "service" ? "O profissional vai até você" : deliveryTime(store),
                 store.deliveryZones.length
-                  ? `${feeRangeText(deliveryFeeRange(store))}, conforme o bairro`
+                  ? feeByZone(store)
                   : deliveryFeeText(store.deliveryFee, store.kind),
               ]
                 .filter(Boolean)
@@ -130,7 +136,7 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
                 lng={geo.lng}
                 approx={geo.approx}
                 name={store.name}
-                open={store.open}
+                open={unknownHours(store) ? null : store.open}
                 street={info.street}
                 neighborhood={info.neighborhood}
                 mapsUrl={c.maps}

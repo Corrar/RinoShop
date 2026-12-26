@@ -42,14 +42,14 @@ export function ComboEditor({
   return (
     <div className="grid gap-3">
       {lost.length > 0 && (
-        <div role="status" className="grid gap-2 rounded-[20px] bg-[#FFF4DB] p-4">
+        <div role="status" className="grid gap-2 rounded-[20px] bg-amber-soft p-4">
           <p className="text-[13px] leading-snug text-fg">
             <b className="font-semibold text-ink">{lost.length === 1 ? "Um item não pode mais entrar no combo" : "Alguns itens não podem mais entrar no combo"}.</b>{" "}
             Por isso o combo aparece esgotado para o cliente. Tire da lista e, se quiser, ponha outro no lugar.
           </p>
           <ul className="grid gap-1">
             {lost.map((i) => {
-              const name = lostNames.find((p) => p.id === i.productId)?.name ?? "Produto que saiu do cardápio";
+              const name = lostNames.find((p) => p.id === i.productId)?.name ?? "Produto que não existe mais";
               return (
                 <li key={i.productId} className="flex items-center gap-3">
                   <span className="min-w-0 flex-1 text-[14.5px] font-semibold leading-snug text-ink">

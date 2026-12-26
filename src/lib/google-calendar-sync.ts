@@ -104,8 +104,8 @@ async function saveEvent(storeId: string, storeName: string, calendarId: string,
 /**
  * Envia (ou reenvia) os atendimentos aceitos de hoje em diante e tira os cancelados (o
  * cancelamento pode ter caído numa falha ou com o acesso revogado; apagar o que já não existe
- * não dá erro). Usado logo depois de conectar e quando a sincronização volta a funcionar
- * depois de uma falha. Um pedido com problema não impede os outros; só a perda do acesso interrompe.
+ * não dá erro). Usado logo depois de conectar, quando a sincronização volta a funcionar depois de uma
+ * falha e quando a agenda foi recriada. Um pedido com problema não impede os outros; só a perda do acesso interrompe.
  */
 async function sendUpcoming(storeId: string, storeName: string, tz: StoreZone, calendarId: string, accessToken: string, fresh: boolean) {
   const from = slotDay(new Date(), 0, tz);
@@ -185,8 +185,10 @@ export async function syncOrderToGoogle(orderId: string): Promise<SyncResult> {
       let calendarId = conn.calendarId;
       if (cancelled) await deleteEvent(token, calendarId, order.id);
       else calendarId = await saveEvent(order.storeId, conn.store.name, calendarId, token, toCalendarOrder(order));
-      // vinha de uma falha: os atendimentos aceitos nesse meio-tempo não chegaram. Reenvia.
-      if (conn.lastError) await sendUpcoming(order.storeId, conn.store.name, storeZone(conn.store.state), calendarId, token, false);
+      // vinha de uma falha (o que foi aceito nesse meio-tempo não chegou), ou o lojista apagou a agenda e a nova
+      // só tem este pedido: reenvia os atendimentos aceitos
+      const recreated = calendarId !== conn.calendarId;
+      if (conn.lastError || recreated) await sendUpcoming(order.storeId, conn.store.name, storeZone(conn.store.state), calendarId, token, recreated);
       await db.storeGoogleCalendar.update({ where: { storeId: order.storeId }, data: { lastError: null, lastSyncAt: new Date() } });
       return cancelled ? "removed" : "saved";
     } catch (e) {

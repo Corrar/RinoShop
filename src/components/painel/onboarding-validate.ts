@@ -3,6 +3,7 @@
  * uma mensagem por campo. As mesmas regras valem no servidor (actions.ts, com zod).
  */
 import { documentError } from "@/lib/document";
+import { newPasswordSchema } from "@/lib/password-strength";
 import { isNoiseSearch } from "@/lib/search-noise";
 import { normalize } from "@/lib/utils";
 
@@ -44,8 +45,9 @@ export function checkAccount(v: AccountValues): FieldErrors {
   if (v.ownerName.trim().length < 3) e.ownerName = "Informe seu nome completo.";
   if (!v.email.trim()) e.email = "Informe seu e-mail.";
   else if (!EMAIL.test(v.email.trim())) e.email = "Este e-mail não parece certo. Confira, ex.: voce@email.com";
-  if (v.password.length < 8) e.password = "A senha precisa ter pelo menos 8 caracteres.";
-  else if (v.password.length > 72) e.password = "Use no máximo 72 caracteres.";
+  // a regra é a do servidor: tamanho e não ser fácil de adivinhar
+  const password = newPasswordSchema.safeParse(v.password);
+  if (!password.success) e.password = password.error.issues[0].message;
   if (digits(v.ownerPhone).length < 10) e.ownerPhone = "Informe seu celular com DDD.";
   return e;
 }

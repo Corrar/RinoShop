@@ -1,7 +1,9 @@
 import "server-only";
+import { CONTACT_REFS } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { localDayKey } from "@/lib/dates";
-import { buttonEmail, emailEnabled, sendEmail } from "@/lib/email";
+import { buttonEmail, emailEnabled, type sendEmail } from "@/lib/email";
+import { pacedMailer } from "@/lib/email-pace";
 import { sendPushToUser } from "@/lib/push";
 import { readinessCounts } from "@/lib/queries/readiness";
 import { siteUrl } from "@/lib/site";
@@ -13,8 +15,6 @@ import { weeklyEmailUrl } from "@/lib/weekly-email";
 /** aviso de rotina: o celular pode estar desligado de manhã; vale até o fim do dia */
 const DIGEST_DELIVERY = { ttl: 12 * 3600, urgency: "normal" as const };
 const BATCH = 10;
-/** o Resend aceita poucos envios por segundo: os e-mails saem um por vez, com esta folga */
-const EMAIL_GAP_MS = 600;
 
 /**
  * Lembrete semanal (cron de segunda): para cada loja ativa, manda os números da semana e o próximo
@@ -31,14 +31,7 @@ export async function sendWeeklyDigests({
 }: { now?: Date; storeIds?: string[]; budgetMs?: number } = {}) {
   const started = Date.now();
   const result = { sent: 0, skipped: 0, failed: 0, remaining: 0 };
-  let lastEmailAt = 0;
-  const mailer: typeof sendEmail = async (...mail) => {
-    const wait = lastEmailAt + EMAIL_GAP_MS - Date.now();
-    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-    const ok = await sendEmail(...mail);
-    lastEmailAt = Date.now();
-    return ok;
-  };
+  const mailer = pacedMailer();
   // a semana é no relógio de cada loja: uma volta por fuso
   for (const tz of STORE_ZONES) await sendZone(tz, now, storeIds, () => Date.now() - started >= budgetMs, mailer, result);
   return result;
@@ -92,13 +85,10 @@ async function sendZone(
   const byStore = { by: ["storeId"] as ["storeId"], _count: { _all: true } as const };
   const [views, contacts, orders, counts] = await Promise.all([
     db.storeEvent.groupBy({ ...byStore, where: { ...inWeek, type: "VIEW" } }),
-    // contato direto: WhatsApp fora do botão que manda o pedido, e telefone
+    // contato direto: telefone e WhatsApp, fora o que abre para mandar o pedido
     db.storeEvent.groupBy({
       ...byStore,
-      where: {
-        ...inWeek,
-        OR: [{ type: "PHONE_CLICK" }, { type: "WHATSAPP_CLICK", OR: [{ refId: null }, { refId: { notIn: ["order", "quote"] } }] }],
-      },
+      where: { ...inWeek, type: { in: ["PHONE_CLICK", "WHATSAPP_CLICK"] }, ...CONTACT_REFS },
     }),
     db.order.groupBy({ ...byStore, where: { ...inWeek, status: { not: "CANCELLED" } } }),
     readinessCounts(ids, now),

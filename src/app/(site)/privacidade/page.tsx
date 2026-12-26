@@ -22,6 +22,7 @@ export default async function PrivacyPage() {
         <li>
           <b>Conta:</b> nome, e-mail, telefone (opcional) e senha (guardada só como código criptográfico, nunca em texto). Se
           você entra com Google ou com Apple, recebemos deles só o seu nome e e-mail (na Apple, pode ser um e-mail oculto).
+          Também os endereços de entrega que você usou ou salvou (até 5), que você apaga quando quiser no Perfil.
         </li>
         <li>
           <b>Pedidos:</b> itens, valores, forma de pagamento, nome, WhatsApp e, na entrega, endereço e referência. Em serviços,
@@ -34,9 +35,11 @@ export default async function PrivacyPage() {
           apagada.
         </li>
         <li>
-          <b>Localização (opcional):</b> só quando você toca em &ldquo;Usar minha localização&rdquo; no endereço de entrega. O
-          celular informa a posição exata (GPS), que usamos uma única vez para achar a rua e o bairro e preencher o endereço. A
-          posição não fica guardada.
+          <b>Localização (opcional):</b> só se você permitir. Ao tocar em &ldquo;Usar minha localização&rdquo; no endereço de
+          entrega, o celular informa a posição exata (GPS), que usamos para achar a rua e o bairro e preencher o endereço. Com a
+          permissão dada, o app também lê a posição ao mostrar as lojas, para dizer a que distância elas estão. Essa conta é
+          feita no próprio aparelho: a posição fica só nele, por até 30 minutos, e não é guardada nos nossos servidores. Você
+          pode tirar a permissão quando quiser nas configurações do navegador.
         </li>
         <li>
           <b>Avaliações:</b> a nota, o comentário e a foto (se você enviar uma) aparecem na página da loja, com o seu primeiro
@@ -71,14 +74,15 @@ export default async function PrivacyPage() {
         <li>
           <b>Avisos no celular:</b> se você permitir as notificações, guardamos o endereço de entrega dos avisos que o seu
           navegador cria (um identificador do aparelho no serviço de notificações do Google, da Apple ou da Mozilla). Os avisos
-          de um pedido ou de um orçamento param quando ele termina.
+          de um pedido ou de um orçamento param quando ele termina. Com as notificações permitidas, guardamos também a loja e a
+          quantidade de itens da sacola que ficou esperando, por até 30 dias, para lembrar você dela.
         </li>
         <li>
           <b>Atendimento:</b> as mensagens que você manda para o nosso e-mail de atendimento (nome, e-mail, assunto e texto).
         </li>
         <li>
-          <b>No aparelho:</b> um cookie de sessão para manter você conectado e, no próprio navegador, a sacola, as buscas
-          recentes e preferências da tela. Não usamos cookies de publicidade.
+          <b>No aparelho:</b> um cookie de sessão para manter você conectado e, no próprio navegador, a sacola, seu nome, WhatsApp
+          e endereço para o próximo pedido, as buscas recentes e preferências da tela. Ao sair da conta, a sacola, seus dados e as buscas saem deste aparelho. Não usamos cookies de publicidade.
         </li>
       </ul>
 
@@ -121,6 +125,10 @@ export default async function PrivacyPage() {
           Com prestadores que mantêm o serviço funcionando, só no necessário: hospedagem, armazenamento de fotos e medição de
           visitas e desempenho (Vercel), banco de dados (Neon), envio e recebimento de e-mails (Resend), entrada com Google e com
           Apple, e os serviços de notificação do navegador (Google, Apple, Mozilla), que recebem só o aviso a entregar.
+        </li>
+        <li>
+          Carteira do Google: se você guardar o cartão fidelidade nela, o Google recebe o seu primeiro nome, a loja e os selos
+          do cartão.
         </li>
         <li>
           Mapas e endereços: a posição do &ldquo;Usar minha localização&rdquo; e o endereço das lojas são enviados ao serviço

@@ -62,10 +62,10 @@ export function StoreShell({
 }
 
 function ConflictDialog() {
-  const { conflict, resolveConflict, store } = useStorePage();
+  const { conflict, resolveConflict, closeConflict, store } = useStorePage();
   const titleId = useId();
   return (
-    <Sheet open={Boolean(conflict)} onClose={() => resolveConflict(false)} labelledBy={titleId} size="sm" showHandle={false}>
+    <Sheet open={Boolean(conflict)} onClose={closeConflict} labelledBy={titleId} size="sm" showHandle={false}>
       <div className="px-4 pb-4 pt-6 text-center sm:px-6 sm:pb-6 sm:pt-7">
         <span className="mx-auto mb-3 grid size-11 sm:mb-4 sm:size-14 place-items-center rounded-full bg-coral-soft text-coral">
           <ShoppingBag className="size-5 sm:size-6" />
@@ -75,7 +75,7 @@ function ConflictDialog() {
         </h2>
         <p className="mx-auto mt-1.5 max-w-[320px] text-[13px] sm:mt-2 sm:text-[14px] leading-relaxed text-fg-2">
           Sua sacola tem itens de <b className="font-semibold text-ink">{conflict?.otherName}</b>. Para{" "}
-          {conflict?.reorder ? "repetir o pedido" : "pedir"} na {store.name}, a sacola anterior será limpa.
+          {conflict?.reorder ? "repetir o pedido" : "começar uma"} de {store.name}, a sacola anterior será limpa.
         </p>
         <div className="mt-4 grid gap-2 sm:mt-6">
           <button

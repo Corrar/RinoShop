@@ -371,6 +371,9 @@ describe("estado vazio: diz se o botão aparece nesta loja", () => {
     await setStore({ sellsVehicles: false, categoryId: await cat("moda") });
     await setItem("FIXED");
     await says("“Minha loja presta serviços”");
+    // tudo esgotado: continua sendo loja de produtos, não garagem
+    await db.product.updateMany({ where: { storeId }, data: { available: false } });
+    await says("Ele aparece em quem presta serviço e em loja sem produtos cadastrados");
     await setStore({ categoryId: await cat("servicos"), acceptingOrders: false });
     await says("pedidos estão pausados");
   });

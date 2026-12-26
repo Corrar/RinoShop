@@ -12,13 +12,46 @@ export function cleanPriceType(v: unknown): PriceType {
   return v === "FROM" || v === "QUOTE" ? v : "FIXED";
 }
 
-/** Preço como o cliente lê: "R$ 50,00", "a partir de R$ 50,00" ou "Sob orçamento" */
-export function priceText(p: { price: number; promoPrice?: number | null; priceType?: string | null }): string {
+type Priced = { price: number; promoPrice?: number | null; priceType?: string | null };
+/** o que esta regra lê de um grupo de opções (OptionGroup de lib/cart, que importa este arquivo) */
+type RequiredGroup = { min: number; fixed?: boolean; choices: readonly { price: number }[] };
+
+/** Preço que vale agora: o promocional, quando é menor */
+const valueOf = (p: Priced) => (p.promoPrice != null && p.promoPrice >= 0 && p.promoPrice < p.price ? p.promoPrice : p.price);
+
+/** O mínimo que as escolhas obrigatórias somam ao preço (item que já vem no combo não é escolha) */
+export function requiredExtra(options: readonly RequiredGroup[]): number {
+  return options
+    .filter((g) => g.min > 0 && !g.fixed)
+    .flatMap((g) => g.choices.map((c) => c.price).sort((a, b) => a - b).slice(0, g.min))
+    .reduce((a, b) => a + b, 0);
+}
+
+/**
+ * Preço para MOSTRAR. Item gravado com zero e o valor no tamanho obrigatório não é de graça: vira
+ * "a partir de" o tamanho mais barato. A conta da sacola segue com o preço gravado.
+ */
+export function shownPrice(p: Priced & { options: readonly RequiredGroup[] }): { price: number; promoPrice: number | null; priceType: PriceType } {
+  const priceType = cleanPriceType(p.priceType);
+  const extra = priceType !== "QUOTE" && valueOf(p) === 0 ? requiredExtra(p.options) : 0;
+  return extra > 0 ? { price: extra, promoPrice: null, priceType: "FROM" } : { price: p.price, promoPrice: p.promoPrice ?? null, priceType };
+}
+
+/** Preço como o cliente lê: "R$ 50,00", "Grátis", "a partir de R$ 50,00" ou "Sob orçamento" */
+export function priceText(p: Priced): string {
   const type = cleanPriceType(p.priceType);
   if (type === "QUOTE") return "Sob orçamento";
-  const promo = p.promoPrice != null && p.promoPrice >= 0 && p.promoPrice < p.price;
-  const value = money(promo ? (p.promoPrice as number) : p.price);
-  return type === "FROM" ? `a partir de ${value}` : value;
+  const value = valueOf(p);
+  if (type === "FROM") return `a partir de ${money(value)}`;
+  return value === 0 ? "Grátis" : money(value);
+}
+
+/** Texto que vai com o link do produto: "Pizza por R$ 50,00 · Bella, no Vitraa" */
+export function productShareText(p: Priced & { name: string; options: readonly RequiredGroup[] }, storeName: string): string {
+  const shown = shownPrice(p);
+  const price = priceText(shown);
+  const how = shown.priceType === "QUOTE" ? "(sob orçamento)" : shown.priceType === "FROM" ? price : price === "Grátis" ? "grátis" : `por ${price}`;
+  return `${p.name} ${how} · ${storeName}, no Vitraa`;
 }
 
 /** O valor final de um pedido com estes itens ainda depende da loja? */
@@ -39,6 +72,9 @@ export function estimateText(total: number, estimate: Estimate, short = false): 
   if (short) return `${money(total)}+`;
   return estimate === "QUOTE" ? `${money(total)} + orçamento` : `a partir de ${money(total)}`;
 }
+
+/** Só itens sob orçamento: "Subtotal R$ 0,00" em cima de "a combinar" parece serviço de graça */
+export const showsSubtotal = (subtotal: number, estimate: Estimate) => subtotal > 0 || estimate !== "QUOTE";
 
 /** Total de um pedido já feito, a partir dos itens gravados nele */
 export function orderTotalText(o: { total: number; items: readonly { priceType?: string | null }[] }, short = false): string {

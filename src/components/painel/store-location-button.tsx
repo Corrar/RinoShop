@@ -103,7 +103,7 @@ export function StoreLocationButton({ onFound, className }: { onFound: (place: S
           role={message.tone === "error" ? "alert" : "status"}
           className={cn(
             "text-[13px] leading-snug",
-            message.tone === "error" ? "font-medium text-[#B42318]" : message.tone === "warn" ? "font-medium text-[#6B4E00]" : "text-fg-2",
+            message.tone === "error" ? "font-medium text-danger-deep" : message.tone === "warn" ? "font-medium text-amber-deep" : "text-fg-2",
           )}
         >
           {message.text}

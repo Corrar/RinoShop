@@ -18,7 +18,7 @@ export default async function EditVehiclePage(props: PageProps<"/painel/veiculos
   return (
     <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-6">
       <BigHeader eyebrow="Veículos" title="Editar veículo" description={vehicleTitle(row)} />
-      <VehicleForm item={toFormItem(row)} storePhone={store.whatsapp ? (phone(store.whatsapp) ?? "") : ""} />
+      <VehicleForm item={toFormItem(row)} storePhone={store.whatsapp ? (phone(store.whatsapp) ?? "") : ""} storeSlug={store.slug} />
     </div>
   );
 }

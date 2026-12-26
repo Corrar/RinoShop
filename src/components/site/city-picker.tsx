@@ -6,13 +6,14 @@ import { createPortal } from "react-dom";
 import { Check, ChevronDown, MapPin, Search, X } from "lucide-react";
 import { MapsPin } from "@/components/brand/maps-pin";
 import { cn, normalize } from "@/lib/utils";
-import { useVisibleViewport } from "@/components/site/use-visible-viewport";
 import { AddressSection } from "@/components/site/address-section";
 import { saveCityCookie } from "@/components/site/city-cookie";
-import { shortAddress } from "@/components/site/address-store";
+import { leaveCityAddress, shortAddress } from "@/components/site/address-store";
 import { customerStore } from "@/components/site/cart/cart-storage";
 import { useLocalStore } from "@/components/site/cart/local-store";
 import { useCity } from "@/components/site/city-context";
+import { Sheet } from "@/components/site/store/sheet";
+import { trapKeys } from "@/components/ui/use-modal";
 import { SERVED_CITIES, SERVED_CITIES_TEXT, type ServedCity } from "@/lib/served-cities";
 
 /** Cidades da região que ainda não têm o Vitraa (aparecem apagadas, "Indisponível") */
@@ -40,17 +41,17 @@ const CITIES: CityRow[] = [
  * Seletor de cidade do topo. Mostra as cidades da região; as que ainda não têm o
  * Vitraa aparecem apagadas com o selo "Indisponível".
  * - "chip": pílula dentro da busca (desktop), abre um balão ancorado;
- * - "title": "Rinópolis, SP ⌄" no topo do celular, abre uma folha de baixo.
+ * - "title": "Rinópolis, SP ⌄" no topo do celular, abre uma folha de baixo (o Voltar do Android a fecha).
  */
 export function CityPicker({ variant }: { variant: "chip" | "title" }) {
   const city = useCity();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
   // com endereço salvo, o topo mostra a rua (como nos apps de entrega)
   const street = shortAddress(useLocalStore(customerStore).address.trim());
-  // folha do celular: com o teclado aberto, ela sobe e fica inteira acima dele
-  const visible = useVisibleViewport(open && variant === "title");
+  const titleId = useId();
   const place = () => {
     const r = trigger.current?.getBoundingClientRect();
     if (r) setAnchor({ top: r.bottom + 12, right: Math.max(12, window.innerWidth - r.right - 8) });
@@ -62,17 +63,13 @@ export function CityPicker({ variant }: { variant: "chip" | "title" }) {
     return () => window.removeEventListener("resize", place);
   }, [open, variant]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        trigger.current?.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
+  // teclado do balão: o foco entra nele e volta ao botão ao fechar. Na folha, quem cuida disso é o Sheet
+  useEffect(
+    () => (open && variant === "chip" ? trapKeys(() => box.current, { focus: box.current, onEscape: () => setOpen(false) }) : undefined),
+    [open, variant],
+  );
+
+  const close = () => setOpen(false);
 
   return (
     <>
@@ -111,45 +108,42 @@ export function CityPicker({ variant }: { variant: "chip" | "title" }) {
         </button>
       )}
 
-      {open &&
+      {variant === "title" ? (
+        <Sheet open={open} onClose={close} labelledBy={titleId} size="sm">
+          <CityPanel onClose={close} titleId={titleId} sheet className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-4 pt-7" />
+        </Sheet>
+      ) : (
+        open &&
         createPortal(
-          variant === "chip" ? (
-            <div className="fixed inset-0 z-[70]" onMouseDown={() => setOpen(false)}>
-              <div
-                className="popover-in absolute w-[360px] origin-top-right"
-                style={anchor ? { top: anchor.top, right: anchor.right } : { visibility: "hidden" }}
-                onMouseDown={(e) => e.stopPropagation()}
-              >
-                <CityPanel onClose={() => setOpen(false)} className="rounded-[26px] shadow-[0_24px_60px_-12px_rgb(0_0_0/.25),0_0_0_1px_rgb(0_0_0/.04)]" />
-              </div>
-            </div>
-          ) : (
+          <div className="fixed inset-0 z-[70]" onMouseDown={close}>
             <div
-              className="fixed inset-0 z-[70] flex items-end bg-black/30 backdrop-blur-[2px]"
-              style={visible}
-              onClick={() => setOpen(false)}
+              ref={box}
+              tabIndex={-1}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby={titleId}
+              className="popover-in absolute w-[360px] origin-top-right outline-none"
+              style={anchor ? { top: anchor.top, right: anchor.right } : { visibility: "hidden" }}
+              onMouseDown={(e) => e.stopPropagation()}
             >
-              <div className="sheet-up flex max-h-[calc(100%-12px)] w-full flex-col" onClick={(e) => e.stopPropagation()}>
-                <CityPanel
-                  onClose={() => setOpen(false)}
-                  sheet
-                  className={cn("min-h-0 rounded-t-[22px]", visible ? "pb-3" : "pb-[max(16px,env(safe-area-inset-bottom))]")}
-                />
-              </div>
+              <CityPanel onClose={close} titleId={titleId} className="rounded-[26px] p-4 shadow-[0_24px_60px_-12px_rgb(0_0_0/.25),0_0_0_1px_rgb(0_0_0/.04)]" />
             </div>
-          ),
+          </div>,
           document.body,
-        )}
+        )
+      )}
     </>
   );
 }
 
 function CityPanel({
   onClose,
+  titleId,
   sheet,
   className,
 }: {
   onClose: () => void;
+  titleId: string;
   sheet?: boolean;
   className?: string;
 }) {
@@ -162,20 +156,17 @@ function CityPanel({
   const choose = (c: ServedCity) => {
     if (c.slug === city.slug) return onClose();
     saveCityCookie(c.slug);
-    const prefs = customerStore.get();
-    if (prefs.address || prefs.reference) customerStore.set({ ...prefs, address: "", reference: "" });
+    leaveCityAddress();
     startSwitch(() => {
       router.refresh();
       onClose();
     });
   };
-  const titleId = useId();
   const nq = normalize(q.trim());
   const list = CITIES.filter((c) => !nq || normalize(c.name).includes(nq));
 
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={cn("flex flex-col gap-3 bg-card p-4", className)}>
-      {sheet && <span aria-hidden className="mx-auto -mt-1 mb-0 h-1 w-9 shrink-0 rounded-full bg-line-2" />}
+    <div className={cn("flex flex-col gap-3 bg-card", className)}>
       <div className="flex shrink-0 items-start justify-between gap-3 px-1">
         <div className="grid gap-0.5">
           <h2 id={titleId} className={cn("font-semibold tracking-[-0.02em] text-ink", sheet ? "text-[16px]" : "text-[19px]")}>
@@ -187,7 +178,7 @@ function CityPanel({
           type="button"
           onClick={onClose}
           aria-label="Fechar"
-          className={cn("hit relative grid shrink-0 place-items-center rounded-full bg-sunken text-fg-2 transition-colors hover:bg-raised hover:text-ink", sheet ? "size-8" : "size-9")}
+          className={cn("hit relative grid shrink-0 place-items-center rounded-full bg-sunken text-fg-2 transition-colors hover:bg-raised hover:text-ink", sheet ? "z-30 size-8" : "size-9")}
         >
           <X className={sheet ? "size-4" : "size-[18px]"} />
         </button>
@@ -207,7 +198,7 @@ function CityPanel({
         />
       </label>
 
-      <ul className={cn("no-scrollbar -mx-1 grid min-h-0 gap-0.5 overflow-y-auto px-1", sheet ? "max-h-[40dvh]" : "max-h-[260px]")}>
+      <ul className={cn("no-scrollbar -mx-1 grid grid-cols-[minmax(0,1fr)] gap-0.5 overflow-y-auto px-1", sheet ? "max-h-[40dvh] min-h-24" : "max-h-[260px] min-h-0")}>
         {list.map((c) => {
           const available = c.served !== null;
           const current = c.served?.slug === city.slug;

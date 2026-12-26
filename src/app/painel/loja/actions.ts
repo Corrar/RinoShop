@@ -10,17 +10,20 @@ import { checked, formToObject, invalid, type ActionState } from "@/components/p
 import { hoursSchema, imageUrl, optionalPhone, optionalText, intField, moneyField, multilineText } from "@/components/painel/schemas";
 import { parsePayments, parseZones } from "@/lib/cart";
 import { readStoreServiceFields } from "@/lib/service-product";
-import { bookingSaveError } from "@/lib/booking";
+import { bookingSaveError, parseBooking } from "@/lib/booking";
 import { newCalendarToken } from "@/lib/calendar-feed-server";
 import { disconnectStore } from "@/lib/google-calendar-sync";
 import { inBackground, syncWalletPlace, syncWalletStore } from "@/lib/google-wallet-sync";
 import { siteUrl } from "@/lib/site";
+import { storeSavedMessage } from "@/lib/store-live";
 import { parseSocial, type SocialKey } from "@/lib/socials";
 import { storePixKeyInput } from "@/lib/order-pix";
 import { rateLimit } from "@/lib/rate-limit";
 import { verificationEnabled, verificationRunning, verifyStore } from "@/lib/store-verification/run";
 import { keyFieldsChanged, liveRecheckNeeded } from "@/lib/store-verification/when";
 import { deliveryFieldsOnSave } from "@/lib/store-delivery";
+import { zoneFeeError } from "@/lib/typed-money";
+import { onlyChanged, readChanged, type StoreField } from "@/lib/store-save";
 
 /** @, link ou nome da rede social → valor limpo (ou o erro para o campo) */
 const social = (key: SocialKey) =>
@@ -105,12 +108,17 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
   const parsed = schema.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
   const v = parsed.data;
+  // o formulário vem inteiro, com os valores de quando a tela abriu: vale só o que a pessoa mudou nela (ver lib/store-save.ts)
+  const changed = readChanged(fd.get("changed"));
+  const touched = (...keys: StoreField[]) => !changed || keys.some((k) => changed.has(k));
 
   // ativa, ou a que a loja já tem: a categoria que o admin escondeu não pode travar o resto do formulário
-  const category = await db.category.findFirst({ where: { id: v.categoryId, OR: [{ active: true }, { id: store.categoryId }] } });
+  const categoryId = touched("categoryId") ? v.categoryId : store.categoryId;
+  const category = await db.category.findFirst({ where: { id: categoryId, OR: [{ active: true }, { id: store.categoryId }] } });
   if (!category) return { ok: false, message: "Categoria inválida.", errors: { categoryId: ["Escolha uma categoria."] } };
   // segunda categoria: diferente da principal e ativa (ou a que a loja já tinha)
-  const extraCategoryId = v.extraCategoryId && v.extraCategoryId !== category.id ? v.extraCategoryId : null;
+  const extra = touched("extraCategoryId") ? v.extraCategoryId : store.extraCategoryId;
+  const extraCategoryId = extra && extra !== category.id ? extra : null;
   if (
     extraCategoryId &&
     extraCategoryId !== store.extraCategoryId &&
@@ -124,7 +132,10 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
   const payments = typeof paymentsRaw === "string" ? parsePayments(paymentsRaw).join(",") : undefined;
 
   const deliveryAvailable = checked(fd, "deliveryAvailable");
-  const zones = parseZones(safeJson(fd.get("deliveryZones")));
+  const sentZones = safeJson(fd.get("deliveryZones"));
+  const zoneError = deliveryAvailable && touched("zones", "zonesOnly") ? zoneFeeError(sentZones) : null;
+  if (zoneError) return { ok: false, message: zoneError, errors: { deliveryZones: [zoneError] } };
+  const zones = parseZones(sentZones);
   const pickupAvailable = checked(fd, "pickupAvailable");
   const tags = v.tags
     .split(",")
@@ -135,18 +146,16 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
 
   // ramo, agenda e horário marcado (limpos no servidor; ausentes = não mexe)
   const service = readStoreServiceFields(fd);
-  // horário marcado sai do horário de funcionamento: sem ele não há horário para oferecer
-  const bookingError = service.booking ? bookingSaveError(service.booking, JSON.stringify(v.openingHours)) : null;
+  // horário marcado sai do horário de funcionamento: sem ele não há horário para oferecer.
+  // Confere com o que vai valer (o que mudou aqui junto com o que já estava gravado)
+  const bookingError =
+    service.booking && touched("booking", "hours", "services", "categoryId")
+      ? bookingSaveError(touched("booking") ? service.booking : parseBooking(store.booking), touched("hours") ? JSON.stringify(v.openingHours) : store.openingHours)
+      : null;
   if (bookingError) return { ok: false, message: bookingError, errors: { booking: [bookingError] } };
 
-  const moved = store.address !== v.address || store.neighborhood !== v.neighborhood;
-  // "Usar a localização atual" na loja: o GPS vira o pino (mais certo que achar o endereço no mapa).
-  // Só vale perto da cidade da loja; fora disso o formulário é ignorado e o endereço é procurado como sempre
-  const pin = gpsPinFor(fd.get("gpsLat"), fd.get("gpsLng"), store.city, store.state);
-  await db.store.update({
-    // o id vem da sessão (requireMerchant), nunca do formulário
-    where: { id: store.id },
-    data: {
+  const data = onlyChanged(
+    {
       name: v.name,
       tagline: v.tagline,
       description: v.description,
@@ -167,12 +176,6 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
       payments,
       address: v.address,
       neighborhood: v.neighborhood,
-      // endereço mudou: o pino do mapa é procurado de novo
-      ...(pin
-        ? { latitude: pin.lat, longitude: pin.lng, geocodedAt: new Date() }
-        : moved
-          ? { latitude: null, longitude: null, geocodedAt: null }
-          : {}),
       // entrega desligada não apaga bairros, taxa nem tempos (ver lib/store-delivery.ts)
       ...deliveryFieldsOnSave(deliveryAvailable, v, zones, checked(fd, "deliveryZonesOnly")),
       pickupAvailable,
@@ -185,15 +188,39 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
       priceLevel: v.priceLevel,
       tags,
       openingHours: JSON.stringify(v.openingHours),
+    },
+    changed,
+  );
+  // ramo nunca gravado: entra o da categoria, que a tela já mostra marcado
+  if (!store.serviceKind && service.serviceKind) data.serviceKind = service.serviceKind;
+  // a loja como vai ficar: daqui para baixo se compara com ela, não com os valores antigos que a tela mandou
+  const next = { ...store, ...data };
+
+  const moved = store.address !== next.address || store.neighborhood !== next.neighborhood;
+  // "Usar a localização atual" na loja: o GPS vira o pino (mais certo que achar o endereço no mapa).
+  // Só vale perto da cidade da loja; fora disso o formulário é ignorado e o endereço é procurado como sempre.
+  // O ponto continua no formulário depois de salvo: só conta quando o endereço mudou nesta tela
+  const pin = touched("address", "neighborhood", "gps") ? gpsPinFor(fd.get("gpsLat"), fd.get("gpsLng"), store.city, store.state) : null;
+  await db.store.update({
+    // o id vem da sessão (requireMerchant), nunca do formulário
+    where: { id: store.id },
+    data: {
+      ...data,
+      // endereço mudou: o pino do mapa é procurado de novo
+      ...(pin
+        ? { latitude: pin.lat, longitude: pin.lng, geocodedAt: new Date() }
+        : moved
+          ? { latitude: null, longitude: null, geocodedAt: null }
+          : {}),
       // o selo de verificada confere o nome com o CNPJ: trocou o nome, o selo sai até o admin conferir de novo
-      ...(store.verified && v.name !== store.name ? { verified: false } : {}),
+      ...(store.verified && next.name !== store.name ? { verified: false } : {}),
     },
   });
 
   // loja ainda em análise e o lojista mexeu no que a verificação confere: confere de novo
   // (ex.: colocou o Instagram ou trocou a foto que o agente estranhou)
   // Conferência já rodando: ela mesma percebe a mudança, não decide nada e fica para refazer
-  if (store.status === "PENDING" && keyFieldsChanged(store, v) && verificationEnabled()) {
+  if (store.status === "PENDING" && keyFieldsChanged(store, next) && verificationEnabled()) {
     const [running, edits] = await Promise.all([
       verificationRunning(store.id),
       db.storeVerification.count({ where: { storeId: store.id, trigger: "edit" } }),
@@ -207,7 +234,7 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
 
   // loja no ar mexeu no que o cliente vê primeiro: reconfere (no máximo 2 por dia). A loja segue
   // no ar; se o agente estranhar, o admin é chamado (lib/store-verification/run.ts)
-  if (store.status === "ACTIVE" && verificationEnabled() && liveRecheckNeeded(store, v)) {
+  if (store.status === "ACTIVE" && verificationEnabled() && liveRecheckNeeded(store, next)) {
     // conferência já rodando: não gasta a cota do dia, ela percebe a mudança e o cron refaz
     if (!(await verificationRunning(store.id)) && (await rateLimit(`verify:live:${store.id}`, 2, 24 * 60 * 60)).ok) {
       const storeId = store.id;
@@ -216,17 +243,15 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
   }
 
   // nome, logo, capa ou cor mudaram: os cartões na Carteira do Google mudam junto
-  const lookChanged = (["name", "logoUrl", "coverUrl"] as const).some((k) => (store[k] ?? null) !== (v[k] ?? null));
+  const lookChanged = (["name", "logoUrl", "coverUrl"] as const).some((k) => (store[k] ?? null) !== (next[k] ?? null));
   const storeId = store.id;
   // endereço ou ponto mudou: acha o ponto no mapa e leva para a Carteira (aviso perto da loja)
   if (moved || pin) inBackground(() => syncWalletPlace(storeId));
-  else if (lookChanged || v.brandColor.toUpperCase() !== store.brandColor.toUpperCase()) inBackground(() => syncWalletStore(storeId));
+  else if (lookChanged || next.brandColor.toUpperCase() !== store.brandColor.toUpperCase()) inBackground(() => syncWalletStore(storeId));
   revalidatePath("/painel", "layout");
   revalidatePath(`/loja/${store.slug}`);
   revalidatePath("/");
-  if (store.status === "PENDING")
-    return { ok: true, message: "Pronto! Salvamos. Sua loja ainda está em análise: conferimos de novo e avisamos quando entrar no ar." };
-  return { ok: true, message: "Pronto! Sua loja foi atualizada e já aparece assim no app." };
+  return { ok: true, message: storeSavedMessage(store.status) };
 }
 
 /** Endereço da agenda (.ics) para um token; fica só no painel do dono da loja */

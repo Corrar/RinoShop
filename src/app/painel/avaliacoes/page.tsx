@@ -5,7 +5,8 @@ import { CheckCheck, ChevronRight, MessageSquareText, QrCode, Star } from "lucid
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { percent, relative } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { cn, initials } from "@/lib/utils";
+import { replyProgress, waitsReply } from "@/lib/review-replies";
 import { UploadedImage } from "@/components/ui/uploaded-image";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { BigHeader, SURFACE } from "@/components/painel/surface";
@@ -28,7 +29,7 @@ function loadReviews(storeId: string) {
 
 const FILTERS = [
   { key: "todas", label: "Todas", test: () => true },
-  { key: "sem-resposta", label: "Sem resposta", test: (r: Review) => !r.reply },
+  { key: "sem-resposta", label: "Sem resposta", test: waitsReply },
   { key: "criticas", label: "Notas baixas", test: (r: Review) => r.rating <= 3 },
   { key: "comentarios", label: "Com comentário", test: (r: Review) => r.comment.trim().length > 0 },
 ] as const;
@@ -55,9 +56,8 @@ export default async function AvaliacoesPage({ searchParams }: PageProps<"/paine
   const avg = total ? reviews.reduce((s, r) => s + r.rating, 0) / total : 0;
   const dist = [5, 4, 3, 2, 1].map((n) => ({ n, count: reviews.filter((r) => r.rating === n).length }));
   const maxCount = Math.max(1, ...dist.map((d) => d.count));
-  const answered = reviews.filter((r) => r.reply).length;
-  // mesma conta do menu e do início: nota sem comentário não tem o que responder
-  const unanswered = reviews.filter((r) => !r.reply && r.comment.trim()).length;
+  // mesma conta do menu, do início e do filtro "Sem resposta"
+  const { answered, waiting: unanswered, toAnswer } = replyProgress(reviews);
 
   const filterKey = FILTERS.some((f) => f.key === sp.filtro) ? String(sp.filtro) : "todas";
   const filter = FILTERS.find((f) => f.key === filterKey)!;
@@ -136,14 +136,18 @@ export default async function AvaliacoesPage({ searchParams }: PageProps<"/paine
               <p className="text-[15px] font-semibold leading-snug text-ink">
                 {unanswered
                   ? `${unanswered} ${unanswered === 1 ? "avaliação espera" : "avaliações esperam"} sua resposta`
-                  : "Você respondeu todas as avaliações"}
+                  : toAnswer
+                    ? "Você respondeu todos os comentários"
+                    : "Nenhum comentário para responder ainda"}
               </p>
-              <div className="flex items-center gap-3">
-                <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-sunken">
-                  <span className="block h-full rounded-full bg-ink" style={{ width: `${(answered / total) * 100}%` }} />
-                </span>
-                <span className="shrink-0 text-[12.5px] font-medium text-fg-2 tabular-nums">{percent(answered / total)} respondidas</span>
-              </div>
+              {toAnswer > 0 && (
+                <div className="flex items-center gap-3">
+                  <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-sunken">
+                    <span className="block h-full rounded-full bg-ink" style={{ width: `${(answered / toAnswer) * 100}%` }} />
+                  </span>
+                  <span className="shrink-0 text-[12.5px] font-medium text-fg-2 tabular-nums">{percent(answered / toAnswer)} respondidas</span>
+                </div>
+              )}
             </div>
             {unanswered > 0 && filterKey !== "sem-resposta" && (
               <Link
@@ -201,7 +205,7 @@ export default async function AvaliacoesPage({ searchParams }: PageProps<"/paine
               </p>
               <p className="max-w-sm text-[14px] text-fg-2">
                 {filterKey === "sem-resposta"
-                  ? "Você respondeu todas as avaliações. Seus clientes notam esse cuidado."
+                  ? "Nenhum comentário espera sua resposta. Seus clientes notam esse cuidado."
                   : "Nenhuma avaliação neste filtro."}
               </p>
               <Link
@@ -212,7 +216,7 @@ export default async function AvaliacoesPage({ searchParams }: PageProps<"/paine
               </Link>
             </section>
           ) : (
-            <ul className="grid gap-3">
+            <ul className="grid grid-cols-[minmax(0,1fr)] gap-3">
               {shown.map((r) => (
                 <ReviewCard key={r.id} review={r} storeName={store.name} />
               ))}
@@ -227,15 +231,15 @@ export default async function AvaliacoesPage({ searchParams }: PageProps<"/paine
 function ReviewCard({ review: r, storeName }: { review: Review; storeName: string }) {
   const first = r.user.name.split(" ")[0];
   return (
-    <li className={cn(SURFACE, "grid gap-4 p-5 sm:p-6")}>
+    <li className={cn(SURFACE, "grid grid-cols-[minmax(0,1fr)] gap-4 p-5 sm:p-6")}>
       <div className="flex items-start gap-3">
         <span className="grid size-11 shrink-0 place-items-center rounded-full border-[1.5px] border-line-2 text-[15px] font-bold text-ink">
-          {r.user.name.slice(0, 1).toUpperCase()}
+          {initials(r.user.name)[0]}
         </span>
-        <div className="grid min-w-0 flex-1 gap-1">
+        <div className="grid grid-cols-[minmax(0,1fr)] min-w-0 flex-1 gap-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <p className="truncate text-[16px] font-semibold tracking-[-0.01em] text-ink">{first}</p>
-            {!r.reply && <TagPill size="sm">Sem resposta</TagPill>}
+            {waitsReply(r) && <TagPill size="sm">Sem resposta</TagPill>}
           </div>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <Stars value={r.rating} />
@@ -251,7 +255,7 @@ function ReviewCard({ review: r, storeName }: { review: Review; storeName: strin
         <ReportButton target="REVIEW" id={r.id} className="shrink-0" />
       </div>
       {r.comment.trim() ? (
-        <p className="text-[15px] leading-relaxed text-fg">{r.comment}</p>
+        <p className="whitespace-pre-line text-[15px] leading-relaxed text-fg">{r.comment}</p>
       ) : (
         <p className="text-[13.5px] text-fg-3">Avaliou sem deixar comentário.</p>
       )}

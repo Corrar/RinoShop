@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Bike, ChevronLeft, ChevronRight, Clock, MoonStar, Share, Store as StoreIcon } from "lucide-react";
 import { money } from "@/lib/format";
 import { cn, splitForBadge } from "@/lib/utils";
-import { closedByHours } from "@/lib/hours";
+import { closedByHours, hoursRow, untilText } from "@/lib/hours";
 import { BackLink } from "@/components/ui/back-link";
 import { catalogWord, deliveryLabel, pickupLabel } from "@/lib/verticals";
 import { useStorePage } from "@/components/site/cart/cart-context";
@@ -118,7 +118,7 @@ function VerifiedButton() {
         <span
           role="dialog"
           aria-label="Loja verificada"
-          className="absolute left-0 top-full z-30 mt-2 block w-[min(320px,calc(100vw-32px))] popover-in origin-top-left rounded-[20px] bg-card p-3.5 text-left shadow-[0_18px_40px_-12px_rgb(30_28_24/.35)] ring-1 ring-line sm:p-4"
+          className="absolute left-0 top-full z-30 mt-2 block whitespace-normal w-[min(320px,calc(100vw-32px))] popover-in origin-top-left rounded-[20px] bg-card p-3.5 text-left shadow-[0_18px_40px_-12px_rgb(30_28_24/.35)] ring-1 ring-line sm:p-4"
         >
           <span className="flex items-center gap-2.5">
             <VerifiedBadge title={null} className="size-7 sm:size-8" />
@@ -264,16 +264,16 @@ export function InfoPills({ className, flat = false }: { className?: string; /**
         <button type="button" onClick={openInfo} className={row}>
           <Clock className="size-[18px] shrink-0 text-fg-2 sm:size-5" strokeWidth={2} />
           <span className="line-clamp-2 min-w-0 flex-1 leading-snug sm:line-clamp-1 sm:leading-normal">
-            {store.open && !store.acceptingOrders && !store.garage ? (
+            {hoursRow(store) === "paused" ? (
               <>
-                <span className="font-medium text-[#b7791f]">Pedidos pausados</span>
+                <span className="font-medium text-amber-deep">Pedidos pausados</span>
                 <span className="text-fg-2"> • {store.pausedLabel ?? "a loja volta a aceitar em breve"}</span>
               </>
             ) : store.open ? (
               <>
                 <span className="font-medium text-mint">Aberta agora</span>
                 {/* "Aberto até 23:59" repetia o "Aberta" e cortava a hora no celular */}
-                <span className="text-fg-2"> • {store.openLabel.replace(/^Aberto até /, "até ")}</span>
+                <span className="text-fg-2"> • {untilText(store.openLabel)}</span>
               </>
             ) : (
               <span className="text-fg-2">Horários de funcionamento</span>

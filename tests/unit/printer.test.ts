@@ -295,8 +295,34 @@ describe("impressão automática", () => {
     const list = [o("a", "19:50", "ACCEPTED", "20:05"), o("b", "20:10")];
     expect(waitingToPrint(list, on, "accepted", [], now).map((x) => x.id)).toEqual(["a"]);
   });
-  it("pedido de ontem não sai quando a impressora volta", () => {
-    expect(waitingToPrint([o("a", "20:10")], on, "new", [], now + 13 * 3_600_000)).toEqual([]);
+  it("pedido aceito ontem não sai quando a impressora volta", () => {
+    expect(waitingToPrint([o("a", "20:10", "ACCEPTED", "20:12")], on, "new", [], now + 13 * 3_600_000)).toEqual([]);
+  });
+  it("sem resposta desde ontem (loja fechada de noite): sai quando o aparelho liga", () => {
+    expect(waitingToPrint([o("a", "20:10")], on, "new", [], now + 13 * 3_600_000).map((x) => x.id)).toEqual(["a"]);
+    // a loja aceitou em casa agora há pouco: também não é pedido velho
+    const casa = { ...o("b", "20:10", "ACCEPTED"), acceptedAt: "2026-12-26T09:30:00.000Z" };
+    expect(waitingToPrint([casa], on, "new", [], now + 13 * 3_600_000).map((x) => x.id)).toEqual(["b"]);
+  });
+  it("aceito ontem para hoje: a idade conta da hora combinada, não do aceite", () => {
+    const manha = now + 13 * 3_600_000; // 26/12, 07:00 em SP
+    const aceito = (id: string, over: object) => ({ ...o(id, "20:10", "ACCEPTED", "20:12"), ...over });
+    const list = [
+      aceito("hora", { preferredSlot: "2026-12-26|18:30" }),
+      aceito("periodo", { preferredSlot: "2026-12-26|MORNING" }),
+      aceito("encomenda", { leadTimeDays: 2 }),
+      aceito("prazo", { leadTimeDays: 1, etaMinutes: 3 * 1440 }),
+      aceito("passou", { preferredSlot: "2026-12-25|17:30" }),
+      aceito("rapido", { etaMinutes: 45 }),
+    ];
+    for (const when of ["new", "accepted"] as const) expect(waitingToPrint(list, on, when, [], manha).map((x) => x.id)).toEqual(["hora", "periodo", "encomenda", "prazo"]);
+    // dois dias depois só a encomenda com prazo maior ainda está por fazer
+    expect(waitingToPrint(list, on, "new", [], manha + 2 * 86_400_000).map((x) => x.id)).toEqual(["prazo"]);
+  });
+  it("a hora combinada é no relógio da cidade da loja (MS uma hora depois)", () => {
+    const at = (tz: "America/Sao_Paulo" | "America/Campo_Grande") => ({ ...o(tz, "20:10", "ACCEPTED", "20:12"), preferredSlot: "2026-12-25|18:00", tz });
+    const cedo = Date.parse("2026-12-26T09:30:00.000Z"); // 12h30 depois das 18:00 de SP, 11h30 depois das de MS
+    expect(waitingToPrint([at("America/Sao_Paulo"), at("America/Campo_Grande")], on, "new", [], cedo).map((x) => x.id)).toEqual(["America/Campo_Grande"]);
   });
   it("lê o que está guardado sem quebrar", () => {
     expect(cleanAuto({ on: true })).toEqual({ on: false, since: null, awake: true });
@@ -307,4 +333,10 @@ describe("impressão automática", () => {
     expect(list).toHaveLength(PRINTED_MAX);
     expect(list.at(-1)).toBe(`o${PRINTED_MAX + 4}`);
   });
+});
+
+it("só serviço sob orçamento: sem 'Subtotal R$ 0,00' em cima do total a combinar", () => {
+  const quote = order({ items: [{ productId: "s", name: "Dia da noiva", qty: 1, unitPrice: 0, note: "", options: [], priceType: "QUOTE" }], subtotal: 0, discount: 0, deliveryCharged: 0, total: 0, mode: "PICKUP", couponCode: null });
+  expect(orderTickets(quote, cfg(), store, "full").map((x) => words(x.rows)).join("\n")).not.toContain("Subtotal");
+  expect(orderTickets(order(), cfg(), store, "full").map((x) => words(x.rows)).join("\n")).toContain("Subtotal|R$ 46,00");
 });

@@ -148,6 +148,14 @@ describe("sendQuote", () => {
     if (!r.ok) throw new Error(r.message);
     expect((await db.quote.findUniqueOrThrow({ where: { id: r.id } })).text).toBe(lines);
   });
+  it("loja de produtos: envio direto é recusado, mesmo com tudo esgotado", async () => {
+    const message = "Esta loja não recebe pedido de orçamento pelo app. Atualize a página.";
+    const s = await newStore("produtos", "moda", {}, ["FIXED"]);
+    expect(await sendQuote(form(s.id))).toEqual({ ok: false, message });
+    await db.product.updateMany({ where: { storeId: s.id }, data: { available: false } });
+    expect(await sendQuote(form(s.id))).toEqual({ ok: false, message });
+    expect(await db.quote.count({ where: { storeId: s.id } })).toBe(0);
+  });
   it("loja que pausou com a página aberta: recusa com o motivo, sem trocar a chave", async () => {
     const s = await newStore("fechou", "servicos", { acceptingOrders: false });
     expect(await sendQuote(form(s.id))).toEqual({ ok: false, message: "A loja pausou os pedidos pelo app agora. Tente daqui a pouco." });

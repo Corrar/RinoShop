@@ -11,6 +11,7 @@ import { pickMyAddress, saveMyAddress } from "@/app/(site)/perfil/address-action
 import { useAccountId } from "./account-context";
 import { saveCityCookie } from "./city-cookie";
 import { rememberPosition } from "./store-distance";
+import { isNewVersionError, reloadForNewVersion } from "@/lib/safe-action";
 import { nearestServedCity } from "@/lib/store-location";
 import { MapsPin } from "@/components/brand/maps-pin";
 import { toast } from "@/components/ui/toast";
@@ -92,7 +93,7 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
   /** Toque num endereço da conta: passa a ser o do aparelho (e troca a vitrine se for de outra cidade) */
   function choose(a: SavedAddressView) {
     dropLocate();
-    saveAddress(partsOf(a), userId);
+    saveAddress(partsOf(a), userId, a.city);
     addressMetaStore.set((m) => ({ ...m, owner: userId ?? "", savedId: a.id }));
     void pickMyAddress(a.id).catch(() => {});
     if (a.city !== city.slug && servedCityBySlug(a.city)) {
@@ -169,8 +170,8 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
     const a = { ...draft, number: noNumber ? "" : draft.number };
     if (!a.street.trim()) return setError("Informe a rua.");
     if (!noNumber && !a.number.trim()) return setError("Informe o número ou marque “Sem número”.");
-    saveAddress(a, userId);
     const slug = gpsCity ?? city.slug;
+    saveAddress(a, userId, slug);
     if (slug !== city.slug) {
       saveCityCookie(slug);
       router.refresh();
@@ -187,8 +188,12 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
           setMode("idle");
           return onSaved();
         }
-      } catch {
-        toast.error("Sem conexão: o endereço ficou só neste aparelho.");
+      } catch (e) {
+        // no aparelho já está salvo; com versão nova no ar, só recarregar resolve
+        if (isNewVersionError(e)) reloadForNewVersion();
+        else toast.error("Não deu para salvar na sua conta agora. O endereço ficou só neste aparelho.");
+        setMode("idle");
+        return onSaved();
       } finally {
         setBusy(false);
       }
@@ -260,11 +265,11 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
   }
 
   return (
-    <section aria-label="Endereço de entrega" className="grid shrink-0 gap-2">
+    <section aria-label="Endereço de entrega" className="grid grid-cols-[minmax(0,1fr)] shrink-0 gap-2">
       {userId && list && list.length > 0 && (
-        <div className="grid gap-1.5">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
           <h3 className="px-1 text-[12.5px] sm:text-[13px] font-semibold text-fg-2">Seus endereços</h3>
-          <ul className="grid gap-1.5">
+          <ul className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
             {list.map((a) => {
               const current = a.id === inUse?.id;
               return (
@@ -334,7 +339,7 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
           <button
             type="button"
             onClick={() => {
-              clearAddress();
+              clearAddress(userId);
               toast(inUse ? "Endereço removido deste aparelho. Ele continua na sua conta." : "Endereço removido.");
             }}
             aria-label="Remover endereço"

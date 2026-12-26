@@ -370,14 +370,26 @@ function errorText(e: unknown) {
   return e instanceof Error ? e.message.slice(0, 300) : "Erro desconhecido";
 }
 
-/** Avisa o lojista que a loja entrou no ar (pelo agente ou pelo admin). Nunca lança. */
-export async function notifyOwnerApproved(store: { name: string; ownerId: string }) {
+/**
+ * Avisa o lojista que a loja entrou no ar (pelo agente ou pelo admin), no celular e por e-mail: em análise,
+ * o painel ainda não convida a ligar os avisos do celular, então o push quase nunca tem para onde ir. Nunca lança.
+ */
+export async function notifyOwnerApproved(store: { name: string; ownerId: string; owner: { email: string } }) {
   await sendPushToUser(store.ownerId, {
     title: "Sua loja foi aprovada!",
     body: `${store.name} já aparece no Vitraa. Capriche nas fotos e nos produtos.`,
     url: "/painel",
     tag: "vitraa-loja-aprovada",
   }).catch((e) => console.error("push: loja aprovada", e));
+  const mail = buttonEmail({
+    eyebrow: "Cadastro da loja",
+    title: `${store.name} está no ar`,
+    intro: `Sua loja foi aprovada! ${store.name} já aparece no Vitraa e os clientes podem ver a sua página. Confira se o horário, os preços e as fotos estão certos.`,
+    button: "Abrir o painel",
+    url: `${siteUrl()}/painel`,
+    outro: "Precisa mudar alguma coisa? Você edita tudo pelo painel, a qualquer hora.",
+  });
+  await sendEmail(store.owner.email, `Sua loja foi aprovada · ${store.name}`.slice(0, 150), mail.html, mail.text).catch(() => false);
 }
 
 /** Avisa o lojista da recusa (celular e e-mail), com o motivo e o caminho para pedir revisão */

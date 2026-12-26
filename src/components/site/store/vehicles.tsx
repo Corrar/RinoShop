@@ -268,7 +268,13 @@ function VehicleView({ v, url, onClose, onShare }: { v: PublicVehicle; url: stri
     <>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="relative bg-black">
-          <PhotoGallery images={v.images} title={v.title} className="aspect-[4/3]" thumbs />
+          <PhotoGallery
+            images={v.images}
+            title={v.title}
+            className="aspect-[4/3]"
+            thumbs
+            empty={<ItemArt name={v.title} emoji={KIND_EMOJI[v.kind]} className="h-[190px] w-full sm:h-[240px]" rounded="" scale={0.6} />}
+          />
           <div className="absolute right-3 top-3 flex gap-2">
             <button
               type="button"
@@ -287,7 +293,7 @@ function VehicleView({ v, url, onClose, onShare }: { v: PublicVehicle; url: stri
             <StatusBadge status={v.status} className="mb-1 w-fit" />
             <h3 className="text-[18px] sm:text-[22px] font-bold leading-tight tracking-[-0.02em] text-ink">{v.title}</h3>
             {sold ? (
-              <p className="text-[13px] text-fg-2 sm:text-[15px]">Este já foi vendido. Veja os outros da loja ou diga o que você procura.</p>
+              <p className="text-[13px] text-fg-2 sm:text-[15px]">Este já foi vendido. Veja os outros da loja.</p>
             ) : (
               <p className="text-[21px] sm:text-[26px] font-bold tracking-[-0.02em] text-ink">{vehiclePriceText(v.price)}</p>
             )}
@@ -297,12 +303,14 @@ function VehicleView({ v, url, onClose, onShare }: { v: PublicVehicle; url: stri
           {specs.length > 0 && (
             <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {specs.map((s) => (
-                <div key={s.label} className="flex items-center gap-2.5 rounded-[14px] bg-sunken px-3 py-2 sm:py-2.5 [&_svg]:size-4 sm:[&_svg]:size-[18px] [&_svg]:shrink-0 [&_svg]:text-fg-2">
-                  <span aria-hidden>{s.icon}</span>
-                  <div className="min-w-0">
-                    <dt className="text-[12px] text-fg-2">{s.label}</dt>
-                    <dd className="break-words text-[13px] font-semibold leading-tight text-ink sm:text-[14.5px]">{s.value}</dd>
-                  </div>
+                <div key={s.label} className="relative flex min-w-0 flex-col justify-center rounded-[14px] bg-sunken py-2 pl-[38px] pr-3 sm:py-2.5 sm:pl-10 [&_svg]:size-4 sm:[&_svg]:size-[18px] [&_svg]:text-fg-2">
+                  <dt className="text-[12px] text-fg-2">
+                    <span aria-hidden className="absolute left-3 top-1/2 -translate-y-1/2">
+                      {s.icon}
+                    </span>
+                    {s.label}
+                  </dt>
+                  <dd className="break-words text-[13px] font-semibold leading-tight text-ink sm:text-[14.5px]">{s.value}</dd>
                 </div>
               ))}
             </dl>
@@ -349,7 +357,12 @@ function VehicleView({ v, url, onClose, onShare }: { v: PublicVehicle; url: stri
           {!sold && (v.contactName || digits) && (
             <p className="text-[13px] text-fg-2 sm:text-[14px]">
               Negocie com <b className="font-semibold text-ink">{v.contactName ?? store.name}</b>
-              {digits && ` · ${phoneText(digits)}`}
+              {digits && (
+                <>
+                  {" · "}
+                  <span className="whitespace-nowrap">{phoneText(digits)}</span>
+                </>
+              )}
             </p>
           )}
         </div>

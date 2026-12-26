@@ -22,6 +22,7 @@ const nameOf = (p: Item) => splitUnit(photoLabel(p));
 function PriceLine({ item, unit, className }: { item: Item; unit: string | null; className?: string }) {
   const promo = item.promoPrice;
   if (item.priceType === "QUOTE") return <span className={cn("block font-bold text-ink", className)}>Sob orçamento</span>;
+  if ((promo ?? item.price) === 0) return <span className={cn("block font-bold text-mint", className)}>Grátis</span>;
   return (
     <span className={cn("flex min-w-0 flex-wrap items-baseline gap-x-1.5 leading-[1.25] tracking-[-0.02em]", className)}>
       {item.priceType === "FROM" && <small className="text-[11.5px] font-normal tracking-normal text-fg-2 sm:text-[12.5px]">a partir de</small>}
@@ -50,7 +51,13 @@ function StoreLine({ item }: { item: Item }) {
   return (
     <span className="mt-px flex min-w-0 text-[11.5px] leading-[1.35] text-fg-2 sm:text-[12.5px]">
       <span className="truncate">{item.store.name}</span>
-      {closedByHours(item.store) ? <span className="shrink-0">&nbsp;· fechada</span> : item.off && <span className="shrink-0">&nbsp;· fora do horário</span>}
+      {closedByHours(item.store) ? (
+        <span className="shrink-0">&nbsp;· fechada</span>
+      ) : item.store.paused ? (
+        <span className="shrink-0">&nbsp;· pausada</span>
+      ) : (
+        item.off && <span className="shrink-0">&nbsp;· fora do horário</span>
+      )}
     </span>
   );
 }

@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { APP_PURCHASE_BLOCKED } from "@/lib/app-mode";
-import { couponActiveOnSave, planChangeRefusal, productLimitMessage, trialNotice } from "@/lib/plan-rules";
+import { couponActiveOnSave, freePlanConfirm, planChangeRefusal, productLimitMessage, trialNotice } from "@/lib/plan-rules";
 
 const base = { inApp: false, billingEnabled: true, storeStatus: "ACTIVE", priceMonthly: 4990 };
 
@@ -74,5 +75,40 @@ describe("limite do plano: cupons e produtos", () => {
     expect(productLimitMessage(15, false)).toMatch(/upgrade/);
     expect(productLimitMessage(15, true)).not.toMatch(/upgrade|Plano/);
     expect(productLimitMessage(15, true)).toContain("15");
+  });
+});
+
+describe("pergunta antes de voltar para o plano grátis", () => {
+  const now = new Date("2026-12-27T15:00:00Z");
+  const until = new Date("2027-01-26T15:00:00Z");
+  const paid = { status: "ACTIVE", currentPeriodEnd: until as Date | null, plan: { priceMonthly: 9990 } };
+
+  it("com dias pagos pela frente: diz até quando está pago e que eles se perdem", () => {
+    expect(freePlanConfirm(paid, now)).toBe("Mudar para o plano grátis? Seu plano está pago até 26 de jan. de 2027, e esses dias se perdem.");
+  });
+
+  it("em teste: não fala em pago", () => {
+    expect(freePlanConfirm({ ...paid, status: "TRIAL" }, now)).toBe("Mudar para o plano grátis? Seu teste vai até 26 de jan. de 2027 e acaba na hora.");
+  });
+
+  it("plano dado pelo Vitraa, sem data para vencer: também pergunta", () => {
+    expect(freePlanConfirm({ ...paid, currentPeriodEnd: null }, now)).toBe("Mudar para o plano grátis? O seu não tem data para vencer, e só o suporte consegue devolver.");
+  });
+
+  it("nada a perder: troca sem perguntar", () => {
+    expect(freePlanConfirm({ ...paid, currentPeriodEnd: now }, now)).toBeNull();
+    expect(freePlanConfirm({ ...paid, status: "PAST_DUE" }, now)).toBeNull();
+    expect(freePlanConfirm({ ...paid, status: "TRIAL", currentPeriodEnd: null }, now)).toBeNull();
+    expect(freePlanConfirm({ ...paid, plan: { priceMonthly: 0 } }, now)).toBeNull();
+    expect(freePlanConfirm(null, now)).toBeNull();
+  });
+
+  it("os dois botões que levam ao grátis fazem a pergunta, e o botão espera a resposta", () => {
+    const page = readFileSync("src/app/painel/plano/page.tsx", "utf8");
+    const buttons = page.match(/<SubscribeButton [^>]*>/g) ?? [];
+    expect(buttons.filter((b) => b.includes("offerFree.id"))).toEqual([expect.stringContaining("confirm={freePlanConfirm(sub, now)}")]);
+    expect(page.includes("confirm={plan.priceMonthly > 0 ? null : freePlanConfirm(sub, now)}")).toBe(true);
+    const button = readFileSync("src/app/painel/plano/subscribe-button.tsx", "utf8");
+    expect(/if \(confirm && !window\.confirm\(confirm\)\) return;\s*start\(/.test(button)).toBe(true);
   });
 });

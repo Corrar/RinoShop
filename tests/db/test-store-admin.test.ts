@@ -13,6 +13,13 @@ vi.mock("@/lib/google-wallet-sync", async (orig) => ({
   inBackground: (task: () => Promise<void>) => void task(),
   syncWalletPlace,
 }));
+// nenhum e-mail sai de verdade: guarda o texto para conferir
+const mails: string[] = [];
+vi.mock("@/lib/email", async (orig) => ({
+  ...(await orig<typeof import("@/lib/email")>()),
+  emailEnabled: () => true,
+  sendEmail: async (_to: string, _subject: string, html: string, text: string) => (mails.push(`${html}\n${text}`), true),
+}));
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw Object.assign(new Error("NEXT_REDIRECT"), { url });
@@ -123,6 +130,18 @@ describe("loja de teste pelo admin", () => {
       const bad = await invite({ cityId });
       expect(bad.ok).toBe(false);
       expect(bad.errors?.cityId?.[0]).toBeTruthy();
+    }
+  });
+
+  it("e-mail que já tem conta: a resposta e o e-mail não falam em senha que pode não existir", async () => {
+    const email = `${TAG}-google@teste.vitraa`;
+    users.push((await db.user.create({ data: { email, name: "Conta do Google", passwordHash: "x", passwordSet: false, role: "CUSTOMER" }, select: { id: true } })).id);
+    const r = await invite({ email, sendEmail: "on" });
+    expect(r).toMatchObject({ ok: true, invite: { existingAccount: true } });
+    expect(mails).toHaveLength(1);
+    for (const text of [r.message!, mails[0]]) {
+      expect(text).toContain("Google, Apple ou e-mail e senha");
+      expect(text).not.toMatch(/senha (de sempre|que já usa)/);
     }
   });
 

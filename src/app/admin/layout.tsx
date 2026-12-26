@@ -20,8 +20,10 @@ import { requireAdmin } from "@/lib/auth";
 import { getAdminBadges } from "@/lib/queries/admin";
 import { db } from "@/lib/db";
 import { number } from "@/lib/format";
+import { SERVED_CITIES } from "@/lib/served-cities";
 import { Emoji } from "@/components/brand/emoji";
 import { pushPublicKey } from "@/lib/push";
+import { DeviceAccount } from "@/components/site/cart/customer-seed";
 import { AdminPushAuto } from "@/components/admin/admin-push-auto";
 import { ownsActiveStore } from "@/lib/stores";
 
@@ -50,8 +52,10 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
         <Emoji char="🏙️" className="text-[22px]" />
       </span>
       <span className="grid min-w-0 flex-1 leading-tight">
-        <b className="truncate text-[13.5px] font-semibold text-ink">Rinópolis · SP</b>
-        <small className="truncate text-[11.5px] text-fg-3">{number(liveStores)} lojas no ar</small>
+        <b className="truncate text-[13.5px] font-semibold text-ink">
+          {number(liveStores)} {liveStores === 1 ? "loja no ar" : "lojas no ar"}
+        </b>
+        <small className="truncate text-[11.5px] text-fg-3">em {SERVED_CITIES.length} cidades</small>
       </span>
       {pending > 0 && (
         <span className="shrink-0 rounded-full bg-coral px-2 py-0.5 text-[11px] font-bold text-white" title="Pendências">
@@ -133,6 +137,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
         </div>
       }
     >
+      <DeviceAccount user={{ id: user.id, name: user.name, phone: user.phone }} />
       <AdminPushAuto pushKey={pushKey} />
       {children}
     </AppShell>

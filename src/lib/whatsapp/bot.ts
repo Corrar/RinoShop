@@ -26,6 +26,7 @@ export function orderRefFromText(text: string): number | null {
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0]?.slice(0, 30) ?? "";
 
+/** Aqui e no aviso de pedido recebido, o nome da loja vai sem artigo: "Aqui é a Mercado São José" soaria errado */
 export function greetingText(o: {
   storeName: string;
   customerName: string;
@@ -41,7 +42,7 @@ export function greetingText(o: {
   resume?: string | null;
 }) {
   const name = firstName(o.customerName);
-  const hello = o.custom.trim() || `Olá${name ? `, ${name}` : ""}! Aqui é a ${o.storeName}.`;
+  const hello = o.custom.trim() || `Olá${name ? `, ${name}` : ""}! Você está falando com ${o.storeName}.`;
   const paused = !o.garage && o.accepting === false;
   const when =
     o.open === false
@@ -58,7 +59,7 @@ export function greetingText(o: {
 
 /** só promete avisar se a loja deixou os avisos de status ligados */
 export function orderAckText(o: { number: number; storeName: string; link: string; statusUpdates: boolean }) {
-  return `Recebemos seu pedido ${orderNumber(o.number)} na ${o.storeName}.${o.statusUpdates ? " Avisamos por aqui quando ele andar." : ""}\n\nAcompanhe: ${o.link}`;
+  return `${o.storeName}: recebemos seu pedido ${orderNumber(o.number)}.${o.statusUpdates ? " Avisamos por aqui quando ele andar." : ""}\n\nAcompanhe: ${o.link}`;
 }
 
 export function statusText(o: { title: string; body: string; number: number | null; link: string }) {

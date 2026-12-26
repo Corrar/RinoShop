@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
 import { Megaphone } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
+import { parseOptionGroups } from "@/lib/cart";
 import { db } from "@/lib/db";
 import { AD_TYPES } from "@/lib/constants";
-import { splitTags } from "@/lib/utils";
 import { BigHeader, SURFACE } from "@/components/painel/surface";
 import { PromotionWizard } from "@/components/painel/promotion-wizard";
+import { adCoupons } from "@/lib/queries/ad-coupons";
 import { getAdRemainingSlots, localDayKey, todayKey } from "@/lib/queries/merchant";
+import { storeCardSelectFull, toStoreCard } from "@/lib/queries/public";
 import { checkAvailability, createPromotionCheckout, findNextFreeStart } from "../actions";
+import { adBlocked, adPlaces } from "@/lib/ad-slots";
 import { adTemplates } from "@/lib/ad-templates";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { AppUnavailable } from "@/components/painel/app-unavailable";
@@ -25,19 +28,18 @@ export default async function NovoDestaquePage({ searchParams }: PageProps<"/pai
       </div>
     );
   }
+  const blocked = adBlocked(store.status);
   const now = new Date();
   const from = typeof sp.de === "string" ? sp.de : null;
-  const [adProducts, coupons, products, previous] = await Promise.all([
+  const [card, adProducts, coupons, products, previous] = await Promise.all([
+    // a loja como o cliente vê nas listas: é o que a prévia desenha
+    db.store.findUniqueOrThrow({ where: { id: store.id }, select: storeCardSelectFull(now) }),
     db.adProduct.findMany({ where: { active: true } }),
-    db.coupon.findMany({
-      where: { storeId: store.id, userId: null, active: true, OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
-      select: { id: true, code: true, title: true },
-      orderBy: { createdAt: "desc" },
-    }),
+    adCoupons(store),
     // modelos prontos: produtos à venda (remédio com receita nunca vai para anúncio)
     db.product.findMany({
       where: { storeId: store.id, available: true, requiresPrescription: false },
-      select: { id: true, name: true, price: true, promoPrice: true, imageUrl: true, priceType: true },
+      select: { id: true, name: true, price: true, promoPrice: true, imageUrl: true, priceType: true, options: true },
       orderBy: [{ featured: "desc" }, { sortOrder: "asc" }, { createdAt: "asc" }],
       take: 40,
     }),
@@ -69,8 +71,8 @@ export default async function NovoDestaquePage({ searchParams }: PageProps<"/pai
       name: a.name,
       description: a.description,
       pricePerDay: a.pricePerDay,
-      maxActive: a.maxActive,
-      remainingNow: await getAdRemainingSlots(a.id, a.maxActive, now, new Date(now.getTime() + 60_000)),
+      maxActive: adPlaces(a),
+      remainingNow: await getAdRemainingSlots(a, store, now, new Date(now.getTime() + 60_000)),
     })),
   );
 
@@ -81,8 +83,8 @@ export default async function NovoDestaquePage({ searchParams }: PageProps<"/pai
         title="Novo destaque"
         description="Escolha onde aparecer, monte o anúncio, defina os dias e pague com PIX. A prévia muda enquanto você edita."
       />
-      {store.status === "SUSPENDED" || store.status === "REJECTED" ? (
-        <Blocked title="Lojas suspensas não podem comprar destaques" text="Fale com o suporte do Vitraa." />
+      {blocked ? (
+        <Blocked {...blocked} />
       ) : ads.length === 0 ? (
         <Blocked title="Nenhum destaque à venda no momento" text="Volte em breve!" />
       ) : (
@@ -91,36 +93,14 @@ export default async function NovoDestaquePage({ searchParams }: PageProps<"/pai
           initialType={typeof sp.tipo === "string" ? sp.tipo : undefined}
           initial={initial}
           storeId={store.id}
-          templates={adTemplates({ name: store.name, tagline: store.tagline }, products, coupons)}
+          templates={adTemplates({ name: store.name, tagline: store.tagline }, products.map((p) => ({ ...p, options: parseOptionGroups(p.options) })), coupons)}
           findNextFreeStart={findNextFreeStart}
           coupons={coupons}
           today={todayKey()}
           maxDay={localDayKey(new Date(now.getTime() + 90 * 86_400_000))}
           checkAvailability={checkAvailability}
           checkout={createPromotionCheckout}
-          store={{
-            name: store.name,
-            tagline: store.tagline,
-            logoUrl: store.logoUrl,
-            coverUrl: store.coverUrl,
-            brandColor: store.brandColor,
-            categoryName: store.category.name,
-            categoryIcon: store.category.icon,
-            neighborhood: store.neighborhood,
-            city: store.city,
-            state: store.state,
-            openingHours: store.openingHours,
-            ratingAvg: store.ratingAvg,
-            ratingCount: store.ratingCount,
-            priceLevel: store.priceLevel,
-            deliveryAvailable: store.deliveryAvailable,
-            pickupAvailable: store.pickupAvailable,
-            deliveryFee: store.deliveryFee,
-            deliveryTimeMin: store.deliveryTimeMin,
-            deliveryTimeMax: store.deliveryTimeMax,
-            tags: splitTags(store.tags),
-            verified: store.verified,
-          }}
+          store={toStoreCard(card, now)}
         />
       )}
     </div>

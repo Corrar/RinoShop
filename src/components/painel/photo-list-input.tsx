@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { ArrowLeft, ArrowRight, ImagePlus, Loader2, X } from "lucide-react";
 import { UploadedImage } from "@/components/ui/uploaded-image";
 import { failureMessage } from "@/lib/safe-action";
@@ -41,36 +41,31 @@ async function uploadOne(file: File): Promise<string> {
 /**
  * Várias fotos de um trabalho ou veículo: escolhe de uma vez, sobem uma por uma com progresso.
  * Num erro (limite de envios por hora, foto inválida), para e mantém as que já subiram.
- * Grava a lista (JSON) num campo escondido `name`.
+ * Grava a lista (JSON) num campo escondido `name`. A lista mora no formulário, que a guarda no rascunho.
  */
 export function PhotoListInput({
   name,
-  defaultValue,
+  value: urls,
+  onChange: setUrls,
   max,
   noun = "trabalho",
   onBusy,
 }: {
   name: string;
-  defaultValue: string[];
+  value: string[];
+  onChange: Dispatch<SetStateAction<string[]>>;
   max: number;
   /** de que são as fotos, nos textos: "trabalho", "veículo" */
   noun?: string;
   /** avisa enquanto as fotos sobem (salvar no meio deixaria foto de fora) */
   onBusy?: (busy: boolean) => void;
 }) {
-  const [urls, setUrls] = useState<string[]>(defaultValue);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const hiddenRef = useRef<HTMLInputElement>(null);
   const room = max - urls.length;
   const busy = progress != null;
   useEffect(() => onBusy?.(busy), [busy, onBusy]);
-
-  /** "input" (e não "change"): é o que o React entrega num campo escondido. O formulário percebe a mudança (aviso de "alterações não salvas") */
-  function announce() {
-    queueMicrotask(() => hiddenRef.current?.dispatchEvent(new Event("input", { bubbles: true })));
-  }
 
   async function pick(files: FileList | null) {
     if (!files?.length) return;
@@ -83,7 +78,6 @@ export function PhotoListInput({
       try {
         const url = await uploadOne(file);
         setUrls((u) => [...u, url]);
-        announce();
         setProgress({ done: i + 1, total: take.length });
       } catch (e) {
         const left = take.length - i;
@@ -103,34 +97,49 @@ export function PhotoListInput({
       [next[i], next[j]] = [next[j], next[i]];
       return next;
     });
-    announce();
   }
   function remove(i: number) {
     setUrls((u) => u.filter((_, k) => k !== i));
-    announce();
   }
 
   return (
     <div className="grid gap-3">
-      <input ref={hiddenRef} type="hidden" name={name} value={JSON.stringify(urls)} data-touch="1" />
+      <input type="hidden" name={name} value={JSON.stringify(urls)} />
       <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4" aria-label={`Fotos do ${noun}`}>
         {urls.map((u, i) => (
           <li key={u} className="group relative aspect-square overflow-hidden rounded-[14px] bg-sunken">
             <UploadedImage src={u} alt={`Foto ${i + 1}`} className="size-full object-cover" sizes="160px" />
             {i === 0 && <span className="absolute left-1.5 top-1.5 rounded-full bg-black/80 px-2 py-0.5 text-[11px] font-medium text-white">Capa</span>}
-            <div className="absolute inset-x-1.5 bottom-1.5 flex justify-between gap-1">
-              <span className="flex gap-1">
-                <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Mover a foto ${i + 1} para a esquerda`} className="grid size-8 place-items-center rounded-full bg-white/90 text-ink shadow disabled:opacity-40">
+            <button
+              type="button"
+              onClick={() => remove(i)}
+              aria-label={`Remover a foto ${i + 1}`}
+              className="hit absolute right-1.5 top-1.5 grid size-8 place-items-center rounded-full bg-white/90 text-red-700 shadow"
+            >
+              <X className="size-4" />
+            </button>
+            {urls.length > 1 && (
+              <div className="absolute inset-x-1.5 bottom-1.5 flex justify-between">
+                <button
+                  type="button"
+                  onClick={() => move(i, -1)}
+                  disabled={i === 0}
+                  aria-label={`Mover a foto ${i + 1} para a esquerda`}
+                  className="hit relative grid size-8 place-items-center rounded-full bg-white/90 theme-light text-ink shadow disabled:opacity-40"
+                >
                   <ArrowLeft className="size-4" />
                 </button>
-                <button type="button" onClick={() => move(i, 1)} disabled={i === urls.length - 1} aria-label={`Mover a foto ${i + 1} para a direita`} className="grid size-8 place-items-center rounded-full bg-white/90 text-ink shadow disabled:opacity-40">
+                <button
+                  type="button"
+                  onClick={() => move(i, 1)}
+                  disabled={i === urls.length - 1}
+                  aria-label={`Mover a foto ${i + 1} para a direita`}
+                  className="hit relative grid size-8 place-items-center rounded-full bg-white/90 theme-light text-ink shadow disabled:opacity-40"
+                >
                   <ArrowRight className="size-4" />
                 </button>
-              </span>
-              <button type="button" onClick={() => remove(i)} aria-label={`Remover a foto ${i + 1}`} className="grid size-8 place-items-center rounded-full bg-white/90 text-red-700 shadow">
-                <X className="size-4" />
-              </button>
-            </div>
+              </div>
+            )}
           </li>
         ))}
         {room > 0 && (
@@ -150,7 +159,7 @@ export function PhotoListInput({
           </li>
         )}
       </ul>
-      <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" multiple className="sr-only" tabIndex={-1} onChange={(e) => void pick(e.target.files)} />
+      <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" multiple className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => void pick(e.target.files)} />
       <p className="text-[12.5px] text-fg-3">
         {urls.length} de {max} fotos. A primeira é a capa; use as setas para mudar a ordem.
       </p>

@@ -25,13 +25,14 @@ import { attentionItems, type AttentionItem, type AttentionKey } from "@/lib/pai
 import { pushPublicKey } from "@/lib/push";
 import { getBestSellers, getDailySeries, getStoreChecklist, getStoreToday, getWaitingOrders, type WaitingOrder } from "@/lib/queries/merchant";
 import { getQuoteDesk } from "@/lib/queries/quote-desk";
-import { activeCouponWhere } from "@/lib/queries/public";
+import { validCouponWhere } from "@/lib/queries/public";
 import { rateLimit } from "@/lib/rate-limit";
 import { getSettings } from "@/lib/settings";
+import { publicStoreHref, welcomeKind } from "@/lib/store-live";
 import { sectionHref } from "@/lib/store-sections";
 import { needsVerification, verificationEnabled, verifyStore } from "@/lib/store-verification/run";
 import { storeZone } from "@/lib/store-zone";
-import { cn, whatsappLink } from "@/lib/utils";
+import { cn, initials, whatsappLink } from "@/lib/utils";
 import { storeKindOf } from "@/lib/verticals";
 import { productEmoji } from "@/lib/visuals";
 
@@ -64,7 +65,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
       after(() => verifyStore(storeId, { trigger }).then(() => undefined));
     }
   }
-  const welcome = sp["bem-vindo"] === "1";
+  const welcome = sp["bem-vindo"] === "1" ? welcomeKind(store.status) : null;
 
   const now = new Date();
   const tz = storeZone(store.state);
@@ -73,7 +74,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     getDailySeries(store.id, 7, tz),
     getStoreChecklist(store),
     db.product.count({ where: { storeId: store.id } }),
-    db.coupon.count({ where: { storeId: store.id, ...activeCouponWhere(now) } }),
+    db.coupon.count({ where: { storeId: store.id, ...validCouponWhere(now) } }),
     db.review.count({ where: { storeId: store.id, reply: null, comment: { not: "" }, hiddenAt: null } }),
     db.promotion.count({ where: { storeId: store.id, status: "ACTIVE", endsAt: { gte: now } } }),
     db.promotion.count({ where: { storeId: store.id, status: "PENDING_PAYMENT" } }),
@@ -91,6 +92,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
 
   const hours = openState(store.openingHours, now, tz);
   const live = store.status === "ACTIVE";
+  const publicHref = publicStoreHref(store);
   const minAdPrice = cheapestAd?.pricePerDay ?? null;
   const service = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
   const queue = today.waiting + today.preparing + today.ready;
@@ -174,12 +176,12 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
             storeName={store.name}
             ownerName={firstName}
             since={store.createdAt}
-            pending={store.status === "PENDING"}
+            pending={welcome === "pending"}
           >
-            <WelcomeActions slug={store.slug} />
+            <WelcomeActions href={publicHref} />
           </PilotCertificate>
         ) : (
-          <WelcomeCard city={store.city} name={firstName} slug={store.slug} pending={store.status === "PENDING"} />
+          <WelcomeCard city={store.city} name={firstName} href={publicHref} pending={welcome === "pending"} />
         ))}
       <StoreStatusBanner
         inApp={inApp}
@@ -294,7 +296,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
             />}
           </Link>
         )}
-        {activePromos === 0 && !inApp && <PromoBanner city={store.city} fromPrice={minAdPrice} />}
+        {live && activePromos === 0 && !inApp && <PromoBanner city={store.city} fromPrice={minAdPrice} />}
       </div>
     </div>
   );
@@ -319,11 +321,11 @@ function Waiting({ orders, total, service }: { orders: WaitingOrder[]; total: nu
                 <ItemArt name="" imageUrl={o.imageUrl} emoji="" rounded="rounded-[14px]" className="size-11 shrink-0 min-[360px]:size-[52px]" />
               ) : (
                 <span className="grid size-11 shrink-0 place-items-center rounded-[14px] min-[360px]:size-[52px] bg-ink/[.07] text-[20px] font-bold text-ink" aria-hidden>
-                  {o.name[0].toUpperCase()}
+                  {initials(o.name)[0]}
                 </span>
               )}
               <span className="flex min-h-[78px] min-w-0 flex-1 items-center gap-3 border-line-2 py-3 pr-4 group-[:not(:last-child)]/item:border-b sm:pr-5">
-                <span className="grid min-w-0 flex-1 gap-0.5">
+                <span className="grid grid-cols-[minmax(0,1fr)] min-w-0 flex-1 gap-0.5">
                   <b className="truncate text-[15.5px] font-semibold leading-tight tracking-[-0.01em] text-ink">{o.name}</b>
                   <span className="truncate text-[13px] leading-snug text-fg-2">{o.items}</span>
                   <span className="flex flex-wrap gap-x-2 text-[13px] leading-snug text-fg-2">
@@ -499,7 +501,7 @@ function PromoBanner({ fromPrice, city }: { fromPrice: number | null; city: stri
   );
 }
 
-function WelcomeCard({ name, slug, pending, city }: { name: string; slug: string; pending: boolean; city: string }) {
+function WelcomeCard({ name, href, pending, city }: { name: string; href: string | null; pending: boolean; city: string }) {
   return (
     <section className="relative isolate overflow-hidden rounded-[28px] theme-ink bg-ink px-5 pb-6 pt-6 text-on-ink shadow-[0_18px_36px_-20px_rgb(0_0_0/.55)] sm:p-8">
       <span aria-hidden className="pointer-events-none absolute -right-20 -top-24 -z-10 size-80 rounded-full bg-[radial-gradient(closest-side,rgb(233_69_47/.42),transparent)]" />
@@ -515,13 +517,14 @@ function WelcomeCard({ name, slug, pending, city }: { name: string; slug: string
         Siga os primeiros passos abaixo para deixá-la completa e começar a receber contatos.
       </p>
       <div className="mt-5">
-        <WelcomeActions slug={slug} />
+        <WelcomeActions href={href} />
       </div>
     </section>
   );
 }
 
-function WelcomeActions({ slug }: { slug: string }) {
+/** `href` = página da loja no app; null enquanto ela não está no ar (daria 404 até para o dono) */
+function WelcomeActions({ href }: { href: string | null }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5 sm:flex">
         <Link
@@ -531,13 +534,15 @@ function WelcomeActions({ slug }: { slug: string }) {
           Completar minha loja
           <ArrowRight className="size-[18px]" />
         </Link>
-        <Link
-          href={`/loja/${slug}`}
-          target="_blank"
-          className="inline-flex h-12 items-center justify-center rounded-full border-[1.5px] border-white/25 px-6 text-[15px] font-semibold text-white transition-colors hover:bg-white/10"
-        >
-          Ver como ficou
-        </Link>
+        {href && (
+          <Link
+            href={href}
+            target="_blank"
+            className="inline-flex h-12 items-center justify-center rounded-full border-[1.5px] border-white/25 px-6 text-[15px] font-semibold text-white transition-colors hover:bg-white/10"
+          >
+            Ver como ficou
+          </Link>
+        )}
     </div>
   );
 }

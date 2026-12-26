@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "./db";
 import { rateLimit } from "./rate-limit";
+import { storeKindOf, type StoreKind } from "./verticals";
 import { aiBudgetRules, type AiTool } from "./ai-budget";
 
 /** Situação da primeira loja da pessoa (null = sem loja). */
@@ -11,6 +12,16 @@ export async function ownerStoreStatus(userId: string): Promise<string | null> {
     select: { status: true },
   });
   return store?.status ?? null;
+}
+
+/** Ramo da primeira loja da pessoa (sem loja: comida, como na tela). */
+export async function ownerStoreKind(userId: string): Promise<StoreKind> {
+  const store = await db.store.findFirst({
+    where: { ownerId: userId, deletedAt: null },
+    orderBy: { createdAt: "asc" },
+    select: { offersServices: true, category: { select: { slug: true } } },
+  });
+  return store ? storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) : "food";
 }
 
 /** Loja recusada, suspensa ou excluída não usa as ferramentas de IA. */

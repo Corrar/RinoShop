@@ -7,6 +7,7 @@ import { Attach, ChipBar, ChipLink, Composer, Feed, Line, Msg, Pill, Pills, SPEA
 import { Pager, StatusBadge, qs, sp } from "@/components/admin/bits";
 import { DonutChart } from "@/components/admin/charts";
 import { DeleteExpense } from "@/components/admin/finance-forms";
+import { dateSpan, plural } from "@/components/admin/texts";
 import { Input } from "@/components/ui/field";
 import { getDre, listExpenses, listTransactions, type TxFilters } from "@/lib/queries/admin";
 import { PERIOD_KEYS, PERIOD_LABEL } from "@/lib/finance";
@@ -22,7 +23,7 @@ import {
   type TransactionStatus,
   type TransactionType,
 } from "@/lib/constants";
-import { date, dateTime, money, number, percent } from "@/lib/format";
+import { date, dateTime, money, percent } from "@/lib/format";
 import { db } from "@/lib/db";
 import { pixReference } from "@/lib/payments";
 import { cn } from "@/lib/utils";
@@ -48,8 +49,6 @@ const EXPENSE_COLORS: Record<string, string> = {
   IMPOSTOS: PALETTE.coral,
   OUTROS: PALETTE.bone,
 };
-
-const plural = (n: number, one: string, many: string) => `${number(n)} ${n === 1 ? one : many}`;
 
 function periodIn(key: string) {
   if (key === "mes") return "neste mês";
@@ -169,7 +168,7 @@ async function Revenues({ params }: { params: Params }) {
   const hasCustomDates = Boolean(f.de || f.ate);
   const filtered = Boolean(f.tipo || f.status || f.metodo || f.loja || hasCustomDates);
   const when = hasCustomDates
-    ? `de ${f.de ? date(new Date(`${f.de}T12:00`)) : "o início"} até ${f.ate ? date(new Date(`${f.ate}T12:00`)) : "hoje"}`
+    ? dateSpan(f.de, f.ate)
     : periodIn(f.periodo ?? "90d");
   const pending = totals.byStatus.PENDING;
   const refunded = totals.byStatus.REFUNDED;
@@ -382,7 +381,7 @@ async function Revenues({ params }: { params: Params }) {
           <Emoji char="🧾" className="text-[16px]" />
           No extrato
         </span>
-        <button type="submit" aria-label="Buscar" className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-on-ink transition-colors hover:bg-black">
+        <button type="submit" aria-label="Buscar" className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-on-ink transition-colors hover:bg-ink/90">
           <ArrowUp className="size-[18px]" strokeWidth={2.4} />
         </button>
       </Composer>
@@ -473,12 +472,13 @@ async function Expenses({ params }: { params: Params }) {
               {rows.map((e) => (
                 <li
                   key={e.id}
-                  className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 px-3.5 py-2.5"
+                  // no celular o nome fica com a linha inteira; valor e botões vão para a de baixo
+                  className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3.5 py-2.5"
                 >
-                  <div className="min-w-0 leading-tight">
+                  <div className="min-w-0 grow basis-full leading-tight sm:basis-48">
                     <div className="flex items-center gap-1.5 font-medium text-ink">
                       <span className="truncate">{e.description}</span>
-                      {e.recurring && <Repeat className="size-3 shrink-0 text-[#2F80ED]" aria-label="Recorrente" />}
+                      {e.recurring && <Repeat className="size-3 shrink-0 text-sky" aria-label="Recorrente" />}
                     </div>
                     <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12px] text-fg-3">
                       <i className="size-2 shrink-0 rounded-full" style={{ background: EXPENSE_COLORS[e.category] ?? PALETTE.bone }} />
@@ -488,16 +488,16 @@ async function Expenses({ params }: { params: Params }) {
                       </span>
                     </div>
                   </div>
-                  <span className="whitespace-nowrap pl-2 font-semibold tabular-nums text-ink">{money(e.amount)}</span>
-                  <div className="flex gap-0.5">
+                  <span className="whitespace-nowrap font-semibold tabular-nums text-ink">{money(e.amount)}</span>
+                  <div className="ml-auto flex max-w-full items-center">
                     <Link
                       href={`/admin/financeiro/despesa?edit=${e.id}`}
                       aria-label="Editar"
-                      className="grid size-8 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-fg"
+                      className="grid size-10 shrink-0 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-fg"
                     >
                       <Pencil className="size-3.5" />
                     </Link>
-                    <DeleteExpense action={deleteExpense} id={e.id} />
+                    <DeleteExpense action={deleteExpense} id={e.id} name={e.description} />
                   </div>
                 </li>
               ))}
@@ -589,7 +589,7 @@ async function Dre() {
                   strong
                   highlight
                   cols={cols.map((c) => (
-                    <span key={c.key} className={c.profit >= 0 ? "text-[#2e7d4f]" : "text-coral"}>
+                    <span key={c.key} className={c.profit >= 0 ? "text-mint-deep" : "text-coral"}>
                       {money(c.profit)}
                     </span>
                   ))}

@@ -5,9 +5,10 @@ import { revalidatePath } from "@/lib/public-cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { ROLES } from "@/lib/constants";
+import { OPEN_ORDER_STATUS, ROLES } from "@/lib/constants";
 import { revokeAuthLinks } from "@/lib/tokens";
 import type { ActionState } from "@/components/admin/action-state";
+import { plural } from "@/components/admin/texts";
 import { fail, formObject, idSchema, invalid, ok } from "../_lib/action-utils";
 import { eraseAccount, isErasedEmail } from "@/lib/account-deletion";
 import { afterErase } from "@/lib/account-deletion-after";
@@ -50,11 +51,31 @@ export async function setUserActive(_prev: ActionState, fd: FormData): Promise<A
   if (p.data.id === me.id) return fail("Você não pode desativar a sua própria conta.");
   const user = await db.user.findUnique({ where: { id: p.data.id }, select: { id: true, email: true } });
   if (!user || isErasedEmail(user.email)) return fail("Usuário não encontrado.");
+  if (p.data.active === "true") {
+    await db.user.update({ where: { id: user.id }, data: { active: true } });
+    revalidatePath("/admin/usuarios");
+    return ok("Conta reativada.");
+  }
+  // a loja de dono desativado sai do app na hora, e ele não entra mais no painel: pedido em aberto
+  // ficaria sem ninguém para aceitar, entregar ou cancelar
+  const stores = await db.store.findMany({
+    where: { ownerId: user.id, deletedAt: null, status: { not: "DELETED" } },
+    select: { name: true, status: true, _count: { select: { orders: { where: { channel: "APP", status: { in: OPEN_ORDER_STATUS } } } } } },
+  });
+  const busy = stores.find((s) => s._count.orders > 0);
+  if (busy) {
+    const open = `${busy.name} tem ${plural(busy._count.orders, "pedido", "pedidos")} em aberto.`;
+    return fail(
+      busy.status === "ACTIVE"
+        ? `${open} Suspenda a loja primeiro: ela sai do app e o dono ainda termina os pedidos.`
+        : `${open} Espere o dono terminar e tente de novo.`,
+    );
+  }
   // usuário inativo perde a sessão: getCurrentUser() ignora contas inativas
-  if (p.data.active === "false") await revokeAllSessions(user.id, { active: false });
-  else await db.user.update({ where: { id: user.id }, data: { active: true } });
+  await revokeAllSessions(user.id, { active: false });
   revalidatePath("/admin/usuarios");
-  return ok(p.data.active === "true" ? "Conta reativada." : "Conta desativada.");
+  const left = stores.filter((s) => s.status === "ACTIVE").map((s) => s.name);
+  return ok(left.length ? `Conta desativada. ${left.join(" e ")} ${left.length === 1 ? "saiu" : "saíram"} do app.` : "Conta desativada.");
 }
 
 /**

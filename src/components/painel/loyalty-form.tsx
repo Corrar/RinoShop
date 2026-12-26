@@ -2,6 +2,8 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
+import { useFormDraft } from "@/components/ui/use-draft";
+import { DraftNotice } from "@/components/ui/draft-notice";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { BadgeDollarSign, Check, Gift, Loader2, Minus, Package, Palette, Percent, Plus, Scale, Stamp, Star, TriangleAlert } from "lucide-react";
 import { centsToInput, money, parseMoney } from "@/lib/format";
@@ -9,6 +11,7 @@ import { LOYALTY_GOAL, LOYALTY_PERCENT, REVIEW_STAMP_DAYS, loyaltyRules, rewardD
 import { CARD_NAME_MAX, resolveLook, type CardStyle, type StampIcon } from "@/lib/loyalty-look";
 import { UploadedImage } from "@/components/ui/uploaded-image";
 import { cn } from "@/lib/utils";
+import { catalogWord, type StoreKind } from "@/lib/verticals";
 import { Field, Input } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/misc";
 import { LoyaltyCardFace, STAMP_ICON_COMPONENT } from "@/components/site/loyalty/stamp-card";
@@ -65,9 +68,11 @@ export function LoyaltyForm({
   products,
   starters,
   storeName,
+  storeSlug,
   brandColor,
   logoUrl,
   coverUrl,
+  kind,
 }: {
   initial: LoyaltyFormData;
   avgTicket: number | null;
@@ -76,26 +81,67 @@ export function LoyaltyForm({
   /** sugestões para ligar em 1 toque (só para quem nunca usou o cartão) */
   starters: LoyaltyStarter[];
   storeName: string;
+  storeSlug: string;
   brandColor: string;
   logoUrl: string | null;
   coverUrl: string | null;
+  kind: StoreKind;
 }) {
   const { state, pending, onSubmit, err } = useActionForm(saveLoyalty);
-  const [enabled, setEnabled] = useState(initial.enabled);
-  const [goal, setGoal] = useState(initial.goal);
-  const [pct, setPct] = useState(initial.rewardPercent);
-  const [maxDiscount, setMaxDiscount] = useState(centsToInput(initial.maxDiscount));
-  const [minOrder, setMinOrder] = useState(centsToInput(initial.minOrder));
-  const [rewardType, setRewardType] = useState<RewardType>(initial.rewardType);
-  const [amount, setAmount] = useState(centsToInput(initial.rewardAmount));
-  const [productId, setProductId] = useState(initial.rewardProductId ?? "");
-  const [style, setStyle] = useState<CardStyle>(initial.cardStyle === "photo" && !coverUrl ? "color" : (initial.cardStyle ?? "color"));
-  const [color, setColor] = useState(initial.cardColor ?? "");
-  const [icon, setIcon] = useState<StampIcon>(initial.stampIcon ?? (logoUrl ? "logo" : "check"));
-  const [name, setName] = useState(initial.cardName ?? "");
-  const [reviewStamp, setReviewStamp] = useState(initial.reviewStamp);
+  // os dados salvos do jeito que os campos mostram: como a tela abre e a origem do rascunho
+  const origin = {
+    enabled: initial.enabled,
+    goal: initial.goal,
+    pct: initial.rewardPercent,
+    maxDiscount: centsToInput(initial.maxDiscount),
+    minOrder: centsToInput(initial.minOrder),
+    rewardType: initial.rewardType,
+    amount: centsToInput(initial.rewardAmount),
+    productId: initial.rewardProductId ?? "",
+    style: initial.cardStyle === "photo" && !coverUrl ? ("color" as CardStyle) : (initial.cardStyle ?? "color"),
+    color: initial.cardColor ?? "",
+    icon: initial.stampIcon ?? (logoUrl ? ("logo" as StampIcon) : "check"),
+    name: initial.cardName ?? "",
+    reviewStamp: initial.reviewStamp,
+  };
+  const [enabled, setEnabled] = useState(origin.enabled);
+  const [goal, setGoal] = useState(origin.goal);
+  const [pct, setPct] = useState(origin.pct);
+  const [maxDiscount, setMaxDiscount] = useState(origin.maxDiscount);
+  const [minOrder, setMinOrder] = useState(origin.minOrder);
+  const [rewardType, setRewardType] = useState<RewardType>(origin.rewardType);
+  const [amount, setAmount] = useState(origin.amount);
+  const [productId, setProductId] = useState(origin.productId);
+  const [style, setStyle] = useState<CardStyle>(origin.style);
+  const [color, setColor] = useState(origin.color);
+  const [icon, setIcon] = useState<StampIcon>(origin.icon);
+  const [name, setName] = useState(origin.name);
+  const [reviewStamp, setReviewStamp] = useState(origin.reviewStamp);
 
-  const snapshot = JSON.stringify([enabled, goal, pct, maxDiscount, minOrder, rewardType, amount, productId, style, color, icon, name, reviewStamp]);
+  const values = { enabled, goal, pct, maxDiscount, minOrder, rewardType, amount, productId, style, color, icon, name, reviewStamp };
+  const snapshot = JSON.stringify(values);
+  // o voltar do celular sai sem perguntar: o que foi mexido fica no rascunho
+  const draft = useFormDraft(
+    `fidelidade:${storeSlug}`,
+    values,
+    origin,
+    {
+      enabled: setEnabled,
+      goal: setGoal,
+      pct: setPct,
+      maxDiscount: setMaxDiscount,
+      minOrder: setMinOrder,
+      rewardType: setRewardType,
+      amount: setAmount,
+      productId: setProductId,
+      style: setStyle,
+      color: setColor,
+      icon: setIcon,
+      name: setName,
+      reviewStamp: setReviewStamp,
+    },
+    state,
+  );
   const [saved, setSaved] = useState(snapshot);
   // o que foi enviado: mudança feita durante o "Salvando…" continua como não salva
   const [sent, setSent] = useState(snapshot);
@@ -166,13 +212,15 @@ export function LoyaltyForm({
       ref={formRef}
       onSubmit={(e) => {
         setSent(snapshot);
+        draft.clear();
         onSubmit(e);
       }}
       className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-6"
     >
-      <div className="grid min-w-0 gap-5">
+      <div className="grid grid-cols-[minmax(0,1fr)] min-w-0 gap-5">
+        <DraftNotice show={draft.restored} onDiscard={draft.discard} />
         {prizeGone && (
-          <p role="alert" className="flex items-start gap-3 rounded-[22px] bg-[#FFF4E0] p-4 text-[13.5px] font-medium leading-snug text-[#7A4A00]">
+          <p role="alert" className="flex items-start gap-3 rounded-[22px] bg-amber-soft p-4 text-[13.5px] font-medium leading-snug text-amber-deep">
             <TriangleAlert className="mt-0.5 size-[18px] shrink-0" />
             O produto do prêmio não está mais disponível. Escolha outro para seus clientes poderem usar o prêmio.
           </p>
@@ -202,7 +250,7 @@ export function LoyaltyForm({
                         {s.rewardType === "PRODUCT" ? `1 ${s.name}` : `${s.rewardPercent}% de desconto`}
                       </b>
                       <span className="block text-[12.5px] text-fg-2">
-                        {s.rewardType === "PRODUCT" ? `Vale ${money(s.price)} no seu cardápio` : `No máximo ${money(s.maxDiscount)}`}
+                        {s.rewardType === "PRODUCT" ? `Vale ${money(s.price)} no seu ${catalogWord(kind)}` : `No máximo ${money(s.maxDiscount)}`}
                       </span>
                     </span>
                     <span className="shrink-0 rounded-full bg-ink px-3.5 py-2 text-[13px] font-semibold text-on-ink">Ligar</span>
@@ -294,7 +342,7 @@ export function LoyaltyForm({
               <span className="text-[12.5px] text-fg-3">{color ? "" : "Cor da marca"}</span>
             </div>
             {look.lowContrast && style !== "dark" && style !== "light" && (
-              <p className="mt-2 text-[12.5px] font-medium text-[#a05a00]">Pouco contraste: o texto pode ficar difícil de ler.</p>
+              <p className="mt-2 text-[12.5px] font-medium text-amber-deep">Pouco contraste: o texto pode ficar difícil de ler.</p>
             )}
           </Field>
 
@@ -373,7 +421,7 @@ export function LoyaltyForm({
           {rewardType === "PRODUCT" && (
             <Field label="Produto do prêmio" hint="O cliente ganha 1 unidade. Só produtos disponíveis e com preço fechado podem ser prêmio." error={err("rewardProductId")}>
               {products.length ? (
-                <ul className="grid max-h-[320px] gap-1.5 overflow-y-auto rounded-[18px] bg-sunken/60 p-1.5" role="radiogroup" aria-label="Produto do prêmio">
+                <ul className="grid grid-cols-[minmax(0,1fr)] max-h-[320px] gap-1.5 overflow-y-auto rounded-[18px] bg-sunken/60 p-1.5" role="radiogroup" aria-label="Produto do prêmio">
                   {products.map((p) => (
                     <li key={p.id}>
                       <label
@@ -466,7 +514,7 @@ export function LoyaltyForm({
                   </>
                 )}
                 {effective > 8 && (
-                  <span className="mt-1 block font-medium text-[#a05a00]">
+                  <span className="mt-1 block font-medium text-amber-deep">
                     {rewardType === "PERCENT"
                       ? "Generoso: vale colocar um teto no desconto para proteger sua margem."
                       : "Generoso: confira se o prêmio cabe na sua margem."}
@@ -538,7 +586,7 @@ export function LoyaltyForm({
         </p>
       </aside>
 
-      <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 flex items-center gap-3 rounded-[26px] bg-card p-2 pl-5 shadow-pop lg:col-span-2 lg:bottom-4">
+      <div data-save-bar className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 flex items-center gap-3 rounded-[26px] bg-card p-2 pl-5 shadow-pop lg:col-span-2 lg:bottom-4">
         <div className="min-w-0 flex-1">
           {state?.message && (!state.ok || !dirty) ? (
             <FormMessage state={state} />

@@ -9,6 +9,7 @@ import { parsePayments, parseZones } from "@/lib/cart";
 import { StoreForm } from "@/components/painel/store-form";
 import { couponBenefit } from "@/components/painel/coupon-utils";
 import { disconnectGoogleCalendar, setCalendarLink, updateStore } from "./actions";
+import { publicStoreHref } from "@/lib/store-live";
 import { calendarConnectEnabled } from "@/lib/google-calendar";
 import { googleCalendarStatus } from "@/lib/google-calendar-sync";
 import { siteUrl } from "@/lib/site";
@@ -61,6 +62,7 @@ export default async function LojaPage({ searchParams }: PageProps<"/painel/loja
         neighborhoods={neighborhoods}
         store={{
           slug: store.slug,
+          publicHref: publicStoreHref(store),
           name: store.name,
           tagline: store.tagline,
           description: store.description,

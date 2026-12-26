@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "@/lib/public-cache";
 import { requireMerchant } from "@/lib/auth";
-import { addLinkPost, moveLinkPost, removeLinkPost } from "@/lib/instagram/posts";
+import { linkSavedMessage } from "@/lib/instagram/links";
+import { addLinkPost, getStoreInstagram, moveLinkPost, removeLinkPost } from "@/lib/instagram/posts";
 import { disconnectInstagram, syncInstagramStore } from "@/lib/instagram/sync";
 
 export type AddPostState = { ok: boolean; message?: string } | null;
@@ -17,8 +18,10 @@ export async function addInstagramLink(_: AddPostState, fd: FormData): Promise<A
   const { store } = await requireMerchant();
   const raw = fd.get("link");
   const r = await addLinkPost(store.id, typeof raw === "string" ? raw : "");
-  if (r.ok) refresh(store.slug);
-  return { ok: r.ok, message: r.ok ? "Post adicionado. Já aparece na sua página." : r.message };
+  if (!r.ok) return { ok: false, message: r.message };
+  refresh(store.slug);
+  const { posts } = await getStoreInstagram(store.id);
+  return { ok: true, message: linkSavedMessage({ live: store.status === "ACTIVE", fromAccount: posts.some((p) => p.source === "API") }) };
 }
 
 export async function removeInstagramLink(id: string): Promise<void> {

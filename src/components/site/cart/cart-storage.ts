@@ -1,7 +1,7 @@
 "use client";
 
 import { OPTION_ID_MAX, clampQty, cleanLineAnswers, cleanNote, type FulfillmentMode, type PaymentMethod, type StoredLine } from "@/lib/cart";
-import { createLocalStore, type LocalStore } from "./local-store";
+import { createLocalStore, storedKeys, type LocalStore } from "./local-store";
 
 /* Persistência da sacola (uma por loja) e dos dados do cliente */
 
@@ -79,6 +79,15 @@ export function cartStore(storeId: string): LocalStore<StoredCart | null> {
 export const activeCartStore = createLocalStore<string | null>(ACTIVE_CART_KEY, null, (v) =>
   typeof v === "string" && v.length < 60 ? v : null,
 );
+
+/** Apaga as sacolas de todas as lojas (só uma é a ativa, mas as outras também ficam guardadas) */
+export function clearBags() {
+  // as da memória também: com o storage bloqueado, só existem lá
+  const keys = new Set([...storedKeys(CART_PREFIX), ...[...carts.values()].map((s) => s.key)]);
+  keys.delete(ACTIVE_CART_KEY);
+  for (const k of keys) cartStore(k.slice(CART_PREFIX.length)).remove();
+  activeCartStore.remove();
+}
 
 export const EMPTY_CUSTOMER: CustomerPrefs = { name: "", phone: "", address: "", reference: "", payment: null, changeFor: null };
 

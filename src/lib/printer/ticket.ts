@@ -5,7 +5,7 @@ import { orderNumber } from "@/lib/constants";
 import { date, money } from "@/lib/format";
 import { leadBadge } from "@/lib/made-to-order";
 import { isTimedSlot, orderSlotDateText } from "@/lib/preferred-slot";
-import { itemPriceText, orderTotalText } from "@/lib/price-type";
+import { itemPriceText, orderTotalText, priceEstimate, showsSubtotal } from "@/lib/price-type";
 import { isScheduled } from "@/lib/scheduled-order";
 import { answerLabel } from "@/lib/service-questions";
 import { COPY_KINDS, type CopyKind, type PrinterConfig } from "./config";
@@ -115,7 +115,8 @@ function paymentRows(o: TicketOrder): Row[] {
 
 function moneyRows(o: TicketOrder): Row[] {
   const off = orderDiscounts(o);
-  const rows: Row[] = [{ k: "pair", l: "Subtotal", r: money(o.subtotal), s: "sm" }];
+  const estimate = priceEstimate(o.items.map((i) => i.priceType));
+  const rows: Row[] = showsSubtotal(o.subtotal, estimate) ? [{ k: "pair", l: "Subtotal", r: money(o.subtotal), s: "sm" }] : [];
   if (off.items > 0) rows.push({ k: "pair", l: `Desconto${o.couponCode ? ` ${o.couponCode}` : ""}`, r: `-${money(off.items)}`, s: "sm" });
   if (off.loyalty > 0) rows.push({ k: "pair", l: "Prêmio do cartão fidelidade", r: `-${money(off.loyalty)}`, s: "sm" });
   if (o.mode === "DELIVERY") rows.push({ k: "pair", l: "Entrega", r: orderDeliveryText(o, off.delivery, o.couponCode), s: "sm" });

@@ -86,4 +86,19 @@ describe("lista de ativação do admin", () => {
     expect(a.stalled).toBe(true);
     expect(a.whatsappHref).toBeNull();
   });
+
+  it("contato na loja sob consulta e orçamento em qualquer loja também mostram que ela está viva; o clique do pedido não", async () => {
+    const stalled = async () => (await activationRows()).find((r) => r.slug === `${TAG}-a`)!.stalled;
+    await db.storeEvent.create({ data: { storeId: bare, type: "WHATSAPP_CLICK" } });
+    expect(await stalled()).toBe(true);
+    await db.store.update({ where: { id: bare }, data: { catalogOnRequest: true } });
+    expect(await stalled()).toBe(false);
+    await db.storeEvent.updateMany({ where: { storeId: bare, type: "WHATSAPP_CLICK" }, data: { refId: "order-auto" } });
+    expect(await stalled()).toBe(true);
+    await db.store.update({ where: { id: bare }, data: { catalogOnRequest: false } });
+    const quote = await db.quote.create({ data: { storeId: bare, text: "Bolo", customerName: "Ana", customerPhone: "18999990000", tokenHash: TAG, idemKey: TAG } });
+    expect(await stalled()).toBe(false);
+    await db.quote.update({ where: { id: quote.id }, data: { createdAt: new Date(Date.now() - 15 * 86_400_000) } });
+    expect(await stalled()).toBe(true);
+  });
 });

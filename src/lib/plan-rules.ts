@@ -1,4 +1,5 @@
 import { APP_PURCHASE_BLOCKED } from "./app-mode";
+import { date } from "./format";
 
 /**
  * Quando a troca de plano é recusada (null = pode trocar).
@@ -37,6 +38,20 @@ export function trialNotice(sub: TrialSub, now = new Date()): { kind: "over" } |
   if (daysLeft <= 0) return { kind: "over" };
   if (daysLeft <= 7) return { kind: "ending", daysLeft };
   return null;
+}
+
+/**
+ * Voltar para o grátis vale na hora e apaga o que resta do plano: a pergunta diz o que se perde.
+ * null = não há nada a perder, troca direto.
+ */
+export function freePlanConfirm(sub: TrialSub | null, now = new Date()): string | null {
+  if (!sub || sub.plan.priceMonthly <= 0) return null;
+  const ask = "Mudar para o plano grátis?";
+  const end = sub.currentPeriodEnd;
+  if (!end) return sub.status === "ACTIVE" ? `${ask} O seu não tem data para vencer, e só o suporte consegue devolver.` : null;
+  if (end <= now) return null;
+  if (sub.status === "ACTIVE") return `${ask} Seu plano está pago até ${date(end)}, e esses dias se perdem.`;
+  return sub.status === "TRIAL" ? `${ask} Seu teste vai até ${date(end)} e acaba na hora.` : null;
 }
 
 /**

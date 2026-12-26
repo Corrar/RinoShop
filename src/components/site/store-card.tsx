@@ -10,6 +10,7 @@ import { productEmoji } from "@/lib/visuals";
 import { VerifiedBadge } from "@/components/brand/verified-badge";
 import { closedByHours, unknownHours } from "@/lib/hours";
 import { cn } from "@/lib/utils";
+import { pickupLabel } from "@/lib/verticals";
 import { Dot, Highlight, Price, Rating, SponsoredTag, couponPillText, couponShort, deliveryParts } from "./bits";
 import { AdTracker } from "./ad-tracker";
 import { FavoriteButton } from "./favorite-button";
@@ -75,23 +76,29 @@ export function VerifiedMark({ className }: { className?: string }) {
 /** "★ 4,8 • Pizza • 750 m • Centro" (distância só quando o aparelho sabe onde está) */
 export function MetaLine({ store, className }: { store: StoreCardData; className?: string }) {
   return (
-    <p className={cn("flex min-w-0 items-center text-[12.5px] leading-[1.35] text-fg-2 sm:text-[13px]", className)}>
-      <Rating value={store.ratingAvg} count={store.ratingCount} />
-      <Dot />
-      {/* a categoria diz o que a loja é: fica inteira; o bairro é que encurta */}
-      <span className="shrink-0">{store.category.name}</span>
-      {/* "750 m" antes do bairro: a distância fica inteira, o bairro encurta */}
-      <StoreDistance geo={store.geo} />
-      <Dot />
-      <span className="min-w-0 truncate">{store.neighborhood}</span>
+    // uma linha só: o que não cabe quebra para a segunda, escondida pela altura
+    <p className={cn("flex h-[1.35em] min-w-0 flex-wrap content-start items-center overflow-hidden text-[12.5px] leading-[1.35] text-fg-2 sm:text-[13px]", className)}>
+      {/* a categoria diz o que a loja é: só encurta quando nem ela cabe; a distância fica inteira */}
+      <span className="flex min-w-0 max-w-full items-center">
+        <Rating value={store.ratingAvg} count={store.ratingCount} className="shrink-0" />
+        <Dot />
+        <span className="min-w-0 truncate">{store.category.name}</span>
+        <StoreDistance geo={store.geo} />
+      </span>
+      {/* o bairro encurta com reticências; com menos de 72px sobraria meia letra, e ele sai inteiro */}
+      <span className="flex min-w-0 max-w-max flex-[1_1_72px] items-center">
+        <Dot />
+        <span className="min-w-0 truncate">{store.neighborhood}</span>
+      </span>
     </p>
   );
 }
 
-/** loja sem entrega: retirada no balcão; garagem sem produtos não tem "retirar" */
-const noDeliveryText = (store: StoreCardData) => (store.sellsVehicles && !store.pickupAvailable ? "Vende veículos" : "Pra retirar");
+/** loja sem entrega: retirada no balcão; serviço atende no local; garagem sem produtos não tem "retirar" */
+const noDeliveryText = (store: StoreCardData) =>
+  store.sellsVehicles && !store.pickupAvailable ? "Vende veículos" : store.kind === "service" ? pickupLabel(store.kind) : "Pra retirar";
 
-/** "40-50 min • R$ 4,00" | "• Grátis" (verde) | retirada | fechada */
+/** "40–50 min • R$ 4,00" | "• R$ 4,00 a R$ 7,00" | "• Grátis" (verde) | retirada | pedidos pausados | fechada */
 export function DeliveryLine({ store, className }: { store: StoreCardData; className?: string }) {
   const base = cn("flex min-w-0 items-center text-[12.5px] leading-[1.35] text-fg-2 sm:text-[13px]", className);
   if (closedByHours(store)) {
@@ -103,12 +110,25 @@ export function DeliveryLine({ store, className }: { store: StoreCardData; class
       </p>
     );
   }
+  if (store.paused) {
+    return (
+      <p className={base}>
+        <span className="shrink-0 font-medium text-amber-deep">Pedidos pausados</span>
+        {store.pausedLabel && (
+          <>
+            <Dot />
+            <span className="truncate">{store.pausedLabel}</span>
+          </>
+        )}
+      </p>
+    );
+  }
   const d = deliveryParts(store);
   // a loja não informou o horário: não dizemos que está fechada (ela pode estar atendendo)
   if (unknownHours(store)) {
     return (
       <p className={base}>
-        <span className="shrink-0">{store.deliveryAvailable ? (d.time ?? "Faz entrega") : noDeliveryText(store)}</span>
+        <span className="shrink-0">{store.deliveryAvailable ? (d.lead ?? "Faz entrega") : noDeliveryText(store)}</span>
         <Dot />
         <span className="truncate">horário não informado</span>
       </p>
@@ -125,7 +145,7 @@ export function DeliveryLine({ store, className }: { store: StoreCardData; class
   }
   return (
     <p className={base}>
-      <span className="shrink-0">{d.time ?? "Faz entrega"}</span>
+      <span className="shrink-0">{d.lead ?? "Faz entrega"}</span>
       {d.fee && (
         <>
           <Dot />
@@ -148,7 +168,7 @@ export function CouponPill({ store, className }: { store: StoreCardData; classNa
       )}
     >
       <Tag className="size-3 shrink-0 sm:size-3.5" strokeWidth={2} />
-      <span className="truncate">{couponPillText(store.topCoupon, store.couponCount)}</span>
+      <span className="truncate">{couponPillText(store.topCoupon, store.couponCount, store.kind)}</span>
     </span>
   );
 }
@@ -180,7 +200,7 @@ export function StoreCard({
         {store.topCoupon && (
           <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-mint-soft py-[3px] pl-1.5 pr-2 text-[11px] font-semibold leading-none text-mint">
             <Tag className="size-3" strokeWidth={2.2} />
-            {couponShort(store.topCoupon.discountType, store.topCoupon.discountValue)}
+            {couponShort(store.topCoupon.discountType, store.topCoupon.discountValue, store.kind)}
           </span>
         )}
         {sponsored && <SponsoredTag className="absolute right-2 top-1.5 max-sm:text-[11px] sm:!text-[10px]" />}
@@ -191,20 +211,24 @@ export function StoreCard({
           {store.verified && <VerifiedMark className="size-3.5 max-sm:size-3.5" />}
         </h3>
         <p className="mt-0.5 flex max-w-full items-center justify-center text-[11.5px] leading-snug text-fg-2 sm:text-[12px]">
-          {unknownHours(store) ? (
+          {store.paused ? (
+            <span className="font-medium text-amber-deep max-sm:line-clamp-2 sm:truncate">Pedidos pausados{store.pausedLabel ? ` · ${store.pausedLabel}` : ""}</span>
+          ) : unknownHours(store) ? (
             <span className="truncate">Horário não informado</span>
           ) : !store.open ? (
             <span className="max-sm:line-clamp-2 sm:truncate">Fechada · {store.openLabel.replace(/^Abre /, "abre ")}</span>
           ) : store.deliveryAvailable ? (
-            <>
-              <span className="shrink-0">{d.time ?? "Entrega"}</span>
+            // "Grátis a R$ 7,00" não cabe ao lado do tempo no cartão estreito: desce inteiro para a segunda linha
+            <span className="max-sm:line-clamp-2 sm:truncate">
+              {d.lead ?? "Entrega"}
               {d.fee && (
                 <>
                   <Dot className="px-1" />
-                  <span className={cn("truncate", d.free && "text-mint")}>{d.fee}</span>
+                  <wbr />
+                  <span className={cn("whitespace-nowrap", d.free && "text-mint")}>{d.fee}</span>
                 </>
               )}
-            </>
+            </span>
           ) : (
             <span className="truncate">{noDeliveryText(store)}</span>
           )}
@@ -259,7 +283,7 @@ export function StoreListRow({
           )}
         >
           <StoreAvatar store={store} size={64} dim={closedByHours(store)} className="max-sm:size-[52px]! max-sm:text-[19px]!" />
-          <div className="grid min-w-0 flex-1 gap-0.5 sm:gap-[3px] sm:pt-px">
+          <div className="grid grid-cols-[minmax(0,1fr)] min-w-0 flex-1 gap-0.5 sm:gap-[3px] sm:pt-px">
             <div className="flex min-w-0 items-center gap-1">
               <h3 className={cn("truncate text-[14px] font-medium leading-snug text-ink sm:text-[16px]", closedByHours(store) && "text-fg-2")}>
                 {nameParts ? <Highlight parts={nameParts} /> : store.name}

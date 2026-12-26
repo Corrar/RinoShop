@@ -74,6 +74,28 @@ describe("storeJsonLd", () => {
     expect(fixed.price).toBe("40.00");
   });
 
+  it("loja 24 horas: abre 00:00 e fecha 23:59 (horas iguais o Google lê como fechada)", () => {
+    for (const slot of ['["00:00","00:00"]', '["18:00","18:00"]']) {
+      const d = storeJsonLd({ ...base, openingHours: `{"1":[${slot}]}` }, "https://x.app");
+      expect(d.openingHoursSpecification).toEqual([{ "@type": "OpeningHoursSpecification", dayOfWeek: "Monday", opens: "00:00", closes: "23:59" }]);
+    }
+  });
+
+  it("preço zero com tamanho pago vai como preço mínimo, não como de graça", () => {
+    const options = [{ id: "tam", name: "Tamanho", min: 1, max: 1, choices: [{ id: "p", name: "Pequena", price: 2500 }, { id: "g", name: "Grande", price: 4000 }] }];
+    const d = storeJsonLd({ ...base, products: [{ ...base.products[0], price: 0, promoPrice: null, options }] }, "https://x.app") as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const { offers } = d.hasMenu.hasMenuSection[0].hasMenuItem[0];
+    expect(offers.price).toBeUndefined();
+    expect(offers.priceSpecification.minPrice).toBe("25.00");
+  });
+
+  it("descrição cortada não parte um emoji ao meio", () => {
+    const long = `${"a".repeat(299)}🍔 bom`;
+    const d = storeJsonLd({ ...base, tagline: long, products: [{ ...base.products[0], description: long }] }, "https://x.app") as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect(d.description).toBe("a".repeat(299));
+    expect(d.hasMenu.hasMenuSection[0].hasMenuItem[0].description).toBe("a".repeat(299));
+  });
+
   it("não deixa fechar a tag <script>", () => {
     const txt = jsonLdText(storeJsonLd(base, "https://x.app"));
     expect(txt).not.toContain("<");

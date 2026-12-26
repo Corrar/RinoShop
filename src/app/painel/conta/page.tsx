@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import { ExternalLink, LogOut } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
+import { publicStoreHref } from "@/lib/store-live";
 import { date } from "@/lib/format";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { ButtonLink } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/misc";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { PasswordForm, ProfileForm } from "@/components/painel/account-forms";
-import { DeleteAccountForm } from "@/app/(site)/perfil/profile-forms";
+import { CreatePasswordForm, DeleteAccountForm } from "@/app/(site)/perfil/profile-forms";
 import Link from "next/link";
 import { ThemePicker } from "@/components/theme/theme-picker";
 import { changePassword, logout, updateProfile } from "./actions";
@@ -19,6 +20,7 @@ export const metadata: Metadata = { title: "Minha conta" };
 export default async function ContaPage() {
   const { user, store } = await requireMerchant();
   const settings = await getSettings();
+  const publicHref = publicStoreHref(store);
   return (
     <div className="grid gap-6">
       <PageHeader eyebrow="Conta" emoji="💼" title="Minha conta" description={`Cliente Vitraa desde ${date(user.createdAt)}.`} />
@@ -37,7 +39,7 @@ export default async function ContaPage() {
               <CardTitle>Senha</CardTitle>
             </CardHeader>
             <CardBody>
-              <PasswordForm action={changePassword} />
+              {user.passwordSet ? <PasswordForm action={changePassword} /> : <CreatePasswordForm email={user.email} />}
             </CardBody>
           </Card>
           <Card>
@@ -50,9 +52,13 @@ export default async function ContaPage() {
               </div>
             </CardHeader>
             <CardBody className="flex flex-wrap gap-2">
-              <ButtonLink href={`/loja/${store.slug}`} target="_blank" variant="outline">
-                Ver minha loja <ExternalLink className="size-3.5" />
-              </ButtonLink>
+              {publicHref ? (
+                <ButtonLink href={publicHref} target="_blank" variant="outline">
+                  Ver minha loja <ExternalLink className="size-3.5" />
+                </ButtonLink>
+              ) : (
+                <p className="w-full text-[13.5px] leading-snug text-fg-2">A página abre quando a loja estiver no ar.</p>
+              )}
               {settings.supportEmail && (
                 <ButtonLink href={`mailto:${settings.supportEmail}`} variant="ghost">
                   Falar com o suporte

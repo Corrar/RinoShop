@@ -6,11 +6,14 @@
  * `scripts/finance-check.ts` consiga rodá-lo com `npx tsx` e conferir os
  * totais do dashboard contra somas brutas do Prisma.
  */
+import { cache } from "react";
 import { Prisma, Role, StoreStatus } from "@prisma/client";
+import { containsPlain } from "@/lib/accents";
+import { adPlaceName, adPlaces, fullestPlace } from "@/lib/ad-slots";
 import { NOISE_SEARCH_SQL } from "@/lib/search-noise";
 import { groupStoreDemand, type DemandRow } from "@/lib/store-request";
 import { db } from "@/lib/db";
-import { AD_TYPES, EXPENSE_CATEGORIES, ROLES, STORE_STATUS, TRANSACTION_TYPES } from "@/lib/constants";
+import { AD_TYPES, CONTACT_REFS, EXPENSE_CATEGORIES, ROLES, STORE_STATUS, TRANSACTION_TYPES } from "@/lib/constants";
 import {
   type DateWindow,
 
@@ -30,6 +33,7 @@ import {
   sum,
   txDate,
 } from "@/lib/finance";
+import { PROMO_STATE_LABEL, promoState, type PromoState } from "@/lib/promo-state";
 import { safeJson } from "@/lib/utils";
 import { dayStart, localDayKey } from "@/lib/dates";
 
@@ -45,31 +49,14 @@ export function txWindowWhere(w: { start: Date | null; end: Date }): Prisma.Tran
   return { OR: [{ paidAt: range }, { paidAt: null, createdAt: range }] };
 }
 
-export type PromoState = "PENDING_PAYMENT" | "PENDING_REVIEW" | "LIVE" | "SCHEDULED" | "EXPIRED" | "REJECTED" | "CANCELLED";
-
-/**
- * Status efetivo de um destaque: ACTIVE com endsAt no passado conta como
- * encerrado (mesmo antes de `expireDuePromotions()` gravar EXPIRED), e ACTIVE
- * com início no futuro conta como agendado.
- */
-export function promoState(p: { status: string; startsAt: Date; endsAt: Date }, now: Date = new Date()): PromoState {
-  if (p.status === "ACTIVE") {
-    if (p.endsAt.getTime() < now.getTime()) return "EXPIRED";
-    if (p.startsAt.getTime() > now.getTime()) return "SCHEDULED";
-    return "LIVE";
-  }
-  return p.status as PromoState;
+/** ids das linhas `t` em que uma das colunas tem o texto, sem ligar para acento (o `contains` do Prisma não acha "preço" com "preco") */
+async function idsWith(q: string, from: Prisma.Sql, ...columns: Prisma.Sql[]) {
+  const rows = await db.$queryRaw<{ id: string }[]>`
+    select t.id from ${from} where ${Prisma.join(columns.map((c) => containsPlain(c, q)), " or ")}`;
+  return rows.map((r) => r.id);
 }
 
-export const PROMO_STATE_LABEL: Record<PromoState, string> = {
-  PENDING_PAYMENT: "Aguardando pagamento",
-  PENDING_REVIEW: "Em análise",
-  LIVE: "No ar",
-  SCHEDULED: "Agendado",
-  EXPIRED: "Encerrado",
-  REJECTED: "Recusado",
-  CANCELLED: "Cancelado",
-};
+export { promoState, PROMO_STATE_LABEL, type PromoState };
 
 /** Grava EXPIRED em todo destaque ACTIVE cujo fim já passou. Retorna quantos mudaram. */
 export async function expireDuePromotions(now: Date = new Date()) {
@@ -92,7 +79,8 @@ export async function getAdminSettings() {
 // Layout
 // ---------------------------------------------------------------------------
 
-export async function getAdminBadges() {
+/** O layout e o Caixa usam os dois no mesmo carregamento: o cache evita contar duas vezes. */
+export const getAdminBadges = cache(async () => {
   const [pendingStores, pendingPromos, recentErrors, reports, photos] = await Promise.all([
     db.store.count({ where: { status: "PENDING" } }),
     db.promotion.count({ where: { status: "PENDING_REVIEW" } }),
@@ -102,7 +90,7 @@ export async function getAdminBadges() {
     db.review.count({ where: { photoStatus: "PENDING", hiddenAt: null } }),
   ]);
   return { pendingStores, pendingPromos, recentErrors, openReports: reports + photos };
-}
+});
 
 // ---------------------------------------------------------------------------
 // Caixa / visão geral
@@ -116,7 +104,7 @@ export async function getOverview(periodKey?: string | null, now: Date = new Dat
   const minStart = period.current.start == null ? null : new Date(Math.min(...starts.map((d) => d.getTime())));
   const fetchWindow: DateWindow = { start: minStart, end: period.current.end };
 
-  const [txs, expenses, subs, pending, storeStatus, usersByRole, newUsers, newStores, liveByProduct, adProducts, pendingStores, pendingPromos] =
+  const [txs, expenses, subs, pending, storeStatus, usersByRole, newUsers, newStores, onAir, adProducts, pendingStores, pendingPromos] =
     await Promise.all([
       db.transaction.findMany({
         where: txWindowWhere(fetchWindow),
@@ -139,11 +127,22 @@ export async function getOverview(periodKey?: string | null, now: Date = new Dat
         select: { status: true, currentPeriodEnd: true, plan: { select: { priceMonthly: true } }, store: { select: { status: true, deletedAt: true } } },
       }),
       db.transaction.aggregate({ where: { status: "PENDING" }, _sum: { amount: true }, _count: true }),
-      db.store.groupBy({ by: ["status"], _count: true }),
+      // loja de teste fica fora das contas, como no menu e em Planos
+      db.store.groupBy({ by: ["status"], where: { isTest: false }, _count: true }),
       db.user.groupBy({ by: ["role"], _count: true }),
       db.user.count({ where: { createdAt: { lt: period.current.end, ...(period.current.start ? { gte: period.current.start } : {}) } } }),
-      db.store.count({ where: { createdAt: { lt: period.current.end, ...(period.current.start ? { gte: period.current.start } : {}) } } }),
-      db.promotion.groupBy({ by: ["adProductId"], where: { ...liveWhere(now), store: { deletedAt: null } }, _count: true }),
+      db.store.count({
+        where: {
+          createdAt: { lt: period.current.end, ...(period.current.start ? { gte: period.current.start } : {}) },
+          isTest: false,
+          deletedAt: null,
+          status: { not: "REJECTED" },
+        },
+      }),
+      db.promotion.findMany({
+        where: { ...liveWhere(now), store: { deletedAt: null, isTest: false } },
+        select: { adProductId: true, store: { select: { city: true, state: true, categoryId: true, category: { select: { name: true } } } } },
+      }),
       db.adProduct.findMany({ orderBy: { pricePerDay: "desc" } }),
       db.store.findMany({
         where: { status: "PENDING" },
@@ -184,10 +183,12 @@ export async function getOverview(periodKey?: string | null, now: Date = new Dat
   });
   const topStores = byStore.map((b) => ({ ...b, store: storeRows.find((s) => s.id === b.key) ?? null }));
 
-  const liveMap = new Map(liveByProduct.map((l) => [l.adProductId, l._count]));
+  // as vagas são de cada cidade (e categoria): vale o lugar mais cheio, como em Destaques
   const slots = adProducts.map((p) => {
-    const used = liveMap.get(p.id) ?? 0;
-    return { id: p.id, type: p.type, name: p.name, used, max: p.maxActive, occupancy: occupancy(used, p.maxActive), active: p.active };
+    const top = fullestPlace(p.type, onAir.filter((a) => a.adProductId === p.id).map((a) => a.store));
+    const used = top?.used ?? 0;
+    const max = adPlaces(p);
+    return { id: p.id, name: p.name, place: top && adPlaceName(p.type, top.store), used, max, occupancy: occupancy(used, max) };
   });
 
   const statusCount = Object.fromEntries(STORE_STATUS.map((s) => [s, 0])) as Record<string, number>;
@@ -222,7 +223,7 @@ export async function getOverview(periodKey?: string | null, now: Date = new Dat
       users: roleCount,
       newUsers,
       newStores,
-      live: sum(slots.map((s) => s.used)),
+      live: onAir.length,
       slots,
     },
     pendingStores,
@@ -262,14 +263,15 @@ export function filterWindow(f: TxFilters, now: Date = new Date()): DateWindow {
   return resolvePeriod(f.periodo ?? "90d", now).current;
 }
 
-export function txWhere(f: TxFilters, now: Date = new Date()): Prisma.TransactionWhereInput {
+export async function txWhere(f: TxFilters, now: Date = new Date()): Promise<Prisma.TransactionWhereInput> {
   const and: Prisma.TransactionWhereInput[] = [txWindowWhere(filterWindow(f, now))];
   if (f.tipo) and.push({ type: f.tipo });
   if (f.status) and.push({ status: f.status });
   if (f.metodo) and.push({ method: f.metodo });
   if (f.loja?.trim()) {
     const q = f.loja.trim();
-    and.push({ OR: [{ store: { name: { contains: q, mode: "insensitive" } } }, { description: { contains: q, mode: "insensitive" } }] });
+    const plain = await idsWith(q, Prisma.sql`"Transaction" t left join "Store" s on s.id = t."storeId"`, Prisma.sql`s.name`, Prisma.sql`t.description`);
+    and.push({ OR: [{ id: { in: plain } }, { store: { name: { contains: q, mode: "insensitive" } } }, { description: { contains: q, mode: "insensitive" } }] });
   }
   return { AND: and };
 }
@@ -277,7 +279,7 @@ export function txWhere(f: TxFilters, now: Date = new Date()): Prisma.Transactio
 export const TX_PAGE_SIZE = 40;
 
 export async function listTransactions(f: TxFilters, page = 1) {
-  const where = txWhere(f);
+  const where = await txWhere(f);
   const [rows, count, byStatus] = await Promise.all([
     db.transaction.findMany({
       where,
@@ -305,9 +307,9 @@ export async function listTransactions(f: TxFilters, page = 1) {
 }
 
 /** Todas as transações do filtro (para o CSV) */
-export function exportTransactions(f: TxFilters) {
+export async function exportTransactions(f: TxFilters) {
   return db.transaction.findMany({
-    where: txWhere(f),
+    where: await txWhere(f),
     orderBy: { createdAt: "desc" },
     include: { store: { select: { name: true } } },
   });
@@ -365,20 +367,28 @@ export async function listStores(f: StoreFilters) {
   const and: Prisma.StoreWhereInput[] = [{ deletedAt: null }];
   if (f.q?.trim()) {
     const q = f.q.trim();
-    and.push({ OR: [{ name: { contains: q, mode: "insensitive" } }, { owner: { email: { contains: q, mode: "insensitive" } } }, { owner: { name: { contains: q, mode: "insensitive" } } }] });
+    const plain = await idsWith(q, Prisma.sql`"Store" t join "User" u on u.id = t."ownerId"`, Prisma.sql`t.name`, Prisma.sql`u.name`, Prisma.sql`u.email`);
+    and.push({
+      OR: [
+        { id: { in: plain } },
+        { name: { contains: q, mode: "insensitive" } },
+        { owner: { email: { contains: q, mode: "insensitive" } } },
+        { owner: { name: { contains: q, mode: "insensitive" } } },
+      ],
+    });
   }
-  // valor fora da lista (link editado à mão) é ignorado: enum inválido derrubaria a consulta
-  if (f.status && Object.hasOwn(StoreStatus, f.status)) and.push({ status: f.status as StoreStatus });
   if (f.categoria) and.push({ OR: [{ categoryId: f.categoria }, { extraCategoryId: f.categoria }] });
   if (f.verificada === "1") and.push({ verified: true });
   if (f.verificada === "0") and.push({ verified: false });
   if (f.plano === "none") and.push({ subscription: { is: null } });
   else if (f.plano) and.push({ subscription: { planId: f.plano } });
+  // valor fora da lista (link editado à mão) é ignorado: enum inválido derrubaria a consulta
+  const status = f.status && Object.hasOwn(StoreStatus, f.status) ? (f.status as StoreStatus) : undefined;
 
   const since = new Date(Date.now() - 30 * DAY);
   const [stores, statusCounts] = await Promise.all([
     db.store.findMany({
-      where: { AND: and },
+      where: { AND: and, status },
       orderBy: [{ status: "asc" }, { createdAt: "desc" }],
       include: {
         category: { select: { name: true, icon: true, color: true } },
@@ -387,7 +397,8 @@ export async function listStores(f: StoreFilters) {
         subscription: { include: { plan: { select: { name: true, priceMonthly: true } } } },
       },
     }),
-    db.store.groupBy({ by: ["status"], where: { deletedAt: null }, _count: true }),
+    // as abas levam a busca e os filtros junto: o número de cada uma é o que ela abre
+    db.store.groupBy({ by: ["status"], where: { AND: and }, _count: true }),
   ]);
   const ids = stores.map((s) => s.id);
   const [revenue, views] = await Promise.all([
@@ -409,7 +420,10 @@ export async function getStoreDetail(id: string, now: Date = new Date()) {
       category: true,
       owner: { select: { id: true, name: true, email: true, phone: true, role: true, active: true, createdAt: true, termsAcceptedAt: true, termsVersion: true } },
       subscription: { include: { plan: true } },
-      promotions: { orderBy: { createdAt: "desc" }, include: { adProduct: { select: { name: true, type: true } } } },
+      promotions: {
+        orderBy: { createdAt: "desc" },
+        include: { adProduct: { select: { name: true, type: true } }, transactions: { where: { status: "PAID" }, select: { amount: true } } },
+      },
       transactions: { orderBy: { createdAt: "desc" }, take: 12 },
       _count: { select: { products: true, vehicles: true, coupons: { where: { userId: null } }, reviews: true, favorites: true } },
     },
@@ -417,7 +431,7 @@ export async function getStoreDetail(id: string, now: Date = new Date()) {
   if (!store) return null;
   const since = new Date(now.getTime() - 30 * DAY);
   const [events, revenue] = await Promise.all([
-    db.storeEvent.groupBy({ by: ["type"], where: { storeId: id, createdAt: { gte: since } }, _count: true }),
+    db.storeEvent.groupBy({ by: ["type"], where: { storeId: id, createdAt: { gte: since }, ...CONTACT_REFS }, _count: true }),
     db.transaction.groupBy({ by: ["status"], where: { storeId: id }, _sum: { amount: true }, _count: true }),
   ]);
   const ev = Object.fromEntries(events.map((e) => [e.type, e._count])) as Record<string, number>;
@@ -444,20 +458,34 @@ export async function getStoreDetail(id: string, now: Date = new Date()) {
 // ---------------------------------------------------------------------------
 
 export async function getPromotionsBoard(now: Date = new Date()) {
-  const [promos, adProducts, live] = await Promise.all([
+  const [promos, adProducts] = await Promise.all([
     db.promotion.findMany({
       orderBy: { createdAt: "desc" },
       include: {
-        store: { select: { id: true, name: true, slug: true, brandColor: true, logoUrl: true } },
+        store: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            brandColor: true,
+            logoUrl: true,
+            // com offAppReason: destaque de loja fora do app não aparece para ninguém
+            status: true,
+            owner: { select: { active: true } },
+            category: { select: { active: true } },
+          },
+        },
         adProduct: { select: { name: true, type: true, maxActive: true } },
         transactions: { select: { id: true, status: true, amount: true } },
       },
     }),
-    db.adProduct.findMany({ orderBy: { pricePerDay: "desc" }, include: { _count: { select: { promotions: true } } } }),
-    db.promotion.groupBy({ by: ["adProductId"], where: { ...liveWhere(now), store: { deletedAt: null } }, _count: true }),
+    // vendido é o que foi pago, como o faturado ao lado
+    db.adProduct.findMany({
+      orderBy: { pricePerDay: "desc" },
+      include: { _count: { select: { promotions: { where: { transactions: { some: { status: "PAID" } } } } } } },
+    }),
   ]);
   const withState = promos.map((p) => ({ ...p, state: promoState(p, now) }));
-  const liveMap = new Map(live.map((l) => [l.adProductId, l._count]));
   const revenueByProduct = await db.transaction.findMany({
     where: { type: "AD", status: "PAID" },
     select: { amount: true, promotion: { select: { adProductId: true } } },
@@ -474,7 +502,7 @@ export async function getPromotionsBoard(now: Date = new Date()) {
     history: withState.filter((p) => ["EXPIRED", "REJECTED", "CANCELLED", "PENDING_PAYMENT"].includes(p.state)),
     /** ACTIVE vencidos ainda não gravados como EXPIRED */
     staleCount: promos.filter((p) => p.status === "ACTIVE" && p.endsAt.getTime() < now.getTime()).length,
-    adProducts: adProducts.map((a) => ({ ...a, live: liveMap.get(a.id) ?? 0, revenue: revMap.get(a.id) ?? 0 })),
+    adProducts: adProducts.map((a) => ({ ...a, revenue: revMap.get(a.id) ?? 0 })),
   };
 }
 
@@ -486,19 +514,24 @@ export async function getPlansBoard(now: Date = new Date()) {
   const [settings, plans, subs, activeStores, noSub] = await Promise.all([
     getAdminSettings(),
     db.plan.findMany({ orderBy: [{ sortOrder: "asc" }, { priceMonthly: "asc" }] }),
-    db.subscription.findMany({ select: { planId: true, status: true, currentPeriodEnd: true, store: { select: { status: true, deletedAt: true } } } }),
+    db.subscription.findMany({ select: { planId: true, status: true, currentPeriodEnd: true, store: { select: { status: true, deletedAt: true, isTest: true } } } }),
     db.store.count({ where: { status: "ACTIVE", isTest: false } }),
     db.store.count({ where: { status: "ACTIVE", isTest: false, subscription: { is: null } } }),
   ]);
+  // loja de teste e loja excluída não entram nas contas
+  const counted = subs.filter((s) => !s.store.isTest && !s.store.deletedAt);
   const planStats = plans.map((p) => {
     const mine = subs.filter((s) => s.planId === p.id);
+    const shops = counted.filter((s) => s.planId === p.id);
     const byStatus: Record<string, number> = {};
-    for (const s of mine) byStatus[s.status] = (byStatus[s.status] ?? 0) + 1;
+    for (const s of shops) byStatus[s.status] = (byStatus[s.status] ?? 0) + 1;
     return {
       ...p,
       features: safeJson<string[]>(p.features, []),
-      subscribers: mine.length,
+      subscribers: shops.length,
       byStatus,
+      /** qualquer loja, até a de teste e a excluída: deletePlan recusa enquanto uma apontar para o plano */
+      inUse: mine.length > 0,
       mrr: mrr(
         mine.map((s) => ({ ...s, plan: { priceMonthly: p.priceMonthly } })),
         now,
@@ -506,13 +539,13 @@ export async function getPlansBoard(now: Date = new Date()) {
     };
   });
   // lojas ATIVAS que sumiriam do app se a cobrança fosse ligada agora (ver lib/billing.ts)
-  const wouldHide = subs.filter(
+  const wouldHide = counted.filter(
     (s) =>
       s.store.status === "ACTIVE" &&
       (["PAST_DUE", "CANCELLED"].includes(s.status) ||
         (s.status === "TRIAL" && (!s.currentPeriodEnd || s.currentPeriodEnd.getTime() < now.getTime()))),
   ).length;
-  const freeActive = subs.filter((s) => s.store.status === "ACTIVE" && (s.status === "FREE" || s.status === "TRIAL")).length + noSub;
+  const freeActive = counted.filter((s) => s.store.status === "ACTIVE" && (s.status === "FREE" || s.status === "TRIAL")).length + noSub;
   return {
     settings,
     plans: planStats,
@@ -529,22 +562,38 @@ export { billingProjection };
 // Categorias, usuários, buscas
 // ---------------------------------------------------------------------------
 
+/**
+ * Categorias com as lojas de cada uma. `shops` segue a regra da lista de lojas (categoria principal
+ * ou segunda, sem as excluídas). `_count.stores` conta também as excluídas, que ainda apontam para a
+ * categoria no banco: é o que decide se dá para apagar sem mover.
+ */
 export async function listCategories() {
-  return db.category.findMany({
-    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    include: { _count: { select: { stores: true } } },
-  });
+  const [categories, stores] = await Promise.all([
+    db.category.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { _count: { select: { stores: true } } } }),
+    db.store.findMany({ where: { deletedAt: null }, select: { categoryId: true, extraCategoryId: true } }),
+  ]);
+  return categories.map((c) => ({
+    ...c,
+    shops: {
+      main: stores.filter((s) => s.categoryId === c.id).length,
+      second: stores.filter((s) => s.extraCategoryId === c.id && s.categoryId !== c.id).length,
+    },
+  }));
 }
 
 export async function listUsers(f: { q?: string; papel?: string; status?: string }) {
   const and: Prisma.UserWhereInput[] = [];
-  if (f.q?.trim()) and.push({ OR: [{ name: { contains: f.q.trim(), mode: "insensitive" } }, { email: { contains: f.q.trim(), mode: "insensitive" } }] });
-  if (f.papel && Object.hasOwn(Role, f.papel)) and.push({ role: f.papel as Role });
+  if (f.q?.trim()) {
+    const q = f.q.trim();
+    const plain = await idsWith(q, Prisma.sql`"User" t`, Prisma.sql`t.name`, Prisma.sql`t.email`);
+    and.push({ OR: [{ id: { in: plain } }, { name: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }] });
+  }
   if (f.status === "ativo") and.push({ active: true });
   if (f.status === "inativo") and.push({ active: false });
+  const role = f.papel && Object.hasOwn(Role, f.papel) ? (f.papel as Role) : undefined;
   const [users, roles] = await Promise.all([
     db.user.findMany({
-      where: { AND: and },
+      where: { AND: and, role },
       orderBy: [{ createdAt: "desc" }],
       take: 200,
       select: {
@@ -555,10 +604,11 @@ export async function listUsers(f: { q?: string; papel?: string; status?: string
         role: true,
         active: true,
         createdAt: true,
-        _count: { select: { stores: true, reviews: true, favorites: true } },
+        _count: { select: { stores: { where: { deletedAt: null } }, reviews: true, favorites: true } },
       },
     }),
-    db.user.groupBy({ by: ["role"], _count: true }),
+    // como nas lojas: a aba leva a busca junto, então conta só o que ela abre
+    db.user.groupBy({ by: ["role"], where: { AND: and }, _count: true }),
   ]);
   return { users, roles: Object.fromEntries(roles.map((r) => [r.role, r._count])) as Record<string, number> };
 }

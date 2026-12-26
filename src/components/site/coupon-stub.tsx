@@ -25,7 +25,7 @@ export const COUPON_TONES = {
   PERCENT: { bg: "bg-coral-soft", text: "text-coral", emoji: "🏷️" },
   FIXED: { bg: "bg-coral-soft", text: "text-coral", emoji: "💰" },
   FREE_DELIVERY: { bg: "bg-mint-soft", text: "text-mint", emoji: "🛵" },
-  GIFT: { bg: "bg-[#F3ECFD]", text: "text-lavender", emoji: "🎁" },
+  GIFT: { bg: "bg-lavender-soft", text: "text-lavender", emoji: "🎁" },
 } as const;
 
 /** Valor grande do canhoto: "15% OFF", "R$ 20 OFF", "Frete grátis", "Brinde" */

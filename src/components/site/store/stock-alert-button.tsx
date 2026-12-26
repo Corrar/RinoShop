@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Bell, BellRing } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { reloadIfNewVersion } from "@/lib/safe-action";
 import { currentPushEndpoint, iosNeedsInstall, pushSupported, subscribePush } from "@/components/painel/order-sound";
 import { amIWatchingStock, stockAlertKey, unwatchStockAlert, watchStockAlert } from "@/app/(site)/stock-alert-actions";
 
@@ -71,8 +72,9 @@ export function StockAlertButton({ productId, toast }: { productId: string; toas
       const r = await watchStockAlert({ sub, productId });
       toast(r.message, r.ok ? "ok" : "info");
       setState(r.ok ? "on" : "off");
-    } catch {
-      toast("Não deu para ativar o aviso agora.", "info");
+    } catch (e) {
+      if (reloadIfNewVersion(e, "produto", productId)) return;
+      toast(was === "on" ? "Não deu para cancelar o aviso agora." : "Não deu para ativar o aviso agora.", "info");
       setState(was);
     }
   }
@@ -88,7 +90,7 @@ export function StockAlertButton({ productId, toast }: { productId: string; toas
         aria-pressed={on}
         className={cn(
           "press flex h-11 sm:h-12 w-full items-center justify-center gap-2 rounded-full px-4 text-[14.5px] sm:text-[15px] font-semibold transition-colors disabled:opacity-60",
-          on ? "bg-mint-soft text-[#2e7d4f] hover:bg-mint-soft/80" : "bg-ink text-on-ink hover:brightness-110",
+          on ? "bg-mint-soft text-mint-deep hover:bg-mint-soft/80" : "bg-ink text-on-ink hover:brightness-110",
         )}
       >
         {on ? <BellRing className="size-[18px] sm:size-5" aria-hidden /> : <Bell className="size-[18px] sm:size-5" aria-hidden />}

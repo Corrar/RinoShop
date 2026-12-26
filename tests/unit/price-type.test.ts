@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addLine, buildOrderMessage, computeTotals, resolveLines, type CartProduct } from "@/lib/cart";
-import { cleanPriceType, estimateText, itemPriceText, orderTotalText, priceEstimate, priceText } from "@/lib/price-type";
+import { cleanPriceType, estimateText, itemPriceText, orderTotalText, priceEstimate, priceText, productShareText, requiredExtra, shownPrice, showsSubtotal } from "@/lib/price-type";
 import { deliveryFeeLabel, deliveryLabel, storeKindOf } from "@/lib/verticals";
 
 const nbsp = (s: string) => s.replace(/ /g, " ");
@@ -31,6 +31,47 @@ describe("tipo de preço", () => {
     expect(priceText({ price: 0, priceType: "QUOTE" })).toBe("Sob orçamento");
     // sob orçamento nunca mostra número, mesmo com preço gravado
     expect(priceText({ price: 9900, priceType: "QUOTE" })).toBe("Sob orçamento");
+  });
+
+  it("de graça não sai como R$ 0,00", () => {
+    expect(priceText({ price: 0 })).toBe("Grátis");
+    expect(priceText({ price: 2000, promoPrice: 0 })).toBe("Grátis");
+    // "a partir de" zero não é de graça: o valor a loja combina
+    expect(nbsp(priceText({ price: 0, priceType: "FROM" }))).toBe("a partir de R$ 0,00");
+  });
+
+  it("preço zero com tamanho pago é 'a partir de' o tamanho mais barato", () => {
+    const sizes = [{ min: 1, choices: [{ price: 3500 }, { price: 2500 }, { price: 4500 }] }];
+    expect(requiredExtra(sizes)).toBe(2500);
+    const p = shownPrice({ price: 0, promoPrice: null, priceType: "FIXED", options: sizes });
+    expect(p).toEqual({ price: 2500, promoPrice: null, priceType: "FROM" });
+    expect(nbsp(priceText(p))).toBe("a partir de R$ 25,00");
+    // promoção que zera o preço cai na mesma regra
+    expect(shownPrice({ price: 1000, promoPrice: 0, options: sizes })).toEqual({ price: 2500, promoPrice: null, priceType: "FROM" });
+  });
+
+  it("escolha obrigatória: soma o mínimo de cada grupo; opcional e item fixo do combo não contam", () => {
+    const two = { min: 2, choices: [{ price: 300 }, { price: 100 }, { price: 200 }] };
+    expect(requiredExtra([two])).toBe(300);
+    expect(requiredExtra([two, { min: 1, choices: [{ price: 500 }] }])).toBe(800);
+    expect(requiredExtra([{ min: 0, choices: [{ price: 500 }] }, { min: 1, fixed: true, choices: [{ price: 900 }] }])).toBe(0);
+    expect(requiredExtra([])).toBe(0);
+  });
+
+  it("preço normal, sabor sem custo e sob orçamento continuam como estavam", () => {
+    const sizes = [{ min: 1, choices: [{ price: 2500 }] }];
+    const flavor = [{ min: 1, choices: [{ price: 0 }, { price: 200 }] }];
+    expect(shownPrice({ price: 3000, promoPrice: 2000, priceType: "FIXED", options: sizes })).toEqual({ price: 3000, promoPrice: 2000, priceType: "FIXED" });
+    expect(priceText(shownPrice({ price: 0, promoPrice: null, options: flavor }))).toBe("Grátis");
+    expect(priceText(shownPrice({ price: 0, promoPrice: null, priceType: "QUOTE", options: sizes }))).toBe("Sob orçamento");
+  });
+
+  it("texto de compartilhar lê como frase em cada tipo de preço", () => {
+    const text = (p: Partial<Parameters<typeof productShareText>[0]>) => nbsp(productShareText({ name: "Pizza", price: 0, options: [], ...p }, "Bella"));
+    expect(text({ price: 5000 })).toBe("Pizza por R$ 50,00 · Bella, no Vitraa");
+    expect(text({})).toBe("Pizza grátis · Bella, no Vitraa");
+    expect(text({ options: [{ min: 1, choices: [{ price: 2500 }] }] })).toBe("Pizza a partir de R$ 25,00 · Bella, no Vitraa");
+    expect(text({ priceType: "QUOTE" })).toBe("Pizza (sob orçamento) · Bella, no Vitraa");
   });
 
   it("um item sob orçamento deixa o pedido inteiro em aberto", () => {
@@ -162,5 +203,21 @@ describe("pedido só de orçamento", () => {
     const t = computeTotals({ lines, mode: "PICKUP", deliveryFee: 0, coupon: null });
     const msg = buildOrderMessage({ storeName: "Studio", lines, totals: t, mode: "PICKUP", customer: { name: "Ana" }, payment: null, kind: "service" });
     expect(msg).toContain("*Pagamento:* a combinar");
+    // "Subtotal: R$ 0,00" pareceria serviço de graça
+    expect(msg).not.toContain("Subtotal");
+    expect(msg).toContain("*Total: a combinar (orçamento)*");
+  });
+
+  it("misturado com item de preço fechado: a mensagem mantém o subtotal", () => {
+    const lines = cartOf("ar", "corte");
+    const t = computeTotals({ lines, mode: "PICKUP", deliveryFee: 0, coupon: null });
+    expect(buildOrderMessage({ storeName: "Studio", lines, totals: t, mode: "PICKUP", customer: { name: "Ana" }, payment: "PIX", kind: "service" })).toContain(`Subtotal: `);
+  });
+
+  it("showsSubtotal: só some o zero de quem pediu orçamento", () => {
+    expect(showsSubtotal(0, "QUOTE")).toBe(false);
+    expect(showsSubtotal(5000, "QUOTE")).toBe(true);
+    expect(showsSubtotal(0, null)).toBe(true);
+    expect(showsSubtotal(0, "FROM")).toBe(true);
   });
 });

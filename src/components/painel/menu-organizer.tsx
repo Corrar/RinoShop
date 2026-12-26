@@ -22,9 +22,15 @@ import { CSS } from "@dnd-kit/utilities";
 import { ArrowDownToLine, ArrowLeft, Check, ChevronDown, ChevronUp, FolderPlus, GripVertical, Loader2, Pencil, Plus, Star, Trash2, Undo2, X } from "lucide-react";
 import { ItemArt } from "@/components/site/item-art";
 import { runAction } from "@/lib/safe-action";
+import { catalogWord, type StoreKind } from "@/lib/verticals";
 import { SECTION_MAX, addSection, cleanSectionName, hiddenByPlan, moveItems, removeEmptySection, renameSection, sectionChanges } from "@/lib/menu-order";
+import { DRAG_HELP, SEC, menuAnnouncements, secId } from "@/lib/menu-announce";
+import { menuFromDraft, menuToDraft } from "@/lib/menu-draft";
 import { HIGHLIGHTS_MAX } from "@/lib/store-menu";
+import { DraftNotice } from "@/components/ui/draft-notice";
+import { useFormDraft } from "@/components/ui/use-draft";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
+import { useBackToClose } from "@/components/ui/use-back-to-close";
 import { useModal } from "@/components/ui/use-modal";
 import { cn } from "@/lib/utils";
 
@@ -42,9 +48,8 @@ export type OrganizerItem = {
 type MenuEditsInput = { sections?: Record<string, string>; featured?: string[] };
 export type OrganizerGroup = { section: string; items: OrganizerItem[] };
 
-/** prefixo das seções no arrastar (produto usa o próprio id) */
-const SEC = "sec:";
-const secId = (section: string) => `${SEC}${section}`;
+/** o leitor de tela dizia "sortable" na alça */
+const MOVABLE = { roleDescription: "alça de mover" };
 
 const flatIds = (groups: OrganizerGroup[]) => groups.flatMap((g) => g.items.map((i) => i.id));
 const featuredOf = (groups: OrganizerGroup[]) => groups.flatMap((g) => g.items.filter((i) => i.featured && !i.rx).map((i) => i.id));
@@ -59,19 +64,27 @@ export function MenuOrganizer({
   initial,
   action,
   storeSlug,
+  publicHref,
   visibleLimit = null,
   storedOrder,
   inApp = false,
+  kind,
+  sectionExamples,
 }: {
   initial: OrganizerGroup[];
   action: (ids: string[], edits?: MenuEditsInput) => Promise<{ ok: boolean; message?: string }>;
   storeSlug: string;
+  /** endereço da loja no app; null enquanto ela não está no ar */
+  publicHref: string | null;
   /** plano com menos vagas que produtos: só os primeiros desta ordem aparecem na loja */
   visibleLimit?: number | null;
   /** ids na ordem gravada (a da vitrine), que pode intercalar seções */
   storedOrder: string[];
   /** app da Play Store: sem convite para trocar de plano */
   inApp?: boolean;
+  kind: StoreKind;
+  /** nomes de seção do ramo da loja, para o campo de seção nova */
+  sectionExamples: string;
 }) {
   const router = useRouter();
   const [groups, setGroups] = useState(initial);
@@ -86,6 +99,15 @@ export function MenuOrganizer({
   // depois de salvar a tela sai sozinha: o aviso de "mudanças não salvas" não pode travar a saída
   const [savedOk, setSavedOk] = useState(false);
   useUnsavedGuard(dirty && !savedOk);
+  // o voltar do celular sai sem perguntar: a arrumação fica no rascunho
+  const [answer, setAnswer] = useState<{ ok: boolean } | null>(null);
+  const draft = useFormDraft(
+    `organizar:${storeSlug}`,
+    { groups: menuToDraft(groups), featured: [...featured].sort() },
+    { groups: menuToDraft(initial), featured: featuredOf(initial).sort() },
+    { groups: (v) => setGroups(menuFromDraft(initial, v)), featured: setFeatured },
+    answer,
+  );
 
   const sensors = useSensors(
     // a alça é o único ponto de pega: rolar a lista com o dedo continua normal
@@ -103,6 +125,10 @@ export function MenuOrganizer({
   const featuredInOrder = flatIds(groups).filter((id) => featuredSet.has(id));
   const overflow = new Set(featuredInOrder.slice(HIGHLIGHTS_MAX));
   const sectionNames = groups.map((g) => g.section);
+  const accessibility = useMemo(
+    () => ({ announcements: menuAnnouncements(groups), screenReaderInstructions: { draggable: DRAG_HELP } }),
+    [groups],
+  );
 
   function toggleFeatured(id: string) {
     setFeatured((f) => (f.includes(id) ? f.filter((x) => x !== id) : [...f, id]));
@@ -202,19 +228,16 @@ export function MenuOrganizer({
       ...(Object.keys(renamed).length ? { sections: renamed } : {}),
       ...(featuredDirty ? { featured } : {}),
     };
+    draft.clear();
     start(async () => {
       const r = await runAction(() => action(ids, edits));
+      setAnswer({ ok: r?.ok === true });
       // o aviso de "salvo" aparece na lista de produtos, para onde a tela volta
       if (r?.ok) {
         setSavedOk(true);
         router.push("/painel/produtos?salvo=ordem");
       }
     });
-  }
-
-  function undo() {
-    setGroups(initial);
-    setFeatured(featuredOf(initial));
   }
 
   const activeGroup = active && String(active).startsWith(SEC) ? groups.find((g) => secId(g.section) === active) : null;
@@ -228,7 +251,7 @@ export function MenuOrganizer({
         </Link>
         <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
           <div className="grid gap-1.5">
-            <h1 className="text-[30px] font-bold leading-[1.05] tracking-[-0.03em] text-ink sm:text-[38px]">Organizar cardápio</h1>
+            <h1 className="text-[30px] font-bold leading-[1.05] tracking-[-0.03em] text-ink sm:text-[38px]">Organizar {catalogWord(kind)}</h1>
             <p className="text-[15px] leading-snug text-fg-2">Sua loja mostra as seções e os produtos nesta ordem.</p>
           </div>
           <button
@@ -261,7 +284,7 @@ export function MenuOrganizer({
           </span>
         </p>
         {visibleLimit != null && (
-          <p className="rounded-[18px] bg-[#FFF5D6] px-4 py-3 text-[14px] leading-snug text-[#6B4E00]">
+          <p className="rounded-[18px] bg-amber-soft px-4 py-3 text-[14px] leading-snug text-amber-deep">
             Seu plano mostra {visibleLimit} produtos na loja. Os que ficarem depois deles nesta ordem não aparecem para o cliente:
             estão marcados com &quot;Fora da loja&quot;.{" "}
             {!inApp && (
@@ -273,11 +296,14 @@ export function MenuOrganizer({
         )}
       </header>
 
-      <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActive(null)}>
+      <DraftNotice show={draft.restored} onDiscard={draft.discard} />
+
+      {/* id fixo: sem ele a instrução para leitor de tela muda de id entre o servidor e o navegador */}
+      <DndContext id="organizar" accessibility={accessibility} sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActive(null)}>
         <SortableContext items={groups.map((g) => secId(g.section))} strategy={verticalListSortingStrategy}>
-          <ol className="grid grid-cols-[minmax(0,1fr)] gap-4" aria-label="Seções do cardápio">
+          <ol className="grid grid-cols-[minmax(0,1fr)] gap-4" aria-label={`Seções do ${catalogWord(kind)}`}>
             {creating === "start" && (
-              <NewSectionForm names={sectionNames} onCreate={(name) => createSection(name, "start")} onCancel={() => setCreating(null)} />
+              <NewSectionForm names={sectionNames} examples={sectionExamples} onCreate={(name) => createSection(name, "start")} onCancel={() => setCreating(null)} />
             )}
             {groups.map((g, index) => (
               <SectionCard
@@ -301,7 +327,7 @@ export function MenuOrganizer({
               />
             ))}
             {creating === "end" ? (
-              <NewSectionForm names={sectionNames} onCreate={(name) => createSection(name, "end")} onCancel={() => setCreating(null)} />
+              <NewSectionForm names={sectionNames} examples={sectionExamples} onCreate={(name) => createSection(name, "end")} onCancel={() => setCreating(null)} />
             ) : (
               <li>
                 <button
@@ -357,7 +383,7 @@ export function MenuOrganizer({
           {dirty && (
             <button
               type="button"
-              onClick={undo}
+              onClick={draft.discard}
               disabled={pending}
               aria-label="Desfazer mudanças"
               className="grid size-11 shrink-0 place-items-center rounded-full text-fg-2 hover:bg-sunken hover:text-ink"
@@ -377,13 +403,15 @@ export function MenuOrganizer({
         </div>
       </div>
 
-      <p className="text-[13px] text-fg-3">
-        Quer ver como ficou?{" "}
-        <Link href={`/loja/${storeSlug}`} target="_blank" className="font-medium text-ink underline underline-offset-2">
-          Abrir minha loja
-        </Link>{" "}
-        (salve antes).
-      </p>
+      {publicHref && (
+        <p className="text-[13px] text-fg-3">
+          Quer ver como ficou?{" "}
+          <Link href={publicHref} target="_blank" className="font-medium text-ink underline underline-offset-2">
+            Abrir minha loja
+          </Link>{" "}
+          (salve antes).
+        </p>
+      )}
     </div>
   );
 }
@@ -424,7 +452,7 @@ function SectionCard({
   onPick: () => void;
   onRemove: () => void;
 }) {
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition } = useSortable({ id: secId(group.section) });
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition } = useSortable({ id: secId(group.section), attributes: MOVABLE });
   const empty = group.items.length === 0;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(group.section);
@@ -487,7 +515,7 @@ function SectionCard({
                   setEditing(true);
                 }}
                 aria-label={`Renomear a seção ${group.section}`}
-                className="group flex max-w-full items-center gap-2 rounded-[12px] py-1 pr-2 text-left"
+                className="hit-y group relative flex max-w-full items-center gap-2 rounded-[12px] py-1 pr-2 text-left"
               >
                 <span className="truncate text-[18px] font-semibold tracking-[-0.02em] text-ink">{group.section}</span>
                 <span className="shrink-0 text-[14px] font-medium text-fg-3 tabular-nums">{group.items.length}</span>
@@ -562,6 +590,7 @@ function SectionCard({
               key={item.id}
               item={item}
               dimmed={activeItem === item.id}
+              sectionMoving={activeItem != null && String(activeItem).startsWith(SEC)}
               offStore={hidden.has(item.id)}
               star={featured.has(item.id)}
               starOverflow={overflow.has(item.id)}
@@ -585,14 +614,14 @@ function SectionCard({
 }
 
 /** Formulário curto de seção nova (no topo ou no fim da lista) */
-function NewSectionForm({ names, onCreate, onCancel }: { names: string[]; onCreate: (name: string) => void; onCancel: () => void }) {
+function NewSectionForm({ names, examples, onCreate, onCancel }: { names: string[]; examples: string; onCreate: (name: string) => void; onCancel: () => void }) {
   const [name, setName] = useState("");
   const clean = cleanSectionName(name);
   const exists = clean != null && names.includes(clean);
   return (
     <li className="rounded-[28px] bg-card p-4 shadow-float ring-2 ring-ink sm:p-5">
       <form
-        className="grid gap-3"
+        className="grid grid-cols-1 gap-3"
         onSubmit={(e) => {
           e.preventDefault();
           if (clean && !exists) onCreate(clean);
@@ -609,7 +638,7 @@ function NewSectionForm({ names, onCreate, onCancel }: { names: string[]; onCrea
             maxLength={SECTION_MAX}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => e.key === "Escape" && onCancel()}
-            placeholder="Ex.: Bebidas, Combos, Sobremesas"
+            placeholder={`Ex.: ${examples}`}
             aria-describedby="nova-secao-dica"
             className="h-12 min-w-0 flex-1 rounded-[16px] bg-sunken px-4 text-[16px] font-medium text-ink outline-none placeholder:text-fg-3 focus:shadow-[0_0_0_1.5px_var(--color-ink)]"
           />
@@ -624,7 +653,7 @@ function NewSectionForm({ names, onCreate, onCancel }: { names: string[]; onCrea
             <X className="size-5" />
           </button>
         </div>
-        <p id="nova-secao-dica" className={cn("text-[13px] leading-snug", exists ? "font-medium text-[#B42318]" : "text-fg-2")}>
+        <p id="nova-secao-dica" className={cn("text-[13px] leading-snug", exists ? "font-medium text-danger-deep" : "text-fg-2")}>
           {exists ? `Já existe a seção "${clean}".` : "Depois de criar, traga produtos de outra seção ou cadastre um novo nela."}
         </p>
       </form>
@@ -646,6 +675,7 @@ function MovePicker({
 }) {
   const box = useRef<HTMLDivElement>(null);
   useModal(box, onClose);
+  useBackToClose(true, onClose);
   const [chosen, setChosen] = useState<Set<string>>(() => new Set());
   const others = groups.filter((g) => g.section !== target && g.items.length > 0);
   const ids = others.flatMap((g) => g.items.map((i) => i.id));
@@ -680,7 +710,7 @@ function MovePicker({
             <X className="size-5" />
           </button>
         </div>
-        <div className="grid gap-4 overflow-y-auto overscroll-contain px-4 pb-4">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto overscroll-contain px-4 pb-4">
           {others.map((g) => (
             <section key={g.section} aria-label={g.section}>
               <h3 className="px-2 pb-1.5 text-[13px] font-semibold uppercase tracking-[0.04em] text-fg-3">{g.section}</h3>
@@ -737,6 +767,7 @@ function MovePicker({
 function SortableItem({
   item,
   dimmed,
+  sectionMoving,
   offStore,
   star,
   starOverflow,
@@ -744,12 +775,14 @@ function SortableItem({
 }: {
   item: OrganizerItem;
   dimmed: boolean;
+  /** uma seção está sendo levada: a seta do teclado pula de seção em seção, sem parar nos produtos */
+  sectionMoving: boolean;
   offStore: boolean;
   star: boolean;
   starOverflow: boolean;
   onStar: () => void;
 }) {
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition } = useSortable({ id: item.id });
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition } = useSortable({ id: item.id, attributes: MOVABLE, disabled: { droppable: sectionMoving } });
   return (
     <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} className={cn(dimmed && "opacity-40")} data-item={item.name}>
       <ItemRow
@@ -800,7 +833,7 @@ function ItemRow({
       <ItemArt name={item.name} imageUrl={item.imageUrl} emoji={item.emoji} dim={!item.available} rounded="rounded-[12px]" className="size-11 shrink-0" />
       <span className={cn("min-w-0 flex-1 truncate text-[15px] font-medium", item.available ? "text-ink" : "text-fg-2")}>{item.name}</span>
       {offStore ? (
-        <span className="shrink-0 rounded-full bg-[#FFF5D6] px-2 py-0.5 text-[12px] font-medium text-[#6B4E00]">Fora da loja</span>
+        <span className="shrink-0 rounded-full bg-amber-soft px-2 py-0.5 text-[12px] font-medium text-amber-deep">Fora da loja</span>
       ) : (
         !item.available && <span className="shrink-0 text-[12.5px] text-fg-3">Esgotado</span>
       )}

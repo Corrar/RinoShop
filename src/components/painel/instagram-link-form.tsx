@@ -27,8 +27,10 @@ export function InstagramLinkForm({ disabled }: { disabled: boolean }) {
           ref={input}
           id="ig-link"
           name="link"
-          type="url"
+          type="text"
           inputMode="url"
+          autoCapitalize="none"
+          spellCheck={false}
           autoComplete="off"
           required
           disabled={disabled}
@@ -44,7 +46,7 @@ export function InstagramLinkForm({ disabled }: { disabled: boolean }) {
               e.currentTarget.form?.requestSubmit();
             }
           }}
-          className="h-12 min-w-0 flex-1 rounded-[14px] border border-line bg-bg px-4 text-[15px] text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-ink disabled:opacity-60"
+          className="h-12 w-full min-w-0 rounded-[14px] sm:flex-1 border border-line bg-bg px-4 text-[15px] text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-ink disabled:opacity-60"
         />
         <Button type="submit" variant="ink" size="lg" disabled={disabled || pending} className="shrink-0">
           <Plus />

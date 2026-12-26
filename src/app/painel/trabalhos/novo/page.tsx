@@ -14,7 +14,7 @@ export default async function NewPortfolioItemPage() {
   return (
     <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-6">
       <BigHeader eyebrow={isService ? "Trabalhos realizados" : "Galeria"} title="Novo trabalho" description="Título e fotos bastam; o resto é opcional." />
-      <PortfolioForm products={products} health={health} isService={isService} />
+      <PortfolioForm products={products} health={health} isService={isService} storeSlug={store.slug} />
     </div>
   );
 }

@@ -27,7 +27,7 @@ export function SuggestedServices({
   const toggle = (name: string) => setPicked((p) => (p.includes(name) ? p.filter((n) => n !== name) : [...p, name]));
 
   return (
-    <section className="grid gap-4 rounded-[28px] bg-card p-5 shadow-float sm:p-6">
+    <section className="grid grid-cols-[minmax(0,1fr)] gap-4 rounded-[28px] bg-card p-5 shadow-float sm:p-6">
       <div className="flex items-start gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sunken text-ink [&_svg]:size-5">
           <Sparkles />

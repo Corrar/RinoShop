@@ -9,12 +9,13 @@ import { getStoreLimits } from "@/lib/billing";
 import { db } from "@/lib/db";
 import { checked, formToObject, invalid, type ActionState } from "@/components/painel/action-state";
 import { imageUrl, moneyField, multilineText, requiredMoney } from "@/components/painel/schemas";
-import { parseProductSheet } from "@/lib/product-import";
-import { parseOptionGroups } from "@/lib/cart";
-import { cleanPriceType } from "@/lib/price-type";
+import { importSection, parseProductSheet } from "@/lib/product-import";
+import { parseOptionGroups, type OptionGroup } from "@/lib/cart";
+import { optionPriceError } from "@/lib/option-check";
+import { cleanPriceType, requiredExtra } from "@/lib/price-type";
 import { Prisma } from "@prisma/client";
 import { comboEligible, comboUnits, parseComboItems, saleRowSelect, type ComboItem } from "@/lib/combo";
-import { parseSaleHours, type SaleWindow } from "@/lib/sale-hours";
+import { parseSaleHours, saleHoursError, type SaleWindow } from "@/lib/sale-hours";
 import { pickSuggestions, readServiceFields } from "@/lib/service-product";
 import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
 import { storeKindOf } from "@/lib/verticals";
@@ -27,6 +28,7 @@ import { productLimitMessage } from "@/lib/plan-rules";
 import { setProductAvailable } from "@/lib/product-availability";
 import { nextWithoutPhoto } from "@/lib/photo-queue";
 import { alertBackInStockLater } from "@/lib/stock-alert";
+import { availableNow } from "@/lib/stock-return";
 import { PRODUCT_DESCRIPTION_MAX } from "@/lib/multiline";
 
 
@@ -37,7 +39,7 @@ const schema = z
     price: requiredMoney({ label: "o preço" }),
     promoPrice: moneyField({ min: 1, label: "o preço promocional" }),
     imageUrl,
-    section: z.string().trim().max(40, "Use no máximo 40 caracteres.").transform((v) => v || "Destaques"),
+    section: z.string().trim().max(40, "Use no máximo 40 caracteres."),
     tags: z.string().max(400),
     sortOrder: z.coerce.number().int().min(0).max(9999).catch(0),
     // em branco = sem controle de estoque
@@ -61,18 +63,17 @@ const schema = z
       ctx.addIssue({ code: "custom", path: ["promoPrice"], message: "O preço promocional precisa ser menor que o preço normal." });
   });
 
-/** Grupos de opções (JSON do editor). O servidor limpa e limita tudo de novo. */
-function readOptions(v: FormDataEntryValue | null) {
-  if (typeof v !== "string" || !v || v.length > 20_000) return [];
-  try {
-    return parseOptionGroups(JSON.parse(v));
-  } catch {
-    return [];
-  }
+/** Grupos de opções (JSON do editor). O servidor limpa e limita tudo de novo; o que não dá para salvar vira erro. */
+function readOptions(v: FormDataEntryValue | null): { options: OptionGroup[]; error: string | null } {
+  if (typeof v !== "string" || !v) return { options: [], error: null };
+  // a lista mais cheia que a tela monta passa um pouco de 20 mil letras
+  const sent = readJson(v, 40_000);
+  if (!Array.isArray(sent)) return { options: [], error: "Não deu para ler as opções. Recarregue a página e tente de novo." };
+  return { options: parseOptionGroups(sent), error: optionPriceError(sent) };
 }
 
-function readJson(v: FormDataEntryValue | null): unknown {
-  if (typeof v !== "string" || !v || v.length > 5_000) return null;
+function readJson(v: FormDataEntryValue | null, max = 5_000): unknown {
+  if (typeof v !== "string" || !v || v.length > max) return null;
   try {
     return JSON.parse(v);
   } catch {
@@ -108,8 +109,9 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
   const parsed = schema.safeParse(priceType === "QUOTE" ? { ...raw, price: "0", promoPrice: "" } : raw);
   if (!parsed.success) return invalid(parsed.error);
   const v = parsed.data;
+  const kind = storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices });
   // serviço não tem estoque nem encomenda; duração e perguntas vêm limpas do servidor
-  const svc = readServiceFields(fd, storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices }) === "service");
+  const svc = readServiceFields(fd, kind === "service");
   if (svc.clearStock) {
     v.stock = null;
     v.leadTimeDays = null;
@@ -117,6 +119,17 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
   // "a partir de R$ 0,00" não diz nada ao cliente
   if (priceType === "FROM" && v.price <= 0) {
     const message = "Informe o valor mínimo. Sem valor nenhum, escolha Sob orçamento.";
+    return { ok: false, message, errors: { price: [message] } };
+  }
+  const { options, error } = readOptions(fd.get("options"));
+  if (error) return { ok: false, message: error, errors: { options: [error] } };
+  const { product: before } = id ? await ownedProduct(id) : { product: null };
+  if (id && !before) return { ok: false, message: "Produto não encontrado." };
+  // zero com o valor nas opções: a vitrine e a busca não teriam um preço para mostrar. O que já estava
+  // gravado assim passa, senão trocar só a foto obrigaria a refazer os preços
+  const wasZero = before?.priceType === "FIXED" && before.price === 0 && requiredExtra(parseOptionGroups(before.options)) > 0;
+  if (priceType === "FIXED" && v.price === 0 && requiredExtra(options) > 0 && !wasZero) {
+    const message = "Ponha aqui o valor da opção mais barata e, nas opções, só a diferença.";
     return { ok: false, message, errors: { price: [message] } };
   }
 
@@ -128,7 +141,7 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     // remédio de receita não pode ter promoção (Anvisa)
     promoPrice: checked(fd, "requiresPrescription") || priceType === "QUOTE" ? null : v.promoPrice,
     imageUrl: v.imageUrl,
-    section: v.section,
+    section: v.section || importSection(kind),
     tags: v.tags
       .split(",")
       .map((t) => t.trim().toLowerCase())
@@ -136,7 +149,7 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
       .slice(0, 10)
       .join(","),
     sortOrder: v.sortOrder,
-    options: readOptions(fd.get("options")),
+    options,
     // sob encomenda não tem estoque: a loja pede ao fornecedor quando o pedido chega
     leadTimeDays: v.leadTimeDays,
     stock: v.leadTimeDays ? null : v.stock,
@@ -153,7 +166,8 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
   const extra: { comboItems?: ComboItem[]; saleHours?: SaleWindow | typeof Prisma.DbNull } = {};
   if (fd.has("saleHoursShown")) {
     const when = checked(fd, "saleHoursOn") ? readJson(fd.get("saleHours")) : null;
-    if (when && !(when as { days?: unknown[] }).days?.length) return { ok: false, message: "Escolha pelo menos um dia de venda, ou desligue o horário próprio." };
+    const message = saleHoursError(when);
+    if (message) return { ok: false, message, errors: { saleHours: [message] } };
     extra.saleHours = parseSaleHours(when) ?? Prisma.DbNull;
   }
   if (fd.has("comboShown")) {
@@ -174,7 +188,8 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
   }
   Object.assign(data, extra);
 
-  if (id) {
+  if (before) {
+    // de novo: entre a primeira leitura e aqui um pedido pode ter baixado o estoque
     const { product } = await ownedProduct(id);
     if (!product) return { ok: false, message: "Produto não encontrado." };
     // estoque igual ao de quando abriu o formulário: não regrava (pedidos que baixaram o
@@ -187,14 +202,12 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
       const max = await db.product.aggregate({ where: { storeId: store.id }, _max: { sortOrder: true } });
       data.sortOrder = (max._max.sortOrder ?? -1) + 1;
     }
+    const choice = { chosen: checked(fd, "available"), opened: fd.has("availableBefore") ? checked(fd, "availableBefore") : null };
     if (untouched) {
       const { stock: _stock, ...rest } = data;
       void _stock;
-      await db.product.update({
-        where: { id: product.id },
-        data: { ...rest, available: checked(fd, "available") && product.stock !== 0 },
-      });
-    } else await db.product.update({ where: { id: product.id }, data });
+      await db.product.update({ where: { id: product.id }, data: { ...rest, available: availableNow(choice, product) } });
+    } else await db.product.update({ where: { id: product.id }, data: { ...data, available: availableNow(choice, product, data) } });
   } else {
     const limits = await getStoreLimits(store.id);
     // contagem e criação na mesma transação, com a loja travada: dois envios ao mesmo
@@ -248,9 +261,12 @@ export async function saveMenuOrder(ids: string[], edits?: MenuEdits) {
   return { ok: true };
 }
 
-export async function deleteProduct(id: string) {
+export async function deleteProduct(id: string): Promise<{ ok: false; message: string } | undefined> {
   const { store, product } = await ownedProduct(id);
   if (!product) return;
+  // sem o prêmio, quem está juntando selos completaria o cartão e não ganharia nada
+  if (store.loyaltyEnabled && store.loyaltyRewardType === "PRODUCT" && store.loyaltyRewardProductId === product.id)
+    return { ok: false, message: "Este produto é o prêmio do cartão fidelidade. Escolha outro prêmio antes." };
   await db.product.delete({ where: { id: product.id } });
   revalidate(store.slug);
   redirect("/painel/produtos?salvo=removido");
@@ -301,7 +317,7 @@ export type ImportState = { ok: boolean; message: string; created?: number; upda
 export async function importProducts(text: string, defaultSection: string): Promise<ImportState> {
   const { store } = await requireMerchant();
   if (typeof text !== "string" || text.length > 400_000) return { ok: false, message: "Planilha grande demais. Importe em partes." };
-  const section = (typeof defaultSection === "string" ? defaultSection.trim().slice(0, 40) : "") || "Cardápio";
+  const section = (typeof defaultSection === "string" ? defaultSection.trim().slice(0, 40) : "") || importSection(storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices }));
   const { rows } = parseProductSheet(text, section);
   if (!rows.length) return { ok: false, message: "Nenhum produto válido encontrado. Confira o nome e o preço de cada linha." };
 
@@ -324,10 +340,10 @@ function importMessage(created: number, updated: number, cut: number, max: numbe
 /** Salva a lista que o lojista conferiu no cadastro por foto (o servidor confere tudo de novo). */
 export async function importPhotoProducts(rows: unknown): Promise<ImportState> {
   const { store } = await requireMerchant();
-  const checked = validatePhotoRows(rows);
+  const checked = validatePhotoRows(rows, importSection(storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices })));
   if (!checked.ok) return { ok: false, message: checked.message };
   const limits = await getStoreLimits(store.id);
-  const { created, updated, cut } = await saveImportRows(store.id, checked.rows, limits.maxProducts);
+  const { created, updated, cut } = await saveImportRows(store.id, checked.rows, limits.maxProducts, { bySection: true });
   revalidate(store.slug);
   return importMessage(created, updated, cut, limits.maxProducts);
 }

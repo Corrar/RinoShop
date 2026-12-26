@@ -1,6 +1,7 @@
 /** Modelos prontos para o anúncio do destaque: o lojista toca e o anúncio se monta. */
 
 import { money } from "@/lib/format";
+import { shownPrice } from "@/lib/price-type";
 
 export type TemplateProduct = {
   id: string;
@@ -9,6 +10,8 @@ export type TemplateProduct = {
   promoPrice: number | null;
   imageUrl: string | null;
   priceType: string;
+  /** grupos de opções: preço zero com o valor no tamanho não é de graça (shownPrice) */
+  options?: Parameters<typeof shownPrice>[0]["options"];
 };
 export type TemplateCoupon = { id: string; code: string; title: string };
 
@@ -23,25 +26,33 @@ export type AdTemplate = {
   imageUrl: string | null;
 };
 
+/** só o banner do topo do Início tem texto, foto, cor, botão e cupom; nos outros lugares o cliente vê o cartão normal da loja */
+export const adHasArt = (type: string | undefined) => type === "HOME_HERO";
+
+/** cores prontas para o fundo do banner: só as que o promoBg não troca (amarelo vira laranja; preto e cinza, vermelho) */
+export const AD_SWATCHES = ["#EA1D2C", "#FF5A1F", "#50A773", "#2F80ED", "#8C3FE6", "#E0457B"];
+
 const TITLE_MAX = 40;
 const SUB_MAX = 70;
 const MAX_PRODUCTS = 6;
 
 const cut = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1).trimEnd()}…`);
+const about = (store: { tagline: string }) => cut(store.tagline.trim() || "Peça pelo app do Vitraa", SUB_MAX);
 /** primeira opção que cabe; se nenhuma couber, corta a última */
 const fit = (n: number, ...opts: string[]) => opts.find((o) => o.length <= n) ?? cut(opts[opts.length - 1], n);
 
-function productTemplate(store: { tagline: string }, p: TemplateProduct): AdTemplate {
+function productTemplate(store: { tagline: string }, product: TemplateProduct): AdTemplate {
+  const p = { ...product, ...shownPrice({ ...product, options: product.options ?? [] }) };
   const promo = p.promoPrice != null && p.promoPrice < p.price ? p.promoPrice : null;
   const now = promo ?? p.price;
   const quote = p.priceType === "QUOTE";
-  const priced = quote ? p.name : p.priceType === "FROM" ? `${p.name} a partir de ${money(now)}` : `${p.name} por ${money(now)}`;
+  const priced = quote ? p.name : p.priceType === "FROM" ? `${p.name} a partir de ${money(now)}` : now === 0 ? `${p.name} grátis` : `${p.name} por ${money(now)}`;
   return {
     id: `p:${p.id}`,
     kind: "product",
     label: p.name,
     title: fit(TITLE_MAX, priced, p.name),
-    subtitle: promo ? `De ${money(p.price)} por ${money(promo)}` : cut(store.tagline.trim() || "Peça pelo app do Vitraa", SUB_MAX),
+    subtitle: promo ? `De ${money(p.price)} por ${money(promo)}` : about(store),
     ctaLabel: quote ? "Ver loja" : "Pedir agora",
     couponId: null,
     imageUrl: p.imageUrl,
@@ -65,7 +76,8 @@ export function adTemplates(
     kind: "coupon",
     label: `Cupom ${c.code}`,
     title: c.title.trim().length >= 3 ? cut(c.title.trim(), TITLE_MAX) : `Cupom ${c.code}`,
-    subtitle: cut(`Use o código ${c.code} no app`, SUB_MAX),
+    // sem o código escrito: ele vem do cupom ligado e some do anúncio quando o cupom deixa de valer
+    subtitle: about(store),
     ctaLabel: "Pegar cupom",
     couponId: c.id,
     imageUrl: null,
@@ -76,7 +88,7 @@ export function adTemplates(
       id: "t:novidade",
       kind: "text",
       label: "Novidade",
-      title: fit(TITLE_MAX, `Novidade na ${store.name}`, "Novidade na loja"),
+      title: fit(TITLE_MAX, `${store.name} tem novidade`, "Novidade na loja"),
       subtitle: "Venha conhecer o que acabou de chegar",
       ctaLabel: "Ver loja",
       couponId: null,

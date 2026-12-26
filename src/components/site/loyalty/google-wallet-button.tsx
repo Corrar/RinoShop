@@ -136,7 +136,7 @@ export function GoogleWalletButton({
           aria-busy={busy}
           className="flex min-h-11 w-full items-center gap-2.5 rounded-[14px] bg-mint-soft px-3.5 py-2 text-left transition-transform active:scale-[.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-60"
         >
-          <span className="grid size-6 shrink-0 place-items-center rounded-full bg-mint text-card">
+          <span className="grid size-6 shrink-0 place-items-center rounded-full bg-mint text-white">
             <Check className="size-3.5" strokeWidth={3} aria-hidden />
           </span>
           <span className="min-w-0 flex-1 text-[13px] sm:text-[14px] font-semibold leading-snug text-mint">Salvo na Carteira do Google</span>
@@ -159,7 +159,7 @@ export function GoogleWalletButton({
       )}
       {busy ? <p className="text-[12.5px] sm:text-[13px] text-fg-2">Abrindo a Carteira…</p> : null}
       {error ? (
-        <p role="alert" className="text-center text-[12.5px] sm:text-[13px] text-red-700">
+        <p role="alert" className="text-center text-[12.5px] sm:text-[13px] text-danger-deep">
           {error}
         </p>
       ) : null}

@@ -42,6 +42,13 @@ export function parseMoney(input: string | number | null | undefined): number {
   return Number.isFinite(v) ? Math.round(v * 100) : Number.NaN;
 }
 
+/** Preço alto enquanto a pessoa digita: "45900" vira "45.900" (centavos só depois da vírgula) */
+export function typeThousands(input: string): string {
+  const [whole, ...cents] = input.replace(/[^\d,]/g, "").split(",");
+  const int = whole.replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return cents.length ? `${int || "0"},${cents.join("").slice(0, 2)}` : int;
+}
+
 export const centsToInput = (cents: number | null | undefined) =>
   cents == null ? "" : (cents / 100).toFixed(2).replace(".", ",");
 

@@ -1,4 +1,4 @@
-/** Privacidade: o limite de tentativas não guarda IP puro, e buscas antigas perdem o vínculo com a conta. */
+/** Privacidade: o limite de tentativas não guarda IP puro, e a faxina diária cumpre os prazos da página de privacidade. */
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
@@ -11,8 +11,12 @@ const DAY = 86_400_000;
 const userEmail = `vitest-retencao-${randomUUID().slice(0, 8)}@exemplo.com`;
 const logIds: string[] = [];
 const requestTerm = `vitest retencao ${randomUUID().slice(0, 8)}`;
+const TAG = `vitest-retencao-${randomUUID().slice(0, 8)}`;
 
 afterAll(async () => {
+  await db.errorLog.deleteMany({ where: { fingerprint: { startsWith: TAG } } });
+  // as denúncias saem junto com a loja
+  await db.store.deleteMany({ where: { slug: TAG } });
   await db.rateLimit.deleteMany({ where: { key: { in: [rateLimitStoreKey(KEY), "vitest-retencao-vencida"] } } });
   await db.searchLog.deleteMany({ where: { id: { in: logIds } } });
   await db.storeRequest.deleteMany({ where: { term: requestTerm } });
@@ -81,5 +85,55 @@ describe("faxina diária", () => {
     expect((await db.storeRequest.findUnique({ where: { id: recent } }))?.visitor).toBe("vitest-5");
     for (const id of old) expect(await db.storeRequest.findUnique({ where: { id } })).toMatchObject({ visitor: null, term: requestTerm });
     expect(await db.storeRequest.findUnique({ where: { id: ancient } })).toBeNull();
+  });
+
+  it("denúncia sem conta: o código do endereço sai depois de um dia e a denúncia continua na fila", async () => {
+    const owner = await db.user.upsert({
+      where: { email: userEmail },
+      create: { email: userEmail, name: "Retenção", passwordHash: "x", role: "CUSTOMER" },
+      update: {},
+    });
+    const category = await db.category.findFirstOrThrow({ select: { id: true } });
+    const store = await db.store.create({
+      data: { slug: TAG, ownerId: owner.id, categoryId: category.id, name: "Loja da retenção", whatsapp: "18990000000", city: "Rinópolis", state: "SP", address: "Rua A, 1", neighborhood: "Centro", status: "PENDING" },
+      select: { id: true },
+    });
+    const now = Date.now();
+    const mk = async (hoursAgo: number, status: string) =>
+      (
+        await db.report.create({
+          data: { target: "STORE", storeId: store.id, reason: "OTHER", details: "teste", visitor: `${TAG}-${hoursAgo}`, status, createdAt: new Date(now - hoursAgo * 3_600_000) },
+          select: { id: true },
+        })
+      ).id;
+    const recent = await mk(1, "OPEN");
+    const open = await mk(48, "OPEN");
+    const resolved = await mk(400 * 24, "RESOLVED");
+
+    const r = await purgeOldData(new Date(now));
+
+    expect(await db.report.findUnique({ where: { id: recent } })).toMatchObject({ visitor: `${TAG}-1`, status: "OPEN" });
+    expect(await db.report.findUnique({ where: { id: open } })).toMatchObject({ visitor: null, status: "OPEN", details: "teste" });
+    expect(await db.report.findUnique({ where: { id: resolved } })).toMatchObject({ visitor: null, status: "RESOLVED" });
+    expect(r.reportsUnlinked).toBeGreaterThanOrEqual(2);
+  });
+
+  it("erro que não acontece há 30 dias é apagado, mesmo sem erro novo", async () => {
+    const now = Date.now();
+    const mk = async (daysAgo: number) =>
+      (
+        await db.errorLog.create({
+          data: { fingerprint: `${TAG}-${daysAgo}`, source: "SERVER", message: "teste", firstAt: new Date(now - 90 * DAY), lastAt: new Date(now - daysAgo * DAY) },
+          select: { id: true },
+        })
+      ).id;
+    const [gone, kept] = [await mk(31), await mk(29)];
+
+    const r = await purgeOldData(new Date(now));
+
+    expect(await db.errorLog.findUnique({ where: { id: gone } })).toBeNull();
+    // o prazo conta da última vez: o que ainda acontece fica
+    expect(await db.errorLog.findUnique({ where: { id: kept } })).not.toBeNull();
+    expect(r.errorsDeleted).toBeGreaterThanOrEqual(1);
   });
 });

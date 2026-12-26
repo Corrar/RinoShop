@@ -8,7 +8,8 @@ const MESSAGE = "Você tem alterações não salvas. Sair desta tela e perder o 
 /**
  * Com alterações não salvas, pergunta antes de sair: fechar/recarregar a aba (beforeunload)
  * e também os links do próprio app (barra de abas, menu lateral), que trocam de página sem
- * recarregar e por isso não disparam o beforeunload.
+ * recarregar e por isso não disparam o beforeunload. O voltar do celular não pergunta: para ele, a
+ * tela guarda o que foi digitado com useFormDraft.
  *
  * `samePage`: a tela mantém o que foi digitado quando só muda a parte depois do "?" (ex.: Minha
  * loja, com um assunto por vez); nesse caso o link para o mesmo endereço não pergunta nada.

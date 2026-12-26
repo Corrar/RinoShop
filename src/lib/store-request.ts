@@ -58,6 +58,12 @@ export function elsewhereCity(query: string, current: ServedCity, stores: { name
   return named ? null : city;
 }
 
+/** "pizza em Piacatu" → "pizza", para um texto que já fala dessa cidade; outra cidade escrita fica */
+export function withoutCity(text: string, about: ServedCity): string {
+  const { city, label } = splitCity(cleanLabel(text));
+  return city === about && label ? label : text;
+}
+
 /** Palavras que dizem o que a pessoa procura (sem "loja", "perto", cidade, "aberto agora"…) */
 const contentWords = (text: string) =>
   tokenize(parseIntents(text).rest).filter((w) => !STOPWORDS.has(w) && (w.length > 1 || /\d/.test(w)));

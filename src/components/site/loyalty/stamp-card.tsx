@@ -4,7 +4,7 @@ import { CakeSlice, Check, Coffee, Gift, Heart, PawPrint, Pizza, Scissors, Spark
 import { money } from "@/lib/format";
 import { progressText, rulesText, type LoyaltyRules } from "@/lib/loyalty";
 import { accentOnLight, darkGlow, stampGrid, type CardLook, type StampIcon } from "@/lib/loyalty-look";
-import { cn } from "@/lib/utils";
+import { cn, initials } from "@/lib/utils";
 import { UploadedImage } from "@/components/ui/uploaded-image";
 
 /*
@@ -153,9 +153,9 @@ export function LoyaltyCardFace({
               }}
             >
               {logoUrl ? (
-                <UploadedImage src={logoUrl} alt="" sizes="48px" className="object-cover" fallback={storeName.slice(0, 1).toUpperCase()} />
+                <UploadedImage src={logoUrl} alt="" sizes="48px" className="object-cover" fallback={initials(storeName)[0]} />
               ) : (
-                storeName.slice(0, 1).toUpperCase()
+                initials(storeName)[0]
               )}
             </span>
             <span className="min-w-0 flex-1 leading-[1.1]">

@@ -42,7 +42,7 @@ export function ReplyForm({
 
   if (!editing && saved) {
     return (
-      <div className="grid gap-1.5 rounded-[20px] bg-sunken/70 p-4">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5 rounded-[20px] bg-sunken/70 p-4">
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex min-w-0 items-center gap-1.5 text-[13px] font-semibold text-ink">
             <MessageSquareReply className="size-4 shrink-0 text-fg-3" />
@@ -56,7 +56,7 @@ export function ReplyForm({
             <Pencil className="size-3" /> Editar
           </button>
         </div>
-        <p className="text-[14px] leading-relaxed text-fg">{saved}</p>
+        <p className="whitespace-pre-line text-[14px] leading-relaxed text-fg">{saved}</p>
       </div>
     );
   }

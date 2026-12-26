@@ -4,7 +4,9 @@ import { NOISE_SEARCH_SQL } from "./search-noise";
 import { pickPopular } from "./search-popular";
 import { currentCity, listingStoreWhere } from "./city";
 import { brokenCombos } from "./combo-server";
-import type { ServedCity } from "./served-cities";
+import { parseOptionGroups } from "./cart";
+import { shownPrice } from "./price-type";
+import { DEFAULT_CITY, type ServedCity } from "./served-cities";
 import { normalize, splitTags } from "./utils";
 import { onPublicCacheClear } from "./public-cache";
 import { cleanKind, KIND_EMOJI, KIND_LABEL, VEHICLE_MAX_ITEMS, vehicleImages, vehicleSearchHints, vehicleSearchTags, vehicleTitle, yearText } from "./vehicles";
@@ -142,7 +144,7 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
         offersServices: true,
         products: {
           where: { available: true },
-          select: { id: true, name: true, section: true, tags: true, description: true, price: true, promoPrice: true, priceType: true, requiresPrescription: true, comboItems: true, imageUrl: true },
+          select: { id: true, name: true, section: true, tags: true, description: true, price: true, promoPrice: true, priceType: true, options: true, requiresPrescription: true, comboItems: true, imageUrl: true },
           orderBy: { sortOrder: "asc" },
           // teto por loja: o índice fica pequeno mesmo com catálogo enorme (mercado, farmácia)
           take: MAX_INDEXED_PRODUCTS,
@@ -174,17 +176,18 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
         status: "ACTIVE",
         startsAt: { lte: now },
         endsAt: { gte: now },
-        adProduct: { type: "SEARCH_TOP", active: true },
+        adProduct: { type: "SEARCH_TOP" },
         store: visible,
       },
       select: { id: true, storeId: true },
       orderBy: { startsAt: "asc" },
     }),
-    // conta VISITANTES distintos por termo (uma pessoa repetindo a busca não sobe o termo)
+    // conta VISITANTES distintos por termo (uma pessoa repetindo a busca não sobe o termo), só do que foi
+    // buscado nesta cidade; busca antiga, sem cidade gravada, é da primeira
     db.$queryRaw<{ normalized: string; people: bigint }[]>`
       SELECT "normalized", COUNT(DISTINCT COALESCE("visitor", "userId", "id")) AS people
       FROM "SearchLog"
-      WHERE "createdAt" >= ${new Date(now.getTime() - 30 * 86_400_000)} AND "resultsCount" > 0 AND length("normalized") BETWEEN 2 AND 40 AND NOT ${Prisma.raw(NOISE_SEARCH_SQL)}
+      WHERE COALESCE("citySlug", ${DEFAULT_CITY.slug}) = ${city.slug} AND "createdAt" >= ${new Date(now.getTime() - 30 * 86_400_000)} AND "resultsCount" > 0 AND length("normalized") BETWEEN 2 AND 40 AND NOT ${Prisma.raw(NOISE_SEARCH_SQL)}
       GROUP BY "normalized"
       HAVING COUNT(DISTINCT COALESCE("visitor", "userId", "id")) >= ${MIN_POPULAR_PEOPLE}
       ORDER BY people DESC
@@ -220,7 +223,7 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
       ];
       addVocab(fields);
       collectWords(`${p.name} ${p.section} ${p.tags}`, words, display);
-      return { id: p.id, name: p.name, section: p.section, price: p.price, promoPrice: p.promoPrice, priceType: p.priceType, rx: p.requiresPrescription, imageUrl: p.imageUrl, fields };
+      return { id: p.id, name: p.name, section: p.section, ...shownPrice({ ...p, options: parseOptionGroups(p.options) }), rx: p.requiresPrescription, imageUrl: p.imageUrl, fields };
     });
     for (const v of rawVehicles) {
       const name = vehicleTitle(v);
@@ -298,6 +301,17 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
 
   for (const k of Object.keys(RAW_SYNONYMS)) if (!words.has(k)) words.set(k, 1);
 
+  // sem as categorias vazias ("dentista" em alta onde não há dentista abriria uma busca sem nada) e sem remédio
+  // com receita, que não vira vitrine (Anvisa)
+  const soldHere = new Set(
+    stores
+      .flatMap((s) => [
+        ...s.fields.filter((f) => f.label !== "product" && f.label !== "productMeta"),
+        ...s.products.filter((p) => !p.rx).flatMap((p) => p.fields.slice(0, 3)),
+      ])
+      .flatMap((f) => f.tokens),
+  );
+
   const sponsored = new Map<string, string>();
   for (const p of promos) if (!sponsored.has(p.storeId)) sponsored.set(p.storeId, p.id);
 
@@ -310,8 +324,8 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
     words,
     display,
     sponsored,
-    // aparece para todo mundo: só termo inteiro do catálogo de hoje, sem ofensa nem termo escondido
-    popular: pickPopular(popular, vocabSet, new Set(hiddenTerms.map((h) => h.normalized)), MIN_POPULAR_PEOPLE).map((p) => ({
+    // aparece para todo mundo: só termo inteiro do que as lojas da cidade têm hoje, sem ofensa nem termo escondido
+    popular: pickPopular(popular, soldHere, new Set(hiddenTerms.map((h) => h.normalized)), MIN_POPULAR_PEOPLE).map((p) => ({
       ...p,
       query: prettify(p.normalized, display),
     })),

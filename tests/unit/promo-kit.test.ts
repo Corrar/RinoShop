@@ -37,6 +37,19 @@ describe("textos por tipo de loja", () => {
     expect(t).toMatch(/agend/i);
     expect(kitShareText("Burguer", "food", "u")).toMatch(/pe[çd]/i);
   });
+  it("loja sob consulta sem produtos: nada de pedido, catálogo ou agendamento, em qualquer ramo", () => {
+    for (const k of ["food", "fashion", "service", "retail"] as const) {
+      const c = kitCopy(k, false, true);
+      const all = [c.title, c.subtitle, ...c.steps, kitShareText("Casa do Parafuso", k, "u", false, true)].join(" ");
+      expect(all).not.toMatch(/pedido|peça\b|peca\b|catálogo|cardápio|agend/i);
+      expect(all).toMatch(/WhatsApp/);
+      // no cartaz o título e o apoio ficam numa linha só
+      expect(c.title.length).toBeLessThanOrEqual(kitCopy("retail").title.length);
+      expect(c.subtitle.length).toBeLessThanOrEqual(kitCopy("service").subtitle.length);
+    }
+    // a garagem continua com o texto dela
+    expect(kitCopy("retail", true, true)).toEqual(kitCopy("retail", true));
+  });
   it("link de compartilhar no WhatsApp codifica o texto", () => {
     const u = new URL(whatsappShareUrl("Olá & tchau\nlinha 2"));
     expect(u.origin + u.pathname).toBe("https://wa.me/");

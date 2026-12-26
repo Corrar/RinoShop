@@ -6,8 +6,9 @@ import { deliveryFeeLabel, type StoreKind } from "@/lib/verticals";
 import { Gift, Pencil, Trash2 } from "lucide-react";
 import { saleText } from "@/lib/sale-hours";
 import { optionsText, type CartLine, type CartTotals, type FulfillmentMode } from "@/lib/cart";
+import { deliveryTimeText } from "@/lib/delivery-text";
 import { money } from "@/lib/format";
-import { estimateText } from "@/lib/price-type";
+import { estimateText, showsSubtotal } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
 import { choiceNote, missingChoice, noteRoom, splitChoiceNote, type ChoiceAsk } from "@/lib/choice-ask";
 import { ChoiceField } from "@/components/site/store/choice-field";
@@ -17,11 +18,7 @@ import type { MenuProduct, StoreBasics } from "@/components/site/store/types";
 
 /* Blocos compartilhados entre a sacola (sheet) e o painel lateral */
 
-export function deliveryTime(s: Pick<StoreBasics, "deliveryTimeMin" | "deliveryTimeMax">) {
-  if (s.deliveryTimeMin && s.deliveryTimeMax) return `${s.deliveryTimeMin}–${s.deliveryTimeMax} min`;
-  if (s.deliveryTimeMin) return `${s.deliveryTimeMin} min`;
-  return null;
-}
+export const deliveryTime = (s: Pick<StoreBasics, "deliveryTimeMin" | "deliveryTimeMax">) => deliveryTimeText(s.deliveryTimeMin, s.deliveryTimeMax);
 
 export function deliveryFeeText(fee: number | null, kind?: StoreKind) {
   if (fee == null) return "Taxa a combinar";
@@ -29,22 +26,20 @@ export function deliveryFeeText(fee: number | null, kind?: StoreKind) {
   return money(fee);
 }
 
-/** Taxa de loja que cobra por bairro: "R$ 3,00 a R$ 8,00" (sem bairro escolhido) */
-export function feeRangeText(range: { min: number | null; max: number | null }) {
-  if (range.min == null || range.max == null) return "Taxa conforme o bairro";
-  if (range.min === range.max) return deliveryFeeText(range.min);
-  return `${range.min === 0 ? "Grátis" : money(range.min)} a ${money(range.max)}`;
-}
+export { feeRangeText } from "@/lib/delivery-text";
 
 export function TotalsList({
   totals,
   mode,
   kind,
+  feeHint = null,
   className,
   compact = false,
 }: {
   totals: CartTotals;
   mode: FulfillmentMode | null;
+  /** falta o bairro: a faixa da taxa no lugar de "a combinar" */
+  feeHint?: string | null;
   /** serviço: "Taxa de deslocamento" no lugar de "Taxa de entrega" */
   kind?: StoreKind;
   className?: string;
@@ -54,10 +49,12 @@ export function TotalsList({
   const c = totals.coupon;
   return (
     <dl className={cn("grid gap-1.5", compact ? "text-[13px]" : "text-[13px] sm:text-[13.5px]", className)}>
-      <div className={row}>
-        <dt className="text-fg-2">Subtotal</dt>
-        <dd className="tabular-nums text-ink">{money(totals.subtotal)}</dd>
-      </div>
+      {showsSubtotal(totals.subtotal, totals.estimate) && (
+        <div className={row}>
+          <dt className="text-fg-2">Subtotal</dt>
+          <dd className="tabular-nums text-ink">{money(totals.subtotal)}</dd>
+        </div>
+      )}
       {c?.valid && totals.discount > 0 && (
         <div className={row}>
           <dt className="text-fg-2">
@@ -79,7 +76,7 @@ export function TotalsList({
           <dt className="text-fg-2">{deliveryFeeLabel(kind ?? "retail")}</dt>
           <dd className="tabular-nums text-ink">
             {totals.deliveryFee == null ? (
-              <span className="text-fg-3">a combinar</span>
+              <span className="text-fg-3">{feeHint ?? "a combinar"}</span>
             ) : totals.deliveryCharged === 0 ? (
               <span className="inline-flex items-baseline gap-1.5">
                 {totals.deliveryDiscount > 0 && <s className="text-[12px] text-fg-3">{money(totals.deliveryFee)}</s>}
@@ -99,7 +96,7 @@ export function TotalsList({
           <dd className="truncate text-right font-medium text-mint">{c.gift}</dd>
         </div>
       )}
-      <div className={cn(row, "mt-1.5 border-t border-line pt-2.5")}>
+      <div className={cn(row, "mt-1.5 border-t border-line pt-2.5 first:mt-0 first:border-t-0 first:pt-0")}>
         <dt className="font-semibold text-ink">Total</dt>
         <dd className={cn("font-bold tabular-nums text-ink", compact ? "text-[17px]" : "text-[16px] sm:text-[19px]")}>
           {estimateText(totals.total, totals.estimate)}

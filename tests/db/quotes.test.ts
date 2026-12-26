@@ -5,23 +5,31 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { db } from "@/lib/db";
 
 const sent: { endpoint: string; data: { title: string; body: string; url: string; tag: string } }[] = [];
+const push = vi.hoisted(() => ({ down: false }));
 vi.mock("web-push", () => {
   class WebPushError extends Error {
-    statusCode = 0;
+    statusCode = 503;
     body = "";
   }
-  const sendNotification = async (sub: { endpoint: string }, body: string) => void sent.push({ endpoint: sub.endpoint, data: JSON.parse(body) });
+  const sendNotification = async (sub: { endpoint: string }, body: string) => {
+    if (push.down) throw new WebPushError();
+    sent.push({ endpoint: sub.endpoint, data: JSON.parse(body) });
+  };
   return { default: { sendNotification, generateVAPIDKeys: () => ({ publicKey: "p", privateKey: "k" }) }, WebPushError };
 });
-const mail = vi.hoisted(() => ({ sent: [] as { to: string; subject: string; text: string; html: string }[], ok: true }));
+/** `sent` guarda cada tentativa, com a hora e se o provedor aceitou */
+const mail = vi.hoisted(() => ({ sent: [] as { to: string; subject: string; text: string; html: string; at: number; ok: boolean }[], ok: true, enabled: true, refuseNext: 0 }));
 vi.mock("@/lib/email", async (original) => ({
   ...(await original<typeof import("@/lib/email")>()),
-  emailEnabled: () => true,
+  emailEnabled: () => mail.enabled,
   sendEmail: async (to: string, subject: string, html: string, text: string) => {
-    mail.sent.push({ to, subject, html, text });
-    return mail.ok;
+    const ok = mail.refuseNext > 0 ? (mail.refuseNext--, false) : mail.ok;
+    mail.sent.push({ to, subject, html, text, at: Date.now(), ok });
+    return ok;
   },
 }));
+/** o provedor aceita poucos envios por segundo: os seguidos precisam de folga */
+const mailGap = () => Math.min(...mail.sent.slice(1).map((m, i) => m.at - mail.sent[i].at));
 
 // o limite de verdade, com a lista do que foi contado
 const spent: string[] = [];
@@ -38,7 +46,7 @@ const { purgeOldData } = await import("@/lib/retention");
 const { finishStoreRemoval, closeStore } = await import("@/lib/store-removal");
 const { revokeAllSessions } = await import("@/lib/revoke");
 const { readUpload } = await import("@/lib/storage");
-const { rateLimit } = await import("@/lib/rate-limit");
+const { rateLimit, resetRateLimit } = await import("@/lib/rate-limit");
 /** deixa um limite já gasto */
 const spend = (key: string, times: number, windowSec: number) => rateLimit(key, 1, windowSec, times);
 
@@ -83,7 +91,9 @@ beforeEach(() => {
   sent.length = 0;
   spent.length = 0;
   mail.sent.length = 0;
-  mail.ok = true;
+  mail.ok = mail.enabled = true;
+  mail.refuseNext = 0;
+  push.down = false;
 });
 afterAll(async () => {
   vi.unstubAllEnvs();
@@ -98,7 +108,7 @@ describe("criar", () => {
     const row = await db.quote.findUniqueOrThrow({ where: { id: r.id } });
     expect(row).toMatchObject({ status: "NEW", customerPhone: "18998765432", userId: null, text: "Preciso pintar a sala" });
     expect(row.tokenHash).not.toContain(r.token);
-    expect(await Q.getTrackedQuote(r.id, r.token, null)).toMatchObject({ status: "NEW", customerName: "Ana Lima" });
+    expect(await Q.getTrackedQuote(r.id, r.token, null)).toMatchObject({ status: "NEW", customerName: "Ana Lima", store: { state: "SP" } });
   });
   it("o mesmo envio repetido, mesmo junto, não cria dois nem duplica foto", async () => {
     const i = input(store.id);
@@ -174,7 +184,8 @@ describe("criar", () => {
     expect(a.linked).toBe(false);
     expect((await Q.createQuote(i, [], null, who())).linked).toBe(false);
     expect(await Q.createQuote(i, [], u.id, who())).toEqual({ ...a, created: false, linked: true });
-    expect((await Q.listMyQuotes(u.id)).map((q) => q.id)).toEqual([a.id]);
+    // a UF decide o fuso das datas na tela do cliente
+    expect((await Q.listMyQuotes(u.id)).map((q) => [q.id, q.store.state])).toEqual([[a.id, "SP"]]);
     // já ligado: outra conta não leva, nem quem saiu
     const other = await newUser("intruso");
     await expect(Q.createQuote(i, [], other.id, who())).rejects.toThrow(Q.QuoteError);
@@ -466,6 +477,64 @@ describe("avisos", () => {
   });
 });
 
+describe("lembrete de orçamento sem resposta que não chegou", () => {
+  /** loja com `n` pedidos esperando desde ontem */
+  const waiting = async (name: string, n = 1) => {
+    const o = await newUser(`dono-${name}`, "MERCHANT");
+    const s = await newStore(name, o.id);
+    const ids: string[] = [];
+    for (let i = 0; i < n; i++) ids.push((await Q.createQuote(input(s.id), [], null, who())).id);
+    await db.quote.updateMany({ where: { id: { in: ids } }, data: { createdAt: new Date(Date.now() - 20 * 3600_000) } });
+    return { ownerId: o.id, storeId: s.id, run: (extra: { budgetMs?: number } = {}) => N.remindUnansweredQuotes({ storeIds: [s.id], ...extra }) };
+  };
+  const marked = (storeId: string) => db.quote.count({ where: { storeId, storeRemindedAt: { not: null } } });
+
+  it("e-mail recusado: solta a marca, e a manhã seguinte lembra", async () => {
+    const { storeId, run } = await waiting("recusado");
+    mail.ok = false;
+    expect(await run()).toBe(0);
+    expect(mail.sent).toHaveLength(1);
+    expect(await marked(storeId)).toBe(0);
+    mail.ok = true;
+    expect(await run()).toBe(1);
+    expect(await marked(storeId)).toBe(1);
+    expect(await run()).toBe(0);
+  });
+  it("teto de e-mails da loja na hora: fica para a próxima", async () => {
+    const { storeId, run } = await waiting("teto");
+    const cap = `quote-email:${storeId}`;
+    await spend(cap, 1000, 3600);
+    expect(await run()).toBe(0);
+    expect(await marked(storeId)).toBe(0);
+    await resetRateLimit(cap);
+    expect(await run()).toBe(1);
+    expect(mail.sent).toHaveLength(1);
+  });
+  it("serviço de push fora do ar num servidor sem e-mail: tenta de novo; sem aparelho nenhum, não", async () => {
+    mail.enabled = false;
+    const { ownerId, storeId, run } = await waiting("push-caiu");
+    await db.pushSubscription.create({ data: { userId: ownerId, endpoint: `https://fcm.googleapis.com/fcm/send/${TAG}-push-caiu`, p256dh: "k", auth: "a" } });
+    push.down = true;
+    expect(await run()).toBe(0);
+    expect(await marked(storeId)).toBe(0);
+    push.down = false;
+    expect(await run()).toBe(1);
+    expect(sent).toHaveLength(1);
+
+    const alone = await waiting("sem-meio");
+    expect(await alone.run()).toBe(0);
+    expect(await marked(alone.storeId)).toBe(1);
+  });
+  it("vários na mesma manhã: um e-mail por vez, com folga; sem tempo, ficam para a manhã seguinte", async () => {
+    const { storeId, run } = await waiting("fila", 2);
+    expect(await run({ budgetMs: 0 })).toBe(0);
+    expect(mail.sent).toHaveLength(0);
+    expect(await marked(storeId)).toBe(0);
+    expect(await run()).toBe(2);
+    expect(mailGap()).toBeGreaterThanOrEqual(400);
+  });
+});
+
 describe("dados pessoais", () => {
   it("excluir a conta apaga os orçamentos e as fotos dela, também quando a pessoa tem loja", async () => {
     for (const role of ["CUSTOMER", "MERCHANT"] as const) {
@@ -485,6 +554,17 @@ describe("dados pessoais", () => {
     await finishStoreRemoval([s.id], await closeStore(s));
     expect(sent).toHaveLength(1);
     expect(await Q.getTrackedQuote(r.id, r.token, null)).toMatchObject({ status: "REFUSED", storeGone: true });
+  });
+  it("loja que sai com vários clientes esperando: um e-mail por vez, com folga, e o recusado vai de novo", async () => {
+    const o = await newUser("dono-saida", "MERCHANT");
+    const s = await newStore("saida", o.id);
+    const people = [await newUser("espera-a"), await newUser("espera-b"), await newUser("espera-c")];
+    for (const p of people) await Q.createQuote(input(s.id), [], p.id, who());
+    mail.refuseNext = 1;
+    await finishStoreRemoval([s.id], await closeStore(s));
+    expect(mail.sent.filter((m) => m.ok).map((m) => m.to).sort()).toEqual(people.map((p) => p.email).sort());
+    expect(mail.sent).toHaveLength(4);
+    expect(mailGap()).toBeGreaterThanOrEqual(400);
   });
   it("sair de todos os aparelhos corta os avisos", async () => {
     const u = await newUser("perdeu");

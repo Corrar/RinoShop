@@ -115,6 +115,14 @@ export const EVENT_TYPES = [
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
+/**
+ * refId do WHATSAPP_CLICK quando o WhatsApp abre para mandar um pedido ou orçamento feito no app: já conta
+ * como pedido, não é contato com a loja. Botão novo que mande o pedido entra aqui.
+ */
+export const ORDER_WHATSAPP_REFS = ["order", "order-auto", "quote"] as const;
+/** Filtro dos eventos para contar contatos. O `null` vai à parte: só com `notIn` o SQL descarta quem não tem refId */
+export const CONTACT_REFS = { OR: [{ refId: null }, { refId: { notIn: [...ORDER_WHATSAPP_REFS] as string[] } }] };
+
 export const EVENT_SOURCES = ["HOME", "SEARCH", "CATEGORY", "AD", "COUPONS", "DIRECT", "FAVORITES", "QR"] as const;
 export type EventSource = (typeof EVENT_SOURCES)[number];
 export const EVENT_SOURCE_LABEL: Record<EventSource, string> = {

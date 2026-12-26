@@ -39,9 +39,15 @@ continua na próxima etiqueta, numerada. Item, sabor e observação nunca são c
 - As escolhas ficam **no aparelho** (`localStorage`, por loja): cada tablet tem a sua impressora. Não há tabela no banco.
 - `src/lib/printer/ticket.ts` (o que sai em cada via) → `layout.ts` (encaixe no papel) → `encode.ts` (comandos). Vai como
   imagem, para acento sair igual em qualquer marca e a prévia ser igual ao papel.
-- `src/components/painel/printer/auto-print.tsx` decide o que falta imprimir: só pedidos que chegaram depois de ligar,
-  que ainda não saíram neste aparelho e com menos de 12 horas. Só marca como impresso depois que a impressora recebeu tudo.
-  Parou no meio (acabou o papel), não repete sozinho: o aviso pergunta se já saiu ou se imprime de novo.
+- `src/components/painel/printer/auto-print.tsx` decide o que falta imprimir (a regra está em `src/lib/printer/auto.ts`):
+  só pedidos que chegaram depois de ligar e que ainda não saíram neste aparelho. Pedido que ainda espera resposta sai
+  sempre, mesmo que tenha chegado com a loja fechada. Pedido já aceito só fica velho 12 horas depois da hora combinada:
+  o horário marcado, o prazo da encomenda ou, sem nada disso, a hora do aceite.
+- O pedido é marcado como "pela metade" logo antes do primeiro byte e só vira impresso quando a impressora recebeu tudo.
+  Parou no meio (acabou o papel, a página recarregou ou fechou), não repete sozinho: o aviso pergunta se já saiu ou se
+  imprime de novo.
+- Tocar num aviso de pedido recarrega o painel. Com papel saindo isso cortaria a impressão, então a própria página abre o
+  pedido (`public/sw.js` pergunta, `src/components/painel/printer/open-here.ts` responde).
 - Dois aparelhos com a automática ligada imprimem os dois (balcão e cozinha, por exemplo). Duas abas no mesmo aparelho, não.
 
 ## Se der problema

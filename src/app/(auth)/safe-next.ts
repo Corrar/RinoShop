@@ -22,12 +22,23 @@ export function safeNext(raw: unknown): string | null {
 
 /**
  * Destino pós-login conforme o papel. O link de um pedido ("/pedido/…", como o da estrela do
- * "Como foi?") vale para todos: dono de loja também compra nas outras lojas. O da equipe (/equipe) e o da
- * indicação (/indica) também, e o do QR code de avaliação do balcão (/loja/…/avaliar).
+ * "Como foi?") ou de um orçamento vale para todos: dono de loja também é cliente das outras. O da equipe
+ * (/equipe) e o da indicação (/indica) também, e os dos QR codes do balcão (/loja/…/avaliar e /loja/…/cartao).
+ * E, em qualquer tela, o que a pessoa deixou pela metade: salvar uma loja (?favoritar=) ou a sacola (?sacola=).
  */
 export function destination(role: string, next: string | null) {
-  if (next?.startsWith("/pedido/") || next?.startsWith("/indica/") || next === "/equipe" || next?.startsWith("/equipe/") || (next && /^\/loja\/[^/?#]+\/avaliar(\?|$)/.test(next))) return next;
+  if (next && (/^\/(pedido|orcamento|indica|equipe)\//.test(next) || next === "/equipe" || /^\/loja\/[^/?#]+\/(avaliar|cartao)(\?|$)/.test(next) || /[?&](favoritar|sacola)=/.test(next))) return next;
   if (role === "ADMIN") return next?.startsWith("/admin") ? next : "/admin";
   if (role === "MERCHANT") return next?.startsWith("/painel") ? next : "/painel";
   return next ?? "/";
+}
+
+/**
+ * Tela de entrar que devolve a pessoa a esta mesma tela, com o que vem depois do "?" (o segredo do pedido
+ * de quem não tem conta, a busca). Se a tela de entrar fosse recusar o endereço inteiro, vai só a página.
+ * No início não leva o "?": é recado de uma vez só (?conta=excluida apareceria de novo, já com a conta nova).
+ */
+export function loginHref(pathname: string, search = ""): string {
+  const here = pathname === "/" ? null : (safeNext(pathname + search) ?? safeNext(pathname));
+  return here ? `/entrar?next=${encodeURIComponent(here)}` : "/entrar";
 }

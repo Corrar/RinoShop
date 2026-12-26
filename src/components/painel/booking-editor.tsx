@@ -55,13 +55,13 @@ export function BookingEditor({
     });
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <input type="hidden" name="booking" value={JSON.stringify(value)} />
-      <div className="grid gap-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
         <p id="booking-mode" className="text-[13.5px] font-semibold text-ink">
           Como o cliente escolhe o horário
         </p>
-        <div role="radiogroup" aria-labelledby="booking-mode" className="grid gap-2 sm:grid-cols-2">
+        <div role="radiogroup" aria-labelledby="booking-mode" className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2">
           {MODES.map((m) => {
             const off = m.id === "TIME" && !hasHours && !time;
             return (
@@ -85,7 +85,7 @@ export function BookingEditor({
           })}
         </div>
         {!hasHours && (
-          <p className="rounded-[14px] bg-[#FFF4DB] px-3.5 py-2.5 text-[13px] leading-snug text-fg">
+          <p className="rounded-[14px] bg-amber-soft px-3.5 py-2.5 text-[13px] leading-snug text-fg">
             Cadastre o horário de funcionamento para usar horário marcado: os horários saem dele.
           </p>
         )}
@@ -93,25 +93,25 @@ export function BookingEditor({
       </div>
 
       {!time ? (
-        <div className="grid gap-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
           <p className="text-[13.5px] font-semibold text-ink">Quantos atendimentos cabem</p>
           {children}
         </div>
       ) : (
         <>
           {untimedServices.length > 0 && (
-            <p className="rounded-[14px] bg-[#FFF4DB] px-3.5 py-2.5 text-[13px] leading-snug text-fg">
+            <p className="rounded-[14px] bg-amber-soft px-3.5 py-2.5 text-[13px] leading-snug text-fg">
               Sem duração cadastrada: <b className="font-semibold text-ink">{untimedServices.join(", ")}</b>. Esses serviços não
               ocupam a agenda e o cliente não marca horário para eles. Cadastre a duração em Produtos.
             </p>
           )}
           {periodOrders > 0 && (
-            <p className="rounded-[14px] bg-[#FFF4DB] px-3.5 py-2.5 text-[13px] leading-snug text-fg">
+            <p className="rounded-[14px] bg-amber-soft px-3.5 py-2.5 text-[13px] leading-snug text-fg">
               Você tem {periodOrders === 1 ? "1 pedido marcado" : `${periodOrders} pedidos marcados`} por período. Esses não ocupam horário:
               combine a hora com esses clientes.
             </p>
           )}
-          <div className="grid gap-2">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
             <p className="text-[13.5px] font-semibold text-ink">De quanto em quanto tempo</p>
             <PillRadio
               name="bookingStep"
@@ -128,14 +128,14 @@ export function BookingEditor({
             </p>
           </div>
 
-          <div className="grid gap-2">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
             <p className="text-[13.5px] font-semibold text-ink">Profissionais (opcional)</p>
             <p className="text-[12.5px] leading-snug text-fg-2">
               Sem profissionais, atende uma pessoa por vez. Com elas, cada uma tem a própria agenda nos dias marcados, e o cliente pode
               escolher com quem.
             </p>
             {value.pros.map((p, i) => (
-              <div key={p.id} className="grid gap-2 rounded-[18px] border-[1.5px] border-line-2 p-3">
+              <div key={p.id} className="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-[18px] border-[1.5px] border-line-2 p-3">
                 <div className="flex items-center gap-2">
                   <input
                     aria-label={`Nome da profissional ${i + 1}`}
@@ -143,7 +143,7 @@ export function BookingEditor({
                     maxLength={PROFESSIONAL_NAME_MAX}
                     placeholder="Nome (ex.: Ana)"
                     onChange={(e) => setPro(i, { name: e.target.value })}
-                    className="h-11 min-w-0 flex-1 rounded-[12px] border-[1.5px] border-line-2 bg-card px-3 text-[14.5px] text-ink outline-none focus:border-ink"
+                    className="h-11 w-full min-w-0 flex-1 rounded-[12px] border-[1.5px] border-line-2 bg-card px-3 text-[14.5px] text-ink outline-none focus:border-ink"
                   />
                   <button
                     type="button"

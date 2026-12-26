@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Comanda" };
 
 export default async function TeamPrintPage({ params }: PageProps<"/equipe/[slug]/pedido/[id]/imprimir">) {
   const { slug, id } = await params;
-  const user = await requireUser(undefined, `/equipe/${slug}`);
+  const user = await requireUser(undefined, `/equipe/${slug}/pedido/${id}/imprimir`);
   const m = await memberOf(user.id, slug, "ATTENDANT");
   if (!m) redirect("/equipe");
   const o = await getBoardOrder(m.store.id, id);

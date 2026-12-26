@@ -180,6 +180,55 @@ describe("atendimento por e-mail", () => {
     expect(row?.note).toContain("resumo");
   });
 
+  /** linhas de um bloco do resumo ("Sem resposta…", "Encaminhados para você…") */
+  const block = (text: string, title: string) => {
+    const lines = text.split("\n");
+    const at = lines.findIndex((l) => l.startsWith(title));
+    return at < 0 ? [] : lines.slice(at + 1, lines.indexOf("", at + 1));
+  };
+  const digestNow = () => buildDigest("semana", { now: new Date(Date.now() + 60_000) });
+
+  it("caso para o responsável que passou do teto: respondido, mas não lido, e com nome no resumo", async () => {
+    const read: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const { api, calls } = fakeApi({ from: `"P${i}" <teto${i}@exemplo.com>` });
+      await handleSupportEmail(ev(), { api, owner: OWNER, limits: { forwardsPerDay: 2 }, agent: async () => decision({ category: "urgente", escalate: true, summary: `Cobrança em dobro ${i}`, note_for_owner: "Pede o dinheiro de volta." }) });
+      read.push(...calls.read);
+    }
+    // a pessoa leu que "o responsável vai retornar": a conversa não pode ficar como lida
+    expect(read).toEqual([]);
+    const row = await db.supportEmail.findUniqueOrThrow({ where: { emailId: `${P}e${n}` } });
+    expect(row).toMatchObject({ replied: true, escalated: false });
+    // a recomendação do agente não saiu por e-mail: fica guardada aqui
+    expect(row.note).toContain("Pede o dinheiro de volta.");
+    const d = await digestNow();
+    expect(block(d.text, "Precisam de você e não foram encaminhados")).toEqual([expect.stringContaining("teto2@exemplo.com: Cobrança em dobro 2")]);
+    expect(block(d.text, "Encaminhados para você")).toHaveLength(2);
+    expect(block(d.text, "Sem resposta")).toEqual([]);
+  });
+
+  it("encaminhamento e aviso falharam: a conversa segue não lida e o caso aparece no resumo", async () => {
+    const { api, calls } = fakeApi({}, { forwardFails: true });
+    const r = await handleSupportEmail(ev(), {
+      api,
+      owner: OWNER,
+      alert: async () => false,
+      agent: async () => decision({ category: "urgente", escalate: true, summary: "Quer apagar os dados (LGPD)" }),
+    });
+    expect(r).toMatchObject({ replied: true, escalated: false });
+    expect(calls.read).toEqual([]);
+    const d = await digestNow();
+    expect(block(d.text, "Precisam de você e não foram encaminhados")).toEqual([expect.stringContaining("ana@exemplo.com: Quer apagar os dados (LGPD)")]);
+  });
+
+  it("quem ficou sem resposta e sem encaminhamento aparece uma vez só no resumo", async () => {
+    const { api } = fakeApi({}, { replyFails: true, forwardFails: true });
+    await handleSupportEmail(ev(), { api, owner: OWNER, alert: async () => false, agent: async () => decision() });
+    const d = await digestNow();
+    expect(block(d.text, "Sem resposta")).toHaveLength(1);
+    expect(block(d.text, "Precisam de você e não foram encaminhados")).toEqual([]);
+  });
+
   it("muitos e-mails juntos não furam o teto do agente nem o de encaminhamentos", async () => {
     let agentCalls = 0;
     let forwards = 0;

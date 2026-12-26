@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, Heart, LayoutDashboard, LogOut, ReceiptText, Shield, Smartphone, TicketPercent, UserRound } from "lucide-react";
 import { logout } from "@/app/(auth)/actions";
-import { cn } from "@/lib/utils";
+import { loginHref } from "@/app/(auth)/safe-next";
+import { cn, initials } from "@/lib/utils";
 
 /** store: mostra o atalho "Minha loja" (lojista, ou admin dono de uma loja como a de teste) */
 export type SiteUser = { name: string; email: string; role: string; store?: boolean } | null;
@@ -18,8 +19,28 @@ export function Avatar({ name, className }: { name: string; className?: string }
         className,
       )}
     >
-      {name.trim().slice(0, 1).toUpperCase()}
+      {initials(name)[0]}
     </span>
+  );
+}
+
+/** "Entrar" que depois traz a pessoa de volta a esta mesma tela */
+export function LoginLink({ className, children }: { className: string; children: ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  return (
+    <Link
+      href={loginHref(pathname)}
+      className={className}
+      // o "?…" é lido só no toque: a tela tira dele o que já usou (?pedido=) sem avisar o Next
+      onNavigate={(e) => {
+        if (!window.location.search) return;
+        e.preventDefault();
+        router.push(loginHref(pathname, window.location.search));
+      }}
+    >
+      {children}
+    </Link>
   );
 }
 
@@ -88,15 +109,9 @@ export function UserMenu({ user }: { user: SiteUser }) {
   }, [open]);
 
   if (!user) {
-    const next = pathname && pathname !== "/" ? `?next=${encodeURIComponent(pathname)}` : "";
     return (
       <div className="flex items-center gap-1.5">
-        <Link
-          href={`/entrar${next}`}
-          className="inline-flex h-10 items-center rounded-full px-4 text-[14px] font-medium text-ink transition-colors hover:bg-hover"
-        >
-          Entrar
-        </Link>
+        <LoginLink className="inline-flex h-10 items-center rounded-full px-4 text-[14px] font-medium text-ink transition-colors hover:bg-hover">Entrar</LoginLink>
         <Link
           href="/cadastro"
           className="hidden h-10 items-center rounded-full bg-ink px-4 text-[14px] font-medium text-on-ink transition-opacity hover:opacity-85 lg:inline-flex"

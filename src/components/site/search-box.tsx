@@ -8,7 +8,7 @@ import { StoreLogo } from "@/components/brand/store-visuals";
 import { money } from "@/lib/format";
 import { categoryEmoji } from "@/lib/visuals";
 import type { Suggestions } from "@/lib/search";
-import { cn } from "@/lib/utils";
+import { cn, initials } from "@/lib/utils";
 import { Highlight } from "./bits";
 import { ItemArt } from "./item-art";
 import { itemHref } from "./item-href";
@@ -388,7 +388,7 @@ export function SuggestionRow({ item }: { item: Item }) {
           aria-hidden
           className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-sunken text-[12.5px] font-semibold text-fg-2 md:size-9 md:rounded-[14px] md:text-[13px]"
         >
-          {p.name.slice(0, 1)}
+          {initials(p.name)[0]}
         </span>
       )}
       <span className="grid min-w-0 flex-1 leading-tight">

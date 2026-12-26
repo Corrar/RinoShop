@@ -8,5 +8,5 @@ export function rxOrderable(p: { requiresPrescription: boolean }, storeTakesOrde
 }
 
 export function rxContactText(productName: string, storeName: string) {
-  return `Olá, ${storeName}! Vi no Vitraa o ${productName}. Tenho a receita: vocês têm? Qual o valor?`;
+  return `Olá, ${storeName}! Vi no Vitraa: ${productName}. Tenho a receita: vocês têm? Qual o valor?`;
 }

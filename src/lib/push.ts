@@ -1,6 +1,6 @@
 import "server-only";
-import { orderSlotDateText, orderSlotText, slotDay } from "./preferred-slot";
-import { isScheduled, reminderOpen, SCHEDULE_PREP_MIN } from "./scheduled-order";
+import { isTimedSlot, orderSlotDateText, orderSlotText, slotDay } from "./preferred-slot";
+import { isScheduled, reminderOpen, SCHEDULE_PREP_MIN, slotLead } from "./scheduled-order";
 import { storeClosedMessage } from "./orders";
 import { etaText } from "./made-to-order";
 import { DEFAULT_ZONE, storeZone, type StoreZone } from "./store-zone";
@@ -14,10 +14,10 @@ import { orderTotalText } from "./price-type";
 import { siteUrl } from "./site";
 import { loyaltyRules, progressText, rewardLabel } from "./loyalty";
 import { getRewardProduct, loyaltyStoreSelect } from "./loyalty-server";
-import { money } from "./format";
+import { elapsedText, money } from "./format";
 import { buttonEmail, emailEnabled, sendEmail } from "./email";
 import { newOrderItemsText, orderPanelUrl } from "./order-details";
-import { rateLimit, resetRateLimit } from "./rate-limit";
+import { memoryRateLimit, rateLimit, resetRateLimit } from "./rate-limit";
 import { sendOrderStatusWhatsApp } from "./whatsapp/status";
 import { storeKindOf, type StoreKind } from "./verticals";
 
@@ -160,14 +160,17 @@ export async function sendPushToDesk(storeId: string, payload: PushPayload, opts
   return { sent: all.reduce((n, r) => n + r.sent, 0), errors: all.reduce((n, r) => n + r.errors, 0) };
 }
 
-/** Avisa o entregador: entrega nova para ele, ou a que estava com ele foi cancelada. Nunca lança. */
+/**
+ * Avisa o entregador: entrega nova para ele, ou a que estava com ele foi cancelada. Antes de a loja
+ * aceitar, o pedido não aparece para ele, e nada é avisado. Nunca lança.
+ */
 export async function notifyCourier(orderId: string, kind: "ASSIGNED" | "CANCELLED") {
   try {
     const o = await db.order.findUnique({
       where: { id: orderId },
-      select: { number: true, address: true, status: true, store: { select: { name: true, slug: true, deletedAt: true } }, courier: { select: { userId: true, removedAt: true } } },
+      select: { number: true, address: true, status: true, acceptedAt: true, store: { select: { name: true, slug: true, deletedAt: true } }, courier: { select: { userId: true, removedAt: true } } },
     });
-    if (!o?.courier?.userId || o.courier.removedAt || (kind === "CANCELLED") !== (o.status === "CANCELLED")) return;
+    if (!o?.courier?.userId || o.courier.removedAt || !o.acceptedAt || (kind === "CANCELLED") !== (o.status === "CANCELLED")) return;
     await sendPushToUser(o.courier.userId, {
       title: kind === "ASSIGNED" ? `Entrega para você ${orderNumber(o.number)} · ${o.store.name}` : `Entrega ${orderNumber(o.number)} cancelada · ${o.store.name}`,
       body: kind === "ASSIGNED" ? `${o.address}\nToque para ver.` : "Não precisa mais entregar este pedido.",
@@ -181,7 +184,7 @@ export async function notifyCourier(orderId: string, kind: "ASSIGNED" | "CANCELL
   }
 }
 
-/** Texto do aviso ao cliente para cada status (null = não avisa) */
+/** Texto do aviso ao cliente para cada status (null = não avisa). Sem artigo antes do nome da loja: "na Mercado São José" soaria errado */
 export function orderStatusPush(o: {
   status: string;
   mode: string | null;
@@ -191,7 +194,7 @@ export function orderStatusPush(o: {
   etaMinutes: number | null;
   /** encomenda: prazo em dias (null = pronta entrega) */
   leadTimeDays?: number | null;
-  /** pedido agendado: "amanhã, às 18:30" */
+  /** dia e hora combinados (agendado ou atendimento marcado): "amanhã, às 18:30" */
   scheduledWhen?: string | null;
   acceptedAt?: Date | null;
   /** fuso da cidade da loja */
@@ -232,18 +235,18 @@ export function orderStatusPush(o: {
       if (o.leadTimeDays)
         return delivery
           ? { title: "Sua encomenda saiu para entrega", body: `${o.storeName} já mandou a sua encomenda. Fique de olho na porta!` }
-          : { title: "Sua encomenda chegou", body: `Já pode retirar na ${o.storeName}.` };
+          : { title: "Sua encomenda chegou", body: `${o.storeName}: já pode retirar.` };
       if (service)
         return delivery
           ? { title: "Profissional a caminho", body: `${o.storeName} está indo até você.` }
           : { title: "Pronto para atender você", body: `${o.storeName} está à sua espera.` };
       return delivery
         ? { title: "Seu pedido saiu para entrega", body: `${o.storeName} já mandou o seu pedido. Fique de olho na porta!` }
-        : { title: "Seu pedido está pronto", body: `Pode retirar na ${o.storeName}.` };
+        : { title: "Seu pedido está pronto", body: `${o.storeName}: já pode retirar.` };
     case "COMPLETED":
       return {
         title: service ? "Atendimento concluído" : delivery ? "Pedido entregue" : "Pedido retirado",
-        body: o.loyalty ? `+1 selo no cartão fidelidade. ${o.loyalty}.` : `${o.kind === "food" ? "Bom apetite! " : ""}Conte como foi a ${o.storeName}.`,
+        body: o.loyalty ? `+1 selo no cartão fidelidade. ${o.loyalty}.` : `${o.kind === "food" ? "Bom apetite! " : ""}${o.storeName} quer saber como foi.`,
       };
     case "CANCELLED":
       if (o.cancelledBy === "CUSTOMER") return null;
@@ -272,6 +275,7 @@ export async function notifyOrderStatus(orderId: string) {
         leadTimeDays: true,
         preferredSlot: true,
         slotMinutes: true,
+        professionalName: true,
         acceptedAt: true,
         cancelledBy: true,
         cancelReason: true,
@@ -301,7 +305,7 @@ export async function notifyOrderStatus(orderId: string) {
     }
     const tz = storeZone(o.store.state);
     const kind = storeKindOf({ categorySlug: o.store.category?.slug, offersServices: o.store.offersServices });
-    const msg = orderStatusPush({ ...o, tz, storeName: o.store.name, kind, loyalty, scheduledWhen: isScheduled(o) ? orderSlotText({ ...o, tz }) : null });
+    const msg = orderStatusPush({ ...o, tz, storeName: o.store.name, kind, loyalty, scheduledWhen: isTimedSlot(o.preferredSlot) ? orderSlotText({ ...o, tz }) : null });
     // WhatsApp da loja conectada (só dentro da janela grátis de 24 h; não depende do push)
     if (msg) await sendOrderStatusWhatsApp(o.id, msg);
     if (msg && o.watches.length) {
@@ -363,6 +367,7 @@ async function emailNewOrder(
     customerName: string;
     modeText: string;
     totalText: string;
+    /** "Agendado para sábado, 26/12, às 10:00" */
     when: string | null;
     preorder: boolean;
     items: Parameters<typeof newOrderItemsText>[0];
@@ -377,7 +382,7 @@ async function emailNewOrder(
   const mail = buttonEmail({
     eyebrow: o.storeName,
     title: o.title,
-    intro: `${name} fez um pedido${o.modeText}. ${o.when ? `Agendado para ${o.when}. ` : ""}${o.preorder ? "É uma encomenda: abra e confirme o prazo. " : ""}Total: ${o.totalText}.`,
+    intro: `${name} fez um pedido${o.modeText}. ${o.when ? `${o.when}. ` : ""}${o.preorder ? "É uma encomenda: abra e confirme o prazo. " : ""}Total: ${o.totalText}.`,
     ...(o.items.length ? { list: { title: "Itens do pedido", items: o.items.map((i) => ({ text: newOrderItemsText([i]) })) } } : {}),
     button: "Abrir o pedido",
     url: `${siteUrl()}${orderPanelUrl(orderId)}`,
@@ -402,6 +407,7 @@ export async function notifyNewOrder(orderId: string) {
         leadTimeDays: true,
         preferredSlot: true,
         slotMinutes: true,
+        professionalName: true,
         storeId: true,
         store: {
           select: { name: true, state: true, offersServices: true, category: { select: { slug: true } }, owner: { select: { email: true, active: true } } },
@@ -414,11 +420,13 @@ export async function notifyNewOrder(orderId: string) {
     const items = readOrderItems(o.items);
     // os itens vão no aviso: a loja já sabe o que preparar antes de abrir o app
     const what = newOrderItemsText(items);
-    const when = isScheduled(o) ? orderSlotText({ ...o, tz: storeZone(o.store.state) }) : null;
-    const title = `${o.leadTimeDays ? "Encomenda nova" : when ? "Pedido agendado" : "Pedido novo"} ${orderNumber(o.number)}`;
+    // vazio = o cliente não escolheu dia
+    const when = orderSlotText({ ...o, tz: storeZone(o.store.state) });
+    const scheduled = isScheduled(o);
+    const title = `${o.leadTimeDays ? "Encomenda nova" : scheduled ? "Pedido agendado" : "Pedido novo"} ${orderNumber(o.number)}`;
     const push = await sendPushToDesk(o.storeId, {
       title: `${title} · ${o.store.name}`,
-      body: `${when ? `Para ${when}\n` : ""}${o.customerName} · ${mode} · ${orderTotalText({ total: o.total, items }, true)}${what ? `\n${what}` : ""}\n${o.leadTimeDays ? "Toque para confirmar o prazo." : "Toque para ver e aceitar."}`,
+      body: `${when ? `${scheduled ? "Para" : slotLead(o)} ${when}\n` : ""}${o.customerName} · ${mode} · ${orderTotalText({ total: o.total, items }, true)}${what ? `\n${what}` : ""}\n${o.leadTimeDays ? "Toque para confirmar o prazo." : "Toque para ver e aceitar."}`,
       url: orderPanelUrl(orderId),
       tag: "rinoshop-order",
     }).catch((e) => {
@@ -435,7 +443,7 @@ export async function notifyNewOrder(orderId: string) {
         customerName: o.customerName,
         modeText: place,
         totalText: orderTotalText({ total: o.total, items }),
-        when: when && orderSlotDateText(o),
+        when: when ? `${slotLead(o)} ${orderSlotDateText(o)}` : null,
         preorder: Boolean(o.leadTimeDays),
         items,
       });
@@ -467,7 +475,7 @@ export async function notifyPixClaimed(orderId: string) {
 /**
  * Pedido agendado já aceito que chegou na hora de preparar: lembra a loja uma vez. A marca é a mesma
  * do pedido parado; uma marca de antes do aceite não conta. Sem aparelho inscrito, vai por e-mail.
- * `retry` (fila): se nada saiu, desfaz a marca e lança, para a fila tentar de novo.
+ * `retry`: se nada saiu, desfaz a marca e lança, para a fila ou a próxima consulta da tela tentar de novo.
  */
 export async function remindScheduledDue(orderId: string, now: Date, { retry = false } = {}): Promise<boolean> {
   const o = await db.order.findUnique({
@@ -522,15 +530,20 @@ export async function remindScheduledDue(orderId: string, now: Date, { retry = f
   return true;
 }
 
+/** "Pedido #0007 esperando há 10 h 5 min": o tempo se lê como na tela do cliente */
+export const waitingTitle = (number: number | null, mins: number) => `Pedido ${orderNumber(number)} esperando há ${elapsedText(mins)}`;
+
 /**
  * Pedido parado sem aceite há ORDER_WAIT_ALERT_MIN minutos: lembra o dono da loja uma vez
  * (push e, sem aparelho inscrito, e-mail). A marca é gravada antes do envio, então duas
- * consultas ao mesmo tempo não mandam dois lembretes. Devolve true se lembrou agora.
+ * consultas ao mesmo tempo não mandam dois lembretes; se nada saiu, ela é desfeita e a próxima
+ * consulta tenta de novo. Devolve true se lembrou agora.
  */
 export async function remindStoreIfWaiting(orderId: string, now = new Date()): Promise<boolean> {
+  let claimedHere = false;
   try {
     const cutoff = new Date(now.getTime() - ORDER_WAIT_ALERT_MIN * 60_000);
-    if (await remindScheduledDue(orderId, now)) return true;
+    if (await remindScheduledDue(orderId, now, { retry: true })) return true;
     // encomenda feita com a loja fechada: não lembra de madrugada; o lembrete vale quando ela abrir
     const shop = await db.order.findUnique({ where: { id: orderId }, select: { store: { select: { openingHours: true, state: true } } } });
     if (!shop || storeClosedMessage(shop.store.openingHours, now, storeZone(shop.store.state))) return false;
@@ -539,6 +552,7 @@ export async function remindStoreIfWaiting(orderId: string, now = new Date()): P
       data: { storeRemindedAt: now },
     });
     if (claimed.count === 0) return false;
+    claimedHere = true;
     const o = await db.order.findUnique({
       where: { id: orderId },
       select: {
@@ -552,7 +566,7 @@ export async function remindStoreIfWaiting(orderId: string, now = new Date()): P
     if (!o) return false;
     const mins = Math.max(ORDER_WAIT_ALERT_MIN, Math.round((now.getTime() - o.createdAt.getTime()) / 60_000));
     const n = orderNumber(o.number);
-    const title = `Pedido ${n} esperando há ${mins} min`;
+    const title = waitingTitle(o.number, mins);
     const body = `${o.customerName} ainda aguarda a loja aceitar. Toque para abrir o pedido.`;
     const push = await sendPushToDesk(o.storeId, { title, body, url: orderPanelUrl(orderId), tag: "rinoshop-order-wait" });
     if (push.sent === 0 && o.store.owner.email) {
@@ -564,14 +578,19 @@ export async function remindStoreIfWaiting(orderId: string, now = new Date()): P
         url: `${siteUrl()}/painel/pedidos`,
         outro: "Dica: ative os avisos no celular em Painel → Pedidos para saber na hora de cada pedido novo.",
       });
-      await sendEmail(o.store.owner.email, title, mail.html, mail.text).catch(() => false);
+      const mailed = await sendEmail(o.store.owner.email, title, mail.html, mail.text, `parado-${orderId}`);
+      if (!mailed && (push.errors > 0 || emailEnabled())) throw new Error("lembrete de pedido parado: nenhum aviso saiu");
     }
     return true;
   } catch (e) {
     console.error("push: lembrete de pedido parado", e);
+    if (claimedHere) await db.order.updateMany({ where: { id: orderId, storeRemindedAt: now }, data: { storeRemindedAt: null } }).catch(() => {});
     return false;
   }
 }
+
+/** As telas perguntam a cada poucos segundos: com o aviso falhando, tenta de novo uma vez por minuto (conta por servidor) */
+const reminderTurn = (orderId: string) => memoryRateLimit(`lembrete-loja:${orderId}`, 1, 60).ok;
 
 /**
  * Pedidos agendados já aceitos desta loja que chegaram na hora de preparar: lembra cada um uma vez.
@@ -600,7 +619,7 @@ export async function remindDueScheduled(store: { id: string; state: string }, n
     // um por vez: a marca no banco garante um lembrete só, mesmo com dois aparelhos consultando juntos
     for (const o of rows) {
       if (!reminderOpen({ ...o, tz }, now)) continue;
-      if (await remindStoreIfWaiting(o.id, now)) sent++;
+      if (reminderTurn(o.id) && (await remindStoreIfWaiting(o.id, now))) sent++;
     }
     return sent;
   } catch (e) {
@@ -625,12 +644,12 @@ export function remindStoreLater(o: {
 }) {
   if (o.status === "ACCEPTED") {
     if (!reminderOpen({ preferredSlot: o.preferredSlot ?? null, slotMinutes: o.slotMinutes, tz: o.tz, acceptedAt: o.acceptedAt ?? null })) return;
-    if (!o.storeRemindedAt || (o.acceptedAt && o.storeRemindedAt < o.acceptedAt)) after(() => remindStoreIfWaiting(o.id));
+    if ((!o.storeRemindedAt || (o.acceptedAt && o.storeRemindedAt < o.acceptedAt)) && reminderTurn(o.id)) after(() => remindStoreIfWaiting(o.id));
     return;
   }
   if (o.status !== "NEW" || o.storeRemindedAt) return;
   if (Date.now() - o.createdAt.getTime() < ORDER_WAIT_ALERT_MIN * 60_000) return;
-  after(() => remindStoreIfWaiting(o.id));
+  if (reminderTurn(o.id)) after(() => remindStoreIfWaiting(o.id));
 }
 
 /**

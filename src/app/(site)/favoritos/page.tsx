@@ -4,7 +4,9 @@ import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { TicketPercent } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
-import { getAllStoreCards, getCouponsForStores, getFavoriteStores, type StoreCardData } from "@/lib/queries/public";
+import { freeDelivery } from "@/lib/delivery-text";
+import { closedByHours, openNow, unknownHours } from "@/lib/hours";
+import { getAllStoreCards, getCouponsForStores, getFavoriteStores, picksUp, type StoreCardData } from "@/lib/queries/public";
 import { cn } from "@/lib/utils";
 import { Rail } from "@/components/site/bits";
 import { CouponCard } from "@/components/site/coupon-card";
@@ -20,10 +22,10 @@ export const metadata: Metadata = { title: "Meus favoritos" };
 
 const FILTERS = {
   todas: { label: "Todas", test: () => true },
-  abertas: { label: "Abertas", test: (s: StoreCardData) => s.open },
+  abertas: { label: "Abertas", test: openNow },
   cupom: { label: "Com cupom", test: (s: StoreCardData) => s.couponCount > 0 },
-  gratis: { label: "Frete grátis", test: (s: StoreCardData) => s.deliveryAvailable && s.deliveryFee === 0 },
-  retirada: { label: "Retirada", test: (s: StoreCardData) => s.pickupAvailable },
+  gratis: { label: "Frete grátis", test: freeDelivery },
+  retirada: { label: "Retirada", test: picksUp },
 } as const;
 type FilterKey = keyof typeof FILTERS;
 
@@ -36,7 +38,7 @@ function suggest(all: StoreCardData[], saved: StoreCardData[], take = 6) {
     .sort(
       (a, b) =>
         Number(cats.has(b.category.slug)) - Number(cats.has(a.category.slug)) ||
-        Number(b.open) - Number(a.open) ||
+        Number(openNow(b)) - Number(openNow(a)) ||
         b.ratingAvg - a.ratingAvg ||
         b.ratingCount - a.ratingCount,
     )
@@ -59,9 +61,9 @@ export default async function FavoritesPage(props: PageProps<"/favoritos">) {
   // cupons direto das favoritas: uma loja de outra cidade também mostra os dela
   const favCoupons = await getCouponsForStores(stores.map((s) => s.id));
   const suggestions = suggest(all, stores, stores.length ? 5 : 8);
-  const quick = [...stores].sort((a, b) => Number(b.open) - Number(a.open));
+  const quick = [...stores].sort((a, b) => Number(openNow(b)) - Number(openNow(a)));
   const visible = stores.filter(FILTERS[filtro].test);
-  const openCount = stores.filter((s) => s.open).length;
+  const openCount = stores.filter(openNow).length;
   const counts = Object.fromEntries(
     (Object.keys(FILTERS) as FilterKey[]).map((k) => [k, stores.filter(FILTERS[k].test).length]),
   ) as Record<FilterKey, number>;
@@ -100,10 +102,10 @@ export default async function FavoritesPage(props: PageProps<"/favoritos">) {
                 <span
                   className={cn(
                     "block rounded-full p-[3px] ring-2 transition-transform duration-200 group-active:scale-95",
-                    s.open ? "ring-mint" : "ring-line-2",
+                    openNow(s) ? "ring-mint" : "ring-line-2",
                   )}
                 >
-                  <StoreAvatar store={s} size={56} dim={!s.open} className="max-sm:size-[46px]! max-sm:text-[16.5px]!" />
+                  <StoreAvatar store={s} size={56} dim={closedByHours(s)} className="max-sm:size-[46px]! max-sm:text-[16.5px]!" />
                 </span>
                 {s.couponCount > 0 && (
                   <span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-card shadow-[0_2px_6px_rgb(0_0_0/.18)] sm:size-6">
@@ -112,9 +114,12 @@ export default async function FavoritesPage(props: PageProps<"/favoritos">) {
                 )}
               </span>
               <span className="line-clamp-2 text-[11.5px] font-medium leading-tight text-ink sm:text-[12px]">{s.name}</span>
-              <span className={cn("-mt-0.5 text-[11px] sm:-mt-1", s.open ? "font-semibold text-mint" : "text-fg-3")}>
-                {s.open ? "Aberta" : "Fechada"}
-              </span>
+              {/* sem horário informado não dizemos que está fechada */}
+              {(!unknownHours(s) || s.paused) && (
+                <span className={cn("-mt-0.5 text-[11px] sm:-mt-1", openNow(s) ? "font-semibold text-mint" : s.paused ? "font-medium text-amber-deep" : "text-fg-3")}>
+                  {s.paused ? "Pausada" : s.open ? "Aberta" : "Fechada"}
+                </span>
+              )}
             </Link>
           ))}
         </Rail>

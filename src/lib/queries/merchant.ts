@@ -1,14 +1,14 @@
 import type { Prisma } from "@prisma/client";
 import "server-only";
 import { db } from "@/lib/db";
-import type { EventSource } from "@/lib/constants";
+import { CONTACT_REFS, type EventSource } from "@/lib/constants";
 import { checklistItems, type ReadinessStore } from "@/lib/store-readiness";
 import { readinessCounts } from "@/lib/queries/readiness";
 import { dayStart, localDayKey } from "@/lib/dates";
 import { zonedClock } from "@/lib/hours";
 import { DEFAULT_ZONE, type StoreZone } from "@/lib/store-zone";
-import { remainingSlots } from "@/lib/ad-slots";
-import { readOrderItems } from "@/lib/orders";
+import { adPlaces, adPlaceWhere, remainingSlots, type AdStore } from "@/lib/ad-slots";
+import { donePixToCheck, readOrderItems } from "@/lib/orders";
 import { orderTotalText, priceEstimate } from "@/lib/price-type";
 
 export { localDayKey };
@@ -45,12 +45,12 @@ export async function getStoreToday(storeId: string, tz: StoreZone = DEFAULT_ZON
   const days = Array.from({ length: 7 }, (_, i) => new Date(today.getTime() - (6 - i) * DAY));
   const app = { storeId, channel: "APP" };
   const queue = (status: "NEW" | "ACCEPTED" | "READY") => db.order.count({ where: { ...app, status } });
-  // o cliente também pode dizer que pagou depois de concluído: conta enquanto o pedido está no quadro (12 h)
+  // o cliente também pode dizer que pagou depois de concluído: conta enquanto o pedido está no quadro
   const pix: Prisma.OrderWhereInput = {
     ...app,
     pixClaimedAt: { not: null },
     paidAt: null,
-    OR: [{ status: { in: ["ACCEPTED", "READY"] } }, { status: "COMPLETED", updatedAt: { gte: new Date(now.getTime() - 12 * 3_600_000) } }],
+    OR: [{ status: { in: ["ACCEPTED", "READY"] } }, donePixToCheck(now)],
   };
   const [sold, waiting, preparing, ready, pixToCheck, pixOrder] = await Promise.all([
     db.order.findMany({ where: { ...app, status: { not: "CANCELLED" }, createdAt: { gte: days[0] } }, select: { createdAt: true, total: true } }),
@@ -176,7 +176,7 @@ export async function getChannelSummary(storeId: string, days: number | null, tz
   const since = periodStart(days, undefined, tz);
   const groups = await db.storeEvent.groupBy({
     by: ["source", "type"],
-    where: { storeId, ...(since ? { createdAt: { gte: since } } : {}) },
+    where: { storeId, ...(since ? { createdAt: { gte: since } } : {}), ...CONTACT_REFS },
     _count: { _all: true },
   });
 
@@ -202,7 +202,7 @@ export async function getChannelSummary(storeId: string, days: number | null, tz
     const prevSince = new Date(since.getTime() - days * DAY);
     const prev = await db.storeEvent.groupBy({
       by: ["type"],
-      where: { storeId, createdAt: { gte: prevSince, lt: since } },
+      where: { storeId, createdAt: { gte: prevSince, lt: since }, ...CONTACT_REFS },
       _count: { _all: true },
     });
     previous = emptyStats();
@@ -236,6 +236,7 @@ export async function getDailySeries(storeId: string, days: number | null, tz: S
       storeId,
       createdAt: { gte: since },
       type: { in: ["VIEW", "WHATSAPP_CLICK", "PHONE_CLICK", "COUPON_COPY"] },
+      ...CONTACT_REFS,
     },
     select: { type: true, createdAt: true },
   });
@@ -313,18 +314,20 @@ export async function getStoreChecklist(store: ReadinessStore & { id: string }) 
 /** Status que ocupam vaga (pagos aguardando análise também reservam a vaga). */
 export const SLOT_STATUSES = ["ACTIVE", "PENDING_REVIEW"];
 
+type AdPlace = { id: string; type: string; maxActive: number };
+
 /**
- * Vagas livres de um produto de mídia no período [start, end): maxActive menos o
+ * Vagas livres para a loja num produto de mídia no período [start, end): as vagas do lugar menos o
  * maior número de destaques simultâneos em qualquer dia do período.
  */
-export async function getAdRemainingSlots(adProductId: string, maxActive: number, start: Date, end: Date) {
-  return remainingSlots(await adSpans(adProductId, start, end), maxActive, start, end);
+export async function getAdRemainingSlots(ad: AdPlace, store: AdStore, start: Date, end: Date) {
+  return remainingSlots(await adSpans(ad, store, start, end), adPlaces(ad), start, end);
 }
 
-/** Destaques que ocupam vaga deste tipo e cruzam o período (os de loja excluída não aparecem mais: não ocupam) */
-export async function adSpans(adProductId: string, start: Date, end: Date) {
+/** Destaques que cruzam o período e disputam vaga com os da loja (mesma cidade; no topo da categoria, mesma categoria) */
+export async function adSpans(ad: Pick<AdPlace, "id" | "type">, store: AdStore, start: Date, end: Date) {
   return db.promotion.findMany({
-    where: { adProductId, status: { in: SLOT_STATUSES }, store: { deletedAt: null }, startsAt: { lt: end }, endsAt: { gt: start } },
+    where: { adProductId: ad.id, status: { in: SLOT_STATUSES }, store: adPlaceWhere(ad.type, store), startsAt: { lt: end }, endsAt: { gt: start } },
     select: { startsAt: true, endsAt: true },
   });
 }
@@ -353,6 +356,8 @@ export type OrderInsights = {
   sent: number;
   sentPrev: number | null;
   valued: number;
+  /** pedidos com preço nos itens (os só de serviço sob orçamento ficam de fora): é a conta do ticket médio */
+  priced: number;
   revenue: number;
   revenuePrev: number | null;
   avgTicket: number;
@@ -400,6 +405,7 @@ export async function getOrderInsights(storeId: string, days: number | null, tz:
         channel: true,
         items: true,
         itemCount: true,
+        subtotal: true,
         total: true,
         mode: true,
         couponCode: true,
@@ -490,13 +496,17 @@ export async function getOrderInsights(storeId: string, days: number | null, tz:
   const ranked = top.filter((t) => t.orders > 0 || t.qty > 0).sort((a, b) => b.orders - a.orders || b.qty - a.qty);
 
   const valued = orders.length;
+  // sem preço nos itens, o total é zero ou só o deslocamento: não é o valor do pedido
+  const pricedOrders = orders.filter((o) => o.subtotal > 0);
+  const priced = pricedOrders.length;
   return {
     sent: Math.max(sentEvents.length, valued - appOrders.length) + appOrders.length,
     sentPrev: sentPrev == null ? null : sentPrev + (appPrev ?? 0),
     valued,
+    priced,
     revenue,
     revenuePrev: prevAgg ? (prevAgg._sum?.total ?? 0) : null,
-    avgTicket: valued ? Math.round(revenue / valued) : 0,
+    avgTicket: priced ? Math.round(pricedOrders.reduce((s, o) => s + o.total, 0) / priced) : 0,
     avgItems: valued ? items / valued : 0,
     delivery,
     pickup,

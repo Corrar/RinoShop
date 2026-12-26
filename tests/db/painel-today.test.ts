@@ -24,9 +24,9 @@ beforeAll(async () => {
   await order("2026-12-20T12:00:00Z", 100, { status: "ACCEPTED", payment: "PIX", pixKey: "x@y.z", pixClaimedAt: now }); // na fila, Pix a conferir
   await order("2026-12-20T12:00:00Z", 100, { status: "CANCELLED", payment: "PIX", pixKey: "x@y.z", pixClaimedAt: now });
   await order("2026-12-20T12:00:00Z", 100, { payment: "PIX", pixKey: "x@y.z", pixClaimedAt: now, paidAt: now });
-  // concluído, e o cliente disse que pagou: conta enquanto está no quadro (12 h)
-  pixId = (await order("2026-12-19T12:00:00Z", 100, { payment: "PIX", pixKey: "x@y.z", pixClaimedAt: now, updatedAt: new Date("2026-12-24T01:00:00Z") })).id;
-  await order("2026-12-10T12:00:00Z", 100, { payment: "PIX", pixKey: "x@y.z", pixClaimedAt: now, updatedAt: new Date("2026-12-22T01:00:00Z") });
+  // concluído, e o cliente disse que pagou: conta por 7 dias a partir do aviso
+  pixId = (await order("2026-12-19T12:00:00Z", 100, { payment: "PIX", pixKey: "x@y.z", pixClaimedAt: new Date("2026-12-19T13:00:00Z"), updatedAt: new Date("2026-12-19T13:00:00Z") })).id;
+  await order("2026-12-10T12:00:00Z", 100, { payment: "PIX", pixKey: "x@y.z", pixClaimedAt: new Date("2026-12-10T13:00:00Z"), updatedAt: now });
   await order("2026-12-24T03:10:00Z", 8000, { storeId: otherId });
 });
 afterAll(async () => {
@@ -46,7 +46,7 @@ describe("getStoreToday", () => {
       ["2026-12-18", 0], ["2026-12-19", 100], ["2026-12-20", 200], ["2026-12-21", 0], ["2026-12-22", 9000], ["2026-12-23", 2000], ["2026-12-24", 1000],
     ]);
   });
-  it("Pix a conferir: na fila ou concluído há pouco, e abre o mais antigo", async () => {
+  it("Pix a conferir: na fila ou avisado nos últimos 7 dias depois de concluído, e abre o mais antigo", async () => {
     expect(await getStoreToday(storeId, "America/Sao_Paulo", now)).toMatchObject({ pixToCheck: 2, pixOrderId: pixId });
   });
   it("em MS ainda é ontem: tudo cai no dia 23", async () => {

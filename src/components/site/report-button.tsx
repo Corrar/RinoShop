@@ -10,6 +10,7 @@ import { keepValuesOnError } from "@/components/admin/action-state";
 import { Textarea } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/misc";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { useBackToClose } from "@/components/ui/use-back-to-close";
 import { useModal } from "@/components/ui/use-modal";
 import { cn } from "@/lib/utils";
 
@@ -62,6 +63,7 @@ function ReportDialog({ target, id, onClose }: { target: ReportTarget; id: strin
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useModal(dialogRef, onClose, pending);
+  useBackToClose(true, onClose, { busy: pending });
   // envio recusado: o texto e o motivo ficam (o React chama form.reset() depois da action)
   const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => {

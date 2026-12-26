@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { recalcStoreRating } from "@/lib/ratings";
-import { createReport, hideReview, reportSchema, resolveReports, restoreReview } from "@/lib/reports";
+import { createReport, hideReview, listReports, reportSchema, resolveReports, restoreReview } from "@/lib/reports";
+import { resolutionLabel } from "@/components/admin/texts";
 import { getRatingDistribution } from "@/lib/queries/store-page";
 
 // dados próprios (prefixo único): o banco local é compartilhado com outros testes
@@ -76,6 +77,8 @@ describe("denúncias", () => {
     expect((await getRatingDistribution(storeId))[1]).toBe(0);
     expect(await db.report.count({ where: { reviewId: reviews[1], status: "OPEN" } })).toBe(0);
     expect(await db.report.count({ where: { reviewId: reviews[1], resolution: "HIDE_REVIEW" } })).toBe(2);
+    const label = async () => resolutionLabel((await listReports()).resolved.find((r) => r.review?.id === reviews[1])!);
+    expect(await label()).toBe("Avaliação oculta");
     // oculta não pode mais ser denunciada (já saiu do ar)
     expect(await createReport(input("REVIEW", reviews[1]), { visitor: `${TAG}-ip2` })).toMatchObject({ ok: false });
 
@@ -87,6 +90,8 @@ describe("denúncias", () => {
     await restoreReview(reviews[1]);
     s = await db.store.findUniqueOrThrow({ where: { id: storeId }, select: { ratingAvg: true, ratingCount: true } });
     expect(s).toEqual({ ratingAvg: 3, ratingCount: 2 });
+    // a denúncia resolvida acompanha: a avaliação está de volta na loja
+    expect(await label()).toBe("Ocultada e devolvida");
   });
 
   it("resolver sem ação fecha todas as denúncias abertas da loja", async () => {

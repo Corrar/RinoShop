@@ -57,7 +57,7 @@ export async function NotFoundView({
             name="q"
             type="search"
             enterKeyHint="search"
-            placeholder="Pizza, farmácia, açaí…"
+            placeholder="Pizza, farmácia…"
             className="h-11 min-w-0 flex-1 bg-transparent text-[16px] text-ink outline-none placeholder:text-fg-3 sm:h-12 sm:text-[15px]"
           />
           <button

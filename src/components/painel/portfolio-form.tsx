@@ -1,11 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Columns2, Images } from "lucide-react";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ImageInput } from "@/components/ui/image-input";
 import { ButtonLink } from "@/components/ui/button";
-import { FormSection, PendingButton, useActionForm } from "@/components/painel/fields";
+import { FormMessage } from "@/components/ui/misc";
+import { DraftNotice } from "@/components/ui/draft-notice";
+import { useFormDraft } from "@/components/ui/use-draft";
+import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
+import { FormSection, PendingButton, useActionForm, useHiddenInputValue } from "@/components/painel/fields";
 import { PhotoListInput } from "@/components/painel/photo-list-input";
 import { savePortfolioItem } from "@/app/painel/trabalhos/actions";
 import { PORTFOLIO_MAX_PHOTOS, type PortfolioKind } from "@/lib/portfolio";
@@ -32,28 +36,75 @@ export function PortfolioForm({
   products,
   health,
   isService,
+  storeSlug,
 }: {
   item?: PortfolioFormItem;
   products: { id: string; name: string }[];
   /** loja de saúde: só galeria */
   health: boolean;
   isService: boolean;
+  storeSlug: string;
 }) {
   const { state, pending, onSubmit, err } = useActionForm(savePortfolioItem);
-  const [kind, setKind] = useState<PortfolioKind>(item?.kind === "BEFORE_AFTER" && !health ? "BEFORE_AFTER" : "GALLERY");
+  const ref = useRef<HTMLFormElement>(null);
+  const pair = item?.kind === "BEFORE_AFTER" ? item.images : [];
+  const origin = {
+    kind: (item?.kind === "BEFORE_AFTER" && !health ? "BEFORE_AFTER" : "GALLERY") as PortfolioKind,
+    title: item?.title ?? "",
+    details: item?.details ?? "",
+    description: item?.description ?? "",
+    productId: item?.productId ?? "",
+    // um antes e depois que virou galeria (loja de saúde, ou troca de tipo) leva as duas fotos junto
+    images: item?.images ?? [],
+    before: pair[0] ?? "",
+    after: pair[1] ?? "",
+  };
+  const [kind, setKind] = useState(origin.kind);
+  const [title, setTitle] = useState(origin.title);
+  const [details, setDetails] = useState(origin.details);
+  const [description, setDescription] = useState(origin.description);
+  const [productId, setProductId] = useState(origin.productId);
+  const [images, setImages] = useState(origin.images);
+  // o campo de foto só lê o valor inicial: o rascunho troca a chave dele para abrir já com a foto
+  const [beforeSeed, setBeforeSeed] = useState({ n: 0, url: origin.before });
+  const [afterSeed, setAfterSeed] = useState({ n: 0, url: origin.after });
+  const before = useHiddenInputValue(ref, "before", origin.before);
+  const after = useHiddenInputValue(ref, "after", origin.after);
+  const [uploading, setUploading] = useState(false);
+  // o voltar do celular sai sem perguntar: o que foi preenchido fica no rascunho
+  const draft = useFormDraft(
+    `trabalho:${storeSlug}:${item?.id ?? "novo"}`,
+    { kind, title, details, description, productId, images, before, after },
+    origin,
+    {
+      kind: setKind,
+      title: setTitle,
+      details: setDetails,
+      description: setDescription,
+      productId: setProductId,
+      images: setImages,
+      before: (url) => setBeforeSeed((s) => ({ n: s.n + 1, url })),
+      after: (url) => setAfterSeed((s) => ({ n: s.n + 1, url })),
+    },
+    state,
+  );
+  useUnsavedGuard((draft.dirty || uploading) && !pending);
   const ba = kind === "BEFORE_AFTER";
   const word = isService ? "serviço" : "produto";
 
   return (
-    <form onSubmit={onSubmit} className="grid gap-5" noValidate>
+    <form
+      ref={ref}
+      onSubmit={(e) => {
+        draft.clear();
+        onSubmit(e);
+      }}
+      className="grid grid-cols-[minmax(0,1fr)] gap-5"
+      noValidate
+    >
       {item && <input type="hidden" name="id" value={item.id} />}
       <input type="hidden" name="kind" value={kind} />
-
-      {state && !state.ok && state.message && (
-        <p role="alert" className="rounded-[16px] bg-coral-soft px-4 py-3 text-[14px] text-coral">
-          {state.message}
-        </p>
-      )}
+      <DraftNotice show={draft.restored} onDiscard={draft.discard} />
 
       <FormSection title="Tipo do trabalho" icon={<Images />}>
         {health ? (
@@ -89,34 +140,41 @@ export function PortfolioForm({
       </FormSection>
 
       <FormSection title="Fotos" description={ba ? "As duas fotos ficam quadradas e do mesmo tamanho, para a comparação ficar certinha." : "Fotos boas vendem: luz do dia e o trabalho inteiro aparecendo."}>
-        {ba ? (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Antes">
-              <ImageInput name="before" defaultValue={item?.kind === "BEFORE_AFTER" ? item.images[0] : null} aspect="product" crop label="Foto de antes" />
-            </Field>
-            <Field label="Depois">
-              <ImageInput name="after" defaultValue={item?.kind === "BEFORE_AFTER" ? item.images[1] : null} aspect="product" crop label="Foto de depois" />
-            </Field>
-          </div>
-        ) : (
-          // um antes e depois que virou galeria (loja de saúde, ou troca de tipo) leva as duas fotos junto
-          <PhotoListInput name="images" defaultValue={item?.images ?? []} max={PORTFOLIO_MAX_PHOTOS} />
-        )}
+        {/* os dois tipos ficam montados: olhar o outro não apaga as fotos. O desligado não vai no envio */}
+        <div>
+          <fieldset disabled={ba} className="min-w-0 scroll-mt-32">
+            <div hidden={ba}>
+              <PhotoListInput name="images" value={images} onChange={setImages} max={PORTFOLIO_MAX_PHOTOS} onBusy={setUploading} />
+            </div>
+          </fieldset>
+          {!health && (
+            <fieldset disabled={!ba} className="min-w-0">
+              <div hidden={!ba} className="grid gap-4 sm:grid-cols-2">
+                <Field label="Antes">
+                  <ImageInput key={beforeSeed.n} name="before" defaultValue={beforeSeed.url} aspect="product" crop label="Foto de antes" />
+                </Field>
+                <Field label="Depois">
+                  <ImageInput key={afterSeed.n} name="after" defaultValue={afterSeed.url} aspect="product" crop label="Foto de depois" />
+                </Field>
+              </div>
+            </fieldset>
+          )}
+        </div>
         {err("images") && <p className="text-xs text-danger">{err("images")?.[0]}</p>}
       </FormSection>
 
       <FormSection title="Sobre o trabalho">
         <Field label="Título" error={err("title")}>
-          <Input name="title" defaultValue={item?.title} maxLength={60} required placeholder={isService ? "Ex.: Polimento do Civic" : "Ex.: Bolo de aniversário da Ana"} />
+          <Input name="title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} required placeholder={isService ? "Ex.: Polimento do Civic" : "Ex.: Bolo de aniversário da Ana"} />
         </Field>
         <Field label="Detalhes (opcional)" hint="Uma linha curta, ex.: 180 m² · 2025 ou Prazo: 2 dias" error={err("details")}>
-          <Input name="details" defaultValue={item?.details} maxLength={60} />
+          <Input name="details" value={details} onChange={(e) => setDetails(e.target.value)} maxLength={60} />
         </Field>
         <Field label="Descrição (opcional)" error={err("description")}>
-          <Textarea name="description" defaultValue={item?.description} maxLength={400} rows={3} placeholder="Conte o que foi feito, o material usado, o resultado." />
+          <Textarea name="description" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={400} rows={3} placeholder="Conte o que foi feito, o material usado, o resultado." />
         </Field>
         <Field label={`Ligar a um ${word} (opcional)`} hint={`No trabalho aparece o botão "Ver ${word}", que abre a ficha dele.`} error={err("productId")}>
-          <Select name="productId" defaultValue={item?.productId ?? ""}>
+          <Select name="productId" value={productId} onChange={(e) => setProductId(e.target.value)}>
             <option value="">Nenhum</option>
             {products.map((p) => (
               <option key={p.id} value={p.id}>
@@ -127,12 +185,14 @@ export function PortfolioForm({
         </Field>
       </FormSection>
 
+      {/* ao lado do botão: no alto da página o motivo ficava fora da tela */}
+      <FormMessage state={state} />
       <div className="flex items-center justify-end gap-2">
         <ButtonLink href="/painel/trabalhos" variant="ghost" size="lg">
           Cancelar
         </ButtonLink>
-        <PendingButton pending={pending} pendingText="Salvando…" size="lg" variant="ink">
-          Salvar trabalho
+        <PendingButton pending={pending} pendingText="Salvando…" size="lg" variant="ink" disabled={uploading && !ba}>
+          {uploading && !ba ? "Enviando fotos…" : "Salvar trabalho"}
         </PendingButton>
       </div>
     </form>

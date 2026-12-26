@@ -26,7 +26,7 @@ type Smart = {
   type: string;
   phase: "analyzing" | "preview" | "adjust";
   framing?: { state: CropState; fill: Fill };
-  /** a sugestão veio da IA (false = imagem inteira, plano B) */
+  /** enquadrada pela IA ou à mão (false = imagem inteira, plano B) */
   suggested?: boolean;
   /** imagem final pronta para subir em "Usar assim" */
   result?: { url: string; blob: Blob };
@@ -86,6 +86,8 @@ export function ImageInput({
     const form = hiddenRef.current?.form;
     if (!waiting || !form) return;
     const hold = (e: Event) => {
+      // campo desligado (o outro tipo de trabalho): esta foto não vai no envio
+      if (hiddenRef.current?.matches(":disabled")) return;
       e.preventDefault();
       e.stopPropagation();
       toast.error(busy ? "Espere a foto terminar de enviar e toque de novo." : "Toque em \u201cUsar assim\u201d (ou cancele) para terminar a foto.");
@@ -105,8 +107,13 @@ export function ImageInput({
 
   function closeSmart() {
     abortRef.current?.abort();
-    if (smart) revokeSmart(smart);
+    if (smartRef.current) revokeSmart(smartRef.current);
     setSmart(null);
+  }
+
+  /** a prévia fica aberta (com o botão girando) até a imagem subir; se falhar, dá para tentar de novo */
+  async function sendSmart(blob: Blob) {
+    if (await upload(blob, fileName(blob))) closeSmart();
   }
 
   /** pede a sugestão e monta a imagem final; sem sugestão, a imagem inteira (nunca corta nada) */
@@ -213,7 +220,8 @@ export function ImageInput({
     <div className={cn("grid gap-2", className)}>
       {/* data-touch: o formulário conta como alteração só a foto enviada (ou removida), não a escolha cancelada */}
       <input ref={hiddenRef} type="hidden" name={name} value={url} data-touch="1" />
-      {smart && smart.phase !== "adjust" && (
+      {/* continua montada por baixo do ajuste: o Voltar do ajuste cai nela, e o seguinte fecha a prévia sem sair do formulário */}
+      {smart && (
         <ImageSmartPreview
           kind={aspect}
           result={smart.result?.url ?? null}
@@ -221,11 +229,8 @@ export function ImageInput({
           busy={busy}
           onCancel={closeSmart}
           onAdjust={() => setSmart({ ...smart, phase: "adjust" })}
-          onUse={async () => {
-            const blob = smart.result?.blob;
-            if (!blob) return;
-            // a prévia fica aberta (com o botão girando) até a imagem subir; se falhar, dá para tentar de novo
-            if (await upload(blob, fileName(blob))) closeSmart();
+          onUse={() => {
+            if (smart.result) void sendSmart(smart.result.blob);
           }}
         />
       )}
@@ -238,9 +243,11 @@ export function ImageInput({
           fill={smart.framing?.fill}
           // fechar o ajuste volta para a prévia sugerida
           onCancel={() => setSmart({ ...smart, phase: "preview" })}
+          // a foto enquadrada à mão volta para a prévia e já sobe
           onDone={(image) => {
-            closeSmart();
-            void upload(image, fileName(image));
+            if (smart.result) URL.revokeObjectURL(smart.result.url);
+            setSmart({ ...smart, phase: "preview", suggested: true, result: { url: URL.createObjectURL(image), blob: image } });
+            void sendSmart(image);
           }}
         />
       )}

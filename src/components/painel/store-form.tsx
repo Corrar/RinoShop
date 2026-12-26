@@ -34,8 +34,9 @@ import { FormMessage } from "@/components/ui/misc";
 import { centsToInput, parseMoney } from "@/lib/format";
 import { parseHours, type OpeningHours } from "@/lib/hours";
 import { GlassTabs } from "@/components/ui/glass";
-import { cn, splitTags } from "@/lib/utils";
+import { cn, phoneDigits, splitTags } from "@/lib/utils";
 import { STORE_SECTIONS, cleanSection, sectionOfErrors, sectionSummaries, sectionsWithError, type StoreSection } from "@/lib/store-sections";
+import { changedFields, hiddenFields, savedFields, secondCategory, type StoreField } from "@/lib/store-save";
 import type { ActionState } from "./action-state";
 import {
   ColorField,
@@ -63,12 +64,14 @@ import { CalendarLink } from "./calendar-link";
 import { GoogleCalendarConnect } from "./google-calendar-connect";
 import { SERVICE_KINDS, defaultServiceKind, type ServiceKind } from "@/lib/service-kinds";
 import type { Agenda } from "@/lib/service-agenda";
-import { SERVICE_CATEGORY_SLUGS } from "@/lib/verticals";
+import { SERVICE_CATEGORY_SLUGS, storeKindOf } from "@/lib/verticals";
 import { keepsGps, nearestServedCity, streetLine } from "@/lib/store-location";
 import { StoreLocationButton, type FoundResult, type StoreLocated } from "./store-location-button";
 
 export type StoreFormData = {
   slug: string;
+  /** página da loja no app; null enquanto ela não está no ar */
+  publicHref: string | null;
   name: string;
   tagline: string;
   description: string;
@@ -155,7 +158,7 @@ const SECTION_ICON: Record<StoreSection, typeof FileText> = {
   tipo: Store,
 };
 function formatPhone(d: string | null) {
-  const s = (d ?? "").replace(/\D/g, "");
+  const s = phoneDigits(d);
   if (s.length === 11) return `(${s.slice(0, 2)}) ${s.slice(2, 7)}-${s.slice(7)}`;
   if (s.length === 10) return `(${s.slice(0, 2)}) ${s.slice(2, 6)}-${s.slice(6)}`;
   return s;
@@ -239,6 +242,7 @@ export function StoreForm({
 
   const preview = {
     name,
+    kind: storeKindOf({ categorySlug: category?.slug, offersServices: services }),
     tagline,
     logoUrl: logoUrl || null,
     coverUrl: coverUrl || null,
@@ -255,6 +259,8 @@ export function StoreForm({
     deliveryAvailable: delivery,
     pickupAvailable: pickup,
     deliveryFee: fee.trim() ? parseMoney(fee) || 0 : null,
+    deliveryZones: zones,
+    deliveryZonesOnly: zonesOnly,
     deliveryTimeMin: Number(tMin) || null,
     deliveryTimeMax: Number(tMax) || null,
     tags,
@@ -292,22 +298,31 @@ export function StoreForm({
     return null;
   }
 
-  const snapshot = JSON.stringify([name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, garage, scheduled, serviceKind, agenda, booking, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, pixKey, payments, address, gpsPin?.lat ?? null]);
-  const [baseline, setBaseline] = useState(snapshot);
+  // a lista do que mudou vai no salvar e o servidor grava só isso: o resto da tela pode estar velho,
+  // se a loja foi mudada em outro aparelho (ver lib/store-save.ts)
+  const fields = {
+    // a segunda igual à principal o servidor tira: a tela conta como tirada também
+    name, tagline, description, categoryId, extraCategoryId: secondCategory(categoryId, extraCategoryId), priceLevel, tags, logo: logoUrl, cover: coverUrl, color,
+    whatsapp, phone, website, email, instagram, facebook, tiktok, youtube, payments, pixKey,
+    address, neighborhood, gps: gpsPin && [gpsPin.lat, gpsPin.lng], pickup, delivery, fee, tMin, tMax, zones, zonesOnly,
+    hours, scheduled, serviceKind: kind, agenda, booking, services, onRequest, garage,
+  } satisfies Record<StoreField, unknown>;
+  const [baseline, setBaseline] = useState(fields);
+  const changed = changedFields(baseline, fields, hiddenFields({ delivery, service: isService, timeBooking: booking.mode === "TIME", gps: Boolean(gpsPin) }));
   // quantas vezes mexeu (digitação) e quantas dessas já estão salvas
   const [touches, setTouches] = useState(0);
   const [savedTouches, setSavedTouches] = useState(0);
   // o que foi enviado: mudança feita durante o "Salvando…" continua como não salva
-  const [sent, setSent] = useState({ snapshot, touches: 0 });
+  const [sent, setSent] = useState({ fields, changed, touches: 0 });
   const [seenState, setSeenState] = useState(state);
   if (state !== seenState) {
     setSeenState(state);
     if (state?.ok) {
-      setBaseline(sent.snapshot);
+      setBaseline(savedFields(baseline, sent.fields, sent.changed));
       setSavedTouches(sent.touches);
     }
   }
-  const dirty = touches !== savedTouches || snapshot !== baseline;
+  const dirty = touches !== savedTouches || changed.length > 0;
 
   // rascunho: ligação, câmera ou aba fechada pelo celular no meio da edição não perde nada
   const draft = useFormDraft(
@@ -394,6 +409,7 @@ export function StoreForm({
       logo: setLogoSeed,
       cover: setCoverSeed,
     },
+    state,
   );
 
   // um assunto por tela: o endereço (?secao=…) diz qual está aberto e, sem ele, aparece a lista.
@@ -434,7 +450,8 @@ export function StoreForm({
     const onPop = () => {
       if (window.location.pathname !== "/painel/loja") return;
       const id = cleanSection(new URLSearchParams(window.location.search).get("secao"));
-      fromHub.current = id !== null && window.history.state?.lista === true;
+      // o Voltar que só fechou uma janela (Mais, ajuste da foto) não muda de onde a pessoa veio
+      fromHub.current = id !== null && (fromHub.current || window.history.state?.lista === true);
       setAsked(id);
     };
     window.addEventListener("popstate", onPop);
@@ -499,7 +516,7 @@ export function StoreForm({
     delivery,
     fee: preview.deliveryFee == null ? null : Math.round(preview.deliveryFee),
     zones: zones.length,
-    atHome: services,
+    atHome: isService,
     payments,
     pixKey: Boolean(pixKey.trim()),
     serviceKind: SERVICE_KINDS.find((k) => k.id === kind)?.label ?? "Serviço",
@@ -529,13 +546,15 @@ export function StoreForm({
       {!current ? (
         <div className="px-1">
         <BigHeader eyebrow="Configurações" title="Minha loja">
-          <Link
-            href={`/loja/${store.slug}`}
-            target="_blank"
-            className="inline-flex h-11 w-fit shrink-0 items-center gap-2 rounded-full bg-card px-5 text-[14px] font-semibold text-ink shadow-float transition-colors hover:bg-hover max-lg:hidden"
-          >
-            Ver minha loja <ExternalLink className="size-4" />
-          </Link>
+          {store.publicHref && (
+            <Link
+              href={store.publicHref}
+              target="_blank"
+              className="inline-flex h-11 w-fit shrink-0 items-center gap-2 rounded-full bg-card px-5 text-[14px] font-semibold text-ink shadow-float transition-colors hover:bg-hover max-lg:hidden"
+            >
+              Ver minha loja <ExternalLink className="size-4" />
+            </Link>
+          )}
         </BigHeader>
         </div>
       ) : (
@@ -557,7 +576,7 @@ export function StoreForm({
       noValidate
       onSubmit={(e) => {
         draft.clear();
-        setSent({ snapshot, touches });
+        setSent({ fields, changed, touches });
         onSubmit(e);
       }}
       onInput={(e) => {
@@ -567,6 +586,7 @@ export function StoreForm({
       }}
       className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start"
     >
+      <input type="hidden" name="changed" value={changed.join(",")} />
       <div className="empty:hidden lg:col-span-2">
         <DraftNotice show={draft.restored} onDiscard={draft.discard} />
       </div>
@@ -603,13 +623,15 @@ export function StoreForm({
         <p className="px-2 text-center text-[12.5px] leading-snug text-fg-3">
           É assim que os clientes veem sua loja. As mudanças só valem depois de salvar.
         </p>
-        <Link
-          href={`/loja/${store.slug}`}
-          target="_blank"
-          className="inline-flex h-11 items-center justify-center gap-2 rounded-full border-[1.5px] border-ink text-[13.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-on-ink lg:hidden"
-        >
-          Ver minha loja <ExternalLink className="size-3.5" />
-        </Link>
+        {store.publicHref && (
+          <Link
+            href={store.publicHref}
+            target="_blank"
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-full border-[1.5px] border-ink text-[13.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-on-ink lg:hidden"
+          >
+            Ver minha loja <ExternalLink className="size-3.5" />
+          </Link>
+        )}
         </div>
       </aside>
 
@@ -755,7 +777,7 @@ export function StoreForm({
             <Field label="Site" htmlFor="website" error={err("website")}>
               <Input id="website" name="website" inputMode="url" value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="www.sualoja.com.br" />
             </Field>
-            <Field label="E-mail" htmlFor="email" error={err("email")}>
+            <Field label="E-mail" htmlFor="email" hint="Só o Vitraa vê. Usamos para falar com você." error={err("email")}>
               <Input id="email" name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="contato@sualoja.com.br" />
             </Field>
           </div>
@@ -838,23 +860,23 @@ export function StoreForm({
             </Field>
           </div>
           <div className="grid gap-3">
-            <p className="text-[13px] font-medium text-fg">{services ? "Onde você atende" : "Como o cliente recebe"}</p>
+            <p className="text-[13px] font-medium text-fg">{isService ? "Onde você atende" : "Como o cliente recebe"}</p>
             <div className="grid grid-cols-2 gap-3">
               <OptionCard
                 name="pickupAvailable"
                 checked={pickup}
                 onChange={setPickup}
                 icon={<ShoppingBag />}
-                title={services ? "No meu endereço" : "Retirada"}
-                text={services ? "O cliente vem até você." : "O cliente busca no balcão."}
+                title={isService ? "No meu endereço" : "Retirada"}
+                text={isService ? "O cliente vem até você." : "O cliente busca no balcão."}
               />
               <OptionCard
                 name="deliveryAvailable"
                 checked={delivery}
                 onChange={setDelivery}
                 icon={<Bike />}
-                title={services ? "Na casa do cliente" : "Entrega"}
-                text={services ? "Você vai até o cliente." : "Você leva até o cliente."}
+                title={isService ? "Na casa do cliente" : "Entrega"}
+                text={isService ? "Você vai até o cliente." : "Você leva até o cliente."}
               />
             </div>
             {!pickup && !delivery && (
@@ -865,9 +887,9 @@ export function StoreForm({
             {delivery && (
               <div className="grid gap-4 rounded-[20px] bg-sunken/70 p-4 sm:grid-cols-3">
                 <Field
-                  label={services ? "Taxa de deslocamento" : "Taxa de entrega"}
+                  label={isService ? "Taxa de deslocamento" : "Taxa de entrega"}
                   htmlFor="deliveryFee"
-                  hint={services ? "Deixe 0,00 se não cobra para ir até o cliente." : "Deixe 0,00 para entrega grátis."}
+                  hint={isService ? "Deixe 0,00 se não cobra para ir até o cliente." : "Deixe 0,00 para entrega grátis."}
                   error={err("deliveryFee")}
                 >
                   <MoneyInput id="deliveryFee" name="deliveryFee" value={fee} onChange={(e) => setFee(e.target.value)} />
@@ -1015,6 +1037,7 @@ export function StoreForm({
         {/* a barra só aparece quando há o que salvar ou um aviso */}
         <div
           hidden={!dirty && !pending && !message}
+          data-save-bar
           className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 flex min-h-16 items-center gap-3 rounded-[28px] bg-card p-2 pl-5 shadow-pop motion-safe:animate-[fade-up_.35s_var(--ease-soft)_both] lg:bottom-4"
         >
           <div className="min-w-0 flex-1">

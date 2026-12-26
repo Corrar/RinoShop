@@ -1,11 +1,20 @@
-/** "Como sua loja aparece": salvar com a categoria da loja escondida pelo admin. */
+/** "Minha loja": salvar com a categoria escondida pelo admin e com a tela aberta desde cedo (outro aparelho mudou a loja). */
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 
 let storeId = "";
+/** o que o salvar disparou: ponto no mapa, visual do cartão na Carteira e nova conferência da loja */
+const ran = vi.hoisted(() => ({ place: 0, look: 0, check: 0 }));
+vi.mock("next/server", async (orig) => ({ ...(await orig<typeof import("next/server")>()), after: (fn: () => unknown) => void fn() }));
 vi.mock("@/lib/public-cache", () => ({ revalidatePath: () => undefined }));
-vi.mock("@/lib/google-wallet-sync", () => ({ inBackground: () => undefined, syncWalletPlace: async () => undefined, syncWalletStore: async () => undefined }));
+vi.mock("@/lib/rate-limit", () => ({ rateLimit: async () => ({ ok: true, remaining: 1, retryAfterSec: 1 }) }));
+vi.mock("@/lib/google-wallet-sync", () => ({
+  inBackground: (fn: () => unknown) => void fn(),
+  syncWalletPlace: async () => void ran.place++,
+  syncWalletStore: async () => void ran.look++,
+}));
+vi.mock("@/lib/store-verification/run", () => ({ verificationEnabled: () => true, verificationRunning: async () => false, verifyStore: async () => void ran.check++ }));
 vi.mock("@/lib/auth", () => ({ requireMerchant: async () => ({ store: await db.store.findUniqueOrThrow({ where: { id: storeId } }) }) }));
 
 const { updateStore } = await import("@/app/painel/loja/actions");
@@ -82,5 +91,145 @@ describe("updateStore", () => {
     const text = Array.from({ length: 80 }, () => "polimento").join("\r\n"); // 799 com \n, 878 com \r\n
     expect(await updateStore(null as never, form({ categoryId: cats.open, description: text }))).toMatchObject({ ok: true });
     expect((await db.store.findUniqueOrThrow({ where: { id: storeId } })).description).toBe(text.replace(/\r/g, ""));
+  });
+});
+
+describe("taxa por bairro que não dá para usar", () => {
+  const zones = (fee: number | null) => JSON.stringify([{ neighborhood: "Centro", fee }]);
+  const send = (over: Record<string, string>) => updateStore(null as never, form({ categoryId: cats.open, deliveryAvailable: "on", ...over }));
+  const saved = () => db.store.findUniqueOrThrow({ where: { id: storeId } }).then((s) => s.deliveryZones);
+
+  it("recusa dizendo o bairro, sem virar grátis nem tirar o bairro; 0,00 continua sendo grátis", async () => {
+    expect(await send({ deliveryZones: zones(750) })).toMatchObject({ ok: true });
+    for (const fee of [null, 700_00]) expect(await send({ deliveryZones: zones(fee) })).toMatchObject({ ok: false, errors: { deliveryZones: [expect.stringContaining("Taxa de Centro")] } });
+    expect(await saved()).toEqual([{ neighborhood: "Centro", fee: 750 }]);
+    expect(await send({ deliveryZones: zones(0) })).toMatchObject({ ok: true });
+    expect(await saved()).toEqual([{ neighborhood: "Centro", fee: 0 }]);
+  });
+
+  it("com a entrega desligada, a taxa que saiu da tela não trava o resto", async () => {
+    expect(await updateStore(null as never, form({ categoryId: cats.open, deliveryZones: zones(null) }))).toMatchObject({ ok: true });
+  });
+});
+
+describe("tela aberta desde cedo: grava só o que a pessoa mudou nela", () => {
+  const COVER = "/api/uploads/0a1b2c3d-0000-4000-8000-000000000001.webp";
+  /** o que outro aparelho salvou depois que esta tela abriu */
+  const fresh = () => ({
+    status: "ACTIVE" as const,
+    categoryId: cats.open,
+    extraCategoryId: null,
+    name: "Loja da Ana e do Beto",
+    verified: true,
+    coverUrl: null,
+    brandColor: "#112233",
+    pixKey: "nova@teste.vitraa",
+    payments: "PIX,CASH",
+    openingHours: '{"2":[["09:00","19:00"]]}',
+    address: "Rua Nova, 9",
+    neighborhood: "Jardim",
+    latitude: -21.6,
+    longitude: -50.7,
+    deliveryAvailable: false,
+    deliveryFee: 900,
+    offersServices: false,
+    serviceKind: "beauty",
+    booking: {},
+  });
+  const saved = () => db.store.findUniqueOrThrow({ where: { id: storeId } });
+  /** a tela manda sempre o formulário inteiro, com os valores de quando abriu, e a lista do que mudou */
+  const send = (changed: string | null, over: Record<string, string> = {}) =>
+    updateStore(null as never, form({ categoryId: cats.open, pixKey: "antiga@teste.vitraa", payments: "PIX,CARD", ...(changed === null ? {} : { changed }), ...over }));
+
+  beforeEach(async () => {
+    await db.store.update({ where: { id: storeId }, data: fresh() });
+    Object.assign(ran, { place: 0, look: 0, check: 0 });
+  });
+
+  it("trocou só a capa: chave Pix, horário, nome, selo e endereço de agora continuam", async () => {
+    expect(await send("cover", { coverUrl: COVER })).toMatchObject({ ok: true });
+    expect(await saved()).toMatchObject({ ...fresh(), coverUrl: COVER });
+    // a capa mudou: o cartão na Carteira e a conferência acompanham; o endereço não
+    expect(ran).toEqual({ place: 0, look: 1, check: 1 });
+  });
+
+  it("mudou só o horário: o nome antigo da tela não tira o selo nem pede conferência", async () => {
+    expect(await send("hours", { openingHours: '{"3":[["10:00","12:00"]]}' })).toMatchObject({ ok: true });
+    expect(await saved()).toMatchObject({ ...fresh(), openingHours: '{"3":[["10:00","12:00"]]}' });
+    expect(ran).toEqual({ place: 0, look: 0, check: 0 });
+    // em análise também não: nada do que a conferência olha mudou
+    await db.store.update({ where: { id: storeId }, data: { status: "PENDING" } });
+    expect(await send("hours")).toMatchObject({ ok: true });
+    expect(ran.check).toBe(0);
+    expect(await send("name", { name: "Loja da Bia" })).toMatchObject({ ok: true });
+    expect(ran.check).toBe(1);
+  });
+
+  it("mudou o nome: o selo sai, como sempre", async () => {
+    expect(await send("name", { name: "Loja da Bia" })).toMatchObject({ ok: true });
+    expect(await saved()).toMatchObject({ name: "Loja da Bia", verified: false, pixKey: "nova@teste.vitraa" });
+  });
+
+  it("sem a lista (tela aberta antes da mudança) grava o formulário inteiro", async () => {
+    expect(await send(null)).toMatchObject({ ok: true });
+    expect(await saved()).toMatchObject({ name: "Loja da Ana", verified: false, pixKey: "antiga@teste.vitraa", payments: "PIX,CARD", address: "Rua A, 1", latitude: null });
+    expect(ran.place).toBe(1);
+  });
+
+  it("nada mudou: não grava nada", async () => {
+    expect(await send("")).toMatchObject({ ok: true });
+    expect(await saved()).toMatchObject(fresh());
+    expect(ran).toEqual({ place: 0, look: 0, check: 0 });
+  });
+
+  it("mudou a taxa: não religa a entrega que outro aparelho desligou", async () => {
+    expect(await send("fee", { deliveryAvailable: "on", deliveryFee: "7,00" })).toMatchObject({ ok: true });
+    expect(await saved()).toMatchObject({ deliveryAvailable: false, deliveryFee: 700 });
+  });
+
+  it("ponto do GPS: só vale quando o endereço mudou nesta tela", async () => {
+    const gps = { gpsLat: "-21.725", gpsLng: "-50.722" };
+    // o ponto do salvar anterior continua no formulário: trocar a capa depois não mexe no mapa
+    expect(await send("cover", { coverUrl: COVER, ...gps })).toMatchObject({ ok: true });
+    expect(await saved()).toMatchObject({ latitude: -21.6, longitude: -50.7 });
+    expect(ran.place).toBe(0);
+    // usou o GPS: o ponto e o endereço que ele achou vão juntos
+    expect(await send("gps", gps)).toMatchObject({ ok: true });
+    expect(await saved()).toMatchObject({ latitude: -21.725, longitude: -50.722, address: "Rua A, 1", neighborhood: "Centro" });
+    // corrigiu o número: o ponto fica
+    expect(await send("address", { address: "Rua A, 15", ...gps })).toMatchObject({ ok: true });
+    expect(await saved()).toMatchObject({ latitude: -21.725, longitude: -50.722, address: "Rua A, 15" });
+    // trocou de rua sem GPS: o ponto antigo sai
+    expect(await send("address", { address: "Rua C, 3" })).toMatchObject({ ok: true });
+    expect(await saved()).toMatchObject({ latitude: null, longitude: null, geocodedAt: null });
+  });
+
+  it("categoria: a antiga da tela não trava nem volta; a segunda sai quando fica igual à principal", async () => {
+    // outro aparelho já trocou a categoria e o admin escondeu a que esta tela ainda mostra
+    expect(await send("cover", { coverUrl: COVER, categoryId: cats.hidden })).toMatchObject({ ok: true });
+    expect(await saved()).toMatchObject({ categoryId: cats.open, coverUrl: COVER });
+    await db.store.update({ where: { id: storeId }, data: { categoryId: cats.own, extraCategoryId: cats.open } });
+    expect(await send("categoryId", { categoryId: cats.open })).toMatchObject({ ok: true });
+    expect(await saved()).toMatchObject({ categoryId: cats.open, extraCategoryId: null });
+  });
+
+  it("horário marcado: confere com o horário que vai valer", async () => {
+    const time = JSON.stringify({ mode: "TIME", step: 30, pros: [] });
+    // a tela antiga não tem horário, mas a loja já tem: pode ligar
+    expect(await send("booking", { booking: time, openingHours: "{}" })).toMatchObject({ ok: true });
+    expect((await saved()).booking).toMatchObject({ mode: "TIME" });
+    // apagar o horário com o horário marcado ligado continua recusado, mesmo com a tela mostrando "por período"
+    expect(await send("hours", { booking: JSON.stringify({ mode: "PERIOD", step: 30, pros: [] }), openingHours: "{}" })).toMatchObject({ ok: false, errors: { booking: expect.any(Array) } });
+    // e não trava quem só troca a capa
+    expect(await send("cover", { coverUrl: COVER, booking: time, openingHours: "{}" })).toMatchObject({ ok: true });
+    expect(await saved()).toMatchObject({ openingHours: fresh().openingHours, coverUrl: COVER });
+  });
+
+  it("ramo do serviço: grava o da categoria quando a loja ainda não tem, sem passar por cima do escolhido", async () => {
+    expect(await send("cover", { coverUrl: COVER, serviceKind: "auto" })).toMatchObject({ ok: true });
+    expect((await saved()).serviceKind).toBe("beauty");
+    await db.store.update({ where: { id: storeId }, data: { serviceKind: null } });
+    expect(await send("cover", { coverUrl: COVER, serviceKind: "auto" })).toMatchObject({ ok: true });
+    expect((await saved()).serviceKind).toBe("auto");
   });
 });

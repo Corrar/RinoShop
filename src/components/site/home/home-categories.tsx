@@ -25,7 +25,7 @@ export function HomeCategories({ categories }: { categories: Pick<CategoryWithCo
           <span className="grid h-[52px] place-items-center rounded-[18px] bg-card shadow-float sm:h-[76px] sm:rounded-[20px]">
             <CategoryArt category={c} className="text-[33px] transition-transform duration-500 ease-spring group-hover:scale-105 sm:text-[46px]" />
           </span>
-          <span className="-mx-1 mt-1.5 block truncate text-[11.5px] font-medium text-ink sm:text-[12.5px]">{tinyCategory(c)}</span>
+          <span className="-mx-2 mt-1.5 block truncate text-[11.5px] font-medium text-ink sm:text-[12.5px]">{tinyCategory(c)}</span>
         </Link>
       ))}
     </div>

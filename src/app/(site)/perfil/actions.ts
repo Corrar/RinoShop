@@ -9,7 +9,7 @@ import { afterErase } from "@/lib/account-deletion-after";
 import { WEAK_PASSWORD_MESSAGE, weakPassword } from "@/lib/password-strength";
 import { createSession, destroySession, getCurrentUser, PASSWORD_MAX, PASSWORD_MIN, setPasswordAndRotateSession, verifyPassword } from "@/lib/auth";
 import { rateLimit, waitText } from "@/lib/rate-limit";
-import { onlyDigits } from "@/lib/utils";
+import { phoneDigits } from "@/lib/utils";
 
 export type ProfileState = { ok: boolean; message?: string; errors?: Record<string, string[]> } | null;
 
@@ -18,8 +18,8 @@ const accountSchema = z.object({
   phone: z
     .string()
     .trim()
-    .transform((v) => onlyDigits(v))
-    .refine((v) => v === "" || (v.length >= 10 && v.length <= 13), "Telefone inválido (use DDD + número)"),
+    .transform((v) => phoneDigits(v))
+    .refine((v) => v === "" || (v.length >= 10 && v.length <= 11), "Telefone inválido (use DDD + número)"),
 });
 
 /** Atualiza nome e WhatsApp do usuário logado (o e-mail não muda por aqui) */
@@ -102,7 +102,8 @@ export async function deleteAccount(_prev: ProfileState, formData: FormData): Pr
     return { ok: false, message: "Senha incorreta.", errors: { password: ["Senha incorreta"] } };
   }
 
-  const res = await eraseAccount(user.id);
+  const endpoint = String(formData.get("endpoint") ?? "");
+  const res = await eraseAccount(user.id, { endpoint: endpoint && endpoint.length <= 1000 ? endpoint : undefined });
   if (!res.ok) return { ok: false, message: res.message };
   afterErase(res);
   await destroySession();

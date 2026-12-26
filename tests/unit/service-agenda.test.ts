@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availability, hasAgenda, parseAgenda, slotRefusal } from "@/lib/service-agenda";
+import { availability, CLOSED_MESSAGE, FULL_MESSAGE, hasAgenda, parseAgenda, slotRefusal } from "@/lib/service-agenda";
 
 // quarta-feira, 16/12/2026; o sábado seguinte é 19/12
 const now = new Date("2026-12-16T12:00:00-03:00");
@@ -70,5 +70,37 @@ describe("slotRefusal", () => {
   it("sem agenda ou sem preferência: nada a recusar", () => {
     expect(slotRefusal({}, {}, `${SUN}|MORNING`, now)).toBeNull();
     expect(slotRefusal(agenda, {}, null, now)).toBeNull();
+  });
+});
+
+describe("hoje: período que já acabou não conta como vaga", () => {
+  // sábado, 26/12/2026, 14h em Brasília (13h em Mato Grosso do Sul)
+  const today = "2026-12-26";
+  const at = new Date("2026-12-26T17:00:00Z");
+  const both = parseAgenda({ "6": { MORNING: 2, AFTERNOON: 1 } });
+  const morning = parseAgenda({ "6": { MORNING: 2 } });
+
+  it("a manhã passou com 1 vaga sobrando e a tarde lotou: não sobra nada para 'qualquer horário'", () => {
+    const counts = { [`${today}|MORNING`]: 1, [`${today}|AFTERNOON`]: 1 };
+    expect(day(availability(both, counts, at), today).periods).toMatchObject({ AFTERNOON: "full", ANY: "full" });
+    expect(slotRefusal(both, counts, `${today}|ANY`, at)).toBe(FULL_MESSAGE);
+    // às 10h a manhã ainda valia
+    const early = new Date("2026-12-26T13:00:00Z");
+    expect(slotRefusal(both, counts, `${today}|ANY`, early)).toBeNull();
+  });
+
+  it("loja que só atende de manhã: à tarde não dá mais para marcar hoje", () => {
+    expect(day(availability(morning, {}, at), today).periods.ANY).toBe("closed");
+    expect(slotRefusal(morning, {}, `${today}|ANY`, at)).toBe(CLOSED_MESSAGE);
+    // o próximo sábado continua livre
+    expect(slotRefusal(morning, {}, "2027-01-02|ANY", at)).toBeNull();
+    expect(day(availability(morning, {}, at), "2027-01-02").periods.ANY).toBe("free");
+  });
+
+  it("vale o relógio da cidade da loja (Mato Grosso do Sul, 1 hora a menos)", () => {
+    const noon = new Date("2026-12-26T15:30:00Z"); // 12h30 em Brasília, 11h30 em MS
+    expect(slotRefusal(morning, {}, `${today}|ANY`, noon)).toBe(CLOSED_MESSAGE);
+    expect(slotRefusal(morning, {}, `${today}|ANY`, noon, "America/Campo_Grande")).toBeNull();
+    expect(day(availability(morning, {}, noon, "America/Campo_Grande"), today).periods.ANY).toBe("free");
   });
 });

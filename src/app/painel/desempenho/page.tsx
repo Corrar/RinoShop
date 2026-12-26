@@ -2,16 +2,17 @@ import type { Metadata } from "next";
 import { House, LayoutGrid, Link2, Megaphone, ReceiptText, Search, TicketPercent } from "lucide-react";
 import type { ReactNode } from "react";
 import { TagPill } from "@/app/(site)/perfil/parts";
-import { delta } from "@/components/painel/kpi";
 import { OverviewChart } from "@/components/painel/overview-chart";
 import { BigHeader, SURFACE, SectionHead, Segmented, StatCell as Stat } from "@/components/painel/surface";
 import { Progress } from "@/components/painel/ui";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState, Table } from "@/components/ui/misc";
+import { lastDay } from "@/lib/ad-slots";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { requireMerchant } from "@/lib/auth";
 import { AD_TYPE_LABEL, type AdType } from "@/lib/constants";
 import { date, number, percent } from "@/lib/format";
+import { contactRate, delta } from "@/lib/kpi";
 import {
   PERIODS,
   getChannelSummary,
@@ -42,6 +43,7 @@ const CHANNELS: { key: ChannelKey; label: string; icon: ReactNode }[] = [
 ];
 
 const contactsOf = (s: ChannelStats) => s.whatsapp + s.phone;
+const plural = (n: number, one: string, many: string) => `${number(n)} ${n === 1 ? one : many}`;
 
 /** Visitas, contatos, cupons copiados e de onde vem o cliente */
 export default async function DesempenhoPage({ searchParams }: PageProps<"/painel/desempenho">) {
@@ -58,10 +60,15 @@ export default async function DesempenhoPage({ searchParams }: PageProps<"/paine
   ]);
   const { totals, previous, channels } = summary;
   const contacts = contactsOf(totals);
-  const contactRate = totals.views ? contacts / totals.views : 0;
   const rankedChannels = [...CHANNELS].sort((a, b) => channels[b.key].views - channels[a.key].views);
   const topChannel = rankedChannels[0];
   const maxShare = totals.views ? channels[topChannel.key].views / totals.views : 0;
+  /** embaixo do número: a variação ou, se nada mudou, a frase que diz isso */
+  const versus = (key: "views" | "whatsapp" | "coupons" | "shares") => {
+    if (!previous) return {};
+    const change = delta(totals[key], previous[key]);
+    return change || !previous[key] ? { delta: change } : { caption: "igual ao anterior" };
+  };
 
   const href = (patch: Record<string, string>) => {
     const params = new URLSearchParams();
@@ -82,8 +89,8 @@ export default async function DesempenhoPage({ searchParams }: PageProps<"/paine
         description={
           totals.views > 0 ? (
                 <>
-                  {periodText}, <b className="font-semibold text-ink">{number(totals.views)} visitas</b> e{" "}
-                  <b className="font-semibold text-ink">{number(contacts)} contatos</b>. Quem mais trouxe gente:{" "}
+                  {periodText}, <b className="font-semibold text-ink">{plural(totals.views, "visita", "visitas")}</b> e{" "}
+                  <b className="font-semibold text-ink">{plural(contacts, "contato", "contatos")}</b>. Quem mais trouxe gente:{" "}
                   <b className="font-semibold text-ink">{topChannel.label}</b>.
                 </>
               ) : (
@@ -103,20 +110,20 @@ export default async function DesempenhoPage({ searchParams }: PageProps<"/paine
           />
 
         <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[28px] bg-line shadow-float sm:grid-cols-3" aria-label="Indicadores">
-          <Stat label="Visualizações" value={number(totals.views)} delta={previous ? delta(totals.views, previous.views) : null} />
-          <Stat label="WhatsApp" value={number(totals.whatsapp)} delta={previous ? delta(totals.whatsapp, previous.whatsapp) : null} />
-          <Stat label="Taxa de contato" value={percent(contactRate)} caption={`${number(contacts)} de ${number(totals.views)} visitas`} />
-          <Stat label="Cupons copiados" value={number(totals.coupons)} delta={previous ? delta(totals.coupons, previous.coupons) : null} />
+          <Stat label="Visualizações" value={number(totals.views)} {...versus("views")} />
+          <Stat label="WhatsApp" value={number(totals.whatsapp)} {...versus("whatsapp")} />
+          <Stat label="Taxa de contato" value={percent(contactRate(contacts, totals.views))} caption={`${number(contacts)} em ${plural(totals.views, "visita", "visitas")}`} />
+          <Stat label="Cupons copiados" value={number(totals.coupons)} {...versus("coupons")} />
           <Stat
             label="Avaliação média"
             value={store.ratingCount ? store.ratingAvg.toFixed(1).replace(".", ",") : "—"}
-            caption={store.ratingCount ? `${number(store.ratingCount)} avaliações` : "Sem avaliações ainda"}
+            caption={store.ratingCount ? plural(store.ratingCount, "avaliação", "avaliações") : "Sem avaliações ainda"}
           />
           <Stat
             label="Compartilhados"
             value={number(totals.shares)}
-            delta={previous ? delta(totals.shares, previous.shares) : null}
             caption={totals.shares ? undefined : "Links da loja enviados"}
+            {...versus("shares")}
           />
         </div>
 
@@ -130,7 +137,7 @@ export default async function DesempenhoPage({ searchParams }: PageProps<"/paine
         {view === "canal" && (
           <section className={cn(SURFACE, "p-5 sm:p-6")} aria-label="Visitas por canal">
             <SectionHead title="De onde vêm as visitas" caption="Cada canal do app que levou gente até a sua loja." />
-            <ol className="mt-5 grid gap-5">
+            <ol className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-5">
               {rankedChannels.map((c, i) => {
                 const s = channels[c.key];
                 const share = totals.views ? s.views / totals.views : 0;
@@ -156,10 +163,10 @@ export default async function DesempenhoPage({ searchParams }: PageProps<"/paine
                         />
                       </div>
                       <p className="mt-1.5 text-[12.5px] text-fg-2 tabular-nums">
-                        {percent(share)} das visitas · {number(sc)} {sc === 1 ? "contato" : "contatos"}
+                        {percent(share)} das visitas · {plural(sc, "contato", "contatos")}
                         <span className="hidden sm:inline">
                           {" "}
-                          ({s.views ? percent(sc / s.views) : "0%"}) · {number(s.coupons)} {s.coupons === 1 ? "cupom copiado" : "cupons copiados"}
+                          ({percent(contactRate(sc, s.views))}) · {plural(s.coupons, "cupom copiado", "cupons copiados")}
                         </span>
                       </p>
                     </div>
@@ -235,7 +242,7 @@ export default async function DesempenhoPage({ searchParams }: PageProps<"/paine
                     })}
                     {refs.untaggedCopies > 0 && (
                       <p className="text-[12.5px] text-fg-3">
-                        + {number(refs.untaggedCopies)} cópias feitas pela lista geral de cupons (sem cupom identificado).
+                        + {plural(refs.untaggedCopies, "cópia feita", "cópias feitas")} pela lista geral de cupons (sem cupom identificado).
                       </p>
                     )}
                   </>
@@ -262,13 +269,13 @@ export default async function DesempenhoPage({ searchParams }: PageProps<"/paine
                           <p className="truncate text-[14.5px] font-semibold text-ink">{p.title}</p>
                           <p className="truncate text-[12.5px] text-fg-2">
                             {AD_TYPE_LABEL[p.adProduct.type as AdType] ?? p.adProduct.name} · {date(p.startsAt, { day: "2-digit", month: "short" })} –{" "}
-                            {date(p.endsAt, { day: "2-digit", month: "short" })}
+                            {date(lastDay(p.endsAt), { day: "2-digit", month: "short" })}
                           </p>
                         </div>
                         <div className="shrink-0 text-right">
-                          <b className="block text-[15px] font-semibold text-ink tabular-nums">{number(p.clicks)} cliques</b>
-                          <span className="text-[12px] text-fg-3 tabular-nums" title={`${number(p.impressions)} vistas`}>
-                            <span className="hidden sm:inline">{number(p.impressions)} vistas · </span>CTR{" "}
+                          <b className="block text-[15px] font-semibold text-ink tabular-nums">{plural(p.clicks, "clique", "cliques")}</b>
+                          <span className="text-[12px] text-fg-3 tabular-nums" title={plural(p.impressions, "vista", "vistas")}>
+                            <span className="hidden sm:inline">{plural(p.impressions, "vista", "vistas")} · </span>CTR{" "}
                             {percent(p.impressions ? p.clicks / p.impressions : 0)}
                           </span>
                         </div>

@@ -1,3 +1,4 @@
+import { openNow } from "./hours";
 import { normalize } from "./utils";
 
 /*
@@ -17,7 +18,7 @@ export type PhotoItem = {
   featured: boolean;
   /** quando o produto é vendido, se agora está fora do horário dele ("segunda a sexta, das 11:00 às 14:00") */
   off?: string | null;
-  store: { id: string; open: boolean; category: { slug: string } };
+  store: { id: string; open: boolean; paused?: boolean; category: { slug: string } };
 };
 
 /* ------------------------------- tipos ------------------------------- */
@@ -223,8 +224,10 @@ export function spread<T>(list: readonly T[], key: (t: T) => string): T[] {
   return out;
 }
 
-/** dá para pedir agora: loja aberta e produto dentro do horário dele */
-const ready = (p: PhotoItem) => p.store.open && !p.off;
+/** loja aberta e recebendo pedidos */
+const live = (p: PhotoItem) => openNow(p.store);
+/** dá para pedir agora: loja recebendo pedidos e produto dentro do horário dele */
+const ready = (p: PhotoItem) => live(p) && !p.off;
 
 /** O nome já diz o que é (sem precisar da seção)? Esses vêm antes. */
 const clear = (p: PhotoItem) => {
@@ -242,7 +245,7 @@ export function rankPhotos<T extends PhotoItem>(list: readonly T[]): T[] {
     .map((p, i) => ({ p, i }))
     .sort(
       (a, b) =>
-        n(b.p.store.open) - n(a.p.store.open) ||
+        n(live(b.p)) - n(live(a.p)) ||
         n(ready(b.p)) - n(ready(a.p)) ||
         b.p.orders - a.p.orders ||
         n(clear(b.p)) - n(clear(a.p)) ||
@@ -266,7 +269,7 @@ export function rankPhotos<T extends PhotoItem>(list: readonly T[]): T[] {
   const unique = kept.map((s) => s.item);
   // abertas primeiro também depois de intercalar
   const mix = (l: T[]) => spread(spread(l, (p) => `${p.store.id}:${typeOf(p)?.slug ?? p.id}`), (p) => p.store.id);
-  return [...mix(unique.filter(ready)), ...mix(unique.filter((p) => p.store.open && !ready(p))), ...mix(unique.filter((p) => !p.store.open))];
+  return [...mix(unique.filter(ready)), ...mix(unique.filter((p) => live(p) && !ready(p))), ...mix(unique.filter((p) => !live(p)))];
 }
 
 export type ShelfLayout = "rail" | "mosaic" | "list";
@@ -300,7 +303,7 @@ export function buildHomeShelves<T extends PhotoItem>(all: readonly T[], { perSh
   const hero: T[] = [];
   const heroStores = new Set<string>();
   const inHeroOrder = [...ranked].sort(
-    (a, b) => Number(ready(b)) - Number(ready(a)) || Number(b.store.open) - Number(a.store.open) || Number(foodOrSweet.has(shelf.get(b.id)!)) - Number(foodOrSweet.has(shelf.get(a.id)!)),
+    (a, b) => Number(ready(b)) - Number(ready(a)) || Number(live(b)) - Number(live(a)) || Number(foodOrSweet.has(shelf.get(b.id)!)) - Number(foodOrSweet.has(shelf.get(a.id)!)),
   );
   for (const p of inHeroOrder) {
     if (hero.length >= HERO_MAX) break;
@@ -319,7 +322,7 @@ export function buildHomeShelves<T extends PhotoItem>(all: readonly T[], { perSh
   }
   // quem tem loja aberta sobe; no mais, a ordem fixa
   const keys = SHELF_KEYS.filter((k) => (lists.get(k)?.length ?? 0) >= SHELF_MIN).sort(
-    (a, b) => Number(lists.get(b)![0].store.open) - Number(lists.get(a)![0].store.open),
+    (a, b) => Number(live(lists.get(b)![0])) - Number(live(lists.get(a)![0])),
   );
   const shelves = keys.map((key, i) => {
     const list = lists.get(key)!;

@@ -9,10 +9,13 @@ import { runAction } from "@/lib/safe-action";
 export function SubscribeButton({
   action,
   onDark,
+  confirm,
   children,
 }: {
   action: () => Promise<unknown>;
   onDark?: boolean;
+  /** pergunta antes de trocar (null = troca direto) */
+  confirm?: string | null;
   children: ReactNode;
 }) {
   const [pending, start] = useTransition();
@@ -20,7 +23,10 @@ export function SubscribeButton({
     <button
       type="button"
       disabled={pending}
-      onClick={() => start(async () => void (await runAction(action)))}
+      onClick={() => {
+        if (confirm && !window.confirm(confirm)) return;
+        start(async () => void (await runAction(action)));
+      }}
       className={cn(
         "inline-flex h-12 w-full items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold transition-[transform,opacity] active:scale-[.98] disabled:opacity-60",
         onDark ? "bg-white text-ink" : "bg-ink text-on-ink",

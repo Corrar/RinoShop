@@ -32,6 +32,7 @@ export type ProductRowData = {
     brandColor: string;
     open: boolean;
     openLabel: string;
+    paused?: boolean;
     category: CategoryLite;
   };
 };
@@ -46,7 +47,7 @@ export function ProductRow({ product: p, from = "SEARCH" }: { product: ProductRo
       href={itemHref(p.store.slug, from, p)}
       className="press group flex items-start gap-3 py-3 sm:gap-4 sm:py-4"
     >
-      <span className="grid min-w-0 flex-1 gap-0.5 sm:gap-1">
+      <span className="grid grid-cols-[minmax(0,1fr)] min-w-0 flex-1 gap-0.5 sm:gap-1">
         <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-fg-2 sm:text-[12.5px]">
           <StoreLogo name={p.store.name} logoUrl={p.store.logoUrl} color={p.store.brandColor} size={18} />
           <span className="truncate">{p.store.name}</span>

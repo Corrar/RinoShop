@@ -54,7 +54,7 @@ export function AvailabilityToggle({
           )}
         />
       </span>
-      <span className={cn(compact ? "sr-only" : on ? "text-[#2e7d4f]" : "text-fg-2")}>{on ? onLabel : offLabel}</span>
+      <span className={cn(compact ? "sr-only" : on ? "text-mint-deep" : "text-fg-2")}>{on ? onLabel : offLabel}</span>
     </button>
   );
 }

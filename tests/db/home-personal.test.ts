@@ -98,6 +98,16 @@ describe("getHomePersonal", () => {
     }
   });
 
+  it("agendado: diz a hora combinada e se ela ainda está longe (o cartão muda para Em preparo perto dela)", async () => {
+    const owner = await newUser("MERCHANT");
+    const store = await newStore(owner.id);
+    const u = await newUser();
+    await newOrder(store.id, u.id, { status: "ACCEPTED", mode: "PICKUP", preferredSlot: "2030-06-10|18:30" }); // 21:30Z
+    const at = async (iso: string) => (await getHomePersonal(u.id, rino, new Date(iso))).live.map((x) => [x.scheduledWhen, x.scheduledAhead]);
+    expect(await at("2030-06-10T20:00:00Z")).toEqual([["hoje, às 18:30", true]]);
+    expect(await at("2030-06-10T21:00:00Z")).toEqual([["hoje, às 18:30", false]]);
+  });
+
   it("pedido de outra conta não aparece", async () => {
     const owner = await newUser("MERCHANT");
     const store = await newStore(owner.id);

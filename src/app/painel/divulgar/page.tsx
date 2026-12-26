@@ -7,6 +7,7 @@ import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { isGarageOnly } from "@/lib/queries/vehicles";
 import { KIT_PIECES, cardDisplayUrl, cardShareText, cardUrl, kitCopy, kitDisplayUrl, kitShareText, kitUrl, whatsappShareUrl } from "@/lib/promo-kit";
+import { isListOnly, storeTakesAppOrders } from "@/lib/queries/app-orders";
 import { getKitCard } from "@/lib/queries/kit-card";
 import { siteUrl } from "@/lib/site";
 import { cn } from "@/lib/utils";
@@ -29,8 +30,8 @@ export default async function DivulgarPage() {
   since.setDate(since.getDate() - DAYS);
   const visits = await db.storeEvent.count({ where: { storeId: store.id, type: "VIEW", source: "QR", createdAt: { gte: since } } });
   const garage = await isGarageOnly(store);
-  const copy = kitCopy(kind, garage);
-  const card = await getKitCard(store);
+  const [onRequest, takesOrders, card] = await Promise.all([isListOnly(store), storeTakesAppOrders(store.id), getKitCard(store)]);
+  const copy = kitCopy(kind, garage, onRequest);
   const pieces = KIT_PIECES.filter((p) => p.id === "cartaz" || p.id === "status");
   const reviewPiece = KIT_PIECES.find((p) => p.id === "avaliacao")!;
   const byQr = await db.review.count({ where: { storeId: store.id, visitKey: { not: null }, NOT: { visitKey: { startsWith: OPEN_REVIEW_PREFIX } }, hiddenAt: null } });
@@ -175,10 +176,12 @@ export default async function DivulgarPage() {
         ) : (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[20px] bg-sunken p-4">
             <p className="min-w-0 flex-1 basis-[220px] text-[14px] leading-snug text-fg">
-              {store.loyaltyEnabled ? "O produto do prêmio está fora do ar. Escolha outro para gerar o cartaz." : "Ligue o cartão fidelidade e o cartaz aparece aqui, já com o seu prêmio."}
+              {!takesOrders
+                ? "Sua loja ainda não recebe pedidos pelo app, então ninguém consegue juntar selos. Cadastre produtos ou ofertas antes."
+                : store.loyaltyEnabled ? "O produto do prêmio está fora do ar. Escolha outro para gerar o cartaz." : "Ligue o cartão fidelidade e o cartaz aparece aqui, já com o seu prêmio."}
             </p>
-            <Link href="/painel/fidelidade" className="inline-flex h-11 items-center rounded-full bg-ink px-5 text-[14px] font-semibold text-on-ink">
-              {store.loyaltyEnabled ? "Escolher o prêmio" : "Ligar o cartão"}
+            <Link href={takesOrders ? "/painel/fidelidade" : "/painel/produtos/novo"} className="inline-flex h-11 items-center rounded-full bg-ink px-5 text-[14px] font-semibold text-on-ink">
+              {!takesOrders ? "Cadastrar" : store.loyaltyEnabled ? "Escolher o prêmio" : "Ligar o cartão"}
             </Link>
           </div>
         )}
@@ -189,7 +192,7 @@ export default async function DivulgarPage() {
           <h2 className="text-[18px] font-bold tracking-[-0.01em] text-ink">Link da sua loja</h2>
           <p className="mt-0.5 text-[13.5px] leading-snug text-fg-2">Cole na bio do Instagram, na legenda do status e nas conversas com clientes.</p>
         </div>
-        <PromoKitShare url={url} display={kitDisplayUrl(base, store.slug)} whatsappHref={whatsappShareUrl(kitShareText(store.name, kind, url, garage))} />
+        <PromoKitShare url={url} display={kitDisplayUrl(base, store.slug)} whatsappHref={whatsappShareUrl(kitShareText(store.name, kind, url, garage, onRequest))} />
       </section>
 
       <section className="grid gap-3 rounded-[28px] bg-card p-5 shadow-float sm:p-6">
@@ -208,7 +211,7 @@ export default async function DivulgarPage() {
             <b className="font-semibold text-ink">No Google (Perfil da Empresa / Google Maps):</b> no seu perfil, em{" "}
             <b className="font-semibold text-ink">Site</b> ou <b className="font-semibold text-ink">Link para pedidos</b>, coloque{" "}
             <span className="font-mono text-[13px] break-all text-ink">{`${base}/loja/${store.slug}`}</span>. Quem acha sua loja no Google
-            cai direto no seu cardápio. Ainda não tem perfil? Crie grátis em business.google.com.
+            cai direto na sua página. Ainda não tem perfil? Crie grátis em business.google.com.
           </li>
         </ul>
       </section>

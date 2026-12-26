@@ -12,62 +12,64 @@ import { StubValue, endsSoon, expiresLabel } from "@/components/site/coupon-stub
 import { AvailabilityToggle } from "@/components/painel/availability-toggle";
 import { couponTemplateIcon } from "@/components/painel/coupon-icons";
 import { LimitMeter, SavedToast } from "@/components/painel/limit-meter";
-import { COUPON_STATUS, COUPON_TEMPLATES, couponStatus, type CouponStatus } from "@/components/painel/coupon-utils";
+import { COUPON_IDLE, COUPON_STATUS, COUPON_TEMPLATES, couponIsIdle, couponPlace, couponStatus, freeDeliveryIdle, savedText, titleWarning, type CouponIdle, type CouponPlace, type CouponStatus } from "@/components/painel/coupon-utils";
 import { TagPill } from "@/app/(site)/perfil/parts";
+import { storeHasBagItem } from "@/lib/queries/app-orders";
 import { getCouponCopies } from "@/lib/queries/merchant";
 import { toggleCouponActive } from "./actions";
 
 export const metadata: Metadata = { title: "Cupons" };
 
-const SAVED: Record<string, string> = {
-  novo: "Cupom criado! Ele já aparece na aba Cupons do app.",
-  editado: "Cupom atualizado.",
-  removido: "Cupom excluído.",
-  pausado: "Cupom salvo pausado: seu plano já está no limite de cupons ativos. Pause outro para ligar este.",
-};
-
 const ORDER = { ATIVO: 0, AGENDADO: 1, PAUSADO: 2, ESGOTADO: 3, EXPIRADO: 4 } as const;
 
-const FILTERS: { key: string; label: string; test: (s: CouponStatus) => boolean }[] = [
+const FILTERS: { key: string; label: string; test: (s: CouponPlace) => boolean }[] = [
   { key: "todos", label: "Todos", test: () => true },
   { key: "ativos", label: "No ar", test: (s) => s === "ATIVO" },
+  { key: "fora", label: "Fora do app", test: (s) => s === "FORA" },
   { key: "agendados", label: "Agendados", test: (s) => s === "AGENDADO" },
   { key: "papegos", label: "Pausados", test: (s) => s === "PAUSADO" },
   { key: "encerrados", label: "Encerrados", test: (s) => s === "EXPIRADO" || s === "ESGOTADO" },
 ];
 
-type Row = Awaited<ReturnType<typeof db.coupon.findMany>>[number] & { status: CouponStatus; copies: number };
+type Row = Awaited<ReturnType<typeof db.coupon.findMany>>[number] & { status: CouponStatus; place: CouponPlace; copies: number };
 
 export default async function CuponsPage({ searchParams }: PageProps<"/painel/cupons">) {
   const sp = await searchParams;
   const { store } = await requireMerchant();
   const inApp = await isAndroidApp();
-  const [coupons, copies, limits] = await Promise.all([
+  const [coupons, copies, limits, hasBag] = await Promise.all([
     db.coupon.findMany({ where: { storeId: store.id, userId: null }, orderBy: { createdAt: "desc" } }),
     getCouponCopies(store.id),
     getStoreLimits(store.id),
+    storeHasBagItem(store.id),
   ]);
   const now = new Date();
   const tz = storeZone(store.state);
+  const idle = freeDeliveryIdle(store);
   const rows: Row[] = coupons
-    .map((c) => ({ ...c, status: couponStatus(c, now), copies: copies.get(c.id) ?? 0 }))
+    .map((c) => {
+      const status = couponStatus(c, now);
+      // sem nada para pôr na sacola, nenhum cupom aparece no app (activeCouponWhere)
+      return { ...c, status, place: couponPlace(status, hasBag && !couponIsIdle(c.discountType, idle)), copies: copies.get(c.id) ?? 0 };
+    })
     .sort((a, b) => ORDER[a.status] - ORDER[b.status]);
   const live = coupons.filter((c) => c.active && (!c.endsAt || c.endsAt >= now)).length;
   const reached = limits.maxCoupons != null && live >= limits.maxCoupons;
 
   const filterKey = FILTERS.some((f) => f.key === sp.filtro) ? String(sp.filtro) : "todos";
   const filter = FILTERS.find((f) => f.key === filterKey)!;
-  const shown = rows.filter((r) => filter.test(r.status));
+  const shown = rows.filter((r) => filter.test(r.place));
   const href = (k: string) => (k === "todos" ? "/painel/cupons" : `/painel/cupons?filtro=${k}`);
 
   const totalCopies = rows.reduce((s, r) => s + r.copies, 0);
   const top = rows.reduce<Row | null>((best, r) => (r.copies > (best?.copies ?? 0) ? r : best), null);
-  const onAir = rows.filter((r) => r.status === "ATIVO").length;
+  const hidden = !hasBag && rows.some((r) => r.status === "ATIVO" || r.status === "AGENDADO");
+  const onAir = rows.filter((r) => r.place === "ATIVO").length;
   const nextEnd = rows
-    .filter((r) => r.status === "ATIVO" && r.endsAt)
+    .filter((r) => r.place === "ATIVO" && r.endsAt)
     .sort((a, b) => a.endsAt!.getTime() - b.endsAt!.getTime())[0];
   const codes = new Set(rows.map((r) => r.code));
-  const ideas = COUPON_TEMPLATES.filter((t) => !codes.has(t.coupon.code));
+  const ideas = COUPON_TEMPLATES.filter((t) => !codes.has(t.coupon.code) && !couponIsIdle(t.coupon.discountType, idle));
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
@@ -85,7 +87,7 @@ export default async function CuponsPage({ searchParams }: PageProps<"/painel/cu
         </Link>
       </header>
 
-      <SavedToast message={SAVED[String(sp.salvo)]} />
+      <SavedToast message={savedText(sp.salvo)} />
       {limits.maxCoupons != null && (
         <div className="grid gap-2">
           <LimitMeter used={live} max={limits.maxCoupons} noun="cupons ativos" inApp={inApp} />
@@ -109,9 +111,15 @@ export default async function CuponsPage({ searchParams }: PageProps<"/painel/cu
       </Link>
 
       {rows.length === 0 ? (
-        <EmptyCoupons />
+        <EmptyCoupons models={ideas} />
       ) : (
         <>
+          {hidden && (
+            <Link href="/painel/produtos" className="rounded-[20px] bg-amber-soft p-4 text-[13.5px] leading-snug text-amber-deep">
+              Seus cupons não aparecem no app agora: sua loja não tem produto disponível para a sacola. Eles voltam sozinhos quando tiver.{" "}
+              <b className="font-semibold underline underline-offset-2">Ver produtos</b>
+            </Link>
+          )}
           {/* números rápidos */}
           <section
             aria-label="Resumo dos cupons"
@@ -140,7 +148,7 @@ export default async function CuponsPage({ searchParams }: PageProps<"/painel/cu
 
           <nav aria-label="Filtrar cupons" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-1 lg:mx-0 lg:px-0">
             {FILTERS.map((f, i) => {
-              const count = rows.filter((r) => f.test(r.status)).length;
+              const count = rows.filter((r) => f.test(r.place)).length;
               const active = f.key === filterKey;
               if (count === 0 && i > 0 && !active) return null;
               return (
@@ -175,7 +183,7 @@ export default async function CuponsPage({ searchParams }: PageProps<"/painel/cu
             <ul className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2">
               {shown.map((c) => (
                 <li key={c.id} className="min-w-0">
-                  <CouponRow c={c} tz={tz} />
+                  <CouponRow c={c} tz={tz} idle={couponIsIdle(c.discountType, idle)} />
                 </li>
               ))}
             </ul>
@@ -238,11 +246,13 @@ function Stat({
 }
 
 /** Tíquete do painel: canhoto com o valor, código, status e controles */
-function CouponRow({ c, tz }: { c: Row; tz: StoreZone }) {
+function CouponRow({ c, tz, idle }: { c: Row; tz: StoreZone; idle: CouponIdle | null }) {
   const st = COUPON_STATUS[c.status];
   const ended = c.status === "EXPIRADO" || c.status === "ESGOTADO";
   const dim = ended || c.status === "PAUSADO";
   const soon = c.status === "ATIVO" && endsSoon(c.endsAt);
+  // o que atrapalha o cupom no ar: não vale para ninguém, ou o título promete outra coisa
+  const problem = ended ? null : idle ? COUPON_IDLE[idle].row : titleWarning(c.title, c);
   const when =
     c.status === "AGENDADO"
       ? `Começa em ${date(c.startsAt, { day: "2-digit", month: "short", timeZone: tz })}`
@@ -276,7 +286,7 @@ function CouponRow({ c, tz }: { c: Row; tz: StoreZone }) {
             >
               {c.code}
             </span>
-            <StatusPill status={c.status} label={st.label} />
+            <StatusPill place={c.place} label={c.place === "FORA" ? "Fora do app" : st.label} />
           </div>
           <p className={cn("mt-2 line-clamp-2 text-[15px] font-semibold leading-snug tracking-[-0.01em]", dim ? "text-fg-2" : "text-ink")}>
             {c.title}
@@ -305,6 +315,12 @@ function CouponRow({ c, tz }: { c: Row; tz: StoreZone }) {
           </p>
         </div>
       </Link>
+
+      {problem && (
+        <Link href={`/painel/cupons/${c.id}`} className="block border-t border-line bg-amber-soft px-4 py-2.5 text-[13px] font-medium leading-snug text-amber-deep">
+          {problem} <span className="font-semibold underline underline-offset-2">Corrigir</span>
+        </Link>
+      )}
 
       <div className="flex items-center gap-2 border-t border-line py-2 pl-3 pr-3">
         {ended ? (
@@ -339,8 +355,8 @@ function CouponRow({ c, tz }: { c: Row; tz: StoreZone }) {
   );
 }
 
-function StatusPill({ status, label }: { status: CouponStatus; label: string }) {
-  if (status === "ATIVO")
+function StatusPill({ place, label }: { place: CouponPlace; label: string }) {
+  if (place === "ATIVO")
     return (
       <TagPill size="sm" className="gap-1.5">
         <i className="size-1.5 rounded-full bg-mint" aria-hidden />
@@ -348,7 +364,7 @@ function StatusPill({ status, label }: { status: CouponStatus; label: string }) 
       </TagPill>
     );
   return (
-    <TagPill size="sm" muted={status !== "AGENDADO"}>
+    <TagPill size="sm" muted={place !== "AGENDADO"}>
       {label}
     </TagPill>
   );
@@ -381,7 +397,7 @@ function Templates({ items, className }: { items: typeof COUPON_TEMPLATES; class
   );
 }
 
-function EmptyCoupons() {
+function EmptyCoupons({ models }: { models: typeof COUPON_TEMPLATES }) {
   return (
     <section className="grid gap-6">
       <div className="relative isolate overflow-hidden rounded-[28px] theme-ink bg-ink px-5 pb-6 pt-6 text-on-ink shadow-[0_18px_36px_-20px_rgb(0_0_0/.55)] sm:p-8">
@@ -403,7 +419,7 @@ function EmptyCoupons() {
           <h3 className="text-[20px] font-semibold tracking-[-0.02em] text-ink">Ou comece com um modelo</h3>
           <p className="mt-0.5 text-[14px] text-fg-2">Cupons que já funcionam: é só ajustar e publicar.</p>
         </div>
-        <Templates items={COUPON_TEMPLATES} />
+        <Templates items={models} />
       </div>
     </section>
   );

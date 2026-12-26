@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import { ChevronDown, ChevronUp, ListPlus, Plus, X } from "lucide-react";
-import { MAX_OPTION_CHOICES, MAX_OPTION_GROUPS, MAX_OPTION_MINUTES, type OptionGroup } from "@/lib/cart";
+import { MAX_OPTION_CHOICES, MAX_OPTION_GROUPS, MAX_OPTION_MINUTES, MAX_OPTION_PRICE, type OptionGroup } from "@/lib/cart";
 import type { PresetChoice } from "@/lib/service-kinds";
 import { centsToInput, parseMoney } from "@/lib/format";
+import { typedCount } from "@/lib/typed-count";
+import { typedMoneyError } from "@/lib/typed-money";
 import { cn } from "@/lib/utils";
 import { Input, Select } from "@/components/ui/field";
 import { MoneyInput } from "./fields";
@@ -19,13 +21,6 @@ type Preset = { label: string; min: number; max: number; choices: readonly Prese
 /** minutos a mais que a opção soma na duração do serviço */
 const MINUTE_STEPS = Array.from({ length: MAX_OPTION_MINUTES / 15 + 1 }, (_, i) => i * 15);
 const minuteLabel = (m: number) => (m === 0 ? "+0 min" : m < 60 ? `+${m} min` : m % 60 ? `+${Math.floor(m / 60)}h${m % 60}` : `+${m / 60}h`);
-
-const FOOD_PRESETS: Preset[] = [
-  { label: "Sabor", min: 1, max: 1, choices: ["Carne", "Queijo", "Frango"] },
-  { label: "Ponto da carne", min: 1, max: 1, choices: ["Mal passado", "Ao ponto", "Bem passado"] },
-  { label: "Tamanho", min: 1, max: 1, choices: ["Pequeno", "Médio", "Grande"] },
-  { label: "Adicionais", min: 0, max: 3, choices: ["Bacon", "Cheddar", "Ovo"] },
-];
 
 function toDraft(groups: OptionGroup[]): DraftGroup[] {
   return groups.map((g) => ({
@@ -44,7 +39,8 @@ function serialize(groups: DraftGroup[]) {
     choices: g.choices.map((c) => ({
       id: c.id,
       name: c.name,
-      price: c.price.trim() ? parseMoney(c.price) || 0 : 0,
+      // o que não dá para ler vai vazio (NaN vira null no JSON) e o servidor recusa; antes virava grátis
+      price: c.price.trim() ? parseMoney(c.price) : 0,
       ...(c.minutes > 0 ? { minutes: c.minutes } : {}),
     })),
   }));
@@ -62,11 +58,11 @@ function rule(g: DraftGroup) {
  * Grupos de opções do produto (ponto da carne, tamanho, borda, adicionais pagos).
  * Vai para o servidor como JSON no campo escondido "options".
  */
-/** presets: botões prontos (o padrão é o de comida; serviço usa os do ramo) */
+/** presets: botões prontos do ramo da loja */
 /** withMinutes: serviço com duração; cada opção pode somar tempo (porte grande, pelo longo) */
 export function ProductOptionsEditor({
   initial,
-  presets = FOOD_PRESETS,
+  presets = [],
   suggestions = [],
   withMinutes = false,
   onChange,
@@ -123,6 +119,8 @@ export function ProductOptionsEditor({
       return next;
     });
 
+  const sample = presets[0]?.choices[0] ?? "Pequeno";
+  const sampleChoice = typeof sample === "string" ? sample : sample.name;
   const missing = suggestions.filter((p) => !groups.some((g) => g.name.trim().toLowerCase() === p.label.toLowerCase()));
 
   return (
@@ -156,7 +154,7 @@ export function ProductOptionsEditor({
                   id={`og-${g.id}`}
                   value={g.name}
                   onChange={(e) => update(g.id, (x) => ({ ...x, name: e.target.value }))}
-                  placeholder="Ex.: Ponto da carne"
+                  placeholder={`Ex.: ${presets[0]?.label ?? "Tamanho"}`}
                   maxLength={40}
                   className="mt-1"
                 />
@@ -197,12 +195,14 @@ export function ProductOptionsEditor({
             </p>
 
             <ul className="grid gap-2">
-              {g.choices.map((c, k) => (
+              {g.choices.map((c, k) => {
+                const wrong = typedMoneyError(c.price, MAX_OPTION_PRICE);
+                return (
                 <li
                   key={c.id}
                   className={cn(
                     "grid items-center gap-2",
-                    withMinutes ? "grid-cols-[minmax(0,1fr)_96px_auto] sm:grid-cols-[minmax(0,1fr)_120px_128px_auto]" : "grid-cols-[minmax(0,1fr)_120px_auto]",
+                    withMinutes ? "grid-cols-[minmax(0,1fr)_96px_auto] sm:grid-cols-[minmax(0,1fr)_120px_128px_auto]" : "grid-cols-[minmax(0,1fr)_100px_auto] sm:grid-cols-[minmax(0,1fr)_120px_auto]",
                   )}
                 >
                   <Input
@@ -211,7 +211,7 @@ export function ProductOptionsEditor({
                     onChange={(e) =>
                       update(g.id, (x) => ({ ...x, choices: x.choices.map((y) => (y.id === c.id ? { ...y, name: e.target.value } : y)) }))
                     }
-                    placeholder="Ex.: Bacon"
+                    placeholder={`Ex.: ${sampleChoice}`}
                     maxLength={60}
                   />
                   <MoneyInput
@@ -221,6 +221,7 @@ export function ProductOptionsEditor({
                       update(g.id, (x) => ({ ...x, choices: x.choices.map((y) => (y.id === c.id ? { ...y, price: e.target.value } : y)) }))
                     }
                     placeholder="grátis"
+                    aria-invalid={wrong ? true : undefined}
                   />
                   {withMinutes && (
                     <Select
@@ -248,14 +249,20 @@ export function ProductOptionsEditor({
                   >
                     <X />
                   </IconBtn>
+                  {wrong && (
+                    <p role="status" className="order-last col-span-full text-xs text-danger">
+                      {wrong}
+                    </p>
+                  )}
                 </li>
-              ))}
+                );
+              })}
             </ul>
             {g.choices.length < MAX_OPTION_CHOICES && (
               <button
                 type="button"
                 onClick={() => update(g.id, (x) => ({ ...x, choices: [...x.choices, { id: newId(), name: "", price: "", minutes: 0 }] }))}
-                className="inline-flex items-center gap-1.5 justify-self-start text-[13px] font-semibold text-ink underline-offset-4 hover:underline"
+                className="hit-y relative inline-flex min-h-9 items-center gap-1.5 justify-self-start text-[13px] font-semibold text-ink underline-offset-4 hover:underline"
               >
                 <Plus className="size-4" /> Adicionar opção
               </button>
@@ -324,6 +331,8 @@ function Pill({ active, onClick, children }: { active: boolean; onClick: () => v
 }
 
 function NumberBox({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void }) {
+  // o texto fica livre enquanto a pessoa escreve (null = não está escrevendo) e se acerta ao sair do campo
+  const [typed, setTyped] = useState<string | null>(null);
   return (
     <label className="flex items-center gap-1">
       {label}
@@ -332,11 +341,13 @@ function NumberBox({ label, value, min, max, onChange }: { label: string; value:
         inputMode="numeric"
         min={min}
         max={Math.max(min, max)}
-        value={value}
+        value={typed ?? value}
         onChange={(e) => {
-          const n = Math.floor(Number(e.target.value));
-          if (Number.isFinite(n)) onChange(Math.max(min, Math.min(Math.max(min, max), n)));
+          setTyped(e.target.value);
+          const n = typedCount(e.target.value, min, max);
+          if (n != null) onChange(n);
         }}
+        onBlur={() => setTyped(null)}
         className="h-9 w-14 rounded-[12px] border-[1.5px] border-line-2 bg-card px-2 text-center text-[13.5px] font-semibold text-ink focus:border-ink focus:outline-none"
       />
     </label>

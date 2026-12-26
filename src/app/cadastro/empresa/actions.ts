@@ -1,7 +1,7 @@
 "use server";
 
 import { SIGNUP_EMAIL_HINT, SIGNUP_EMAIL_UNAVAILABLE } from "@/lib/auth-messages";
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { termsAccepted } from "@/lib/legal";
 import { after } from "next/server";
 import { revalidatePath } from "@/lib/public-cache";
@@ -104,7 +104,7 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
 
   if (current) {
     const existing = await db.store.findFirst({ where: { ownerId: current.id, deletedAt: null }, select: { id: true } });
-    if (existing) redirect("/painel");
+    if (existing) redirect("/painel", RedirectType.replace);
   }
 
   let account: z.infer<typeof accountSchema> | null = null;
@@ -256,7 +256,7 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
 
   await createSession(user);
   // passo 3 (visual) já com a sessão de lojista — o upload de logo exige isso
-  redirect(`/cadastro/empresa?etapa=visual${current ? "&conta=0" : ""}`);
+  redirect(`/cadastro/empresa?etapa=visual${current ? "&conta=0" : ""}`, RedirectType.replace);
 }
 
 /** categoria "Outros" (criada pela migração; recriada aqui se alguém a apagou) */

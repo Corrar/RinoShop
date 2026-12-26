@@ -20,7 +20,7 @@ export function printerStores(slug: string): Stores {
       config: createLocalStore(`vitraa:impressora:papel:${slug}`, DEFAULT_CONFIG, cleanConfig),
       auto: createLocalStore(`vitraa:impressora:auto:${slug}`, AUTO_OFF, cleanAuto),
       printed: createLocalStore<string[]>(`vitraa:impressora:saiu:${slug}`, [], cleanPrinted),
-      // parou no meio (acabou o papel): só a loja sabe se precisa sair de novo
+      // começou a sair e não terminou (acabou o papel, a página fechou): só a loja sabe se precisa sair de novo
       half: createLocalStore<string[]>(`vitraa:impressora:metade:${slug}`, [], cleanPrinted),
     };
     bySlug.set(slug, s);
@@ -49,9 +49,10 @@ export async function printOrder(slug: string, o: BoardOrder, store: TicketStore
 
 async function print(slug: string, o: BoardOrder, store: TicketStore, auto: boolean): Promise<boolean> {
   const { config, printed, half } = printerStores(slug);
+  const unmark = () => half.set((list) => list.filter((id) => id !== o.id));
   const settle = () => {
     printed.set((list) => addPrinted(list, o.id));
-    if (half.get().includes(o.id)) half.set((list) => list.filter((id) => id !== o.id));
+    if (half.get().includes(o.id)) unmark();
   };
   const bytes = await orderBytes(o, config.get(), store);
   if (!bytes) {
@@ -59,10 +60,18 @@ async function print(slug: string, o: BoardOrder, store: TicketStore, auto: bool
     if (auto) settle();
     return false;
   }
+  // marca antes do primeiro byte, e não no erro: se a página recarregar no meio, ninguém roda o erro
+  let marked = false;
+  const begin = () => {
+    if (half.get().includes(o.id)) return;
+    marked = true;
+    half.set((list) => addPrinted(list, o.id));
+  };
   try {
-    await sendToPrinter(bytes, { skip: auto ? () => printed.get().includes(o.id) : undefined, done: settle });
+    await sendToPrinter(bytes, { skip: auto ? () => printed.get().includes(o.id) || half.get().includes(o.id) : undefined, begin, done: settle });
   } catch (e) {
-    if (e instanceof PrinterError && e.partial) half.set((list) => addPrinted(list, o.id));
+    // nada saiu: volta para a fila sem perguntar (a pergunta que já existia continua)
+    if (marked && !(e instanceof PrinterError && e.partial)) unmark();
     throw e;
   }
   return true;

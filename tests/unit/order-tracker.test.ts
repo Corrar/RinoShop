@@ -1,0 +1,134 @@
+/** Tela de acompanhamento enquanto a loja não aceita: o que ela diz com a loja aberta e fechada. */
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@/app/(site)/pedido/[id]/actions", () => ({ amIWatching: null, cancelMyOrder: null, unwatchMyOrder: null, watchMyOrder: null }));
+vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({ refresh() {} }) }));
+
+const { OrderTracker, clockRuns } = await import("@/components/site/order-tracker");
+
+type Props = Parameters<typeof OrderTracker>[0];
+const nightly = JSON.stringify(Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, [["08:00", "22:00"]]])));
+const ALARM = "A loja ainda não viu seu pedido";
+const SOON = "vai confirmar em instantes";
+const CLOSED = "A loja está fechada agora e confirma quando abrir";
+
+/** `at` = agora; o pedido foi feito `ago` minutos antes. Quinta, 17/12/2026 */
+function screen(at: string, ago: number, { hours = nightly, snap = {}, mode = "PICKUP", more = {}, store = {} }: { hours?: string; snap?: Partial<Props["initial"]>; mode?: string; more?: Partial<Props["order"]>; store?: Partial<Props["order"]["store"]> } = {}) {
+  const now = new Date(at).getTime();
+  const createdAt = new Date(now - ago * 60_000).toISOString();
+  return renderToStaticMarkup(
+    createElement(OrderTracker, {
+      token: "t",
+      pushKey: null,
+      renderedAt: now,
+      initial: { status: "NEW", etaMinutes: null, tz: "America/Sao_Paulo", acceptedAt: null, readyAt: null, completedAt: null, cancelledAt: null, cancelledBy: null, cancelReason: null, updatedAt: createdAt, ...snap },
+      order: {
+        id: "p1", number: "#0007", createdAt, mode, items: [], subtotal: 1000, discount: 0, deliveryCharged: null, total: 1000, couponCode: null, customerName: "Ana", address: "", reference: "", payment: "PIX", changeFor: null,
+        ...more,
+        store: { href: "/loja/loja", name: "Loja", logoUrl: null, brandColor: "#123456", whatsapp: "18990000000", phone: null, address: "", openingHours: hours, ...store },
+      },
+    }),
+  );
+}
+
+describe("esperando a loja aceitar", () => {
+  it("aberta: confirma em instantes; depois de 5 minutos, o aviso", () => {
+    expect(screen("2026-12-17T20:03:00-03:00", 3)).toContain(SOON);
+    const late = screen("2026-12-17T20:06:00-03:00", 6);
+    expect(late).toContain(ALARM);
+    expect(late).toContain("Chamar a loja");
+  });
+
+  it("fechada: diz que confirma quando abrir, sem alarme, a noite toda", () => {
+    for (const html of [screen("2026-12-17T22:01:00-03:00", 1), screen("2026-12-17T22:10:00-03:00", 13), screen("2026-12-18T03:00:00-03:00", 300)]) {
+      expect(html).toContain(CLOSED);
+      expect(html).not.toContain(SOON);
+      expect(html).not.toContain(ALARM);
+      expect(html).not.toContain("Chamar a loja");
+    }
+    // abriu e continua parado: é quando a loja é lembrada
+    expect(screen("2026-12-18T08:01:00-03:00", 600)).toContain(ALARM);
+  });
+
+  it("vale o relógio da cidade da loja: 22h30 em Brasília ainda é 21h30 em Três Lagoas", () => {
+    expect(screen("2026-12-17T22:30:00-03:00", 10, { snap: { tz: "America/Campo_Grande" } })).toContain(ALARM);
+    expect(screen("2026-12-17T23:30:00-03:00", 10, { snap: { tz: "America/Campo_Grande" } })).toContain(CLOSED);
+  });
+
+  it("agendado para logo depois de abrir: chega a hora de preparar com a loja ainda fechada, e não há alarme", () => {
+    const early = screen("2026-12-18T07:50:00-03:00", 600, { snap: { scheduledSlot: "2026-12-18|08:30" } });
+    expect(early).toContain("Seu pedido está agendado para hoje, às 08:30");
+    expect(early).not.toContain(ALARM);
+    expect(screen("2026-12-18T08:05:00-03:00", 600, { snap: { scheduledSlot: "2026-12-18|08:30" } })).toContain(ALARM);
+  });
+
+  it("loja sem horário cadastrado: como sempre, avisa depois de 5 minutos", () => {
+    expect(screen("2026-12-17T23:00:00-03:00", 3, { hours: "{}" })).toContain(SOON);
+    expect(screen("2026-12-17T23:00:00-03:00", 6, { hours: "{}" })).toContain(ALARM);
+  });
+});
+
+describe("loja sem WhatsApp ou fora do ar", () => {
+  const late = "2026-12-17T20:06:00-03:00";
+  it("sem WhatsApp, o aviso não manda chamar por lá", () => {
+    expect(screen(late, 6)).toContain("Se preferir, chame no WhatsApp.");
+    const html = screen(late, 6, { store: { whatsapp: null } });
+    expect(html).toContain(ALARM);
+    expect(html).not.toContain("WhatsApp");
+  });
+  it("página da loja fora do ar: o logo não leva a um endereço que não abre", () => {
+    expect(screen(late, 1)).toContain('href="/loja/loja"');
+    expect(screen(late, 1, { store: { href: null } })).not.toContain("/loja/");
+  });
+});
+
+describe("atendimento marcado", () => {
+  it("a linha do tempo mostra o dia marcado, não uma previsão em minutos", () => {
+    const more = { service: true, preferredSlot: "2026-12-21|09:00", slotMinutes: 60 };
+    const html = screen("2026-12-17T20:03:00-03:00", 3, { more, snap: { status: "ACCEPTED", acceptedAt: "2026-12-17T23:01:00.000Z", etaMinutes: 30 } });
+    expect(html).toContain("Para segunda, 21/12, às 09:00 · 1h");
+    expect(html).not.toContain("Previsão");
+  });
+
+  it("a tela aberta de um dia para o outro: amanhã vira hoje, em cima e embaixo, no relógio da loja", () => {
+    const more = { service: true, preferredSlot: "2026-12-18|19:00", slotMinutes: 60, professionalName: "Bia" };
+    const accepted = { status: "ACCEPTED", acceptedAt: "2026-12-17T23:01:00.000Z" };
+    const eve = screen("2026-12-17T23:30:00-03:00", 60, { more, snap: accepted });
+    expect(eve).toContain("Para amanhã, às 19:00 · com Bia · 1h");
+    expect(eve).toContain(">amanhã, às 19:00 · com Bia · 1h<");
+    const day = screen("2026-12-18T07:30:00-03:00", 540, { more, snap: accepted });
+    expect(day).toContain("Para hoje, às 19:00 · com Bia · 1h");
+    expect(day).not.toContain("amanhã");
+    // em Três Lagoas ainda falta uma hora para a meia-noite
+    expect(screen("2026-12-18T00:30:00-03:00", 60, { more, snap: { ...accepted, tz: "America/Campo_Grande" } })).toContain("Para amanhã, às 19:00");
+  });
+
+  it("agendado: a linha do tempo e o resumo dizem o mesmo dia", () => {
+    const html = screen("2026-12-18T07:30:00-03:00", 540, { more: { preferredSlot: "2026-12-18|23:30" }, snap: { status: "ACCEPTED", acceptedAt: "2026-12-17T23:01:00.000Z", scheduledSlot: "2026-12-18|23:30" } });
+    expect(html).toContain("Para hoje, às 23:30");
+    expect(html).toContain("Agendado para");
+    expect(html).not.toContain("amanhã");
+  });
+
+  it("o relógio anda enquanto houver algo na tela que mude com a hora", () => {
+    expect(clockRuns({ status: "NEW", preferredSlot: null })).toBe(true);
+    expect(clockRuns({ status: "ACCEPTED", preferredSlot: null })).toBe(false);
+    expect(clockRuns({ status: "ACCEPTED", preferredSlot: "2026-12-18|19:00" })).toBe(true);
+    expect(clockRuns({ status: "READY", preferredSlot: "2026-12-18|AFTERNOON" })).toBe(true);
+  });
+});
+
+describe("resumo do pedido sob orçamento", () => {
+  const item = (priceType: string, unitPrice: number) => ({ productId: priceType, name: priceType, qty: 1, unitPrice, note: "", options: [], priceType });
+  const now = "2026-12-17T20:03:00-03:00";
+  it("só orçamento: sem 'Subtotal R$ 0,00' em cima do total a combinar", () => {
+    const html = screen(now, 1, { more: { items: [item("QUOTE", 0)], subtotal: 0, total: 0, payment: null } });
+    expect(html).toContain("A combinar");
+    expect(html).not.toContain("Subtotal");
+  });
+  it("misturado com item de preço fechado: o subtotal continua", () => {
+    expect(screen(now, 1, { more: { items: [item("QUOTE", 0), item("FIXED", 5000)], subtotal: 5000, total: 5000 } })).toContain("Subtotal");
+  });
+});

@@ -24,7 +24,7 @@ vi.mock("@/lib/email", async (original) => ({
   },
 }));
 
-const { notifyNewOrder } = await import("@/lib/push");
+const { notifyNewOrder, notifyOrderStatus } = await import("@/lib/push");
 const { rateLimitStoreKey, resetRateLimit } = await import("@/lib/rate-limit");
 const { slotDay } = await import("@/lib/preferred-slot");
 
@@ -89,6 +89,44 @@ describe("aviso de pedido novo", () => {
   });
 });
 
+describe("dia e hora do atendimento nos avisos", () => {
+  const day = slotDay(new Date(), 5);
+  const ddmm = `${day.slice(8)}/${day.slice(5, 7)}`;
+  let n = 8;
+  const make = async (data: object) =>
+    (
+      await db.order.create({
+        data: { storeId, channel: "APP", status: "NEW", number: n++, mode: "PICKUP", items: [], itemCount: 1, subtotal: 4000, total: 4000, customerName: "Ana", customerPhone: "", ...data },
+        select: { id: true },
+      })
+    ).id;
+  const last = () => JSON.parse(sent.at(-1)!.body) as { title: string; body: string };
+
+  it("a loja lê para quando é: hora marcada, com quem e quanto dura; período é preferência", async () => {
+    await notifyNewOrder(await make({ preferredSlot: `${day}|09:00`, slotMinutes: 60, professionalId: "bia", professionalName: "Bia" }));
+    expect(last().title).toContain("Pedido novo #0008");
+    expect(last().body).toMatch(new RegExp(`^Marcado para \\S+, ${ddmm}, às 09:00 · com Bia · 1h\nAna`));
+    await notifyNewOrder(await make({ preferredSlot: `${day}|MORNING` }));
+    expect(last().body).toMatch(new RegExp(`^Prefere \\S+, ${ddmm}, de manhã\nAna`));
+    // o agendado continua como era
+    await notifyNewOrder(await make({ preferredSlot: `${day}|19:00` }));
+    expect(last().title).toContain("Pedido agendado #0010");
+    expect(last().body).toMatch(new RegExp(`^Para \\S+, ${ddmm}, às 19:00\nAna`));
+  });
+
+  it("o cliente lê o dia e a hora na confirmação; período não vira combinado", async () => {
+    const accepted = { status: "ACCEPTED", acceptedAt: new Date() };
+    const watch = async (id: string) => {
+      await db.orderWatch.create({ data: { orderId: id, endpoint: `https://fcm.googleapis.com/fcm/send/${TAG}-cliente`, p256dh: "k", auth: "a" } });
+      await notifyOrderStatus(id);
+    };
+    await watch(await make({ ...accepted, preferredSlot: `${day}|09:00`, slotMinutes: 60, professionalName: "Bia" }));
+    expect(last().body).toMatch(new RegExp(`^Combinado para \\S+, ${ddmm}, às 09:00 · com Bia · 1h\\.`));
+    await watch(await make({ ...accepted, preferredSlot: `${day}|MORNING` }));
+    expect(last().body).not.toContain("Combinado");
+  });
+});
+
 describe("pedido novo sem nenhum aparelho com avisos", () => {
   beforeEach(async () => {
     await db.pushSubscription.deleteMany({ where: { userId: owner.id } });
@@ -149,6 +187,15 @@ describe("pedido novo sem nenhum aparelho com avisos", () => {
     expect(mail.sent[0].text).toMatch(/para retirada\. Agendado para .*19:00/);
     expect(mail.sent[1].subject).toContain("Encomenda nova #");
     expect(mail.sent[1].text).toContain("confirme o prazo");
+  });
+
+  it("atendimento marcado e período preferido: o e-mail diz a data", async () => {
+    const day = slotDay(new Date(), 1);
+    const ddmm = `${day.slice(8)}/${day.slice(5, 7)}`;
+    await notifyNewOrder((await order({ preferredSlot: `${day}|10:00`, slotMinutes: 90, professionalName: "Bia" })).id);
+    await notifyNewOrder((await order({ preferredSlot: `${day}|AFTERNOON` })).id);
+    expect(mail.sent[0].text).toMatch(new RegExp(`Marcado para \\S+, ${ddmm}, às 10:00 · com Bia · 1h30\\.`));
+    expect(mail.sent[1].text).toMatch(new RegExp(`Prefere \\S+, ${ddmm}, à tarde\\.`));
   });
 
   it("inscrição vencida também cai no e-mail", async () => {

@@ -41,6 +41,101 @@ describe("parseSocial", () => {
     expect(value("youtube", "@a")).toMatch(/^ERRO/);
   });
 
+  it("Facebook: link de compartilhar, de pessoa, de página e de outro idioma levam ao lugar certo", () => {
+    expect(value("facebook", "https://www.facebook.com/share/1AbCdEfGhi/?mibextid=wwXIfr")).toBe("share/1AbCdEfGhi");
+    expect(value("facebook", "https://www.facebook.com/people/Padaria-do-Jo%C3%A3o/61550001112223/")).toBe("profile.php?id=61550001112223");
+    expect(value("facebook", "facebook.com/pages/Padaria/123456789012")).toBe("profile.php?id=123456789012");
+    expect(value("facebook", "https://www.facebook.com/p/Padaria-do-Joao-61550001112223/")).toBe("profile.php?id=61550001112223");
+    expect(value("facebook", "https://pt-br.facebook.com/padariadojoao")).toBe("padariadojoao");
+    expect(value("facebook", "https://web.facebook.com/padariadojoao?_rdc=1")).toBe("padariadojoao");
+    // gravado de novo, continua igual
+    expect(value("facebook", "share/1AbCdEfGhi")).toBe("share/1AbCdEfGhi");
+    expect(socialUrl("facebook", "share/1AbCdEfGhi")).toBe("https://facebook.com/share/1AbCdEfGhi");
+    expect(socialLabel("facebook", "share/1AbCdEfGhi")).toBe("Página no Facebook");
+  });
+
+  it("Facebook: pedaço de link que não é página não passa", () => {
+    for (const raw of [
+      "share",
+      "people",
+      "https://www.facebook.com/share/",
+      "https://www.facebook.com/share/p/1AbCdEfGhi/",
+      "https://www.facebook.com/share/v/1AbCdEfGhi/",
+      "https://www.facebook.com/groups/123456",
+      "https://www.facebook.com/watch/?v=123456",
+      "https://www.facebook.com/reel/123456",
+      "https://www.facebook.com/photo.php?fbid=1",
+      "https://www.facebook.com/story.php?story_fbid=1&id=2",
+      "https://www.facebook.com",
+      "https://www.instagram.com/padaria",
+    ])
+      expect(value("facebook", raw), raw).toMatch(/^ERRO/);
+  });
+
+  it("TikTok: link curto do botão Compartilhar não vira um @ inventado", () => {
+    for (const raw of ["https://vm.tiktok.com/ZMabc123/", "vt.tiktok.com/ZSabc123", "https://www.tiktok.com/t/ZTabc123/", "https://www.tiktok.com"])
+      expect(value("tiktok", raw), raw).toMatch(/^ERRO/);
+  });
+
+  it("Instagram: link de publicação é recusado; o de stories e o do aplicativo dão o @", () => {
+    for (const raw of ["https://www.instagram.com/p/CxYz123/", "instagram.com/reel/CxYz123", "https://www.instagram.com/reels/CxYz/", "https://www.instagram.com/tv/Cx/", "https://www.instagram.com/explore/", "https://www.instagram.com/share/abc", "https://www.instagram.com"])
+      expect(value("instagram", raw), raw).toMatch(/^ERRO/);
+    expect(value("instagram", "https://www.instagram.com/stories/padaria/3123/")).toBe("padaria");
+    expect(value("instagram", "https://instagram.com/_u/padaria")).toBe("padaria");
+  });
+
+  it("YouTube: link de vídeo não é canal", () => {
+    for (const raw of ["https://youtu.be/dQw4w9WgXcQ", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "youtube.com/shorts/dQw4w9WgXcQ", "https://www.youtube.com/live/abc", "https://www.youtube.com/playlist?list=PL1", "https://www.youtube.com"])
+      expect(value("youtube", raw), raw).toMatch(/^ERRO/);
+  });
+
+  it("link de outro site não vira usuário da rede", () => {
+    for (const key of ["instagram", "facebook", "tiktok", "youtube"] as const)
+      for (const raw of [
+        "https://linktr.ee/saborpraca",
+        "linktr.ee/saborpraca",
+        "https://www.kwai.com/@saborpraca",
+        "http://evil.com/x",
+        "HTTPS://evil.com",
+        "https://evil.com?x=1",
+        "www.saborpraca.com.br",
+        "https://instagram.com.br/saborpraca",
+        "https://meuinstagram.com/saborpraca",
+        "https://youtube.com.br/saborpraca",
+        "https://m.kwai.com/saborpraca",
+      ])
+        expect(value(key, raw), `${key} ${raw}`).toMatch(/^ERRO/);
+    // rede trocada de campo
+    expect(value("tiktok", "https://www.instagram.com/padaria")).toMatch(/^ERRO/);
+    expect(value("youtube", "facebook.com/padaria")).toMatch(/^ERRO/);
+  });
+
+  it("nome com ponto continua valendo, mesmo parecendo um site", () => {
+    for (const name of ["loja.com", "padaria.joao", "m.padaria", "mobile.shop"]) {
+      for (const key of ["instagram", "facebook", "tiktok"] as const) {
+        expect(value(key, name), `${key} ${name}`).toBe(name);
+        expect(value(key, `@${name}`), `${key} @${name}`).toBe(name);
+      }
+      expect(value("youtube", name)).toBe(`@${name}`);
+    }
+    expect(socialUrl("instagram", "loja.com")).toBe("https://instagram.com/loja.com");
+    // o "m." faz parte do nome gravado: sem ele o link abriria o perfil de outra pessoa
+    expect(socialUrl("instagram", "m.padaria")).toBe("https://instagram.com/m.padaria");
+  });
+
+  it("nome com ponto dentro do link da própria rede", () => {
+    expect(value("instagram", "https://www.instagram.com/loja.com/reels/?igsh=abc")).toBe("loja.com");
+    expect(value("instagram", "m.instagram.com/loja.com")).toBe("loja.com");
+    expect(value("instagram", "www.instagram.com/stories/loja.com/123/")).toBe("loja.com");
+    expect(value("facebook", "http://www.fb.com/loja.com/photos")).toBe("loja.com");
+    expect(value("facebook", "mobile.facebook.com/loja.com?ref=x")).toBe("loja.com");
+    expect(value("tiktok", "m.tiktok.com/@loja.com/video/1")).toBe("loja.com");
+    expect(value("youtube", "m.youtube.com/@loja.com/videos")).toBe("@loja.com");
+    // resto de link sem site nenhum
+    expect(value("instagram", "padaria/")).toBe("padaria");
+    expect(value("instagram", "https://padaria")).toBe("padaria");
+  });
+
   it("recusa texto enorme", () => {
     expect(value("instagram", "a".repeat(201))).toMatch(/^ERRO/);
   });

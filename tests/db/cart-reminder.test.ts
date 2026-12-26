@@ -153,7 +153,7 @@ describe("sendCartReminders", () => {
     expect(sent).toHaveLength(1);
     const payload = JSON.parse(sent[0].body);
     expect(payload.title).toBe("Sua sacola ficou esperando");
-    expect(payload.body).toBe("Você deixou 3 itens na sacola da Burguer do Zé Teste. É só continuar de onde parou.");
+    expect(payload.body).toBe("Burguer do Zé Teste: você deixou 3 itens na sacola. É só continuar de onde parou.");
     expect(payload.url).toBe(`/loja/${zé.slug}?sacola=1`);
     expect(sent[0].opts).toMatchObject({ TTL: 12 * 3600, urgency: "normal" });
     expect((await row(e))?.remindedAt).toEqual(NOW);

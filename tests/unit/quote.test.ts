@@ -15,6 +15,14 @@ describe("quem recebe pedido de orçamento", () => {
     expect(acceptsQuotes({ ...base, kind: "retail", categorySlug: "papelaria", serviceKind: null, priceTypes: [] })).toBe(true);
     expect(acceptsQuotes({ ...base, kind: "service", categorySlug: "beleza", serviceKind: "beauty", priceTypes: [] })).toBe(true);
   });
+  it("loja de produto com tudo esgotado não vira loja de orçamento; prestador de serviço continua", () => {
+    const shop = { ...base, kind: "retail", categorySlug: "papelaria", serviceKind: null, priceTypes: [] } as const;
+    expect(acceptsQuotes({ ...shop, hasProducts: true })).toBe(false);
+    expect(acceptsQuotes({ ...shop, hasProducts: false })).toBe(true);
+    expect(acceptsQuotes({ ...base, priceTypes: [], hasProducts: true })).toBe(true);
+    // garagem com a lista toda indisponível segue negociando por veículo
+    expect(acceptsQuotes({ ...shop, sellsVehicles: true, hasProducts: true })).toBe(false);
+  });
   it("loja de produto com catálogo não oferece", () => {
     expect(acceptsQuotes({ ...base, kind: "retail", categorySlug: "moda", serviceKind: null })).toBe(false);
     expect(acceptsQuotes({ ...base, kind: "food", categorySlug: "lanches", serviceKind: null })).toBe(false);

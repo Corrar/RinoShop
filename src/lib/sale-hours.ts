@@ -17,6 +17,18 @@ export type SaleWindow = {
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const min = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 
+/** "O dia todo" é 00:00 a 00:00. Outro começo igual ao fim é alguém no meio da troca do horário */
+export const isAllDay = (w: Pick<SaleWindow, "from" | "to">) => w.from === "00:00" && w.to === "00:00";
+
+/** Por que o horário que a tela mandou não pode ser salvo (null = pode, ou não veio horário) */
+export function saleHoursError(raw: unknown): string | null {
+  if (!raw || typeof raw !== "object") return null;
+  const w = raw as Partial<SaleWindow>;
+  if (!w.days?.length) return "Escolha pelo menos um dia de venda, ou desligue o horário próprio.";
+  if (w.from && w.to && w.from === w.to && !isAllDay({ from: w.from, to: w.to })) return "O fim precisa ser diferente do começo.";
+  return null;
+}
+
 /** null = vende sempre (sem regra, regra quebrada ou regra que cobre tudo) */
 export function parseSaleHours(raw: unknown): SaleWindow | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;

@@ -2,12 +2,12 @@
 
 import { revalidatePath } from "@/lib/public-cache";
 import { dayStart } from "@/lib/dates";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { EXPENSE_CATEGORIES, PAYMENT_METHODS } from "@/lib/constants";
-import { requiredMoney } from "@/components/painel/schemas";
+import { multilineText, requiredMoney } from "@/components/painel/schemas";
+import { isPostingDay } from "@/lib/finance";
 import { refundTransactionEffects, settleTransaction, SettleError } from "@/lib/payments";
 import type { ActionState } from "@/components/admin/action-state";
 import { checkbox, fail, formObject, idSchema, invalid, ok } from "../_lib/action-utils";
@@ -78,11 +78,13 @@ export async function cancelTransaction(_prev: ActionState, fd: FormData): Promi
   return ok("Cobrança cancelada.");
 }
 
+const postingDay = z.string().refine((d) => isPostingDay(d), "Escolha uma data de 2020 até hoje.");
+
 const revenueSchema = z.object({
   description: z.string().trim().min(3, "Descreva a receita").max(140),
   amount: requiredMoney({ min: 1, label: "um valor" }),
   method: z.enum(PAYMENT_METHODS),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida"),
+  date: postingDay,
   pending: checkbox,
 });
 
@@ -117,9 +119,9 @@ const expenseSchema = z.object({
   description: z.string().trim().min(2, "Descreva a despesa").max(140),
   category: z.enum(EXPENSE_CATEGORIES, "Escolha uma categoria"),
   amount: requiredMoney({ min: 1, label: "um valor" }),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida"),
+  date: postingDay,
   recurring: checkbox,
-  notes: z.string().trim().max(500).default(""),
+  notes: multilineText(500).default(""),
 });
 
 export async function saveExpense(_prev: ActionState, fd: FormData): Promise<ActionState> {
@@ -133,7 +135,7 @@ export async function saveExpense(_prev: ActionState, fd: FormData): Promise<Act
     if (!exists) return fail("Despesa não encontrada.");
     await db.expense.update({ where: { id: raw.id }, data });
     revalidateFinance();
-    redirect("/admin/financeiro?tab=despesas");
+    return ok("Despesa salva.");
   }
   await db.expense.create({ data });
   revalidateFinance();

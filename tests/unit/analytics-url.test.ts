@@ -10,6 +10,11 @@ describe("scrubUrl", () => {
     expect(scrubUrl("https://vitraa.com.br/busca?q=bolo")).toBe("https://vitraa.com.br/busca?q=bolo");
   });
 
+  it("o link de criar a senha (esqueci a senha e convite de loja nova) perde o segredo do caminho", () => {
+    expect(scrubUrl("https://vitraa.com.br/redefinir-senha/abc123_-x")).toBe("https://vitraa.com.br/redefinir-senha/link");
+    expect(scrubUrl("https://vitraa.com.br/esqueci-senha")).toBe("https://vitraa.com.br/esqueci-senha");
+  });
+
   it("o convite da equipe perde o segredo do caminho", () => {
     expect(scrubUrl("https://vitraa.com.br/equipe/entrar/abc123_-x")).toBe("https://vitraa.com.br/equipe/entrar/convite");
     expect(scrubUrl("https://vitraa.com.br/equipe/loja")).toBe("https://vitraa.com.br/equipe/loja");

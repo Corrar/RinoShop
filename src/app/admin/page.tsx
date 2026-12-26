@@ -7,13 +7,14 @@ import { Emoji } from "@/components/brand/emoji";
 import { CashflowChart, ChartLegend } from "@/components/admin/charts";
 import { TeamChips } from "@/components/admin/team-chips";
 import { Attach, ChipBar, Composer, Feed, Line, Msg, Pill, Pills, SPEAKERS } from "@/components/admin/chat";
-import { fmtChange, sp } from "@/components/admin/bits";
+import { profitDetail, sp } from "@/components/admin/bits";
+import { periodName, plural, refundLine, waitingCount } from "@/components/admin/texts";
 import { PALETTE } from "@/components/painel/ui";
-import { getOverview } from "@/lib/queries/admin";
+import { getAdminBadges, getOverview } from "@/lib/queries/admin";
 import { requireAdmin } from "@/lib/auth";
 import { PERIOD_KEYS, PERIOD_LABEL } from "@/lib/finance";
 import { AD_TYPE_LABEL, type AdType } from "@/lib/constants";
-import { money, number, percent } from "@/lib/format";
+import { money, percent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 // página do mesmo segmento do layout: o template do admin não se aplica a ela
@@ -21,8 +22,6 @@ export const metadata: Metadata = { title: { absolute: "Caixa · Admin Vitraa" }
 
 const TEAM = SPEAKERS;
 const CHIPS = ["caixa", "lojas", "destaques", "financeiro", "analista"] as const;
-
-const plural = (n: number, one: string, many: string) => `${number(n)} ${n === 1 ? one : many}`;
 
 /**
  * Caixa do Vitraa no jeito de uma sala do time: chips do time no topo, uma
@@ -32,9 +31,8 @@ const plural = (n: number, one: string, many: string) => `${number(n)} ${n === 1
  */
 export default async function AdminCashPage({ searchParams }: PageProps<"/admin">) {
   const params = await searchParams;
-  const [o, user] = await Promise.all([getOverview(sp(params.periodo)), requireAdmin()]);
+  const [o, { openReports }, user] = await Promise.all([getOverview(sp(params.periodo)), getAdminBadges(), requireAdmin()]);
   const { summary: s, kpis, period } = o;
-  const vs = period.compareLabel;
   const when = periodIn(period.key);
   const firstName = user.name.split(" ")[0];
 
@@ -49,20 +47,11 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
   const hasSeries = o.series.some((p) => p.revenue > 0 || p.expenses > 0);
   const stores = o.health.stores;
   const users = o.health.users;
-  const waiting = o.pendingStoreCount + o.pendingPromoCount + (o.receivable.count > 0 ? 1 : 0);
-
-  const change = kpis.profit.change;
-  const profitDelta =
-    !vs || change === undefined
-      ? null
-      : change === null
-        ? "primeiro período com movimento"
-        : Math.abs(change) < 0.005
-          ? `estável ${vs}`
-          : `${fmtChange(change)} ${vs}`;
+  const waiting = waitingCount({ stores: o.pendingStoreCount, promos: o.pendingPromoCount, receivables: o.receivable.count, reports: openReports });
 
   return (
     <div className="mx-auto grid w-full max-w-[760px] grid-cols-[minmax(0,1fr)]">
+      <h1 className="sr-only">Caixa do Vitraa</h1>
       {/* o time, como os chips no topo da sala */}
       <ChipBar label="Assuntos do caixa">
         <TeamChips
@@ -73,10 +62,10 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
       <Feed>
         <Msg who={TEAM.rino} d={0}>
           <p>
-            <b className="font-semibold">Oi, {firstName}.</b> Aqui vai o resumo de {periodName(period.key)}.{" "}
+            <b className="font-semibold">Oi, {firstName}.</b> Aqui vai o resumo {periodName(period.key)}.{" "}
             {waiting > 0 ? `Tem ${plural(waiting, "coisa", "coisas")} esperando você aqui embaixo.` : "Nada esperando você por enquanto."}
           </p>
-          <nav aria-label="Período" className="mt-3 flex flex-wrap gap-1.5">
+          <nav aria-label="Período" className="mt-3 flex flex-wrap gap-x-1.5 gap-y-4">
             {PERIOD_KEYS.map((k) => {
               const active = period.key === k;
               return (
@@ -86,7 +75,7 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
                   scroll={false}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "inline-flex h-7 items-center rounded-full px-3 text-[12.5px] font-semibold transition-colors",
+                    "hit-y relative inline-flex h-7 items-center rounded-full px-3 text-[12.5px] font-semibold transition-colors",
                     active ? "bg-card text-ink ring-[1.5px] ring-ink" : "bg-black/[.06] text-ink hover:bg-black/[.1]",
                   )}
                 >
@@ -103,8 +92,7 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
               <b className="font-semibold">
                 {s.profit >= 0 ? "Lucro" : "Prejuízo"} de {money(Math.abs(s.profit))} {when}.
               </b>{" "}
-              {[s.margin != null ? `Margem de ${percent(s.margin)}` : null, profitDelta].filter(Boolean).join(", ")}
-              {s.margin != null || profitDelta ? "." : ""}
+              {profitDetail(s.margin, kpis.profit.change, period.compareLabel)}
             </p>
           ) : (
             <p>
@@ -138,6 +126,11 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
             {(stores.SUSPENDED ?? 0) > 0 ? `, ${plural(stores.SUSPENDED ?? 0, "suspensa", "suspensas")}` : ""} e{" "}
             {plural(o.health.newStores, "nova", "novas")} {when}.
           </p>
+          {openReports > 0 && (
+            <p className="mt-2">
+              <b className="font-semibold">{plural(openReports, "denúncia ou foto", "denúncias ou fotos")}</b> para conferir.
+            </p>
+          )}
           <p className="mt-2 text-fg-2">
             Na plataforma: {plural(users.CUSTOMER ?? 0, "consumidor", "consumidores")}, {plural(users.MERCHANT ?? 0, "empresário", "empresários")} e{" "}
             {plural(users.ADMIN ?? 0, "administrador", "administradores")}. {plural(o.health.newUsers, "cadastro novo", "cadastros novos")} {when}.
@@ -146,6 +139,11 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
             {o.pendingStoreCount > 0 && (
               <Pill primary href={o.pendingStoreCount === 1 && o.pendingStores[0] ? `/admin/lojas/${o.pendingStores[0].id}` : "/admin/lojas?status=PENDING"}>
                 Revisar
+              </Pill>
+            )}
+            {openReports > 0 && (
+              <Pill primary href="/admin/denuncias">
+                Ver denúncias
               </Pill>
             )}
             <Pill href="/admin/lojas">Ver lojas</Pill>
@@ -163,15 +161,18 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
             ) : (
               <b className="font-semibold">Nenhum destaque esperando análise.</b>
             )}{" "}
-            {plural(o.health.live, "vaga ocupada", "vagas ocupadas")} agora.
+            {plural(o.health.live, "destaque", "destaques")} no ar agora.{o.health.live > 0 && " As barras mostram o lugar mais cheio de cada espaço."}
           </p>
           {o.health.slots.length > 0 && (
             <Attach>
-              <div className="grid gap-2.5">
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5">
                 {o.health.slots.map((sl, i) => (
                   <div key={sl.id}>
                     <div className="flex items-baseline justify-between gap-3">
-                      <span className="truncate text-ink">{sl.name}</span>
+                      <span className="truncate text-ink">
+                        {sl.name}
+                        {sl.place && <span className="text-fg-2"> · {sl.place}</span>}
+                      </span>
                       <span className="shrink-0 tabular-nums text-fg-2">
                         {sl.used} de {sl.max}
                       </span>
@@ -207,7 +208,7 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
             ) : (
               <b className="font-semibold">Nada pendente para receber.</b>
             )}{" "}
-            {s.refundedCount > 0 ? `Estornos ${when}: ${money(s.refunded)} (${s.refundedCount}). ` : `Nenhum estorno ${when}. `}
+            {refundLine(s, when)}{" "}
             {o.mrr > 0
               ? `MRR de ${money(o.mrr)}, com ${plural(o.paidSubs, "assinatura paga", "assinaturas pagas")}.`
               : "A cobrança dos planos ainda é gratuita."}
@@ -313,21 +314,13 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
         <button
           type="submit"
           aria-label="Buscar"
-          className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-on-ink transition-colors hover:bg-black"
+          className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-on-ink transition-colors hover:bg-ink/90"
         >
           <ArrowUp className="size-[18px]" strokeWidth={2.4} />
         </button>
       </Composer>
     </div>
   );
-}
-
-function periodName(key: string) {
-  if (key === "mes") return "este mês";
-  if (key === "30d") return "os últimos 30 dias";
-  if (key === "90d") return "os últimos 90 dias";
-  if (key === "12m") return "os últimos 12 meses";
-  return "tudo até aqui";
 }
 
 function periodIn(key: string) {

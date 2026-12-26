@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { closedByHours, unknownHours } from "@/lib/hours";
+import { groupByOpen, openNow, unknownHours } from "@/lib/hours";
 import type { ProductTileData, StoreCardData } from "@/lib/queries/public";
 import { productEmoji } from "@/lib/visuals";
 import { cn } from "@/lib/utils";
@@ -11,13 +11,14 @@ import { StoreAvatar, VerifiedMark } from "../store-card";
 import { StoreDistance } from "../store-distance";
 import { tinyCategory } from "./home-categories";
 
-/** "40-50 min · Grátis" (aberta com entrega), "Aberta até 23:00", "Abre amanhã às 18:00" */
+/** "40–50 min · Grátis" (aberta com entrega), "Aberta até 23:00", "Pedidos pausados", "Abre amanhã às 18:00" */
 function When({ store }: { store: StoreCardData }) {
+  if (store.paused) return <span className="truncate font-medium text-amber-deep">Pedidos pausados</span>;
   if (store.open && store.deliveryAvailable) {
     const d = deliveryParts(store);
     return (
       <span className="truncate">
-        {d.time ?? "Faz entrega"}
+        {d.lead ?? "Faz entrega"}
         {d.fee && (
           <>
             {" · "}
@@ -33,7 +34,7 @@ function When({ store }: { store: StoreCardData }) {
 /** nome, selo, "★ 5,0 · Beleza · Abre amanhã às 08:00" */
 function StoreText({ store, benefit }: { store: StoreCardData; benefit?: string }) {
   return (
-    <div className="@container grid min-w-0 flex-1 gap-0.5">
+    <div className="@container grid grid-cols-[minmax(0,1fr)] min-w-0 flex-1 gap-0.5">
       <div className="flex min-w-0 items-center gap-1">
         <h3 className="truncate text-[13.5px] font-semibold leading-snug tracking-[-0.02em] text-ink sm:text-[15.5px]">{store.name}</h3>
         {store.verified && <VerifiedMark className="size-[14px]" />}
@@ -140,20 +141,21 @@ export function StoreShowcase({
 }) {
   const covered = (s: StoreCardData) => !sorted && Boolean(photos.get(s.id)?.length);
   // com capa antes das sem capa já aqui: "Ver mais lojas" só acrescenta no fim
-  const ordered = [stores.filter((s) => s.open), [...stores.filter(unknownHours), ...stores.filter(closedByHours)]].flatMap((g) => [
+  const by = groupByOpen(stores);
+  const ordered = [by.open, [...by.unknown, ...by.paused, ...by.closed]].flatMap((g) => [
     ...g.filter(covered),
     ...g.filter((s) => !covered(s)),
   ]);
   const shown = ordered.slice(0, limit);
   const hidden = ordered.length - shown.length;
-  const groups = [shown.filter((s) => s.open), shown.filter((s) => !s.open)].filter((g) => g.length);
+  const groups = [shown.filter(openNow), shown.filter((s) => !openNow(s))].filter((g) => g.length);
   return (
     <div className="grid gap-2.5 sm:gap-4">
       {groups.map((g) => {
         const withPhoto = g.filter(covered);
         const rest = g.filter((s) => !covered(s));
         return (
-          <div key={g[0].open ? "abertas" : "outras"} className="grid gap-2.5 sm:gap-4">
+          <div key={openNow(g[0]) ? "abertas" : "outras"} className="grid gap-2.5 sm:gap-4">
             {withPhoto.length > 0 && (
               <div className="stagger grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
                 {withPhoto.map((s) => (

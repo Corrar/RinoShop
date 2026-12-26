@@ -16,4 +16,22 @@ describe("productEmoji", () => {
   it("sem regra, usa a categoria", () => {
     expect(productEmoji({ name: "Item misterioso" }, { slug: "pet" })).toBe("🐶");
   });
+
+  it("bebida não vira hambúrguer numa lanchonete", () => {
+    const lanches = { slug: "lanches" };
+    for (const name of ["Água mineral", "Água c/ gás", "Água s/ gás", "Água", "H2O", "Coca-Cola lata", "Guaraná 2L", "Schweppes lata", "Tônica lata"])
+      expect(productEmoji({ name }, lanches), name).toBe("🥤");
+    // sem palavra conhecida no nome, a seção diz que é bebida
+    expect(productEmoji({ name: "Caçulinha 200 ml", section: "Bebidas" }, lanches)).toBe("🥤");
+    // o que já tinha desenho continua igual
+    expect(productEmoji({ name: "Cerveja lata", section: "Bebidas" }, lanches)).toBe("🍺");
+    expect(productEmoji({ name: "Suco de laranja", section: "Bebidas" }, lanches)).toBe("🧃");
+  });
+
+  it("água que não é de beber e cocada não viram copo", () => {
+    expect(productEmoji({ name: "Água oxigenada 10 volumes" }, { slug: "farmacias" })).toBe("💊");
+    expect(productEmoji({ name: "Água sanitária 1L" }, { slug: "mercados" })).toBe("🛒");
+    expect(productEmoji({ name: "Água micelar" }, { slug: "beleza" })).toBe("💇‍♀️");
+    expect(productEmoji({ name: "Cocada branca" }, { slug: "acai-e-doces" })).toBe("🍨");
+  });
 });

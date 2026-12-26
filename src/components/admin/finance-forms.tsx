@@ -5,13 +5,13 @@ import { ActionForm, ConfirmSubmit } from "./action-form";
 import type { FormAction } from "./action-state";
 
 /** Excluir despesa com confirmação */
-export function DeleteExpense({ action, id }: { action: FormAction; id: string }) {
+export function DeleteExpense({ action, id, name }: { action: FormAction; id: string; name: string }) {
   return (
-    <ActionForm action={action} hideMessage className="relative inline-flex">
+    <ActionForm action={action} hideMessage className="relative inline-flex min-w-0">
       <input type="hidden" name="id" value={id} />
-      <ConfirmSubmit variant="ghost" size="icon" className="size-8 text-fg-3" confirm="Excluir?" confirmLabel="Excluir">
+      <ConfirmSubmit variant="ghost" size="icon" confirm={`Excluir ${name}?`} confirmLabel="Excluir">
         <Trash2 className="size-3.5" />
-        <span className="sr-only">Excluir</span>
+        <span className="sr-only">Excluir {name}</span>
       </ConfirmSubmit>
     </ActionForm>
   );

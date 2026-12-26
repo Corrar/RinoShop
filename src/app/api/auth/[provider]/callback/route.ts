@@ -6,9 +6,11 @@ import { db } from "@/lib/db";
 import { GCAL_COOKIE, calendarConnectEnabled, finishCalendarFlow, readCalendarFlow } from "@/lib/google-calendar";
 import { backfillStore, connectStore } from "@/lib/google-calendar-sync";
 import { after } from "next/server";
-import { FLOW_COOKIE, finishFlow, isProvider, providerEnabled, readFlow, type Provider } from "@/lib/oauth";
-import { loginWithProfile } from "@/lib/social-login";
+import { FLOW_COOKIE, finishFlow, isProvider, providerEnabled, readFlow } from "@/lib/oauth";
+import { PASSWORD_OFF_COOKIE } from "@/lib/password-off";
+import { loginWithProfile, sendPasswordOffEmail } from "@/lib/social-login";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { loginErrorHref } from "@/app/(auth)/reason";
 import { destination } from "@/app/(auth)/safe-next";
 
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -17,9 +19,11 @@ const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(
 async function handle(request: NextRequest, provider: string, form: URLSearchParams | FormData) {
   const origin = request.nextUrl.origin;
   const jar = await cookies();
+  // lida antes de tudo: quem desiste ou falha volta para a tela de entrar com o mesmo destino
+  const flow = isProvider(provider) ? await readFlow(jar.get(FLOW_COOKIE)?.value, provider) : null;
   const fail = (code: string) => {
     jar.delete({ name: FLOW_COOKIE, path: "/api/auth" });
-    return NextResponse.redirect(new URL(`/entrar?erro=${code}`, origin), 303);
+    return NextResponse.redirect(new URL(loginErrorHref(code, flow?.next ?? null), origin), 303);
   };
   if (!isProvider(provider) || !providerEnabled(provider)) return fail("indisponivel");
   const get = (k: string) => {
@@ -34,7 +38,6 @@ async function handle(request: NextRequest, provider: string, form: URLSearchPar
   // a pessoa desistiu na tela do provedor
   if (get("error")) return fail("cancelado");
 
-  const flow = await readFlow(jar.get(FLOW_COOKIE)?.value, provider as Provider);
   const state = get("state");
   const code = get("code");
   if (!flow || !state || !code || !same(state, flow.state)) return fail("expirou");
@@ -47,6 +50,11 @@ async function handle(request: NextRequest, provider: string, form: URLSearchPar
     const result = await loginWithProfile(profile);
     if (!result.ok) return fail(result.reason === "inactive" ? "desativada" : result.reason === "no_email" ? "sem-email" : "nao-confirmado");
     await createSession(result.user);
+    if (result.passwordTurnedOff) {
+      // a próxima tela avisa uma vez (PasswordOffNotice); o e-mail vai depois da resposta
+      jar.set(PASSWORD_OFF_COOKIE, provider, { path: "/", maxAge: 10 * 60, sameSite: "lax", secure: process.env.NODE_ENV === "production" });
+      after(() => sendPasswordOffEmail(profile.email, result.user.name, provider).catch((e) => console.error("[senha] aviso não enviado", e)));
+    }
     jar.delete({ name: FLOW_COOKIE, path: "/api/auth" });
     const to = destination(result.user.role, flow.next);
     return NextResponse.redirect(new URL(to, origin), 303);

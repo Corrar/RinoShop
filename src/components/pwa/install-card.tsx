@@ -101,7 +101,7 @@ export function InstallCard({ dismissible = true, className }: { dismissible?: b
               Role e toque em <AddGlyph /> <b className="font-semibold">Adicionar à Tela de Início</b>.
             </Step>
             <Step n={3}>
-              Toque em <b className="font-semibold">Adicionar</b>. Pronto: o rino aparece junto dos seus apps.
+              Toque em <b className="font-semibold">Adicionar</b>. Pronto: o ícone do Vitraa, a etiqueta branca no vermelho, aparece junto dos seus apps.
             </Step>
           </ol>
           <button
@@ -144,7 +144,7 @@ export function Step({ n, children }: { n: number; children: React.ReactNode }) 
 /** Ícone "Compartilhar" do iOS (quadrado com seta para cima) */
 export function ShareGlyph() {
   return (
-    <svg viewBox="0 0 24 24" className="inline size-[18px] align-[-3px] text-[#0A84FF]" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg viewBox="0 0 24 24" className="inline size-[18px] align-[-3px] text-sky" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M12 3v12M8 7l4-4 4 4" />
       <path d="M7 10H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1" />
     </svg>

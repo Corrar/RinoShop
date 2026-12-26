@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { CITY_COOKIE, servedCityBySlug } from "@/lib/served-cities";
-import { customerStore } from "@/components/site/cart/cart-storage";
+import { leaveCityAddress } from "@/components/site/address-store";
 
 /** Botão que troca a vitrine para outra cidade atendida (mesmo efeito do seletor do topo) */
 export function CityJump({ slug, className }: { slug: string; className?: string }) {
@@ -19,8 +19,7 @@ export function CityJump({ slug, className }: { slug: string; className?: string
       onClick={() => {
         document.cookie = `${CITY_COOKIE}=${city.slug}; path=/; max-age=${365 * 86_400}; samesite=lax`;
         // o endereço salvo era da outra cidade
-        const prefs = customerStore.get();
-        if (prefs.address || prefs.reference) customerStore.set({ ...prefs, address: "", reference: "" });
+        leaveCityAddress();
         start(() => router.refresh());
       }}
     >

@@ -144,17 +144,17 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
               <li key={s.id} className="flex items-center gap-3 px-4 py-3.5">
                 <Link href={`/admin/lojas/${s.id}`} className="flex min-w-0 flex-1 items-center gap-3">
                   <StoreLogo name={s.name} logoUrl={s.logoUrl} color={s.brandColor} size={44} />
-                  <span className="grid min-w-0 flex-1 gap-0.5 leading-tight">
+                  <span className="grid grid-cols-[minmax(0,1fr)] min-w-0 flex-1 gap-0.5 leading-tight">
                     <b className="flex min-w-0 items-center gap-1 text-[14px] font-semibold text-ink">
                       <span className="min-w-0 truncate">{s.name}</span>
-                      {s.verified && <BadgeCheck className="size-3.5 shrink-0 text-[#2F80ED]" aria-label="Verificada" />}
+                      {s.verified && <BadgeCheck className="size-3.5 shrink-0 text-sky" aria-label="Verificada" />}
                       {s.pilotNumber ? (
                         <span className="shrink-0 whitespace-nowrap rounded-full bg-ink px-1.5 py-px text-[10.5px] font-semibold text-on-ink" title="Empresa do projeto piloto">
                           piloto {s.pilotNumber}
                         </span>
                       ) : null}
                       {s.isTest ? (
-                        <span className="shrink-0 whitespace-nowrap rounded-full bg-[#FFF1C7] px-1.5 py-px text-[10.5px] font-semibold text-[#7A4E00]" title="Loja de teste: abre pelo link, mas não aparece para os clientes">
+                        <span className="shrink-0 whitespace-nowrap rounded-full bg-amber-soft px-1.5 py-px text-[10.5px] font-semibold text-amber-deep" title="Loja de teste: abre pelo link, mas não aparece para os clientes">
                           teste
                         </span>
                       ) : null}
@@ -208,14 +208,14 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
                       <span className="grid grid-cols-1 min-w-0 leading-tight">
                         <b className="flex min-w-0 items-center gap-1 font-semibold">
                           <span className="truncate">{s.name}</span>
-                          {s.verified && <BadgeCheck className="size-3.5 shrink-0 text-[#2F80ED]" aria-label="Verificada" />}
+                          {s.verified && <BadgeCheck className="size-3.5 shrink-0 text-sky" aria-label="Verificada" />}
                       {s.pilotNumber ? (
                         <span className="shrink-0 whitespace-nowrap rounded-full bg-ink px-1.5 py-px text-[10.5px] font-semibold text-on-ink" title="Empresa do projeto piloto">
                           piloto {s.pilotNumber}
                         </span>
                       ) : null}
                       {s.isTest ? (
-                        <span className="shrink-0 whitespace-nowrap rounded-full bg-[#FFF1C7] px-1.5 py-px text-[10.5px] font-semibold text-[#7A4E00]" title="Loja de teste: abre pelo link, mas não aparece para os clientes">
+                        <span className="shrink-0 whitespace-nowrap rounded-full bg-amber-soft px-1.5 py-px text-[10.5px] font-semibold text-amber-deep" title="Loja de teste: abre pelo link, mas não aparece para os clientes">
                           teste
                         </span>
                       ) : null}
@@ -236,7 +236,7 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
                       {s.status === "PENDING" && <AgentChip check={checkOf.get(s.id)} />}
                     </span>
                   </td>
-                  <td className="hidden xl:table-cell">
+                  <td className="hidden whitespace-nowrap xl:table-cell">
                     {s.subscription ? (
                       <span className="grid grid-cols-1 leading-tight">
                         <span>{s.subscription.plan.name}</span>
@@ -286,7 +286,7 @@ function AgentChip({ check }: { check?: { status: string; verdict: string | null
           ? ["agente ok", "bg-mint-soft text-mint"]
           : check.verdict === "REJECT"
             ? ["suspeita", "bg-coral-soft text-coral"]
-            : ["revisar", "bg-[#FFF5D6] text-[#8A6200]"];
+            : ["revisar", "bg-amber-soft text-amber-deep"];
   return (
     <span className={cn("whitespace-nowrap rounded-full px-1.5 py-px text-[10.5px] font-semibold", cls)} title="Parecer da verificação automática">
       {text}

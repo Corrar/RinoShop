@@ -15,6 +15,7 @@ import { keepValuesOnError } from "./action-state";
 import { inviteMessage } from "./invite-card";
 import { PilotBadge } from "@/components/pilot/pilot";
 import type { Invite, InviteState } from "./invite-types";
+import { USUAL_LOGIN } from "./texts";
 
 export type InviteCategory = { id: string; name: string; color: string; emoji: string };
 
@@ -100,7 +101,7 @@ function InviteFormInner({
   const category = categories.find((c) => c.id === v.categoryId) ?? null;
   const city = SERVED_CITIES.find((c) => String(c.id) === v.cityId) ?? null;
 
-  if (state?.ok && state.invite) return <Done invite={state.invite} message={state.message} category={category} onAgain={reset} />;
+  if (state?.ok && state.invite) return <InviteDone invite={state.invite} message={state.message} category={category} onAgain={reset} />;
 
   const e = state?.errors ? Object.fromEntries(Object.entries(state.errors).filter(([k]) => !fixed.includes(k))) : undefined;
   const first = v.ownerName.trim().split(/\s+/)[0] ?? "";
@@ -112,7 +113,7 @@ function InviteFormInner({
       <form ref={formRef} action={formAction} noValidate className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_372px] xl:items-start xl:gap-8">
         <div className="grid min-w-0 gap-5">
           {state && !state.ok && state.message && (!state.errors || Object.keys(e ?? {}).length > 0) && (
-            <p role="alert" className="rounded-[18px] bg-danger/10 px-4 py-3 text-[14px] font-medium text-danger">
+            <p role="alert" className="rounded-[18px] bg-danger/10 px-4 py-3 text-[14px] font-medium text-danger-deep">
               {state.message}
             </p>
           )}
@@ -354,7 +355,7 @@ function Submit() {
     <button
       type="submit"
       disabled={pending}
-      className="group inline-flex h-[52px] shrink-0 items-center justify-center gap-2 rounded-full bg-ink px-7 text-[15.5px] font-semibold text-on-ink transition-[transform,background-color,opacity] duration-150 hover:bg-black active:scale-[.97] disabled:opacity-60"
+      className="group inline-flex h-[52px] shrink-0 items-center justify-center gap-2 rounded-full bg-ink px-7 text-[15.5px] font-semibold text-on-ink transition-[transform,background-color,opacity] duration-150 hover:bg-ink/90 active:scale-[.97] disabled:opacity-60"
     >
       {pending ? (
         <>
@@ -377,7 +378,7 @@ function Preview({ name, neighborhood, city, category }: { name: string; neighbo
   const title = name.trim() || "Nome da loja";
   const hood = neighborhood.trim() || city || "sua cidade";
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <p className="px-1 text-[13px] font-semibold text-fg-2">Assim ela aparece no app</p>
 
       {/* banner no desenho dos destaques da página inicial */}
@@ -455,7 +456,7 @@ function AfterSteps({ first }: { first: string }) {
 
 /* ---------------------------------------------------------------- pronto */
 
-function Done({ invite, message, category, onAgain }: { invite: Invite; message?: string; category: InviteCategory | null; onAgain: () => void }) {
+export function InviteDone({ invite, message, category, onAgain }: { invite: Invite; message?: string; category: InviteCategory | null; onAgain: () => void }) {
   const [copied, setCopied] = useState(false);
   const first = invite.name.split(" ")[0];
   const wa = whatsappLink(invite.phone, inviteMessage(invite));
@@ -479,7 +480,7 @@ function Done({ invite, message, category, onAgain }: { invite: Invite; message?
       {invite.pilotNumber ? <PilotBadge number={invite.pilotNumber} className="mt-4" /> : null}
       <p className="mt-3 max-w-[46ch] text-[14.5px] text-fg-2 md:text-[15px]">
         {invite.existingAccount
-          ? `Este e-mail já tinha conta: ${first} entra com a senha que já usa. Mande o link abaixo para abrir o login.`
+          ? `Este e-mail já tinha conta: ${first} entra ${USUAL_LOGIN}. Mande o link abaixo para abrir o login.`
           : `Agora é só mandar o convite para ${first}. O link vale por 7 dias e funciona uma vez.`}
         {!invite.existingAccount && message?.includes("por e-mail") ? " Também mandamos o convite por e-mail." : ""}
       </p>
@@ -498,7 +499,7 @@ function Done({ invite, message, category, onAgain }: { invite: Invite; message?
             onClick={copy}
             className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-card px-3.5 text-[13px] font-semibold text-ink shadow-float transition-transform active:scale-[.96]"
           >
-            {copied ? <Check className="size-4 text-[#2e7d4f]" /> : <Copy className="size-4" />}
+            {copied ? <Check className="size-4 text-mint-deep" /> : <Copy className="size-4" />}
             {copied ? "Copiado" : "Copiar"}
           </button>
         </div>
@@ -507,15 +508,17 @@ function Done({ invite, message, category, onAgain }: { invite: Invite; message?
             href={wa}
             target="_blank"
             rel="noopener noreferrer"
-            className="group inline-flex h-[52px] items-center justify-center gap-2 rounded-full bg-ink px-6 text-[15.5px] font-semibold text-on-ink transition-[transform,background-color] hover:bg-black active:scale-[.98]"
+            className="group inline-flex h-[52px] items-center justify-center gap-2 rounded-full bg-ink px-6 text-[15.5px] font-semibold text-on-ink transition-[transform,background-color] hover:bg-ink/90 active:scale-[.98]"
           >
             <MessageCircle className="size-[18px]" />
             Enviar convite para {first} no WhatsApp
           </a>
         )}
-        <p className="flex items-center justify-center gap-2 text-[12.5px] text-fg-3">
-          <Lock className="size-3.5" /> Quem abrir o link cria a senha: envie só para a pessoa.
-        </p>
+        {!invite.existingAccount && (
+          <p className="flex items-center justify-center gap-2 text-[12.5px] text-fg-3">
+            <Lock className="size-3.5" /> Quem abrir o link cria a senha: envie só para a pessoa.
+          </p>
+        )}
       </div>
 
       <div className="mt-5 flex flex-wrap justify-center gap-2">

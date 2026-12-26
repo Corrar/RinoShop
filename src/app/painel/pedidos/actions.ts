@@ -50,8 +50,12 @@ export async function advanceOrderAction(raw: unknown): Promise<Result> {
   try {
     const status = await advanceOrder(desk.storeId, p.data.orderId, p.data.from, p.data.eta ?? null);
     after(() => notifyOrderStatus(p.data.orderId));
-    // pedido agendado: deixa marcado o lembrete de preparar, que chega mesmo com o painel fechado
-    if (status === "ACCEPTED") after(() => queueReminder(p.data.orderId).then(() => undefined));
+    if (status === "ACCEPTED") {
+      // pedido agendado: deixa marcado o lembrete de preparar, que chega mesmo com o painel fechado
+      after(() => queueReminder(p.data.orderId).then(() => undefined));
+      // entregador escolhido antes do aceite: a entrega aparece para ele agora
+      after(() => notifyCourier(p.data.orderId, "ASSIGNED"));
+    }
     // Google Agenda conectado: o atendimento aceito aparece lá na hora
     after(() => syncOrderToGoogle(p.data.orderId).then(() => undefined));
     revalidatePath("/painel", "layout");
@@ -134,10 +138,11 @@ export async function assignCourierAction(raw: unknown): Promise<Result> {
   const desk = await deskOfOrder(p.data.orderId);
   if (!desk) return NO_ACCESS;
   try {
-    await assignCourier(desk.storeId, p.data.orderId, p.data.courierId);
+    const accepted = await assignCourier(desk.storeId, p.data.orderId, p.data.courierId);
     if (p.data.courierId) after(() => notifyCourier(p.data.orderId, "ASSIGNED"));
     revalidatePath("/equipe", "layout");
-    return { ok: true, message: p.data.courierId ? "Entregador escolhido. A entrega já aparece para ele." : "Pedido sem entregador." };
+    if (!p.data.courierId) return { ok: true, message: "Pedido sem entregador." };
+    return { ok: true, message: `Entregador escolhido. ${accepted ? "A entrega já aparece para ele." : "Ele recebe a entrega quando você aceitar o pedido."}` };
   } catch (e) {
     if (e instanceof OrderError) return { ok: false, message: e.message };
     throw e;

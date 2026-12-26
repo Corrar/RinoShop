@@ -16,7 +16,7 @@ export function StoreQuality({ items, onOpen }: { items: QualityItem[]; onOpen: 
   const text =
     value >= 1
       ? "Sua loja tem tudo o que o cliente procura."
-      : `Faltam ${pending.length} ${pending.length === 1 ? "item" : "itens"} pra sua loja chamar mais atenção.`;
+      : `${pending.length === 1 ? "Falta 1 item" : `Faltam ${pending.length} itens`} pra sua loja chamar mais atenção.`;
 
   return (
     <section className="rounded-[28px] bg-card p-5 shadow-float" aria-label="Qualidade da vitrine">

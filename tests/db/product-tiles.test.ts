@@ -80,6 +80,24 @@ describe("vitrine por foto do Início", () => {
   });
 });
 
+describe("preço zero com tamanho obrigatório pago", () => {
+  it("vitrine e busca mostram o tamanho mais barato, e não de graça nem em oferta", async () => {
+    const s = await makeStore("tamanhos");
+    const options = [{ id: "tam", name: "Tamanho", min: 1, max: 1, choices: [{ id: "g", name: "G", price: 2500 }, { id: "p", name: "P", price: 1500 }] }];
+    const id = await makeProduct(s.id, { name: `Copo ${WORD}`, price: 0, options, ...photo() });
+    const promo = await makeProduct(s.id, { name: "Copo em oferta", price: 3000, promoPrice: 0, options, ...photo() });
+    const shown = { price: 1500, promoPrice: null, priceType: "FROM" };
+    clearPublicCache();
+    const tiles = await getPhotoTiles(DEFAULT_CITY);
+    expect(tiles.find((t) => t.id === id)).toMatchObject({ ...shown, offPct: 0 });
+    expect(tiles.find((t) => t.id === promo)).toMatchObject(shown);
+    expect((await getDailyDeals(500)).some((d) => d.id === promo)).toBe(false);
+    await getSearchIndex(DEFAULT_CITY);
+    const r = await search(WORD);
+    expect([...r.products, ...r.stores.flatMap((x) => x.matchedProducts)].find((p) => p.id === id)).toMatchObject(shown);
+  });
+});
+
 describe("produto com horário de venda", () => {
   it("fora do horário avisa quando é vendido; encomenda e serviço não têm essa regra", async () => {
     // só o dia da semana de depois de amanhã: agora está sempre fora
@@ -164,6 +182,7 @@ describe("cupons", () => {
   it("trazem a segunda categoria da loja", async () => {
     const extra = await db.category.findFirstOrThrow({ where: { active: true, id: { not: categoryId } }, select: { id: true, slug: true } });
     const s = await makeStore("cupom", { extraCategoryId: extra.id });
+    await makeProduct(s.id, { name: "Item da sacola" });
     await db.coupon.create({ data: { storeId: s.id, code: "TILES5", title: "5%", discountType: "PERCENT", discountValue: 5, active: true } });
     const c = (await getActiveCoupons(500)).find((x) => x.store.id === s.id);
     expect(c?.store.extraCategorySlug).toBe(extra.slug);

@@ -16,6 +16,20 @@ export const REFERRAL_MONTH_MAX = 5;
 export const referralValueText = (r: ReferralRules) => couponHeadline(r).replace(/ OFF$/, "").replace(/\s/g, "\u00a0");
 export const referralMinText = (r: ReferralRules) => (r.minOrder ? ` (pedido a partir de ${money(r.minOrder)})` : "");
 
+/** O código como foi criado (8 letras maiúsculas e números); null = não é um código. Ditado ou copiado do papel vem em minúscula */
+export function referralCodeOf(raw: string): string | null {
+  const code = raw.trim().toUpperCase();
+  return /^[A-Z0-9]{8}$/.test(code) ? code : null;
+}
+
+/** Cartão de quem indica: como funciona, com o limite (acima dele o pedido do amigo não rende cupom) */
+export const referralHowText = (storeName: string, r: ReferralRules) =>
+  `Seu amigo usa no primeiro pedido em ${storeName}${referralMinText(r)}. O seu cupom chega quando o pedido dele for concluído (até ${REFERRAL_MONTH_MAX} cupons a cada 30 dias).`;
+
+/** `won` = cupons ganhos, e não quantos pediram: acima do limite ou abaixo do mínimo o amigo pediu e não rendeu cupom */
+export const referralCountText = (invited: number, won: number) =>
+  `${invited === 1 ? "1 amigo aceitou" : `${invited} amigos aceitaram`}${won > 0 ? ` · ${won === 1 ? "1 cupom ganho" : `${won} cupons ganhos`}` : ""}`;
+
 /** Mensagem pronta para o WhatsApp */
 export const referralMessage = (storeName: string, r: ReferralRules, link: string) =>
-  `Oi! Você ganha ${referralValueText(r)} de desconto no primeiro pedido na ${storeName} pelo Vitraa${referralMinText(r)}. É só abrir e pegar: ${link}`;
+  `Oi! ${storeName} está no Vitraa: você ganha ${referralValueText(r)} de desconto no primeiro pedido${referralMinText(r)}. É só abrir e pegar: ${link}`;

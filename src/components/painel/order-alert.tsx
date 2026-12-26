@@ -9,13 +9,15 @@ import { pauseKey } from "@/lib/order-pause";
 import type { QuoteDesk } from "@/lib/queries/quote-desk";
 import { announceQuote, seedQuotes } from "./quotes-alert";
 import { notify, playChime, unlockSound } from "./order-sound";
+import { pollOutcome, toastSignedOut } from "./poll-outcome";
 
 /**
  * Aviso de pedido novo em qualquer página do painel (o quadro em /painel/pedidos
  * tem o seu próprio). Consulta a cada 15 s; quando há um pedido novo com número maior
  * que o último visto, toca o som e mostra um aviso. A contagem só atualiza o menu: ela
  * fica igual quando um pedido é aceito e outro chega. Orçamento novo avisa do mesmo jeito, e
- * qualquer mudança neles atualiza a página (menu, abas e a lista de orçamentos).
+ * qualquer mudança neles atualiza a página (menu, abas e a lista de orçamentos). Sessão encerrada
+ * também avisa: sem isso, o som e a impressão paravam sem ninguém saber.
  */
 export function OrderAlert({
   initialCount,
@@ -71,7 +73,10 @@ export function OrderAlert({
     const tick = async () => {
       try {
         const r = await fetch(`/api/painel/pedidos?count=1${team ? `&equipe=${encodeURIComponent(team)}` : ""}`, { cache: "no-store" });
-        if (r.ok) {
+        const outcome = pollOutcome(r.status);
+        if (outcome === "signed-out") toastSignedOut("receber os pedidos", window.location.pathname + window.location.search);
+        else if (outcome === "no-access") router.refresh();
+        else if (outcome === "ok") {
           const data = (await r.json()) as QuoteDesk & { newCount: number; newest: { id: string; number: number | null } | null; acceptingOrders: boolean; pausedUntil: string | null };
           if ((data.newest?.number ?? 0) > seenNumber(slug)) {
             raiseSeen(slug, [data.newest?.number]);

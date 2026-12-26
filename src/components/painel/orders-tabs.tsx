@@ -3,9 +3,9 @@ import { BigHeader, Segmented } from "@/components/painel/surface";
 type OrdersTab = "ao-vivo" | "orcamentos" | "historico" | "relatorio";
 
 const DESCRIPTION: Record<OrdersTab, string> = {
-  "ao-vivo": "Os pedidos do seu cardápio chegam aqui na hora, com som. Aceite, avise quando sair ou ficar pronto e conclua.",
+  "ao-vivo": "Os pedidos chegam aqui na hora, com som. Aceite, avise quando sair ou ficar pronto e conclua.",
   orcamentos: "O cliente conta o que precisa e você responde com preço e prazo. Ele aceita ou recusa pelo app.",
-  historico: "Todos os pedidos que já passaram pela loja. Busque por número, nome ou telefone do cliente.",
+  historico: "Os pedidos que já passaram pela loja. Busque por número, nome ou telefone do cliente.",
   relatorio: "Quanto entrou pelo app, o que mais sai e os horários de pico. Pedidos cancelados não entram na conta.",
 };
 

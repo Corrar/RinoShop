@@ -60,6 +60,17 @@ describe("saveLoyalty com o produto do prêmio fora do ar", () => {
     expect((await db.store.findUniqueOrThrow({ where: { id: storeId } })).loyaltyEnabled).toBe(false);
   });
 
+  it("ligar o cartão: só diz que já aparece quando a página está no ar", async () => {
+    const turnOn = async (status: string) => {
+      await db.store.update({ where: { id: storeId }, data: { loyaltyEnabled: false } });
+      await load();
+      me.store.status = status;
+      return (await save({ enabled: "on", rewardType: "PERCENT", rewardPercent: "10" }))?.message;
+    };
+    expect(await turnOn("PENDING")).toBe("Cartão fidelidade ligado! Ele aparece na sua página quando a loja estiver no ar.");
+    expect(await turnOn("ACTIVE")).toBe("Cartão fidelidade ligado! Ele já aparece na sua página.");
+  });
+
   it("escolher outro produto indisponível continua recusado", async () => {
     await db.store.update({ where: { id: storeId }, data: { loyaltyEnabled: true, loyaltyRewardType: "PRODUCT", loyaltyRewardProductId: prize.id } });
     await db.product.update({ where: { id: other.id }, data: { available: false } });

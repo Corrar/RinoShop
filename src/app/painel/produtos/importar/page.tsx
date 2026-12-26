@@ -6,6 +6,9 @@ import { getStoreLimits } from "@/lib/billing";
 import { db } from "@/lib/db";
 import { PageHeader } from "@/components/ui/misc";
 import { ProductImport } from "@/components/painel/product-import";
+import { catalogExamples } from "@/lib/catalog-examples";
+import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
+import { storeKindOf } from "@/lib/verticals";
 import { importProducts } from "../actions";
 
 export const metadata: Metadata = { title: "Importar produtos" };
@@ -16,6 +19,8 @@ export default async function ImportarProdutosPage() {
     getStoreLimits(store.id),
     db.product.findMany({ where: { storeId: store.id }, select: { name: true } }),
   ]);
+  const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
+  const serviceKind = cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category.slug);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <Link href="/painel/produtos" className="inline-flex items-center gap-1 text-[13.5px] font-medium text-fg-2 hover:text-ink">
@@ -30,6 +35,9 @@ export default async function ImportarProdutosPage() {
         action={importProducts}
         existingNames={products.map((p) => p.name)}
         maxProducts={limits.maxProducts}
+        storeSlug={store.slug}
+        kind={kind}
+        examples={catalogExamples({ kind, categorySlug: store.category.slug, serviceKind })}
       />
     </div>
   );

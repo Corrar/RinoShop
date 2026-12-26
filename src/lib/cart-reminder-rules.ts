@@ -91,10 +91,11 @@ export function cartItemsText(names: string[]): string {
 
 /** A notificação. `discreet` (farmácia): sem o nome da loja, porque a tela bloqueada é vista por outros. */
 export function cartReminderPush(c: { items: number; storeName: string; storeSlug: string; discreet: boolean }): PushPayload {
-  const where = c.discreet ? "na sacola" : `na sacola da ${c.storeName}`;
+  const left = `deixou ${itemsText(c.items)} na sacola. É só continuar de onde parou.`;
   return {
     title: "Sua sacola ficou esperando",
-    body: `Você deixou ${itemsText(c.items)} ${where}. É só continuar de onde parou.`,
+    // sem artigo antes do nome: "na sacola da Mercado São José" soaria errado
+    body: c.discreet ? `Você ${left}` : `${c.storeName}: você ${left}`,
     url: continueCartHref(c.storeSlug),
     tag: "vitraa-cart",
     quiet: true,

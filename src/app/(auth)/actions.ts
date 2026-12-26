@@ -8,9 +8,11 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { WEAK_PASSWORD_MESSAGE, weakPassword } from "@/lib/password-strength";
 import { createSession, destroySession, getCurrentUser, hashPassword, PASSWORD_MAX, PASSWORD_MIN, verifyPassword } from "@/lib/auth";
-import { onlyDigits } from "@/lib/utils";
+import { phoneDigits } from "@/lib/utils";
 import { clientIp, rateLimit, resetRateLimit, waitText } from "@/lib/rate-limit";
 import { loginLimits } from "@/lib/login-limits";
+import { enabledProviders } from "@/lib/oauth";
+import { wrongPasswordText } from "./reason";
 import { destination, safeNext } from "./safe-next";
 
 /** values: o que a pessoa digitou (menos a senha), pra o formulário não voltar vazio depois de um erro */
@@ -46,7 +48,7 @@ export async function login(_prev: AuthState, formData: FormData): Promise<AuthS
   }
   const user = await db.user.findUnique({ where: { email: parsed.data.email } });
   const valid = await verifyPassword(parsed.data.password, user?.passwordHash ?? DUMMY_HASH);
-  if (!user || !valid) return { ok: false, message: "E-mail ou senha incorretos.", values };
+  if (!user || !valid) return { ok: false, message: wrongPasswordText(enabledProviders()), values };
   // acertou: zera os contadores da conta (o do IP continua, ele vale para todas as contas)
   await Promise.all(limits.filter((l) => !l.key.startsWith("login:ip:")).map((l) => resetRateLimit(l.key)));
   if (!user.active) return { ok: false, message: "Esta conta está desativada. Fale com o suporte.", values };
@@ -61,8 +63,8 @@ const signupSchema = z.object({
   phone: z
     .string()
     .trim()
-    .transform((v) => onlyDigits(v))
-    .refine((v) => v === "" || (v.length >= 10 && v.length <= 13), "Telefone inválido (use DDD + número)"),
+    .transform((v) => phoneDigits(v))
+    .refine((v) => v === "" || (v.length >= 10 && v.length <= 11), "Telefone inválido (use DDD + número)"),
   password: z
     .string()
     .min(PASSWORD_MIN, `A senha precisa ter pelo menos ${PASSWORD_MIN} caracteres`)

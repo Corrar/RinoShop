@@ -13,6 +13,7 @@ import { jsonLdText } from "@/lib/seo";
 import { siteJsonLd } from "@/lib/seo-site";
 import { SERVED_CITIES } from "@/lib/served-cities";
 import { siteUrl } from "@/lib/site";
+import { storeZone } from "@/lib/store-zone";
 import { cn } from "@/lib/utils";
 import { InstallCard } from "@/components/pwa/install-card";
 import { shortCategoryName } from "@/components/site/category-grid";
@@ -42,6 +43,7 @@ import { DeviceLiveOrders } from "@/components/site/home/device-live-orders";
 import { HomeHeading } from "@/components/site/home/heading";
 import { HomeCategories } from "@/components/site/home/home-categories";
 import { LiveOrderCard } from "@/components/site/home/live-order-card";
+import { LiveRefresh } from "@/components/site/live-refresh";
 import { photoToBanner } from "@/components/site/home/photo-hero";
 import { PhotoList, PhotoMosaic, PhotoTile } from "@/components/site/home/photo-product";
 import { PhotoTypes } from "@/components/site/home/photo-types";
@@ -68,14 +70,11 @@ export default async function HomePage(props: PageProps<"/">) {
   const home = buildHomeShelves(data.photos);
   const banners = [...data.slides.map((s) => heroToBanner(s)), ...home.hero.map(photoToBanner)];
 
-  // cupom de entrega grátis em loja que não entrega não serve para nada: não vai para a vitrine
-  const delivers = new Set(data.stores.filter((s) => s.deliveryAvailable).map((s) => s.id));
-  const usable = data.coupons
-    .filter((c) => c.discountType !== "FREE_DELIVERY" || delivers.has(c.store.id))
-    .sort((a, b) => benefitRank(b.discountType) - benefitRank(a.discountType) || (b.discountValue ?? 0) - (a.discountValue ?? 0));
+  // melhores primeiro (o cupom que não serve para ninguém nem chega aqui: activeCouponWhere)
+  const usable = [...data.coupons].sort((a, b) => benefitRank(b.discountType) - benefitRank(a.discountType) || (b.discountValue ?? 0) - (a.discountValue ?? 0));
   const coupons = spread(usable, (c) => c.store.id).slice(0, COUPONS_MAX);
   const benefits = new Map<string, string>();
-  for (const c of usable) if (!benefits.has(c.store.id)) benefits.set(c.store.id, benefitLine(c));
+  for (const c of usable) if (!benefits.has(c.store.id)) benefits.set(c.store.id, benefitLine(c, c.store.kind));
   // cada tíquete com uma foto diferente da loja
   const taken = new Map<string, number>();
   const couponPhotos = new Map(
@@ -126,7 +125,7 @@ export default async function HomePage(props: PageProps<"/">) {
   // cupons que a busca de vidro acha pelo nome da loja ou por "cupom"
   const searchCoupons: GlassCoupon[] = spread(usable, (c) => c.store.id)
     .slice(0, 24)
-    .map((c) => ({ id: c.id, value: benefitValue(c), rule: benefitRule(c), store: c.store.name, slug: c.store.slug, imageUrl: couponPhotos.get(c.id) ?? null }));
+    .map((c) => ({ id: c.id, value: benefitValue(c, c.store.kind), rule: benefitRule(c), store: c.store.name, slug: c.store.slug, imageUrl: couponPhotos.get(c.id) ?? null }));
 
   return (
     <div className="home-in mx-auto max-w-[1200px] px-4 sm:px-6">
@@ -142,7 +141,7 @@ export default async function HomePage(props: PageProps<"/">) {
       <section className="relative z-20 pt-3 md:pt-10" aria-labelledby="home-title">
         <h1 id="home-title" className="text-[22px] font-semibold leading-[1.18] tracking-[-0.045em] text-muted max-[359px]:text-[20px] sm:text-[36px] md:text-[48px] md:leading-[1.06]">
           <span className="line-clamp-1 break-all">
-            {greeting()}
+            {greeting(undefined, storeZone(city.uf))}
             {first ? `, ${first}` : ""}.
           </span>
           O que {first ? "você" : "a Região"} <b className="font-bold text-ink">pede</b> hoje?
@@ -155,7 +154,7 @@ export default async function HomePage(props: PageProps<"/">) {
       {/* PEDIDO EM ANDAMENTO: com login vem da conta; sem login, dos pedidos deste aparelho */}
       {user ? (
         personal.live.length > 0 && (
-          <section className="rise mt-4 grid max-w-xl gap-2 sm:mt-5 sm:gap-2.5 md:mt-7" aria-label="Pedido em andamento">
+          <section className="rise mt-4 grid max-w-xl grid-cols-[minmax(0,1fr)] gap-2 sm:mt-5 sm:gap-2.5 md:mt-7" aria-label="Pedido em andamento">
             {personal.live.map((o) => (
               <LiveOrderCard
                 key={o.id}
@@ -167,10 +166,12 @@ export default async function HomePage(props: PageProps<"/">) {
                 mode={o.mode}
                 leadTimeDays={o.leadTimeDays}
                 scheduledWhen={o.scheduledWhen}
+                scheduledAhead={o.scheduledAhead}
                 service={o.service}
                 href={`/pedido/${o.id}`}
               />
             ))}
+            <LiveRefresh orders={personal.live.map((o) => ({ id: o.id, status: o.status, scheduledAhead: o.scheduledAhead }))} />
           </section>
         )
       ) : (

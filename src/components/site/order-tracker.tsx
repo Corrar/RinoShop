@@ -2,7 +2,7 @@
 
 import { ReferralCard } from "@/components/site/referral/referral-card";
 import type { ReferralOffer } from "@/lib/referral";
-import { slotText } from "@/lib/preferred-slot";
+import { isTimedSlot, orderSlotText, slotText } from "@/lib/preferred-slot";
 import type { StoreZone } from "@/lib/store-zone";
 import { scheduleDue } from "@/lib/scheduled-order";
 import { splitChoiceNote } from "@/lib/choice-ask";
@@ -15,7 +15,8 @@ import { daysText, etaText } from "@/lib/made-to-order";
 import { amIWatching, cancelMyOrder, unwatchMyOrder, watchMyOrder } from "@/app/(site)/pedido/[id]/actions";
 import { ORDER_WAIT_ALERT_MIN, orderStatusLabel } from "@/lib/constants";
 import { date, elapsedText, money } from "@/lib/format";
-import { itemPriceText, orderTotalText } from "@/lib/price-type";
+import { closedByHours, openState } from "@/lib/hours";
+import { itemPriceText, orderTotalText, priceEstimate, showsSubtotal } from "@/lib/price-type";
 import { orderDeliveryText, orderDiscounts, quoteOnly } from "@/lib/cart";
 import { cn, whatsappLink } from "@/lib/utils";
 import { StoreLogo } from "@/components/brand/store-visuals";
@@ -84,21 +85,26 @@ type OrderView = {
   payment: string | null;
   changeFor: number | null;
   store: {
-    slug: string;
+    /** null = a página da loja não abre agora */
+    href: string | null;
     name: string;
     logoUrl: string | null;
     brandColor: string;
     whatsapp: string | null;
     phone: string | null;
     address: string;
+    openingHours: string;
   };
   /** loja de serviço: atendimento no local em vez de preparo e retirada */
   service?: boolean;
-  /** serviço: dia e período preferidos, já por extenso ("sexta, 18/12, à tarde") */
-  preferredWhen?: string;
-  /** hora marcada (e não só a preferência) */
-  preferredTimed?: boolean;
+  /** dia e período preferidos, ou a hora marcada (o texto é montado aqui: "amanhã" vira "hoje" com a tela aberta) */
+  preferredSlot?: string | null;
+  slotMinutes?: number | null;
+  professionalName?: string | null;
 };
+
+/** O relógio da tela só anda enquanto a hora muda algo nela: a espera pelo aceite, a hora de preparar, "hoje" e "amanhã" */
+export const clockRuns = (o: { status: string; preferredSlot?: string | null }) => o.status === "NEW" || Boolean(o.preferredSlot);
 
 const PAY: Record<string, string> = { PIX: "Pix", CARD: "Cartão", CASH: "Dinheiro" };
 const OPEN = ["NEW", "ACCEPTED", "READY"];
@@ -154,17 +160,20 @@ export function OrderTracker({
     return () => cancelAnimationFrame(id);
   }, []);
 
-  // enquanto espera o aceite, o relógio anda a cada 20 s
+  const ticking = clockRuns({ status: snap.status, preferredSlot: order.preferredSlot });
   useEffect(() => {
-    // agendado: também depois do aceite, para virar "Em preparo" na hora certa
-    if (snap.status !== "NEW" && !(snap.status === "ACCEPTED" && snap.scheduledSlot)) return;
-    const first = window.setTimeout(() => setNow(Date.now()), 0);
-    const t = window.setInterval(() => setNow(Date.now()), 20_000);
+    if (!ticking) return;
+    const tick = () => setNow(Date.now());
+    const first = window.setTimeout(tick, 0);
+    const t = window.setInterval(tick, 20_000);
+    // em segundo plano o celular para os relógios da página
+    document.addEventListener("visibilitychange", tick);
     return () => {
       window.clearTimeout(first);
       window.clearInterval(t);
+      document.removeEventListener("visibilitychange", tick);
     };
-  }, [snap.status, snap.scheduledSlot]);
+  }, [ticking]);
 
   useEffect(() => {
     if (!live) return;
@@ -209,6 +218,10 @@ export function OrderTracker({
   // agendado: a loja confirma quando abrir e prepara na hora combinada
   const scheduled = snap.scheduledSlot ?? null;
   const due = scheduled !== null && scheduleDue({ preferredSlot: scheduled, tz }, new Date(now));
+  // hora marcada de serviço também vale mais que uma previsão em minutos
+  const timed = isTimedSlot(order.preferredSlot);
+  const slotWhen = orderSlotText({ preferredSlot: order.preferredSlot ?? null, slotMinutes: order.slotMinutes, professionalName: order.professionalName, tz }, new Date(now));
+  const when = scheduled ? slotText(scheduled, new Date(now), { tz }) : timed ? slotWhen : null;
   const steps = [
     { key: "NEW", label: lead ? "Encomenda enviada" : scheduled ? "Pedido agendado enviado" : "Pedido enviado", at: order.createdAt, icon: ReceiptText },
     {
@@ -216,7 +229,7 @@ export function OrderTracker({
       label: lead ? "Loja confirmou e está providenciando" : order.service || (scheduled && !due) ? "Loja confirmou o pedido" : "Loja aceitou e está preparando",
       at: snap.acceptedAt,
       icon: lead ? PackageCheck : order.service ? Clock : ChefHat,
-      hint: eta ? `Previsão: ${eta}` : scheduled ? `Para ${slotText(scheduled, new Date(now), { tz })}` : undefined,
+      hint: when && !lead ? `Para ${when}` : eta ? `Previsão: ${eta}` : undefined,
     },
     {
       key: "READY",
@@ -227,8 +240,10 @@ export function OrderTracker({
     { key: "COMPLETED", label: order.service ? "Concluído" : delivery ? "Entregue" : "Retirado", at: snap.completedAt, icon: Check },
   ];
   const waitedMin = Math.floor((now - new Date(order.createdAt).getTime()) / 60_000);
-  // encomenda pode ter sido feita com a loja fechada: ela confirma quando abrir (sem alarme)
-  const stalled = snap.status === "NEW" && waitedMin >= ORDER_WAIT_ALERT_MIN && !lead && (!scheduled || due);
+  // fechada pelo horário, a loja só vê quando abrir, e o servidor também não lembra ela até lá (sem alarme)
+  const shop = openState(order.store.openingHours, new Date(now), tz);
+  const closed = closedByHours({ open: shop.open, openLabel: shop.label });
+  const stalled = snap.status === "NEW" && waitedMin >= ORDER_WAIT_ALERT_MIN && !lead && !closed && (!scheduled || due);
   const order_ = ["NEW", "ACCEPTED", "READY", "COMPLETED"];
   const current = order_.indexOf(snap.status);
 
@@ -239,13 +254,19 @@ export function OrderTracker({
     `Olá! Fiz o pedido ${order.number} pelo Vitraa há ${elapsedText(waitedMin)} (${order.customerName}) e ainda aparece como não aceito. Vocês conseguem conferir no painel?`,
   );
 
+  const logo = <StoreLogo name={order.store.name} logoUrl={order.store.logoUrl} color={order.store.brandColor} size={52} className="max-sm:!size-11" />;
+
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-5">
       {/* cabeçalho */}
       <header className="flex items-center gap-3">
-        <Link href={`/loja/${order.store.slug}`} className="press shrink-0">
-          <StoreLogo name={order.store.name} logoUrl={order.store.logoUrl} color={order.store.brandColor} size={52} className="max-sm:!size-11" />
-        </Link>
+        {order.store.href ? (
+          <Link href={order.store.href} className="press shrink-0" aria-label={`Abrir a loja ${order.store.name}`}>
+            {logo}
+          </Link>
+        ) : (
+          logo
+        )}
         <div className="min-w-0 flex-1">
           <p className="text-[12px] sm:text-[12.5px] font-semibold uppercase tracking-[.08em] text-fg-3">Pedido {order.number}</p>
           <h1 className="truncate text-[18px] sm:text-[22px] font-semibold leading-tight tracking-[-0.02em] text-ink md:text-[26px]">
@@ -291,15 +312,17 @@ export function OrderTracker({
                   ? `A loja confirma a encomenda assim que puder (se estiver fechada, quando abrir). Depois disso, fica pronta em até ${daysText(lead)}.`
                   : scheduled
                     ? `Seu pedido está agendado para ${slotText(scheduled, new Date(now), { tz })}. A loja confirma quando abrir.`
-                    : "A loja já recebeu e vai confirmar em instantes."}
+                    : closed
+                      ? "A loja está fechada agora e confirma quando abrir."
+                      : "A loja já recebeu e vai confirmar em instantes."}
               </p>
             )}
             {stalled && (
-              <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-[#FFF4DB] p-3 sm:p-3.5 text-[12.5px] sm:text-[13.5px] leading-snug text-fg" role="status">
-                <Clock className="mt-px size-4 shrink-0 text-[#b7791f]" />
+              <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-amber-soft p-3 sm:p-3.5 text-[12.5px] sm:text-[13.5px] leading-snug text-fg" role="status">
+                <Clock className="mt-px size-4 shrink-0 text-amber-deep" />
                 <span>
                   <b className="font-semibold text-ink">A loja ainda não viu seu pedido.</b> Ele chegou há {elapsedText(waitedMin)} e{" "}
-                  {snap.storeReminded ? "já avisamos a loja de novo" : "estamos avisando a loja de novo"}. Se preferir, chame no WhatsApp.
+                  {snap.storeReminded ? "já avisamos a loja de novo" : "estamos avisando a loja de novo"}.{wa && " Se preferir, chame no WhatsApp."}
                 </span>
               </p>
             )}
@@ -369,13 +392,14 @@ export function OrderTracker({
               type="button"
               disabled={pending}
               onClick={() => {
-                if (!confirm("Cancelar este pedido? A loja ainda não começou a preparar.")) return;
+                if (!confirm(`Cancelar este pedido? A loja ainda não ${order.service ? "confirmou" : "começou a preparar"}.`)) return;
                 start(async () => {
                   // runAction mostra o aviso (sucesso ou erro) e nunca joga a tela no erro
                   const r = await runAction(() => cancelMyOrder(order.id, token));
                   if (!r) return;
                   if (r.ok) {
-                    setSnap((s) => ({ ...s, status: "CANCELLED", cancelledBy: "CUSTOMER", cancelledAt: new Date().toISOString() }));
+                    // pedido que a loja não chegou a aceitar não tem Pix a pagar: o cartão do código some junto
+                    setSnap((s) => ({ ...s, status: "CANCELLED", cancelledBy: "CUSTOMER", cancelledAt: new Date().toISOString(), pix: null }));
                     router.refresh();
                   } else {
                     // a loja mudou o pedido antes: mostra o status de agora, sem esperar o próximo ciclo
@@ -429,7 +453,7 @@ export function OrderTracker({
           ))}
         </ul>
         <dl className="mt-4 grid gap-1.5 border-t border-line pt-3 text-[12.5px] sm:text-[13.5px]">
-          <Row label="Subtotal" value={money(order.subtotal)} />
+          {showsSubtotal(order.subtotal, priceEstimate(order.items.map((i) => i.priceType))) && <Row label="Subtotal" value={money(order.subtotal)} />}
           {off.items > 0 && <Row label={`Desconto${order.couponCode ? ` (${order.couponCode})` : ""}`} value={`-${money(off.items)}`} tone="mint" />}
           {off.loyalty > 0 && <Row label="Prêmio do cartão fidelidade" value={`-${money(off.loyalty)}`} tone="mint" />}
           {delivery && <Row label={order.service ? "Deslocamento" : "Entrega"} value={orderDeliveryText(order, off.delivery, order.couponCode)} />}
@@ -454,17 +478,17 @@ export function OrderTracker({
               )}
             </span>
           </p>
-          {order.preferredWhen && (
+          {slotWhen && (
             <p className="flex items-start gap-2">
               <Clock className="mt-0.5 size-4 shrink-0 text-fg-3" />
               <span>
-                {order.preferredTimed ? (
+                {timed ? (
                   <>
-                    {scheduled ? "Agendado para" : "Marcado para"} <b className="font-medium">{order.preferredWhen}</b>
+                    {scheduled ? "Agendado para" : "Marcado para"} <b className="font-medium">{slotWhen}</b>
                   </>
                 ) : (
                   <>
-                    Você prefere <b className="font-medium">{order.preferredWhen}</b>
+                    Você prefere <b className="font-medium">{slotWhen}</b>
                     <span className="text-fg-2"> · a loja confirma com você</span>
                   </>
                 )}

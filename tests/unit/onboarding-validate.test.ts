@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkAccount, checkBusiness, firstError, toggleCategory, ACCOUNT_FIELDS, BUSINESS_FIELDS } from "@/components/painel/onboarding-validate";
+import { newPasswordSchema, WEAK_PASSWORD_MESSAGE } from "@/lib/password-strength";
 
 const emptyBiz = { storeName: "", categoryIds: [], otherOn: false, categoryOther: "", whatsapp: "", document: "", cityId: null, address: "", neighborhood: "" };
 
@@ -13,7 +14,14 @@ describe("cadastro de empresa: validação no navegador", () => {
   it("e-mail inválido tem mensagem própria", () => {
     for (const email of ["joana", "joana@", "joana@email", "joana@email.c", "jo ana@email.com"])
       expect(checkAccount({ ownerName: "Joana", email, password: "12345678", ownerPhone: "18997654321" }).email).toMatch(/não parece certo/);
-    expect(checkAccount({ ownerName: "Joana", email: "joana@email.com.br", password: "12345678", ownerPhone: "(18) 99765-4321" })).toEqual({});
+    expect(checkAccount({ ownerName: "Joana", email: "joana@email.com.br", password: "pao-quente-7", ownerPhone: "(18) 99765-4321" })).toEqual({});
+  });
+
+  it("a senha segue a mesma regra do servidor: o aviso sai no passo dela, não no fim do cadastro", () => {
+    const error = (password: string) => checkAccount({ ownerName: "Joana", email: "joana@email.com", password, ownerPhone: "18997654321" }).password;
+    for (const pw of ["", "curta", "12345678", "senha123", "11111111", "a".repeat(73), "pao-quente-7"])
+      expect(error(pw), pw).toBe(newPasswordSchema.safeParse(pw).error?.issues[0].message);
+    expect(error("12345678")).toBe(WEAK_PASSWORD_MESSAGE);
   });
 
   it("negócio vazio: todos os obrigatórios de uma vez; CNPJ/CPF é opcional", () => {

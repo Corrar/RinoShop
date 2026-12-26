@@ -7,7 +7,9 @@ import { date, money, number, percent } from "@/lib/format";
 import { countNewOrders } from "@/lib/orders";
 import { countNewQuotes } from "@/lib/quotes";
 import { estimateText } from "@/lib/price-type";
+import { publicStoreHref } from "@/lib/store-live";
 import { cn } from "@/lib/utils";
+import { storeKindOf } from "@/lib/verticals";
 import { PERIODS, getOrderInsights, resolvePeriod, type OrderInsights } from "@/lib/queries/merchant";
 import { Progress } from "@/components/painel/ui";
 import { delta } from "@/components/painel/kpi";
@@ -18,6 +20,9 @@ import { setDailySummary } from "../actions";
 
 export const metadata: Metadata = { title: "Relatório de pedidos" };
 
+type Modes = { DELIVERY: string; PICKUP: string };
+const MODE: Modes = { DELIVERY: "Entrega", PICKUP: "Retirada" };
+const SERVICE_MODE: Modes = { DELIVERY: "No endereço", PICKUP: "No local" };
 const WEEKDAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const WEEKDAYS_LONG = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 
@@ -26,6 +31,8 @@ export default async function PainelPedidosRelatorioPage({ searchParams }: PageP
   const { store } = await requireMerchant();
   const period = resolvePeriod(sp.periodo);
   const tz = storeZone(store.state);
+  // loja de serviço: as mesmas palavras do quadro e do histórico
+  const service = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
   const [data, newCount, newQuotes] = await Promise.all([getOrderInsights(store.id, period.days, tz), countNewOrders(store.id), countNewQuotes(store.id)]);
   const periodText = period.days ? `nos últimos ${period.days} dias` : "desde o início";
   const hrefFor = (key: string) => (key === "30" ? "/painel/pedidos/relatorio" : `/painel/pedidos/relatorio?periodo=${key}`);
@@ -53,12 +60,12 @@ export default async function PainelPedidosRelatorioPage({ searchParams }: PageP
           </span>
           <p className="mt-3 text-[22px] font-semibold tracking-[-0.02em] text-ink">Nenhum pedido {periodText}</p>
           <p className="max-w-sm text-[14.5px] leading-relaxed text-fg-2">
-            Quando um cliente fizer um pedido no seu cardápio, os números aparecem aqui. Fotos nos produtos e um cupom de
+            Quando um cliente fizer um pedido pelo app, os números aparecem aqui. Fotos nos produtos e um cupom de
             boas-vindas ajudam muito.
           </p>
           <div className="mt-4 grid w-full max-w-sm gap-2.5 sm:flex sm:w-auto sm:max-w-none">
             <Link href="/painel/produtos" className={btn("dark")}>
-              Revisar cardápio
+              Revisar produtos
             </Link>
             <Link href="/painel/cupons/novo" className={btn("line")}>
               Criar cupom
@@ -66,7 +73,7 @@ export default async function PainelPedidosRelatorioPage({ searchParams }: PageP
           </div>
         </section>
       ) : (
-        <Insights tz={tz} data={data} periodText={periodText} slug={store.slug} />
+        <Insights modes={service ? SERVICE_MODE : MODE} tz={tz} data={data} periodText={periodText} publicHref={publicStoreHref(store)} />
       )}
 
       <section className={cn(SURFACE, "flex items-center gap-3 px-5 py-4")}>
@@ -90,8 +97,9 @@ function btn(kind: "dark" | "line") {
   );
 }
 
-function Insights({ data, periodText, slug, tz }: { data: OrderInsights; periodText: string; slug: string; tz: StoreZone }) {
+function Insights({ data, periodText, publicHref, tz, modes }: { modes: Modes; data: OrderInsights; periodText: string; publicHref: string | null; tz: StoreZone }) {
   const coverage = data.sent ? data.valued / data.sent : 0;
+  const hasValue = data.priced > 0 || data.revenue > 0;
   return (
     <>
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[28px] bg-line shadow-float xl:grid-cols-4" aria-label="Indicadores">
@@ -99,14 +107,19 @@ function Insights({ data, periodText, slug, tz }: { data: OrderInsights; periodT
           label="Pedidos enviados"
           value={number(data.sent)}
           delta={data.sentPrev != null ? delta(data.sent, data.sentPrev) : null}
+          caption={data.sentPrev && !delta(data.sent, data.sentPrev) ? "igual ao anterior" : undefined}
         />
         <StatCell
           label="Valor em pedidos"
-          value={data.valued ? money(data.revenue) : "—"}
-          delta={data.valued && data.revenuePrev != null ? delta(data.revenue, data.revenuePrev) : null}
-          caption={data.valued ? undefined : "Sem valores ainda"}
+          value={hasValue ? money(data.revenue) : "—"}
+          delta={hasValue && data.revenuePrev != null ? delta(data.revenue, data.revenuePrev) : null}
+          caption={!hasValue ? "Sem valores ainda" : data.revenuePrev && !delta(data.revenue, data.revenuePrev) ? "igual ao anterior" : undefined}
         />
-        <StatCell label="Ticket médio" value={data.valued ? money(data.avgTicket) : "—"} caption={data.valued ? "valor médio por pedido" : undefined} />
+        <StatCell
+          label="Ticket médio"
+          value={data.priced ? money(data.avgTicket) : "—"}
+          caption={!data.priced ? undefined : data.priced < data.valued ? `em ${number(data.priced)} com valor` : "valor médio por pedido"}
+        />
         <StatCell
           label="Itens por pedido"
           value={data.valued ? data.avgItems.toFixed(1).replace(".", ",") : "—"}
@@ -125,11 +138,11 @@ function Insights({ data, periodText, slug, tz }: { data: OrderInsights; periodT
         <TopProducts data={data} />
         <div className="grid content-start gap-5">
           <PeakHours byHour={data.byHour} byWeekday={data.byWeekday} />
-          <Fulfillment data={data} />
+          <Fulfillment modes={modes} data={data} />
         </div>
       </div>
 
-      <RecentOrders data={data} slug={slug} tz={tz} />
+      <RecentOrders modes={modes} data={data} publicHref={publicHref} tz={tz} />
     </>
   );
 }
@@ -170,7 +183,7 @@ function TopProducts({ data }: { data: OrderInsights }) {
                   </span>
                   <Progress value={main / max} className="col-start-2" color={i < 3 ? "var(--color-ink)" : "var(--color-fg-3)"} />
                   <span className="text-right text-[11.5px] tabular-nums text-fg-3">
-                    {t.qty ? `${number(t.qty)} un. · ${money(t.revenue)}` : " "}
+                    {t.qty ? `${number(t.qty)} un.${t.revenue ? ` · ${money(t.revenue)}` : ""}` : " "}
                   </span>
                 </li>
               );
@@ -245,7 +258,7 @@ function PeakHours({ byHour, byWeekday }: { byHour: number[]; byWeekday: number[
 
 /* ----------------------------- entrega e cupons ----------------------------- */
 
-function Fulfillment({ data }: { data: OrderInsights }) {
+function Fulfillment({ data, modes }: { data: OrderInsights; modes: Modes }) {
   const known = data.delivery + data.pickup;
   if (!data.valued) return null;
   return (
@@ -259,10 +272,10 @@ function Fulfillment({ data }: { data: OrderInsights }) {
             </div>
             <div className="flex flex-wrap justify-between gap-2 text-[13px]">
               <span className="inline-flex items-center gap-1.5 text-fg-2">
-                <span className="size-2.5 rounded-full bg-ink" aria-hidden /> <Bike className="size-4" /> Entrega <b className="font-semibold text-ink">{percent(data.delivery / known)}</b>
+                <span className="size-2.5 rounded-full bg-ink" aria-hidden /> <Bike className="size-4" /> {modes.DELIVERY} <b className="font-semibold text-ink">{percent(data.delivery / known)}</b>
               </span>
               <span className="inline-flex items-center gap-1.5 text-fg-2">
-                <span className="size-2.5 rounded-full bg-fg-3/50" aria-hidden /> <StoreIcon className="size-4" /> Retirada <b className="font-semibold text-ink">{percent(data.pickup / known)}</b>
+                <span className="size-2.5 rounded-full bg-fg-3/50" aria-hidden /> <StoreIcon className="size-4" /> {modes.PICKUP} <b className="font-semibold text-ink">{percent(data.pickup / known)}</b>
               </span>
             </div>
           </div>
@@ -299,14 +312,14 @@ function Fulfillment({ data }: { data: OrderInsights }) {
 
 /* ------------------------------ últimos pedidos ------------------------------ */
 
-function RecentOrders({ data, slug, tz }: { data: OrderInsights; slug: string; tz: StoreZone }) {
+function RecentOrders({ data, publicHref, tz, modes }: { modes: Modes; data: OrderInsights; publicHref: string | null; tz: StoreZone }) {
   if (!data.recent.length) return null;
   return (
     <section className={cn(SURFACE, "px-5 pt-5 sm:px-6 sm:pt-6")}>
       <SectionHead
         title="Últimos pedidos"
         caption="Os 20 mais recentes no período. Os dados do cliente ficam no quadro de pedidos e no histórico."
-        more={{ href: `/loja/${slug}`, label: "Ver cardápio", external: true }}
+        more={publicHref ? { href: publicHref, label: "Ver minha loja", external: true } : undefined}
       />
       <ul className="mt-3 divide-y divide-line">
         {data.recent.map((o) => {
@@ -330,7 +343,7 @@ function RecentOrders({ data, slug, tz }: { data: OrderInsights; slug: string; t
                 <p className="mt-0.5 text-[12.5px] text-fg-3">
                   {date(o.createdAt, { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: tz })}
                   {" · "}
-                  {o.mode === "DELIVERY" ? "Entrega" : o.mode === "PICKUP" ? "Retirada" : "A combinar"}
+                  {o.mode === "DELIVERY" ? modes.DELIVERY : o.mode === "PICKUP" ? modes.PICKUP : "A combinar"}
                   {o.couponCode && (
                     <>
                       {" · "}

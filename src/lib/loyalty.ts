@@ -111,7 +111,7 @@ export function rewardFor(
 /** "40% off", "R$ 20,00 de desconto", "1 Bolo de pote de ninho" */
 export function rewardLabel(rules: LoyaltyRules, product: RewardProduct | null, money: (c: number) => string) {
   if (rules.rewardType === "PRODUCT")
-    return product && product.id === rules.rewardProductId ? `1 ${product.name}` : "prêmio indisponível no momento";
+    return product && product.id === rules.rewardProductId ? `1 ${product.name}` : "um prêmio da loja";
   if (rules.rewardType === "FIXED") return `${money(rules.rewardAmount ?? 0)} de desconto`;
   return `${rules.rewardPercent}% off`;
 }

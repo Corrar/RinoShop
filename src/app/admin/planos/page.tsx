@@ -6,7 +6,9 @@ import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { Field, Input, Select, Switch } from "@/components/ui/field";
 import { ActionButton, ActionForm, ConfirmSubmit } from "@/components/admin/action-form";
+import { EditCard } from "@/components/admin/edit-card";
 import { PlanForm } from "@/components/admin/plan-form";
+import { plural } from "@/components/admin/texts";
 import { SectionTitle, sp } from "@/components/admin/bits";
 import { billingProjection, getPlansBoard } from "@/lib/queries/admin";
 import { SUBSCRIPTION_STATUS_LABEL, type SubscriptionStatus } from "@/lib/constants";
@@ -53,7 +55,7 @@ export default async function PlansPage({ searchParams }: PageProps<"/admin/plan
               <span
                 className={cn(
                   "rounded-full px-2.5 py-1 text-[12px] font-semibold tracking-normal",
-                  on ? "bg-mint-soft text-[#2e7d4f]" : "bg-sunken text-fg-2",
+                  on ? "bg-mint-soft text-mint-deep" : "bg-sunken text-fg-2",
                 )}
               >
                 {on ? "lojas pagam plano" : "lançamento grátis"}
@@ -150,7 +152,7 @@ export default async function PlansPage({ searchParams }: PageProps<"/admin/plan
               />
             )}
           </CardHeader>
-          <CardBody className="grid grid-cols-1 gap-4">
+          <CardBody className="@container grid grid-cols-1 gap-4">
             {simPlan ? (
               <>
                 <p className="text-[13.5px] text-fg-2">
@@ -158,16 +160,19 @@ export default async function PlansPage({ searchParams }: PageProps<"/admin/plan
                 </p>
                 <div className="text-[26px] font-extrabold leading-tight tracking-[-0.02em] text-ink sm:text-[32px]">
                   <span className="text-fg-2">{number(b.freeActive)} lojas × {money(simPlan.priceMonthly)}</span>
-                  <span className="block text-[#2e7d4f]">= {money(billingProjection(b.freeActive, simPlan.priceMonthly).monthly)}/mês</span>
+                  <span className="block text-mint-deep">= {money(billingProjection(b.freeActive, simPlan.priceMonthly).monthly)}/mês</span>
                 </div>
-                <div className="grid grid-cols-3 gap-2">
+                {/* pela largura do cartão, não da tela: três lado a lado só onde o valor cabe inteiro */}
+                <div className="grid grid-cols-1 gap-2 @min-[400px]:grid-cols-3">
                   {[0.25, 0.5, 1].map((c) => {
                     const pr = billingProjection(b.freeActive, simPlan.priceMonthly, c);
                     return (
                       <Sunken key={c} className="px-3 py-2.5">
                         <div className="text-[12px] font-medium text-fg-2">{c * 100}% aderem</div>
-                        <div className="mt-1 font-bold text-ink tabular-nums">{money(pr.monthly)}</div>
-                        <div className="text-[11.5px] text-fg-2">{pr.paying} lojas · {money(pr.yearly)}/ano</div>
+                        <div className="mt-1 whitespace-nowrap font-bold text-ink tabular-nums">{money(pr.monthly)}</div>
+                        <div className="text-[11.5px] text-fg-2">
+                          {plural(pr.paying, "loja", "lojas")} · <span className="whitespace-nowrap">{money(pr.yearly)}/ano</span>
+                        </div>
                       </Sunken>
                     );
                   })}
@@ -241,19 +246,19 @@ export default async function PlansPage({ searchParams }: PageProps<"/admin/plan
                     <div className="text-[11.5px] text-fg-2">
                       {Object.entries(p.byStatus)
                         .map(([s, n]) => `${n} ${SUBSCRIPTION_STATUS_LABEL[s as SubscriptionStatus]?.toLowerCase() ?? s}`)
-                        .join(" · ") || "nenhuma assinatura"}
+                        .join(" · ") || (p.inUse ? "só loja de teste ou excluída" : "nenhuma assinatura")}
                     </div>
                   </div>
                   <div className="text-right leading-tight">
                     <div className="text-[11.5px] text-fg-2">MRR</div>
-                    <b className="text-[#2e7d4f] tabular-nums">{money(p.mrr)}</b>
+                    <b className="text-mint-deep tabular-nums">{money(p.mrr)}</b>
                   </div>
                 </div>
                 <div className="mt-4 flex flex-wrap gap-1.5">
-                  <ButtonLink href={`/admin/planos?edit=${p.id}`} variant="outline" size="sm" scroll={false}>
+                  <ButtonLink href={`/admin/planos?edit=${p.id}`} replace={Boolean(editing)} variant="outline" size="sm" scroll={false}>
                     <Pencil className="size-3.5" /> Editar
                   </ButtonLink>
-                  {p.subscribers === 0 && (
+                  {!p.inUse && (
                     <ActionButton action={deletePlan} fields={{ id: p.id }} variant="ghost" confirm="Excluir plano?" confirmLabel="Excluir">
                       Excluir
                     </ActionButton>
@@ -262,14 +267,16 @@ export default async function PlansPage({ searchParams }: PageProps<"/admin/plan
               </div>
             ))}
           </div>
-          <Card className="h-fit xl:sticky xl:top-6">
-            <CardHeader>
-              <CardTitle>{editing ? `Editar ${editing.name}` : "Novo plano"}</CardTitle>
-            </CardHeader>
-            <CardBody>
-              <PlanForm action={savePlan} plan={editing} />
-            </CardBody>
-          </Card>
+          <EditCard editing={editing?.id ?? null}>
+            <Card>
+              <CardHeader>
+                <CardTitle>{editing ? `Editar ${editing.name}` : "Novo plano"}</CardTitle>
+              </CardHeader>
+              <CardBody>
+                <PlanForm action={savePlan} plan={editing} />
+              </CardBody>
+            </Card>
+          </EditCard>
         </div>
       </section>
     </div>

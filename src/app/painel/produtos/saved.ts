@@ -1,0 +1,14 @@
+import { catalogWord, type StoreKind } from "@/lib/verticals";
+
+/** Avisos da lista de produtos (?salvo=…): com a loja fora do ar a página dela não existe, então nada "já aparece" */
+const SAVED: Record<string, (live: boolean, kind: StoreKind) => string> = {
+  novo: (live) => `Produto cadastrado! ${live ? "Ele já aparece na sua página." : "Ele aparece na sua página quando a loja estiver no ar."}`,
+  editado: () => "Produto atualizado.",
+  removido: () => "Produto excluído.",
+  fotos: () => "Pronto: todos os produtos estão com foto.",
+  ordem: (live, kind) => `${catalogWord(kind) === "cardápio" ? "Cardápio" : "Catálogo"} salvo: ordem, seções e destaques. ${live ? "A sua página já mostra assim." : "A sua página mostra assim quando a loja estiver no ar."}`,
+};
+
+/** Texto do aviso; a chave vem do endereço, então a desconhecida não mostra nada */
+export const productSaved = (key: unknown, storeStatus: string, kind: StoreKind): string | null =>
+  typeof key === "string" && Object.hasOwn(SAVED, key) ? SAVED[key](storeStatus === "ACTIVE", kind) : null;

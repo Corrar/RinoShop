@@ -8,6 +8,7 @@ import { WhatsAppIcon } from "@/components/site/icons";
 import { Button } from "@/components/ui/button";
 import { runAction } from "@/lib/safe-action";
 import { cn } from "@/lib/utils";
+import { loadFacebookSdk } from "./facebook-sdk";
 import { readSignupMessage, type SignupSession } from "@/lib/whatsapp/signup-message";
 
 /* ==========================================================================
@@ -16,20 +17,6 @@ import { readSignupMessage, type SignupSession } from "@/lib/whatsapp/signup-mes
    chegam o código (pelo FB.login) e os ids do número (por postMessage). Com os dois em mãos,
    o servidor troca o código pelo token. O script entra pelo 'strict-dynamic' do CSP do painel.
    ========================================================================== */
-
-type FbLoginResponse = { authResponse?: { code?: string } | null; status?: string };
-type FbSdk = {
-  init: (o: { appId: string; autoLogAppEvents?: boolean; xfbml?: boolean; version: string }) => void;
-  login: (cb: (r: FbLoginResponse) => void, o: Record<string, unknown>) => void;
-};
-declare global {
-  interface Window {
-    FB?: FbSdk;
-    fbAsyncInit?: () => void;
-  }
-}
-
-const SDK_SRC = "https://connect.facebook.net/pt_BR/sdk.js";
 
 export function WhatsAppConnect({
   appId,
@@ -46,32 +33,31 @@ export function WhatsAppConnect({
 }) {
   const router = useRouter();
   const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [saving, start] = useTransition();
   const code = useRef<string | null>(null);
   const session = useRef<SignupSession | null>(null);
 
-  // carrega o SDK uma vez (o painel é uma SPA: pode já estar na página)
-  useEffect(() => {
-    const init = () => {
-      window.FB?.init({ appId, autoLogAppEvents: true, xfbml: false, version: graphVersion });
-      setReady(true);
-    };
-    if (window.FB) {
-      init();
-      return;
-    }
-    window.fbAsyncInit = init;
-    if (!document.querySelector(`script[src="${SDK_SRC}"]`)) {
-      const s = document.createElement("script");
-      s.src = SDK_SRC;
-      s.async = true;
-      s.defer = true;
-      s.crossOrigin = "anonymous";
-      document.body.appendChild(s);
-    }
-  }, [appId, graphVersion]);
+  // `attempt`: cada "Tentar de novo" carrega o SDK outra vez
+  useEffect(
+    () =>
+      loadFacebookSdk({
+        onReady: () => {
+          window.FB?.init({ appId, autoLogAppEvents: true, xfbml: false, version: graphVersion });
+          setFailed(false);
+          setReady(true);
+        },
+        onFail: () => setFailed(true),
+      }),
+    [appId, graphVersion, attempt],
+  );
+  const retry = () => {
+    setFailed(false);
+    setAttempt((n) => n + 1);
+  };
 
   const finish = () => {
     if (!code.current || !session.current) return;
@@ -142,12 +128,12 @@ export function WhatsAppConnect({
   const busy = open || saving;
   return (
     <div className="grid gap-2">
-      <Button type="button" variant={variant} size="lg" onClick={connect} disabled={!ready || busy} className="w-full sm:w-auto">
+      <Button type="button" variant={variant} size="lg" onClick={failed ? retry : connect} disabled={!failed && (!ready || busy)} className="w-full sm:w-auto">
         {busy ? <Loader2 className="animate-spin" /> : <WhatsAppIcon className="size-[18px]" />}
-        {saving ? "Conectando…" : open ? "Termine na janela da Meta…" : ready ? label : "Carregando…"}
+        {failed ? "Tentar de novo" : saving ? "Conectando…" : open ? "Termine na janela da Meta…" : ready ? label : "Carregando…"}
       </Button>
-      <p role="status" className={cn("min-h-5 text-[13.5px]", result ? (result.ok ? "text-mint" : "text-danger") : "text-fg-2")}>
-        {result?.message ?? ""}
+      <p role="status" className={cn("min-h-5 text-[13.5px]", result?.ok ? "text-mint" : failed || result ? "text-danger" : "text-fg-2")}>
+        {failed ? "Não conseguimos abrir a janela da Meta. Desligue o bloqueador de anúncios ou confira a internet." : (result?.message ?? "")}
       </p>
     </div>
   );

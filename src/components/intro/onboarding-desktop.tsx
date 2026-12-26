@@ -2,11 +2,14 @@
 
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, MapPin, ShoppingBag, TicketPercent } from "lucide-react";
 import { Wordmark } from "@/components/brand/logo";
 import { Mascot } from "@/components/brand/mascot";
 import { Emoji } from "@/components/brand/emoji";
+import { useBackToClose } from "@/components/ui/use-back-to-close";
+import { useModal } from "@/components/ui/use-modal";
 import { cn } from "@/lib/utils";
 import { CityArt, CouponsArt, OrderArt, SLIDES } from "./onboarding";
 
@@ -43,6 +46,7 @@ const d = (ms: number) => ({ "--d": `${ms}ms` }) as CSSProperties;
  * teclado, Enter e Esc funcionam; "Pular" fecha a qualquer momento.
  */
 export function OnboardingDesktop({ onDone }: { onDone: () => void }) {
+  const router = useRouter();
   const dialog = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState(0);
@@ -51,15 +55,10 @@ export function OnboardingDesktop({ onDone }: { onDone: () => void }) {
   const s = STEPS[step];
   const last = step === STEPS.length - 1;
 
-  useEffect(() => {
-    const html = document.documentElement;
-    const prev = html.style.overflow;
-    html.style.overflow = "hidden";
-    dialog.current?.focus({ preventScroll: true });
-    return () => {
-      html.style.overflow = prev;
-    };
-  }, []);
+  // foco no próprio diálogo (leitor de tela anuncia as boas-vindas), Tab preso nele e Esc de onde o foco estiver
+  useModal(dialog, close);
+  // "Entrar" fecha e abre a página no lugar das boas-vindas
+  useBackToClose(!leaving, close, { links: { box: dialog, visit: (to) => router.replace(to) } });
 
   function close() {
     if (leaving) return;
@@ -74,8 +73,7 @@ export function OnboardingDesktop({ onDone }: { onDone: () => void }) {
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "Escape") close();
-    else if (e.key === "ArrowRight") go(step + 1);
+    if (e.key === "ArrowRight") go(step + 1);
     else if (e.key === "ArrowLeft") go(step - 1);
     else if (e.key === "Enter" && e.target === dialog.current) (last ? close() : go(step + 1));
   }

@@ -73,7 +73,7 @@ export function WhatsAppSettingsForm({
             maxLength={GREETING_MAX}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder={`Olá, Maria! Aqui é a ${storeName}.`}
+            placeholder={`Olá, Maria! Você está falando com ${storeName}.`}
             className="min-h-[88px] w-full resize-y rounded-[14px] border border-line bg-bg px-4 py-3 text-[15px] text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-ink"
           />
           <p className="text-[12.5px] text-fg-2">

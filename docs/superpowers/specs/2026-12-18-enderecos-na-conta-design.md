@@ -71,7 +71,7 @@ Nova seção "Seus endereços":
    - O aparelho guarda, junto do endereço, de qual conta ele veio. Fica vazio quando foi digitado sem login.
    - Se quem está logado agora não é esse dono, o endereço do aparelho é limpo antes de qualquer coisa. Isso vale também para quem saiu da conta.
    - Assim, no mesmo celular, a conta B nunca vê nem salva o endereço da conta A.
-   - Endereço digitado sem login passa a ser do primeiro login que salvar ou fizer pedido com ele.
+   - Endereço digitado sem login passa a ser da conta que entrar em seguida neste aparelho, e some quando ela sair.
 9. **Preenchimento automático uma vez por login.**
    - O aparelho marca para qual conta já preencheu.
    - Se o cliente apaga o endereço no X, ele não volta sozinho na próxima abertura.

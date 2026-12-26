@@ -3,7 +3,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { db } from "@/lib/db";
 import { SUPPORT_MODEL } from "./agent";
-import { STUCK_MS, toHtml } from "./handle";
+import { OWNER_PENDING, STUCK_MS, toHtml } from "./handle";
 
 /** Resumo do atendimento por e-mail para o responsável: semana (7 dias) ou mês anterior */
 
@@ -45,7 +45,7 @@ export async function buildDigest(
     // automáticos e nossos (SKIPPED) não contam: são ruído, não atendimento
     where: { createdAt: { gte: from, lt: to }, status: { not: "SKIPPED" } },
     orderBy: { createdAt: "asc" },
-    select: { category: true, replied: true, escalated: true, status: true, summary: true, fromEmail: true, subject: true, createdAt: true },
+    select: { category: true, replied: true, escalated: true, status: true, summary: true, note: true, fromEmail: true, subject: true, createdAt: true },
   });
   const real = rows.filter((r) => r.category !== "spam");
   const byCat = new Map<string, number>();
@@ -58,6 +58,8 @@ export async function buildDigest(
   const waiting = real.filter(
     (r) => !r.replied && !r.escalated && (r.status === "DONE" || r.status === "ERROR" || (r.status === "RECEIVED" && r.createdAt.getTime() < stuckBefore)),
   );
+  // respondido na hora com "o responsável vai retornar", mas o encaminhamento não saiu (teto ou falha)
+  const pending = real.filter((r) => r.replied && !r.escalated && r.note?.startsWith(OWNER_PENDING));
   const errors = rows.filter((r) => r.status === "ERROR").length;
   const senders = new Set(real.map((r) => r.fromEmail)).size;
 
@@ -76,6 +78,11 @@ export async function buildDigest(
     for (const [cat, n] of [...byCat].sort((a, b) => b[1] - a[1])) lines.push(`- ${LABEL[cat] ?? cat}: ${n}`);
   }
   if (themes) lines.push("", "O que mais apareceu:", themes.trim());
+  if (pending.length) {
+    lines.push("", "Precisam de você e não foram encaminhados (responda pela caixa):");
+    for (const r of pending.slice(-15)) lines.push(`- ${day(r.createdAt)} · ${r.fromEmail}: ${r.summary || r.subject || "(sem resumo)"}`);
+    if (pending.length > 15) lines.push(`- e mais ${pending.length - 15}.`);
+  }
   if (escalated.length) {
     lines.push("", "Encaminhados para você:");
     for (const r of escalated.slice(-15)) lines.push(`- ${day(r.createdAt)} · ${r.fromEmail}: ${r.summary || r.subject || "(sem resumo)"}`);

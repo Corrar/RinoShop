@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 const PERKS: [emoji: string, title: string, text: string][] = [
   ["🚀", "Abre num toque", "Direto da tela inicial, sem barra do navegador e sem digitar endereço."],
   ["🎟️", "Cupons e pedidos à mão", "Atalhos para Buscar, Cupons e Meus pedidos ao segurar o ícone."],
-  ["✨", "Leve de verdade", "Menos de 1 MB no aparelho. Nada de baixar 100 MB de loja de apps."],
+  ["✨", "Leve de verdade", "Poucos MB no aparelho. Nada de baixar 100 MB de loja de apps."],
   ["🔁", "Sempre atualizado", "Novas lojas e cupons aparecem sozinhos, sem precisar atualizar nada."],
 ];
 
@@ -48,7 +48,7 @@ export default async function DownloadPage() {
   const play = playStoreUrl();
   const qr = await QRCode.toString(`${url}/baixar`, {
     type: "svg",
-    margin: 0,
+    margin: 2,
     errorCorrectionLevel: "M",
     color: { dark: "#1A1A1A", light: "#FFFFFF" },
   });

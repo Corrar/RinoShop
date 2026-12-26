@@ -110,6 +110,28 @@ describe("eraseAccount", () => {
     expect((await db.order.findUniqueOrThrow({ where: { id: o.id } })).whatsappTo).toBeNull();
   });
 
+  it("os avisos de produto e de sacola dos aparelhos da pessoa somem; os de outro aparelho ficam", async () => {
+    const owner = await newUser("MERCHANT");
+    const store = await newStore(owner.id);
+    const product = await db.product.create({ data: { storeId: store.id, name: "Bolo", price: 1000 } });
+    const u = await newUser();
+    const o = await newOrder(store.id, u.id);
+    const q = await db.quote.create({ data: { storeId: store.id, userId: u.id, customerName: `${TAG} cliente`, customerPhone: "18999990000", text: "Bolo", tokenHash: `${TAG}-q`, idemKey: `${TAG}-q` } });
+    const keys = { p256dh: "x", auth: "x" };
+    // [conta, pedido, orçamento, aparelho desta tela] e o de outra pessoa
+    const [push, order, quote, here, other] = ["push", "order", "quote", "here", "other"].map((k) => `https://push.example/${TAG}/${k}`);
+    await db.pushSubscription.create({ data: { userId: u.id, endpoint: push, ...keys } });
+    await db.orderWatch.create({ data: { orderId: o.id, endpoint: order, ...keys } });
+    await db.quoteWatch.create({ data: { quoteId: q.id, endpoint: quote, ...keys } });
+    const all = [push, order, quote, here, other];
+    await db.stockAlert.createMany({ data: all.map((endpoint) => ({ productId: product.id, endpoint, ...keys })) });
+    await db.cartReminder.createMany({ data: all.map((endpoint) => ({ storeId: store.id, items: 1, endpoint, ...keys })) });
+
+    expect((await eraseAccount(u.id, { endpoint: here })).ok).toBe(true);
+    expect((await db.stockAlert.findMany({ where: { endpoint: { in: all } } })).map((r) => r.endpoint)).toEqual([other]);
+    expect((await db.cartReminder.findMany({ where: { endpoint: { in: all } } })).map((r) => r.endpoint)).toEqual([other]);
+  });
+
   it("lojista: a chave Pix (muitas vezes o CPF) sai da loja e dos pedidos, e a agenda perde os nomes", async () => {
     const owner = await newUser("MERCHANT");
     const personal = { pixKey: "12345678909", booking: { mode: "TIME", step: 30, pros: [{ id: "p1", name: "Fulana", days: [1] }] } };

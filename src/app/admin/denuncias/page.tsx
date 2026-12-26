@@ -7,6 +7,7 @@ import { reportReasonLabel } from "@/lib/report-reasons";
 import { relative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ActionButton } from "@/components/admin/action-form";
+import { resolutionLabel, SHOP_STATUS, storeAppHref } from "@/components/admin/texts";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState, PageHeader } from "@/components/ui/misc";
 import { listPendingPhotos } from "@/lib/review-photo/server";
@@ -14,12 +15,6 @@ import { UploadedImage } from "@/components/ui/uploaded-image";
 import { dismissReport, hideReportedReview, publishReviewPhoto, removeReviewPhoto, restoreReportedReview, suspendReportedStore } from "./actions";
 
 export const metadata: Metadata = { title: "Denúncias" };
-
-const RESOLUTION: Record<string, string> = {
-  HIDE_REVIEW: "Avaliação oculta",
-  SUSPEND_STORE: "Loja suspensa",
-  NONE: "Sem ação",
-};
 
 function who(r: ReportRow) {
   if (!r.reporter) return "Visitante sem conta";
@@ -58,7 +53,7 @@ export default async function ReportsPage() {
                     </Link>{" "}
                     · {r.rating} de 5 · {relative(r.createdAt)}
                   </p>
-                  <p className="text-[14px] leading-relaxed text-fg">{r.comment || "Avaliou sem comentar."}</p>
+                  <p className="whitespace-pre-line text-[14px] leading-relaxed text-fg">{r.comment || "Avaliou sem comentar."}</p>
                   <div className="flex flex-wrap gap-2">
                     <ActionButton action={publishReviewPhoto} fields={{ id: r.id, photoUrl: r.photoUrl }} variant="ink" className="rounded-full">
                       Publicar foto
@@ -116,13 +111,14 @@ function ReviewPhoto({ url }: { url: string }) {
 function ReportCard({ r }: { r: ReportRow }) {
   const isOpen = r.status === "OPEN";
   const review = r.review;
+  const appHref = storeAppHref(r.store);
   return (
     <li className={cn("grid gap-3 rounded-[22px] bg-card p-5 shadow-float", !isOpen && "opacity-80")}>
       <div className="flex flex-wrap items-center gap-2 text-[13px]">
         <Badge tone={r.target === "REVIEW" ? "amber" : "lavender"}>{r.target === "REVIEW" ? "Avaliação" : "Loja"}</Badge>
         <b className="font-semibold text-ink">{reportReasonLabel(r.reason)}</b>
         <span className="text-fg-3">· {relative(r.createdAt)}</span>
-        {!isOpen && r.resolution && <Badge tone="mint">{RESOLUTION[r.resolution] ?? "Resolvida"}</Badge>}
+        {!isOpen && r.resolution && <Badge tone="mint">{resolutionLabel(r)}</Badge>}
       </div>
       {r.details && <p className="rounded-2xl bg-sunken px-4 py-2.5 text-[14px] leading-relaxed text-ink">“{r.details}”</p>}
       <p className="text-[12.5px] text-fg-2">Denunciado por {who(r)}</p>
@@ -140,7 +136,7 @@ function ReportCard({ r }: { r: ReportRow }) {
             </Link>
             {review.hiddenAt && <Badge tone="danger">Oculta</Badge>}
           </div>
-          <p className="mt-1.5 text-[14px] leading-relaxed text-fg">{review.comment || "Avaliou sem comentar."}</p>
+          <p className="mt-1.5 whitespace-pre-line text-[14px] leading-relaxed text-fg">{review.comment || "Avaliou sem comentar."}</p>
           {review.photoUrl && (
             <div className="mt-2.5">
               <ReviewPhoto url={review.photoUrl} />
@@ -152,10 +148,12 @@ function ReportCard({ r }: { r: ReportRow }) {
           <Link href={`/admin/lojas/${r.store.id}`} className="font-semibold text-ink underline underline-offset-2">
             {r.store.name}
           </Link>
-          <Link href={`/loja/${r.store.slug}`} target="_blank" className="text-[13px] text-fg-2 underline underline-offset-2">
-            ver no app
-          </Link>
-          {r.store.status !== "ACTIVE" && <Badge tone="danger">{r.store.status === "SUSPENDED" ? "Suspensa" : r.store.status}</Badge>}
+          {appHref && (
+            <Link href={appHref} target="_blank" className="text-[13px] text-fg-2 underline underline-offset-2">
+              ver no app
+            </Link>
+          )}
+          {r.store.status !== "ACTIVE" && <Badge tone="danger">{SHOP_STATUS[r.store.status]}</Badge>}
         </div>
       )}
 

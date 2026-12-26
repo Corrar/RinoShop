@@ -51,9 +51,10 @@ export function Toaster() {
   }, []);
 
   return (
+    // no alto: embaixo moram a barra do app, a sacola e o botão principal das janelas
     <div
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-[calc(86px+env(safe-area-inset-bottom))] z-[100] flex flex-col items-center gap-2 px-4 lg:bottom-6"
+      className="pointer-events-none fixed inset-x-0 top-[calc(12px+env(safe-area-inset-top))] z-[100] flex flex-col items-center gap-2 px-4"
     >
       {list.map((t) => {
         const Icon = ICONS[t.tone];

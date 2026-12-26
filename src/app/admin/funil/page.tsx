@@ -132,7 +132,7 @@ export default async function FunnelPage({ searchParams }: PageProps<"/admin/fun
         <CardHeader>
           <CardTitle className="text-lg text-ink">Por loja</CardTitle>
         </CardHeader>
-        <CardBody className="p-0 sm:p-0">
+        <CardBody className="p-0! sm:p-0!">
           {f.stores.length ? (
             <Table>
               <thead>

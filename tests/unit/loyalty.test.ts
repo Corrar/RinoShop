@@ -186,7 +186,8 @@ describe("textos com o prêmio", () => {
     expect(rewardLabel(r(), null, brl)).toBe("40% off");
     expect(rewardLabel(r({ loyaltyRewardType: "FIXED", loyaltyRewardAmount: 2000 }), null, brl)).toBe("R$ 20,00 de desconto");
     expect(rewardLabel(prod, bolo, brl)).toBe("1 Bolo de pote de ninho");
-    expect(rewardLabel(prod, null, brl)).toBe("prêmio indisponível no momento");
+    // o cliente lê isto no convite do cartão: "ganhe prêmio indisponível" não é promessa
+    expect(rewardLabel(prod, null, brl)).toBe("um prêmio da loja");
   });
   it("progresso", () => {
     expect(progressText({ stamps: 5, rewards: 0 }, { goal: 8 }, "1 Bolo de pote de ninho")).toBe("Faltam 3 compras para ganhar 1 Bolo de pote de ninho");

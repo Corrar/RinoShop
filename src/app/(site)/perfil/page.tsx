@@ -31,6 +31,7 @@ import { Card, Insight, Meter, NavItem, Peek, RowLink, TagPill, UsageRow } from 
 import { SavedAddressesList } from "./saved-addresses-card";
 import { membershipsOf } from "@/lib/staff";
 import { couponHeadline } from "@/lib/cart";
+import { savingsInsight } from "@/lib/order-history";
 import { myCoupons } from "@/lib/referral";
 import { expiresLabel } from "@/components/site/coupon-stub";
 import { listSavedAddresses, type SavedAddressView } from "@/lib/saved-addresses";
@@ -230,7 +231,7 @@ function YouTab({ user, counts, cards, addresses, teams, gifts }: { user: Curren
 
       {gifts.length > 0 && (
         <Card className="rise" title="Seus cupons" caption="Ganhos por indicação. Só a sua conta usa.">
-          <ul className="grid gap-1">
+          <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
             {gifts.map((c) => (
               <li key={c.id}>
                 <Link href={`/loja/${c.store.slug}`} className="-mx-2 flex items-center gap-3 rounded-[16px] px-2 py-2 transition-colors hover:bg-sunken/60">
@@ -428,11 +429,8 @@ async function ActivityTab({
       caption: `quase sempre por volta das ${topOf(hours)![0]}h · em ${plural(orders.length, "pedido", "pedidos")}`,
     });
   }
-  const saved = orders.reduce((s, o) => s + o.discount, 0);
-  if (saved > 0) {
-    const withCoupon = orders.filter((o) => o.discount > 0).length;
-    insights.push({ tag: "Cupons", title: `Você já economizou ${money(saved)}`, caption: `em ${plural(withCoupon, "pedido", "pedidos")} com cupom` });
-  }
+  const savings = savingsInsight(orders);
+  if (savings) insights.push(savings);
   if (counts.reviewCount >= 2 && avg._avg.rating) {
     insights.push({
       tag: "Avaliações",
@@ -470,9 +468,9 @@ async function ActivityTab({
         ) : (
           <div className="flex items-center gap-3">{head}</div>
         )}
-        {r.comment && <p className="mt-2 pl-12 text-[13px] sm:text-[14px] leading-relaxed text-fg">{r.comment}</p>}
+        {r.comment && <p className="mt-2 whitespace-pre-line pl-12 text-[13px] sm:text-[14px] leading-relaxed text-fg">{r.comment}</p>}
         {r.reply && (
-          <p className="ml-12 mt-2 rounded-[14px] bg-sunken px-3 py-2 text-[12.5px] sm:text-[13px] text-fg-2">
+          <p className="ml-12 mt-2 whitespace-pre-line rounded-[14px] bg-sunken px-3 py-2 text-[12.5px] sm:text-[13px] text-fg-2">
             <b className="font-medium text-ink">Resposta da loja:</b> {r.reply}
           </p>
         )}

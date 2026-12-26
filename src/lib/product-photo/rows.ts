@@ -2,6 +2,7 @@ import { z } from "zod";
 import { centsToInput, MAX_MONEY_CENTS, parseMoney } from "@/lib/format";
 import type { ImportRow } from "@/lib/product-import";
 import { normalize } from "@/lib/utils";
+import { DEFAULT_SECTION, withSection } from "./names";
 
 /**
  * Linhas do cadastro por foto: o que a IA leu vira uma lista editável (preço em texto,
@@ -22,7 +23,6 @@ export type PhotoRow = {
   unsure: boolean;
 };
 
-const DEFAULT_SECTION = "Cardápio";
 const clean = (s: string, max: number) => s.replace(/\s+/g, " ").trim().slice(0, max);
 const cents = (s: string) => {
   const v = parseMoney(s);
@@ -38,8 +38,8 @@ const aiItem = z.object({
   unsure: z.boolean(),
 });
 
-/** resposta da ferramenta (lista de produtos) -> linhas editáveis; itens sem sentido saem */
-export function cleanPhotoItems(raw: unknown): PhotoRow[] {
+/** resposta da ferramenta (lista de produtos) -> linhas editáveis; itens sem sentido saem. `noSection`: ver importSection */
+export function cleanPhotoItems(raw: unknown, noSection = DEFAULT_SECTION): PhotoRow[] {
   if (!Array.isArray(raw)) return [];
   /** nome normalizado -> seção normalizada */
   const seen = new Map<string, string>();
@@ -49,11 +49,11 @@ export function cleanPhotoItems(raw: unknown): PhotoRow[] {
     const p = aiItem.safeParse(it);
     if (!p.success) continue;
     let name = clean(p.data.name, 80);
-    const section = clean(p.data.section, 40) || DEFAULT_SECTION;
+    const section = clean(p.data.section, 40) || noSection;
     if (name.length < 2) continue;
     // mesmo nome em outra seção (Calabresa da pizza e da esfiha) é outro produto: leva a seção no nome
     const first = seen.get(normalize(name));
-    if (first != null && first !== normalize(section)) name = `${name} (${section})`.slice(0, 80);
+    if (first != null && first !== normalize(section)) name = withSection(name, section);
     const key = normalize(name);
     if (seen.has(key)) continue;
     seen.set(key, normalize(section));
@@ -86,7 +86,7 @@ const sentRows = z
   .max(PHOTO_MAX_ROWS * 2);
 
 /** confere de novo, no servidor, a lista que o navegador mandou para salvar */
-export function validatePhotoRows(input: unknown): { ok: true; rows: ImportRow[] } | { ok: false; message: string } {
+export function validatePhotoRows(input: unknown, noSection = DEFAULT_SECTION): { ok: true; rows: ImportRow[] } | { ok: false; message: string } {
   const p = sentRows.safeParse(input);
   if (!p.success) return { ok: false, message: "Lista inválida. Leia as fotos de novo." };
   if (!p.data.length) return { ok: false, message: "Nenhum produto para salvar." };
@@ -104,7 +104,9 @@ export function validatePhotoRows(input: unknown): { ok: true; rows: ImportRow[]
         message: Number.isFinite(v) && v > MAX_MONEY_CENTS ? `“${name}”: preço alto demais.` : `“${name}”: falta o preço.`,
       };
     }
-    const key = normalize(name);
+    const section = clean(r.section, 40) || noSection;
+    // o mesmo nome em outra seção pode ser outro produto: a gravação decide
+    const key = `${normalize(name)}|${normalize(section)}`;
     if (seen.has(key)) continue;
     seen.add(key);
     rows.push({
@@ -114,7 +116,7 @@ export function validatePhotoRows(input: unknown): { ok: true; rows: ImportRow[]
       promoPrice: null,
       promoGiven: false,
       description: r.description.trim().slice(0, 400),
-      section: clean(r.section, 40) || DEFAULT_SECTION,
+      section,
       priceType: r.priceType,
     });
   }

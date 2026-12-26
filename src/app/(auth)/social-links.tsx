@@ -1,4 +1,5 @@
 import type { Provider } from "@/lib/oauth";
+import { InAppNotice } from "./in-app-note";
 
 /**
  * Botões de login social, sem nada de servidor: servem tanto às telas de login
@@ -38,6 +39,7 @@ export function SocialLinks({
           Continuar com o Google
         </a>
       )}
+      {providers.includes("google") && <InAppNotice className="rounded-[18px] bg-sunken px-4 py-3 text-ink" />}
       <div className="my-3 flex items-center gap-3 text-[12.5px] font-medium text-fg-3" aria-hidden="true">
         <span className="h-px flex-1 bg-line-2" />
         {divider}

@@ -168,8 +168,10 @@ describe("syncOrderToGoogle", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("agenda apagada pelo lojista: recria e grava o evento", async () => {
+  it("agenda apagada pelo lojista: recria e grava o evento, com os atendimentos que já estavam aceitos", async () => {
     await connect();
+    await db.order.deleteMany({ where: { customerName: NAME } });
+    const earlier = await order("ACCEPTED", `${day}|MORNING`);
     let created = false;
     respond = (c) => {
       if (c.url.includes("oauth2.googleapis.com/token")) return { status: 200, json: { access_token: "at" } };
@@ -184,6 +186,12 @@ describe("syncOrderToGoogle", () => {
     expect(await syncOrderToGoogle(o.id)).toBe("saved");
     expect(created).toBe(true);
     expect((await db.storeGoogleCalendar.findUnique({ where: { storeId: store.id } }))?.calendarId).toBe("cal-2");
+    const inNew = (id: string) => events().some((c) => c.url.includes("/calendars/cal-2/") && c.body.includes(googleEventId(id)));
+    expect([inNew(o.id), inNew(earlier.id)]).toEqual([true, true]);
+    // a agenda nova já tem tudo: o próximo pedido vai sozinho
+    calls = [];
+    expect(await syncOrderToGoogle(o.id)).toBe("saved");
+    expect(events()).toHaveLength(1);
   });
 
   it("falha do Google não derruba nada: devolve 'failed' e guarda o motivo", async () => {

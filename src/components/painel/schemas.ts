@@ -1,7 +1,8 @@
 // Pedaços de validação (zod) reutilizados pelas server actions do painel e do cadastro.
 import { z } from "zod";
-import { onlyDigits } from "@/lib/utils";
+import { phoneDigits } from "@/lib/utils";
 import { MAX_MONEY_CENTS, money, parseMoney } from "@/lib/format";
+import { typedMoneyError } from "@/lib/typed-money";
 import { isOwnImage } from "@/lib/images";
 import { WEEKDAYS } from "@/lib/constants";
 import { cleanMultiline } from "@/lib/multiline";
@@ -26,11 +27,7 @@ export const multilineText = (max: number) =>
 export const optionalPhone = z
   .string()
   .optional()
-  .transform((v) => {
-    let d = onlyDigits(v);
-    if (d.startsWith("55") && d.length > 11) d = d.slice(2);
-    return d || null;
-  })
+  .transform((v) => phoneDigits(v) || null)
   .refine((d) => !d || (d.length >= 10 && d.length <= 11), "Informe DDD + número, ex.: (18) 99876-5432.");
 
 export const requiredPhone = optionalPhone.refine((d) => Boolean(d), "Informe um número com DDD.");
@@ -108,16 +105,13 @@ export const moneyField = ({
         return null;
       }
       const cents = parseMoney(text);
-      if (!Number.isFinite(cents)) {
-        ctx.addIssue({ code: "custom", message: "Valor inválido. Use o formato 12,50." });
-        return z.NEVER;
-      }
       if (cents < min) {
         ctx.addIssue({ code: "custom", message: min > 0 ? `Informe ${label} maior que ${money(min - 1)}.` : "O valor não pode ser negativo." });
         return z.NEVER;
       }
-      if (cents > max) {
-        ctx.addIssue({ code: "custom", message: `Valor alto demais (máximo ${money(max)}).` });
+      const wrong = typedMoneyError(text, max);
+      if (wrong) {
+        ctx.addIssue({ code: "custom", message: wrong });
         return z.NEVER;
       }
       return cents;

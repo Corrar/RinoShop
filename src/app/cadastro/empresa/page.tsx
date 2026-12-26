@@ -10,6 +10,7 @@ import { HOME_CITY } from "@/lib/city-search";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { planNoteFor } from "@/lib/painel-app-mode";
 import { Logo } from "@/components/brand/logo";
+import { storeKindOf } from "@/lib/verticals";
 import { OnboardingLook, OnboardingWizard } from "@/components/painel/onboarding-wizard";
 import { OTHER_CATEGORY_SLUG } from "@/lib/constants";
 import { registerBusiness, saveStoreLook } from "./actions";
@@ -67,6 +68,7 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
             action={saveStoreLook}
             store={{
               name: store.name,
+              kind: storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }),
               tagline: store.tagline,
               brandColor: store.brandColor,
               logoUrl: store.logoUrl,

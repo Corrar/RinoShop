@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { orderButtonLabel } from "@/lib/order-whatsapp";
 import { orderNextLabel, orderStatusLabel } from "@/lib/constants";
 import { liveOrders } from "@/lib/home-personal-rules";
-import { orderStatusPush } from "@/lib/push";
-import { canSchedule, isScheduled, isScheduleTime, reminderDelay, scheduleDays, scheduleDue, slotInstant } from "@/lib/scheduled-order";
+import { orderStatusPush, waitingTitle } from "@/lib/push";
+import { canSchedule, isScheduled, isScheduleTime, orderLate, reminderDelay, scheduleDays, scheduleDue, slotInstant, takesEta } from "@/lib/scheduled-order";
 
 /** quarta-feira 23/12/2026 no horário de Brasília */
 const at = (hhmm: string, day = "2026-12-23") => new Date(`${day}T${hhmm}:00-03:00`);
@@ -80,6 +80,36 @@ describe("pedido agendado gravado", () => {
   });
 });
 
+describe("previsão em minutos ao aceitar", () => {
+  const now = at("10:00", "2026-12-26"); // sábado
+  const o = (preferredSlot: string | null, slotMinutes: number | null = null, extra = {}) => ({ preferredSlot, slotMinutes, ...extra });
+  it("só para o que é para agora ou para hoje sem hora certa", () => {
+    expect(takesEta(o(null), now)).toBe(true);
+    expect(takesEta(o("2026-12-26|AFTERNOON"), now)).toBe(true);
+    // hora marcada ou outro dia: quem manda é o combinado
+    expect(takesEta(o("2026-12-28|09:00", 60), now)).toBe(false);
+    expect(takesEta(o("2026-12-26|15:00", 60), now)).toBe(false);
+    expect(takesEta(o("2026-12-26|19:00"), now)).toBe(false);
+    expect(takesEta(o("2026-12-28|MORNING"), now)).toBe(false);
+    // encomenda: a previsão é em dias
+    expect(takesEta(o("2026-12-28|MORNING", null, { leadTimeDays: 5 }), now)).toBe(true);
+  });
+  it("o dia é o do relógio da loja: 0h30 de domingo em Brasília ainda é sábado em Três Lagoas", () => {
+    const late = at("00:30", "2026-12-27");
+    expect(takesEta(o("2026-12-27|ANY"), late)).toBe(true);
+    expect(takesEta(o("2026-12-27|ANY", null, { tz: "America/Campo_Grande" }), late)).toBe(false);
+  });
+  it("atendimento marcado atrasa pela hora dele, não pela previsão nem pela hora do aceite", () => {
+    const b = { status: "ACCEPTED", createdAt: at("09:00", "2026-12-26").toISOString(), acceptedAt: at("09:05", "2026-12-26").toISOString(), etaMinutes: 30, preferredSlot: "2026-12-28|09:00", slotMinutes: 60 };
+    expect(orderLate(b, now)).toBe(false);
+    expect(orderLate(b, at("09:01", "2026-12-28"))).toBe(true);
+    expect(orderLate({ ...b, preferredSlot: null, slotMinutes: null }, now)).toBe(true);
+    // esperando a loja aceitar: 5 minutos, menos no agendado que ainda está longe
+    expect(orderLate({ ...b, status: "NEW", acceptedAt: null }, now)).toBe(true);
+    expect(orderLate({ ...b, status: "NEW", acceptedAt: null, slotMinutes: null }, now)).toBe(false);
+  });
+});
+
 describe("no topo do início", () => {
   const now = at("17:00", "2026-12-26");
   const o = { channel: "APP", status: "ACCEPTED", createdAt: at("23:30") };
@@ -120,6 +150,10 @@ describe("textos", () => {
         expect(p?.title).toMatch(/confirmou seu pedido/);
         expect(p?.body).not.toMatch(/preparad|entrega|ficar pronto/);
       }
+  });
+  it("lembrete de pedido parado conta como as outras telas", () => {
+    expect(waitingTitle(7, 12)).toBe("Pedido #0007 esperando há 12 min");
+    expect(waitingTitle(7, 605)).toBe("Pedido #0007 esperando há 10 h 5 min");
   });
   it("botão da sacola", () => {
     const b = { sending: false, paused: false, closed: false, onlyQuote: false, viaWhatsApp: true, openLabel: "Abre às 18:00" };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookableWhenClosed, bookingMinutes, bookingSaveError, freeTimes, parseBooking, periodOfTime, pickProfessional, timeBookingOn, toMinutes, type Busy, bookingTooLong, MAX_BOOKING_MINUTES } from "@/lib/booking";
+import { bookableWhenClosed, bookingMinutes, bookingSaveError, busyPros, freeTimes, parseBooking, periodOfTime, pickProfessional, timeBookingOn, toMinutes, type Busy, bookingTooLong, MAX_BOOKING_MINUTES } from "@/lib/booking";
 
 // sexta, 18/12/2026, 10h em São Paulo; o sábado é 19/12
 const NOW = new Date("2026-12-18T13:00:00Z");
@@ -93,6 +93,24 @@ describe("horário marcado: horários livres", () => {
     expect(freeTimes(opts)).not.toContain("09:00");
     expect(freeTimes({ ...opts, pro: "b" })).not.toContain("09:00");
     expect(pickProfessional({ ...opts, time: "09:00" })).toBeNull();
+  });
+
+  it("profissional tirada e cadastrada de novo continua com os horários que já tinha", () => {
+    const again = { id: "novo", name: "Ana", days: [6] };
+    // o pedido guardou o id antigo e o nome da época
+    for (const name of ["Ana", " ana ", "Aná"]) {
+      const busy: Busy[] = busyPros("a", name, [again, BIA]).map((pro) => ({ day: SAT, start: 540, end: 600, pro }));
+      const opts = { ...base, busy, pros: [again, BIA] };
+      expect(pickProfessional({ ...opts, pro: "novo", time: "09:00" })).toBeNull();
+      expect(freeTimes({ ...opts, pro: "novo" })).not.toContain("09:00");
+      expect(freeTimes({ ...opts, pro: "b" })).toContain("09:00");
+    }
+    // quem está no cadastro vale pelo id, mesmo que o nome tenha mudado ou exista outra igual
+    expect(busyPros("a", "Bia", [ANA, BIA])).toEqual(["a"]);
+    // saiu de vez: não ocupa as colegas; sem profissional, ocupa todas
+    expect(busyPros("z", "Cris", [ANA, BIA])).toEqual(["z"]);
+    expect(busyPros("z", null, [ANA, BIA])).toEqual(["z"]);
+    expect(busyPros(null, null, [ANA, BIA])).toEqual([null]);
   });
 
   it("profissional que não atende no dia não tem horário", () => {

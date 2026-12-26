@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { multilineText } from "@/components/painel/schemas";
 import { db } from "./db";
 import { recalcStoreRating } from "./ratings";
 import { REPORT_DETAILS_MAX, REPORT_REASON_CODES } from "./report-reasons";
@@ -16,7 +17,7 @@ export const reportSchema = z
     target: z.enum(["REVIEW", "STORE"]),
     id: z.string().min(1).max(40),
     reason: z.enum(REPORT_REASON_CODES, "Escolha um motivo."),
-    details: z.string().trim().max(REPORT_DETAILS_MAX, `Use no máximo ${REPORT_DETAILS_MAX} caracteres.`).default(""),
+    details: multilineText(REPORT_DETAILS_MAX).default(""),
   })
   .refine((r) => r.reason !== "OTHER" || r.details.length >= 5, {
     path: ["details"],
@@ -29,7 +30,7 @@ export type CreateReportResult =
   | { ok: true; created: boolean; storeName: string; first: boolean }
   | { ok: false; message: string };
 
-/** Hash do IP de quem denuncia sem conta (identifica repetição sem guardar o IP) */
+/** Hash do IP de quem denuncia sem conta (identifica repetição sem guardar o IP); a faxina diária o apaga depois de um dia (lib/retention.ts) */
 export function reportVisitor(ip: string) {
   return createHash("sha256").update(`${process.env.AUTH_SECRET}|report|${ip}`).digest("hex").slice(0, 24);
 }
@@ -135,7 +136,9 @@ export async function listReports() {
     resolvedAt: true,
     createdAt: true,
     reporter: { select: { name: true, email: true, role: true } },
-    store: { select: { id: true, name: true, slug: true, status: true, ownerId: true } },
+    store: {
+      select: { id: true, name: true, slug: true, status: true, ownerId: true, owner: { select: { active: true } }, category: { select: { active: true } } },
+    },
     review: { select: { id: true, rating: true, comment: true, photoUrl: true, hiddenAt: true, createdAt: true, user: { select: { name: true, email: true } } } },
   } as const;
   const [open, resolved] = await Promise.all([

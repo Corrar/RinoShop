@@ -2,9 +2,11 @@
 
 import { useId, useState } from "react";
 import { Check, Clock, Copy, Tag, X } from "lucide-react";
-import { couponScope } from "@/lib/cart";
+import { couponScope, nothingPriced } from "@/lib/cart";
 import { money } from "@/lib/format";
+import { cleanMultiline, oneLine } from "@/lib/multiline";
 import { cn } from "@/lib/utils";
+import type { StoreKind } from "@/lib/verticals";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { copyText } from "@/components/site/copy-code-button";
 import { toast as notice } from "@/components/ui/toast";
@@ -57,7 +59,7 @@ export function CouponStrip() {
 }
 
 /** "Cupom de 5%", "Cupom de entrega grátis"… */
-const couponName = (c: StoreCoupon) => couponPillText({ discountType: c.discountType, discountValue: c.discountValue }, 1).replace(" disponível", "");
+const couponName = (c: StoreCoupon, kind: StoreKind) => couponPillText({ discountType: c.discountType, discountValue: c.discountValue }, 1, kind).replace(" disponível", "");
 const minText = (c: StoreCoupon) => (c.minOrder ? `Pedido mín. ${money(c.minOrder)}` : "Sem pedido mínimo");
 
 /** A condição que cabe no cartão baixo; o resto está na folha */
@@ -70,10 +72,11 @@ function shortRule(c: StoreCoupon) {
 
 /** Copiar o código e aplicar (ou tirar) da sacola: a mesma regra no cartão grande e na folha */
 function useCoupon(c: StoreCoupon) {
-  const { store, enabled, coupon, applyCoupon, removeCoupon, toast, totals } = useStorePage();
+  const { store, lines, enabled, coupon, applyCoupon, removeCoupon, toast, totals } = useStorePage();
   const [copied, setCopied] = useState(false);
   const label = expiresLabel(c.endsAt ? new Date(c.endsAt) : null, undefined, store.tz);
   return {
+    store,
     enabled,
     applied: coupon?.id === c.id,
     copied,
@@ -93,7 +96,7 @@ function useCoupon(c: StoreCoupon) {
     apply() {
       const res = applyCoupon(c.code);
       track({ storeId: store.id, type: "COUPON_COPY", source: store.source, refId: c.id });
-      if (res.ok) toast(totals.count ? `${c.code} aplicado na sacola` : `${c.code} guardado — vale quando você adicionar itens`, "ok");
+      if (res.ok) toast(totals.count && !nothingPriced(lines) ? `${c.code} aplicado na sacola` : `${c.code} guardado. Ele vale quando a sacola tiver um item com preço.`, "ok");
       return res;
     },
     remove() {
@@ -106,7 +109,7 @@ function useCoupon(c: StoreCoupon) {
 
 /** Cartão baixo do celular: o que o cupom dá e a condição principal; o toque abre as regras */
 function CouponCardlet({ c, onOpen }: { c: StoreCoupon; onOpen: () => void }) {
-  const { coupon, totals } = useStorePage();
+  const { store, coupon, totals } = useStorePage();
   const applied = coupon?.id === c.id;
   // aplicado, mas ainda sem valer (falta o mínimo ou entrar na conta): a condição continua à vista
   const pending = applied && !totals.coupon?.valid;
@@ -124,7 +127,7 @@ function CouponCardlet({ c, onOpen }: { c: StoreCoupon; onOpen: () => void }) {
         {applied ? <Check className="size-[17px]" strokeWidth={2.6} aria-hidden /> : <Tag className="size-4" strokeWidth={2} aria-hidden />}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 text-[13px] font-semibold leading-[1.2] text-mint">{couponName(c)}</span>
+        <span className="line-clamp-2 text-[13px] font-semibold leading-[1.2] text-mint">{couponName(c, store.kind)}</span>
         <span className="sr-only">, </span>
         <span className={cn("mt-0.5 line-clamp-2 text-[11.5px] leading-tight", applied && !pending ? "font-semibold text-mint" : "text-fg-2")}>
           {!applied ? shortRule(c) : !pending ? "Aplicado" : totals.count > 0 && totals.coupon?.needsLogin ? "Aplicado • falta entrar" : `Aplicado • ${shortRule(c).replace(/^./, (l) => l.toLowerCase())}`}
@@ -136,16 +139,17 @@ function CouponCardlet({ c, onOpen }: { c: StoreCoupon; onOpen: () => void }) {
 }
 
 /** Folha do cupom no celular: regras completas, código para copiar e Aplicar */
-function CouponDetails({ c, titleId, onClose }: { c: StoreCoupon; titleId: string; onClose: () => void }) {
-  const { enabled, applied, copied, label, soon, accountOnly, copy, apply, remove } = useCoupon(c);
+export function CouponDetails({ c, titleId, onClose }: { c: StoreCoupon; titleId: string; onClose: () => void }) {
+  const { store, enabled, applied, copied, label, soon, accountOnly, copy, apply, remove } = useCoupon(c);
   const [error, setError] = useState<string | null>(null);
-  const rules = [minText(c), couponScope(c.discountType), c.firstOrderOnly && "Primeiro pedido", accountOnly && "Só com conta"].filter(Boolean) as string[];
+  const rules = [minText(c), couponScope(c.discountType, store.kind), c.firstOrderOnly && "Primeiro pedido", accountOnly && "Só com conta"].filter(Boolean) as string[];
+  const written = cleanMultiline(c.description);
   return (
     <>
       <SheetHeader
         title={
           <>
-            {couponName(c)}
+            {couponName(c, store.kind)}
             {c.mine && <span className="ml-1.5 inline-block rounded-full bg-mint-soft px-2 py-0.5 align-[1px] text-[11.5px] text-mint">Só seu</span>}
           </>
         }
@@ -154,6 +158,7 @@ function CouponDetails({ c, titleId, onClose }: { c: StoreCoupon; titleId: strin
       />
       <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-4 pt-3">
         <p className="text-[14px] font-medium leading-snug text-ink [overflow-wrap:anywhere]">{c.title}</p>
+        {written && <p className="mt-1 whitespace-pre-line text-[13px] leading-snug text-fg-2 [overflow-wrap:anywhere]">{written}</p>}
         <ul className="mt-2 grid gap-1.5 text-[13px] leading-snug text-fg-2">
           {rules.map((r) => (
             <li key={r} className="flex items-start gap-2">
@@ -221,7 +226,8 @@ function CouponDetails({ c, titleId, onClose }: { c: StoreCoupon; titleId: strin
 
 /** Cartão completo (tablet e computador) */
 function CouponTicket({ c }: { c: StoreCoupon }) {
-  const { enabled, applied, copied, label, soon, accountOnly, copy, apply, remove, toast } = useCoupon(c);
+  const { store, enabled, applied, copied, label, soon, accountOnly, copy, apply, remove, toast } = useCoupon(c);
+  const written = oneLine(c.description);
 
   return (
     <div
@@ -236,17 +242,18 @@ function CouponTicket({ c }: { c: StoreCoupon }) {
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-[14px] font-semibold text-mint">
-            {couponName(c)}
+            {couponName(c, store.kind)}
             {c.mine && <span className="ml-1.5 rounded-full bg-mint-soft px-2 py-0.5 text-[11.5px]">Só seu</span>}
           </p>
           <p className="line-clamp-1 text-[13px] text-fg">{c.title}</p>
+          {written && <p className="mt-0.5 text-[12.5px] leading-snug text-fg-2 [overflow-wrap:anywhere]">{written}</p>}
           <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[12px] text-fg-2">
             {/* o "•" vai junto do item seguinte: ao quebrar a linha não sobra bolinha no fim */}
             <span>{minText(c)}</span>
-            {couponScope(c.discountType) && (
+            {couponScope(c.discountType, store.kind) && (
               <span className="whitespace-nowrap">
                 <span aria-hidden className="mr-1.5">•</span>
-                {couponScope(c.discountType)}
+                {couponScope(c.discountType, store.kind)}
               </span>
             )}
             {c.firstOrderOnly && (
@@ -269,7 +276,7 @@ function CouponTicket({ c }: { c: StoreCoupon }) {
           </p>
         </div>
       </div>
-      <div className="mt-2.5 flex items-center gap-2">
+      <div className="mt-auto flex items-center gap-2 pt-2.5">
         <button
           type="button"
           onClick={() => void copy()}
@@ -296,7 +303,7 @@ function CouponTicket({ c }: { c: StoreCoupon }) {
             }}
             className={cn(
               "inline-flex h-9 shrink-0 items-center gap-1 rounded-full px-3.5 text-[13px] font-semibold transition-[background-color,color,transform] active:scale-[.97]",
-              applied ? "bg-mint-soft text-mint hover:bg-[#d9efe1]" : "bg-coral text-white hover:brightness-95",
+              applied ? "bg-mint-soft text-mint hover:brightness-95" : "bg-coral text-white hover:brightness-95",
             )}
           >
             {applied ? (

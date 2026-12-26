@@ -6,6 +6,7 @@ import {
   useActionState,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ComponentProps,
   type FormEvent,
@@ -14,6 +15,8 @@ import {
 } from "react";
 import { Check, Loader2, Plus, X } from "lucide-react";
 import { cn, readableOn } from "@/lib/utils";
+import { focusFirstError } from "@/lib/form-focus";
+import { typeThousands } from "@/lib/format";
 import { Emoji } from "@/components/brand/emoji";
 import { Input } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
@@ -28,16 +31,31 @@ export function scrollToTopOf(el: HTMLElement | null, offset = 80) {
 
 /**
  * useActionState + envio manual (evita o reset automático de formulário do React 19,
- * que apagaria o que o lojista digitou quando a validação falha).
+ * que apagaria o que o lojista digitou quando a validação falha). Recusado, leva a tela ao
+ * primeiro campo com erro (`ownFocus`: o formulário já cuida disso).
  */
 export function useActionForm(
   action: (prev: ActionState, fd: FormData) => Promise<ActionState>,
-  initial: ActionState = null,
+  { ownFocus = false }: { ownFocus?: boolean } = {},
 ) {
   const safe = useMemo(() => safeAction(action), [action]);
-  const [state, dispatch, pending] = useActionState(safe, initial);
+  const [state, dispatch, pending] = useActionState(safe, null);
+  const form = useRef<HTMLFormElement | null>(null);
+  useEffect(() => {
+    if (ownFocus || !state || state.ok || !state.errors) return;
+    // o formulário pode trocar de assunto antes de mostrar o campo: tenta por meio segundo
+    let tries = 0;
+    let t = 0;
+    const go = () => {
+      if (!form.current || focusFirstError(form.current, state.errors) || ++tries > 6) return;
+      t = window.setTimeout(go, 80);
+    };
+    t = window.setTimeout(go, 80);
+    return () => window.clearTimeout(t);
+  }, [state, ownFocus]);
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    form.current = e.currentTarget;
     const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLElement | null;
     const fd = new FormData(e.currentTarget, submitter);
     startTransition(() => dispatch(fd));
@@ -148,7 +166,7 @@ export function ColorField({
             if (HEX.test(v)) onChange(v.toUpperCase());
           }}
           maxLength={7}
-          className="w-32 uppercase tabular-nums"
+          className="w-32! uppercase tabular-nums"
           aria-label="Código da cor (hex)"
           placeholder="#EA1D2C"
         />
@@ -250,7 +268,12 @@ export function TagInput({
 }
 
 /** Campo de dinheiro com prefixo R$ (o servidor converte com parseMoney) */
-export function MoneyInput({ className, onChange, ...props }: Omit<ComponentProps<"input">, "type">) {
+export function MoneyInput({
+  className,
+  onChange,
+  thousands,
+  ...props
+}: Omit<ComponentProps<"input">, "type"> & { /** preço alto (veículo): põe os pontos enquanto a pessoa digita */ thousands?: boolean }) {
   return (
     <div className={cn("relative", className)}>
       <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[15px] text-fg-3">R$</span>
@@ -262,8 +285,15 @@ export function MoneyInput({ className, onChange, ...props }: Omit<ComponentProp
         {...props}
         onChange={(e) => {
           // só números, vírgula e ponto (letras coladas no preço somem na hora)
-          const clean = e.target.value.replace(/[^\d.,]/g, "");
-          if (clean !== e.target.value) e.target.value = clean;
+          const el = e.target;
+          const clean = thousands ? typeThousands(el.value) : el.value.replace(/[^\d.,]/g, "");
+          if (clean !== el.value) {
+            // o cursor fica onde estava, contado do fim (os pontos entram antes dele)
+            const fromEnd = el.value.length - (el.selectionEnd ?? el.value.length);
+            el.value = clean;
+            const at = Math.max(0, clean.length - fromEnd);
+            el.setSelectionRange(at, at);
+          }
           onChange?.(e);
         }}
       />

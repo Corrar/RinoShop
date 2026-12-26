@@ -2,7 +2,8 @@
 
 import { useSyncExternalStore } from "react";
 import type { SendQuoteResult } from "@/app/(site)/loja/[slug]/quote-actions";
-import { newKey } from "@/components/site/cart/placed-view";
+import { storedKeys } from "@/components/site/cart/local-store";
+import { newKey } from "@/components/site/cart/order-key";
 
 /* Rascunho e chave de envio do orçamento, por loja, guardados na aba (sessionStorage) */
 
@@ -29,7 +30,8 @@ export type QuoteDraft = { text: string; wishDate: string; photosLost: boolean }
 const EMPTY: QuoteDraft = { text: "", wishDate: "", photosLost: false };
 const drafts = new Map<string, QuoteDraft>();
 const listeners = new Set<() => void>();
-const draftName = (storeId: string) => `vitraa:quote-draft:${storeId}`;
+const DRAFT = "vitraa:quote-draft:";
+const draftName = (storeId: string) => DRAFT + storeId;
 
 export function getQuoteDraft(storeId: string): QuoteDraft {
   const known = drafts.get(storeId);
@@ -62,7 +64,8 @@ export const useQuoteDraft = (storeId: string) => useSyncExternalStore(subscribe
 /* ------------------------------ envio ------------------------------ */
 
 const keys = new Map<string, string>();
-const keyName = (storeId: string) => `vitraa:quote-key:${storeId}`;
+const KEY = "vitraa:quote-key:";
+const keyName = (storeId: string) => KEY + storeId;
 /** fotos de cada envio já feito com a chave guardada */
 const sentPhotos = new Map<string, string[]>();
 const photosName = (storeId: string) => `vitraa:quote-photos:${storeId}`;
@@ -91,6 +94,13 @@ function readSentPhotos(storeId: string): string[] {
   } catch {
     return [];
   }
+}
+
+/** A conta saiu desta aba: rascunhos e chaves de envio de todas as lojas saem junto */
+export function clearQuoteDrafts() {
+  const ids = (prefix: string) => storedKeys(prefix, () => sessionStorage).map((k) => k.slice(prefix.length));
+  new Set([...drafts.keys(), ...ids(DRAFT)]).forEach((id) => setQuoteDraft(id, null));
+  new Set([...keys.keys(), ...ids(KEY)]).forEach(dropKey);
 }
 
 /** Resumo do conteúdo das fotos do envio: a mesma foto escolhida de novo dá o mesmo resumo */

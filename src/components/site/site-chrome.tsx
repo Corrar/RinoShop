@@ -40,7 +40,7 @@ export async function SiteChrome({ children }: { children: React.ReactNode }) {
         </HideOn>
       </div>
       <MobileTabBar user={siteUser} />
-      {user && <CustomerSeed name={user.name} phone={user.phone} />}
+      <CustomerSeed name={user?.name ?? ""} phone={user?.phone ?? null} />
       <AddressAccountSync />
       <CartReminderSync />
       </AccountProvider>

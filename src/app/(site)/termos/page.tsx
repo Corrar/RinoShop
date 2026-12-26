@@ -77,8 +77,8 @@ export default async function TermsPage() {
 
       <h2>7. Mudanças nestes termos</h2>
       <p>
-        Podemos atualizar estes termos quando o app mudar. A data no topo mostra a última versão, e mudanças importantes
-        serão avisadas no app. Continuar usando o {s.platformName} depois disso significa concordar com a nova versão.
+        Podemos atualizar estes termos quando o app mudar. A data no topo desta página mostra quando foi a última
+        mudança. Continuar usando o {s.platformName} depois disso significa concordar com a nova versão.
       </p>
 
       <h2>8. Lei e foro</h2>

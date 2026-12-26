@@ -24,6 +24,16 @@ function readRaw(key: string): string | null {
   }
 }
 
+/** As chaves guardadas no aparelho (ou na aba) que começam assim; storage bloqueado = nenhuma */
+export function storedKeys(prefix: string, storage: () => Storage = () => window.localStorage): string[] {
+  try {
+    const s = storage();
+    return Array.from({ length: s.length }, (_, i) => s.key(i)).filter((k): k is string => k !== null && k.startsWith(prefix));
+  } catch {
+    return [];
+  }
+}
+
 export function createLocalStore<T>(key: string, fallback: T, parse: (value: unknown) => T | null): LocalStore<T> {
   let raw: string | null | undefined; // undefined = ainda não lido
   let value = fallback;
@@ -62,7 +72,8 @@ export function createLocalStore<T>(key: string, fallback: T, parse: (value: unk
       try {
         window.localStorage.setItem(key, r);
       } catch {
-        /* sem storage: mantém só em memória */
+        // sem storage ou cheio: vale só em memória. Lá ficou o texto antigo; sem anotar isso, a próxima leitura o traria de volta
+        raw = readRaw(key);
       }
       emit();
     },
@@ -72,7 +83,7 @@ export function createLocalStore<T>(key: string, fallback: T, parse: (value: unk
       try {
         window.localStorage.removeItem(key);
       } catch {
-        /* ignore */
+        raw = readRaw(key);
       }
       emit();
     },

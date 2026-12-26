@@ -1,25 +1,17 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { Moon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { THEME_KEY, THEME_OPTIONS, applyTheme, parseTheme, type ThemeChoice } from "@/lib/theme";
+import { THEME_KEY, THEME_OPTIONS, applyTheme, savedTheme, type ThemeChoice } from "@/lib/theme";
 
 const CHANGED = "vitraa:tema-mudou";
-
-function readChoice(): ThemeChoice {
-  try {
-    return parseTheme(localStorage.getItem(THEME_KEY));
-  } catch {
-    return "claro";
-  }
-}
 
 /** avisa quando o tema muda nesta aba ou em outra aba do mesmo aparelho */
 function subscribe(on: () => void) {
   const fromOtherTab = (e: StorageEvent) => {
     if (e.key !== THEME_KEY) return;
-    applyTheme(readChoice());
+    applyTheme(savedTheme());
     on();
   };
   window.addEventListener(CHANGED, on);
@@ -32,16 +24,7 @@ function subscribe(on: () => void) {
 
 /** Escolha do tema (Claro / Escuro / Do celular). Fica salva neste aparelho. */
 export function ThemePicker({ className }: { className?: string }) {
-  const choice = useSyncExternalStore(subscribe, readChoice, () => null);
-
-  // com "do celular", acompanha a troca do aparelho enquanto a página está aberta
-  useEffect(() => {
-    if (choice !== "sistema") return;
-    const q = window.matchMedia("(prefers-color-scheme: dark)");
-    const on = () => applyTheme("sistema");
-    q.addEventListener("change", on);
-    return () => q.removeEventListener("change", on);
-  }, [choice]);
+  const choice = useSyncExternalStore(subscribe, savedTheme, () => null);
 
   function pick(next: ThemeChoice) {
     try {
@@ -53,7 +36,7 @@ export function ThemePicker({ className }: { className?: string }) {
   }
 
   return (
-    <div className={cn("grid gap-2.5 px-3.5 py-2.5 sm:gap-3 sm:px-4 sm:py-3.5", className)}>
+    <div className={cn("grid grid-cols-[minmax(0,1fr)] gap-2.5 px-3.5 py-2.5 sm:gap-3 sm:px-4 sm:py-3.5", className)}>
       <span className="flex min-w-0 items-center gap-3">
         <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sunken text-ink sm:size-10 [&_svg]:size-[17px] sm:[&_svg]:size-[18px]" aria-hidden>
           <Moon />

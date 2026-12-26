@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useActionState, useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { ArrowRight, Eye, EyeOff, Lock, Mail, Phone, UserRound, type LucideIcon } from "lucide-react";
+import { keepValuesOnError } from "@/components/admin/action-state";
 import { Field, Input } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 import { FormMessage } from "@/components/ui/misc";
@@ -25,15 +26,32 @@ const authInput =
   "h-[46px]! rounded-[14px] border-[1.5px] border-line-2 bg-white pl-10 text-[15.5px] placeholder:text-[14px] hover:border-ink/30 sm:h-[52px]! sm:pl-11 sm:placeholder:text-[15px] " +
   "focus:border-ink focus:bg-white aria-[invalid=true]:border-danger";
 
-/** Depois de enviar com erro: leva o foco ao primeiro campo marcado (ou à mensagem geral) */
-function useFocusFirstError(state: AuthState) {
-  const ref = useRef<HTMLFormElement>(null);
+/**
+ * Envio dos formulários de conta. Depois de um erro, o que foi digitado fica nos campos (o React 19 limpa o
+ * formulário a cada envio) e o foco vai ao primeiro campo marcado, ou à mensagem geral.
+ */
+export function useAuthForm(send: (prev: AuthState, fd: FormData) => Promise<AuthState>) {
+  const [guard] = useState(() => keepValuesOnError(send));
+  const [state, action] = useActionState<AuthState, FormData>(guard.action, null);
+  const form = useRef<HTMLFormElement>(null);
+  // ref com limpeza: o formulário pode sair da tela e voltar (Esqueci a senha)
+  const formRef = useCallback(
+    (el: HTMLFormElement) => {
+      form.current = el;
+      el.addEventListener("reset", guard.onReset);
+      return () => {
+        form.current = null;
+        el.removeEventListener("reset", guard.onReset);
+      };
+    },
+    [guard],
+  );
   useEffect(() => {
-    if (!state || state.ok || !ref.current) return;
-    const field = ref.current.querySelector<HTMLElement>('[aria-invalid="true"]');
-    (field ?? ref.current.querySelector<HTMLElement>('[role="alert"]'))?.focus();
+    if (!state || state.ok || !form.current) return;
+    const field = form.current.querySelector<HTMLElement>('[aria-invalid="true"]');
+    (field ?? form.current.querySelector<HTMLElement>('[role="alert"]'))?.focus();
   }, [state]);
-  return ref;
+  return { state, action, formRef };
 }
 
 export function AuthField({
@@ -165,8 +183,7 @@ function StrengthMeter({ value }: { value: string }) {
 }
 
 export function LoginForm({ next }: { next?: string }) {
-  const [state, action] = useActionState<AuthState, FormData>(safeLogin, null);
-  const formRef = useFocusFirstError(state);
+  const { state, action, formRef } = useAuthForm(safeLogin);
   return (
     <form ref={formRef} action={action} className="grid gap-3.5 sm:gap-5" noValidate>
       {next && <input type="hidden" name="next" value={next} />}
@@ -204,8 +221,7 @@ export function LoginForm({ next }: { next?: string }) {
 }
 
 export function ResetPasswordForm({ token, cta }: { token: string; cta: string }) {
-  const [state, action] = useActionState<AuthState, FormData>(safeReset, null);
-  const formRef = useFocusFirstError(state);
+  const { state, action, formRef } = useAuthForm(safeReset);
   return (
     <form ref={formRef} action={action} className="grid gap-4" noValidate>
       <input type="hidden" name="token" value={token} />
@@ -225,8 +241,7 @@ export function ResetPasswordForm({ token, cta }: { token: string; cta: string }
 
 /** fromOrder: veio de um pedido feito sem conta (o nome e o WhatsApp já estão na sacola deste aparelho) */
 export function SignupForm({ next, fromOrder = false }: { next?: string; fromOrder?: boolean }) {
-  const [state, action] = useActionState<AuthState, FormData>(safeSignup, null);
-  const formRef = useFocusFirstError(state);
+  const { state, action, formRef } = useAuthForm(safeSignup);
   const [pw, setPw] = useState("");
   // sai do aparelho, nunca da URL. Entra como valor inicial (defaultValue) depois da hidratação: o
   // navegador só mostra no campo em que a pessoa ainda não mexeu

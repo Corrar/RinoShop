@@ -17,7 +17,7 @@ export function DraftNotice({
   if (!show) return null;
   return (
     <div role="status" className="flex animate-fade-up items-center gap-3 rounded-[20px] bg-card py-3 pl-3 pr-3 shadow-float">
-      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-mint-soft text-[#2e7d4f]" aria-hidden>
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-mint-soft text-mint-deep" aria-hidden>
         <History className="size-[18px]" strokeWidth={2.4} />
       </span>
       <div className="min-w-0 flex-1">

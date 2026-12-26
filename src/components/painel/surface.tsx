@@ -79,7 +79,7 @@ export function StatCell({
       <p className="mt-2 flex min-w-0 items-center gap-1 text-[12px] text-fg-3">
         {delta ? (
           <>
-            <span className={cn("inline-flex shrink-0 items-center gap-0.5 font-semibold", delta.up ? "text-[#2e7d4f]" : "text-coral")}>
+            <span className={cn("inline-flex shrink-0 items-center gap-0.5 font-semibold", delta.up ? "text-mint-deep" : "text-coral")}>
               {delta.up ? <TrendingUp className="size-3.5" /> : <TrendingDown className="size-3.5" />}
               {delta.text}
             </span>

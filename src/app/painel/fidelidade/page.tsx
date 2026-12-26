@@ -9,6 +9,8 @@ import { walletOpenTo } from "@/lib/google-wallet";
 import { openState } from "@/lib/hours";
 import { CARD_STYLES, STAMP_ICONS, resolveLook, type CardStyle, type StampIcon } from "@/lib/loyalty-look";
 import { getAvgTicket, getLoyaltySummary, listRewardProducts } from "@/lib/loyalty-server";
+import { storeTakesAppOrders } from "@/lib/queries/app-orders";
+import { storeKindOf } from "@/lib/verticals";
 import { BigHeader, SURFACE, SectionHead, StatCell } from "@/components/painel/surface";
 import { LoyaltyForm } from "@/components/painel/loyalty-form";
 import { NearbySpot } from "@/components/painel/nearby-spot";
@@ -20,10 +22,11 @@ export default async function FidelidadePage() {
   const { store, user } = await requireMerchant();
   const rules = loyaltyRules(store);
   // ticket médio: base para mostrar quanto o prêmio custa de verdade
-  const [summary, avgTicket, products] = await Promise.all([
+  const [summary, avgTicket, products, takesOrders] = await Promise.all([
     getLoyaltySummary(store.id, rules),
     getAvgTicket(store.id),
     listRewardProducts(store.id),
+    storeTakesAppOrders(store.id),
   ]);
   const started = summary.customers > 0;
   const look = resolveLook(store);
@@ -38,19 +41,25 @@ export default async function FidelidadePage() {
 
       {started && (
         <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[28px] bg-line shadow-float sm:grid-cols-4" aria-label="Resumo do cartão">
-          <StatCell label="Clientes no cartão" value={number(summary.customers)} caption={`${number(summary.stamps)} selos dados`} />
+          <StatCell label="Clientes no cartão" value={number(summary.customers)} caption={`${number(summary.stamps)} ${summary.stamps === 1 ? "selo dado" : "selos dados"}`} />
           <StatCell
             label="Perto do prêmio"
             value={number(summary.closeToReward)}
             caption={summary.closeToReward ? "a 1 ou 2 compras" : "ninguém ainda"}
           />
-          <StatCell label="Prêmios guardados" value={number(summary.rewardsOpen)} caption={`${number(summary.redeemed)} já usados`} />
+          <StatCell label="Prêmios guardados" value={number(summary.rewardsOpen)} caption={`${number(summary.redeemed)} já ${summary.redeemed === 1 ? "usado" : "usados"}`} />
           <StatCell
             label="Vendas com prêmio"
             value={money(summary.rewardRevenue)}
             caption={summary.rewardOrders ? `${money(summary.rewardGiven)} em desconto` : "nenhuma ainda"}
           />
         </div>
+      )}
+
+      {!takesOrders && (
+        <p role="status" className="rounded-[16px] bg-amber-soft px-3.5 py-2.5 text-[13px] leading-snug text-amber-deep">
+          Sua loja ainda não recebe pedidos pelo app, então ninguém consegue juntar selos. Cadastre produtos ou ofertas antes.
+        </p>
       )}
 
       <LoyaltyForm
@@ -72,15 +81,17 @@ export default async function FidelidadePage() {
         }}
         avgTicket={avgTicket}
         // nunca usou o cartão: sugestões para ligar em 1 toque
-        starters={!store.loyaltyEnabled && !started ? loyaltyStarters({ avgTicket, products }) : []}
+        starters={takesOrders && !store.loyaltyEnabled && !started ? loyaltyStarters({ avgTicket, products }) : []}
         products={products}
         storeName={store.name}
+        storeSlug={store.slug}
         brandColor={store.brandColor}
         logoUrl={store.logoUrl}
         coverUrl={store.coverUrl}
+        kind={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices })}
       />
 
-      {store.loyaltyEnabled && (
+      {store.loyaltyEnabled && takesOrders && (
         <Link href="/painel/divulgar#fidelidade" className={`${SURFACE} flex items-center gap-4 p-5 sm:p-6`}>
           <span className="grid size-12 shrink-0 place-items-center rounded-full bg-coral-soft text-coral">
             <QrCode className="size-6" />

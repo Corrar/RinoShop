@@ -5,10 +5,13 @@ import { Eye, EyeOff, Trash2 } from "lucide-react";
 import { Field, Input } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/misc";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { currentPushEndpoint } from "@/components/painel/order-sound";
 import { changePassword, deleteAccount, updateAccount, type ProfileState } from "./actions";
+import { useAuthForm } from "@/app/(auth)/auth-forms";
 import { requestPasswordReset } from "@/app/(auth)/password-actions";
 import type { AuthState } from "@/app/(auth)/actions";
 import { safeAction } from "@/lib/safe-action";
+import { phoneDigits } from "@/lib/utils";
 
 const safeUpdateAccount = safeAction(updateAccount);
 const safeChangePassword = safeAction(changePassword);
@@ -17,7 +20,7 @@ const safeDeleteAccount = safeAction(deleteAccount);
 
 /** (18) 99999-0000 */
 function formatPhone(digits: string | null) {
-  const d = (digits ?? "").replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "");
+  const d = phoneDigits(digits);
   if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
   if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
   return d;
@@ -102,10 +105,9 @@ export function CreatePasswordForm({ email }: { email: string }) {
 }
 
 export function PasswordForm() {
-  const [state, action] = useActionState<ProfileState, FormData>(safeChangePassword, null);
+  const { state, action, formRef } = useAuthForm(safeChangePassword);
   return (
-    // a chave remonta o formulário (limpa os campos) depois de uma troca bem-sucedida
-    <form key={state?.ok ? "done" : "edit"} action={action} className="grid gap-3 sm:gap-4" noValidate>
+    <form ref={formRef} action={action} className="grid gap-3 sm:gap-4" noValidate>
       <FormMessage state={state} />
       <Field label="Senha atual" htmlFor="current" error={state?.errors?.current}>
         <PasswordInput id="current" name="current" autoComplete="current-password" invalid={Boolean(state?.errors?.current)} />
@@ -125,13 +127,18 @@ export function PasswordForm() {
 
 /** LGPD: excluir a própria conta (senha, se tiver, + digitar EXCLUIR). Lojista: a loja fecha junto. */
 export function DeleteAccountForm({ hasPassword = true, withStore = false }: { hasPassword?: boolean; withStore?: boolean }) {
-  const [state, action] = useActionState<ProfileState, FormData>(safeDeleteAccount, null);
+  const { state, action, formRef } = useAuthForm(safeDeleteAccount);
   const [open, setOpen] = useState(false);
+  // este aparelho também para de receber os avisos feitos sem conta
+  const [endpoint, setEndpoint] = useState("");
   if (!open) {
     return (
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setOpen(true);
+          void currentPushEndpoint().then((e) => setEndpoint(e ?? "")).catch(() => {});
+        }}
         className="hit relative inline-flex h-9 sm:h-10 items-center gap-2 rounded-full border border-line-2 px-4 text-[13px] sm:text-[14px] font-medium text-danger transition-colors hover:bg-coral-soft"
       >
         <Trash2 className="size-4" /> {withStore ? "Quero excluir minha conta e a loja" : "Quero excluir minha conta"}
@@ -139,8 +146,9 @@ export function DeleteAccountForm({ hasPassword = true, withStore = false }: { h
     );
   }
   return (
-    <form action={action} className="grid gap-3 sm:gap-4" noValidate>
+    <form ref={formRef} action={action} className="grid gap-3 sm:gap-4" noValidate>
       <FormMessage state={state} />
+      <input type="hidden" name="endpoint" value={endpoint} />
       {hasPassword && (
         <Field label="Sua senha" htmlFor="del-password" error={state?.errors?.password}>
           <PasswordInput id="del-password" name="password" autoComplete="current-password" invalid={Boolean(state?.errors?.password)} />

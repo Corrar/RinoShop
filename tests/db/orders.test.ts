@@ -367,10 +367,10 @@ describe("aviso ao cliente (push)", () => {
     );
     // "Bom apetite" só em loja de comida; serviço não é "retirado"
     const done = (kind: StoreKind) => orderStatusPush({ ...base, mode: "PICKUP", status: "COMPLETED", kind });
-    expect(done("food")).toEqual({ title: "Pedido retirado", body: "Bom apetite! Conte como foi a Açaí." });
-    expect(done("fashion")).toEqual({ title: "Pedido retirado", body: "Conte como foi a Açaí." });
+    expect(done("food")).toEqual({ title: "Pedido retirado", body: "Bom apetite! Açaí quer saber como foi." });
+    expect(done("fashion")).toEqual({ title: "Pedido retirado", body: "Açaí quer saber como foi." });
     expect(done("retail")?.body).not.toMatch(/apetite/);
-    expect(done("service")).toEqual({ title: "Atendimento concluído", body: "Conte como foi a Açaí." });
+    expect(done("service")).toEqual({ title: "Atendimento concluído", body: "Açaí quer saber como foi." });
   });
 });
 
@@ -716,6 +716,14 @@ describe("revisão: o pedido nunca muda calado", () => {
       await expect(
         base({ lines: [{ productId: product.id, qty: 1, note: "" }, { productId: second.id, qty: 1, note: "" }] }),
       ).rejects.toThrow(/acabou ou saiu do cardápio/);
+      // quem não é de comida tem catálogo
+      const food = await db.store.findUniqueOrThrow({ where: { id: store.id }, select: { offersServices: true } });
+      await db.store.update({ where: { id: store.id }, data: { offersServices: true } });
+      try {
+        await expect(base({ lines: [{ productId: product.id, qty: 1, note: "" }, { productId: second.id, qty: 1, note: "" }] })).rejects.toThrow(/saiu do catálogo/);
+      } finally {
+        await db.store.update({ where: { id: store.id }, data: food });
+      }
     } finally {
       await db.product.update({ where: { id: second.id }, data: { available: true } });
     }
@@ -916,13 +924,18 @@ describe("serviços: preço em aberto e dia preferido", () => {
     expect(fixed.items[0].priceType).toBeUndefined();
   });
 
-  it("grava o dia preferido válido e descarta dia passado ou texto estranho", async () => {
+  it("grava o dia preferido válido, avisa quando o dia já passou e descarta texto estranho", async () => {
     const lines = [{ productId: product.id, qty: 1, note: "" }];
     const tomorrow = slotDay(new Date(), 1);
     const ok = await order(lines, `${tomorrow}|AFTERNOON`);
     expect((await getTrackedOrder(ok.id, ok.token, null))?.preferredSlot).toBe(`${tomorrow}|AFTERNOON`);
 
-    for (const bad of ["2020-01-01|MORNING", "amanhã cedo", `${tomorrow}|MADRUGADA`, null, undefined]) {
+    // sacola aberta desde ontem: descartar o dia calado deixaria a loja sem saber o que o cliente escolheu
+    for (const gone of [`${slotDay(new Date(), -1)}|EVENING`, "2020-01-01|MORNING"]) {
+      await expect(order(lines, gone)).rejects.toThrow("Esse dia já passou. Escolha outro dia ou horário.");
+    }
+
+    for (const bad of ["amanhã cedo", `${tomorrow}|MADRUGADA`, null, undefined]) {
       const o = await order(lines, bad);
       expect((await getTrackedOrder(o.id, o.token, null))?.preferredSlot).toBeNull();
     }

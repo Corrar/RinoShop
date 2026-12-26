@@ -44,6 +44,7 @@ const MINOR_WORDS = new Set(["da", "das", "de", "do", "dos", "e", "a", "o", "as"
 
 export function initials(name: string): string {
   const words = name
+    .normalize("NFKC")
     .trim()
     .split(/\s+/)
     .map((w) => w.replace(/^[^\p{L}\p{N}]+/u, ""))
@@ -71,6 +72,13 @@ export function readableOn(hex: string): "#0B0B0B" | "#F5F5F5" {
 
 export function onlyDigits(s: string | null | undefined) {
   return (s ?? "").replace(/\D/g, "");
+}
+
+/** DDD + número, como fica gravado: sem o 55 do Brasil e sem o zero antes do DDD ("018 99876-5432") */
+export function phoneDigits(raw: string | null | undefined) {
+  const d = onlyDigits(raw).replace(/^0+/, "");
+  // 55 também é DDD (RS): só sai quando sobra número
+  return (d.length > 11 ? d.replace(/^55/, "") : d).replace(/^0+/, "");
 }
 
 export function whatsappLink(phone: string | null | undefined, text?: string) {

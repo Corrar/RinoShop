@@ -1,12 +1,15 @@
 import "server-only";
 
+import { parseOptionGroups } from "@/lib/cart";
+import { shownPrice } from "@/lib/price-type";
 import { onSaleAt, parseSaleHours, saleWindowText } from "@/lib/sale-hours";
 import { storeKindOf } from "@/lib/verticals";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { listingStoreWhere } from "@/lib/city";
 import { brokenCombos } from "@/lib/combo-server";
-import { openState } from "@/lib/hours";
+import { openNow, openState } from "@/lib/hours";
+import { acceptingNow } from "@/lib/order-pause";
 import { storeZone } from "@/lib/store-zone";
 import { memo } from "@/lib/public-cache";
 import type { ServedCity } from "@/lib/served-cities";
@@ -33,8 +36,9 @@ export type DealData = {
     brandColor: string;
     open: boolean;
     openLabel: string;
+    /** a loja pausou os pedidos pelo app */
+    paused: boolean;
     deliveryAvailable: boolean;
-    deliveryFee: number | null;
     deliveryTimeMin: number | null;
     deliveryTimeMax: number | null;
     category: CategoryLite;
@@ -50,6 +54,8 @@ export const tileSelect = {
   price: true,
   promoPrice: true,
   priceType: true,
+  // preço zero com o valor no tamanho: mostra o tamanho mais barato (shownPrice)
+  options: true,
   // combo: some da vitrine quando falta um item (brokenCombos)
   comboItems: true,
   store: {
@@ -60,9 +66,10 @@ export const tileSelect = {
       logoUrl: true,
       brandColor: true,
       openingHours: true,
+      acceptingOrders: true,
+      pausedUntil: true,
       state: true,
       deliveryAvailable: true,
-      deliveryFee: true,
       deliveryTimeMin: true,
       deliveryTimeMax: true,
       offersServices: true,
@@ -76,17 +83,18 @@ export type TileRow = Prisma.ProductGetPayload<{ select: typeof tileSelect }>;
 export type ProductTileData = Omit<DealData, "promoPrice"> & { promoPrice: number | null };
 
 export function toTile(r: TileRow, now: Date): ProductTileData {
-  const promo = r.promoPrice != null && r.promoPrice < r.price && r.price > 0 ? r.promoPrice : null;
+  const shown = shownPrice({ ...r, options: parseOptionGroups(r.options) });
+  const promo = shown.promoPrice != null && shown.promoPrice < shown.price && shown.price > 0 ? shown.promoPrice : null;
   return {
     id: r.id,
     name: r.name,
     section: r.section,
     tags: r.tags,
     imageUrl: r.imageUrl,
-    price: r.price,
+    price: shown.price,
     promoPrice: promo,
-    priceType: r.priceType,
-    offPct: promo != null ? Math.round((1 - promo / r.price) * 100) : 0,
+    priceType: shown.priceType,
+    offPct: promo != null ? Math.round((1 - promo / shown.price) * 100) : 0,
     store: {
       id: r.store.id,
       slug: r.store.slug,
@@ -94,8 +102,8 @@ export function toTile(r: TileRow, now: Date): ProductTileData {
       logoUrl: r.store.logoUrl,
       brandColor: r.store.brandColor,
       ...(({ open, label }) => ({ open, openLabel: label }))(openState(r.store.openingHours, now, storeZone(r.store.state))),
+      paused: !acceptingNow(r.store, now),
       deliveryAvailable: r.store.deliveryAvailable,
-      deliveryFee: r.store.deliveryFee,
       deliveryTimeMin: r.store.deliveryTimeMin,
       deliveryTimeMax: r.store.deliveryTimeMax,
       category: r.store.category,
@@ -132,7 +140,7 @@ export async function getDailyDeals(take = 12): Promise<DealData[]> {
     .filter((r) => !broken.has(r.id))
     .map((r) => toTile(r, now))
     .filter((d): d is DealData => d.promoPrice != null)
-    .sort((a, b) => Number(b.store.open) - Number(a.store.open) || b.offPct - a.offPct);
+    .sort((a, b) => Number(openNow(b.store)) - Number(openNow(a.store)) || b.offPct - a.offPct);
   return capPerStore(deals, 2, take);
 }
 

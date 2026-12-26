@@ -157,11 +157,11 @@ function Thumbs({ items }: { items: CartPreview["items"] }) {
           imageUrl={i.imageUrl}
           emoji={i.emoji}
           rounded="rounded-[12px]"
-          className={cn("size-10 bg-card ring-2 ring-[#f1f0ee] sm:size-11", n > 0 && "-ml-3")}
+          className={cn("size-10 bg-card ring-2 ring-[color-mix(in_srgb,var(--color-sunken)_55%,var(--color-card))] sm:size-11", n > 0 && "-ml-3")}
         />
       ))}
       {extra > 0 && (
-        <span className="-ml-3 grid size-10 place-items-center rounded-[12px] bg-ink text-[12.5px] font-semibold text-on-ink ring-2 ring-[#f1f0ee] sm:size-11 sm:text-[13px]">
+        <span className="-ml-3 grid size-10 place-items-center rounded-[12px] bg-ink text-[12.5px] font-semibold text-on-ink ring-2 ring-[color-mix(in_srgb,var(--color-sunken)_55%,var(--color-card))] sm:size-11 sm:text-[13px]">
           +{extra}
         </span>
       )}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ArrowUpRight, Clock3, Inbox, Mail, RotateCw } from "lucide-react";
 import { FormMessage } from "@/components/ui/misc";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -9,7 +9,7 @@ import { safeAction } from "@/lib/safe-action";
 import { cn } from "@/lib/utils";
 import { inboxFor } from "@/lib/inbox-link";
 import { AuthCard, AuthHero } from "./auth-hero";
-import { AuthField, AuthInput } from "./auth-forms";
+import { AuthField, AuthInput, useAuthForm } from "./auth-forms";
 import { requestPasswordReset } from "./password-actions";
 import { SketchLetter, SketchUnderline } from "./sketch-letter";
 import type { AuthState } from "./actions";
@@ -28,7 +28,8 @@ async function request(prev: FlowState, fd: FormData): Promise<FlowState> {
 }
 
 export function ForgotPasswordFlow() {
-  const [state, action] = useActionState<FlowState, FormData>(request, null);
+  const { state: result, action, formRef } = useAuthForm(request);
+  const state: FlowState = result;
   // "Usar outro e-mail" volta para o formulário sem perder o que foi digitado
   const [dismissed, setDismissed] = useState<number | undefined>();
   const sent = state?.ok && state.sentAt !== dismissed ? state : null;
@@ -48,7 +49,7 @@ export function ForgotPasswordFlow() {
     <>
       <AuthHero eyebrow="Acontece" title="Esqueceu a senha?" text="Informe o e-mail da sua conta e enviamos um link seguro para criar uma nova." />
       <AuthCard>
-        <form action={action} className="grid gap-3.5 sm:gap-5" noValidate>
+        <form ref={formRef} action={action} className="grid gap-3.5 sm:gap-5" noValidate>
           <FormMessage state={state?.ok ? null : state} />
           <AuthField id="email" label="E-mail da conta" icon={Mail} error={state?.ok ? undefined : state?.errors?.email}>
             <AuthInput

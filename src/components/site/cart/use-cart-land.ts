@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { CART_LAND, reducedMotion, rollValue } from "./fly-to-cart";
+import { CART_LAND, itemFlying, reducedMotion, rollValue } from "./fly-to-cart";
 
 /** Chama `fn` toda vez que um item "cai" na sacola */
 export function useCartLand(fn: () => void) {
@@ -19,7 +19,10 @@ export function useCartLand(fn: () => void) {
 /**
  * Valor que a sacola mostra: sobe só quando o item chega (estilo iFood), mas
  * desce na hora (item removido). Se o aviso de chegada se perder, atualiza sozinho.
+ * Sem item a caminho (a página abriu com a sacola guardada no aparelho), já mostra o certo.
  */
+export const landedValue = (value: number, shown: number, flying: boolean) => (value < shown || !flying ? value : shown);
+
 export function useLandedValue(value: number) {
   const [shown, setShown] = useState(value);
   const latest = useRef(value);
@@ -28,14 +31,14 @@ export function useLandedValue(value: number) {
   });
   useCartLand(() => setShown(latest.current));
   useEffect(() => {
-    if (value <= shown) return;
-    const t = window.setTimeout(() => setShown(latest.current), 1500);
+    if (value === shown) return;
+    const t = window.setTimeout(() => setShown(latest.current), value > shown && itemFlying() ? 1500 : 0);
     return () => window.clearTimeout(t);
   }, [value, shown]);
-  return value < shown ? value : shown;
+  return landedValue(value, shown, itemFlying());
 }
 
-/** Número que "rola" do valor anterior até o novo (total em R$) */
+/** Número que "rola" do valor anterior até o novo (total em R$). Do zero não rola: é a sacola aparecendo */
 export function useRolled(target: number, ms = 520) {
   const [v, setV] = useState(target);
   const from = useRef(target);
@@ -43,7 +46,7 @@ export function useRolled(target: number, ms = 520) {
     const start = from.current;
     if (start === target) return;
     const t0 = performance.now();
-    const dur = reducedMotion() ? 0 : ms;
+    const dur = !start || reducedMotion() ? 0 : ms;
     let raf = requestAnimationFrame(function step(now) {
       const p = dur ? (now - t0) / dur : 1;
       const cur = rollValue(start, target, p);
@@ -53,7 +56,7 @@ export function useRolled(target: number, ms = 520) {
     });
     return () => cancelAnimationFrame(raf);
   }, [target, ms]);
-  return v;
+  return v || target;
 }
 
 /** Pulinho da barra e "chacoalhada" do ícone da sacola quando o item chega */

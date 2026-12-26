@@ -2,13 +2,16 @@ import { Heart, MapPin, MessageCircle, Phone, Star, TicketPercent } from "lucide
 import { VerifiedBadge } from "@/components/brand/verified-badge";
 import { StoreCover, StoreLogo } from "@/components/brand/store-visuals";
 import { LiveDot } from "@/components/ui/badge";
-import { openState } from "@/lib/hours";
+import { closedByHours, openState, unknownHours } from "@/lib/hours";
 import { storeZone } from "@/lib/store-zone";
-import { money } from "@/lib/format";
+import { deliveryTimeText, feeRangeText, storeFeeRange } from "@/lib/delivery-text";
+import { deliveryLabel, pickupLabel, type StoreKind } from "@/lib/verticals";
 import { cn, splitForBadge } from "@/lib/utils";
 
 export type PreviewStore = {
   name: string;
+  /** serviço troca as palavras de entrega e retirada */
+  kind: StoreKind;
   tagline: string;
   logoUrl?: string | null;
   coverUrl?: string | null;
@@ -27,6 +30,9 @@ export type PreviewStore = {
   deliveryAvailable: boolean;
   pickupAvailable: boolean;
   deliveryFee: number | null;
+  /** taxas por bairro (mudam a taxa que o cliente vê na lista) */
+  deliveryZones?: unknown;
+  deliveryZonesOnly?: boolean;
   deliveryTimeMin: number | null;
   deliveryTimeMax: number | null;
   tags: string[];
@@ -35,21 +41,23 @@ export type PreviewStore = {
   couponLabel?: string | null;
 };
 
-function timeText(s: PreviewStore) {
-  if (!s.deliveryAvailable) return null;
-  if (s.deliveryTimeMin && s.deliveryTimeMax) return `${s.deliveryTimeMin}-${s.deliveryTimeMax} min`;
-  if (s.deliveryTimeMin) return `${s.deliveryTimeMin} min`;
-  return null;
+/** aberta agora? Sem horário informado ela não aparece como fechada: recebe pedidos assim mesmo */
+function hoursNow(s: PreviewStore) {
+  const { open, label } = openState(s.openingHours, undefined, storeZone(s.state));
+  return { open, openLabel: label };
 }
 
-/** "Grátis" (verde) / "R$ 5,00" / "Só retirada" — como na linha de loja do app */
+const timeText = (s: PreviewStore) => (s.deliveryAvailable ? deliveryTimeText(s.deliveryTimeMin, s.deliveryTimeMax) : null);
+
+/** "Grátis" (verde) / "R$ 5,00" / "R$ 4,00 a R$ 7,00" / "Só retirada" — como na linha de loja do app */
 function FeeText({ store }: { store: PreviewStore }) {
   if (!store.deliveryAvailable) {
-    return <span>{store.pickupAvailable ? "Só retirada" : "Sem entrega"}</span>;
+    return <span>{store.pickupAvailable ? (store.kind === "service" ? pickupLabel(store.kind) : "Só retirada") : "Sem entrega"}</span>;
   }
-  if (store.deliveryFee === 0) return <span className="font-medium text-[#2e7d4f]">Grátis</span>;
-  if (store.deliveryFee == null) return <span>Faz entrega</span>;
-  return <span>{money(store.deliveryFee)}</span>;
+  const range = storeFeeRange(store);
+  if (range.max === 0) return <span className="font-medium text-mint-deep">Grátis</span>;
+  if (range.max == null) return <span>Faz entrega</span>;
+  return <span>{feeRangeText(range)}</span>;
 }
 
 function Dot() {
@@ -60,7 +68,7 @@ function RatingLine({ store }: { store: PreviewStore }) {
   return (
     <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px] text-fg-2">
       {store.ratingCount > 0 ? (
-        <span className="inline-flex items-center gap-1 font-semibold text-[#E5A500]">
+        <span className="inline-flex items-center gap-1 font-semibold text-rating">
           <Star className="size-3.5 fill-current" />
           {store.ratingAvg.toFixed(1).replace(".", ",")}
         </span>
@@ -77,7 +85,7 @@ function RatingLine({ store }: { store: PreviewStore }) {
 
 function CouponPill({ label }: { label: string }) {
   return (
-    <span className="mt-2 inline-flex w-fit items-center gap-1.5 rounded-md bg-mint-soft px-2 py-1 text-[12.5px] font-medium text-[#2e7d4f]">
+    <span className="mt-2 inline-flex w-fit items-center gap-1.5 rounded-md bg-mint-soft px-2 py-1 text-[12.5px] font-medium text-mint-deep">
       <TicketPercent className="size-3.5" />
       Cupom de {label} disponível
     </span>
@@ -86,7 +94,7 @@ function CouponPill({ label }: { label: string }) {
 
 /** Linha da loja como aparece na listagem do app (início, busca, categorias) — estilo iFood */
 export function StoreListingPreview({ store, className }: { store: PreviewStore; className?: string }) {
-  const open = openState(store.openingHours, undefined, storeZone(store.state));
+  const hours = hoursNow(store);
   const time = timeText(store);
   const name = store.name.trim() || "Nome da sua loja";
   return (
@@ -94,7 +102,7 @@ export function StoreListingPreview({ store, className }: { store: PreviewStore;
       <div className="flex items-start gap-3.5">
         <span className="relative shrink-0">
           <StoreLogo name={name} logoUrl={store.logoUrl} color={store.brandColor} size={64} className="ring-1 ring-line" />
-          {!open.open && <span className="absolute inset-0 rounded-full bg-white/50" aria-hidden />}
+          {closedByHours(hours) && <span className="absolute inset-0 rounded-full bg-white/50" aria-hidden />}
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-start gap-2">
@@ -107,7 +115,7 @@ export function StoreListingPreview({ store, className }: { store: PreviewStore;
           </div>
           <RatingLine store={store} />
           <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[13px] text-fg-2">
-            {time ? <span>{time}</span> : <span className={open.open ? "" : "text-fg-3"}>{open.label}</span>}
+            {time ? <span>{time}</span> : <span className={hours.open ? "" : "text-fg-3"}>{hours.openLabel}</span>}
             <Dot />
             <FeeText store={store} />
           </p>
@@ -123,7 +131,7 @@ export function StoreListingPreview({ store, className }: { store: PreviewStore;
 
 /** Topo da página da loja (/loja/[slug]) */
 export function StoreHeaderPreview({ store, className }: { store: PreviewStore; className?: string }) {
-  const open = openState(store.openingHours, undefined, storeZone(store.state));
+  const hours = hoursNow(store);
   const time = timeText(store);
   const name = store.name.trim() || "Nome da sua loja";
   return (
@@ -146,17 +154,17 @@ export function StoreHeaderPreview({ store, className }: { store: PreviewStore; 
 
         <div className="mt-3 grid grid-cols-2 divide-x divide-line rounded-xl border border-line text-[12.5px]">
           <div className="grid gap-0.5 px-3 py-2">
-            <span className="text-fg-3">{store.deliveryAvailable ? "Entrega" : "Retirada"}</span>
+            <span className="text-fg-3">{store.deliveryAvailable ? deliveryLabel(store.kind) : pickupLabel(store.kind)}</span>
             <span className="font-semibold text-ink">
               {time ?? (store.deliveryAvailable ? "Consulte" : "Na loja")} <Dot /> <FeeText store={store} />
             </span>
           </div>
           <div className="grid gap-0.5 px-3 py-2">
             <span className="inline-flex items-center gap-1.5 text-fg-3">
-              <LiveDot color={open.open ? "var(--color-mint)" : "var(--color-fg-3)"} />
-              {open.open ? "Aberto" : "Fechado"}
+              <LiveDot color={hours.open ? "var(--color-mint)" : "var(--color-fg-3)"} />
+              {hours.open ? "Aberto" : unknownHours(hours) ? "Horário" : "Fechado"}
             </span>
-            <span className="truncate font-semibold text-ink">{open.label}</span>
+            <span className="truncate font-semibold text-ink">{unknownHours(hours) ? "Não informado" : hours.openLabel}</span>
           </div>
         </div>
 

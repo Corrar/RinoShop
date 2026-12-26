@@ -1,6 +1,6 @@
 "use server";
 
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { claimOrder } from "@/lib/claim-order";
 import { loginToSaveHref, savedHref } from "./links";
@@ -12,7 +12,8 @@ export async function saveOrderToAccount(form: FormData) {
   const rawToken = form.get("t");
   const token = typeof rawToken === "string" && rawToken && rawToken.length <= 64 ? rawToken : null;
   const user = await getCurrentUser();
-  if (!user) redirect(loginToSaveHref(id, token));
+  if (!user) redirect(loginToSaveHref(id, token), RedirectType.replace);
   const r = await claimOrder(id, token, user.id);
-  redirect(savedHref(id, token, r.ok));
+  // no lugar da confirmação: o Voltar não cai numa tela que já não serve
+  redirect(savedHref(id, token, r.ok), RedirectType.replace);
 }

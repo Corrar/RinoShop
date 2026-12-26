@@ -26,13 +26,20 @@ export const kitDisplayUrl = (base: string, slug: string) => `${trimBase(base).r
 
 export const kitFilename = (slug: string, piece: KitPiece) => `vitraa-${piece}-${slug.replace(/[^a-z0-9-]/gi, "")}.png`;
 
-/** Chamada, apoio e passos de cada peça (serviço agenda, garagem mostra os veículos, o resto pede) */
-export function kitCopy(kind: StoreKind, garage = false): { title: string; subtitle: string; steps: [string, string, string] } {
+/** Chamada, apoio e passos de cada peça (serviço agenda, garagem mostra os veículos, loja
+ * sob consulta sem produtos responde no WhatsApp, o resto pede) */
+export function kitCopy(kind: StoreKind, garage = false, onRequest = false): { title: string; subtitle: string; steps: [string, string, string] } {
   if (garage)
     return {
       title: "Veja nossos veículos",
       subtitle: "Fotos, preço e condições no seu celular.",
       steps: ["Aponte a câmera para o código", "Escolha o veículo", "Negocie no WhatsApp"],
+    };
+  if (onRequest)
+    return {
+      title: "Mande sua lista",
+      subtitle: "Pergunte o preço e se tem, sem ligar.",
+      steps: ["Aponte a câmera para o código", "Escreva o que você procura", "A loja responde no WhatsApp"],
     };
   if (kind === "service")
     return {
@@ -51,9 +58,10 @@ export function kitCopy(kind: StoreKind, garage = false): { title: string; subti
  * Texto pronto para o lojista mandar no WhatsApp ou colar na legenda. O nome vem na frente,
  * sem artigo: "na Mercado do João" e "com a Lava Rápido" soariam errado para o cliente.
  */
-export function kitShareText(storeName: string, kind: StoreKind, url: string, garage = false): string {
+export function kitShareText(storeName: string, kind: StoreKind, url: string, garage = false, onRequest = false): string {
   const name = storeName.replace(/\s+/g, " ").trim();
   if (garage) return `${name} agora mostra os veículos no celular: veja fotos, preços e condições.\n${url}`;
+  if (onRequest) return `${name} agora atende pelo celular: mande sua lista e a loja responde no WhatsApp.\n${url}`;
   return kind === "service"
     ? `${name} agora atende pelo celular: veja os serviços e agende sem ligar.\n${url}`
     : `${name} agora recebe pedidos pelo celular: veja tudo e peça sem ligar.\n${url}`;

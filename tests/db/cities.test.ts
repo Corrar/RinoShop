@@ -27,6 +27,7 @@ beforeAll(async () => {
   const s = await db.store.create({
     data: {
       slug: `vt-piacatu-${randomUUID().slice(0, 8)}`,
+      products: { create: { name: "Item da sacola", price: 1000 } },
       name: NAME,
       ownerId: base.ownerId,
       categoryId: base.categoryId,

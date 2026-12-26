@@ -3,6 +3,7 @@ import { closedByHours } from "@/lib/hours";
 import { QUOTE_TEXT_MAX, QUOTE_TEXT_MIN } from "@/lib/quote";
 import { cleanServiceKind, type ServiceKind } from "@/lib/service-kinds";
 import { uploadPlan } from "@/lib/upload-limits";
+import { phoneDigits } from "@/lib/utils";
 import type { StoreKind } from "@/lib/verticals";
 
 /** /loja/<slug>?orcamento=1 abre o formulário */
@@ -47,8 +48,7 @@ export function quoteErrors(f: QuoteFields): QuoteErrors {
   if (text.length < QUOTE_TEXT_MIN) errors.text = "Conte o que você precisa.";
   else if (text.length > QUOTE_TEXT_MAX) errors.text = `Resuma em até ${QUOTE_TEXT_MAX} letras.`;
   if (f.name.trim().length < 2) errors.name = "Informe seu nome.";
-  let phone = f.phone.replace(/\D/g, "");
-  if (phone.startsWith("55") && phone.length > 11) phone = phone.slice(2);
+  const phone = phoneDigits(f.phone);
   if (phone.length < 10 || phone.length > 11) errors.phone = "Informe seu WhatsApp com DDD.";
   return errors;
 }

@@ -6,10 +6,13 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { visibleStoreWhere } from "@/lib/billing";
 import { currentCity, listingStoreWhere } from "@/lib/city";
-import type { ServedCity } from "@/lib/served-cities";
+import { servedCityByName, type ServedCity } from "@/lib/served-cities";
 import { memo } from "@/lib/public-cache";
-import { openState } from "@/lib/hours";
+import { freeDelivery, storeFeeRange, type FeeRange } from "@/lib/delivery-text";
+import { closedByHours, openNow, openState } from "@/lib/hours";
+import { acceptingNow, resumeText } from "@/lib/order-pause";
 import { storeZone } from "@/lib/store-zone";
+import { storeKindOf, type StoreKind } from "@/lib/verticals";
 import { brokenCombos } from "@/lib/combo-server";
 import { EVENT_SOURCES, type AdType, type EventSource } from "@/lib/constants";
 import { normalize, splitTags } from "@/lib/utils";
@@ -44,12 +47,17 @@ export type StoreCardData = {
   ratingCount: number;
   neighborhood: string;
   deliveryAvailable: boolean;
-  deliveryFee: number | null;
+  /** menor e maior taxa, com as taxas por bairro (freeDelivery diz se é grátis para todos) */
+  feeRange: FeeRange;
   deliveryTimeMin: number | null;
   deliveryTimeMax: number | null;
   priceLevel: number;
   open: boolean;
   openLabel: string;
+  /** dentro do horário, mas a loja pausou os pedidos pelo app */
+  paused: boolean;
+  /** "volta às 14:40" (pausa com hora para acabar) */
+  pausedLabel: string | null;
   isNew: boolean;
   createdAt: Date;
   category: CategoryLite;
@@ -60,6 +68,8 @@ export type StoreCardData = {
   pickupAvailable: boolean;
   /** vende veículos (pode vender produtos também, aí a retirada vale) */
   sellsVehicles: boolean;
+  /** serviço diz onde atende ("No local", "No seu endereço") no lugar de retirada e entrega */
+  kind: StoreKind;
   /** tags da loja (para sub-filtros de categoria) */
   tags: string[];
   /** melhor cupom ativo (para o selo da linha/card) */
@@ -69,10 +79,21 @@ export type StoreCardData = {
 };
 
 /**
- * Cupom válido agora (o limite de usos é checado em memória com couponHasUses).
- * Cupom pessoal (indicação) fica de fora, a não ser que `viewerId` diga de quem são os que podem entrar.
+ * Cupom que o cliente consegue usar agora (o limite de usos é checado em memória com couponHasUses): válido, em
+ * loja com algo para pôr na sacola. Só veículos, tudo sob consulta ou só remédio com receita: não há onde usar.
  */
 export function activeCouponWhere(now = new Date(), viewerId?: string | null): Prisma.CouponWhereInput {
+  const bag: Prisma.CouponWhereInput = { store: { products: { some: { available: true, requiresPrescription: false } } } };
+  const valid = validCouponWhere(now, viewerId);
+  // `startsAt` fica solto, fora do AND: o anúncio tira só ele (ver adCoupons)
+  return { ...valid, AND: [{ AND: valid.AND }, bag] };
+}
+
+/**
+ * Cupom valendo do lado do lojista: ativo, no prazo e com o que descontar, mesmo que ele ainda não tenha cadastrado produtos.
+ * Cupom pessoal (indicação) fica de fora, a não ser que `viewerId` diga de quem são os que podem entrar.
+ */
+export function validCouponWhere(now = new Date(), viewerId?: string | null): Prisma.CouponWhereInput {
   return {
     active: true,
     ...(viewerId ? { OR: [{ userId: null }, { userId: viewerId }] } : { userId: null }),
@@ -81,6 +102,14 @@ export function activeCouponWhere(now = new Date(), viewerId?: string | null): P
       { OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
       // esgotado: todas as unidades já foram pegas
       { OR: [{ maxUses: null }, { uses: { lt: db.coupon.fields.maxUses } }] },
+      // entrega grátis só serve onde a entrega é cobrada de alguém: loja que não entrega, que já é grátis
+      // ou com a taxa a combinar não tem o que descontar (a sacola recusa, ver evaluateCoupon)
+      {
+        OR: [
+          { discountType: { not: "FREE_DELIVERY" } },
+          { store: { deliveryAvailable: true, OR: [{ deliveryZonesOnly: false, deliveryFee: { gt: 0 } }, { NOT: { deliveryZones: { equals: [] } } }] } },
+        ],
+      },
     ],
   };
 }
@@ -102,16 +131,21 @@ export function storeCardSelect(now = new Date()) {
     neighborhood: true,
     deliveryAvailable: true,
     deliveryFee: true,
+    deliveryZones: true,
+    deliveryZonesOnly: true,
     deliveryTimeMin: true,
     deliveryTimeMax: true,
     priceLevel: true,
     openingHours: true,
+    acceptingOrders: true,
+    pausedUntil: true,
     state: true,
     createdAt: true,
     category: { select: { slug: true, name: true, color: true, icon: true } },
     extraCategory: { select: { slug: true } },
     pickupAvailable: true,
     sellsVehicles: true,
+    offersServices: true,
     address: true,
     latitude: true,
     longitude: true,
@@ -144,7 +178,11 @@ type CardExtras = {
 };
 
 export function toStoreCard(row: StoreCardRow & CardExtras, now = new Date()): StoreCardData {
-  const state = openState(row.openingHours, now, storeZone(row.state));
+  const tz = storeZone(row.state);
+  const state = openState(row.openingHours, now, tz);
+  // garagem sem produto à venda não recebe pedido pelo app: não tem o que pausar nem retirar (isGarageOnly)
+  const garage = row.sellsVehicles && row._count.products === 0;
+  const paused = !garage && !acceptingNow(row, now) && !closedByHours({ open: state.open, openLabel: state.label });
   return {
     id: row.id,
     slug: row.slug,
@@ -158,20 +196,22 @@ export function toStoreCard(row: StoreCardRow & CardExtras, now = new Date()): S
     ratingCount: row.ratingCount,
     neighborhood: row.neighborhood,
     deliveryAvailable: row.deliveryAvailable,
-    deliveryFee: row.deliveryFee,
+    feeRange: storeFeeRange(row),
     deliveryTimeMin: row.deliveryTimeMin,
     deliveryTimeMax: row.deliveryTimeMax,
     priceLevel: row.priceLevel,
     open: state.open,
     openLabel: state.label,
+    paused,
+    pausedLabel: paused ? resumeText(row, now, tz) : null,
     isNew: now.getTime() - row.createdAt.getTime() < NEW_STORE_DAYS * DAY,
     createdAt: row.createdAt,
     category: row.category,
     extraCategorySlug: row.extraCategory?.slug ?? null,
     couponCount: row._count.coupons,
-    // mesma regra do isGarageOnly: sem produto à venda, a garagem não tem o que retirar
-    pickupAvailable: row.pickupAvailable && !(row.sellsVehicles && row._count.products === 0),
+    pickupAvailable: row.pickupAvailable && !garage,
     sellsVehicles: row.sellsVehicles,
+    kind: storeKindOf({ categorySlug: row.category.slug, offersServices: row.offersServices }),
     tags: splitTags(row.tags),
     topCoupon: row.coupons ? bestCoupon(row.coupons.filter(couponHasUses)) : null,
     geo: publicStoreGeo(row),
@@ -205,7 +245,7 @@ async function activePromotionWhere(type: AdType, now = new Date()): Promise<Pri
     status: "ACTIVE",
     startsAt: { lte: now },
     endsAt: { gte: now },
-    adProduct: { type, active: true },
+    adProduct: { type },
     store: await listingStoreWhere(),
   };
 }
@@ -237,7 +277,6 @@ export async function getHeroSlides(): Promise<HeroSlide[]> {
     orderBy: [{ startsAt: "desc" }],
     take: 8,
     include: {
-      coupon: { select: { code: true } },
       store: {
         select: {
           id: true,
@@ -250,6 +289,10 @@ export async function getHeroSlides(): Promise<HeroSlide[]> {
       },
     },
   });
+  // o anúncio mostra o código: cupom pausado, esgotado ou vencido sai do banner
+  const codes = new Map(
+    (await db.coupon.findMany({ where: { id: { in: rows.flatMap((p) => p.couponId ?? []) }, ...activeCouponWhere(now) }, select: { id: true, code: true } })).map((c) => [c.id, c.code]),
+  );
   return rows.map((p) => ({
     id: p.id,
     title: p.title,
@@ -257,7 +300,7 @@ export async function getHeroSlides(): Promise<HeroSlide[]> {
     imageUrl: p.imageUrl,
     bgColor: p.bgColor,
     ctaLabel: p.ctaLabel,
-    couponCode: p.coupon?.code ?? null,
+    couponCode: (p.couponId && codes.get(p.couponId)) || null,
     store: {
       id: p.store.id,
       slug: p.store.slug,
@@ -330,8 +373,11 @@ async function loadCategories(city: ServedCity): Promise<CategoryWithCount[]> {
  */
 export const getAllStoreCards = cache(async (where?: Prisma.StoreWhereInput): Promise<StoreCardData[]> => {
   const city = await currentCity();
-  return where ? loadStoreCards(city, where) : memo(`store-cards:${city.slug}`, () => loadStoreCards(city));
+  return where ? loadStoreCards(city, where) : cityStoreCards(city);
 });
+
+/** Os cartões das lojas de uma cidade, mesmo que não seja a escolhida no app */
+export const cityStoreCards = (city: ServedCity) => memo(`store-cards:${city.slug}`, () => loadStoreCards(city));
 
 async function loadStoreCards(city: ServedCity, where?: Prisma.StoreWhereInput): Promise<StoreCardData[]> {
   const now = new Date();
@@ -351,7 +397,7 @@ export type StoreFilters = {
   open?: boolean;
   delivery?: boolean;
   coupon?: boolean;
-  /** entrega com taxa zero */
+  /** entrega com taxa zero em todos os bairros da loja */
   freeDelivery?: boolean;
   /** retirada no local */
   pickup?: boolean;
@@ -363,9 +409,12 @@ export type StoreFilters = {
   openFirst?: boolean;
 };
 
+/** Dá para retirar na loja. Serviço usa o mesmo campo para "atende no local": não há o que retirar */
+export const picksUp = (s: StoreCardData) => s.pickupAvailable && s.kind !== "service";
+
 const deliveryMinutes = (s: StoreCardData) =>
   s.deliveryAvailable ? (s.deliveryTimeMin ?? s.deliveryTimeMax ?? 999) : Infinity;
-const deliveryFeeOf = (s: StoreCardData) => (s.deliveryAvailable ? (s.deliveryFee ?? 999_99) : Infinity);
+const deliveryFeeOf = (s: StoreCardData, end: keyof FeeRange) => (s.deliveryAvailable ? (s.feeRange[end] ?? 999_99) : Infinity);
 
 export function storeHasTag(s: StoreCardData, tag: string) {
   const t = normalize(tag);
@@ -379,25 +428,28 @@ export function sortStores<T extends StoreCardData>(list: T[], sort: StoreSort |
   if (sort === "rapida")
     return [...list].sort((a, b) => deliveryMinutes(a) - deliveryMinutes(b) || storeQuality(b) - storeQuality(a));
   if (sort === "taxa")
-    return [...list].sort((a, b) => deliveryFeeOf(a) - deliveryFeeOf(b) || storeQuality(b) - storeQuality(a));
+    // empate na menor taxa: a que cobra menos no bairro mais caro (grátis para todos antes de grátis em um bairro)
+    return [...list].sort(
+      (a, b) => deliveryFeeOf(a, "min") - deliveryFeeOf(b, "min") || deliveryFeeOf(a, "max") - deliveryFeeOf(b, "max") || storeQuality(b) - storeQuality(a),
+    );
   return list;
 }
 
 export function applyStoreFilters<T extends StoreCardData>(stores: T[], f: StoreFilters): T[] {
   let list = stores.filter(
     (s) =>
-      (!f.open || s.open) &&
+      (!f.open || openNow(s)) &&
       (!f.delivery || s.deliveryAvailable) &&
       (!f.coupon || s.couponCount > 0) &&
-      (!f.freeDelivery || (s.deliveryAvailable && s.deliveryFee === 0)) &&
-      (!f.pickup || s.pickupAvailable) &&
+      (!f.freeDelivery || freeDelivery(s)) &&
+      (!f.pickup || picksUp(s)) &&
       (!f.verified || s.verified) &&
       (!f.tag || storeHasTag(s, f.tag)),
   );
   list = sortStores(list, f.sort);
   if (f.openFirst) {
     // ordenação estável: mantém a ordem escolhida dentro de abertas/fechadas
-    list = [...list.filter((s) => s.open), ...list.filter((s) => !s.open)];
+    list = [...list.filter(openNow), ...list.filter((s) => !openNow(s))];
   }
   return list;
 }
@@ -420,7 +472,7 @@ export function popularTags(stores: StoreCardData[], take = 10): { tag: string; 
 /** Ranking "bom para mostrar": verificada, aberta e bem avaliada sobem */
 export function storeQuality(s: StoreCardData) {
   return (
-    s.ratingAvg * Math.log2(2 + s.ratingCount) + (s.verified ? 1.2 : 0) + (s.open ? 1.5 : 0) + (s.couponCount ? 0.6 : 0)
+    s.ratingAvg * Math.log2(2 + s.ratingCount) + (s.verified ? 1.2 : 0) + (openNow(s) ? 1.5 : 0) + (s.couponCount ? 0.6 : 0)
   );
 }
 
@@ -457,6 +509,8 @@ export type CouponCardData = {
   discountType: string;
   discountValue: number;
   minOrder: number | null;
+  /** uma vez por cliente: só vale para quem entra na conta */
+  oncePerCustomer: boolean;
   /** boas-vindas: só no primeiro pedido do cliente na loja */
   firstOrderOnly: boolean;
   endsAt: Date | null;
@@ -468,6 +522,8 @@ export type CouponCardData = {
     brandColor: string;
     /** UF: o último dia do cupom é no relógio da loja (storeZone) */
     state: string;
+    /** serviço: a taxa é de deslocamento, e não de entrega */
+    kind: StoreKind;
     category: CategoryLite;
     /** segunda categoria (o cupom também vale no filtro dela) */
     extraCategorySlug: string | null;
@@ -516,6 +572,7 @@ async function couponCards(store: Prisma.StoreWhereInput, take: number): Promise
           logoUrl: true,
           brandColor: true,
           state: true,
+          offersServices: true,
           category: { select: { slug: true, name: true, color: true, icon: true } },
           extraCategory: { select: { slug: true } },
         },
@@ -525,7 +582,7 @@ async function couponCards(store: Prisma.StoreWhereInput, take: number): Promise
   return rows
     .filter(couponHasUses)
     .slice(0, take)
-    .map(({ store: { extraCategory, ...store }, ...c }) => ({
+    .map(({ store: { extraCategory, offersServices, ...store }, ...c }) => ({
       id: c.id,
       code: c.code,
       title: c.title,
@@ -533,9 +590,10 @@ async function couponCards(store: Prisma.StoreWhereInput, take: number): Promise
       discountType: c.discountType,
       discountValue: c.discountValue,
       minOrder: c.minOrder,
+      oncePerCustomer: c.oncePerCustomer,
       firstOrderOnly: c.firstOrderOnly,
       endsAt: c.endsAt,
-      store: { ...store, extraCategorySlug: extraCategory?.slug ?? null },
+      store: { ...store, kind: storeKindOf({ categorySlug: store.category.slug, offersServices }), extraCategorySlug: extraCategory?.slug ?? null },
     }));
 }
 
@@ -573,13 +631,21 @@ export const storeIsVisible = cache(async (slug: string) => {
   return Boolean(await db.store.findFirst({ where: { AND: [visible, { slug }] }, select: { id: true } }));
 });
 
-/** Lojas parecidas (mesma categoria) para o rodapé da página da loja */
-export async function getSimilarStores(storeId: string, categorySlug: string, take = 8) {
-  const stores = await getAllStoreCards();
-  return stores
-    .filter((s) => s.id !== storeId && s.category.slug === categorySlug)
-    .sort((a, b) => storeQuality(b) - storeQuality(a))
-    .slice(0, take);
+/**
+ * Lojas parecidas (mesma categoria) para o rodapé da página da loja. Valem as da cidade da loja aberta,
+ * não as da escolhida: o link chega pelo WhatsApp a quem ainda não escolheu nenhuma.
+ */
+export async function getSimilarStores(store: { id: string; city: string; state: string; category: { slug: string } }, take = 8) {
+  const city = servedCityByName(store.city, store.state);
+  const [stores, chosen] = await Promise.all([city ? cityStoreCards(city) : [], currentCity()]);
+  return {
+    stores: stores
+      .filter((s) => s.id !== store.id && s.category.slug === store.category.slug)
+      .sort((a, b) => storeQuality(b) - storeQuality(a))
+      .slice(0, take),
+    /** a página da categoria mostra a cidade escolhida: "Ver mais" só serve quando é a mesma */
+    inChosenCity: city?.slug === chosen.slug,
+  };
 }
 
 /* -------------------------------- favoritos -------------------------------- */

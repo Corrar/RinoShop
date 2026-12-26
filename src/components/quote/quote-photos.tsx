@@ -1,24 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useModal } from "@/components/ui/use-modal";
 import { UploadedImage } from "@/components/ui/uploaded-image";
-import { holdBack, releaseSheetEntry } from "@/lib/sheet-history";
+import { useBackToClose } from "@/components/ui/use-back-to-close";
 
 /** Fotos do pedido de orçamento, na tela do cliente e no painel. Tocar abre em tela cheia. */
 export function QuotePhotos({ quoteId, token = null, photos }: { quoteId: string; token?: string | null; photos: readonly { id: string }[] }) {
   const [open, setOpen] = useState<number | null>(null);
   const showing = open !== null && open < photos.length;
-  // o Voltar do Android fecha a foto em vez de sair da página, como no Sheet
-  const entry = useRef(0);
-  useEffect(() => {
-    if (showing) return holdBack(entry, () => setOpen(null));
-    // fechou pelo X, no fundo ou no Esc (o Voltar já tira a entrada sozinho)
-    if (entry.current) releaseSheetEntry(window.history, entry.current);
-    entry.current = 0;
-  }, [showing]);
+  // o Voltar do Android fecha a foto em vez de sair da página
+  useBackToClose(showing, () => setOpen(null));
   if (!photos.length) return null;
   const src = (id: string) => `/api/orcamento/${quoteId}/foto/${id}${token ? `?t=${encodeURIComponent(token)}` : ""}`;
   return (

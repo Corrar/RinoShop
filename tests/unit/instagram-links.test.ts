@@ -1,8 +1,10 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   INSTAGRAM_POSTS_MAX,
   instagramEmbedUrl,
   instagramPostUrl,
+  linkSavedMessage,
   parseInstagramPost,
 } from "@/lib/instagram/links";
 
@@ -32,6 +34,18 @@ describe("parseInstagramPost", () => {
     expect(parseInstagramPost("").ok).toBe(false);
   });
 
+  it("link curto de compartilhar (/share/…) não traz o código do post: explica como pegar o certo", () => {
+    for (const path of ["share/p/BAxYz12345", "share/reel/BAxYz12345", "share/BAxYz12345", "Share/P/BAxYz12345/?igsh=1"]) {
+      const r = parseInstagramPost(`https://www.instagram.com/${path}`);
+      expect(r, path).toEqual({
+        ok: false,
+        message: "Esse é um link curto de compartilhamento. Abra ele no navegador, espere o post carregar e copie o endereço que aparece.",
+      });
+    }
+    // com o nome da conta na frente continua valendo
+    expect(parseInstagramPost("https://www.instagram.com/conta/p/C9xYz_12-Ab/")).toEqual({ ok: true, kind: "p", shortcode: "C9xYz_12-Ab" });
+  });
+
   it("recusa código com caracteres estranhos (nada vai parar no endereço do quadro)", () => {
     expect(parseInstagramPost("https://www.instagram.com/p/abc%22onload/").ok).toBe(false);
     expect(parseInstagramPost("https://www.instagram.com/p/ab/").ok).toBe(false);
@@ -47,5 +61,25 @@ describe("endereços do post", () => {
 
   it("limite de posts por loja", () => {
     expect(INSTAGRAM_POSTS_MAX).toBe(6);
+  });
+});
+
+describe("recado depois de guardar o link", () => {
+  it("só diz que já aparece quando o post está mesmo na página", () => {
+    expect(linkSavedMessage({ live: true, fromAccount: false })).toBe("Post adicionado. Já aparece na sua página.");
+    expect(linkSavedMessage({ live: false, fromAccount: false })).toBe("Post adicionado. Aparece quando sua loja entrar no ar.");
+  });
+
+  it("com a conta conectada, a página mostra os posts da conta e o link fica guardado", () => {
+    const text = "Post guardado. Ele aparece se você desconectar a conta do Instagram.";
+    expect(linkSavedMessage({ live: true, fromAccount: true })).toBe(text);
+    // entrar no ar não basta: com a conta conectada o link segue de fora
+    expect(linkSavedMessage({ live: false, fromAccount: true })).toBe(text);
+  });
+});
+
+describe("campo do link", () => {
+  it("o navegador não barra o link sem https, que o app aceita", () => {
+    expect(readFileSync("src/components/painel/instagram-link-form.tsx", "utf8")).not.toContain('type="url"');
   });
 });

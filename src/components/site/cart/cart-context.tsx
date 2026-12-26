@@ -2,18 +2,22 @@
 
 import { CART_OPEN_PARAM } from "@/lib/cart-reminder-rules";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { toast as toastAll } from "@/components/ui/toast";
 import { cartLanded } from "./fly-to-cart";
 import {
   addLine,
   computeTotals,
+  couponAfterSend,
+  deliveryFeePending,
   deliveryFeeRange,
   deliveryQuote,
   findCoupon,
   isUsedCoupon,
+  lineStillSold,
+  removedLinesText,
   removeSent,
   resolveLines,
-  resolveOptions,
   setLineNote,
   setLineQty,
   subtotalOf,
@@ -23,6 +27,7 @@ import {
   type StoredLine,
 } from "@/lib/cart";
 import type { MenuProduct, StoreBasics, StoreCoupon } from "@/components/site/store/types";
+import { storeAt } from "@/components/site/store/store-now";
 import { rewardFor, type RewardStatus } from "@/lib/loyalty";
 import {
   activeCartStore,
@@ -31,10 +36,12 @@ import {
   type CustomerPrefs,
   type StoredCart,
 } from "./cart-storage";
+import { COUPON_NOT_FOUND, pendingFeeText } from "./checkout-texts";
 import { useLocalStore } from "./local-store";
-import { openState } from "@/lib/hours";
+import { useNow } from "./use-now";
 import { onSaleAt } from "@/lib/sale-hours";
-import { addressStore } from "../address-store";
+import { takeUrlParam } from "@/lib/url-param";
+import { addressStore, checkoutAddressParts } from "../address-store";
 import { track } from "@/components/site/track";
 import { QUOTE_OPEN_PARAM } from "@/components/site/quote/quote-form";
 
@@ -84,6 +91,8 @@ type Ctx = {
   quoteFee: number | null;
   /** menor/maior taxa (loja que cobra por bairro) */
   feeRange: { min: number | null; max: number | null };
+  /** entrega sem o bairro escolhido: o que a linha da taxa diz no lugar de um valor ("Grátis a R$ 7,00"); null = taxa certa */
+  feeHint: string | null;
   customer: CustomerPrefs;
   setCustomer: (patch: Partial<CustomerPrefs>) => void;
   /** quiet: o item vai voar até a sacola (sem aviso visível; a sacola avisa quando ele chega) */
@@ -104,6 +113,8 @@ type Ctx = {
   removeCoupon: () => void;
   conflict: Conflict | null;
   resolveConflict: (replace: boolean) => void;
+  /** fechou a pergunta sem responder (Voltar, Esc, fundo): o produto continua aberto, com o que foi escolhido */
+  closeConflict: () => void;
   productId: string | null;
   openProduct: (id: string) => void;
   closeProduct: () => void;
@@ -122,15 +133,6 @@ type Ctx = {
   /** muda a cada item adicionado (anima a barra da sacola) */
   bump: number;
 };
-
-/** O endereço veio com este parâmetro? Tira dele: recarregar ou voltar não abre a folha de novo */
-function takeParam(name: string): boolean {
-  const url = new URL(window.location.href);
-  if (!url.searchParams.has(name)) return false;
-  url.searchParams.delete(name);
-  window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-  return true;
-}
 
 const StoreContext = createContext<Ctx | null>(null);
 
@@ -153,21 +155,15 @@ export function StorePageProvider({
   reorder?: ReorderInput | null;
   children: ReactNode;
 }) {
-  // aberta/fechada vem do servidor na hora do render; com a página parada no celular,
-  // recalcula a cada minuto (senão a sacola segue "aberta" depois de fechar e vice-versa)
-  const [now, setNow] = useState<number | null>(null);
+  // aberta/fechada e a pausa vêm do servidor na hora do render; com a página parada no celular, recalcula
+  const now = useNow();
+  const store = useMemo(() => (now == null ? initialStore : storeAt(initialStore, new Date(now))), [initialStore, now]);
+  // a pausa acabou com a página aberta: o que o servidor desligou por causa dela ("Pedir orçamento") volta também
+  const router = useRouter();
+  const resumed = store.acceptingOrders && !initialStore.acceptingOrders;
   useEffect(() => {
-    if (initialStore.openingHours === undefined && !initialProducts.some((p) => p.windows.length)) return;
-    const id = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(id);
-  }, [initialStore.openingHours, initialProducts]);
-  const store = useMemo(() => {
-    if (now == null || initialStore.openingHours === undefined) return initialStore;
-    const s = openState(initialStore.openingHours, new Date(now), initialStore.tz);
-    return s.open === initialStore.open && s.label === initialStore.openLabel
-      ? initialStore
-      : { ...initialStore, open: s.open, openLabel: s.label };
-  }, [initialStore, now]);
+    if (resumed) router.refresh();
+  }, [resumed, router]);
   // o mesmo para o produto com dia ou horário de venda (só troca a lista quando algum vira)
   const flip = useMemo(
     () => (now == null ? "" : initialProducts.filter((p) => p.windows.length && !onSaleAt(p.windows, new Date(now), initialStore.tz) !== p.offHours).map((p) => p.id).join(" ")),
@@ -199,12 +195,14 @@ export function StorePageProvider({
   const mode = cart?.mode && modes.includes(cart.mode) ? cart.mode : (modes[0] ?? null);
   const coupon = findCoupon(coupons, cart?.coupon);
   const address = useLocalStore(addressStore);
-  const neighborhood = address.neighborhood;
+  // as mesmas partes que a sacola mostra nos campos
+  const neighborhood = checkoutAddressParts(address, customer).neighborhood;
   const rules = useMemo(
     () => ({ deliveryFee: store.deliveryFee, deliveryZones: store.deliveryZones, deliveryZonesOnly: store.deliveryZonesOnly }),
     [store.deliveryFee, store.deliveryZones, store.deliveryZonesOnly],
   );
   const quote = useMemo(() => deliveryQuote(rules, neighborhood), [rules, neighborhood]);
+  const feePending = deliveryFeePending(rules, neighborhood, store.cityNeighborhoods.length > 0);
   const feeRange = useMemo(() => deliveryFeeRange(rules), [rules]);
   // prêmio guardado no cartão: vem ligado (é o melhor desconto na maioria dos pedidos)
   const loyalty = store.loyalty;
@@ -235,14 +233,15 @@ export function StorePageProvider({
       computeTotals({
         lines,
         mode,
-        deliveryFee: quote.fee,
+        deliveryFee: feePending ? null : quote.fee,
+        feePending,
         coupon,
         reward: rewardApplied && loyalty ? { rules: loyalty.rules, product: loyalty.rewardProduct } : null,
         guest: store.loggedIn === false,
         returning: store.returning === true,
         usedCoupons: store.usedCoupons,
       }),
-    [lines, mode, quote.fee, coupon, rewardApplied, loyalty, store.loggedIn, store.returning, store.usedCoupons],
+    [lines, mode, quote.fee, feePending, coupon, rewardApplied, loyalty, store.loggedIn, store.returning, store.usedCoupons],
   );
 
   const write = useCallback(
@@ -283,10 +282,7 @@ export function StorePageProvider({
   /* ---------- itens/cupom que saíram do cardápio: limpa e avisa ---------- */
   useEffect(() => {
     if (!cart) return;
-    const valid = (l: StoredLine) => {
-      const p = productsById.get(l.productId);
-      return Boolean(p?.available) && resolveOptions(p!.options, l.options).ok;
-    };
+    const valid = (l: StoredLine) => lineStillSold(l, productsById.get(l.productId));
     const stale = cart.lines.filter((l) => !valid(l));
     const couponGone = Boolean(cart.coupon) && !findCoupon(coupons, cart.coupon);
     if (!stale.length && !couponGone) return;
@@ -295,13 +291,7 @@ export function StorePageProvider({
       lines: c.lines.filter(valid),
       coupon: couponGone ? null : c.coupon,
     }));
-    const msgs: string[] = [];
-    if (stale.length)
-      msgs.push(
-        stale.length === 1
-          ? "1 item saiu da sacola porque não está mais disponível como antes."
-          : `${stale.length} itens saíram da sacola porque não estão mais disponíveis como antes.`,
-      );
+    const msgs = stale.length ? [removedLinesText(stale, productsById)] : [];
     if (couponGone) msgs.push(`O cupom ${cart.coupon} não vale mais e foi removido.`);
     toastAll(msgs.join(" "));
   }, [cart, coupons, productsById, write]);
@@ -382,48 +372,36 @@ export function StorePageProvider({
     [conflict, doAdd, doReorder],
   );
 
+  const closeConflict = useCallback(() => setConflict(null), []);
+
   /* ------------- "Continuar pedido" do início: chega com ?sacola=1 e a sacola já abre ------------- */
-  // decidido uma vez (o efeito pode rodar de novo e a URL já não tem o parâmetro)
-  const openFromLink = useRef<boolean | null>(null);
   useEffect(() => {
-    if (openFromLink.current === null) openFromLink.current = takeParam(CART_OPEN_PARAM) && (cartStore(store.id).get()?.lines.length ?? 0) > 0;
-    if (!openFromLink.current) return;
     // um respiro para a página pintar antes de a sacola abrir
     const t = window.setTimeout(() => {
-      openFromLink.current = false;
-      setCartOpen(true);
+      if (takeUrlParam(CART_OPEN_PARAM) !== null && cartStore(store.id).get()?.lines.length) setCartOpen(true);
     }, 250);
     return () => window.clearTimeout(t);
   }, [store.id]);
 
   /* ------------- link com ?orcamento=1: abre "Pedir orçamento" ------------- */
   const [quoteOpen, setQuoteOpen] = useState(false);
-  const quoteFromLink = useRef<boolean | null>(null);
   useEffect(() => {
-    quoteFromLink.current ??= takeParam(QUOTE_OPEN_PARAM);
-    if (!quoteFromLink.current) return;
     const t = window.setTimeout(() => {
-      quoteFromLink.current = false;
+      if (takeUrlParam(QUOTE_OPEN_PARAM) === null) return;
       if (store.quoteRequest) setQuoteOpen(true);
       else toastAll("Esta loja não está recebendo pedido de orçamento agora.");
     }, 250);
     return () => window.clearTimeout(t);
   }, [store.quoteRequest]);
 
-  /* ------------- "Pedir de novo": aplica o pedido uma única vez ------------- */
-  const reorderDone = useRef(false);
+  /* ------------- "Pedir de novo": aplica o pedido uma vez por toque ------------- */
   useEffect(() => {
-    if (!reorder || reorderDone.current) return;
     // um respiro para a página pintar antes de a sacola abrir
     const t = window.setTimeout(() => {
-      if (reorderDone.current) return;
-      reorderDone.current = true;
-      // tira ?pedido= da URL (recarregar a página não repete a ação)
-      const url = new URL(window.location.href);
-      if (url.searchParams.has("pedido")) {
-        url.searchParams.delete("pedido");
-        window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-      }
+      // quem manda é o endereço: no Voltar a página guardada ainda traz `reorder`, mas o ?pedido= já saiu.
+      // Sai também quando o pedido não é de quem abriu (link de outra pessoa): entrar na conta não troca a sacola
+      const asked = takeUrlParam("pedido");
+      if (!reorder || asked !== reorder.orderId) return;
       if (!enabled) {
         toastAll("Esta loja não está recebendo pedidos pelo app agora.", "error");
         return;
@@ -465,7 +443,7 @@ export function StorePageProvider({
   );
   const clearSent = useCallback(
     (sent: StoredCart | null) =>
-      write((c) => ({ ...c, lines: removeSent(c.lines, sent?.lines ?? []), coupon: c.coupon === (sent?.coupon ?? null) ? null : c.coupon })),
+      write((c) => ({ ...c, lines: removeSent(c.lines, sent?.lines ?? []), coupon: couponAfterSend(c.coupon, sent?.coupon) })),
     [write],
   );
   const setMode = useCallback((m: FulfillmentMode) => write((c) => ({ ...c, mode: m })), [write]);
@@ -473,7 +451,7 @@ export function StorePageProvider({
   const applyCoupon = useCallback(
     (code: string) => {
       const found = findCoupon(coupons, code);
-      if (!found) return { ok: false, message: "Cupom não encontrado nesta loja." };
+      if (!found) return { ok: false, message: COUPON_NOT_FOUND };
       if (found.oncePerCustomer && isUsedCoupon(store.usedCoupons, found.code))
         return { ok: false, message: "Você já usou este cupom nesta loja. Ele vale uma vez por cliente." };
       write((c) => ({ ...c, coupon: found.code }));
@@ -518,6 +496,7 @@ export function StorePageProvider({
     deliveryServed: quote.served,
     quoteFee: quote.fee,
     feeRange,
+    feeHint: feePending ? pendingFeeText(feeRange) : null,
     customer,
     setCustomer,
     add,
@@ -529,6 +508,7 @@ export function StorePageProvider({
     removeCoupon,
     conflict,
     resolveConflict,
+    closeConflict,
     productId,
     openProduct: setProductId,
     closeProduct: () => setProductId(null),

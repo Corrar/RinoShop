@@ -14,7 +14,7 @@ import type { StoreKind } from "./verticals";
  * cartaz A4 para imprimir e imagem para status/stories. O QR code leva à loja com a
  * origem "qr", para o painel contar as visitas.
  */
-export type KitStore = { name: string; slug: string; brandColor: string; logoUrl: string | null; kind: StoreKind; /** só vende veículos: não fala em pedido */ garage?: boolean; /** cartão fidelidade ligado (só para o cartaz dele) */ card?: KitCardCopy & { goal: number; color: string }; /** código do QR de avaliação (só para o cartaz dele) */ reviewCode?: string };
+export type KitStore = { name: string; slug: string; brandColor: string; logoUrl: string | null; kind: StoreKind; /** só vende veículos: não fala em pedido */ garage?: boolean; /** sob consulta e sem produtos: o cliente manda a lista */ onRequest?: boolean; /** cartão fidelidade ligado (só para o cartaz dele) */ card?: KitCardCopy & { goal: number; color: string }; /** código do QR de avaliação (só para o cartaz dele) */ reviewCode?: string };
 
 const validColor = (c: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : RED);
 
@@ -219,7 +219,7 @@ async function render(piece: KitPiece, store: KitStore, base: string, showName: 
   }
   const color = validColor(store.brandColor);
   const on = readableOn(color);
-  const copy = kitCopy(store.kind, store.garage);
+  const copy = kitCopy(store.kind, store.garage, store.onRequest);
   const display = kitDisplayUrl(base, store.slug);
   const poster = piece === "cartaz";
   const [qr, logo, brand] = await Promise.all([

@@ -15,7 +15,8 @@ export const STOCK_ALERT_MAX_AGE_MS = 90 * 86_400_000;
 export function stockAlertPush(a: { productId: string; productName: string; storeName: string; storeSlug: string; discreet: boolean }): PushPayload {
   return {
     title: a.discreet ? "Um produto que você esperava voltou" : `${a.productName} voltou!`,
-    body: a.discreet ? "Toque para ver e pedir." : `Já dá para pedir na ${a.storeName}.`,
+    // sem artigo antes do nome: "na Mercado São José" soaria errado
+    body: a.discreet ? "Toque para ver e pedir." : `${a.storeName}: já dá para pedir.`,
     url: `/loja/${a.storeSlug}?produto=${encodeURIComponent(a.productId)}`,
     tag: `volta-${a.productId}`,
     quiet: true,

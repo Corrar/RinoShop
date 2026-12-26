@@ -649,6 +649,9 @@ describe("novas tentativas", () => {
       // a edição resolveu e o agente aprovou: aí avisa
       await verifyStore(id, { client: fakeClient([verdict("APPROVE")]).client, trigger: "edit" });
       expect(mine().at(-1)?.subject).toBe("Loja nova aprovada · Doceria Quieta");
+      // e o lojista, que esperava em análise, recebe um e-mail só: o da aprovação
+      const ownerEmail = (await db.user.findUniqueOrThrow({ where: { id: owner.id } })).email;
+      expect(sent.filter((m) => m.to.includes(ownerEmail)).map((m) => m.subject)).toEqual(["Sua loja foi aprovada · Doceria Quieta"]);
     } finally {
       delete process.env.RESEND_API_KEY;
       delete process.env.EMAIL_FROM;

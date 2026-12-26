@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { useLeave } from "@/components/ui/use-leave";
 import { ActionForm } from "./action-form";
 import type { FormAction } from "./action-state";
 import { CATEGORY_ICON_NAMES, CategoryIcon } from "@/components/brand/category-icon";
 import { Field, Input, Switch, Textarea } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { cn, readableOn } from "@/lib/utils";
+import { plural } from "./texts";
 
 export type CategoryValue = {
   id: string;
@@ -19,9 +21,21 @@ export type CategoryValue = {
   active: boolean;
 };
 
+const LIST = "/admin/categorias";
 const SWATCHES = ["#EA1D2C", "#FF5A1F", "#FCBB00", "#50A773", "#00A3A3", "#2F80ED", "#8C3FE6", "#E0457B", "#8D6E63", "#717171"];
 
-export function CategoryForm({ action, category }: { action: FormAction; category?: CategoryValue | null }) {
+export function CategoryForm({
+  action,
+  category,
+  visibleStores = 0,
+}: {
+  action: FormAction;
+  category?: CategoryValue | null;
+  /** lojas que somem do app se a categoria for desligada */
+  visibleStores?: number;
+}) {
+  // salvar e cancelar voltam à lista de onde veio, e o Voltar seguinte sai da página
+  const leave = useLeave(LIST);
   const [icon, setIcon] = useState(category?.icon ?? "Store");
   const [color, setColor] = useState(category?.color ?? "#EA1D2C");
   const [name, setName] = useState(category?.name ?? "");
@@ -33,7 +47,7 @@ export function CategoryForm({ action, category }: { action: FormAction; categor
   };
 
   return (
-    <ActionForm action={action} className="grid grid-cols-1 gap-4" onSuccess={reset}>
+    <ActionForm action={action} className="grid grid-cols-1 gap-4" onSuccess={reset} goTo={category ? leave : undefined}>
       {(state) => (
         <>
           {category && <input type="hidden" name="id" value={category.id} />}
@@ -112,12 +126,24 @@ export function CategoryForm({ action, category }: { action: FormAction; categor
             <Textarea name="keywords" rows={3} defaultValue={category?.keywords.split(",").join(", ")} placeholder="sinônimos que levam a esta categoria" />
           </Field>
 
-          <Switch name="active" label="Visível no app" defaultChecked={category?.active ?? true} />
+          <Switch
+            name="active"
+            label="Visível no app"
+            description={visibleStores > 0 ? `Se você desligar, ${plural(visibleStores, "loja sai", "lojas saem")} do app.` : undefined}
+            defaultChecked={category?.active ?? true}
+          />
 
           <div className="flex flex-wrap items-center gap-2">
             <SubmitButton pendingText="Salvando…">{category ? "Salvar categoria" : "Criar categoria"}</SubmitButton>
             {category && (
-              <Link href="/admin/categorias" className="px-3 text-[13px] text-fg-3 hover:text-fg">
+              <Link
+                href={LIST}
+                scroll={false}
+                onNavigate={(e) => {
+                  e.preventDefault();
+                  leave();
+                }}
+                className="px-3 text-[13px] text-fg-3 hover:text-fg">
                 Cancelar
               </Link>
             )}
