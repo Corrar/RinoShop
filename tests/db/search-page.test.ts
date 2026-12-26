@@ -192,6 +192,13 @@ describe("a loja existe, mas o filtro tirou ela da tela", () => {
     expect(await page("xilindrofonia aberto agora")).toContain("Quero essa loja no Vitraa");
   });
 
+  it("dia e hora no texto não escondem a loja: 'vitrolino hoje à noite' acha a mesma de 'vitrolino'", async () => {
+    const html = await page("vitrolino hoje à noite");
+    expect(html).toContain("Casa Vitrolino");
+    expect(html).not.toContain("Quero essa loja");
+    logged.length = 0;
+  });
+
   it("o × do filtro escrito na busca leva para a busca sem ele", async () => {
     const raw = await markup({ q: "vitrolino aberto agora com cupom" });
     const chips = [...raw.matchAll(/<a[^>]*aria-current="true"[^>]*>/g)].map((m) => m[0].match(/href="([^"]+)"/)![1].replaceAll("&amp;", "&"));
@@ -201,6 +208,14 @@ describe("a loja existe, mas o filtro tirou ela da tela", () => {
 });
 
 describe("cidade que ainda não tem loja", () => {
+  it("escrita na busca com o app em outra cidade: diz de onde são as lojas da tela", async (ctx) => {
+    if (await db.store.count({ where: { city: "Salmourão", deletedAt: null } })) ctx.skip();
+    const html = await page("lojas em Salmourão");
+    expect(html).toContain("Ainda não temos lojas em Salmourão. Estas são de Rinópolis.");
+    logged.length = 0;
+  });
+
+
   it("diz isso e mostra outra cidade e o cadastro, sem filtro, sem título vazio; buscar deixa pedir a loja", async (ctx) => {
     if (await db.store.count({ where: { city: "Salmourão", deletedAt: null } })) ctx.skip();
     chosen.city = "salmourao";

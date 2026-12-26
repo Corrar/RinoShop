@@ -96,7 +96,7 @@ export function TotalsList({
           <dd className="truncate text-right font-medium text-mint">{c.gift}</dd>
         </div>
       )}
-      <div className={cn(row, "mt-1.5 border-t border-line pt-2.5")}>
+      <div className={cn(row, "mt-1.5 border-t border-line pt-2.5 first:mt-0 first:border-t-0 first:pt-0")}>
         <dt className="font-semibold text-ink">Total</dt>
         <dd className={cn("font-bold tabular-nums text-ink", compact ? "text-[17px]" : "text-[16px] sm:text-[19px]")}>
           {estimateText(totals.total, totals.estimate)}

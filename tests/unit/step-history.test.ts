@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { holdSteps, type StepHold } from "@/lib/step-history";
+import { holdSteps, listenSteps, newStepHold } from "@/lib/step-history";
 
 /** navegador de mentira: anda no histórico depois do código, uma ida de cada vez, e avisa quem escuta */
 function browser(...pages: string[]) {
@@ -35,7 +35,8 @@ function browser(...pages: string[]) {
     for (let d = queue.shift(); d !== undefined; d = queue.shift()) {
       if (!entries[i + d]) continue; // fora do histórico: nada acontece
       i += d;
-      for (const l of [...heard]) l();
+      // como no navegador: quem parou de ouvir no meio do aviso já não é chamado
+      for (const l of [...heard]) if (heard.has(l)) l();
     }
   };
   return {
@@ -54,18 +55,17 @@ function browser(...pages: string[]) {
 
 /** o cadastro: começa na primeira tela e escuta de novo a cada mudança, como o efeito do React */
 function wizard(b: ReturnType<typeof browser>) {
-  const hold: StepHold = { depth: null, coming: false };
+  const hold = newStepHold();
   const now = { step: 0, busy: false };
-  let stop = () => {};
-  const render = () => {
-    stop();
-    stop = holdSteps(hold, { ...now, onBack: () => go(now.step - 1) }, b.win);
-  };
+  const render = () => holdSteps(hold, { ...now, onBack: () => go(now.step - 1) }, b.win);
   const go = (step: number) => {
     now.step = step;
     render();
   };
+  // o Next ouve o Voltar antes e redesenha a tela no meio do mesmo aviso
+  b.win.addEventListener("popstate", render);
   render();
+  const stop = listenSteps(hold, b.win);
   return {
     go,
     /** responde e avança tela por tela */
@@ -77,7 +77,10 @@ function wizard(b: ReturnType<typeof browser>) {
       render();
     },
     step: () => now.step,
-    unmount: () => stop(),
+    unmount: () => {
+      stop();
+      b.win.removeEventListener("popstate", render);
+    },
   };
 }
 
@@ -116,6 +119,17 @@ describe("Voltar do celular no cadastro da loja", () => {
     const w = wizard(b);
     w.walk(9);
     w.go(0);
+    b.press();
+    expect(b.page()).toBe("/");
+  });
+
+  it("Avançar do navegador na primeira tela: o Voltar seguinte já sai", () => {
+    const b = browser("/", HERE);
+    const w = wizard(b);
+    w.walk(1);
+    b.press();
+    b.jump(1);
+    expect([w.step(), b.page()]).toEqual([0, HERE]);
     b.press();
     expect(b.page()).toBe("/");
   });
@@ -177,8 +191,10 @@ describe("Voltar do celular no cadastro da loja", () => {
     expect(w.step()).toBe(4);
   });
 
-  it("o cadastro usa essa regra, e segura enquanto envia", () => {
-    const src = readFileSync("src/components/painel/onboarding-wizard.tsx", "utf8");
-    expect(src.includes("holdSteps(hold.current, { step, busy: pending, onBack: () => goTo(step - 1) })")).toBe(true);
+  it("o cadastro e o lançamento do financeiro usam essa regra, e seguram enquanto envia", () => {
+    expect(readFileSync("src/components/painel/onboarding-wizard.tsx", "utf8")).toContain("useStepBack({ step, busy: pending, onBack: () => goTo(step - 1) })");
+    expect(readFileSync("src/components/admin/launch-flow.tsx", "utf8")).toContain("busy: pending, onBack: back })");
+    // um ouvinte só, do começo ao fim: trocar a cada mudança perdia o Voltar
+    expect(readFileSync("src/components/ui/use-step-back.ts", "utf8")).toContain("useEffect(() => listenSteps(hold.current), [])");
   });
 });

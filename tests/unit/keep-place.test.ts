@@ -1,13 +1,14 @@
 /** A busca do Início fechando no histórico do celular: o toque e a rolagem de quem já está na página não se perdem */
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { keepPlace } from "@/components/site/keep-place";
+import { keepPlace, stayPut } from "@/components/site/keep-place";
 
 /** janela de mentira: `back()` só avisa (popstate) um instante depois, como no navegador */
 function browser({ silent = false, scrollY = 0, openedAt = scrollY }: { silent?: boolean; scrollY?: number; openedAt?: number } = {}) {
   const style = { scrollBehavior: "" };
   const win = Object.assign(new EventTarget(), {
     scrollY,
+    location: { pathname: "/" },
     document: { documentElement: { style } },
     scrollTo: (o: ScrollToOptions): void => void (win.scrollY = o.top ?? 0),
     requestAnimationFrame: (f: () => void) => setTimeout(f, 16),
@@ -122,6 +123,21 @@ describe("keepPlace: a busca do Início fechou com um toque na página, e a entr
   });
 });
 
+describe("stayPut: a busca do Início fechou pelo Voltar do celular", () => {
+  it("a página que rolou com a busca aberta fica onde estava, e em outra página não mexe", () => {
+    for (const [page, y] of [["/", 160], ["/loja/x", 0]] as const) {
+      const win = browser({ scrollY: 160 });
+      stayPut(win);
+      // o navegador devolve a rolagem antiga logo depois do aviso
+      win.scrollY = 0;
+      win.location.pathname = page;
+      vi.advanceTimersByTime(40);
+      expect(win.scrollY, page).toBe(y);
+      expect(win.document.documentElement.style.scrollBehavior).toBe("");
+    }
+  });
+});
+
 describe("ordenar, cidade e busca do Início: o Voltar do Android fecha cada uma", () => {
   const src = (file: string) => readFileSync(`src/components/site/${file}`, "utf8");
 
@@ -135,7 +151,7 @@ describe("ordenar, cidade e busca do Início: o Voltar do Android fecha cada uma
 
   it("busca do Início: segura o Voltar, o resultado tocado fica no lugar dela e o toque na página não se perde", () => {
     const glass = src("glass-search.tsx");
-    for (const call of ["holdWindow(close)", "release({ navigating: leaving.current })", "focus ? router.replace : router.push", "keepPlace()"]) {
+    for (const call of ["stayPut();\n      close();", "release({ navigating: leaving.current })", "focus ? router.replace : router.push", "keepPlace()"]) {
       expect(glass, call).toContain(call);
     }
   });

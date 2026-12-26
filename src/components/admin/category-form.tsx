@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { useLeave } from "@/components/ui/use-leave";
 import { ActionForm } from "./action-form";
 import type { FormAction } from "./action-state";
 import { CATEGORY_ICON_NAMES, CategoryIcon } from "@/components/brand/category-icon";
@@ -33,6 +34,8 @@ export function CategoryForm({
   /** lojas que somem do app se a categoria for desligada */
   visibleStores?: number;
 }) {
+  // salvar e cancelar voltam à lista de onde veio, e o Voltar seguinte sai da página
+  const leave = useLeave(LIST);
   const [icon, setIcon] = useState(category?.icon ?? "Store");
   const [color, setColor] = useState(category?.color ?? "#EA1D2C");
   const [name, setName] = useState(category?.name ?? "");
@@ -44,7 +47,7 @@ export function CategoryForm({
   };
 
   return (
-    <ActionForm action={action} className="grid grid-cols-1 gap-4" onSuccess={reset} goTo={category ? LIST : undefined}>
+    <ActionForm action={action} className="grid grid-cols-1 gap-4" onSuccess={reset} goTo={category ? leave : undefined}>
       {(state) => (
         <>
           {category && <input type="hidden" name="id" value={category.id} />}
@@ -133,7 +136,14 @@ export function CategoryForm({
           <div className="flex flex-wrap items-center gap-2">
             <SubmitButton pendingText="Salvando…">{category ? "Salvar categoria" : "Criar categoria"}</SubmitButton>
             {category && (
-              <Link href={LIST} scroll={false} className="px-3 text-[13px] text-fg-3 hover:text-fg">
+              <Link
+                href={LIST}
+                scroll={false}
+                onNavigate={(e) => {
+                  e.preventDefault();
+                  leave();
+                }}
+                className="px-3 text-[13px] text-fg-3 hover:text-fg">
                 Cancelar
               </Link>
             )}

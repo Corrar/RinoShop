@@ -23,7 +23,7 @@ import { CityPicker } from "./city-picker";
 import { StoreLocationButton, type FoundResult, type StoreLocated } from "./store-location-button";
 import { keepsGps, nearestServedCity, streetLine } from "@/lib/store-location";
 import { HOME_CITY, type City } from "@/lib/city-search";
-import { holdSteps, type StepHold } from "@/lib/step-history";
+import { useStepBack } from "@/components/ui/use-step-back";
 import type { Provider } from "@/lib/oauth";
 import { SocialLinks } from "@/app/(auth)/social-links";
 import { isCarServiceNiche, isGarageNiche } from "@/lib/niche-search";
@@ -340,8 +340,7 @@ export function OnboardingWizard({
   }
 
   // o Voltar do celular faz o mesmo que a seta do topo: só sai do cadastro na primeira tela
-  const hold = useRef<StepHold>({ depth: null, coming: false });
-  useEffect(() => holdSteps(hold.current, { step, busy: pending, onBack: () => goTo(step - 1) }));
+  useStepBack({ step, busy: pending, onBack: () => goTo(step - 1) });
 
   /** valida só a tela atual; avança sem erros */
   function advance() {

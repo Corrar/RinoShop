@@ -9,6 +9,7 @@ import { countNewQuotes } from "@/lib/quotes";
 import { estimateText } from "@/lib/price-type";
 import { publicStoreHref } from "@/lib/store-live";
 import { cn } from "@/lib/utils";
+import { storeKindOf } from "@/lib/verticals";
 import { PERIODS, getOrderInsights, resolvePeriod, type OrderInsights } from "@/lib/queries/merchant";
 import { Progress } from "@/components/painel/ui";
 import { delta } from "@/components/painel/kpi";
@@ -19,6 +20,9 @@ import { setDailySummary } from "../actions";
 
 export const metadata: Metadata = { title: "Relatório de pedidos" };
 
+type Modes = { DELIVERY: string; PICKUP: string };
+const MODE: Modes = { DELIVERY: "Entrega", PICKUP: "Retirada" };
+const SERVICE_MODE: Modes = { DELIVERY: "No endereço", PICKUP: "No local" };
 const WEEKDAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const WEEKDAYS_LONG = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 
@@ -27,6 +31,8 @@ export default async function PainelPedidosRelatorioPage({ searchParams }: PageP
   const { store } = await requireMerchant();
   const period = resolvePeriod(sp.periodo);
   const tz = storeZone(store.state);
+  // loja de serviço: as mesmas palavras do quadro e do histórico
+  const service = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
   const [data, newCount, newQuotes] = await Promise.all([getOrderInsights(store.id, period.days, tz), countNewOrders(store.id), countNewQuotes(store.id)]);
   const periodText = period.days ? `nos últimos ${period.days} dias` : "desde o início";
   const hrefFor = (key: string) => (key === "30" ? "/painel/pedidos/relatorio" : `/painel/pedidos/relatorio?periodo=${key}`);
@@ -67,7 +73,7 @@ export default async function PainelPedidosRelatorioPage({ searchParams }: PageP
           </div>
         </section>
       ) : (
-        <Insights tz={tz} data={data} periodText={periodText} publicHref={publicStoreHref(store)} />
+        <Insights modes={service ? SERVICE_MODE : MODE} tz={tz} data={data} periodText={periodText} publicHref={publicStoreHref(store)} />
       )}
 
       <section className={cn(SURFACE, "flex items-center gap-3 px-5 py-4")}>
@@ -91,7 +97,7 @@ function btn(kind: "dark" | "line") {
   );
 }
 
-function Insights({ data, periodText, publicHref, tz }: { data: OrderInsights; periodText: string; publicHref: string | null; tz: StoreZone }) {
+function Insights({ data, periodText, publicHref, tz, modes }: { modes: Modes; data: OrderInsights; periodText: string; publicHref: string | null; tz: StoreZone }) {
   const coverage = data.sent ? data.valued / data.sent : 0;
   const hasValue = data.priced > 0 || data.revenue > 0;
   return (
@@ -112,7 +118,7 @@ function Insights({ data, periodText, publicHref, tz }: { data: OrderInsights; p
         <StatCell
           label="Ticket médio"
           value={data.priced ? money(data.avgTicket) : "—"}
-          caption={!data.priced ? undefined : data.priced < data.valued ? `de ${number(data.priced)} ${data.priced === 1 ? "pedido" : "pedidos"} com valor` : "valor médio por pedido"}
+          caption={!data.priced ? undefined : data.priced < data.valued ? `em ${number(data.priced)} com valor` : "valor médio por pedido"}
         />
         <StatCell
           label="Itens por pedido"
@@ -132,11 +138,11 @@ function Insights({ data, periodText, publicHref, tz }: { data: OrderInsights; p
         <TopProducts data={data} />
         <div className="grid content-start gap-5">
           <PeakHours byHour={data.byHour} byWeekday={data.byWeekday} />
-          <Fulfillment data={data} />
+          <Fulfillment modes={modes} data={data} />
         </div>
       </div>
 
-      <RecentOrders data={data} publicHref={publicHref} tz={tz} />
+      <RecentOrders modes={modes} data={data} publicHref={publicHref} tz={tz} />
     </>
   );
 }
@@ -252,7 +258,7 @@ function PeakHours({ byHour, byWeekday }: { byHour: number[]; byWeekday: number[
 
 /* ----------------------------- entrega e cupons ----------------------------- */
 
-function Fulfillment({ data }: { data: OrderInsights }) {
+function Fulfillment({ data, modes }: { data: OrderInsights; modes: Modes }) {
   const known = data.delivery + data.pickup;
   if (!data.valued) return null;
   return (
@@ -266,10 +272,10 @@ function Fulfillment({ data }: { data: OrderInsights }) {
             </div>
             <div className="flex flex-wrap justify-between gap-2 text-[13px]">
               <span className="inline-flex items-center gap-1.5 text-fg-2">
-                <span className="size-2.5 rounded-full bg-ink" aria-hidden /> <Bike className="size-4" /> Entrega <b className="font-semibold text-ink">{percent(data.delivery / known)}</b>
+                <span className="size-2.5 rounded-full bg-ink" aria-hidden /> <Bike className="size-4" /> {modes.DELIVERY} <b className="font-semibold text-ink">{percent(data.delivery / known)}</b>
               </span>
               <span className="inline-flex items-center gap-1.5 text-fg-2">
-                <span className="size-2.5 rounded-full bg-fg-3/50" aria-hidden /> <StoreIcon className="size-4" /> Retirada <b className="font-semibold text-ink">{percent(data.pickup / known)}</b>
+                <span className="size-2.5 rounded-full bg-fg-3/50" aria-hidden /> <StoreIcon className="size-4" /> {modes.PICKUP} <b className="font-semibold text-ink">{percent(data.pickup / known)}</b>
               </span>
             </div>
           </div>
@@ -306,7 +312,7 @@ function Fulfillment({ data }: { data: OrderInsights }) {
 
 /* ------------------------------ últimos pedidos ------------------------------ */
 
-function RecentOrders({ data, publicHref, tz }: { data: OrderInsights; publicHref: string | null; tz: StoreZone }) {
+function RecentOrders({ data, publicHref, tz, modes }: { modes: Modes; data: OrderInsights; publicHref: string | null; tz: StoreZone }) {
   if (!data.recent.length) return null;
   return (
     <section className={cn(SURFACE, "px-5 pt-5 sm:px-6 sm:pt-6")}>
@@ -337,7 +343,7 @@ function RecentOrders({ data, publicHref, tz }: { data: OrderInsights; publicHre
                 <p className="mt-0.5 text-[12.5px] text-fg-3">
                   {date(o.createdAt, { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: tz })}
                   {" · "}
-                  {o.mode === "DELIVERY" ? "Entrega" : o.mode === "PICKUP" ? "Retirada" : "A combinar"}
+                  {o.mode === "DELIVERY" ? modes.DELIVERY : o.mode === "PICKUP" ? modes.PICKUP : "A combinar"}
                   {o.couponCode && (
                     <>
                       {" · "}

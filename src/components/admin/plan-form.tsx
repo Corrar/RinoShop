@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { useLeave } from "@/components/ui/use-leave";
 import { GripVertical, Plus, X } from "lucide-react";
 import { ActionForm } from "./action-form";
 import type { FormAction } from "./action-state";
@@ -71,8 +72,10 @@ function FeaturesEditor({ initial }: { initial: string[] }) {
 export function PlanForm({ action, plan }: { action: FormAction; plan?: PlanValue | null }) {
   // após criar um plano o form é resetado; o editor de benefícios (controlado) também
   const [version, setVersion] = useState(0);
+  // salvar e cancelar voltam à lista de onde veio, e o Voltar seguinte sai da página
+  const leave = useLeave(LIST);
   return (
-    <ActionForm action={action} className="grid grid-cols-1 gap-3.5" key={plan?.id ?? "new"} onSuccess={() => setVersion((v) => v + 1)} goTo={plan ? LIST : undefined}>
+    <ActionForm action={action} className="grid grid-cols-1 gap-3.5" key={plan?.id ?? "new"} onSuccess={() => setVersion((v) => v + 1)} goTo={plan ? leave : undefined}>
       {(state) => (
         <>
           {plan && <input type="hidden" name="id" value={plan.id} />}
@@ -109,7 +112,14 @@ export function PlanForm({ action, plan }: { action: FormAction; plan?: PlanValu
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <SubmitButton pendingText="Salvando…">{plan ? "Salvar plano" : "Criar plano"}</SubmitButton>
             {plan && (
-              <Link href={LIST} scroll={false} className="px-3 text-[13px] text-fg-3 hover:text-fg">
+              <Link
+                href={LIST}
+                scroll={false}
+                onNavigate={(e) => {
+                  e.preventDefault();
+                  leave();
+                }}
+                className="px-3 text-[13px] text-fg-3 hover:text-fg">
                 Cancelar
               </Link>
             )}

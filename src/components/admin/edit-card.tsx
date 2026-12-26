@@ -34,7 +34,7 @@ export function EditCard({ editing, children }: { editing: string | null; childr
     return () => document.removeEventListener("click", onClick);
   }, [editing]);
   return (
-    <div ref={card} tabIndex={-1} className="h-fit scroll-mt-24 outline-none xl:sticky xl:top-6">
+    <div ref={card} tabIndex={-1} className="h-fit scroll-mt-24 outline-none xl:sticky xl:top-6 xl:max-h-[calc(100dvh-48px)] xl:overflow-y-auto">
       {children}
     </div>
   );

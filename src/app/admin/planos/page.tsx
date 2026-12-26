@@ -255,7 +255,7 @@ export default async function PlansPage({ searchParams }: PageProps<"/admin/plan
                   </div>
                 </div>
                 <div className="mt-4 flex flex-wrap gap-1.5">
-                  <ButtonLink href={`/admin/planos?edit=${p.id}`} variant="outline" size="sm" scroll={false}>
+                  <ButtonLink href={`/admin/planos?edit=${p.id}`} replace={Boolean(editing)} variant="outline" size="sm" scroll={false}>
                     <Pencil className="size-3.5" /> Editar
                   </ButtonLink>
                   {!p.inUse && (

@@ -35,3 +35,15 @@ export function keepPlace(win: Window = window) {
   win.addEventListener("click", hold, { capture: true });
   win.addEventListener("popstate", arrived);
 }
+
+/** Fechou pelo Voltar do celular: a entrada já saiu, e o navegador ainda vai levar a página para onde ela estava ao abrir */
+export function stayPut(win: Window = window) {
+  const y = win.scrollY;
+  const page = win.location.pathname;
+  const { style } = win.document.documentElement;
+  style.scrollBehavior = "auto";
+  win.requestAnimationFrame(() => {
+    if (win.location.pathname === page && Math.abs(win.scrollY - y) > FINGER_PX) win.scrollTo({ top: y, behavior: "instant" });
+    style.scrollBehavior = "";
+  });
+}

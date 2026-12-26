@@ -53,7 +53,7 @@ it("ticket médio só dos pedidos com valor, e o serviço sob orçamento sem R$ 
   const data = await getOrderInsights(storeId, 30);
   expect(data).toMatchObject({ valued: 6, priced: 4, avgTicket: 6000, revenue: 25000 });
   const page = await html();
-  expect(page).toContain("de 4 pedidos com valor");
+  expect(page).toContain("em 4 com valor");
   expect(page).toContain("2 un.");
   expect(page).not.toContain("R$ 0,00");
 });

@@ -74,7 +74,7 @@ export default async function CategoriesPage({ searchParams }: PageProps<"/admin
                       <small className="block text-[11.5px] text-fg-2">{shops === 1 ? "loja" : "lojas"}</small>
                     </Link>
                     <div className="ml-auto flex items-center gap-1">
-                      <Link href={`/admin/categorias?edit=${c.id}`} scroll={false} className="grid size-9 grid-cols-1 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-fg" aria-label={`Editar ${c.name}`}>
+                      <Link href={`/admin/categorias?edit=${c.id}`} replace={Boolean(editing)} scroll={false} className="grid size-9 grid-cols-1 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-fg" aria-label={`Editar ${c.name}`}>
                         <Pencil className="size-3.5" />
                       </Link>
                       <ActionButton

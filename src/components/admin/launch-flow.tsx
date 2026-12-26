@@ -24,7 +24,7 @@ import { EXPENSE_CATEGORY_LABEL, type ExpenseCategory, type PaymentMethod } from
 import { isPostingDay } from "@/lib/finance";
 import { date as fmtDate, money, toDateInput } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { holdSteps, type StepHold } from "@/lib/step-history";
+import { useStepBack } from "@/components/ui/use-step-back";
 import { useNotifiedAction } from "./action-notice";
 import type { FormAction } from "./action-state";
 import { lockPage } from "@/lib/page-lock";
@@ -185,8 +185,7 @@ export function LaunchFlow({
     go(steps[index - 1], "back");
   };
   // o Voltar do celular faz o mesmo que a seta do topo, em vez de sair e perder o que foi digitado
-  const hold = useRef<StepHold>({ depth: null, coming: false });
-  useEffect(() => holdSteps(hold.current, { step: stepsToUndo(steps, step, { editing, fromReview }), busy: pending, onBack: back }));
+  useStepBack({ step: stepsToUndo(steps, step, { editing, fromReview }), busy: pending, onBack: back });
   const edit = (s: StepId) => {
     setFromReview(true);
     go(s, "back");

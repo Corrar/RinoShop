@@ -8,7 +8,7 @@ import { isNoiseSearch } from "./search-noise";
 import { mergePopular } from "./search-popular";
 import { SERVED_CITIES, type ServedCity } from "./served-cities";
 import { storeQuality, toStoreCard, type CategoryLite, type StoreCardData } from "./queries/public";
-import { STOPWORDS, stem, tokenize, damerauLevenshtein, maxTypos, termQuality, ROOTS, SHOP_WORDS, sameTrade, SYNONYMS, parseIntents, type SearchIntents } from "./search-text";
+import { STOPWORDS, stem, tokenize, damerauLevenshtein, maxTypos, termQuality, ROOTS, SHOP_WORDS, sameTrade, SYNONYMS, parseIntents, withoutTimeWords, type SearchIntents } from "./search-text";
 import { prettify, getSearchIndex, type Field, type FieldLabel, type StoreDoc, type PopularSearch, type SearchIndex } from "./search-index";
 
 // quem importa de "@/lib/search" continua achando tudo aqui
@@ -429,6 +429,15 @@ function runSearch(idx: SearchIndex, query: string, opts: SearchOptions, now: Da
   };
 }
 
+/** "pizza hoje à noite": o índice não tem dia nem hora; se não achou nada, procura sem eles */
+function runSearchAnyTime(idx: SearchIndex, query: string, opts: SearchOptions, now: Date): SearchResult {
+  const result = runSearch(idx, query, opts, now);
+  const left = result.terms.length && !result.stores.length ? withoutTimeWords(query) : null;
+  if (!left) return result;
+  const retry = runSearch(idx, left, opts, now);
+  return retry.stores.length ? { ...retry, query: result.query, normalized: result.normalized } : result;
+}
+
 /** Sugere a grafia mais provável para palavras que não existem no índice */
 function correctQuery(idx: SearchIndex, query: string): string | null {
   // palavra que virou pedido está escrita certo: "barata" não é "batata" com erro
@@ -457,12 +466,12 @@ export async function search(query: string, opts: SearchOptions = {}): Promise<S
   const idx = await getSearchIndex(opts.city);
   const now = new Date();
   const q = query.trim().slice(0, 120);
-  const result = runSearch(idx, q, opts, now);
+  const result = runSearchAnyTime(idx, q, opts, now);
   if (result.terms.length > 0 && result.stores.length < 3) {
     const corrected = correctQuery(idx, q);
     if (corrected && normalize(corrected) !== result.normalized) {
       if (result.stores.length === 0) {
-        const retry = runSearch(idx, corrected, opts, now);
+        const retry = runSearchAnyTime(idx, corrected, opts, now);
         if (retry.stores.length > 0) return { ...retry, correctedFrom: q };
       }
       result.didYouMean = corrected;
@@ -506,7 +515,7 @@ export async function suggest(query: string): Promise<Suggestions> {
       products: [],
     };
   }
-  let r = runSearch(idx, q, { limit: 6 }, new Date());
+  let r = runSearchAnyTime(idx, q, { limit: 6 }, new Date());
   if (r.stores.length === 0 && r.categories.length === 0) {
     const corrected = correctQuery(idx, q);
     if (corrected) r = runSearch(idx, corrected, { limit: 6 }, new Date());

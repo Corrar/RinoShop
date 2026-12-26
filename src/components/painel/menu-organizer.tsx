@@ -298,7 +298,8 @@ export function MenuOrganizer({
 
       <DraftNotice show={draft.restored} onDiscard={draft.discard} />
 
-      <DndContext accessibility={accessibility} sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActive(null)}>
+      {/* id fixo: sem ele a instrução para leitor de tela muda de id entre o servidor e o navegador */}
+      <DndContext id="organizar" accessibility={accessibility} sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActive(null)}>
         <SortableContext items={groups.map((g) => secId(g.section))} strategy={verticalListSortingStrategy}>
           <ol className="grid grid-cols-[minmax(0,1fr)] gap-4" aria-label={`Seções do ${catalogWord(kind)}`}>
             {creating === "start" && (
@@ -589,6 +590,7 @@ function SectionCard({
               key={item.id}
               item={item}
               dimmed={activeItem === item.id}
+              sectionMoving={activeItem != null && String(activeItem).startsWith(SEC)}
               offStore={hidden.has(item.id)}
               star={featured.has(item.id)}
               starOverflow={overflow.has(item.id)}
@@ -765,6 +767,7 @@ function MovePicker({
 function SortableItem({
   item,
   dimmed,
+  sectionMoving,
   offStore,
   star,
   starOverflow,
@@ -772,12 +775,14 @@ function SortableItem({
 }: {
   item: OrganizerItem;
   dimmed: boolean;
+  /** uma seção está sendo levada: a seta do teclado pula de seção em seção, sem parar nos produtos */
+  sectionMoving: boolean;
   offStore: boolean;
   star: boolean;
   starOverflow: boolean;
   onStar: () => void;
 }) {
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition } = useSortable({ id: item.id, attributes: MOVABLE });
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition } = useSortable({ id: item.id, attributes: MOVABLE, disabled: { droppable: sectionMoving } });
   return (
     <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} className={cn(dimmed && "opacity-40")} data-item={item.name}>
       <ItemRow

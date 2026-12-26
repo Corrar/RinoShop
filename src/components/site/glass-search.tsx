@@ -7,7 +7,7 @@ import { announceSearch } from "@/lib/search-pending";
 import { holdWindow } from "@/lib/sheet-history";
 import { cn } from "@/lib/utils";
 import { startNavProgress } from "@/components/ui/nav-progress";
-import { keepPlace } from "./keep-place";
+import { keepPlace, stayPut } from "./keep-place";
 import { itemHref, storeHref } from "./item-href";
 import { ItemArt } from "./item-art";
 import { RECENT_KEY, readRecent, rememberSearch, SuggestionRow, type Item } from "./search-box";
@@ -132,7 +132,10 @@ export function GlassSearch({ placeholder, coupons, className }: { placeholder: 
   useEffect(() => {
     if (!focus) return;
     leaving.current = false;
-    const release = holdWindow(close);
+    const release = holdWindow(() => {
+      stayPut();
+      close();
+    });
     // resultado tocado: a página nova fica no lugar da busca
     return () => release({ navigating: leaving.current });
   }, [focus]);

@@ -251,6 +251,17 @@ export const INTENT_PATTERNS: [keyof SearchIntents, RegExp][] = [
 const TIME_WORDS =
   /\b(?:(?:de|do|da|no|na|a|ao|aos|em|essa|esta|nessa|nesta|todo) )*(?:hoje|amanha|dia|noite|tarde|semana|sabados?|domingos?|feriados?)\b/g;
 
+/**
+ * "pizza hoje à noite" → "pizza". Só com duas palavras de tempo ou mais: aí elas pesam mais que o resto e a busca
+ * não acha nada. Com uma ("prato do dia", "Padaria Bom Dia") ela costuma fazer parte do nome. null = nada a tirar
+ */
+export function withoutTimeWords(text: string): string | null {
+  const s = normalize(text);
+  const useful = (t: string) => tokenize(t).filter((w) => !STOPWORDS.has(w)).length;
+  const left = s.replace(TIME_WORDS, " ").replace(/\s+/g, " ").trim();
+  return useful(left) && useful(s) - useful(left) >= 2 ? left : null;
+}
+
 /** Extrai intenções do texto e devolve o restante para a busca textual */
 export function parseIntents(text: string): { rest: string; intents: SearchIntents } {
   let s = normalize(text);
@@ -291,8 +302,8 @@ export function withoutFilterWords(text: string): string {
   };
   if (!read(text).filter) return text;
   const words = text
-    .split(/[\s,;!?]+/)
-    // filtro grudado em outra palavra: "pizza/aberta"
+    .split(/[\s,;!?/]+/)
+    // filtro grudado em outra palavra: "pizza-aberta"
     .flatMap((w) => (read(w).filter ? w.split(/[^\p{L}\p{M}\p{N}]+/u) : w))
     .filter(Boolean);
   const loose = (w: string) => !normalize(w) || LOOSE.has(normalize(w));

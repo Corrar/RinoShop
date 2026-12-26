@@ -141,7 +141,7 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
           ) : (
             <ul className="flex flex-wrap gap-2">
               {popular.map((p) => (
-                <li key={p.normalized} className="inline-flex items-center gap-1 rounded-full bg-sunken py-1 pl-3.5 pr-1 text-[13.5px] font-medium text-ink">
+                <li key={p.normalized} className="inline-flex min-w-0 items-center gap-1 rounded-full bg-sunken py-1 pl-3.5 pr-1 text-[13.5px] font-medium text-ink">
                   <span className="max-w-[24ch] truncate" title={p.query}>
                     {p.query}
                   </span>
@@ -151,7 +151,7 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
                     fields={{ term: p.normalized }}
                     variant="ghost"
                     size="xs"
-                    confirm="Esconder?"
+                    confirm={`Esconder “${p.query}”?`}
                     confirmLabel="Esconder"
                     className="rounded-full"
                   >

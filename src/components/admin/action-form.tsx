@@ -34,7 +34,7 @@ export function ActionForm({
   /** sem lugar para o erro no formulário: ele também sai no aviso flutuante */
   hideMessage?: boolean;
   /** para onde ir quando dá certo (mesma página: a rolagem fica onde está) */
-  goTo?: string;
+  goTo?: string | (() => void);
 }) {
   const guard = useMemo(() => keepValuesOnError(safeAction(action)), [action]);
   const [state, formAction, pending] = useNotifiedAction(guard.action, { onScreen: hideMessage ? nothing : undefined, goTo });
@@ -153,7 +153,7 @@ export function ActionButton({
   /** o erro aparece ao lado do botão; senão, no aviso flutuante. O que deu certo sai sempre no aviso */
   inlineMessage?: boolean;
   /** para onde ir quando dá certo */
-  goTo?: string;
+  goTo?: string | (() => void);
 }) {
   const safe = useMemo(() => safeAction(action), [action]);
   const [state, formAction] = useNotifiedAction(safe, { onScreen: inlineMessage ? undefined : nothing, goTo });

@@ -42,17 +42,28 @@ export function rollValue(from: number, to: number, p: number) {
 export const reducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** itens a caminho da sacola agora */
+let flying = 0;
+export const itemFlying = () => flying > 0;
+
 /** Avisa a sacola que um item chegou (barra pula, número e total atualizam) */
 export function cartLanded() {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new Event(CART_LAND));
 }
 
+/** o item que estava a caminho chegou */
+function arrived() {
+  flying--;
+  cartLanded();
+}
+
 export function flyToCart(from: Element | null) {
   if (typeof window === "undefined") return;
+  flying++;
   const src = from?.getBoundingClientRect();
   if (!from || !src || src.width === 0 || src.height === 0 || reducedMotion()) {
-    cartLanded();
+    arrived();
     return;
   }
   // a foto (ou o emoji) da arte, sem botões nem ids repetidos
@@ -68,7 +79,7 @@ export function flyToCart(from: Element | null) {
         .map((el) => el.getBoundingClientRect())
         .find((r) => r.width > 0 && r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth);
       if (!target) {
-        cartLanded();
+        arrived();
         return;
       }
       const f = flightPlan(src, target);
@@ -131,7 +142,7 @@ export function flyToCart(from: Element | null) {
         if (done) return;
         done = true;
         lane.remove();
-        cartLanded();
+        arrived();
       };
       fall.onfinish = end;
       fall.oncancel = end;

@@ -261,6 +261,11 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
             <CityJump slug={elsewhere.slug} className={pillButton("light")} />
           </div>
         )}
+        {elsewhere && !found && !hasQuery && !nothing && (
+          <p className="mt-3 rounded-[14px] bg-sunken px-3.5 py-2.5 text-[13px] text-fg-2 sm:px-4 sm:py-3 sm:text-[14px]">
+            {extraActive || intentChips.length > 0 ? "Não achamos lojas assim em" : "Ainda não temos lojas em"} <b className="font-semibold text-ink">{elsewhere.name}</b>. Estas são de {city.name}.
+          </p>
+        )}
         {result.correctedFrom && (
           <p className="mt-3 rounded-[14px] bg-sunken px-3.5 py-2.5 text-[13px] text-fg-2 sm:px-4 sm:py-3 sm:text-[14px]">
             Mostrando resultados para <b className="font-semibold text-ink">{result.query}</b>. Nenhum resultado para{" "}

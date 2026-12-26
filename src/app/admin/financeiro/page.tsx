@@ -472,10 +472,10 @@ async function Expenses({ params }: { params: Params }) {
               {rows.map((e) => (
                 <li
                   key={e.id}
-                  // quebra a linha: a pergunta da lixeira desce em vez de espremer o nome
+                  // no celular o nome fica com a linha inteira; valor e botões vão para a de baixo
                   className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3.5 py-2.5"
                 >
-                  <div className="min-w-0 grow basis-20 leading-tight sm:basis-48">
+                  <div className="min-w-0 grow basis-full leading-tight sm:basis-48">
                     <div className="flex items-center gap-1.5 font-medium text-ink">
                       <span className="truncate">{e.description}</span>
                       {e.recurring && <Repeat className="size-3 shrink-0 text-sky" aria-label="Recorrente" />}
@@ -488,7 +488,7 @@ async function Expenses({ params }: { params: Params }) {
                       </span>
                     </div>
                   </div>
-                  <span className="whitespace-nowrap pl-2 font-semibold tabular-nums text-ink">{money(e.amount)}</span>
+                  <span className="whitespace-nowrap font-semibold tabular-nums text-ink">{money(e.amount)}</span>
                   <div className="ml-auto flex max-w-full items-center">
                     <Link
                       href={`/admin/financeiro/despesa?edit=${e.id}`}

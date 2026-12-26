@@ -1,7 +1,7 @@
 /** Links e textos da página de busca (src/app/(site)/buscar/view.ts). */
 import { describe, expect, it } from "vitest";
 import { NO_FILTERS } from "@/components/site/discovery/filters";
-import { STOPWORDS, parseIntents, tokenize, withoutFilterWords } from "@/lib/search-text";
+import { STOPWORDS, parseIntents, tokenize, withoutFilterWords, withoutTimeWords } from "@/lib/search-text";
 import { clearHref, emptyView, filterHref, type Params } from "@/app/(site)/buscar/view";
 import { DEFAULT_CITY, SERVED_CITIES, servedCityBySlug } from "@/lib/served-cities";
 
@@ -88,7 +88,19 @@ describe("filtro ou oferta com palavra de tempo", () => {
   });
 });
 
+describe("dia e hora no texto", () => {
+  it("duas palavras de tempo saem; uma só pode ser do nome", () => {
+    expect(withoutTimeWords("pizza hoje à noite")).toBe("pizza");
+    expect(withoutTimeWords("salão sábado à tarde")).toBe("salao");
+    for (const q of ["Padaria Bom Dia", "prato do dia", "pizza hoje", "hoje à noite", "pizza"]) expect(withoutTimeWords(q), q).toBeNull();
+  });
+});
+
 describe("chip de filtro que veio do texto", () => {
+  it("filtro depois de uma barra: o × também tira", () => {
+    expect(read(filterHref(at("pizza/24 horas"), { aberto: false }))).toEqual({ q: "pizza" });
+  });
+
   it("o × tira a palavra do texto; os outros filtros escritos continuam ligados", () => {
     expect(read(filterHref(at("pizza aberta agora"), { aberto: false }))).toEqual({ q: "pizza" });
     expect(read(filterHref(at("pizza aberta agora com cupom"), { aberto: false }))).toEqual({ q: "pizza", cupom: "1" });
