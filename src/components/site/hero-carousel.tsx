@@ -156,9 +156,9 @@ export function HeroCarousel({
               banners.length === 1 ? "w-full" : look === "photo" ? "w-[calc(100%-30px)] sm:w-[64%] lg:w-[calc(50%-8px)]" : "w-[88%] sm:w-[64%] lg:w-[calc(50%-8px)]",
             )}
             aria-roledescription="slide"
-            aria-label={`${i + 1} de ${banners.length}: ${b.title}${b.ad ? " (patrocinado)" : ""}`}
+            aria-label={`${i + 1} de ${banners.length}: ${b.title}${b.photo ? `, ${b.photo.price}, ${b.photo.when}` : ""}${b.ad ? " (patrocinado)" : ""}`}
           >
-            {b.photo ? <PhotoHeroArt photo={b.photo} priority={i === 0} /> : <PromoBannerArt banner={b} sponsored={Boolean(b.ad)} />}
+            {b.photo ? <PhotoHeroArt photo={b.photo} priority={i === 0} single={banners.length === 1} /> : <PromoBannerArt banner={b} sponsored={Boolean(b.ad)} tall={look === "photo"} />}
           </Link>
         ))}
       </div>

@@ -40,11 +40,11 @@ export default async function VitrinePage(props: PageProps<"/vitrine/[slug]">) {
         </nav>
       )}
       <div className="mt-5 sm:mt-7">
-        <HomeHeading {...v.title} after={v.title.after} />
+        <HomeHeading as="h1" {...v.title} />
         {v.items.length > 0 ? (
           <div className="stagger grid grid-cols-2 gap-x-3.5 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-7 lg:grid-cols-4 xl:grid-cols-5">
-            {v.items.map((p) => (
-              <PhotoTile key={p.id} item={p} art="h-[clamp(130px,41vw,190px)] sm:h-[200px]" />
+            {v.items.map((p, i) => (
+              <PhotoTile key={p.id} item={p} art="h-[clamp(130px,41vw,190px)] sm:h-[200px]" priority={i < 2} />
             ))}
           </div>
         ) : (

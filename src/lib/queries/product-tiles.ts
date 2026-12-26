@@ -1,5 +1,7 @@
 import "server-only";
 
+import { onSaleAt, parseSaleHours, saleWindowText } from "@/lib/sale-hours";
+import { storeKindOf } from "@/lib/verticals";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { listingStoreWhere } from "@/lib/city";
@@ -136,7 +138,14 @@ export async function getDailyDeals(take = 12): Promise<DealData[]> {
 
 export const TOP_DAYS = 30;
 
-export type PhotoTile = ProductTileData & { orders: number; featured: boolean };
+export type PhotoTile = ProductTileData & { orders: number; featured: boolean; off: string | null };
+
+/** Produto fora do horário dele (almoço só até as 14h): diz quando é vendido. Serviço e encomenda não têm essa regra. */
+function offHours(r: { saleHours: unknown; leadTimeDays: number | null; store: { state: string; offersServices: boolean; category: { slug: string } } }, now: Date): string | null {
+  if (r.leadTimeDays || storeKindOf({ categorySlug: r.store.category.slug, offersServices: r.store.offersServices }) === "service") return null;
+  const w = parseSaleHours(r.saleHours);
+  return !w || onSaleAt([w], now, storeZone(r.store.state)) ? null : saleWindowText(w);
+}
 
 /**
  * Todos os produtos com foto da cidade, na ordem do cardápio (a vitrine do Início escolhe e ordena,
@@ -148,7 +157,7 @@ export function getPhotoTiles(city: ServedCity): Promise<PhotoTile[]> {
     const visible = await listingStoreWhere(city);
     const rows = await db.product.findMany({
       where: { available: true, requiresPrescription: false, imageUrl: { not: null }, store: visible },
-      select: { ...tileSelect, featured: true },
+      select: { ...tileSelect, featured: true, saleHours: true, leadTimeDays: true },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
       take: 1000,
     });
@@ -163,7 +172,7 @@ export function getPhotoTiles(city: ServedCity): Promise<PhotoTile[]> {
     const broken = await brokenCombos(rows);
     return rows
       .filter((r) => r.imageUrl && !broken.has(r.id))
-      .map((r) => ({ ...toTile(r, now), orders: orders.get(r.id) ?? 0, featured: r.featured }));
+      .map((r) => ({ ...toTile(r, now), orders: orders.get(r.id) ?? 0, featured: r.featured, off: offHours(r, now) }));
   });
 }
 

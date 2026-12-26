@@ -3,7 +3,7 @@ import { Plus } from "lucide-react";
 import { money } from "@/lib/format";
 import { photoLabel, splitUnit } from "@/lib/home-shelves";
 import { closedByHours } from "@/lib/hours";
-import type { ProductTileData } from "@/lib/queries/public";
+import type { PhotoTile as Item } from "@/lib/queries/public";
 import { productEmoji } from "@/lib/visuals";
 import { cn } from "@/lib/utils";
 import { ItemArt } from "../item-art";
@@ -17,9 +17,9 @@ import { storeHref } from "../item-href";
 /** as fotos do lojista costumam ter sobra em volta: um leve zoom aproxima o produto */
 const ZOOM = "[&>img]:scale-[1.12]";
 
-const nameOf = (p: ProductTileData) => splitUnit(photoLabel(p));
+const nameOf = (p: Item) => splitUnit(photoLabel(p));
 
-function PriceLine({ item, unit, className }: { item: ProductTileData; unit: string | null; className?: string }) {
+function PriceLine({ item, unit, className }: { item: Item; unit: string | null; className?: string }) {
   const promo = item.promoPrice;
   if (item.priceType === "QUOTE") return <span className={cn("block font-bold text-ink", className)}>Sob orçamento</span>;
   return (
@@ -32,8 +32,8 @@ function PriceLine({ item, unit, className }: { item: ProductTileData; unit: str
   );
 }
 
-function PlusLink({ item, className }: { item: ProductTileData; className?: string }) {
-  const adds = !closedByHours(item.store) && item.priceType !== "QUOTE";
+function PlusLink({ item, className }: { item: Item; className?: string }) {
+  const adds = !closedByHours(item.store) && !item.off && item.priceType !== "QUOTE";
   return (
     <Link
       href={storeHref(item.store.slug, "HOME", `${adds ? "add" : "p"}-${item.id}`)}
@@ -46,22 +46,36 @@ function PlusLink({ item, className }: { item: ProductTileData; className?: stri
 }
 
 /** "Pastelaria Mms · fechada": o nome encurta, o aviso fica inteiro */
-function StoreLine({ item }: { item: ProductTileData }) {
+function StoreLine({ item }: { item: Item }) {
   return (
     <span className="mt-px flex min-w-0 text-[12.5px] leading-[1.35] text-fg-2">
       <span className="truncate">{item.store.name}</span>
-      {closedByHours(item.store) && <span className="shrink-0">&nbsp;· fechada</span>}
+      {closedByHours(item.store) ? <span className="shrink-0">&nbsp;· fechada</span> : item.off && <span className="shrink-0">&nbsp;· fora do horário</span>}
     </span>
   );
 }
 
 /** Cartão em pé. `art` traz a altura da foto; sem `store`, a linha da loja sai (já está no cartão ao lado) */
-export function PhotoTile({ item, art, showStore = true, className }: { item: ProductTileData; art: string; showStore?: boolean; className?: string }) {
+export function PhotoTile({
+  item,
+  art,
+  showStore = true,
+  sizes = "(min-width: 768px) 320px, 50vw",
+  priority,
+  className,
+}: {
+  item: Item;
+  art: string;
+  showStore?: boolean;
+  sizes?: string;
+  priority?: boolean;
+  className?: string;
+}) {
   const { title, unit } = nameOf(item);
   return (
     <article className={cn("group relative flex min-w-0 flex-col", className)}>
       <Link href={storeHref(item.store.slug, "HOME", `p-${item.id}`)} className="press flex min-h-0 flex-1 flex-col rounded-[22px]">
-        <ItemArt name="" imageUrl={item.imageUrl} emoji={productEmoji(item, item.store.category)} className={cn("w-full", ZOOM, art)} rounded="rounded-[22px]" />
+        <ItemArt name="" imageUrl={item.imageUrl} emoji={productEmoji(item, item.store.category)} className={cn("w-full", ZOOM, art)} rounded="rounded-[22px]" sizes={sizes} priority={priority} />
         <span className="mt-2 truncate text-[13.5px] font-medium leading-[1.3] text-ink sm:text-[14.5px]">{title}</span>
         <PriceLine item={item} unit={unit} className="text-[15px] sm:text-[16px]" />
         {showStore && <StoreLine item={item} />}
@@ -75,11 +89,11 @@ export function PhotoTile({ item, art, showStore = true, className }: { item: Pr
 }
 
 /** Mosaico: uma foto alta e as outras ao lado (no computador, até quatro ao lado) */
-export function PhotoMosaic({ items }: { items: ProductTileData[] }) {
+export function PhotoMosaic({ items }: { items: Item[] }) {
   const [big, ...rest] = items;
   return (
     <div className="grid grid-cols-2 gap-x-3.5 gap-y-3.5 md:grid-cols-4 md:gap-x-4 md:gap-y-5">
-      <PhotoTile item={big} art="h-[clamp(210px,67vw,300px)] md:h-[372px]" className="row-span-2 md:col-span-2" />
+      <PhotoTile item={big} art="h-[clamp(210px,67vw,300px)] md:h-[372px]" sizes="(min-width: 1200px) 640px, 56vw" className="row-span-2 md:col-span-2" />
       {rest.map((p, i) => (
         <PhotoTile key={p.id} item={p} art="h-[clamp(88px,27.5vw,130px)] md:h-[148px]" showStore={p.store.id !== big.store.id} className={cn(i >= 2 && "max-md:hidden")} />
       ))}
@@ -88,7 +102,7 @@ export function PhotoMosaic({ items }: { items: ProductTileData[] }) {
 }
 
 /** Lista num cartão branco: foto pequena, nome, loja e preço */
-export function PhotoList({ items }: { items: ProductTileData[] }) {
+export function PhotoList({ items }: { items: Item[] }) {
   return (
     <ul className="grid rounded-[24px] bg-card px-3.5 py-1 shadow-float sm:grid-cols-2 sm:gap-x-8 sm:px-5 sm:py-2 lg:grid-cols-3">
       {items.map((p, i) => {
@@ -96,7 +110,7 @@ export function PhotoList({ items }: { items: ProductTileData[] }) {
         return (
           <li key={p.id} className={cn("relative flex items-center gap-3 border-line py-[11px]", i > 0 && "border-t sm:border-t-0", i >= 3 && "max-sm:hidden")}>
             <Link href={storeHref(p.store.slug, "HOME", `p-${p.id}`)} className="press flex min-w-0 flex-1 items-center gap-3">
-              <ItemArt name="" imageUrl={p.imageUrl} emoji={productEmoji(p, p.store.category)} className={cn("size-[68px]", ZOOM)} rounded="rounded-[17px]" />
+              <ItemArt name="" imageUrl={p.imageUrl} emoji={productEmoji(p, p.store.category)} className={cn("size-[68px]", ZOOM)} rounded="rounded-[17px]" sizes="77px" />
               <span className="grid min-w-0 flex-1">
                 <span className="truncate text-[14.5px] font-medium leading-[1.3] tracking-[-0.02em] text-ink">{title}</span>
                 <StoreLine item={p} />

@@ -17,7 +17,7 @@ import { getPhotoTiles } from "./product-tiles";
 export { listingStoreWhere };
 export { recordStoreView } from "./store-views";
 
-export type { DealData, ProductTileData } from "./product-tiles";
+export type { DealData, PhotoTile, ProductTileData } from "./product-tiles";
 export { getDailyDeals, TOP_DAYS, getProductExtras } from "./product-tiles";
 export { getPhotoTiles };
 import type { CategoryLite } from "./category-lite";

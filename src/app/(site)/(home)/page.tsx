@@ -72,7 +72,7 @@ export default async function HomePage(props: PageProps<"/">) {
   const delivers = new Set(data.stores.filter((s) => s.deliveryAvailable).map((s) => s.id));
   const usable = data.coupons
     .filter((c) => c.discountType !== "FREE_DELIVERY" || delivers.has(c.store.id))
-    .sort((a, b) => benefitRank(b.discountType) - benefitRank(a.discountType));
+    .sort((a, b) => benefitRank(b.discountType) - benefitRank(a.discountType) || (b.discountValue ?? 0) - (a.discountValue ?? 0));
   const coupons = spread(usable, (c) => c.store.id).slice(0, COUPONS_MAX);
   const benefits = new Map<string, string>();
   for (const c of usable) if (!benefits.has(c.store.id)) benefits.set(c.store.id, benefitLine(c));
@@ -217,7 +217,11 @@ export default async function HomePage(props: PageProps<"/">) {
       {/* PRATELEIRAS POR FOTO: trilho, mosaico e lista se revezam */}
       {home.shelves.map((s, i) => (
         <section key={s.key} className={cn("reveal", GAP)} aria-label={shelfText(s.title)}>
-          <HomeHeading {...s.title} href={s.more ? `/vitrine/${s.key}` : undefined} linkContext={shelfText(s.title)} />
+          <HomeHeading
+            {...s.title}
+            href={s.more ? `/vitrine/${s.key}` : undefined} linkContext={shelfText(s.title)}
+            className={s.more === "phone" ? (s.layout === "mosaic" ? "md:[&>a]:hidden" : "sm:[&>a]:hidden") : undefined}
+          />
           {s.layout === "rail" ? (
             <Rail className="gap-3 sm:gap-4">
               {s.items.map((p) => (
@@ -291,6 +295,7 @@ export default async function HomePage(props: PageProps<"/">) {
             benefits={benefits}
             favoriteIds={favorites.map((s) => s.id)}
             limit={shown}
+            sorted={toStoreFilters(f).sort !== "relevancia"}
             moreHref={href({}, { lojas: String(shown + LIST_STEP) })}
           />
         ) : (

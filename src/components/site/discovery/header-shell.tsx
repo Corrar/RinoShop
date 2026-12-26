@@ -43,6 +43,13 @@ export function HeaderShell({
   const [collapsed, setCollapsed] = useState(false);
   /** Início: a busca do cabeçalho está à mostra (rolando para cima, com a da página fora da tela) */
   const [peek, setPeek] = useState(false);
+  // página nova começa no topo: o que foi rolado na anterior não vale mais
+  const [seen, setSeen] = useState(pathname);
+  if (seen !== pathname) {
+    setSeen(pathname);
+    setPeek(false);
+    setCollapsed(false);
+  }
 
   // altura → variável CSS (0 quando oculto no celular)
   useEffect(() => {

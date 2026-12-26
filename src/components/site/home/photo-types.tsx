@@ -16,6 +16,7 @@ export function PhotoTypes({ types }: { types: { slug: string; label: string; it
             emoji={productEmoji(t.item, t.item.store.category)}
             className="h-[88px] w-full sm:h-[116px] [&>img]:scale-[1.15]"
             rounded="rounded-[22px]"
+            sizes="(min-width: 640px) 134px, 102px"
           />
           <span className="mt-[7px] block truncate text-[12.5px] font-medium text-ink sm:text-[13.5px]">{t.label}</span>
         </Link>

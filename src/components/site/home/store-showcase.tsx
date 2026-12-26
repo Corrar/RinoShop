@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
 import { closedByHours, unknownHours } from "@/lib/hours";
 import type { ProductTileData, StoreCardData } from "@/lib/queries/public";
 import { productEmoji } from "@/lib/visuals";
@@ -39,16 +38,19 @@ function StoreText({ store, benefit }: { store: StoreCardData; benefit?: string 
         <h3 className="truncate text-[14.5px] font-semibold leading-snug tracking-[-0.02em] text-ink sm:text-[15.5px]">{store.name}</h3>
         {store.verified && <VerifiedMark className="size-[15px]" />}
       </div>
-      <p className="flex min-w-0 items-center text-[12.7px] leading-[1.35] text-fg-2">
+      <p className="flex min-w-0 items-center text-[12.7px] leading-[1.35] text-fg-2 max-[359px]:text-[12px] max-[359px]:tracking-tight">
         {store.ratingCount > 0 && (
           <>
             <Rating value={store.ratingAvg} count={store.ratingCount} />
             <Dot />
           </>
         )}
-        <span className="shrink-0">{tinyCategory(store.category)}</span>
-        <StoreDistance geo={store.geo} />
-        <Dot />
+        {/* falta espaço: o ramo encurta (e some no celular bem estreito) antes da taxa e do horário */}
+        <span className="contents max-[374px]:hidden">
+          <span className="min-w-[2.2em] shrink-[99] truncate">{tinyCategory(store.category)}</span>
+          <StoreDistance geo={store.geo} />
+          <Dot />
+        </span>
         <When store={store} />
       </p>
       {benefit && <p className="truncate text-[12.7px] font-medium leading-[1.35] text-mint">{benefit}</p>}
@@ -72,6 +74,7 @@ function Cover({ store, photos }: { store: StoreCardData; photos: ProductTileDat
           name=""
           imageUrl={p.imageUrl}
           emoji={productEmoji(p, store.category)}
+          sizes={photos.length >= 3 && i > 0 ? "(min-width: 640px) 160px, 34vw" : "(min-width: 640px) 400px, 100vw"}
           className={cn("size-full min-h-0 min-w-0 [&>img]:scale-[1.12]", photos.length >= 3 && i === 0 && "row-span-2")}
           rounded="rounded-[11px]"
         />
@@ -96,16 +99,16 @@ function ShowcaseCard({ store, photos, benefit, favorite }: { store: StoreCardDa
 }
 
 /** Lojas ainda sem foto de produto: todas num cartão só, em linhas curtas */
-function CompactList({ stores, benefits }: { stores: StoreCardData[]; benefits: Map<string, string> }) {
+function CompactList({ stores, benefits, favoriteIds }: { stores: StoreCardData[]; benefits: Map<string, string>; favoriteIds: readonly string[] }) {
   return (
     <ul className="rounded-[24px] bg-card px-3.5 py-1 shadow-float sm:grid sm:grid-cols-2 sm:gap-x-8 sm:px-5 sm:py-2">
       {stores.map((s, i) => (
-        <li key={s.id} className={cn("border-line", i > 0 && "border-t sm:border-t-0")}>
-          <Link href={storeHref(s.slug, "HOME")} className="press flex items-center gap-3 py-[11px]">
+        <li key={s.id} className={cn("relative border-line", i > 0 && "border-t sm:border-t-0")}>
+          <Link href={storeHref(s.slug, "HOME")} className="press flex items-center gap-3 py-[11px] pr-9">
             <StoreAvatar store={s} size={44} />
             <StoreText store={s} benefit={benefits.get(s.id)} />
-            <ChevronRight className="size-4 shrink-0 text-fg-3" aria-hidden />
           </Link>
+          <FavoriteButton storeId={s.id} initial={favoriteIds.includes(s.id)} source="HOME" variant="plain" className="hit absolute -right-1.5 top-1/2 -translate-y-1/2" />
         </li>
       ))}
     </ul>
@@ -114,7 +117,7 @@ function CompactList({ stores, benefits }: { stores: StoreCardData[]; benefits: 
 
 /**
  * Lojas do Início: abertas primeiro. Dentro de cada grupo, as que têm foto ganham cartão com capa e as
- * outras ficam juntas numa lista curta.
+ * outras ficam juntas numa lista curta. Com uma ordem escolhida no filtro, tudo vira lista, na ordem pedida.
  */
 export function StoreShowcase({
   stores,
@@ -123,6 +126,7 @@ export function StoreShowcase({
   favoriteIds,
   limit,
   moreHref,
+  sorted,
 }: {
   stores: StoreCardData[];
   photos: Map<string, ProductTileData[]>;
@@ -131,16 +135,23 @@ export function StoreShowcase({
   favoriteIds: readonly string[];
   limit: number;
   moreHref: string;
+  /** o cliente escolheu a ordem (menor taxa, avaliação…) */
+  sorted?: boolean;
 }) {
-  const ordered = [...stores.filter((s) => s.open), ...stores.filter(unknownHours), ...stores.filter(closedByHours)];
+  const covered = (s: StoreCardData) => !sorted && Boolean(photos.get(s.id)?.length);
+  // com capa antes das sem capa já aqui: "Ver mais lojas" só acrescenta no fim
+  const ordered = [stores.filter((s) => s.open), [...stores.filter(unknownHours), ...stores.filter(closedByHours)]].flatMap((g) => [
+    ...g.filter(covered),
+    ...g.filter((s) => !covered(s)),
+  ]);
   const shown = ordered.slice(0, limit);
   const hidden = ordered.length - shown.length;
   const groups = [shown.filter((s) => s.open), shown.filter((s) => !s.open)].filter((g) => g.length);
   return (
     <div className="grid gap-3 sm:gap-4">
       {groups.map((g) => {
-        const withPhoto = g.filter((s) => photos.get(s.id)?.length);
-        const rest = g.filter((s) => !photos.get(s.id)?.length);
+        const withPhoto = g.filter(covered);
+        const rest = g.filter((s) => !covered(s));
         return (
           <div key={g[0].open ? "abertas" : "outras"} className="grid gap-3 sm:gap-4">
             {withPhoto.length > 0 && (
@@ -150,7 +161,7 @@ export function StoreShowcase({
                 ))}
               </div>
             )}
-            {rest.length > 0 && <CompactList stores={rest} benefits={benefits} />}
+            {rest.length > 0 && <CompactList stores={rest} benefits={benefits} favoriteIds={favoriteIds} />}
           </div>
         );
       })}

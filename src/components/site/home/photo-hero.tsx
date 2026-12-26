@@ -3,7 +3,7 @@ import { UploadedImage } from "@/components/ui/uploaded-image";
 import { Emoji } from "@/components/brand/emoji";
 import { money } from "@/lib/format";
 import { photoLabel, splitUnit } from "@/lib/home-shelves";
-import type { ProductTileData } from "@/lib/queries/public";
+import type { PhotoTile } from "@/lib/queries/public";
 import { productEmoji } from "@/lib/visuals";
 import { unknownHours } from "@/lib/hours";
 import type { PromoBannerData } from "../promo-banner";
@@ -20,10 +20,10 @@ export type HeroPhoto = {
   store: { name: string; logoUrl: string | null; brandColor: string };
 };
 
-export function photoToBanner(p: ProductTileData): PromoBannerData {
+export function photoToBanner(p: PhotoTile): PromoBannerData {
   const { title, unit } = splitUnit(photoLabel(p));
   const value = money(p.promoPrice ?? p.price) + (unit ? ` ${unit}` : "");
-  const when = p.store.open ? "Aberta agora" : unknownHours(p.store) ? p.store.name : p.store.openLabel.replace(" às ", ", ");
+  const when = p.store.open ? (p.off ? p.off[0].toUpperCase() + p.off.slice(1) : "Aberta agora") : unknownHours(p.store) ? p.store.name : p.store.openLabel.replace(" às ", ", ");
   return {
     id: `foto-${p.id}`,
     href: storeHref(p.store.slug, "HOME", `p-${p.id}`),
@@ -41,13 +41,13 @@ export function photoToBanner(p: ProductTileData): PromoBannerData {
   };
 }
 
-export function PhotoHeroArt({ photo: p, priority }: { photo: HeroPhoto; priority?: boolean }) {
+export function PhotoHeroArt({ photo: p, priority, single }: { photo: HeroPhoto; priority?: boolean; single?: boolean }) {
   return (
     <span className="absolute inset-0 block bg-sunken">
       <UploadedImage
         src={p.imageUrl}
         alt=""
-        sizes="(min-width: 1024px) 580px, (min-width: 640px) 64vw, 86vw"
+        sizes={single ? "(min-width: 1200px) 1200px, 100vw" : "(min-width: 1024px) 580px, (min-width: 640px) 64vw, 90vw"}
         priority={priority}
         className="scale-[1.06] object-cover transition-transform duration-700 ease-[cubic-bezier(.22,1,.36,1)] group-hover:scale-[1.09] motion-reduce:transition-none"
         fallback={

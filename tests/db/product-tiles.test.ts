@@ -80,6 +80,21 @@ describe("vitrine por foto do Início", () => {
   });
 });
 
+describe("produto com horário de venda", () => {
+  it("fora do horário avisa quando é vendido; encomenda e serviço não têm essa regra", async () => {
+    // só o dia da semana de depois de amanhã: agora está sempre fora
+    const saleHours = { days: [(new Date().getDay() + 2) % 7], from: "11:00", to: "14:00" };
+    const s = await makeStore("almoco");
+    const off = await makeProduct(s.id, { name: "Marmita", saleHours, ...photo() });
+    const always = await makeProduct(s.id, { name: "Pastel", ...photo() });
+    const byOrder = await makeProduct(s.id, { name: "Bolo", saleHours, leadTimeDays: 2, ...photo() });
+    const tiles = new Map((await getPhotoTiles(DEFAULT_CITY)).map((p) => [p.id, p.off]));
+    expect(tiles.get(off)).toContain("das 11:00 às 14:00");
+    expect(tiles.get(always)).toBeNull();
+    expect(tiles.get(byOrder)).toBeNull();
+  });
+});
+
 describe("combo que não dá para comprar", () => {
   const setup = async (part: Record<string, unknown> = {}, storeData: Record<string, unknown> = {}) => {
     const s = await makeStore("combo", storeData);

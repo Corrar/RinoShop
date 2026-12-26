@@ -44,6 +44,54 @@ describe("tipo e nome", () => {
   });
 });
 
+describe("o ramo da loja decide o que a palavra quer dizer", () => {
+  it.each([
+    ["Vestido crepe", { cat: "moda" }, "vestir"],
+    ["Blusa de crepe", { cat: "moda" }, "vestir"],
+    ["Blusa tom pastel", { cat: "outros" }, "vestir"],
+    ["Fita crepe 18mm", { cat: "casa-e-construcao" }, "casa"],
+    ["Giz pastel oleoso", { cat: "outros" }, null],
+    ["Paleta suína", { cat: "mercados" }, "casa"],
+    ["Paleta suína", { cat: "outros" }, null],
+    ["Paleta mexicana de morango", { cat: "acai-e-doces" }, "doce"],
+    ["Corretivo líquido", { cat: "outros" }, null],
+    ["Corretivo líquido", { cat: "beleza" }, "cuidar"],
+    ["Paleta de sombras", { cat: "beleza" }, "cuidar"],
+    ["Topo de bolo personalizado", { cat: "outros" }, null],
+    ["Shampoo para cães", { cat: "pet" }, "pet"],
+    ["Shampoo para cães", { cat: "outros" }, "pet"],
+    ["Bife T-bone", { cat: "restaurantes" }, "fome"],
+    ["Bife T-bone", { cat: "outros" }, null],
+    ["Boné aba reta", { cat: "moda" }, "vestir"],
+  ])("%s %j", (name, over, key) => {
+    expect(shelfOf(item(name, over))).toBe(key);
+  });
+});
+
+describe("bebida avulsa", () => {
+  it.each([
+    ["Copo 300ml", { section: "Açaí", cat: "acai-e-doces" }, "doce"],
+    ["500 ml", { section: "Açaí", cat: "outros" }, "doce"],
+    ["Creme de pentear 300ml", { cat: "beleza" }, "cuidar"],
+    ["Água micelar", { cat: "beleza" }, "cuidar"],
+    ["X-Bacon + refri lata", { section: "Lanches", cat: "lanches" }, "fome"],
+    ["Combo família + refri 2 litros", { cat: "lanches" }, "fome"],
+    ["Marmita com suco", { cat: "restaurantes" }, "fome"],
+    ["Água com gás", { cat: "lanches" }, null],
+    ["Coca-Cola 2L", { cat: "pizzarias", section: "Pizzas e bebidas" }, null],
+    ["Kuat 2 litros", { cat: "pizzarias", section: "Pizzas e bebidas" }, null],
+    ["Skol lata", { cat: "outros", section: "Bebidas" }, null],
+  ])("%s", (name, over, key) => {
+    expect(shelfOf(item(name, over))).toBe(key);
+  });
+  it("batata doce não é doce", () => {
+    const fit = item("Marmita fit frango com batata doce", { cat: "restaurantes" });
+    expect(typeOf(fit)?.slug).toBe("marmitas");
+    expect(shelfOf(fit)).toBe("fome");
+    expect(shelfOf(item("Batata doce frita", { cat: "lanches" }))).toBe("fome");
+  });
+});
+
 describe("prateleira", () => {
   it.each([
     ["Pastel de carne com queijo", {}, "fome"],
@@ -78,6 +126,19 @@ describe("ordem", () => {
   it("entre tamanhos sem diferença de pedidos, fica o mais em conta, no lugar do primeiro", () => {
     const list = [item("Beijinho - cento", { price: 13000 }), item("Beijinho - meio cento", { price: 7500 }), item("Beijinho - teste", { price: 0 })];
     expect(names(rankPhotos(list))[0]).toBe("Beijinho - meio cento");
+  });
+  it("mesmo sabor em pizza e em esfiha são dois; peças com o mesmo nome e outra foto também", () => {
+    const flavors = ["Calabresa", "Mussarela"];
+    const menu = [...flavors.map((f) => item(f, { section: "Pizzas", price: 5000 })), ...flavors.map((f) => item(f, { section: "Esfihas", price: 700 }))];
+    expect(rankPhotos(menu)).toHaveLength(4);
+    expect(rankPhotos([1, 2, 3, 4].map(() => item("Vestido longo", { cat: "moda", section: "Vestidos" })))).toHaveLength(4);
+    expect(rankPhotos([1, 2].map(() => item("Vestido longo", { cat: "moda", imageUrl: "/f/igual.webp" })))).toHaveLength(1);
+    // o mesmo sabor em seções de tamanhos diferentes é um só
+    expect(rankPhotos([item("Carne", { section: "Pastéis R$ 17,00" }), item("Carne", { section: "Pastéis pequenos" })])).toHaveLength(1);
+  });
+  it("fora do horário de venda vem depois do que dá para pedir agora", () => {
+    const list = [item("Marmita", { aberta: true, orders: 9, off: "todos os dias, das 11:00 às 14:00" }), item("Pastel", { aberta: true }), item("Crepe", { loja: "s2" })];
+    expect(names(rankPhotos(list))).toEqual(["Pastel", "Marmita", "Crepe"]);
   });
   it("mostra um tamanho só de cada produto", () => {
     expect(names(rankPhotos([item("Beijinho - cento"), item("Beijinho - meio cento", { orders: 2 })]))).toEqual(["Beijinho - meio cento"]);
@@ -121,10 +182,19 @@ describe("Início", () => {
     const same = [1, 2, 3].map((i) => item(`Pastel ${i}`, { loja: "s9", imageUrl: "/f/igual.webp" }));
     expect(buildHomeShelves(same).byStore.get("s9")).toHaveLength(1);
   });
+  it("Ver mais: sempre que sobra; só no celular quando ele esconde parte do mosaico", () => {
+    const more = (k: number) => buildHomeShelves([...foods("s1", 4), ...sweets("s2", k)]).shelves.find((s) => s.key === "doce")!;
+    expect(more(9)).toMatchObject({ layout: "mosaic", more: "always" });
+    const four = buildHomeShelves([...foods("s1", 4), ...foods("s2", 1), ...Array.from({ length: 5 }, (_, i) => item(`Bolo ${i}`))]).shelves.find((s) => s.key === "doce")!;
+    expect(four).toMatchObject({ layout: "mosaic", more: "phone" });
+    expect(four.items).toHaveLength(5);
+  });
   it("garrafa de água só vira capa se faltar foto", () => {
     const water = [1, 2, 3].map((i) => item(`Água ${i}`, { loja: "s1", orders: 9 }));
     const cover = buildHomeShelves([...water, ...foods("s1", 14)]).byStore.get("s1")!;
     expect(cover.some((p) => p.name.startsWith("Água"))).toBe(false);
+    const odd = [1, 2, 3].map((i) => item(`Marca nova ${i}`, { section: "Bebidas", cat: "lanches", orders: 9 }));
+    expect(buildHomeShelves([...odd, ...foods("s1", 14)]).byStore.get("s1")!.some((p) => p.name.startsWith("Marca"))).toBe(false);
     expect(buildHomeShelves(water).byStore.get("s1")).toHaveLength(3);
   });
   it("escolha pela foto só aparece com 3 tipos ou mais", () => {

@@ -12,6 +12,7 @@ export function HomeHeading({
   linkLabel = "Ver mais",
   linkContext,
   scroll,
+  as: Tag = "h2",
   className,
 }: {
   before?: string;
@@ -22,15 +23,17 @@ export function HomeHeading({
   /** o que o link abre, para quem usa leitor de tela ("Ver mais: Para matar a fome") */
   linkContext?: string;
   scroll?: boolean;
+  /** título da página inteira (vitrine) */
+  as?: "h1" | "h2";
   className?: string;
 }) {
   return (
     <div className={cn("mb-3 flex items-center justify-between gap-4 sm:mb-4", className)}>
-      <h2 className="min-w-0 text-[18.5px] font-semibold leading-tight tracking-[-0.04em] text-muted sm:text-[24px]">
+      <Tag className="min-w-0 text-[18.5px] font-semibold leading-tight tracking-[-0.04em] text-muted sm:text-[24px]">
         {before && `${before} `}
         <b className="font-bold text-ink">{word}</b>
         {after && <> {after}</>}
-      </h2>
+      </Tag>
       {href && (
         <Link
           href={href}

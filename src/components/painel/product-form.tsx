@@ -639,7 +639,7 @@ export function ProductForm({
                 }}
                 icon={<FileText />}
                 title="Venda sob prescrição"
-                text="Fica no seu cardápio só para consulta: o cliente não pede pelo app e fala com você pelo WhatsApp. Sai de ofertas, Top 10, destaques e da busca de itens (regra da Anvisa)."
+                text="Fica no seu cardápio só para consulta: o cliente não pede pelo app e fala com você pelo WhatsApp. Sai de ofertas, das vitrines do Início, dos destaques e da busca de itens (regra da Anvisa)."
               />
             )}
           </div>

@@ -15,6 +15,8 @@ export type PhotoItem = {
   price: number;
   orders: number;
   featured: boolean;
+  /** quando o produto é vendido, se agora está fora do horário dele ("segunda a sexta, das 11:00 às 14:00") */
+  off?: string | null;
   store: { id: string; open: boolean; category: { slug: string } };
 };
 
@@ -22,7 +24,7 @@ export type PhotoItem = {
 
 export type ProductType = { slug: string; label: string; one: string; test: RegExp };
 
-// ordem importa: o primeiro que casar é o tipo ("Mini pastel" é pastel, não porção)
+// vale a palavra que vem antes no nome ("Marmita com suco" é marmita); no empate, a ordem daqui
 export const PRODUCT_TYPES: readonly ProductType[] = [
   { slug: "pasteis", label: "Pastéis", one: "Pastel", test: /\bpaste(l|is|lao|loes)\b/ },
   { slug: "crepes", label: "Crepes", one: "Crepe", test: /\bcrepes?\b/ },
@@ -32,7 +34,7 @@ export const PRODUCT_TYPES: readonly ProductType[] = [
   { slug: "esfihas", label: "Esfihas", one: "Esfiha", test: /esfi(h|rr)as?/ },
   { slug: "batatas", label: "Batatas", one: "Batata", test: /\bbatatas?\b/ },
   { slug: "acai", label: "Açaí", one: "Açaí", test: /\bacai\b/ },
-  { slug: "sorvetes", label: "Sorvetes", one: "Sorvete", test: /sorvete|gelato|picole|milk.?shake/ },
+  { slug: "sorvetes", label: "Sorvetes", one: "Sorvete", test: /sorvete|gelato|picole|milk.?shake|\bpaletas? mexicanas?\b/ },
   { slug: "bolos", label: "Bolos", one: "Bolo", test: /\bbolos?\b|\btortas?\b/ },
   { slug: "docinhos", label: "Docinhos", one: "Docinho", test: /brigadeiro|beijinho|docinhos?|conchinha|\bpao de mel\b|pirulito|brownie|trufa|bombom|cajuzinho/ },
   { slug: "sucos", label: "Sucos", one: "Suco", test: /\bsucos?\b|\bvitaminas? de\b|limonada/ },
@@ -40,7 +42,7 @@ export const PRODUCT_TYPES: readonly ProductType[] = [
   { slug: "marmitas", label: "Marmitas", one: "Marmita", test: /marmit|\bprato feito\b|\balmoco\b/ },
   { slug: "espetinhos", label: "Espetinhos", one: "Espetinho", test: /espetinho|churrasco/ },
   { slug: "perfumaria", label: "Perfumaria", one: "Perfume", test: /perfume|splash|colonia|desodorante/ },
-  { slug: "maquiagem", label: "Maquiagem", one: "Maquiagem", test: /maquiagem|paleta|sombras?\b|batom|gloss|rimel|\bbruma\b|blush|corretivo/ },
+  { slug: "maquiagem", label: "Maquiagem", one: "Maquiagem", test: /maquiagem|paleta|sombras?\b|batom|gloss|rimel|\bbruma\b|blush|\bcorretivo (facial|de olheiras?)\b/ },
   { slug: "pele", label: "Pele", one: "Creme", test: /hidratante|\bserum\b|protetor solar|esfoliante|sabonete/ },
   { slug: "cabelo", label: "Cabelo", one: "Cabelo", test: /x?shampoo|xampu|xampoo|condicionador|mascara capilar/ },
   { slug: "vestidos", label: "Vestidos", one: "Vestido", test: /\bvestidos?\b/ },
@@ -53,24 +55,75 @@ const BY_TYPE = new Map(PRODUCT_TYPES.map((t) => [t.slug, t]));
 
 /** seções em que o nome do produto costuma ser só o sabor: "Pizza" em "Pastéis" é um pastel de pizza */
 const FLAVORED = new Set(["pasteis", "crepes", "tapiocas", "pizzas", "esfihas"]);
-const DRINK = /\bagua\b|refrigerante|refri\b|cerveja|\bsucos?\b|\btonica\b|\blata\b|\d ?(ml|litros?)\b|bebida/;
+const CARE = new Set(["perfumaria", "maquiagem", "pele", "cabelo"]);
+const WORN = new Set(["vestidos", "camisetas", "calcados", "oculos"]);
+
+/*
+ * O ramo da loja decide o que uma palavra quer dizer: "crepe" é tecido na loja de roupa, "paleta" é
+ * carne no açougue. "Outros" (e ramo novo) aceita tudo.
+ */
+const FOOD_STORES = new Set(["restaurantes", "lanches", "pizzarias", "padarias", "acai-e-doces", "mercados"]);
+const CARE_STORES = new Set(["beleza", "farmacias", "saude", "moda", "calcados", "presentes"]);
+const WEAR_STORES = new Set(["moda", "calcados", "beleza", "presentes"]);
+const OTHER_STORES = new Set(["pet", "agro", "automotivo", "casa-e-construcao", "eletronicos", "servicos"]);
+type Family = "food" | "care" | "worn";
+type Named = { name: string; section: string; store?: { category: { slug: string } } };
+
+function sells(p: Named, family: Family): boolean {
+  const cat = p.store?.category.slug;
+  if (!cat) return true;
+  if (![FOOD_STORES, CARE_STORES, WEAR_STORES, OTHER_STORES].some((s) => s.has(cat))) return true;
+  return (family === "food" ? FOOD_STORES : family === "care" ? CARE_STORES : WEAR_STORES).has(cat);
+}
+const familyOf = (slug: string): Family => (CARE.has(slug) ? "care" : WORN.has(slug) ? "worn" : "food");
+
+/** objeto que leva nome de comida: "Blusa tom pastel", "Fita crepe", "Topo de bolo" */
+const OBJECT = /^(mini |kit )?(vestidos?|blusas?|saias?|calcas?|camisas?|camisetas?|conjuntos?|shorts?|macac(ao|oes)|macaquinhos?|cropped|tecidos?|fitas?|giz|lapis|canetas?|cadernos?|tintas?|chaveiros?|brincos?|pelucias?|canecas?|almofadas?)\b|\b(topo|forma|vela|caixa|suporte)s? (de|para|p) (bolos?|tortas?|pizzas?|docinhos?)\b|\bcrepe \d+ ?mm\b/;
+/** cortes de carne com nome de outra coisa */
+const MEAT = /\bpaletas? (suina|bovina|de (porco|boi|cordeiro|carneiro|leitao))\b|\bt.?bone\b/g;
+const FOR_PET = /\bpara (caes|cao|cachorros?|gatos?|pets?)\b|\bracao\b/;
+
+const DRINK_WORD = "agua(?! (micelar|de colonia|termal|sanitaria|oxigenada|perfumada))|refrigerantes?|refri|cervejas?|sucos?|coca|guarana|fanta|sprite|pepsi|energeticos?|h2oh|kuat|tonica|skol|brahma|heineken|chopp?|vinhos?|bebidas?";
+const DRINK = new RegExp(`\\b(${DRINK_WORD})\\b`);
+const DRINK_FIRST = new RegExp(`^(${DRINK_WORD})\\b`);
+const VOLUME = /\blata\b|\d ?(ml|l|litros?)\b/;
+
+/** Bebida avulsa? "X-bacon + refri" é lanche, "Copo 300ml" de açaí é açaí e "Creme 300ml" é creme */
+export function isDrink(p: Named): boolean {
+  if (!sells(p, "food")) return false;
+  const name = normalize(p.name);
+  if (DRINK_FIRST.test(name)) return true;
+  if (p.name.includes("+") || /\bcombo\b|\bcom\b|\be\b/.test(name)) return false;
+  return DRINK.test(name) || (VOLUME.test(name) && /bebida|cerveja|refri/.test(normalize(p.section)));
+}
 
 /** Tipo pelo nome; sem pista no nome (ou quando ele é só o sabor), pela seção do cardápio */
-export function typeOf(p: { name: string; section: string }): ProductType | null {
-  const name = normalize(p.name);
+export function typeOf(p: Named): ProductType | null {
+  const name = normalize(p.name).replace(MEAT, " ");
   const section = normalize(p.section);
-  const byName = PRODUCT_TYPES.find((t) => t.test.test(name));
-  const bySection = PRODUCT_TYPES.find((t) => t.test.test(section));
+  if (FOR_PET.test(name)) return null;
+  const object = OBJECT.test(name);
+  const allowed = PRODUCT_TYPES.filter((t) => {
+    const f = familyOf(t.slug);
+    return sells(p, f) && !(f === "food" && object);
+  });
+  let byName: ProductType | null = null;
+  let at = Infinity;
+  for (const t of allowed) {
+    const i = name.search(t.test);
+    if (i >= 0 && i < at) [byName, at] = [t, i];
+  }
+  const bySection = allowed.find((t) => t.test.test(section)) ?? null;
   if (byName) {
-    const flavor = bySection && FLAVORED.has(bySection.slug) && !bySection.test.test(name) && !byName.test.test(section) && !DRINK.test(name);
+    const flavor = bySection && FLAVORED.has(bySection.slug) && !bySection.test.test(name) && !byName.test.test(section) && !isDrink(p);
     return flavor ? bySection : byName;
   }
   // "Refrigerante" em "Pizzas e bebidas" não é uma pizza
-  return DRINK.test(name) ? null : (bySection ?? null);
+  return isDrink(p) ? null : bySection;
 }
 
 /** "Carne" sozinho não diz o que é: vira "Pastel · Carne". O nome que já diz fica como a loja escreveu. */
-export function photoLabel(p: { name: string; section: string }): string {
+export function photoLabel(p: Named): string {
   const t = typeOf(p);
   return !t || t.test.test(normalize(p.name)) ? p.name.trim() : `${t.one} · ${p.name.trim()}`;
 }
@@ -87,14 +140,18 @@ export function splitUnit(name: string): { title: string; unit: string | null } 
   return { title: name.slice(0, m.index).trim(), unit: unit === "unidade" ? "cada" : unit };
 }
 
-/** Chave do mesmo produto em outro tamanho: "Batata frita grande" e "Batata frita (média)" são um só */
-export function sameThing(p: { name: string; store: { id: string } }): string {
+/** Chave do mesmo produto em outro tamanho: "Batata frita grande" e "Batata frita (média)" são um só; pizza e esfiha de calabresa, não */
+export function sameThing(p: Named & { store: { id: string } }): string {
   const base = normalize(splitUnit(p.name).title)
     .replace(/\b(grande|media|medio|pequena|pequeno|familia|\d+ (unidades|ml|litros?))\b/g, "")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
-  return `${p.store.id}:${base}`;
+  return `${p.store.id}:${typeOf(p)?.slug ?? normalize(p.section)}:${base}`;
 }
+
+/** Nome igualzinho, na mesma seção, com outra foto: são peças diferentes ("Vestido longo" quatro vezes) */
+const twoPieces = (a: PhotoItem, b: PhotoItem) =>
+  normalize(a.name) === normalize(b.name) && normalize(a.section) === normalize(b.section) && a.imageUrl !== b.imageUrl;
 
 /* ------------------------------ prateleiras ------------------------------ */
 
@@ -129,19 +186,21 @@ const CATEGORY_SHELF: Record<string, ShelfKey> = {
   pet: "pet",
 };
 const SWEET = /\bdoces?\b|chocolate|nutella|avela|prestigio|goiabada|romeu|\bchurros\b/;
+const NOT_SWEET = /\b(batatas?|milho) doces?\b/g;
 const WEAR = /necessaire|\bbolsas?\b|\boculos\b|\bbrincos?\b|\bcolar\b|pulseira|\bbone\b/;
 
 /** Em que prateleira o produto entra (null = em nenhuma: bebida avulsa, adicional, serviço…) */
 export function shelfOf(p: PhotoItem): ShelfKey | null {
-  const name = normalize(p.name);
-  const section = normalize(p.section);
+  const name = normalize(p.name).replace(MEAT, " ").replace(NOT_SWEET, " ");
+  const section = normalize(p.section).replace(NOT_SWEET, " ");
   if (/\badiciona(l|is)\b|\bextras?\b|\bacrescimo/.test(`${name} ${section}`)) return null;
   const type = typeOf(p);
   const shelf = type && TYPE_SHELF[type.slug];
-  if (!shelf && (DRINK.test(name) || DRINK.test(section))) return null;
+  if (FOR_PET.test(name)) return "pet";
+  if (!shelf && (isDrink(p) || (sells(p, "food") && DRINK.test(section) && !p.section.includes("+") && !/\bcombos?\b/.test(section)))) return null;
   // crepe de chocolate, pastel de banana, tapioca doce
   if (shelf === "fome" && (SWEET.test(name) || SWEET.test(section))) return "doce";
-  if (WEAR.test(name)) return "vestir";
+  if (WEAR.test(name) && sells(p, "worn")) return "vestir";
   return shelf ?? CATEGORY_SHELF[p.store.category.slug] ?? null;
 }
 
@@ -162,6 +221,9 @@ export function spread<T>(list: readonly T[], key: (t: T) => string): T[] {
   return out;
 }
 
+/** dá para pedir agora: loja aberta e produto dentro do horário dele */
+const ready = (p: PhotoItem) => p.store.open && !p.off;
+
 /** O nome já diz o que é (sem precisar da seção)? Esses vêm antes. */
 const clear = (p: PhotoItem) => {
   const t = typeOf(p);
@@ -179,23 +241,30 @@ export function rankPhotos<T extends PhotoItem>(list: readonly T[]): T[] {
     .sort(
       (a, b) =>
         n(b.p.store.open) - n(a.p.store.open) ||
+        n(ready(b.p)) - n(ready(a.p)) ||
         b.p.orders - a.p.orders ||
         n(clear(b.p)) - n(clear(a.p)) ||
         n(b.p.featured) - n(a.p.featured) ||
         a.i - b.i,
     )
     .map((x) => x.p);
-  const best = new Map<string, T>();
+  // um lugar por produto: fica o do primeiro e, com os mesmos pedidos, o tamanho mais em conta
+  const spots = new Map<string, { item: T }[]>();
+  const kept: { item: T }[] = [];
   for (const p of sorted) {
     const k = sameThing(p);
-    const b = best.get(k);
-    // guarda o lugar do primeiro; com os mesmos pedidos, fica o tamanho mais em conta
-    if (!b || (p.orders === b.orders && p.price > 0 && p.price < b.price)) best.set(k, p);
+    const same = spots.get(k) ?? [];
+    const spot = same.find((s) => !twoPieces(s.item, p));
+    if (!spot) {
+      const fresh = { item: p };
+      spots.set(k, [...same, fresh]);
+      kept.push(fresh);
+    } else if (p.orders === spot.item.orders && ready(p) === ready(spot.item) && p.price > 0 && p.price < spot.item.price) spot.item = p;
   }
-  const unique = [...best.values()];
+  const unique = kept.map((s) => s.item);
   // abertas primeiro também depois de intercalar
   const mix = (l: T[]) => spread(spread(l, (p) => `${p.store.id}:${typeOf(p)?.slug ?? p.id}`), (p) => p.store.id);
-  return [...mix(unique.filter((p) => p.store.open)), ...mix(unique.filter((p) => !p.store.open))];
+  return [...mix(unique.filter(ready)), ...mix(unique.filter((p) => p.store.open && !ready(p))), ...mix(unique.filter((p) => !p.store.open))];
 }
 
 export type ShelfLayout = "rail" | "mosaic" | "list";
@@ -205,12 +274,15 @@ export const SHELF_MIN = 3;
 const HERO_MAX = 4;
 const TYPES_MIN = 3;
 
+/** "Ver mais": sempre, só no celular (que mostra 3 do mosaico e da lista) ou nunca */
+export type ShelfMore = "always" | "phone" | null;
+
 export type HomeShelves<T> = {
   /** fotos grandes do topo: uma por loja */
   hero: T[];
   /** "Escolha pela foto": um produto de exemplo por tipo */
   types: { slug: string; label: string; item: T }[];
-  shelves: { key: ShelfKey; title: ShelfTitle; layout: ShelfLayout; items: T[]; more: boolean }[];
+  shelves: { key: ShelfKey; title: ShelfTitle; layout: ShelfLayout; items: T[]; more: ShelfMore }[];
   /** fotos de cada loja para a capa do cartão (até 3, sem repetir o topo quando dá) */
   byStore: Map<string, T[]>;
 };
@@ -226,7 +298,7 @@ export function buildHomeShelves<T extends PhotoItem>(all: readonly T[], { perSh
   const hero: T[] = [];
   const heroStores = new Set<string>();
   const inHeroOrder = [...ranked].sort(
-    (a, b) => Number(b.store.open) - Number(a.store.open) || Number(foodOrSweet.has(shelf.get(b.id)!)) - Number(foodOrSweet.has(shelf.get(a.id)!)),
+    (a, b) => Number(ready(b)) - Number(ready(a)) || Number(b.store.open) - Number(a.store.open) || Number(foodOrSweet.has(shelf.get(b.id)!)) - Number(foodOrSweet.has(shelf.get(a.id)!)),
   );
   for (const p of inHeroOrder) {
     if (hero.length >= HERO_MAX) break;
@@ -253,7 +325,8 @@ export function buildHomeShelves<T extends PhotoItem>(all: readonly T[], { perSh
     const pick = fresh.length >= SHELF_MIN ? fresh : list;
     const layout = LAYOUTS[i % LAYOUTS.length];
     const items = pick.slice(0, layout === "rail" ? perShelf : layout === "mosaic" ? 5 : 6);
-    return { key, title: SHELVES[key], layout, items, more: all.filter((p) => p.imageUrl && shelfOf(p) === key).length > items.length };
+    const more: ShelfMore = list.length > items.length ? "always" : layout !== "rail" && items.length > 3 ? "phone" : null;
+    return { key, title: SHELVES[key], layout, items, more };
   });
   const shown = new Set(shelves.flatMap((s) => s.items.map((p) => p.imageUrl)));
 
@@ -282,11 +355,11 @@ export function buildHomeShelves<T extends PhotoItem>(all: readonly T[], { perSh
   const byStore = new Map<string, T[]>();
   for (const id of new Set(ranked.map((p) => p.store.id))) {
     const own = ranked.filter((p) => p.store.id === id);
-    // garrafa de água e refrigerante não são a cara da loja: só entram se faltar foto
-    const drink = (p: T) => !typeOf(p) && DRINK.test(normalize(p.name));
+    // garrafa de água, refrigerante e adicional não são a cara da loja: só entram se faltar foto
+    const plain = (p: T) => !typeOf(p) && !shelf.get(p.id);
     const seen = new Set<string | null>();
     const order = [...own.filter((p) => !shown.has(p.imageUrl) && !used.has(p.imageUrl)), ...own.filter((p) => shown.has(p.imageUrl) && !used.has(p.imageUrl)), ...own.filter((p) => used.has(p.imageUrl))];
-    byStore.set(id, [...order.filter((p) => !drink(p)), ...order.filter(drink)].filter((p) => !seen.has(p.imageUrl) && seen.add(p.imageUrl)).slice(0, 3));
+    byStore.set(id, [...order.filter((p) => !plain(p)), ...order.filter(plain)].filter((p) => !seen.has(p.imageUrl) && seen.add(p.imageUrl)).slice(0, 3));
   }
 
   return { hero, types: types.length >= TYPES_MIN ? types : [], shelves, byStore };
