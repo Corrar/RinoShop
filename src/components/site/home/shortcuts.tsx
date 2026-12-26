@@ -11,12 +11,12 @@ export function Shortcuts({ items }: { items: Shortcut[] }) {
       {items.map((s) => (
         <Link key={s.href} href={s.href} aria-label={s.badge ? `${s.label}, ${s.badge}` : undefined} className="press group min-w-0 flex-1 text-center sm:max-w-[176px]">
           <span className="relative grid h-[84px] place-items-center rounded-[22px] bg-card shadow-float sm:h-[96px]">
-            {/* arte 3D própria (scripts/arte/atalhos.py) */}
+            {/* arte 3D própria (scripts/arte/atalhos.py); o ?v= muda junto com a arte, porque o celular guarda /icons */}
             <img
-              src={`/icons/atalho-${s.art}.webp`}
+              src={`/icons/atalho-${s.art}.webp?v=2`}
               alt=""
-              width={240}
-              height={240}
+              width={264}
+              height={264}
               draggable={false}
               decoding="async"
               loading="lazy"
