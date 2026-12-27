@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, Minus, Plus, Printer } from "lucide-react";
 import type { BoardOrder } from "@/lib/orders";
@@ -26,11 +27,14 @@ import {
 import { hasCopies, type TicketOrder, type TicketStore } from "@/lib/printer/ticket";
 import { pollOutcome, toastSignedOut } from "../poll-outcome";
 import { SectionHead, SURFACE } from "../surface";
-import { configFor, fullName, modelById } from "@/lib/printer/models";
+import { configFor, fullName, imageOf, modelById, type PrinterModel } from "@/lib/printer/models";
+import { printerMood } from "@/lib/printer/mood";
 import { BAUDS, choosePrinter, forgetPrinter, printerSupport, sendToPrinter, setPrinterBaud, usePrinter, noList, type PrinterSupport } from "./device";
-import { PrinterPhoto, PrinterPicker, type Fit } from "./printer-picker";
+import { glassButton } from "./glass-window";
+import { PrinterPicker, type Fit } from "./printer-picker";
 import { PrinterTest } from "./printer-test";
 import { drawPage, orderPages, type Page } from "./render";
+import { OnStage, Stage } from "./stage";
 import { orderJob, printerStores } from "./state";
 import { AppFix, needsFix } from "./windows-setup";
 import { askQuietly, findWindowsApp, setWindowsStartup } from "./windows-client";
@@ -164,7 +168,8 @@ const Card = ({ children, className }: { children: ReactNode; className?: string
 function Connection({ slug, board, phone, config, onFit, onTest, auto, onAuto }: { slug: string; /** onde o atalho do Windows abre */ board: string; phone: string; config: PrinterConfig; onFit: (fit: Fit) => void; /** imprime o pedido de exemplo */ onTest: () => Promise<void>; auto: boolean; onAuto: () => Promise<boolean> }) {
   const printer = usePrinter();
   const [busy, setBusy] = useState<"choose" | null>(null);
-  const [testing, setTesting] = useState(false);
+  /** new: acabou de conectar */
+  const [testing, setTesting] = useState<"new" | "again" | null>(null);
   const [picking, setPicking] = useState(false);
   const [support, setSupport] = useState<PrinterSupport | null>(null);
   useEffect(() => {
@@ -186,24 +191,27 @@ function Connection({ slug, board, phone, config, onFit, onTest, auto, onAuto }:
       setBusy(null);
     }
   };
-  const main = "inline-flex h-11 items-center gap-2 rounded-full bg-ink px-5 text-[14px] font-semibold text-on-ink disabled:opacity-50";
-  const quiet = "h-11 rounded-full px-3 text-[14px] font-semibold text-fg-2 hover:text-ink disabled:opacity-50";
+  const { tone, label } = printerMood(printer);
+  const main = "inline-flex h-12 items-center justify-center gap-2 rounded-full bg-ink px-5 text-[15px] font-semibold text-on-ink transition-transform active:scale-[.98] disabled:opacity-50 max-sm:basis-full";
+  const quiet = cn(glassButton, "!px-4 !text-[14px] max-sm:flex-1");
 
   return (
     <Card>
-      <div className="flex items-center gap-3.5">
-        {model ? (
-          <PrinterPhoto model={model} dim={!connected} className="size-[72px]" />
-        ) : (
-          <span className={cn("grid size-12 shrink-0 place-items-center rounded-full", connected && printer.state !== "error" ? "bg-mint-soft text-mint" : "bg-sunken text-ink")}>
-            <Printer className="size-[22px]" />
+      <Stage card tone={tone}>
+        {printer.state === "none" ? <Trio /> : <OnStage model={model} dim={tone === "off"} className="!size-[212px]" />}
+        {label && (
+          <span className="glass !absolute left-4 top-4 inline-flex h-9 items-center gap-2 rounded-full px-3.5 text-[13.5px] font-semibold text-ink">
+            <i aria-hidden className={cn("size-2 rounded-full", tone === "ok" ? "bg-mint" : tone === "off" ? "bg-coral" : "bg-amber", printer.state === "printing" && "animate-pulse")} />
+            {label}
           </span>
         )}
+      </Stage>
+      <div className="grid gap-4">
         <div className="min-w-0 flex-1" aria-live="polite">
-          <h2 className="truncate text-[18px] font-semibold leading-tight tracking-[-0.01em] text-ink">{printer.state === "none" ? "Nenhuma impressora" : model ? fullName(model) : printer.name}</h2>
-          <p className={cn("mt-1 text-[13.5px] leading-snug", printer.state === "error" ? "text-danger" : "text-fg-2")}>
+          <h2 className="truncate text-[22px] font-bold leading-tight tracking-[-0.025em] text-ink">{printer.state === "none" ? (none ? "Nenhuma impressora" : "Conecte sua impressora") : model ? fullName(model) : printer.name}</h2>
+          <p className={cn("mt-1 text-[14.5px] leading-snug", printer.state === "error" ? "text-danger" : "text-fg-2")}>
             {printer.state === "none"
-              ? "Conecte uma vez. Depois o aparelho lembra dela."
+              ? none ? "Dá para ver aqui quais são compatíveis." : "Cupom ou etiqueta, por Bluetooth ou cabo USB. É uma vez só: depois o aparelho lembra dela."
               : printer.state === "lost"
                 ? "O aparelho pediu para escolher de novo."
                 : printer.state === "printing"
@@ -233,7 +241,7 @@ function Connection({ slug, board, phone, config, onFit, onTest, auto, onAuto }:
             <Printer className="size-4" /> Ver impressoras compatíveis
           </button>
         ) : connected ? (
-          <button type="button" onClick={() => setTesting(true)} disabled={busy !== null || printer.state === "printing"} className={main}>
+          <button type="button" onClick={() => setTesting("again")} disabled={busy !== null || printer.state === "printing"} className={main}>
             <Printer className="size-4" /> Imprimir teste
           </button>
         ) : (
@@ -258,12 +266,24 @@ function Connection({ slug, board, phone, config, onFit, onTest, auto, onAuto }:
           phone={phone}
           config={config}
           onFit={onFit}
-          onDone={() => setTesting(true)}
+          onDone={() => setTesting("new")}
           onClose={() => setPicking(false)}
         />
       )}
-      {testing && <PrinterTest slug={slug} board={board} model={model} phone={phone} config={config} onConfig={(c) => onFit(() => c)} onSample={onTest} auto={auto} onAuto={onAuto} onClose={() => setTesting(false)} />}
+      {testing && <PrinterTest slug={slug} board={board} model={model} phone={phone} config={config} onConfig={(c) => onFit(() => c)} onSample={onTest} auto={auto} onAuto={onAuto} fresh={testing === "new"} onClose={() => setTesting(null)} />}
     </Card>
+  );
+}
+
+/** Ninguém conectado ainda: os três tipos que servem (cupom de mesa, portátil e etiqueta) */
+function Trio() {
+  const photo = (m: PrinterModel | null, className: string) => m && <Image src={imageOf(m)} alt="" width={384} height={384} unoptimized className={cn("absolute h-auto object-contain", className)} />;
+  return (
+    <div aria-hidden className="relative h-full w-full max-w-[360px]">
+      {photo(modelById("goojprt-pt-210"), "bottom-[12%] left-0 w-[37%]")}
+      {photo(modelById("elgin-l42-pro"), "bottom-[12%] right-0 w-[40%]")}
+      {photo(modelById("elgin-i9"), "bottom-0 left-1/2 w-[54%] -translate-x-1/2")}
+    </div>
   );
 }
 

@@ -1,23 +1,24 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Copy, FileQuestion, FileX, Loader2, Minimize2, Printer, Scissors, StickyNote, Type } from "lucide-react";
+import { AppWindow, Check, Copy, Eye, Loader2, MessageCircleQuestion, Power, Printer, ReceiptText, RotateCcw, ShieldCheck, TriangleAlert, Zap } from "lucide-react";
 import { WhatsAppIcon } from "@/components/site/icons";
-import { Action, Actions, Window, dark, line } from "@/components/painel/addons/window";
+import { dark } from "@/components/painel/addons/window";
 import { toast } from "@/components/ui/toast";
-import { paperDots, type PrinterConfig } from "@/lib/printer/config";
+import type { PrinterConfig } from "@/lib/printer/config";
 import { SYMPTOMS, nextFix, systemFix, type Setup, type Symptom } from "@/lib/printer/fix";
 import { fullName, testMessage, type PrinterModel } from "@/lib/printer/models";
 import { windowsShortcut } from "@/lib/printer/shortcut";
 import { cn, whatsappLink } from "@/lib/utils";
 import { PrinterError, printerChecked, printerNow, printerSilent, sendToPrinter, setPrinterBaud, usePrinter } from "./device";
-import { drawTest, testBytes, testSheets } from "./render";
+import { GlassWindow, RowLink, Rows, Steps, glassButton } from "./glass-window";
+import { testBytes, testSheets } from "./render";
+import { OnStage, PaperOut, Stage, StepBar } from "./stage";
 import { holdAuto } from "./state";
 import { prepareOnWindows } from "./windows-client";
-import { AppFix, needsFix } from "./windows-setup";
+import { AddressBox, AppFix, WINDOWS_STEPS, needsFix } from "./windows-setup";
 import { APP_ERRORS } from "@/lib/printer/windows-app";
 
-const ICON = { symbols: <Type />, cut: <Scissors />, small: <Minimize2 />, blank: <StickyNote />, nothing: <FileX />, other: <FileQuestion /> };
 const OTHER = { key: "other", label: "Outro problema" } as const;
 
 type Step = { k: "printing" | "ask" | "silent" | "shortcut" | "done" } | { k: "tip"; say: string } | { k: "stuck"; problem: string } | { k: "error"; text: string; /** ela avisou, e nada saiu */ blocked: boolean; /** parou no meio */ partial: boolean; /** palavra de APP_ERRORS. acesso e recusado: o Windows quer a autorização da pessoa para usar a impressora */ code: string | null };
@@ -28,7 +29,7 @@ type Step = { k: "printing" | "ask" | "silent" | "shortcut" | "done" } | { k: "t
  * O ajuste em teste só passa a valer para os pedidos no "Saiu certo". Impressora já conferida segue imprimindo como
  * antes durante o teste; a que ainda não foi, espera.
  */
-export function PrinterTest({ slug, board, model, phone, config, onConfig, onSample, auto, onAuto, onClose }: { slug: string; /** onde o atalho do Windows abre */ board: string; model: PrinterModel | null; phone: string; config: PrinterConfig; onConfig: (c: PrinterConfig) => void; onSample: () => Promise<void>; auto: boolean; onAuto: () => Promise<boolean>; onClose: () => void }) {
+export function PrinterTest({ slug, board, model, phone, config, onConfig, onSample, auto, onAuto, fresh, onClose }: { slug: string; /** onde o atalho do Windows abre */ board: string; model: PrinterModel | null; phone: string; config: PrinterConfig; onConfig: (c: PrinterConfig) => void; onSample: () => Promise<void>; auto: boolean; onAuto: () => Promise<boolean>; /** acabou de conectar: continua as etapas da janela anterior */ fresh: boolean; onClose: () => void }) {
   const printer = usePrinter();
   const [tried, setTried] = useState<Setup[]>(() => [{ config, baud: printer.baud }]);
   const [step, setStep] = useState<Step>({ k: "printing" });
@@ -136,116 +137,189 @@ export function PrinterTest({ slug, board, model, phone, config, onConfig, onSam
   const help = step.k === "stuck" ? whatsappLink(phone, testMessage(model, step.problem, tried)) : null;
   const title = { printing: "Imprimindo o teste", ask: "Como saiu?", tip: "Confira o papel", stuck: "Ainda não acertamos", silent: "Abriu uma janela?", shortcut: "Falta criar o atalho", error: allowing ? "Falta uma autorização" : fixing ? (step.k === "error" && step.code === "permissao" ? "O navegador não deixou" : "O programa está fechado") : step.k === "error" && step.partial ? "O teste parou no meio" : "O teste não saiu", done: "Impressora pronta" }[step.k];
 
+  const steps = printer.via === "windows" ? WINDOWS_STEPS : ["Conectar", "Testar"];
+  const paper = step.k === "printing" || step.k === "ask" || step.k === "tip";
+  const wide = cn(dark, "flex-1");
+  const retry = step.k === "error" ? (step.code === "permissao" ? "Já liberei" : step.code === "fechado" ? "Já abri, tentar de novo" : "Tentar de novo") : "";
+  const footer = {
+    printing: null,
+    ask: (
+      <button type="button" onClick={() => void right()} disabled={busy} className={wide}>
+        <Check /> Saiu certo
+      </button>
+    ),
+    tip: (
+      <button type="button" onClick={() => void print(now)} className={wide}>
+        <Printer /> Imprimir de novo
+      </button>
+    ),
+    error: allowing ? (
+      <button type="button" onClick={() => void allow()} disabled={busy} className={wide}>
+        {busy ? <Loader2 className="animate-spin" /> : <ShieldCheck />} {busy ? "Esperando o Windows…" : "Autorizar"}
+      </button>
+    ) : (
+      <button type="button" onClick={() => void print(now)} disabled={busy} className={wide}>
+        {retry}
+      </button>
+    ),
+    stuck: help ? (
+      <a href={help} target="_blank" rel="noopener noreferrer" className={wide}>
+        <WhatsAppIcon /> Falar com o dev
+      </a>
+    ) : (
+      <button type="button" onClick={restart} className={wide}>
+        Fazer o teste de novo
+      </button>
+    ),
+    silent: null,
+    shortcut: null,
+    done: auto ? (
+      <button type="button" onClick={onClose} className={wide}>
+        Concluir
+      </button>
+    ) : (
+      <button type="button" onClick={() => void turnOn()} disabled={busy} className={wide}>
+        <Zap /> Ligar impressão automática
+      </button>
+    ),
+  }[step.k];
+
   return (
-    <Window title={title} note={step.k === "ask" ? "Olhe o papel. Tem de aparecer uma barra preta de cada lado." : model ? fullName(model) : undefined} onClose={onClose} busy={busy}>
+    <GlassWindow
+      title={title}
+      note={step.k === "ask" ? "Olhe o papel. Tem de aparecer uma barra preta de cada lado." : model ? fullName(model) : undefined}
+      onClose={onClose}
+      busy={busy}
+      still={fresh}
+      step={step.k}
+      stage={
+        <Stage tone={step.k === "done" ? "ok" : (step.k === "error" && !allowing) || step.k === "stuck" ? "off" : "brand"} steps={fresh && <StepBar steps={steps} at={step.k === "done" ? steps.length : steps.length - 1} />}>
+          {paper ? (
+            <PaperOut config={now.config} out={step.k !== "printing"} />
+          ) : step.k === "error" && step.code === "permissao" ? (
+            <AddressBox />
+          ) : (
+            <OnStage model={model} dim={step.k === "error" && !allowing} badge={step.k === "done" ? <Check strokeWidth={3} className="text-mint" /> : allowing ? <ShieldCheck /> : fixing ? <Power /> : step.k === "error" ? <TriangleAlert /> : step.k === "stuck" ? <MessageCircleQuestion /> : <AppWindow />} />
+          )}
+        </Stage>
+      }
+      footer={footer}
+    >
       <div aria-live="polite" className="contents">
-        {say && (step.k === "printing" || step.k === "ask") && <p className="rounded-[18px] bg-mint-soft p-4 text-[14px] font-medium leading-snug text-mint">{say} {step.k === "ask" ? "E agora, saiu certo?" : "Imprimindo de novo."}</p>}
+        {say && (step.k === "printing" || step.k === "ask") && <p className="rounded-[22px] bg-mint-soft p-4 text-[14.5px] font-medium leading-snug text-mint">{say} {step.k === "ask" ? "E agora, saiu certo?" : "Imprimindo de novo."}</p>}
         {step.k === "printing" && (
-          <p className="flex items-center justify-center gap-2 py-6 text-[15px] text-fg-2">
+          <p className="flex items-center gap-2.5 px-1 text-[15px] text-fg-2">
             <Loader2 className="size-5 animate-spin" aria-hidden /> Enviando para a impressora…
           </p>
         )}
         {step.k === "ask" && !say && <p className="sr-only">Teste enviado. Como saiu? Olhe o papel e escolha uma opção.</p>}
-        {step.k === "tip" && <p className="rounded-[18px] bg-card p-4 text-[15px] leading-snug text-ink">{step.say}</p>}
+        {step.k === "tip" && <p className="pr-in px-1 text-[16px] leading-snug text-ink">{step.say}</p>}
         {step.k === "error" && !fixing && (
-          <p className="rounded-[18px] bg-card p-4 text-[15px] leading-snug text-ink">
+          <p className="pr-in px-1 text-[16px] leading-snug text-ink">
             {!allowing ? step.text : busy ? "Clique em Sim na janela do Windows. Não apareceu? Ela está na barra de baixo da tela, com o desenho de um escudo piscando: clique nele." : "O Windows precisa que você autorize o uso desta impressora, uma vez só. Toque em Autorizar e, na janela que abrir, clique em Sim."}
           </p>
         )}
         {step.k === "error" && fixing && <AppFix code={step.code} />}
         {step.k === "stuck" && (
-          <p className="rounded-[18px] bg-card p-4 text-[14.5px] leading-snug text-fg-2">
+          <p className="pr-in px-1 text-[15px] leading-snug text-fg-2">
             {help ? "Já tentamos o que dá para ajustar daqui. Mande para o dev: a mensagem já vai com o modelo e o que foi testado." : "Já tentamos o que dá para ajustar daqui. Confira na etiqueta embaixo dela se é impressora de cupom ou de etiqueta térmica."}
           </p>
         )}
-        {step.k === "silent" && <p className="rounded-[18px] bg-card p-4 text-[15px] leading-snug text-ink">Antes de sair no papel, apareceu a janela de impressão para você confirmar?</p>}
-        {step.k === "done" && (
-          <p className="flex items-center gap-3 rounded-[18px] bg-mint-soft p-4 text-[14.5px] font-medium leading-snug text-mint">
-            <Check className="size-5 shrink-0" strokeWidth={2.6} aria-hidden /> Os pedidos vão sair com este ajuste.
-          </p>
-        )}
+        {step.k === "silent" && <p className="pr-in px-1 text-[16px] leading-snug text-ink">Antes de sair no papel, apareceu a janela de impressão para você confirmar?</p>}
+        {step.k === "done" && <p className="pr-in px-1 text-[16px] leading-snug text-ink">Os pedidos vão sair com este ajuste.{!auto && " Falta só ligar a impressão automática."}</p>}
       </div>
       {step.k === "ask" && (
-        <>
-          <Expected config={now.config} />
-          <button type="button" onClick={() => void right()} disabled={busy} className={dark}>
-            <Check /> Saiu certo
-          </button>
-          <h3 className="px-1 text-[15px] font-semibold text-ink">Não saiu certo? O que você vê?</h3>
-          <Actions>
+        <section className="pr-in grid gap-3" aria-label="Não saiu certo?">
+          <h3 className="px-1 text-[16px] font-semibold text-ink">Não saiu certo? O que você vê?</h3>
+          <ul className="grid grid-cols-3 gap-2.5">
             {[...SYMPTOMS, OTHER].map((s) => (
-              <Action key={s.key} icon={ICON[s.key]} label={s.label} onClick={() => answer(s.key, s.label)} />
+              <li key={s.key}>
+                <button type="button" onClick={() => answer(s.key, s.label)} className="flex h-full w-full flex-col items-center gap-2.5 rounded-[22px] bg-card px-2 pb-3 pt-3.5 text-center text-[13px] font-semibold leading-tight text-ink shadow-float transition-transform hover:bg-hover active:scale-[.97]">
+                  <SymptomArt kind={s.key} />
+                  {s.label}
+                </button>
+              </li>
             ))}
-          </Actions>
-        </>
+          </ul>
+        </section>
       )}
       {step.k === "silent" && (
         <div className="grid gap-2.5">
-          <button type="button" onClick={() => silent(false)} className={dark}>
+          <button type="button" onClick={() => silent(false)} className={glassButton}>
             Sim, abriu a janela
           </button>
-          <button type="button" onClick={() => silent(true)} className={line}>
+          <button type="button" onClick={() => silent(true)} className={glassButton}>
             Não, saiu direto
           </button>
         </div>
       )}
       {step.k === "shortcut" && <Shortcut board={board} onClose={onClose} />}
-      {step.k === "tip" && (
-        <button type="button" onClick={() => void print(now)} className={dark}>
-          <Printer /> Imprimir de novo
-        </button>
-      )}
-      {step.k === "error" && (
-        <div className="grid gap-2.5">
+      {step.k === "error" && (allowing || step.partial || step.blocked) && (
+        <Rows>
           {allowing && (
-            <button type="button" onClick={() => void allow()} disabled={busy} className={dark}>
-              {busy && <Loader2 className="animate-spin" />} {busy ? "Esperando o Windows…" : "Autorizar"}
-            </button>
+            <RowLink icon={<RotateCcw />} onClick={() => void print(now)} disabled={busy}>
+              Tentar de novo
+            </RowLink>
           )}
-          <button type="button" onClick={() => void print(now)} disabled={busy} className={allowing ? line : dark}>
-            {step.code === "permissao" ? "Já liberei" : step.code === "fechado" ? "Já abri, tentar de novo" : "Tentar de novo"}
-          </button>
           {step.partial && (
-            <button type="button" onClick={() => setStep({ k: "ask" })} className={line}>
+            <RowLink icon={<Eye />} onClick={() => setStep({ k: "ask" })}>
               Ver como saiu
-            </button>
+            </RowLink>
           )}
           {step.blocked && (
-            <button type="button" onClick={() => void print(now, true)} className={line}>
+            <RowLink icon={<Printer />} onClick={() => void print(now, true)}>
               Imprimir mesmo assim
-            </button>
+            </RowLink>
           )}
-        </div>
+        </Rows>
       )}
-      {step.k === "stuck" && (
-        <div className="grid gap-2.5">
-          {help && (
-            <a href={help} target="_blank" rel="noopener noreferrer" className={dark}>
-              <WhatsAppIcon /> Falar com o dev
-            </a>
-          )}
-          <button type="button" onClick={restart} className={cn(help ? line : dark)}>
+      {step.k === "stuck" && help && (
+        <Rows>
+          <RowLink icon={<RotateCcw />} onClick={restart}>
             Fazer o teste de novo
-          </button>
-        </div>
+          </RowLink>
+        </Rows>
       )}
       {step.k === "done" && (
-        <div className="grid gap-2.5">
-          {auto ? (
-            <button type="button" onClick={onClose} className={dark}>
-              Concluir
-            </button>
-          ) : (
-            <button type="button" onClick={() => void turnOn()} disabled={busy} className={dark}>
-              Ligar impressão automática
-            </button>
-          )}
-          <button type="button" onClick={() => void sample()} disabled={busy} className={line}>
+        <Rows>
+          <RowLink icon={<ReceiptText />} onClick={() => void sample()} disabled={busy}>
             Imprimir pedido de exemplo
-          </button>
-        </div>
+          </RowLink>
+        </Rows>
       )}
-    </Window>
+    </GlassWindow>
+  );
+}
+
+/** Papelzinho com o defeito desenhado: quem está no balcão compara com o que tem na mão */
+function SymptomArt({ kind }: { kind: Symptom | "other" }) {
+  return (
+    <svg viewBox="0 0 44 40" className="h-11 w-auto" aria-hidden>
+      {kind !== "nothing" && <path d="M4 0H40V37l-3-2.4-3 2.4-3-2.4-3 2.4-3-2.4-3 2.4-3-2.4-3 2.4-3-2.4-3 2.4-3-2.4L4 37Z" className="fill-white stroke-black/30" strokeWidth={0.8} />}
+      <g fill="#1a1917">
+        {kind === "symbols" && (
+          <text fontFamily="monospace" fontSize={7.6} fontWeight={700}>
+            <tspan x={8} y={12}>Ç#█%@</tspan>
+            <tspan x={8} y={20.5}>?¢$&amp;Æ</tspan>
+            <tspan x={8} y={29}>░!§*#</tspan>
+          </text>
+        )}
+        {kind === "cut" && [0, 1, 2, 3].map((i) => <rect key={i} x={4} y={9 + i * 6} width={36} height={2.6} />)}
+        {kind === "small" && [0, 1, 2, 3].map((i) => <rect key={i} x={8} y={9 + i * 3} width={i === 3 ? 7 : 12} height={1.4} rx={0.7} />)}
+        {kind === "other" && (
+          <text x={22} y={26} textAnchor="middle" fontSize={20} fontWeight={700}>
+            ?
+          </text>
+        )}
+      </g>
+      {kind === "nothing" && (
+        <>
+          <rect x={4} y={12} width={36} height={12} rx={6} className="fill-ink" />
+          <path d="M12 31h20" className="stroke-fg-3" strokeWidth={1.8} strokeDasharray="3 3.4" strokeLinecap="round" />
+        </>
+      )}
+      {kind === "cut" && <g className="fill-coral">{[4, 40].map((x) => <rect key={x} x={x - 0.9} y={2} width={1.8} height={32} rx={0.9} />)}</g>}
+    </svg>
   );
 }
 
@@ -263,43 +337,18 @@ function Shortcut({ board, onClose }: { board: string; onClose: () => void }) {
   };
   return (
     <>
-      <p className="px-1 text-[14px] leading-snug text-fg-2">Com o painel aberto por um atalho do Windows, cada pedido sai sozinho na impressora padrão, sem janela. Mais fácil: feche, toque em Trocar e escolha Instalar no Windows.</p>
-      <ol className="grid gap-2.5 rounded-[18px] bg-card p-4 text-[14px] leading-snug text-fg">
-        {steps.map((t, i) => (
-          <li key={t} className="flex gap-2.5">
-            <span className="grid size-[22px] shrink-0 place-items-center rounded-full bg-ink text-[12px] font-semibold text-on-ink">{i + 1}</span>
-            {t}
-          </li>
-        ))}
-      </ol>
-      <p className="select-all rounded-[18px] bg-sunken p-4 font-mono text-[12.5px] leading-relaxed text-ink [overflow-wrap:anywhere]">{text}</p>
+      <p className="px-1 text-[15px] leading-snug text-fg-2">Com o painel aberto por um atalho do Windows, cada pedido sai sozinho na impressora padrão, sem janela. Mais fácil: feche, toque em Trocar e escolha Instalar no Windows.</p>
+      <Steps list={steps} />
+      <p className="select-all rounded-[22px] bg-sunken p-4 font-mono text-[12.5px] leading-relaxed text-ink [overflow-wrap:anywhere]">{text}</p>
       <div className="grid gap-2.5">
         <button type="button" onClick={() => void copy()} className={dark}>
           <Copy /> Copiar o texto
         </button>
-        <button type="button" onClick={onClose} className={line}>
+        <button type="button" onClick={onClose} className={glassButton}>
           Fazer depois
         </button>
       </div>
-      <p className="px-1 text-[13px] leading-snug text-fg-2">Deixe essa janela do Vitraa aberta enquanto a loja estiver atendendo. Sem o atalho, você ainda imprime tocando em Imprimir no pedido.</p>
+      <p className="px-1 text-[13.5px] leading-snug text-fg-2">Deixe essa janela do Vitraa aberta enquanto a loja estiver atendendo. Sem o atalho, você ainda imprime tocando em Imprimir no pedido.</p>
     </>
-  );
-}
-
-/** Como o teste tem de sair, para comparar com o papel */
-function Expected({ config }: { config: PrinterConfig }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    if (ref.current) void drawTest(ref.current, config).catch(() => {});
-  }, [config]);
-  const p = paperDots(config);
-  const side = `${(p.left / (config.width * p.mm)) * 100}%`;
-  return (
-    <figure className="grid justify-items-center gap-2 rounded-[18px] bg-sunken p-4">
-      <div className="w-full max-w-[260px] rounded-[3px] bg-white shadow-[0_2px_10px_rgb(0_0_0/.14)]" style={{ padding: `10px ${side}` }}>
-        <canvas ref={ref} role="img" aria-label="Teste certo: uma barra preta de cada lado e, no meio, Teste Vitraa e uma linha com acentos" className="block h-auto w-full" />
-      </div>
-      <figcaption className="text-center text-[12.5px] text-fg-2">Deve sair assim, com um pouco de branco dos dois lados</figcaption>
-    </figure>
   );
 }

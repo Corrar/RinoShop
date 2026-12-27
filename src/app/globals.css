@@ -2241,6 +2241,79 @@ body:has([data-search-pending]) .nav-loading {
 }
 
 /* ==========================================================================
+   Impressora (components/painel/printer/stage.tsx e glass-window.tsx): o palco de cor atrás da
+   impressora, as ondas de quem procura e o papel que sai da boca dela.
+   ========================================================================== */
+@property --palco-a { syntax: "<color>"; inherits: true; initial-value: #ff6647; }
+@property --palco-b { syntax: "<color>"; inherits: true; initial-value: #e5341f; }
+@property --palco-c { syntax: "<color>"; inherits: true; initial-value: #8f1a0c; }
+.pr-stage {
+  --palco-a: #ff6647;
+  --palco-b: #e5341f;
+  --palco-c: #8f1a0c;
+  background:
+    radial-gradient(75% 62% at 50% 42%, var(--palco-a), transparent),
+    linear-gradient(var(--palco-b), var(--palco-c));
+  transition: --palco-a 500ms ease-out, --palco-b 500ms ease-out, --palco-c 500ms ease-out;
+}
+.pr-stage[data-tone="ok"] { --palco-a: #4fb47c; --palco-b: #23794a; --palco-c: #0f4527; }
+.pr-stage[data-tone="off"] { --palco-a: #77736d; --palco-b: #45423e; --palco-c: #1d1c1a; }
+:root[data-theme="dark"] .pr-stage { --palco-a: #ee5438; --palco-b: #b92a18; --palco-c: #57110a; }
+:root[data-theme="dark"] .pr-stage[data-tone="ok"] { --palco-a: #3d9a67; --palco-b: #1b5f3a; --palco-c: #0a2c1a; }
+:root[data-theme="dark"] .pr-stage[data-tone="off"] { --palco-a: #6b6862; --palco-b: #3a3835; --palco-c: #1e1d1b; }
+.pr-wave {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 1.5px solid rgb(255 255 255 / 0.75);
+  background: rgb(255 255 255 / 0.08);
+  opacity: 0;
+  animation: pr-wave 2.7s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
+}
+.pr-wave:nth-child(2) { animation-delay: 0.9s; }
+.pr-wave:nth-child(3) { animation-delay: 1.8s; }
+@keyframes pr-wave { from { scale: 0.45; opacity: 0.9; } to { scale: 1.55; opacity: 0; } }
+.pr-pop { animation: pr-pop 480ms cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+@keyframes pr-pop { from { opacity: 0; scale: 0.4; } }
+.pr-slot {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 18px;
+  border-radius: 9999px;
+  background: linear-gradient(#34322f, #191816);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), inset 0 -5px 6px rgb(0 0 0 / 0.55), 0 10px 22px -8px rgb(0 0 0 / 0.55);
+}
+.pr-paper {
+  border-radius: 0 0 3px 3px;
+  background: #fff;
+  box-shadow: 0 8px 16px -6px rgb(0 0 0 / 0.4);
+  translate: 0 -68%;
+  transition: translate 900ms cubic-bezier(0.25, 0.7, 0.3, 1);
+  animation: pr-feed 1.5s ease-in-out infinite alternate;
+}
+.pr-paper[data-out] { translate: 0 0; animation: none; }
+@keyframes pr-feed { from { translate: 0 -74%; } to { translate: 0 -52%; } }
+/* tela baixa (celular deitado, zoom de 200%): o palco encolhe para o título e as respostas aparecerem */
+@media (max-width: 767px) and (max-height: 520px) {
+  .pr-stage:not([data-card]) { height: 124px; }
+  .pr-stage:not([data-card]) > :first-child { zoom: 0.5; }
+  .pr-steps { display: none; }
+}
+/* cartão de cada modelo na lista: chão claro nos dois temas, e a etiqueta de vidro sem desfoque (são dezenas) */
+.pr-tile { background: radial-gradient(80% 70% at 50% 45%, #fdfcfa, #dfdcd6); }
+:root[data-theme="dark"] .pr-tile { background: radial-gradient(80% 70% at 50% 45%, #6a6761, #3b3936); }
+.pr-chip { background: var(--glass-tint); box-shadow: var(--glass-rim), 0 0 0 0.5px rgb(30 28 24 / 0.1), 0 3px 8px -3px rgb(30 28 24 / 0.25); }
+/* passo novo: o conteúdo chega um tiquinho depois do palco */
+.pr-in { animation: pr-in 320ms var(--ease-soft) both; }
+@keyframes pr-in { from { opacity: 0; translate: 0 10px; } }
+@media (prefers-reduced-motion: reduce) {
+  .pr-stage, .pr-paper { transition: none; }
+  .pr-wave, .pr-pop, .pr-paper, .pr-in { animation: none; }
+  .pr-wave:first-child { opacity: 0.5; }
+}
+
+/* ==========================================================================
    Busca de vidro do Início (components/site/glass-search.tsx): uma peça só, que cresce até
    os resultados. --h é a altura do que está aberto; --mx, onde a pessoa tocou.
    ========================================================================== */
