@@ -794,7 +794,7 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
 /** Confere e grava um pedido novo. null = outro envio com a mesma chave já gravou (nada foi escrito aqui). */
 async function placeNew(input: CheckoutInput, userId: string | null): Promise<PlacedOrder | null> {
   const priced = await priceOrder(input, userId);
-  if (!priced.acceptingOrders) throw new OrderError("A loja pausou os pedidos pelo app agora. Tente daqui a pouco.");
+  if (!priced.acceptingOrders) throw new OrderError("A loja pausou os pedidos pelo app por enquanto.");
   const { tz } = priced;
   // dia e período (ou hora marcada) do atendimento
   const asked = parseSlot(input.preferredSlot);

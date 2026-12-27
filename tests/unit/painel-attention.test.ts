@@ -28,5 +28,18 @@ describe("Para resolver (início do painel)", () => {
     expect(attentionItems({ ...calm, newQuotes: 3, quoteId: "q1" })[0]).toMatchObject({ label: "Responder 3 orçamentos", href: "/painel/pedidos/orcamentos" });
   });
 
+  it("loja no ar sem nenhum produto: leva ao cadastro, com a palavra do tipo de loja", () => {
+    expect(attentionItems({ ...calm, noItems: "produtos" })).toEqual([
+      { key: "vazia", label: "Cadastre seus primeiros produtos", hint: "Sua loja ainda não tem nenhum produto para o cliente ver.", href: "/painel/produtos", urgent: true },
+    ]);
+    expect(attentionItems({ ...calm, noItems: "serviços" })[0]).toMatchObject({
+      label: "Cadastre seus primeiros serviços",
+      hint: "Sua loja ainda não tem nenhum serviço para o cliente ver.",
+    });
+    expect(keys({ noItems: null })).toEqual([]);
+    // cliente esperando resposta continua na frente
+    expect(keys({ noItems: "produtos", pixToCheck: 1, newQuotes: 1, unanswered: 1 })).toEqual(["pix", "orcamento", "vazia", "avaliacoes"]);
+  });
+
   it("app da Play Store: nada de pagamento pendente", () => expect(keys({ inApp: true, pendingPayments: 2 })).toEqual([]));
 });

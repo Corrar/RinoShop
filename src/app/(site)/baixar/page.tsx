@@ -6,7 +6,7 @@ import { ChevronRight } from "lucide-react";
 import { playStoreUrl, siteUrl } from "@/lib/site";
 import { Emoji } from "@/components/brand/emoji";
 import { AppIcon } from "@/components/pwa/install-card";
-import { InstallButton, InstallGuide } from "@/components/pwa/install-guide";
+import { InAppInstallNote, InstallButton, InstallGuide } from "@/components/pwa/install-guide";
 
 export const metadata: Metadata = {
   title: "Baixe o app",
@@ -56,6 +56,7 @@ export default async function DownloadPage() {
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 pb-6 sm:px-6">
+      <InAppInstallNote className="mt-3 md:mt-8" />
       {/* topo: chamada + botão + telefone com o app */}
       <section className="relative isolate mt-3 overflow-hidden rounded-[20px] bg-coral-soft px-5 pt-7 sm:px-8 md:mt-8 lg:grid lg:grid-cols-[1.1fr_1fr] lg:items-center lg:gap-10 lg:px-12 lg:pt-0">
         <span

@@ -34,6 +34,26 @@ describe("loja pronta para vender", () => {
     expect(c.done).toBe(c.total);
   });
 
+  it("sem nenhum produto: cadastrar produtos é o primeiro passo, e o resto segue na ordem de sempre", () => {
+    const bare = { ...complete, logoUrl: null, coverUrl: null };
+    const c = checklistItems(bare, { ...all, products: 0, withPhoto: 0 });
+    expect(c.items.map((i) => i.key)).toEqual(["produtos", "logo", "capa", "horarios", "fotos", "descricao", "cupom", "divulgar"]);
+    // de 1 a 4 produtos nada muda
+    for (const products of [1, 4])
+      expect(checklistItems(bare, { ...all, products }).items.map((i) => i.key)).toEqual(["logo", "capa", "horarios", "produtos", "fotos", "descricao", "cupom", "divulgar"]);
+  });
+
+  it("só com esgotados não é loja vazia: a ordem não muda", () => {
+    const c = checklistItems({ ...complete, logoUrl: null }, { ...all, products: 0, withPhoto: 0, registered: 20 });
+    expect(c.items[0].key).toBe("logo");
+  });
+
+  it("garagem e produtos sob consulta sem produto: a ordem não muda", () => {
+    const none = { ...all, products: 0, withPhoto: 0 };
+    expect(checklistItems({ ...complete, catalogOnRequest: true }, none).items[0].key).toBe("logo");
+    expect(checklistItems({ ...complete, sellsVehicles: true }, none).items.map((i) => i.key)).toEqual(["logo", "capa", "horarios", "veiculos", "descricao", "divulgar"]);
+  });
+
   it("horário vazio não conta", () => {
     const c = checklistItems({ ...complete, openingHours: "{}" }, all);
     expect(c.items.find((i) => i.key === "horarios")?.done).toBe(false);

@@ -84,7 +84,7 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
               <b className="font-semibold text-ink">{stores}</b> {stores === 1 ? "loja" : "lojas"} de {city.name}. Copie e use na sacola.
             </>
           ) : (
-            "As lojas da Região lançam cupons toda semana."
+            "Os cupons das lojas da Região ficam aqui."
           )}
         </p>
 
@@ -170,7 +170,7 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
           emoji="🎟️"
           side={["💸", "⏳"]}
           title={filtered ? "Nenhum cupom com esse filtro" : "Nenhum cupom ativo por aqui"}
-          description={filtered ? "Tente outra categoria ou tipo de cupom." : "Volte em breve: as lojas da cidade lançam cupons toda semana."}
+          description={filtered ? "Tente outra categoria ou tipo de cupom." : "Quando uma loja criar um cupom, ele aparece aqui."}
           action={
             filtered ? (
               <Link href="/cupons" className={pillButton("light")}>

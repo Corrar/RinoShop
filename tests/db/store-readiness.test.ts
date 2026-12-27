@@ -48,9 +48,9 @@ afterAll(async () => {
 describe("contagens do checklist", () => {
   it("conta só produtos disponíveis, com foto, cupom e divulgação", async () => {
     const m = await readinessCounts([bare, full]);
-    expect(m.get(full)).toEqual({ products: 6, withPhoto: 5, coupons: 1, vehicles: 0, shared: true });
+    expect(m.get(full)).toEqual({ registered: 7, products: 6, withPhoto: 5, coupons: 1, vehicles: 0, shared: true });
     // visita comum não é divulgação
-    expect(m.get(bare)).toEqual({ products: 1, withPhoto: 1, coupons: 0, vehicles: 0, shared: false });
+    expect(m.get(bare)).toEqual({ registered: 1, products: 1, withPhoto: 1, coupons: 0, vehicles: 0, shared: false });
   });
 
   it("cupom vencido ou desligado não conta: só cupom que o cliente pode usar", async () => {
@@ -85,6 +85,21 @@ describe("lista de ativação do admin", () => {
     expect(a.orders).toBe(0);
     expect(a.stalled).toBe(true);
     expect(a.whatsappHref).toBeNull();
+  });
+
+  it("sem produtos: vazia sim; só com esgotados, garagem e sob consulta não", async () => {
+    const { ownerId, categoryId } = await db.store.findUniqueOrThrow({ where: { id: bare }, select: { ownerId: true, categoryId: true } });
+    const make = (key: string, data: object = {}) => db.store.create({ data: { ownerId, categoryId, slug: `${TAG}-${key}`, name: `Loja Ativação ${key}`, status: "ACTIVE", ...data } });
+    await make("vazia");
+    const sold = await make("esgotada");
+    await db.product.create({ data: { storeId: sold.id, name: "Acabou", price: 1000, available: false } });
+    await make("garagem", { sellsVehicles: true });
+    await make("consulta", { catalogOnRequest: true });
+    const rows = new Map((await activationRows()).map((r) => [r.slug, r]));
+    const none = (key: string) => rows.get(`${TAG}-${key}`)!.noProducts;
+    expect(["vazia", "esgotada", "garagem", "consulta"].map(none)).toEqual([true, false, false, false]);
+    expect(rows.get(`${TAG}-vazia`)!.checklist.items[0].key).toBe("produtos");
+    expect(rows.get(`${TAG}-esgotada`)!.checklist.items[0].key).toBe("logo");
   });
 
   it("contato na loja sob consulta e orçamento em qualquer loja também mostram que ela está viva; o clique do pedido não", async () => {

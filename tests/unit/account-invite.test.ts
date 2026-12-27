@@ -10,6 +10,7 @@ import { EMPTY_CUSTOMER } from "@/components/site/cart/cart-storage";
 import { AccountInvite } from "@/components/site/account-invite";
 import { PlacedView } from "@/components/site/cart/placed-view";
 
+vi.mock("@/app/(site)/pedido/[id]/actions", () => ({ amIWatching: null, orderPushKey: null, unwatchMyOrder: null, watchMyOrder: null }));
 vi.mock("@/components/site/cart/cart-context", () => ({ useStorePage: () => ({ store: { id: "s1", name: "Loja X", kind: "food", source: "DIRECT" }, closeCart: () => undefined }) }));
 
 const ID = "cmb1234567890abcdefghijkl";

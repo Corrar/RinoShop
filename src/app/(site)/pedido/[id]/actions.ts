@@ -9,7 +9,7 @@ import { OrderError, cancelOrderByCustomer, claimOrderPix, isWatchingOrder, unwa
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { after } from "next/server";
 import { syncOrderToGoogle } from "@/lib/google-calendar-sync";
-import { notifyCourier, notifyCustomerCancelled, notifyPixClaimed } from "@/lib/push";
+import { notifyCourier, notifyCustomerCancelled, notifyPixClaimed, pushPublicKey } from "@/lib/push";
 
 export async function cancelMyOrder(orderId: string, token: string | null): Promise<{ ok: boolean; message: string }> {
   if (typeof orderId !== "string" || orderId.length > 40) return { ok: false, message: "Pedido inválido." };
@@ -56,6 +56,11 @@ export async function claimMyPix(orderId: string, token: string | null, seen?: n
 const subSchema = pushSubscriptionSchema;
 const validId = (id: unknown): id is string => typeof id === "string" && id.length > 0 && id.length <= 40;
 const validToken = (t: unknown) => t == null || (typeof t === "string" && t.length <= 64);
+
+/** Chave pública do push: a tela de "pedido enviado" só busca no toque em "Avisar no celular" */
+export async function orderPushKey(): Promise<string | null> {
+  return pushPublicKey();
+}
 
 /** Avisa este aparelho quando a loja aceitar, despachar ou cancelar o pedido */
 export async function watchMyOrder(orderId: string, token: string | null, raw: unknown): Promise<{ ok: boolean; message: string }> {

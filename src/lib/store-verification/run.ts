@@ -8,6 +8,7 @@ import { gatherFacts, type Check } from "./checks";
 import { confirmRejection, CONFIRM_BUDGET_MS, runVerificationAgent, VERIFY_MODEL, VerificationAgentError, type AgentVerdict } from "./agent";
 import { buttonEmail, sendEmail } from "@/lib/email";
 import { siteUrl } from "@/lib/site";
+import { missingItems } from "@/lib/store-readiness";
 import { lockStore } from "@/lib/product-import-save";
 import { loadStoreImages } from "./images";
 import { keyFieldsChanged, liveRecheckNeeded } from "./when";
@@ -377,20 +378,34 @@ function errorText(e: unknown) {
 /**
  * Avisa o lojista que a loja entrou no ar (pelo agente ou pelo admin), no celular e por e-mail: em análise,
  * o painel ainda não convida a ligar os avisos do celular, então o push quase nunca tem para onde ir. Nunca lança.
+ * Loja que ainda não tem o que vender recebe o próximo passo: cadastrar os primeiros itens.
  */
-export async function notifyOwnerApproved(store: { name: string; ownerId: string; owner: { email: string } }) {
+export async function notifyOwnerApproved(store: { id: string; name: string; ownerId: string; owner: { email: string } }) {
+  const missing = await db.store
+    .findUnique({
+      where: { id: store.id },
+      select: { catalogOnRequest: true, sellsVehicles: true, offersServices: true, category: { select: { slug: true } }, _count: { select: { products: true } } },
+    })
+    .then((s) => s && missingItems(s, s._count.products))
+    .catch((e) => {
+      console.error("itens da loja aprovada", e);
+      return null;
+    });
+  const path = missing ? "/painel/produtos" : "/painel";
   await sendPushToUser(store.ownerId, {
     title: "Sua loja foi aprovada!",
-    body: `${store.name} já aparece no Vitraa. Capriche nas fotos e nos produtos.`,
-    url: "/painel",
+    body: `${store.name} já aparece no Vitraa. ${missing ? `Agora cadastre seus primeiros ${missing}.` : "Capriche nas fotos e nos produtos."}`,
+    url: path,
     tag: "vitraa-loja-aprovada",
   }).catch((e) => console.error("push: loja aprovada", e));
   const mail = buttonEmail({
     eyebrow: "Cadastro da loja",
     title: `${store.name} está no ar`,
-    intro: `Sua loja foi aprovada! ${store.name} já aparece no Vitraa e os clientes podem ver a sua página. Confira se o horário, os preços e as fotos estão certos.`,
-    button: "Abrir o painel",
-    url: `${siteUrl()}/painel`,
+    intro: missing
+      ? `Sua loja foi aprovada! ${store.name} já aparece no Vitraa, mas ainda não tem nenhum ${missing === "serviços" ? "serviço" : "produto"}. Cadastre os primeiros, com foto e preço, para o cliente saber o que pedir.`
+      : `Sua loja foi aprovada! ${store.name} já aparece no Vitraa e os clientes podem ver a sua página. Confira se o horário, os preços e as fotos estão certos.`,
+    button: missing ? `Cadastrar ${missing}` : "Abrir o painel",
+    url: `${siteUrl()}${path}`,
     outro: "Precisa mudar alguma coisa? Você edita tudo pelo painel, a qualquer hora.",
   });
   await sendEmail(store.owner.email, `Sua loja foi aprovada · ${store.name}`.slice(0, 150), mail.html, mail.text).catch(() => false);

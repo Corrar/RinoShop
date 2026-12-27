@@ -120,6 +120,8 @@ export type EventType = (typeof EVENT_TYPES)[number];
  * como pedido, não é contato com a loja. Botão novo que mande o pedido entra aqui.
  */
 export const ORDER_WHATSAPP_REFS = ["order", "order-auto", "quote"] as const;
+/** refId do "Perguntar sobre este item": é contato com a loja, então fica fora da lista acima */
+export const ITEM_ASK_REF = "item-ask";
 /** Filtro dos eventos para contar contatos. O `null` vai à parte: só com `notIn` o SQL descarta quem não tem refId */
 export const CONTACT_REFS = { OR: [{ refId: null }, { refId: { notIn: [...ORDER_WHATSAPP_REFS] as string[] } }] };
 

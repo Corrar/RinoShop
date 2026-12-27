@@ -12,7 +12,8 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Bike, Check, ChefHat, Clock, MapPin, PackageCheck, Phone, ReceiptText, Stamp, Star, Store as StoreIcon, X } from "lucide-react";
 import { daysText, etaText } from "@/lib/made-to-order";
-import { amIWatching, cancelMyOrder, unwatchMyOrder, watchMyOrder } from "@/app/(site)/pedido/[id]/actions";
+import { cancelMyOrder } from "@/app/(site)/pedido/[id]/actions";
+import { ORDER_PUSH } from "@/app/(site)/pedido/[id]/push-actions";
 import { changeText } from "@/lib/change-for";
 import { ORDER_WAIT_ALERT_MIN, orderStatusLabel } from "@/lib/constants";
 import { date, elapsedText, money } from "@/lib/format";
@@ -29,7 +30,7 @@ import { choicesOf, measureLine, openValueText } from "@/lib/weigh-view";
 import { saveHref } from "@/app/(site)/pedido/[id]/guardar/links";
 import { AccountInvite } from "@/components/site/account-invite";
 import { OrderPixCard } from "@/components/site/order-pix-card";
-import { PushToggle, type PushActions } from "@/components/site/push-toggle";
+import { PushButton, PushInvite, usePush } from "@/components/site/push-toggle";
 
 /* ==========================================================================
    Acompanhamento do pedido: linha do tempo que se atualiza sozinha
@@ -113,7 +114,6 @@ export const clockRuns = (o: { status: string; preferredSlot?: string | null }) 
 
 const PAY: Record<string, string> = { PIX: "Pix", CARD: "Cartão", CASH: "Dinheiro" };
 const OPEN = ["NEW", "ACCEPTED", "READY"];
-const ORDER_PUSH: PushActions = { watching: amIWatching, watch: watchMyOrder, unwatch: unwatchMyOrder, offText: "Avisos deste pedido desligados." };
 
 export function OrderTracker({
   order,
@@ -152,6 +152,9 @@ export function OrderTracker({
   const [now, setNow] = useState(renderedAt);
   const router = useRouter();
   const open = OPEN.includes(snap.status);
+  const push = usePush({ id: order.id, token, pushKey, actions: ORDER_PUSH });
+  // desligados: o convite no alto; ligados (ou sem como ligar agora): só o controle pequeno
+  const invitePush = push.state === "off" || push.state === "install";
   // entregue mas o Pix ainda não foi confirmado: continua consultando para mostrar a confirmação da loja
   const pixPending = snap.pix?.state === "PAY" || snap.pix?.state === "CLAIMED";
   const live = open || pixPending;
@@ -318,6 +321,8 @@ export function OrderTracker({
         />
       )}
 
+      {open && pushKey && invitePush && <PushInvite push={push} strong saved={!accountInvite && !stampOffer} />}
+
       <section className="rounded-[20px] sm:rounded-[22px] bg-card p-3.5 sm:p-5 shadow-float" aria-live="polite">
         {snap.status === "CANCELLED" ? (
           <div className="flex items-start gap-3">
@@ -418,7 +423,7 @@ export function OrderTracker({
               <Phone className="size-4" /> Ligar
             </a>
           )}
-          {open && pushKey && <PushToggle id={order.id} token={token} pushKey={pushKey} actions={ORDER_PUSH} />}
+          {open && pushKey && !invitePush && <PushButton push={push} />}
           {snap.status === "NEW" && (
             <button
               type="button"

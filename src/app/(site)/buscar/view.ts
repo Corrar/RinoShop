@@ -133,6 +133,6 @@ export function emptyView(i: {
       ? `Pode ser só a grafia. Toque na sugestão abaixo${i.hasCategories ? " ou veja as categorias" : ""}.`
       : chosen && i.found
         ? "Sem os filtros aparecem outras lojas que podem ajudar."
-        : `Novas lojas entram toda semana.${i.hasCategories ? " Enquanto isso, veja o que já tem nas categorias abaixo." : ""}`,
+        : `Estamos trazendo mais lojas para o app.${i.hasCategories ? " Enquanto isso, veja o que já tem nas categorias abaixo." : ""}`,
   };
 }

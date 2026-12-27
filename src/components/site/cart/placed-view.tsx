@@ -8,6 +8,9 @@ import { WhatsAppIcon } from "@/components/site/icons";
 import { track } from "@/components/site/track";
 import { SheetHeader } from "@/components/site/store/sheet";
 import { AccountInvite } from "@/components/site/account-invite";
+import { PushInvite, usePush } from "@/components/site/push-toggle";
+import { orderPushKey } from "@/app/(site)/pedido/[id]/actions";
+import { ORDER_PUSH } from "@/app/(site)/pedido/[id]/push-actions";
 import { useStorePage } from "./cart-context";
 import { placedOutcome, type PlacedOutcome } from "./placed-outcome";
 import { orderNumber } from "@/lib/constants";
@@ -27,6 +30,8 @@ export type Placed = {
   scheduledWhen?: string;
   /** abre o WhatsApp da loja sozinho assim que a tela aparece (o toque em "Enviar pedido pelo WhatsApp") */
   autoOpen?: boolean;
+  /** para ligar os avisos deste pedido, com ou sem conta (o servidor confere de quem ele é) */
+  order?: { id: string; token: string } | null;
   /** pedido feito sem conta: convida a criar uma e guardar este pedido */
   guest?: { id: string; token: string } | null;
 };
@@ -116,8 +121,14 @@ export function PlacedView({ titleId, placed, onBack }: { titleId: string; place
           {o.live && <p className="mt-1 text-[12px] sm:text-[12.5px] text-fg-3">O link do pedido também fica salvo em Meus pedidos.</p>}
         </div>
         {/* secundário: o que a pessoa precisa fazer agora são os botões de cima */}
-        {o.live && placed.guest && <AccountInvite orderId={placed.guest.id} token={placed.guest.token} loggedIn={false} onNavigate={closeCart} className="mt-4 w-full max-w-[360px]" />}
+        {o.live && placed.order && <PushOffer order={placed.order} saved={!placed.guest} onNavigate={closeCart} />}
+        {o.live && placed.guest && <AccountInvite orderId={placed.guest.id} token={placed.guest.token} loggedIn={false} onNavigate={closeCart} className="mt-2 w-full max-w-[360px]" />}
       </div>
     </>
   );
+}
+
+function PushOffer({ order, saved, onNavigate }: { order: { id: string; token: string }; saved: boolean; onNavigate: () => void }) {
+  const push = usePush({ id: order.id, token: order.token, pushKey: orderPushKey, actions: ORDER_PUSH, fresh: true });
+  return <PushInvite push={push} saved={saved} onNavigate={onNavigate} className="mt-4 w-full max-w-[360px]" />;
 }

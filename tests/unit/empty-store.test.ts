@@ -40,6 +40,9 @@ describe("EmptyStore", () => {
     expect(html({ whatsapp: null })).toContain(`href="${TEL}"`);
     expect(html({ whatsapp: null, phone: null })).not.toContain("<a ");
   });
+  it("não promete o que não sabemos", () => {
+    for (const kind of ["food", "fashion", "service", "retail"] as const) expect(html({ kind, whatsapp: null, phone: null })).not.toMatch(/em breve/i);
+  });
   it("loja fechada continua com o botão e avisa da demora", () => {
     const h = html({ closed: true });
     expect(h).toContain(`href="${WA}"`);

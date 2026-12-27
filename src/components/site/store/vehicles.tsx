@@ -105,7 +105,7 @@ export function StoreVehicles({ vehicles, siteUrl }: { vehicles: PublicVehicle[]
         <div className="grid justify-items-center gap-2 rounded-[14px] bg-sunken px-6 py-8 text-center sm:py-12">
           <Car className="size-6 text-fg-3 sm:size-7" strokeWidth={2} />
           <p className="text-[15px] font-semibold text-ink sm:text-[16px]">Nenhum veículo no momento</p>
-          <p className="max-w-sm text-[13px] sm:text-[14px] text-fg-2">O pátio muda toda semana. Chame a loja e diga o que você procura.</p>
+          <p className="max-w-sm text-[13px] sm:text-[14px] text-fg-2">O pátio muda sempre. Chame a loja e diga o que você procura.</p>
         </div>
       ) : (
         <>
