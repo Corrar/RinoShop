@@ -60,10 +60,19 @@ let alive = { yes: false };
 let log: string[];
 let got: Uint8Array[];
 /** off: desligada, não abre · room: quantas partes ela ainda aceita antes de parar de responder */
-let printer: { off: boolean; room: number; release: () => void };
+let printer: { off: boolean; room: number; release: () => void; /** o que ela responde a cada pergunta; sem isso, é muda */ says?: (q: number[]) => number | undefined; /** o fim do envio se perdeu no caminho */ drops?: boolean };
+/** resposta que ainda não foi lida */
+let reply: ((v: { value?: Uint8Array; done: boolean }) => void) | null = null;
 
 const port = {
   writable: null as unknown,
+  readable: {
+    getReader: () => ({
+      read: () => new Promise((ok) => (reply = ok)),
+      cancel: async () => reply?.({ done: true }),
+      releaseLock: () => {},
+    }),
+  },
   baud: 0,
   open: async (o?: { baudRate: number }) => {
     port.baud = o?.baudRate ?? 0;
@@ -72,6 +81,13 @@ const port = {
     port.writable = {
       getWriter: () => ({
         write: (part: Uint8Array) => {
+          const question = part.length === 3 && (part[0] === 0x10 || (part[0] === 0x1b && part[1] === 0x21));
+          if (question) {
+            log.push(`pergunta ${part[2]}`);
+            const b = printer.says?.([...part]);
+            if (b !== undefined) reply?.({ value: Uint8Array.of(b), done: false });
+            return Promise.resolve();
+          }
           if (printer.room <= 0)
             return new Promise<void>((ok) => {
               printer.release = () => {
@@ -85,7 +101,9 @@ const port = {
           log.push("parte");
           return Promise.resolve();
         },
-        close: async () => {},
+        close: async () => {
+          if (printer.drops) throw new Error("caiu");
+        },
         abort: async () => {},
         releaseLock: () => {},
       }),
@@ -125,6 +143,7 @@ beforeEach(() => {
   got = [];
   port.baud = 0;
   printer = { off: false, room: Infinity, release: () => {} };
+  reply = null;
   paper.bytes = ticket();
 });
 afterEach(() => {
@@ -437,5 +456,179 @@ describe("pedido marcado antes de sair", () => {
     await p.choosePrinter("serial", "outra");
     await p.sendToPrinter(ticket());
     expect(port.baud).toBe(9600);
+  });
+});
+
+describe("perguntar para a impressora como ela está", () => {
+  const talking = (talks = true) => disk.set("vitraa:impressora:conferida", JSON.stringify(talks ? { talks: true } : {}));
+  const saved = () => JSON.parse(disk.get("vitraa:impressora:conferida") ?? "{}") as { talks?: boolean };
+  /** 1: geral · 2: tampa · 4: papel */
+  const says = (one: number, two = 0x12, four = 0x12) => (q: number[]) => ({ 1: one, 2: two, 4: four })[q[2] as 1 | 2 | 4];
+
+  it("quem nunca respondeu não é perguntada num pedido", async () => {
+    const p = await openPage();
+    printer.says = says(0x12);
+    await p.sendToPrinter(ticket());
+    expect(log.filter((l) => l.startsWith("pergunta"))).toEqual([]);
+  });
+
+  it("no teste, pergunta; respondeu que está pronta, passa a ser perguntada sempre", async () => {
+    const p = await openPage();
+    printer.says = says(0x12);
+    await p.sendToPrinter(ticket(), { probe: true });
+    expect(saved().talks).toBe(true);
+    expect(bytesSince(0)).toEqual(ticket());
+  });
+
+  it("muda no teste: imprime do mesmo jeito, e só a primeira pergunta é feita", async () => {
+    const p = await openPage();
+    await p.sendToPrinter(ticket(), { probe: true });
+    expect(log.filter((l) => l.startsWith("pergunta"))).toEqual(["pergunta 1"]);
+    expect(bytesSince(0)).toEqual(ticket());
+    expect(saved().talks).toBeUndefined();
+  });
+
+  it("sem papel: diz isso, nada do pedido sai, e ele volta para a fila sem pergunta", async () => {
+    talking();
+    const p = await openPage();
+    printer.says = says(0x1a, 0x32, 0x72);
+    await expect(p.printOrder("loja", order("p1"), store, true)).rejects.toMatchObject({ partial: false, blocked: true, message: expect.stringMatching(/papel/i) });
+    expect(got).toHaveLength(0);
+    expect(p.stores.half.get()).toEqual([]);
+    expect(p.printerNow()).toMatchObject({ state: "error", blocked: true });
+    printer.says = says(0x12);
+    await p.printOrder("loja", order("p1"), store, true);
+    expect(bytesSince(0)).toEqual(ticket());
+    expect(p.printerNow()).toMatchObject({ state: "ready", blocked: false });
+  });
+
+  it("a loja manda imprimir mesmo assim: sai sem obedecer ao aviso", async () => {
+    talking();
+    const p = await openPage();
+    printer.says = says(0x1a, 0x16);
+    await p.printOrder("loja", order("p1"), store, true, true);
+    expect(bytesSince(0)).toEqual(ticket());
+  });
+
+  it("ela parou de responder: o pedido sai", async () => {
+    talking();
+    const p = await openPage();
+    await p.sendToPrinter(ticket());
+    expect(bytesSince(0)).toEqual(ticket());
+  });
+
+  it("papel acabando avisa e não segura", async () => {
+    talking();
+    const p = await openPage();
+    printer.says = says(0x12, 0x12, 0x1e);
+    await p.sendToPrinter(ticket());
+    expect(p.printerNow()).toMatchObject({ state: "ready", low: true });
+  });
+
+  it("o papel acabou durante o pedido: pergunta para a loja, em vez de dar por impresso", async () => {
+    talking();
+    const p = await openPage();
+    printer.says = (q) => (got.length < 5 ? 0x12 : says(0x1a, 0x32, 0x72)(q));
+    await expect(p.printOrder("loja", order("p1"), store, true)).rejects.toMatchObject({ partial: true });
+    expect(p.stores.half.get()).toEqual(["p1"]);
+    expect(p.stores.printed.get()).toEqual([]);
+  });
+
+  it("depois de uma imagem cortada, completa a imagem antes de perguntar", async () => {
+    talking();
+    disk.set("vitraa:impressora:cortou", "true");
+    const p = await openPage();
+    printer.says = says(0x12);
+    await p.sendToPrinter(ticket());
+    expect(log.indexOf("pergunta 1")).toBeGreaterThan(log.indexOf("parte"));
+  });
+
+  it("etiqueta usa a pergunta dela", async () => {
+    talking();
+    const p = await openPage();
+    printer.says = (q) => (q[0] === 0x1b ? 0x04 : 0x12);
+    await expect(p.sendToPrinter(ticket(0x53))).rejects.toMatchObject({ blocked: true });
+  });
+});
+
+describe("o fim do pedido", () => {
+  it("caiu antes de sair do aparelho: não conta como impresso", async () => {
+    const p = await openPage();
+    printer.drops = true;
+    await expect(p.printOrder("loja", order("p1"), store, true)).rejects.toMatchObject({ partial: true });
+    expect(p.stores.printed.get()).toEqual([]);
+    expect(p.stores.half.get()).toEqual(["p1"]);
+  });
+});
+
+describe("escolher a impressora", () => {
+  const nav = (o: object) => Object.assign(navigator, o);
+
+  it("no Android pede pelo Bluetooth de impressora, para o Chrome avisar se ele está desligado; no computador mostra tudo", async () => {
+    const p = await openPage();
+    const requestPort = vi.fn(async () => port);
+    (navigator as unknown as { serial: object }).serial = { getPorts: async () => [port], requestPort };
+    nav({ userAgent: "Chrome Android", maxTouchPoints: 5, platform: "Linux armv8" });
+    await p.choosePrinter("serial", "mtp-3");
+    expect(requestPort).toHaveBeenLastCalledWith(expect.objectContaining({ allowedBluetoothServiceClassIds: [expect.stringMatching(/^00001101/)] }));
+    nav({ userAgent: "Chrome Windows", maxTouchPoints: 0, platform: "Win32" });
+    await p.choosePrinter("serial", "mtp-3");
+    expect(requestPort).toHaveBeenLastCalledWith();
+  });
+
+  it("o teste conferido vale para a impressora: trocar pede outro, reconectar não", async () => {
+    const p = await openPage();
+    (navigator as unknown as { serial: object }).serial = { getPorts: async () => [port], requestPort: async () => port };
+    nav({ userAgent: "Chrome Windows", maxTouchPoints: 0, platform: "Win32" });
+    await p.choosePrinter("serial", "mtp-3");
+    expect(p.printerNow().ok).toBe(false);
+    p.printerChecked(true);
+    expect(p.printerNow().ok).toBe(true);
+    await p.choosePrinter("serial");
+    expect(p.printerNow().ok).toBe(true);
+    await p.choosePrinter("serial", "mtp-ii");
+    expect(p.printerNow().ok).toBe(false);
+  });
+
+  it("BLE: imprime no canal de impressão, não no primeiro que aceita dados", async () => {
+    disk.set("vitraa:impressora:aparelho", JSON.stringify({ via: "ble", name: "BlueTooth Printer" }));
+    const wrote: string[] = [];
+    const channel = (uuid: string) => ({ uuid, properties: { write: true, writeWithoutResponse: false }, writeValueWithResponse: async () => void wrote.push(uuid.slice(4, 8)) });
+    const p = await openPage();
+    const device = { name: "BlueTooth Printer", gatt: { connect: async () => ({ getPrimaryServices: async () => [{ getCharacteristics: async () => [channel("0000ffe1-0000"), channel("00002af1-0000")] }] }), disconnect: () => {} } };
+    nav({ bluetooth: { getDevices: async () => [device] } });
+    await p.sendToPrinter(ticket());
+    expect(new Set(wrote)).toEqual(new Set(["2af1"]));
+  });
+});
+
+describe("teste guiado e pedidos de verdade", () => {
+  it("conferir o teste e descobrir que ela responde não avisam as outras abas de troca de impressora", async () => {
+    const p = await openPage();
+    const before = disk.get("vitraa:impressora:aparelho");
+    printer.says = () => 0x12;
+    await p.sendToPrinter(ticket(), { probe: true });
+    p.printerChecked(true);
+    expect(p.printerNow().ok).toBe(true);
+    expect(disk.get("vitraa:impressora:aparelho")).toBe(before);
+  });
+
+  it("a velocidade em teste vale só para o teste: o pedido seguinte abre na de antes", async () => {
+    const p = await openPage();
+    await p.sendToPrinter(ticket());
+    expect(port.baud).toBe(9600);
+    await p.sendToPrinter(ticket(), { probe: true, baud: 115200 });
+    expect(port.baud).toBe(115200);
+    await p.printOrder("loja", order("p1"), store);
+    expect(port.baud).toBe(9600);
+    expect(p.printerNow().baud).toBe(9600);
+  });
+
+  it("probe falso não pergunta nada, nem para quem já respondeu", async () => {
+    disk.set("vitraa:impressora:conferida", JSON.stringify({ talks: true }));
+    printer.says = () => 0x12;
+    const p = await openPage();
+    await p.sendToPrinter(ticket(0x53), { probe: false });
+    expect(log.some((l) => l.startsWith("pergunta"))).toBe(false);
   });
 });

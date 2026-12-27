@@ -1,5 +1,5 @@
 import { BASELINE, baseScale, layoutTicket, type Page as Sheet } from "@/lib/printer/layout";
-import { paperDots, type CopyKind, type PrinterConfig } from "@/lib/printer/config";
+import { paperDots, testHeight, type CopyKind, type PrinterConfig } from "@/lib/printer/config";
 import { emojiInk, splitEmoji } from "@/lib/printer/emoji";
 import { encodePages, toBitmap } from "@/lib/printer/encode";
 import { orderTickets, type TicketOrder, type TicketStore } from "@/lib/printer/ticket";
@@ -88,6 +88,41 @@ export function drawPage(canvas: HTMLCanvasElement, page: Page, mm: number) {
       ctx.fillStyle = "#000";
     }
   }
+}
+
+/**
+ * O teste de conexão: pequeno, para um comando errado não gastar meio rolo em símbolos, e do mesmo jeito que o
+ * pedido vai (imagem). As barras dos lados mostram se algo ficou cortado.
+ */
+export async function drawTest(canvas: HTMLCanvasElement, c: PrinterConfig) {
+  await fontReady();
+  const p = paperDots(c);
+  canvas.width = p.width;
+  canvas.height = testHeight(c);
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) throw new Error("canvas");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#000";
+  const bar = 2 * p.mm;
+  const tall = Math.min(canvas.height, 13 * p.mm);
+  ctx.fillRect(0, 0, bar, tall);
+  ctx.fillRect(p.width - bar, 0, bar, tall);
+  ctx.textAlign = "center";
+  const line = (t: string, bold: boolean, mm: number, y: number) => {
+    ctx.font = fontOf(mm * p.mm, bold);
+    const room = p.width - 2 * bar - 2 * p.mm;
+    ctx.fillText(t, p.width / 2, y * p.mm, room);
+  };
+  line("TESTE VITRAA", true, 5, 5.4);
+  line("Pão, maçã e café R$ 12,50", false, 3.4, 10.4);
+}
+
+export async function testBytes(c: PrinterConfig): Promise<Uint8Array> {
+  const canvas = document.createElement("canvas");
+  await drawTest(canvas, c);
+  const { width, height } = canvas;
+  return encodePages([toBitmap(canvas.getContext("2d")!.getImageData(0, 0, width, height).data, width, height)], c, paperDots(c));
 }
 
 /** O pedido inteiro (todas as vias) em comandos da impressora; null = nenhuma via se aplica a ele */

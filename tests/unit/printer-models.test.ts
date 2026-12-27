@@ -1,7 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_CONFIG, LIMITS, paperDots, withPaper } from "@/lib/printer/config";
-import { OTHER_PAPERS, PRINTER_MODELS, configFor, configForOther, devMessage, fitFor, imageOf, labelSizes, modelById, searchModels, type PrinterModel } from "@/lib/printer/models";
+import { DEFAULT_CONFIG, LIMITS, paperDots, testHeight, withPaper } from "@/lib/printer/config";
+import { OTHER_PAPERS, PRINTER_MODELS, configFor, configForOther, devMessage, fitFor, imageOf, labelSizes, modelById, searchModels, testMessage, type PrinterModel } from "@/lib/printer/models";
 
 const model = (o: Partial<PrinterModel> = {}): PrinterModel => ({ id: "x-1", brand: "Marca", name: "X-1", about: "Cupom de 80 mm", kind: "roll", width: 80, dpi: 203, lang: "escpos", cut: true, link: "spp", ok: "android", also: [], ...o });
 const LIST = [
@@ -155,5 +155,23 @@ describe("falar com o dev", () => {
     expect(devMessage(model({ brand: "Elgin", name: "i9" }))).toBe("Olá! Quero usar a impressora Elgin i9 no Vitraa. Dá para deixar compatível?");
     expect(devMessage("  knup  kp ")).toBe("Olá! Não achei a minha impressora na lista do Vitraa: knup kp. Dá para conectar?");
     expect(devMessage("")).toBe("Olá! Não achei a minha impressora na lista do Vitraa. Dá para conectar?");
+  });
+});
+
+describe("o teste que não acertou", () => {
+  it("a mensagem para o suporte leva o modelo, o problema e o que foi tentado, sem repetir", () => {
+    const a = { config: withPaper(DEFAULT_CONFIG, "roll", 80), baud: 9600 };
+    const text = testMessage(model(), "Não saiu nada", [a, { ...a, config: { ...a.config, lang: "tspl" as const } }, a]);
+    expect(text).toBe("Olá! Conectei a impressora Marca X-1 no Vitraa e o teste não saiu certo: não saiu nada. Já tentei: ESC/POS, 80 mm, margem 4, 203 dpi, porta 9600; TSPL, 80 mm, margem 4, 203 dpi, porta 9600.");
+    expect(testMessage(null, "Outro problema", [a])).toContain("(fora da lista)");
+  });
+});
+
+describe("altura do teste de conexão", () => {
+  it("rolo e etiqueta TSPL gastam 13 mm; etiqueta em ESC/POS vai inteira, para não desalinhar as seguintes", () => {
+    const label = withPaper(DEFAULT_CONFIG, "label", 60, 40);
+    expect(testHeight(withPaper(DEFAULT_CONFIG, "roll", 58))).toBe(13 * 8);
+    expect(testHeight({ ...label, lang: "tspl" })).toBe(13 * 8);
+    expect(testHeight({ ...label, lang: "escpos" })).toBe(paperDots(label).height);
   });
 });

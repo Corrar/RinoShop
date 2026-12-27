@@ -9,7 +9,8 @@ Tela: **Painel › Loja › Impressora** (o atendente tem a mesma em `/equipe/<l
 2. No Android, em Configurações › Bluetooth, parear com ela (senha comum: 0000 ou 1234).
 3. No Chrome, abrir Impressora e tocar em **Conectar impressora**. Procurar pela marca ou modelo e tocar nela.
 4. Tocar em **Conectar** e escolher a impressora na lista que o navegador abre. Papel, comandos e corte já ficam certos.
-5. **Imprimir teste**. Saiu certo: ligar **Imprimir sozinho**.
+5. Um teste pequeno sai sozinho e a tela pergunta **Como saiu?**. Saiu errado: tocar no que apareceu, e o app muda o ajuste e
+   imprime de novo. Saiu certo: ligar a impressão automática ali mesmo.
 6. Deixar o painel aberto e o aparelho na tomada. Com a tela apagada o Android para a página.
 
 ## Onde funciona
@@ -47,6 +48,26 @@ lista dos aparelhos pareados é do próprio Chrome, depois do toque.
 
 Para incluir um modelo, confira na ficha do fabricante a ligação (Bluetooth SPP, BLE ou serial) e os comandos, acrescente a
 linha e a imagem e rode `npx vitest run tests/unit/printer-models.test.ts`.
+
+## Conexão inteligente
+
+O navegador **não diz** qual é a impressora: no Bluetooth comum ele só conta que é uma porta serial, sem nome nem modelo.
+Perguntar o modelo a ela pode sair como letras no papel de quem não conhece o comando. Por isso:
+
+- **Quem confere o papel é a loja** (`printer-test.tsx`). O teste tem 13 mm e vai do mesmo jeito que o pedido, para um comando
+  errado gastar pouco. `src/lib/printer/fix.ts` escolhe o próximo ajuste, um por vez e sem repetir: comando (ESC/POS ou TSPL),
+  velocidade da porta (só com fio), largura, margem e resolução. "Não saiu nada" primeiro manda conferir papel e tampa.
+  A tentativa fica só no teste: um pedido que chega no meio sai com o ajuste de antes, e o novo só é gravado no **Saiu certo**.
+  Nada resolveu: oferece o WhatsApp do suporte, com o modelo e o que foi tentado.
+- **Estado da impressora** (`src/lib/printer/status.ts`): sem papel, tampa aberta, papel preso, em pausa e papel acabando. No teste o
+  app pergunta uma vez; só quem respondeu direito passa a ser perguntada antes e depois de cada pedido (`talks`). Silêncio, ruído
+  ou número fora do manual é "não sei", e "não sei" imprime. Com problema avisado, nada é enviado: o pedido espera, sai sozinho
+  quando ela voltar, e a loja pode tocar em **Imprimir mesmo assim**. Vale para a porta serial; BLE ainda não pergunta.
+- **Impresso só depois de sair do aparelho**: o pedido é dado por impresso quando o navegador confirma que entregou o fim dele
+  (`flush`). Se cair antes, ou se o papel acabar no meio, a tela pergunta em vez de repetir.
+- **Lista vazia**: no Android a lista é pedida pelo Bluetooth de impressora (SPP), e assim o próprio Chrome avisa quando o
+  Bluetooth está desligado ou sem permissão. Fechou a lista sem escolher: a tela diz o que conferir.
+- **BLE**: usa o canal de impressão conhecido. Muitas têm outro que aceita os dados e não imprime nada.
 
 ## O que é configurável
 
@@ -111,11 +132,11 @@ Na etiqueta pequena, logo, CNPJ, data e rodapé são os primeiros a sair.
 
 | Sintoma | O que fazer |
 | --- | --- |
-| Letras e símbolos sem sentido | Trocar o tipo de impressora (ESC/POS ou TSPL) nos ajustes finos |
-| Símbolos ou nada, com cabo serial | Trocar a velocidade da porta nos ajustes finos |
+| Símbolos, cortado, pequeno, em branco ou nada | **Imprimir teste** e tocar no que apareceu: o app ajusta e imprime de novo |
 | Etiqueta sai deslocada | Conferir a medida e o espaço entre etiquetas |
-| Texto pequeno, ocupando só parte do papel | Trocar a resolução para 300 dpi |
+| "Acabou o papel" ou "A tampa está aberta" sem ser verdade | **Imprimir mesmo assim** |
 | "Pode ter saído pela metade" | Conferir o papel e escolher **Já saiu** ou **Imprimir de novo** |
+| "Presa na impressão anterior" | Conferir o papel; se não voltar, desligar e ligar a impressora |
 | "A impressora não respondeu" | Ligar a impressora, conferir o papel e a distância. O pedido sai quando ela voltar |
 
 Ainda **não testado em impressora de verdade**: os testes leem de volta os comandos enviados.
