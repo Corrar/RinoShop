@@ -62,44 +62,54 @@ const GS = 0x1d;
 /** impressora barata tem memória pequena: a imagem vai em faixas */
 const BAND = 128;
 
-/** trecho em branco a partir daqui vira avanço de papel: menos dados (o Bluetooth é lento) e o mesmo espaço */
+/** trecho em branco a partir daqui vai numa imagem estreita, sem tinta: menos dados (o Bluetooth é lento) e o mesmo espaço */
 const BLANK_MIN = 8;
+const BLANK_BYTES = 8;
 
-/** avança n pontos (ESC J vai até 255 por vez) */
-function feedDots(n: number): Uint8Array {
-  const out: number[] = [];
-  for (let left = Math.round(n); left > 0; left -= 255) out.push(ESC, 0x4a, Math.min(255, left));
-  return Uint8Array.from(out);
+/** imagem em faixas (GS v 0) */
+function raster(data: Uint8Array, bytesPerRow: number): Uint8Array[] {
+  const out: Uint8Array[] = [];
+  const height = data.length / bytesPerRow;
+  for (let y = 0; y < height; y += BAND) {
+    const h = Math.min(BAND, height - y);
+    out.push(Uint8Array.of(GS, 0x76, 0x30, 0, bytesPerRow & 255, bytesPerRow >> 8, h & 255, h >> 8), data.subarray(y * bytesPerRow, (y + h) * bytesPerRow));
+  }
+  return out;
 }
 
+/** n linhas de papel em branco. Estreita como uma logo pequena, que toda impressora aceita */
+const blank = (dots: number, bytesPerRow: number) => {
+  const w = Math.min(BLANK_BYTES, bytesPerRow);
+  return raster(new Uint8Array(Math.round(dots) * w), w);
+};
+
+/**
+ * O branco vai desenhado, dentro da imagem e no fim da folha. "Avançar o papel" (ESC J) seria mais curto, mas há
+ * impressora portátil que ignora o comando: as linhas saem coladas e o fim do pedido fica preso dentro dela.
+ */
 export function escpos(pages: readonly Bitmap[], c: Pick<PrinterConfig, "kind" | "cut" | "feed" | "gap">, p: Pick<PaperDots, "mm" | "top">): Uint8Array {
   const parts: Uint8Array[] = [Uint8Array.of(ESC, 0x40, ESC, 0x61, 0x01)];
   for (const b of pages) {
-    if (c.kind === "label") parts.push(feedDots(p.top));
-    const blank = (y: number) => b.data.subarray(y * b.bytesPerRow, (y + 1) * b.bytesPerRow).every((v) => v === 0);
+    const w = b.bytesPerRow;
     const blanks = (y: number) => {
       let n = 0;
-      while (y + n < b.height && blank(y + n)) n++;
+      while (y + n < b.height && b.data.subarray((y + n) * w, (y + n + 1) * w).every((v) => v === 0)) n++;
       return n;
     };
+    if (c.kind === "label") parts.push(...blank(p.top, w));
     for (let y = 0; y < b.height; ) {
       const skip = blanks(y);
       if (skip >= BLANK_MIN) {
-        parts.push(feedDots(skip));
+        parts.push(...blank(skip, w));
         y += skip;
         continue;
       }
-      let h = skip;
-      while (y + h < b.height && h < BAND) {
-        const n = blanks(y + h);
-        if (n >= BLANK_MIN) break;
-        h = Math.min(BAND, h + n + 1);
-      }
-      h = Math.min(h, b.height - y);
-      parts.push(Uint8Array.of(GS, 0x76, 0x30, 0, b.bytesPerRow & 255, b.bytesPerRow >> 8, h & 255, h >> 8), b.data.subarray(y * b.bytesPerRow, (y + h) * b.bytesPerRow));
-      y += h;
+      let end = y;
+      for (let n = skip; end < b.height && n < BLANK_MIN; n = blanks(end)) end = Math.min(b.height, end + n + 1);
+      parts.push(...raster(b.data.subarray(y * w, end * w), w));
+      y = end;
     }
-    parts.push(feedDots(c.kind === "label" ? p.top + c.gap * p.mm : c.feed * p.mm));
+    parts.push(...blank(c.kind === "label" ? p.top + c.gap * p.mm : c.feed * p.mm, w));
     if (c.cut && c.kind === "roll") parts.push(Uint8Array.of(GS, 0x56, 0x42, 0));
   }
   return concat(parts);

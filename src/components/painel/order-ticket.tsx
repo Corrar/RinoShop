@@ -34,8 +34,8 @@ const hanging = (n = 0, left: string = PAD[0]): CSSProperties => ({ paddingLeft:
 
 function Line({ r, logoUrl }: { r: Row; logoUrl?: string | null }) {
   if (r.k === "logo") return logoUrl ? <TicketLogo url={logoUrl} /> : null;
-  if (r.k === "gap") return <div className="h-[0.45em]" />;
-  if (r.k === "rule") return <hr className="my-[0.4em] border-0 border-t border-dashed border-black" />;
+  if (r.k === "gap") return <div className={r.air ? "h-[0.45em]" : "h-[0.95em]"} />;
+  if (r.k === "rule") return <hr className="my-[0.8em] border-0 border-t border-dashed border-black" />;
   const tall = "tall" in r && Boolean(r.tall);
   const style: CSSProperties = { fontSize: `${EM[r.s]}em`, lineHeight: tall ? 1.74 : 1.24 };
   const text = (t: string): ReactNode => (tall ? <Tall t={t} /> : t);
@@ -80,7 +80,8 @@ function Line({ r, logoUrl }: { r: Row; logoUrl?: string | null }) {
 function blocksOf(rows: readonly Row[]): Row[][] {
   const out: Row[][] = [];
   rows.forEach((r, i) => {
-    const blank = r.k === "gap" || r.k === "rule";
+    // o respiro pequeno fica dentro do bloco: o TOTAL não se separa das contas
+    const blank = (r.k === "gap" && !r.air) || r.k === "rule";
     if (blank || !i || out[out.length - 1][0].k === "gap" || out[out.length - 1][0].k === "rule") out.push([r]);
     else out[out.length - 1].push(r);
   });

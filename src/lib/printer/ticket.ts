@@ -40,7 +40,8 @@ export type Row =
   /** observação do cliente: branco no preto, linha por linha, alinhada com o nome do item */
   | (Base & { k: "note"; t: string; s: RowSize })
   | (Base & { k: "rule" })
-  | (Base & { k: "gap" });
+  /** `air`: respiro pequeno, só no rolo (na etiqueta não ocupa nada) */
+  | (Base & { k: "gap"; air?: true });
 
 /** Uma impressão: a via e, quando não couber numa etiqueta, o que repetir no alto das próximas (`alert` em faixa preta) */
 export type Ticket = { kind: CopyKind; title: string; alert?: string; rows: Row[] };
@@ -174,15 +175,22 @@ const sectionOf = (it: Item) => {
   return /^destaques$/i.test(name) ? "" : name;
 };
 
+/** "Monte & Saboreie" em cima de "Monte & Saboreie - Base" é a mesma informação duas vezes */
+const saysSection = (name: string, section: string) => {
+  const plainText = (t: string) => t.toLocaleLowerCase("pt-BR").normalize("NFD").replace(/\p{M}/gu, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return `${plainText(name)} `.startsWith(`${plainText(section)} `);
+};
+
 const itemRows = (o: TicketOrder, prices: boolean, s: RowSize, detail: RowSize): Row[] =>
   o.items.flatMap((it, i): Row[] => {
     const section = sectionOf(it);
     const above = i ? sectionOf(o.items[i - 1]) : "";
+    const titled = Boolean(section) && section !== above && !saysSection(it.name, section);
     const base = prices ? itemBase(it) : null;
     return [
       // sem título próprio, a linha tracejada mostra que não é da seção de cima
-      ...(i ? [{ k: above && !section ? "rule" : "gap" } satisfies Row] : []),
-      ...(section && section !== above ? [{ k: "text", t: `* ${section} *`, s: detail, extra: true } satisfies Row] : []),
+      ...(i ? [{ k: above && section !== above && !titled ? "rule" : "gap" } satisfies Row] : []),
+      ...(titled ? [{ k: "text", t: `* ${section} *`, s: detail, extra: true } satisfies Row] : []),
       { k: "item", q: `${it.qty}x`, t: it.name, ...(prices ? { r: plain(base === null ? itemPriceText(it) : money(base * it.qty)) } : {}), s },
       ...itemDetails(it, detail, !prices ? "make" : base === null ? "text" : "split"),
     ];
@@ -217,14 +225,15 @@ function moneyRows(o: TicketOrder, service: boolean): Row[] {
   const off = orderDiscounts(o);
   const estimate = priceEstimate(o.items.map((i) => i.priceType));
   // valor em aberto e nada somado aos itens: "Até agora" já diz o mesmo número
-  const same = Boolean(estimate) && o.subtotal === o.total;
+  // e, sem desconto, os itens que já dão o total também não se repetem
+  const same = o.subtotal === o.total && (Boolean(estimate) || off.items + off.loyalty === 0);
   const rows: Row[] = showsSubtotal(o.subtotal, estimate) && !same ? [{ k: "pair", l: "Total dos itens", r: plain(estimateText(o.subtotal, estimate)), s: "sm" }] : [];
   if (off.items > 0) rows.push({ k: "pair", l: `Desconto${o.couponCode ? ` ${o.couponCode}` : ""}`, r: `-${amount(off.items)}`, s: "sm" });
   if (off.loyalty > 0) rows.push({ k: "pair", l: "Prêmio do cartão fidelidade", r: `-${amount(off.loyalty)}`, s: "sm" });
   if (o.mode === "DELIVERY") rows.push({ k: "pair", l: feeName(service), r: plain(orderDeliveryText(o, off.delivery, o.couponCode)), s: "sm" });
   // com algo por combinar, "TOTAL" passaria por valor fechado
   if (openPrice(o)) rows.push(openTotal(o, true));
-  else rows.push({ k: "pair", l: "TOTAL", r: amount(o.total), s: "lg", b: true, tall: true });
+  else rows.push(...(rows.length ? [{ k: "gap", air: true } satisfies Row] : []), { k: "pair", l: "TOTAL", r: amount(o.total), s: "lg", b: true, tall: true });
   return rows;
 }
 
@@ -264,7 +273,7 @@ function etaRow(o: TicketOrder): Row[] {
   const at = etaDate(o.acceptedAt, o.etaMinutes);
   if (!at || isCancelled(o)) return [];
   // "cerca de" como na tela do cliente: a loja informa um prazo só, não uma faixa de horário
-  return [{ k: "text", t: `Previsão: ${isDaysEta(o.etaMinutes) ? etaText(o.acceptedAt, o.etaMinutes, o.tz) : `cerca de ${clock(at, o.tz)}`}`, s: "sm", b: true }];
+  return [...(o.mode === "DELIVERY" ? [{ k: "gap", air: true } satisfies Row] : []), { k: "text", t: `Previsão: ${isDaysEta(o.etaMinutes) ? etaText(o.acceptedAt, o.etaMinutes, o.tz) : `cerca de ${clock(at, o.tz)}`}`, s: "sm", b: true }];
 }
 
 const addressRows = (o: TicketOrder, s: RowSize): Row[] =>
@@ -284,8 +293,7 @@ function customerRows(o: TicketOrder, phone: boolean): Row[] {
   ];
 }
 
-const courierRows = (o: TicketOrder, service: boolean): Row[] => [
-  ...(o.mode === "DELIVERY" && !service ? [{ k: "text", t: "Entrega feita pela loja", s: "sm", extra: true } satisfies Row] : []),
+const courierRows = (o: TicketOrder): Row[] => [
   ...(o.mode === "DELIVERY" && o.courier?.name ? [{ k: "text", t: `Entregador: ${o.courier.name}`, s: "sm", extra: true } satisfies Row] : []),
 ];
 
@@ -294,7 +302,8 @@ function full(o: TicketOrder, c: PrinterConfig, store: TicketStore, now: Date): 
   const cnpj = show.cnpj ? cnpjText(store.cnpj) : "";
   const pay: Row[] = show.payment ? paymentRows(o) : [];
   // sem a forma de pagamento, o aviso de valor em aberto continua junto dos preços
-  const charge: Row[] = show.payment || (show.prices && openPrice(o)) ? chargeRows(o, store.service, { value: show.prices }) : [];
+  // no rolo o TOTAL está logo acima; a etiqueta pode continuar em outra, e lá a cobrança precisa do valor
+  const charge: Row[] = show.payment || (show.prices && openPrice(o)) ? chargeRows(o, store.service, { value: show.prices && c.kind === "label" }) : [];
   return [
     ...blocks(
       [...(show.logo && store.logoUrl ? [{ k: "logo", extra: "first" } satisfies Row] : []), { k: "text", t: "CUPOM NÃO FISCAL", s: "sm", center: true, extra: "first" }],
@@ -320,7 +329,7 @@ function full(o: TicketOrder, c: PrinterConfig, store: TicketStore, now: Date): 
     { k: "rule" },
     ...blocks(
       customerRows(o, show.phone),
-      courierRows(o, store.service),
+      courierRows(o),
       [...(show.address ? addressRows(o, "md") : []), ...etaRow(o)],
       c.footer.trim() ? [{ k: "text", t: c.footer.trim(), s: "sm", center: true, extra: "first" }] : [],
       [
