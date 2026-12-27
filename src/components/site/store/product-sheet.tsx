@@ -417,7 +417,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                 onChange={(e) => setNote(e.target.value.slice(0, Math.max(noteMax, note.length)))}
                 maxLength={noteMax}
                 rows={2}
-                placeholder={notePlaceholder(store.kind)}
+                placeholder={notePlaceholder(store.kind, false, store.sweets)}
                 className="mx-4 mt-3 block w-[calc(100%-2rem)] resize-none rounded-[18px] bg-card shadow-float px-3.5 py-3 text-[14px] leading-relaxed text-ink outline-none transition-colors placeholder:text-fg-3 focus:ring-[1.5px] focus:ring-ink sm:mx-7 sm:w-[calc(100%-3.5rem)]"
               />
             </div>

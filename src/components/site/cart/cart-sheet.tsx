@@ -620,7 +620,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
             <ul className="divide-y divide-line">
               {lines.map((l) => (
                 <CartLineRow
-                  notePlaceholder={notePlaceholder(store.kind, true)}
+                  notePlaceholder={notePlaceholder(store.kind, true, store.sweets)}
                   single={store.kind === "service"}
                   key={l.key}
                   line={l}

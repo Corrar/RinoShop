@@ -73,7 +73,7 @@ export function orderStepIndex(status: string): number {
   return status === "NEW" ? 0 : status === "ACCEPTED" ? 1 : 2;
 }
 
-/** `waiting`: encomenda, ou agendado antes da hora — a loja confirmou e ainda não está preparando */
+/** `waiting`: agendado antes da hora — a loja confirmou e ainda não está preparando */
 export function orderStepLabels(mode: string | null, service = false, waiting = false): string[] {
   const delivery = mode === "DELIVERY";
   // serviço não tem preparo, entrega nem retirada

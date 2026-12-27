@@ -347,6 +347,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     deliveryTimeMin: store.deliveryTimeMin,
     deliveryTimeMax: store.deliveryTimeMax,
     kind: storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }),
+    sweets: store.category.slug === "acai-e-doces",
     garage,
     quoteRequest,
     serviceKind: store.serviceKind,

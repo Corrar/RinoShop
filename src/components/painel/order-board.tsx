@@ -842,7 +842,7 @@ function OrderCard({
         {o.status === "ACCEPTED" && o.etaMinutes && withEta && (
           <p className={cn("mt-1 text-[12.5px]", late ? "font-semibold text-coral" : "text-fg-3")}>
             {isDaysEta(o.etaMinutes)
-              ? `Encomendado ${ago(o.acceptedAt ?? o.createdAt, now, o.tz)} · previsão ${etaText(o.acceptedAt, o.etaMinutes, o.tz)}${late ? " (passou do prazo)" : ""}`
+              ? `Aceito ${ago(o.acceptedAt ?? o.createdAt, now, o.tz)} · previsão ${etaText(o.acceptedAt, o.etaMinutes, o.tz)}${late ? " (passou do prazo)" : ""}`
               : `Aceito às ${hhmm(o.acceptedAt, o.tz)} · previsão ${o.etaMinutes} min`}
           </p>
         )}

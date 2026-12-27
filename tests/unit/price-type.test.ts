@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addLine, buildOrderMessage, computeTotals, resolveLines, type CartProduct } from "@/lib/cart";
 import { cleanLineType, cleanPriceType, estimateText, itemPriceText, orderTotalText, priceEstimate, priceText, promoLabel, promoOf, productShareText, referenceText, requiredExtra, shownPrice, showsSubtotal } from "@/lib/price-type";
-import { deliveryFeeLabel, deliveryLabel, storeKindOf } from "@/lib/verticals";
+import { deliveryFeeLabel, deliveryLabel, notePlaceholder, storeKindOf } from "@/lib/verticals";
 
 const nbsp = (s: string) => s.replace(/ /g, " ");
 
@@ -251,4 +251,11 @@ describe("promoção", () => {
     expect(said({ priceType: "FROM", max: 8000 })).toEqual(["R$ 60,00", "-17%"]);
     for (const o of [{ promoPrice: null }, { promoPrice: 6000 }, { priceType: "QUOTE" }]) expect(said(o)).toEqual(["-", ""]);
   });
+});
+
+it("o exemplo da observação fala de doce em açaí e doces", () => {
+  expect(notePlaceholder("food", false, true)).toBe("Ex.: sem granola, nome no bolo…");
+  expect(notePlaceholder("food", true, true)).toBe("Ex.: sem granola");
+  expect(notePlaceholder("food")).toContain("sem cebola");
+  expect(notePlaceholder("fashion", true, true)).toContain("tamanho");
 });

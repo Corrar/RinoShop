@@ -36,7 +36,7 @@ describe("sob encomenda", () => {
   });
 
   it("status e aviso falam em encomenda", () => {
-    expect(orderStatusLabel("ACCEPTED", "PICKUP", false, true)).toBe("Encomendado");
+    expect(orderStatusLabel("ACCEPTED", "PICKUP", false, true)).toBe("Em preparo");
     expect(orderStatusLabel("ACCEPTED", "PICKUP")).toBe("Em preparo");
     const push = orderStatusPush({
       status: "ACCEPTED",

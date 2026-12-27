@@ -77,7 +77,7 @@ export function LiveOrderCard(p: LiveOrderCardProps) {
       <span className="mt-2.5 block text-[16px] font-bold leading-tight tracking-[-0.02em] text-ink sm:mt-3 sm:text-[19px]">
         {label}
       </span>
-      <OrderSteps status={p.status} mode={p.mode} service={p.service} waiting={madeToOrder || ahead} className="mt-2 sm:mt-2.5" />
+      <OrderSteps status={p.status} mode={p.mode} service={p.service} waiting={ahead && !madeToOrder} className="mt-2 sm:mt-2.5" />
     </Link>
   );
 }

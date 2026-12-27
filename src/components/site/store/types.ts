@@ -102,6 +102,8 @@ export type StoreBasics = {
   deliveryTimeMax: number | null;
   /** tipo de loja (comida, moda, serviço…) para textos e rótulos */
   kind: StoreKind;
+  /** açaí e doces: o exemplo da observação fala de doce */
+  sweets?: boolean;
   /** garagem sem produtos: não tem sacola, entrega nem retirada; é tudo por conversa */
   garage?: boolean;
   /** recebe pedido de orçamento pelo app agora ("O que você precisa?"); calculado no servidor */

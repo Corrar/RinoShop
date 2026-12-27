@@ -66,7 +66,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
           <ul className="no-scrollbar min-h-0 flex-1 divide-y divide-line overflow-y-auto px-5">
             {lines.map((l) => (
               <CartLineRow
-                notePlaceholder={notePlaceholder(store.kind, true)}
+                notePlaceholder={notePlaceholder(store.kind, true, store.sweets)}
                 single={store.kind === "service"}
                 key={l.key}
                 line={l}

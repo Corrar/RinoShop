@@ -170,7 +170,7 @@ describe("o cartão mudou?", () => {
     const o = snap({ status: "ACCEPTED", scheduledSlot: slot });
     expect(orderNowText(o, at("20:44"))).toBe("Agendado");
     expect(orderNowText(o, at("20:45"))).toBe("Em preparo");
-    expect(orderNowText(snap({ status: "ACCEPTED", leadTimeDays: 3 }))).toBe("Encomendado");
+    expect(orderNowText(snap({ status: "ACCEPTED", leadTimeDays: 3 }))).toBe("Em preparo");
     expect(orderNowText(snap({ status: "ACCEPTED", service: true }))).toBe("Confirmado");
   });
 });
