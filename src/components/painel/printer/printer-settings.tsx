@@ -29,6 +29,7 @@ import { SectionHead, SURFACE } from "../surface";
 import { configFor, fullName, modelById } from "@/lib/printer/models";
 import { BAUDS, choosePrinter, forgetPrinter, printerSupport, sendToPrinter, setPrinterBaud, usePrinter, type PrinterSupport } from "./device";
 import { PrinterPhoto, PrinterPicker, type Fit } from "./printer-picker";
+import { PrinterTest } from "./printer-test";
 import { drawPage, orderBytes, orderPages, type Page } from "./render";
 import { printerStores } from "./state";
 
@@ -130,6 +131,7 @@ export function PrinterSettings({
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)] lg:gap-6">
       <div className="contents lg:grid lg:gap-5">
         <Connection
+          slug={slug}
           phone={support}
           config={config}
           onFit={(fit) => stores.config.set(fit)}
@@ -138,6 +140,8 @@ export function PrinterSettings({
             if (!bytes) throw new Error("Escolha pelo menos uma via em “O que imprimir”.");
             await sendToPrinter(bytes);
           }}
+          auto={auto.on}
+          onAuto={() => turnOn(slug, team)}
         />
         <Auto slug={slug} team={team} config={config} on={auto.on} awake={auto.awake} onWhen={(when) => save({ when })} />
         <Paper config={config} onChange={(c) => stores.config.set(c)} onText={(text) => save({ text })} />
@@ -154,9 +158,10 @@ const Card = ({ children, className }: { children: ReactNode; className?: string
 
 /* -------------------------------- conexão -------------------------------- */
 
-function Connection({ phone, config, onFit, onTest }: { phone: string; config: PrinterConfig; onFit: (fit: Fit) => void; onTest: () => Promise<void> }) {
+function Connection({ slug, phone, config, onFit, onTest, auto, onAuto }: { slug: string; phone: string; config: PrinterConfig; onFit: (fit: Fit) => void; /** imprime o pedido de exemplo */ onTest: () => Promise<void>; auto: boolean; onAuto: () => Promise<boolean> }) {
   const printer = usePrinter();
-  const [busy, setBusy] = useState<"choose" | "test" | null>(null);
+  const [busy, setBusy] = useState<"choose" | null>(null);
+  const [testing, setTesting] = useState(false);
   const [picking, setPicking] = useState(false);
   const [support, setSupport] = useState<PrinterSupport | null>(null);
   useEffect(() => {
@@ -171,20 +176,9 @@ function Connection({ phone, config, onFit, onTest }: { phone: string; config: P
   const reconnect = async () => {
     setBusy("choose");
     try {
-      if (await choosePrinter(printer.via ?? "serial")) toast.success("Impressora de volta. Imprima um teste para conferir.");
+      if (await choosePrinter(printer.via ?? "serial")) toast.success("Impressora de volta.");
     } catch {
       toast.error("Não deu para abrir a lista de impressoras. Ligue o Bluetooth do aparelho e tente de novo.");
-    } finally {
-      setBusy(null);
-    }
-  };
-  const test = async () => {
-    setBusy("test");
-    try {
-      await onTest();
-      toast.success("Teste enviado. Confira o papel.");
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não deu para imprimir.");
     } finally {
       setBusy(null);
     }
@@ -211,7 +205,7 @@ function Connection({ phone, config, onFit, onTest }: { phone: string; config: P
                 ? "O aparelho pediu para escolher de novo."
                 : printer.state === "printing"
                   ? "Imprimindo…"
-                  : (printer.error ?? "Pronta neste aparelho.")}
+                  : (printer.error ?? (printer.low ? "O papel está acabando." : printer.ok ? "Pronta neste aparelho." : "Conectada. Falta conferir o teste no papel."))}
           </p>
         </div>
       </div>
@@ -235,8 +229,8 @@ function Connection({ phone, config, onFit, onTest }: { phone: string; config: P
             <Printer className="size-4" /> Ver impressoras compatíveis
           </button>
         ) : connected ? (
-          <button type="button" onClick={test} disabled={busy !== null || printer.state === "printing"} className={main}>
-            <Printer className="size-4" /> {busy === "test" ? "Imprimindo…" : "Imprimir teste"}
+          <button type="button" onClick={() => setTesting(true)} disabled={busy !== null || printer.state === "printing"} className={main}>
+            <Printer className="size-4" /> Imprimir teste
           </button>
         ) : (
           <button type="button" onClick={() => (printer.state === "lost" ? void reconnect() : setPicking(true))} disabled={busy !== null || !support} className={main}>
@@ -260,15 +254,34 @@ function Connection({ phone, config, onFit, onTest }: { phone: string; config: P
           phone={phone}
           config={config}
           onFit={onFit}
-          onDone={() => toast.success("Impressora conectada. Imprima um teste para conferir.")}
+          onDone={() => setTesting(true)}
           onClose={() => setPicking(false)}
         />
       )}
+      {testing && <PrinterTest slug={slug} model={model} phone={phone} config={config} onConfig={(c) => onFit(() => c)} onSample={onTest} auto={auto} onAuto={onAuto} onClose={() => setTesting(false)} />}
     </Card>
   );
 }
 
 /* ------------------------------- automática ------------------------------- */
+
+/** Liga a impressão automática a partir de agora. false = não deu, e a pessoa já foi avisada */
+async function turnOn(slug: string, team?: string): Promise<boolean> {
+  try {
+    // vale a hora do servidor: relógio errado no celular não pode pular (nem repetir) pedido
+    const r = await fetch(`/api/painel/pedidos${team ? `?equipe=${encodeURIComponent(team)}` : ""}`, { cache: "no-store" });
+    const outcome = pollOutcome(r.status);
+    if (outcome === "signed-out") return (toastSignedOut("ligar a impressão", team ? `/equipe/${team}/impressora` : "/painel/impressora"), false);
+    if (outcome === "no-access") return (toast.error("Você não tem mais acesso a esta loja."), false);
+    if (outcome === "retry") throw new Error();
+    const { at } = (await r.json()) as { at: number };
+    printerStores(slug).auto.set((a) => ({ ...a, on: true, since: new Date(at).toISOString() }));
+    return true;
+  } catch {
+    toast.error("Sem conexão agora. Tente de novo em instantes.");
+    return false;
+  }
+}
 
 function Auto({ slug, team, config, on, awake, onWhen }: { slug: string; team?: string; config: PrinterConfig; on: boolean; awake: boolean; onWhen: (w: PrinterConfig["when"]) => void }) {
   const printer = usePrinter();
@@ -278,20 +291,8 @@ function Auto({ slug, team, config, on, awake, onWhen }: { slug: string; team?: 
   const toggle = async () => {
     if (on) return store.set((a) => ({ ...a, on: false }));
     setBusy(true);
-    try {
-      // vale a hora do servidor: relógio errado no celular não pode pular (nem repetir) pedido
-      const r = await fetch(`/api/painel/pedidos${team ? `?equipe=${encodeURIComponent(team)}` : ""}`, { cache: "no-store" });
-      const outcome = pollOutcome(r.status);
-      if (outcome === "signed-out") return toastSignedOut("ligar a impressão", team ? `/equipe/${team}/impressora` : "/painel/impressora");
-      if (outcome === "no-access") return toast.error("Você não tem mais acesso a esta loja.");
-      if (outcome === "retry") throw new Error();
-      const { at } = (await r.json()) as { at: number };
-      store.set((a) => ({ ...a, on: true, since: new Date(at).toISOString() }));
-    } catch {
-      toast.error("Sem conexão agora. Tente de novo em instantes.");
-    } finally {
-      setBusy(false);
-    }
+    await turnOn(slug, team);
+    setBusy(false);
   };
 
   return (
@@ -299,7 +300,7 @@ function Auto({ slug, team, config, on, awake, onWhen }: { slug: string; team?: 
       <Switch
         className="[&>span:first-child>span:first-child]:text-[18px] [&>span:first-child>span:first-child]:font-semibold [&>span:first-child>span:first-child]:tracking-[-0.01em] [&>span:first-child>span:last-child]:text-[13.5px] [&>span:first-child>span:last-child]:leading-snug [&>span:first-child>span:last-child]:text-fg-2"
         label="Imprimir sozinho"
-        description={printer.state === "none" ? (on ? "Ligado. Volta a imprimir quando você conectar uma impressora." : "Conecte a impressora para ligar.") : "Cada pedido novo sai uma vez, sem tocar em nada."}
+        description={printer.state === "none" ? (on ? "Ligado. Volta a imprimir quando você conectar uma impressora." : "Conecte a impressora para ligar.") : !on && !printer.ok ? "Faça antes o teste da impressora, para nenhum pedido sair errado." : "Cada pedido novo sai uma vez, sem tocar em nada."}
         checked={on}
         disabled={busy || (!on && printer.state === "none")}
         onChange={() => void toggle()}

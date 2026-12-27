@@ -148,6 +148,15 @@ export function paperDots(c: Pick<PrinterConfig, "kind" | "width" | "height" | "
   return { mm, width, height: c.kind === "label" ? Math.max(8, Math.round(c.height * mm) - 2 * top) : null, left: Math.round(c.margin * mm), top };
 }
 
+/**
+ * Altura do teste de conexão, em pontos: 13 mm. Etiqueta em ESC/POS vai inteira: não há comando de "próxima
+ * etiqueta" (encode.ts), e um avanço menor desalinharia todas as seguintes.
+ */
+export function testHeight(c: Pick<PrinterConfig, "kind" | "width" | "height" | "margin" | "dpi" | "lang">): number {
+  const p = paperDots(c);
+  return p.height && c.lang === "escpos" ? p.height : Math.min(p.height ?? Infinity, 13 * p.mm);
+}
+
 /** "58 mm" ou "60 × 40 mm" */
 export const paperLabel = (c: Pick<PrinterConfig, "kind" | "width" | "height">) => {
   const n = (v: number) => String(v).replace(".", ",");

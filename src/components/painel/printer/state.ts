@@ -32,13 +32,14 @@ const flying = new Map<string, Promise<boolean>>();
 
 /**
  * Imprime e anota que saiu (a automática não repete). false = nenhuma via se aplica a este pedido.
+ * `force`: a loja viu o aviso de papel ou tampa e mandou imprimir assim mesmo.
  * O mesmo pedido pedido duas vezes ao mesmo tempo (botão e automática) sai uma vez só.
  */
-export async function printOrder(slug: string, o: BoardOrder, store: TicketStore, auto = false): Promise<boolean> {
+export async function printOrder(slug: string, o: BoardOrder, store: TicketStore, auto = false, force = false): Promise<boolean> {
   const key = `${slug}:${o.id}`;
   const same = flying.get(key);
   if (same && (await same.catch(() => false))) return true;
-  const job = print(slug, o, store, auto);
+  const job = print(slug, o, store, auto, force);
   flying.set(key, job);
   try {
     return await job;
@@ -47,7 +48,7 @@ export async function printOrder(slug: string, o: BoardOrder, store: TicketStore
   }
 }
 
-async function print(slug: string, o: BoardOrder, store: TicketStore, auto: boolean, again = false): Promise<boolean> {
+async function print(slug: string, o: BoardOrder, store: TicketStore, auto: boolean, force: boolean, again = false): Promise<boolean> {
   const { config, printed, half } = printerStores(slug);
   const unmark = () => half.set((list) => list.filter((id) => id !== o.id));
   const settle = () => {
@@ -69,18 +70,32 @@ async function print(slug: string, o: BoardOrder, store: TicketStore, auto: bool
     half.set((list) => addPrinted(list, o.id));
   };
   try {
-    await sendToPrinter(bytes, { turn, skip: auto ? () => printed.get().includes(o.id) || half.get().includes(o.id) : undefined, begin, done: settle });
+    await sendToPrinter(bytes, { turn, force, skip: auto ? () => printed.get().includes(o.id) || half.get().includes(o.id) : undefined, begin, done: settle });
   } catch (e) {
     // nada saiu: volta para a fila sem perguntar (a pergunta que já existia continua)
     if (marked && !(e instanceof PrinterError && e.partial)) unmark();
     // trocaram a impressora antes de sair: monta de novo, no papel da nova
     if (e instanceof PrinterError && e.swapped && !again) {
       await printerSettled();
-      return print(slug, o, store, auto, true);
+      return print(slug, o, store, auto, force, true);
     }
     throw e;
   }
   return true;
+}
+
+/** Uma aba por vez imprime sozinha */
+export const autoLock = (slug: string) => `vitraa-impressora-auto:${slug}`;
+
+/**
+ * Teste aberto com a impressora ainda sem conferir: a automática espera, em todas as abas. O ajuste que acabou de
+ * falhar sairia como símbolos, e o pedido contaria como impresso. A trava cai sozinha se a página fechar.
+ */
+export function holdAuto(slug: string): () => void {
+  let free = () => {};
+  const held = new Promise<void>((ok) => (free = ok));
+  navigator.locks?.request(autoLock(slug), () => held).catch(() => {});
+  return free;
 }
 
 /** A loja conferiu que o pedido que parou no meio já saiu */

@@ -1,5 +1,6 @@
 import { normalize } from "@/lib/utils";
-import { DEFAULT_CONFIG, LABEL_PRESETS, cleanConfig, usualMargin, withPaper, type PaperKind, type PrinterConfig, type PrinterLang } from "./config";
+import { DEFAULT_CONFIG, LABEL_PRESETS, cleanConfig, paperLabel, usualMargin, withPaper, type PaperKind, type PrinterConfig, type PrinterLang } from "./config";
+import type { Setup } from "./fix";
 import { PRINTER_MODELS } from "./models-list";
 
 /**
@@ -96,6 +97,12 @@ export const OTHER_PAPERS = [
 ] as const;
 export const configForOther = (c: PrinterConfig, p: (typeof OTHER_PAPERS)[number]): PrinterConfig =>
   cleanConfig({ ...(p.kind === "label" && c.kind === "label" ? c : withPaper(c, p.kind, p.width, p.kind === "label" ? 40 : c.height)), margin: usualMargin(p.kind, p.width), cut: p.kind === "roll" && p.width >= 80, lang: p.kind === "label" ? "tspl" : "escpos", dpi: DEFAULT_CONFIG.dpi, model: null });
+
+/** O teste não acertou: o suporte já recebe o que aconteceu e o que foi tentado */
+export function testMessage(m: PrinterModel | null, problem: string, tried: readonly Setup[]): string {
+  const how = tried.map(({ config: c, baud }) => `${c.lang === "tspl" ? "TSPL" : "ESC/POS"}, ${paperLabel(c)}, margem ${String(c.margin).replace(".", ",")}, ${c.dpi} dpi, porta ${baud}`);
+  return `Olá! Conectei a impressora ${m ? fullName(m) : "(fora da lista)"} no Vitraa e o teste não saiu certo: ${problem.toLowerCase()}. Já tentei: ${[...new Set(how)].join("; ")}.`;
+}
 
 /** Mensagem pronta para o WhatsApp do suporte. `m`: o modelo, ou o que a pessoa digitou e não achou */
 export function devMessage(m: PrinterModel | string): string {

@@ -13,7 +13,7 @@ import { hasCopies } from "@/lib/printer/ticket";
 import { toast } from "@/components/ui/toast";
 import { choosePrinter, usePrinter, whenFree } from "./device";
 import { openHere } from "./open-here";
-import { markPrinted, onOrders, printOrder, printerStores } from "./state";
+import { autoLock, markPrinted, onOrders, printOrder, printerStores } from "./state";
 
 const POLL_MS = 10_000;
 /** impressora sem responder: tenta de novo sozinho, sem martelar */
@@ -46,19 +46,19 @@ export function AutoPrint({ slug, storeName, service, logoUrl, cnpj, team }: { s
     whenFree(() => setStuck(orders.current.filter((o) => printerStores(slug).half.get().includes(o.id)))).catch(() => {});
   }, [slug]);
 
-  const run = useCallback(async () => {
+  const run = useCallback(async (force = false) => {
     const s = printerStores(slug);
     const pending = () => (hasCopies(s.config.get()) ? waitingToPrint(orders.current, s.auto.get(), s.config.get().when, [...s.printed.get(), ...s.half.get()], Date.now()) : []);
     if (busy.current) return;
     busy.current = true;
     const printAll = async () => {
-      // relê a cada pedido: o botão Imprimir pode ter acabado de imprimir
-      for (let o = pending()[0]; o; o = pending()[0]) await printOrder(slug, o, { name: storeName, service, logoUrl, cnpj }, true);
+      // relê a cada pedido: o botão Imprimir pode ter acabado de imprimir. "Mesmo assim" vale para um: se saiu, os outros seguem
+      for (let o = pending()[0], anyway = force; o; o = pending()[0], anyway = false) await printOrder(slug, o, { name: storeName, service, logoUrl, cnpj }, true, anyway);
       setFailed(false);
     };
     try {
-      // painel aberto em duas abas: só uma imprime. A outra não dá por feito: confere de novo daqui a pouco
-      if (navigator.locks) await navigator.locks.request(`vitraa-impressora-auto:${slug}`, { ifAvailable: true }, (lock) => (lock ? printAll() : undefined));
+      // painel aberto em duas abas: só uma imprime, e nenhuma durante o teste de uma impressora nova. A outra não dá por feito: confere de novo daqui a pouco
+      if (navigator.locks) await navigator.locks.request(autoLock(slug), { ifAvailable: true }, (lock) => (lock ? printAll() : undefined));
       else await printAll();
     } catch {
       setFailed(true);
@@ -186,7 +186,7 @@ export function AutoPrint({ slug, storeName, service, logoUrl, cnpj, team }: { s
       {left && (failed || lost) && (
         <Notice
           title={waiting.length === 1 ? `O pedido ${waiting[0]} ainda não foi impresso` : `${waiting.length} pedidos esperando a impressora`}
-          text={printer.state === "none" ? "Nenhuma impressora conectada neste aparelho." : lost ? "Toque em Reconectar e escolha a impressora." : (printer.error ?? "Tentando de novo sozinho.")}
+          text={printer.state === "none" ? "Nenhuma impressora conectada neste aparelho." : lost ? "Toque em Reconectar e escolha a impressora." : printer.blocked ? `${printer.error} ${waiting.length === 1 ? "O pedido sai" : "Os pedidos saem"} em seguida, sem você tocar em nada.` : (printer.error ?? "Tentando de novo sozinho.")}
         >
           {printer.state === "none" ? (
             <Link href={settings} className={cn(MAIN, "inline-flex items-center")}>
@@ -212,8 +212,8 @@ export function AutoPrint({ slug, storeName, service, logoUrl, cnpj, team }: { s
                   Reconectar
                 </button>
               ) : (
-                <button type="button" onClick={() => void run()} className={MAIN}>
-                  Tentar agora
+                <button type="button" onClick={() => void run(printer.blocked)} className={MAIN}>
+                  {printer.blocked ? "Imprimir mesmo assim" : "Tentar agora"}
                 </button>
               )}
             </>

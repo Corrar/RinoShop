@@ -43,11 +43,14 @@ export function PrinterPicker({ support, phone, config, onFit, onDone, onClose }
   };
   const [open, setOpen] = useState<PrinterModel | "other" | null>(null);
   const [busy, setBusy] = useState(false);
+  /** fechou a lista do navegador sem escolher: o mais comum é ela não ter aparecido */
+  const [closed, setClosed] = useState(false);
 
   const connect = async (m: PrinterModel | null, via: PrinterVia, fit: Fit) => {
     setBusy(true);
+    setClosed(false);
     try {
-      if (!(await choosePrinter(via, m?.id ?? null, () => onFit(fit)))) return;
+      if (!(await choosePrinter(via, m?.id ?? null, () => onFit(fit)))) return setClosed(true);
       onDone();
       onClose();
     } catch {
@@ -101,7 +104,7 @@ export function PrinterPicker({ support, phone, config, onFit, onDone, onClose }
       )}
       <Missing q={found.length ? "" : q} phone={phone} onTry={support.host === "none" ? undefined : () => setOpen("other")} />
     </Window>
-    {open && <Connect model={open === "other" ? null : open} support={support} phone={phone} config={config} busy={busy} onConnect={connect} onBack={() => setOpen(null)} />}
+    {open && <Connect model={open === "other" ? null : open} support={support} phone={phone} config={config} busy={busy} closed={closed} onConnect={connect} onBack={() => (setClosed(false), setOpen(null))} />}
     </>
   );
 }
@@ -194,7 +197,7 @@ function Missing({ q, phone, onTry }: { q: string; phone: string; onTry?: () => 
 }
 
 /** Passo a passo do modelo escolhido (null = um que não está na lista) e o botão que abre a lista do navegador */
-function Connect({ model: m, support, phone, config, busy, onConnect, onBack }: { model: PrinterModel | null; support: PrinterSupport; phone: string; config: PrinterConfig; busy: boolean; onConnect: (m: PrinterModel | null, via: PrinterVia, fit: Fit) => void; onBack: () => void }) {
+function Connect({ model: m, support, phone, config, busy, closed, onConnect, onBack }: { model: PrinterModel | null; support: PrinterSupport; phone: string; config: PrinterConfig; busy: boolean; closed: boolean; onConnect: (m: PrinterModel | null, via: PrinterVia, fit: Fit) => void; onBack: () => void }) {
   const away = m ? fitFor(m, support.host) === "elsewhere" : support.host === "none";
   const ble = m?.link === "ble" || (!m && !support.serial);
   const main: PrinterVia = ble ? "ble" : "serial";
@@ -240,6 +243,16 @@ function Connect({ model: m, support, phone, config, busy, onConnect, onBack }: 
           <figcaption className="text-[12px] text-fg-3">Imagem ilustrativa</figcaption>
         </figure>
       )}
+      {closed && !away && (
+        <div role="status" className="grid gap-1.5 rounded-[18px] bg-amber-soft p-4 text-[13.5px] leading-snug text-amber-deep">
+          <b className="font-semibold">Ela não apareceu na lista?</b>
+          <ul className="grid list-disc gap-1 pl-4">
+            <li>Veja se ela está ligada{main === "serial" && (m?.link === "com" ? " e com o cabo no computador" : " e pareada no Bluetooth do aparelho")}.</li>
+            {main === "serial" && m?.link !== "com" && <li>Desconecte dela o outro celular que estiver usando.</li>}
+            {support.host === "android" && <li>Lista vazia? Ligue o Bluetooth, feche o Chrome de vez e abra de novo.</li>}
+          </ul>
+        </div>
+      )}
       {m?.only && <p className="rounded-[18px] bg-amber-soft p-4 text-[13.5px] font-medium leading-snug text-amber-deep">{m.only}.{m.link !== "com" && " Confira na etiqueta embaixo dela ou na nota fiscal."}</p>}
       {!away && (!old || support[other]) && papers.length > 0 && (
         <fieldset className="grid gap-2.5 rounded-[18px] bg-card p-4">
@@ -271,7 +284,7 @@ function Connect({ model: m, support, phone, config, busy, onConnect, onBack }: 
               </li>
             ))}
           </ol>
-          <p className="px-1 text-[13px] leading-snug text-fg-2">{m ? "O app já se ajusta para ela. Depois é só imprimir um teste." : "Depois de conectar, imprima um teste. Se sair com símbolos, mude o tipo em Ajustes finos."}</p>
+          <p className="px-1 text-[13px] leading-snug text-fg-2">Ao conectar, sai um teste pequeno. Você diz como ficou e o app se ajusta sozinho.</p>
           {m?.untested && <p className="rounded-[18px] bg-card p-4 text-[13.5px] leading-snug text-fg-2">Pela ficha do fabricante ela conecta, mas ninguém testou com o Vitraa ainda.{help && " Se não sair certo, fale com o dev."}</p>}
         </>
       )}
