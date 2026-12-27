@@ -51,7 +51,7 @@ export function rewardProductWhere(storeId: string) {
   } satisfies Prisma.ProductWhereInput;
 }
 
-const rewardProductSelect = {
+export const rewardProductSelect = {
   id: true,
   storeId: true,
   name: true,
@@ -68,7 +68,7 @@ const rewardProductSelect = {
 
 type RewardProductRow = Prisma.ProductGetPayload<{ select: typeof rewardProductSelect }>;
 
-function toRewardProduct(p: RewardProductRow): RewardProduct & { imageUrl: string | null } {
+export function toRewardProduct(p: RewardProductRow): RewardProduct & { imageUrl: string | null } {
   return {
     id: p.id,
     name: p.name,
@@ -286,13 +286,15 @@ export async function getLoyaltyCard(storeId: string, userId: string | null | un
   });
 }
 
+/** Cartão que a carteira mostra: com selo, com prêmio ou salvo na Carteira do Google (este aparece mesmo sem selo) */
+export const heldCardWhere = { OR: [{ stamps: { gt: 0 } }, { rewards: { gt: 0 } }, { walletGoogleAt: { not: null } }] } satisfies Prisma.LoyaltyCardWhereInput;
+
 /** Cartões do cliente em todas as lojas (perfil), os com prêmio primeiro */
 export async function getUserLoyaltyCards(userId: string) {
   const rows = await db.loyaltyCard.findMany({
-    // cartão salvo na Carteira do Google aparece mesmo sem selo
     where: {
       userId,
-      OR: [{ stamps: { gt: 0 } }, { rewards: { gt: 0 } }, { walletGoogleAt: { not: null } }],
+      ...heldCardWhere,
       store: { status: "ACTIVE" },
       // onde a pessoa trabalha ela não junta selo: o cartão só aparece se tiver prêmio para usar
       AND: { OR: [{ rewards: { gt: 0 } }, { store: { staff: { none: { userId, ...activeStaff() } } } }] },

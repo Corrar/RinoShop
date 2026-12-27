@@ -87,3 +87,27 @@ export function walletCaption(cards: readonly Pick<WalletCard, "rewards">[]): st
   if (!stores.length) return "Cada pedido concluído pelo app vale 1 selo na loja.";
   return stores[0].rewards === 1 ? "Seu prêmio aparece na sacola da loja." : "Seus prêmios aparecem na sacola da loja.";
 }
+
+/** Cartão de uma loja da cidade que a pessoa ainda não tem */
+export type CardOffer = Pick<WalletCard, "id" | "href" | "name" | "logoUrl"> & { color: string; /** "Ganhe 20% off (até R$ 10,00) a cada 10 compras" */ promise: string };
+
+/** null = cartão desligado ou prêmio que a sacola não entregaria agora */
+export function toCardOffer({ store: s, rules, product }: Pick<LoyaltyCardRow, "store" | "rules" | "product">): CardOffer | null {
+  if (!rules.enabled || (rules.rewardType === "PRODUCT" && !(product?.usable && product.id === rules.rewardProductId))) return null;
+  const min = rules.minOrder ? ` a partir de ${money(rules.minOrder)}` : "";
+  const cap = rules.rewardType === "PERCENT" && rules.maxDiscount ? ` (até ${money(rules.maxDiscount)})` : "";
+  return {
+    id: s.id,
+    href: `/loja/${s.slug}/cartao`,
+    name: s.name,
+    logoUrl: s.logoUrl,
+    color: resolveLook(s).color,
+    promise: `Ganhe ${rewardLabel(rules, product, money)}${cap} a cada ${rules.goal} compras${min}`,
+  };
+}
+
+const withCard = (n: number, city: string) => `${n} ${n === 1 ? "loja" : "lojas"} de ${city} ${n === 1 ? "tem" : "têm"} cartão`;
+export const moreCardsText = (n: number, city: string) => `Mais ${withCard(n, city)}`;
+export const cityCardsText = (n: number, city: string) => `${withCard(n, city)}.`;
+/** a regra do selo que vale em toda loja; o pedido mínimo de cada uma está na promessa dela */
+export const STAMP_RULE = "Cada loja dá 1 selo por dia, em pedidos concluídos pelo app.";

@@ -1,6 +1,6 @@
 /** Carteira de cartões do Perfil: a pilha agrupada, o resumo de cada cartão e o que dá para fazer com ele. */
 import { describe, expect, it } from "vitest";
-import { cardPile, toWalletCard, walletCaption, type LoyaltyCardRow } from "@/lib/loyalty-wallet";
+import { cardPile, cityCardsText, moreCardsText, toCardOffer, toWalletCard, walletCaption, type LoyaltyCardRow } from "@/lib/loyalty-wallet";
 
 const row = (over: { stamps?: number; rewards?: number; enabled?: boolean; ownerId?: string; goal?: number } = {}): LoyaltyCardRow => ({
   stamps: over.stamps ?? 3,
@@ -58,4 +58,33 @@ describe("legenda", () => {
     expect(walletCaption([view({ rewards: 1 }), view({ rewards: 1 })])).toBe("Você tem prêmios em 2 lojas. Eles aparecem na sacola de cada uma.");
   });
   it("dois prêmios na mesma loja não viram um", () => expect(walletCaption([view({ rewards: 2 })])).toBe("Seus prêmios aparecem na sacola da loja."));
+});
+
+describe("cartões que a pessoa ainda não tem", () => {
+  const base = row();
+  it("diz o que ganha e leva ao cartão da loja", () => {
+    expect(toCardOffer(base)).toMatchObject({ id: "l1", href: "/loja/loja/cartao", name: "Loja", promise: "Ganhe 20% off a cada 10 compras" });
+  });
+  it("o pedido mínimo entra na promessa: sem ele a pessoa compraria à toa", () => {
+    expect(toCardOffer({ ...base, rules: { ...base.rules, minOrder: 3000 } })?.promise.replace(/\s/g, " ")).toBe("Ganhe 20% off a cada 10 compras a partir de R$ 30,00");
+  });
+  it("o teto do desconto também: 20% de uma compra grande não é o que a pessoa ganha", () => {
+    const promise = toCardOffer({ ...base, rules: { ...base.rules, maxDiscount: 1000, minOrder: 2000 } })?.promise.replace(/\s/g, " ");
+    expect(promise).toBe("Ganhe 20% off (até R$ 10,00) a cada 10 compras a partir de R$ 20,00");
+    // o teto é só da porcentagem (o banco guarda o valor antigo quando o tipo muda)
+    expect(toCardOffer({ ...base, rules: { ...base.rules, rewardType: "FIXED", rewardAmount: 1500, maxDiscount: 1000 } })?.promise).not.toContain("até");
+  });
+  it("cartão desligado ou prêmio fora do ar não aparece", () => {
+    expect(toCardOffer({ ...base, rules: { ...base.rules, enabled: false } })).toBeNull();
+    const rules = { ...base.rules, rewardType: "PRODUCT" as const, rewardProductId: "p" };
+    const product = { id: "p", name: "Bolo", price: 1000, usable: true };
+    expect(toCardOffer({ ...base, rules, product })?.promise).toBe("Ganhe 1 Bolo a cada 10 compras");
+    for (const p of [null, { ...product, usable: false }, { ...product, id: "outro" }]) expect(toCardOffer({ ...base, rules, product: p })).toBeNull();
+  });
+  it("chamada no Perfil, no singular e no plural", () => {
+    expect(moreCardsText(1, "Rinópolis")).toBe("Mais 1 loja de Rinópolis tem cartão");
+    expect(moreCardsText(3, "Três Lagoas")).toBe("Mais 3 lojas de Três Lagoas têm cartão");
+    expect(cityCardsText(1, "Rinópolis")).toBe("1 loja de Rinópolis tem cartão.");
+    expect(cityCardsText(2, "Rinópolis")).toBe("2 lojas de Rinópolis têm cartão.");
+  });
 });
