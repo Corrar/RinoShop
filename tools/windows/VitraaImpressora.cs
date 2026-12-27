@@ -65,6 +65,8 @@ namespace Vitraa
         Result Print(Device d, byte[] data, bool check);
         /// <summary>cria a fila do Windows para o cabo (o Windows pede autorização). null = deu certo</summary>
         string Prepare(Device d);
+        /// <summary>pedidos que ainda estão na fila do Windows</summary>
+        int Waiting();
     }
 
     public interface IComputer
@@ -72,6 +74,11 @@ namespace Vitraa
         void KeepAwake();
         void SetStartup(bool on, string path, string browser);
         bool StartupOn();
+        /// <summary>a loja já escolheu se quer ou não</summary>
+        bool StartupChosen();
+        /// <summary>fica guardado depois de desligar o computador</summary>
+        string Recall(string name);
+        void Remember(string name, string value);
     }
 
     // ------------------------------------------------------------------ comandos
@@ -88,47 +95,101 @@ namespace Vitraa
             return b[0] == 0x1B ? Receipt(b) : Label(b);
         }
 
+        /// <summary>em bytes: a impressora mais larga que o painel conhece</summary>
+        const int MaxWidth = 168;
+        const int MaxHeight = 4095;
+        /// <summary>em pontos, uns 25 metros de papel: mais do que isso não é pedido</summary>
+        const int MaxFeed = 300000;
+
         static bool Receipt(byte[] b)
         {
             if (b[1] != 0x40) return false;
-            int i = 0;
-            while (i < b.Length)
+            long feed = 0;
+            for (int i = 0; i < b.Length; )
             {
-                int left = b.Length - i;
-                if (b[i] == 0x1B && left >= 2 && b[i + 1] == 0x40) i += 2;
-                else if (b[i] == 0x1B && left >= 3 && b[i + 1] == 0x61 && b[i + 2] <= 2) i += 3;
-                else if (b[i] == 0x1B && left >= 3 && b[i + 1] == 0x4A) i += 3;
-                else if (b[i] == 0x1D && left >= 4 && b[i + 1] == 0x56 && b[i + 2] == 0x42) i += 4;
-                else if (b[i] == 0x1D && left >= 8 && b[i + 1] == 0x76 && b[i + 2] == 0x30 && b[i + 3] == 0)
-                {
-                    int size = (b[i + 4] | b[i + 5] << 8) * (b[i + 6] | b[i + 7] << 8);
-                    if (size == 0 || size > left - 8) return false;
-                    i += 8 + size;
-                }
-                else return false;
+                int size = Next(b, i);
+                if (size == 0 || size > b.Length - i) return false;
+                if (b[i] == 0x1B && b[i + 1] == 0x4A) feed += b[i + 2];
+                if (b[i] == 0x1D && b[i + 1] == 0x76) feed += b[i + 6] | b[i + 7] << 8;
+                if (feed > MaxFeed) return false;
+                i += size;
             }
             return true;
         }
 
-        static readonly Regex Head = new Regex(@"\GSIZE [0-9.]{1,6} mm,[0-9.]{1,6} mm\r\nGAP [0-9.]{1,6} mm,0 mm\r\nDIRECTION 1\r\nCLS\r\nBITMAP [0-9]{1,4},[0-9]{1,4},([0-9]{1,3}),([0-9]{1,5}),0,", RegexOptions.CultureInvariant);
+        /// <summary>tamanho do comando de cupom que começa aqui. 0 = não é nenhum dos nossos</summary>
+        static int Next(byte[] b, int i)
+        {
+            int left = b.Length - i;
+            if (left >= 2 && b[i] == 0x1B && b[i + 1] == 0x40) return 2;
+            if (left >= 3 && b[i] == 0x1B && (b[i + 1] == 0x61 && b[i + 2] <= 2 || b[i + 1] == 0x4A)) return 3;
+            if (left >= 4 && b[i] == 0x1D && b[i + 1] == 0x56 && b[i + 2] == 0x42) return 4;
+            if (left >= 8 && b[i] == 0x1D && b[i + 1] == 0x76 && b[i + 2] == 0x30 && b[i + 3] == 0)
+            {
+                int wide = b[i + 4] | b[i + 5] << 8, high = b[i + 6] | b[i + 7] << 8;
+                return wide == 0 || wide > MaxWidth || high == 0 || high > MaxHeight ? 0 : 8 + wide * high;
+            }
+            return 0;
+        }
+
+        static readonly Regex Head = new Regex(@"\GSIZE [0-9.]{1,6} mm,([0-9]{1,4})(?:\.[0-9]{1,3})? mm\r\nGAP [0-9.]{1,6} mm,0 mm\r\nDIRECTION 1\r\nCLS\r\nBITMAP [0-9]{1,4},[0-9]{1,4},([0-9]{1,3}),([0-9]{1,5}),0,", RegexOptions.CultureInvariant);
         const string Tail = "\r\nPRINT 1,1\r\n";
+        static readonly Encoding Ascii = Encoding.GetEncoding(28591);
+
+        /// <summary>a etiqueta que começa aqui: onde a imagem começa e o tamanho dela. false = não é das nossas</summary>
+        static bool Label(byte[] b, int i, out int image, out int size)
+        {
+            image = size = 0;
+            Match m = Head.Match(Ascii.GetString(b, i, Math.Min(200, b.Length - i)));
+            if (!m.Success) return false;
+            int wide = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture), high = int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
+            image = i + m.Length;
+            size = wide * high;
+            return size > 0 && wide <= MaxWidth && size <= b.Length - image - Tail.Length;
+        }
 
         static bool Label(byte[] b)
         {
-            Encoding ascii = Encoding.GetEncoding(28591);
-            int i = 0;
-            while (i < b.Length)
+            for (int i = 0; i < b.Length; )
             {
-                Match m = Head.Match(ascii.GetString(b, i, Math.Min(200, b.Length - i)));
-                if (!m.Success) return false;
-                int size = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) * int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
-                i += m.Length;
-                if (size == 0 || size > b.Length - i - Tail.Length) return false;
-                i += size;
-                if (ascii.GetString(b, i, Tail.Length) != Tail) return false;
-                i += Tail.Length;
+                int image, size;
+                if (!Label(b, i, out image, out size) || Ascii.GetString(b, image + size, Tail.Length) != Tail) return false;
+                i = image + size + Tail.Length;
             }
             return true;
+        }
+
+        /// <summary>
+        /// A impressora parou depois de receber `sent` bytes: o que falta para ela terminar de ler o comando que ficou pela
+        /// metade, com a imagem em branco. Sem isso, o começo do próximo pedido viraria o resto da imagem.
+        /// </summary>
+        /// <param name="slack">imagem em branco a mais: fora de uma imagem a impressora ignora</param>
+        public static byte[] Rest(byte[] b, int sent, int slack)
+        {
+            if (b[0] == 0x1B)
+                for (int i = 0, size = Next(b, 0); i < sent; i += size, size = i < b.Length ? Next(b, i) : 0)
+                {
+                    if (i + size <= sent) continue;
+                    byte[] rest = new byte[i + size - sent + slack];
+                    int fixedPart = Math.Min(size, 8) - (sent - i);
+                    if (fixedPart > 0) Buffer.BlockCopy(b, sent, rest, 0, fixedPart);
+                    return rest;
+                }
+            else
+                for (int i = 0; i < sent; )
+                {
+                    int image, size;
+                    if (!Label(b, i, out image, out size)) break;
+                    i = image + size + Tail.Length;
+                    if (i <= sent) continue;
+                    // na etiqueta quem é branco é o 1, e uma linha que ela não entende é ignorada
+                    byte[] rest = new byte[(sent < image || sent >= image + size ? 0 : image + size - sent + slack) + 2];
+                    for (int n = 0; n < rest.Length - 2; n++) rest[n] = 0xFF;
+                    rest[rest.Length - 2] = 13;
+                    rest[rest.Length - 1] = 10;
+                    return rest;
+                }
+            return new byte[slack];
         }
     }
 
@@ -143,7 +204,8 @@ namespace Vitraa
         public const int Version = 1;
         public static readonly int[] Ports = { 28371, 28372, 28373 };
         const int MaxHead = 16 * 1024;
-        const int MaxBody = 2 * 1024 * 1024;
+        /// <summary>umas 200 etiquetas grandes num pedido só. O painel confere o mesmo número (windows-app.ts)</summary>
+        const int MaxBody = 24 * 1024 * 1024;
         const int MaxClients = 24;
 
         readonly string origin;
@@ -155,7 +217,10 @@ namespace Vitraa
         /// <summary>muda cada vez que o programa abre: por ele o painel sabe se a lista de envios ainda é a mesma</summary>
         readonly string run = Guid.NewGuid().ToString("N");
         TcpListener listener;
+        volatile bool stopped;
         int clients;
+        /// <summary>impressoras iguais que já estiveram ligadas ao mesmo tempo: uma nunca entra no lugar da outra</summary>
+        readonly List<string> twins;
 
         class Job
         {
@@ -169,6 +234,9 @@ namespace Vitraa
             public string Path;
             public readonly Dictionary<string, string> Query = new Dictionary<string, string>();
             public readonly Dictionary<string, string> Head = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            /// <summary>o começo do corpo, que veio junto com o cabeçalho</summary>
+            public byte[] Start;
+            public int Size;
             public byte[] Body = new byte[0];
             public string Header(string name) { string v; return Head.TryGetValue(name, out v) ? v : ""; }
             public string Param(string name) { string v; return Query.TryGetValue(name, out v) ? v : ""; }
@@ -179,6 +247,7 @@ namespace Vitraa
             this.origin = origin;
             this.printers = printers;
             this.computer = computer;
+            twins = new List<string>(computer.Recall("Iguais").Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries));
         }
 
         public int Port { get; private set; }
@@ -205,15 +274,16 @@ namespace Vitraa
             return false;
         }
 
-        public void Stop() { if (listener != null) listener.Stop(); }
+        public void Stop() { stopped = true; if (listener != null) listener.Stop(); }
 
         void Accept()
         {
-            for (;;)
+            while (!stopped)
             {
                 TcpClient c;
                 try { c = listener.AcceptTcpClient(); }
-                catch (SocketException) { return; }
+                // quem ligou desistiu no caminho, ou a rede do Windows reiniciou: continua atendendo
+                catch (SocketException) { Thread.Sleep(50); continue; }
                 catch (ObjectDisposedException) { return; }
                 catch (InvalidOperationException) { return; }
                 if (Interlocked.Increment(ref clients) > MaxClients)
@@ -247,7 +317,7 @@ namespace Vitraa
             }
         }
 
-        /// <summary>null = não dá para entender o pedido</summary>
+        /// <summary>só o cabeçalho: quem não é o Vitraa é recusado antes de mandar o resto. null = não dá para entender</summary>
         static Request Read(Stream s)
         {
             Stopwatch clock = Stopwatch.StartNew();
@@ -284,20 +354,41 @@ namespace Vitraa
                 r.Head[name] = lines[i].Substring(colon + 1).Trim();
             }
             if (r.Head.ContainsKey("Transfer-Encoding")) return null;
-            int size = 0;
             string length = r.Header("Content-Length");
-            if (length != "" && (!int.TryParse(length, NumberStyles.None, CultureInfo.InvariantCulture, out size) || size > MaxBody)) return null;
-            byte[] body = new byte[size];
-            int have = Math.Min(size, (int)all.Length - end - 4);
-            Buffer.BlockCopy(all.GetBuffer(), end + 4, body, 0, have);
-            while (have < size)
+            if (length != "" && !int.TryParse(length, NumberStyles.None, CultureInfo.InvariantCulture, out r.Size)) return null;
+            r.Start = new byte[Math.Min(r.Size, (int)all.Length - end - 4)];
+            Buffer.BlockCopy(all.GetBuffer(), end + 4, r.Start, 0, r.Start.Length);
+            return r;
+        }
+
+        /// <summary>false = parou de mandar no meio</summary>
+        static bool ReadBody(Stream s, Request r)
+        {
+            Stopwatch clock = Stopwatch.StartNew();
+            byte[] body = new byte[r.Size];
+            int have = r.Start.Length;
+            Buffer.BlockCopy(r.Start, 0, body, 0, have);
+            while (have < body.Length)
             {
-                int n = s.Read(body, have, size - have);
-                if (n == 0 || clock.ElapsedMilliseconds > 30000) return null;
+                int n = s.Read(body, have, body.Length - have);
+                if (n == 0 || clock.ElapsedMilliseconds > 30000) return false;
                 have += n;
             }
             r.Body = body;
-            return r;
+            return true;
+        }
+
+        /// <summary>recebe e joga fora: fechar com o navegador ainda mandando faria ele perder a resposta</summary>
+        static void Drain(Stream s, long left)
+        {
+            Stopwatch clock = Stopwatch.StartNew();
+            byte[] buf = new byte[65536];
+            while (left > 0 && clock.ElapsedMilliseconds < 10000)
+            {
+                int n = s.Read(buf, 0, buf.Length);
+                if (n == 0) return;
+                left -= n;
+            }
         }
 
         static int HeadEnd(byte[] b, int n)
@@ -318,6 +409,13 @@ namespace Vitraa
                 return;
             }
             if (r.Method == "OPTIONS") { Send(s, 204, "", true); return; }
+            if (r.Size > MaxBody)
+            {
+                Send(s, 413, "{\"erro\":\"grande\"}", true);
+                Drain(s, r.Size - r.Start.Length);
+                return;
+            }
+            if (!ReadBody(s, r)) { Send(s, 400, "{\"erro\":\"pedido\"}", true); return; }
             try
             {
                 if (r.Method == "GET" && r.Path == "/estado") Send(s, 200, State(r), true);
@@ -336,9 +434,9 @@ namespace Vitraa
         string State(Request r)
         {
             if (r.Param("acordado") == "1") computer.KeepAwake();
-            StringBuilder j = new StringBuilder("{\"app\":\"vitraa-impressora\",\"versao\":" + Version + ",\"inicio\":\"" + run + "\",\"abrir\":" + Bool(computer.StartupOn()) + ",\"impressoras\":[");
+            StringBuilder j = new StringBuilder("{\"app\":\"vitraa-impressora\",\"versao\":" + Version + ",\"inicio\":\"" + run + "\",\"abrir\":" + Bool(computer.StartupOn()) + ",\"escolheu\":" + Bool(computer.StartupChosen()) + ",\"esperando\":" + printers.Waiting() + ",\"impressoras\":[");
             bool first = true;
-            foreach (Device d in printers.List())
+            foreach (Device d in r.Param("lista") == "0" ? new List<Device>() : Devices())
             {
                 if (!first) j.Append(',');
                 first = false;
@@ -347,11 +445,27 @@ namespace Vitraa
             return j.Append("]}").ToString();
         }
 
-        Device Find(string id)
+        List<Device> Devices()
         {
             List<Device> all = printers.List();
+            lock (twins)
+            {
+                int had = twins.Count;
+                foreach (Device a in all)
+                    foreach (Device b in all)
+                        if (a.Id != b.Id && a.On && b.On && Model(a.Id) != null && Model(a.Id) == Model(b.Id) && !twins.Contains(a.Id)) twins.Add(a.Id);
+                if (twins.Count > 40) twins.RemoveRange(0, twins.Count - 40);
+                if (twins.Count != had) computer.Remember("Iguais", string.Join("\n", twins.ToArray()));
+            }
+            return all;
+        }
+
+        Device Find(string id)
+        {
+            List<Device> all = Devices();
             foreach (Device d in all) if (d.Id == id) return d;
-            // trocou o cabo de entrada: o Windows dá outro endereço para a mesma impressora
+            // trocou o cabo de entrada: o Windows dá outro endereço para a mesma impressora. Só vale se não existe outra
+            // igual: o pedido da cozinha sairia no balcão, e contaria como impresso
             string same = Model(id);
             if (same == null) return null;
             Device found = null;
@@ -361,7 +475,7 @@ namespace Vitraa
                     if (found != null) return null;
                     found = d;
                 }
-            return found;
+            lock (twins) return found == null || twins.Contains(id) || twins.Contains(found.Id) ? null : found;
         }
 
         static string Model(string id)
@@ -423,8 +537,9 @@ namespace Vitraa
         {
             string path = r.Param("caminho");
             if (!Regex.IsMatch(path, @"^/(painel/pedidos|equipe/[a-z0-9-]{1,80})\z")) { Send(s, 400, "{\"erro\":\"caminho\"}", true); return; }
-            string agent = r.Header("User-Agent");
-            computer.SetStartup(r.Param("ligado") == "1", path, agent.Contains("Edg/") ? "msedge.exe" : agent.Contains("Chrome/") ? "chrome.exe" : "");
+            string browser = r.Param("navegador");
+            // outro navegador: abre no que for o padrão do Windows
+            computer.SetStartup(r.Param("ligado") == "1", path, browser == "edge" ? "msedge.exe" : browser == "chrome" ? "chrome.exe" : "");
             Send(s, 200, "{\"erro\":null}", true);
         }
 
@@ -465,10 +580,13 @@ namespace Vitraa
         {
             string n = " " + (name ?? "").ToUpperInvariant().Replace('_', ' ') + " ";
             string c = (commands ?? "").ToUpperInvariant();
-            if (Regex.IsMatch(n, @"\b(POS|TM[- ]?[TULM]\d|MP[- ]?\d{4}|I[789]\b|I9 ?FULL|XP[- ]?\w?\d|GP[- ]|ZJ[- ]|OIA|THERMAL|TERMICA|RECEIPT|CUPOM|LABEL|ETIQUETA|ZEBRA|ZDESIGNER|ARGOX|BEMATECH|ELGIN|DARUMA|SWEDA|TANCA|DIEBOLD|CONTROL ?ID|GERTEC|KNUP|TSC|TSP\d|QL-)")) return "cupom";
-            if (Regex.IsMatch(n, @"\b(80|58) ?(MM|PRINTER)|PRINTER[- ]?(80|58)\b|\bPT[- ]?\d{3}\b")) return "cupom";
+            // o que ela entende vale mais que o nome: "EPSON XP-2200" é de folha, "XP-80C" é de cupom
             if (Regex.IsMatch(c, "PCL|PJL|POSTSCRIPT|\\bPS\\b|PDF|URF|PWG|ESCPL2|ESCPR|BJL|BJRASTER")) return "escritorio";
-            if (Regex.IsMatch(n, @"\b(HP|HEWLETT|LASERJET|DESKJET|OFFICEJET|EPSON|CANON|PIXMA|BROTHER|LEXMARK|XEROX|KYOCERA|SAMSUNG|RICOH|OKI|PANTUM|KONICA|SHARP|DELL)\b")) return "escritorio";
+            if (Regex.IsMatch(n, @"\b(POS(?!TSCRIPT)|TM[- ]?[TULM]\d|I[789]\b|I9 ?FULL|GP[- ]|ZJ[- ]|OIA|THERMAL|TERMICA|RECEIPT|CUPOM|LABEL|ETIQUETA|ZEBRA|ZDESIGNER|ARGOX|BEMATECH|ELGIN|DARUMA|SWEDA|TANCA|DIEBOLD|CONTROL ?ID|GERTEC|KNUP|XPRINTER|TSC|TSP\d|QL-)")) return "cupom";
+            if (Regex.IsMatch(n, @"\b(80|58) ?(MM|PRINTER)|PRINTER[- ]?(80|58)\b|\bPT[- ]?\d{3}\b")) return "cupom";
+            if (!n.Contains("EPSON") && Regex.IsMatch(n, @"\bXP[- ]?\w?\d")) return "cupom";
+            if (!Regex.IsMatch(n, "RICOH|AFICIO|CANON") && Regex.IsMatch(n, @"\bMP[- ]?\d{4}")) return "cupom";
+            if (Regex.IsMatch(n, @"LASERJET|DESKJET|OFFICEJET|EPSON|\b(HP|HEWLETT|CANON|PIXMA|BROTHER|LEXMARK|XEROX|KYOCERA|SAMSUNG|RICOH|AFICIO|OKI|PANTUM|KONICA|SHARP|DELL)\b")) return "escritorio";
             return "outra";
         }
 
@@ -502,10 +620,12 @@ namespace Vitraa
 
     public class WindowsPrinters : IPrinters
     {
-        /// <summary>parou no meio de uma imagem: a impressora ainda espera o resto dela antes do próximo comando</summary>
-        readonly HashSet<string> cut = new HashSet<string>();
+        /// <summary>parou no meio de um comando: a impressora ainda espera este resto dele antes do próximo pedido</summary>
+        readonly Dictionary<string, byte[]> cut = new Dictionary<string, byte[]>();
+        /// <summary>fila e número dos pedidos que o Windows ainda não entregou</summary>
+        readonly List<KeyValuePair<string, int>> waiting = new List<KeyValuePair<string, int>>();
         const int WriteMs = 20000;
-        /// <summary>cabe uma faixa inteira da imagem na impressora mais larga; zero é papel em branco</summary>
+        /// <summary>a conta do que já chegou pode falhar por pouco: vai uma faixa inteira a mais</summary>
         const int Fill = 128 * 156;
 
         public List<Device> List()
@@ -608,7 +728,7 @@ namespace Vitraa
             finally { Native.ClosePrinter(h); }
         }
 
-        static Result Spool(Device d, byte[] data)
+        Result Spool(Device d, byte[] data)
         {
             IntPtr h;
             if (!Native.OpenPrinter(d.Queue, out h, IntPtr.Zero)) return Result.Fail("desligada", false);
@@ -635,31 +755,50 @@ namespace Vitraa
                 }
                 Native.EndPagePrinter(h);
                 if (!Native.EndDocPrinter(h)) return Result.Fail("fila", true);
-                return new Result { Queued = !Finished(h, job) };
+                Stopwatch clock = Stopwatch.StartNew();
+                while (InQueue(h, job))
+                {
+                    if (clock.ElapsedMilliseconds > WriteMs)
+                    {
+                        lock (waiting) waiting.Add(new KeyValuePair<string, int>(d.Queue, job));
+                        return new Result { Queued = true };
+                    }
+                    Thread.Sleep(200);
+                }
+                return new Result();
             }
             finally { Native.ClosePrinter(h); }
         }
 
-        /// <summary>o trabalho some da fila quando a impressora recebe tudo</summary>
-        static bool Finished(IntPtr h, int job)
+        public int Waiting()
         {
-            Stopwatch clock = Stopwatch.StartNew();
-            while (clock.ElapsedMilliseconds < WriteMs)
+            lock (waiting)
             {
-                int size;
-                Native.GetJob(h, job, 1, IntPtr.Zero, 0, out size);
-                if (size <= 0) return true;
-                IntPtr buf = Marshal.AllocHGlobal(size);
-                try
+                waiting.RemoveAll(delegate(KeyValuePair<string, int> w)
                 {
-                    if (!Native.GetJob(h, job, 1, buf, size, out size)) return true;
-                    Native.JobInfo1 j = (Native.JobInfo1)Marshal.PtrToStructure(buf, typeof(Native.JobInfo1));
-                    if ((j.Status & 0x1080) != 0) return true;
-                }
-                finally { Marshal.FreeHGlobal(buf); }
-                Thread.Sleep(200);
+                    IntPtr h;
+                    if (!Native.OpenPrinter(w.Key, out h, IntPtr.Zero)) return true;
+                    try { return !InQueue(h, w.Value); }
+                    finally { Native.ClosePrinter(h); }
+                });
+                return waiting.Count;
             }
-            return false;
+        }
+
+        /// <summary>o trabalho some da fila quando a impressora recebe tudo</summary>
+        static bool InQueue(IntPtr h, int job)
+        {
+            int size;
+            Native.GetJob(h, job, 1, IntPtr.Zero, 0, out size);
+            if (size <= 0) return false;
+            IntPtr buf = Marshal.AllocHGlobal(size);
+            try
+            {
+                if (!Native.GetJob(h, job, 1, buf, size, out size)) return false;
+                Native.JobInfo1 j = (Native.JobInfo1)Marshal.PtrToStructure(buf, typeof(Native.JobInfo1));
+                return (j.Status & 0x1080) == 0;
+            }
+            finally { Marshal.FreeHGlobal(buf); }
         }
 
         // ---------------- direto pelo cabo
@@ -674,16 +813,17 @@ namespace Vitraa
             }
             try
             {
-                if (cut.Contains(d.Id))
+                byte[] rest;
+                if (cut.TryGetValue(d.Id, out rest))
                 {
                     int filled = 0;
-                    if (!Write(h, new byte[Fill], ref filled)) return Result.Fail("parada", false);
+                    if (!Write(h, (byte[])rest.Clone(), ref filled)) return Result.Fail("parada", false);
                     cut.Remove(d.Id);
                 }
                 int sent = 0;
                 if (Write(h, data, ref sent)) return new Result();
                 if (sent == 0) return Result.Fail("parada", false);
-                cut.Add(d.Id);
+                cut[d.Id] = Commands.Rest(data, sent, Fill);
                 return Result.Fail("parada", true);
             }
             finally { Native.CloseHandle(h); }
@@ -941,6 +1081,7 @@ namespace Vitraa
         [DllImport("kernel32.dll", SetLastError = true)] public static extern bool CancelIoEx(IntPtr h, IntPtr overlapped);
         [DllImport("kernel32.dll", SetLastError = true)] public static extern bool CloseHandle(IntPtr h);
         [DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint flags);
+        [DllImport("advapi32.dll", SetLastError = true)] public static extern bool GetTokenInformation(IntPtr token, int what, IntPtr buf, int size, out int needed);
 
         [DllImport("setupapi.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern IntPtr SetupDiGetClassDevs(ref Guid kind, IntPtr enumerator, IntPtr parent, int flags);
         [DllImport("setupapi.dll", SetLastError = true)] public static extern bool SetupDiEnumDeviceInterfaces(IntPtr set, IntPtr device, ref Guid kind, int index, ref InterfaceData face);
@@ -964,6 +1105,12 @@ namespace Vitraa
         public void Tick() { if (DateTime.UtcNow.Ticks < Interlocked.Read(ref awakeUntil)) Native.SetThreadExecutionState(1); }
 
         public bool StartupOn() { return Read("Abrir") == "1"; }
+        public bool StartupChosen() { return Read("Abrir") != ""; }
+        public string Recall(string name) { return Read(name); }
+        public void Remember(string name, string value)
+        {
+            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Key)) k.SetValue(name, value);
+        }
         public void SetStartup(bool on, string path, string browser)
         {
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Key))
@@ -1015,14 +1162,32 @@ namespace Vitraa
         {
             string what = args.Length > 0 ? args[0] : "";
             if (what == "--instalar") return Install();
-            if (what == "--desinstalar") return Uninstall(args.Length > 1 && args[1] == "--quieto");
-            return Run(what);
+            try { return what == "--desinstalar" ? Uninstall(args.Length > 1 && args[1] == "--quieto") : Run(what); }
+            // já está aberto como administrador, e deste jeito não dá para falar com ele
+            catch (UnauthorizedAccessException) { return 1; }
         }
 
         // ---------------- instalar e tirar
 
+        /// <summary>
+        /// Abriram com "Executar como administrador": o programa ficaria aberto como administrador (ou na conta de outra
+        /// pessoa), e o Vitraa aberto do jeito normal não conseguiria mais fechar nem atualizar
+        /// </summary>
+        static bool AsAdmin()
+        {
+            IntPtr info = Marshal.AllocHGlobal(4);
+            try
+            {
+                int size;
+                // 2 = subiu de propósito. Num Windows sem essa separação é 1, e tudo bem
+                return Native.GetTokenInformation(System.Security.Principal.WindowsIdentity.GetCurrent().Token, 18, info, 4, out size) && Marshal.ReadInt32(info) == 2;
+            }
+            finally { Marshal.FreeHGlobal(info); }
+        }
+
         static int Install()
         {
+            if (AsAdmin()) return 2;
             try
             {
                 Quit();
@@ -1107,7 +1272,7 @@ namespace Vitraa
             try { File.Delete(Menu); }
             catch (IOException) { }
             // o programa aberto não consegue apagar o próprio arquivo: o Windows apaga em seguida. Só estes três, e a pasta se ficou vazia
-            string cmd = "/d /c ping -n 3 127.0.0.1 >nul & del /f /q \"" + Exe + "\" \"" + Icon + "\" \"" + Path.Combine(Folder, "instalacao.txt") + "\" & rd \"" + Folder + "\"";
+            string cmd = "/d /c \"" + Path.Combine(Environment.SystemDirectory, "ping.exe") + "\" -n 3 127.0.0.1 >nul & del /f /q \"" + Exe + "\" \"" + Icon + "\" \"" + Path.Combine(Folder, "instalacao.txt") + "\" & rd \"" + Folder + "\"";
             Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), cmd) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath() });
             return 0;
         }

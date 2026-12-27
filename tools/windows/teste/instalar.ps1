@@ -40,7 +40,7 @@ $id = (Get-Process VitraaImpressora).Id
 $portas = @(Get-NetTCPConnection -State Listen -OwningProcess $id)
 Confere "escuta só dentro do computador" ($portas.Count -eq 1 -and $portas[0].LocalAddress -eq "127.0.0.1" -and $portas[0].LocalPort -eq 28371)
 $e = Estado
-Confere "responde ao painel" ($e.app -eq "vitraa-impressora")
+Confere "responde ao painel" ($e.app -eq "vitraa-impressora" -and $e.escolheu -eq $false -and $e.esperando -eq 0)
 Write-Host ($e | ConvertTo-Json -Depth 5)
 
 # impressora de rede que é, na verdade, um programa ouvindo na porta 9100
@@ -58,14 +58,21 @@ if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64" -and -not $texto) {
   Confere "impressora de PDF não aparece" (@((Estado).impressoras | Where-Object { $_.nome -match "PDF|XPS|OneNote|Fax" }).Count -eq 0)
   node --no-warnings tools/windows/teste/papel.mjs $fila[0].id
   Confere "o papel saiu byte a byte" ($LASTEXITCODE -eq 0)
+  # ninguém ouvindo na 9100: a impressora está desligada, e o pedido fica na fila do Windows
+  node --no-warnings tools/windows/teste/desligada.mjs $fila[0].id
+  Confere "desligada: diz que ficou na fila" ($LASTEXITCODE -eq 0)
+  Confere "e conta quantos esperam" ((Estado).esperando -eq 1)
+  Get-PrintJob -PrinterName "Cozinha ação" | Remove-PrintJob
+  for ($i = 0; $i -lt 20 -and (Estado).esperando -gt 0; $i++) { Start-Sleep 1 }
+  Confere "saiu da fila: não conta mais" ((Estado).esperando -eq 0)
 }
 
 # cabo USB: o mesmo jeito de escrever, num cano do Windows
 node --no-warnings tools/windows/teste/cabo.mjs
 Confere "escreve direto no cabo, e sabe quando parou no meio" ($LASTEXITCODE -eq 0)
 
-Invoke-RestMethod -Method Post "http://127.0.0.1:28371/abrir?ligado=1&caminho=/painel/pedidos" -Headers @{ Origin = $site } -UserAgent "Mozilla/5.0 Chrome/159.0" | Out-Null
-Confere "guarda a escolha de abrir ao ligar" ((Estado).abrir -eq $true)
+Invoke-RestMethod -Method Post "http://127.0.0.1:28371/abrir?ligado=1&caminho=/painel/pedidos&navegador=chrome" -Headers @{ Origin = $site } | Out-Null
+Confere "guarda a escolha de abrir ao ligar" ((Estado).abrir -eq $true -and (Estado).escolheu -eq $true)
 
 Confere "instala por cima com ele aberto" ((Instala $arquivo) -eq 0)
 Confere "continua um só" (@(Get-Process VitraaImpressora).Count -eq 1 -and (Get-Process VitraaImpressora).Id -ne $id)

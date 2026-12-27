@@ -45,7 +45,7 @@ const [good, stuck] = await Promise.all([cable("bom", [], [file, file]), cable("
 assert.deepEqual(good.said, ["ok False", "ok False"]);
 assert.ok(good.papers.every((p) => p.equals(receipt)), "chegou tudo, igual");
 assert.deepEqual(stuck.said, ["parada True", "ok False"]);
-const fill = 128 * 156;
-assert.ok(stuck.papers[1].subarray(0, fill).every((b) => b === 0) && stuck.papers[1].subarray(fill).equals(receipt), "antes do próximo, completa a imagem cortada");
+const blank = stuck.papers[1].length - receipt.length;
+assert.ok(blank > 128 * 156 && stuck.papers[1].subarray(0, blank).every((b) => b === 0) && stuck.papers[1].subarray(blank).equals(receipt), "antes do próximo, completa a imagem cortada");
 console.log("cabo ok");
 process.exit(0);

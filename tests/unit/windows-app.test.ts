@@ -1,6 +1,6 @@
 /** Conversa do painel com o Vitraa Impressora, com um programa de mentira no lugar do de verdade. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { onlyPrinter, readState, sortPrinters, type WindowsPrinter } from "@/lib/printer/windows-app";
+import { WINDOWS_APP, browserName, onlyPrinter, readState, sortPrinters, type WindowsPrinter } from "@/lib/printer/windows-app";
 
 vi.mock("@/components/painel/printer/system-print", () => ({ printSheets: vi.fn() }));
 
@@ -10,7 +10,7 @@ describe("o que o programa conta", () => {
   it("só vale resposta do nosso programa, e tipo desconhecido não vira cupom", () => {
     for (const x of [null, {}, { app: "outro", versao: 1 }, { app: "vitraa-impressora" }]) expect(readState(x)).toBeNull();
     expect(readState({ app: "vitraa-impressora", versao: 1, inicio: "a", abrir: true, impressoras: [{ id: "usb:1", nome: "POS-80", tipo: "cupom", usb: true, ligada: true }, { nome: "sem id" }, null, { id: "b", nome: "", tipo: "?" }] })).toEqual({
-      version: 1, run: "a", startup: true,
+      version: 1, run: "a", startup: true, chosen: false, waiting: 0,
       printers: [{ id: "usb:1", name: "POS-80", kind: "receipt", usb: true, on: true }, { id: "b", name: "Impressora", kind: "unknown", usb: false, on: false }],
     });
   });
@@ -25,12 +25,25 @@ describe("o que o programa conta", () => {
   });
 });
 
+describe("em qual navegador abrir os pedidos ao ligar", () => {
+  const b = (...names: string[]) => names.map((brand) => ({ brand }));
+  it("Chrome e Edge pelo nome; os outros, que também dizem Chrome, no padrão do Windows", () => {
+    expect(browserName("Chrome/159.0 Safari/537.36", b("Chromium", "Google Chrome"))).toBe("chrome");
+    expect(browserName("Chrome/159.0 Safari/537.36 Edg/159.0", b("Chromium", "Microsoft Edge"))).toBe("edge");
+    expect(browserName("Chrome/159.0 Safari/537.36", b("Chromium", "Brave"))).toBe("");
+    expect(browserName("Chrome/159.0 Safari/537.36 OPR/120", b("Chromium", "Opera"))).toBe("");
+    expect(browserName("Chrome/159.0 Safari/537.36 OPR/120", undefined)).toBe("");
+    expect(browserName("Chrome/159.0 Safari/537.36", undefined)).toBe("chrome");
+  });
+});
+
 /* o programa */
 type Call = { port: number; method: string; path: string; q: URLSearchParams; size: number };
 let calls: Call[] = [];
 let app: { port: number; run: string; version: number } | null;
 let answer: (c: Call) => unknown;
 let permission: string;
+let waiting: number;
 const OK = { erro: null, parcial: false, naFila: false, responde: false };
 const bytes = new Uint8Array(100).fill(0x1b);
 
@@ -40,6 +53,7 @@ beforeEach(() => {
   app = { port: 28371, run: "r1", version: 1 };
   answer = () => OK;
   permission = "granted";
+  waiting = 0;
   const data = new Map<string, string>();
   const win = Object.assign(new EventTarget(), { setTimeout, clearTimeout, localStorage: { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) } });
   vi.stubGlobal("window", win);
@@ -50,7 +64,7 @@ beforeEach(() => {
     const c = { port: Number(u.port), method: init.method ?? "GET", path: u.pathname, q: u.searchParams, size: (init.body as Uint8Array | undefined)?.length ?? 0 };
     calls.push(c);
     if (app?.port !== c.port) throw new TypeError("Failed to fetch");
-    if (c.path === "/estado") return Response.json({ app: "vitraa-impressora", versao: app.version, inicio: app.run, abrir: false, impressoras: [] });
+    if (c.path === "/estado") return Response.json({ app: "vitraa-impressora", versao: app.version, inicio: app.run, abrir: false, escolheu: true, esperando: waiting, impressoras: [] });
     const a = answer(c);
     if (a instanceof Error) throw a;
     return Response.json(a, { status: (a as typeof OK).erro ? 409 : 200 });
@@ -72,20 +86,26 @@ describe("achar o programa", () => {
   it("fechado, ou bloqueado no navegador", async () => {
     app = null;
     const c = await client();
-    expect(await c.findWindowsApp()).toEqual({ ok: false, why: "off" });
+    expect(await c.findWindowsApp()).toEqual({ ok: false, why: "off", asked: false });
     calls = [];
     permission = "denied";
-    expect(await c.findWindowsApp()).toEqual({ ok: false, why: "denied" });
+    expect(await c.findWindowsApp()).toEqual({ ok: false, why: "denied", asked: false });
     expect(calls).toEqual([]);
+    // fechou a pergunta do navegador sem responder: para ele continua por responder
+    permission = "prompt";
+    expect(await c.findWindowsApp()).toEqual({ ok: false, why: "off", asked: true });
   });
-  it("manter acordado não faz o navegador perguntar nada", async () => {
+  it("manter acordado não faz o navegador perguntar nada, e conta quantos estão na fila do Windows", async () => {
     const c = await client();
     permission = "prompt";
-    await c.keepWindowsAwake();
+    expect(await c.checkWindows(true)).toBeNull();
     expect(calls).toEqual([]);
     permission = "granted";
-    await c.keepWindowsAwake();
+    waiting = 2;
+    expect(await c.checkWindows(true)).toBe(2);
     expect(calls.at(-1)!.q.get("acordado")).toBe("1");
+    await c.checkWindows(false);
+    expect(calls.at(-1)!.q.get("acordado")).toBeNull();
   });
 });
 
@@ -103,6 +123,24 @@ describe("imprimir", () => {
     const c = await client();
     expect(await c.printOnWindows("usb:1", bytes, false)).toMatchObject({ error: "parada", partial: true });
     expect(prints()).toHaveLength(1);
+  });
+  it("o programa fechou com o pedido já enviado: pode ter saído, então não repete sozinho", async () => {
+    answer = () => ((app = null), new TypeError("caiu"));
+    const c = await client();
+    expect(await c.printOnWindows("usb:1", bytes, false)).toMatchObject({ error: "fechado", partial: true });
+    expect(prints()).toHaveLength(1);
+  });
+  it("estava fechado desde o último pedido: confere antes de enviar, e nada fica em dúvida", async () => {
+    const c = await client();
+    await c.printOnWindows("usb:1", bytes, false);
+    app = null;
+    expect(await c.printOnWindows("usb:1", bytes, false)).toMatchObject({ error: "fechado", partial: false });
+    expect(prints()).toHaveLength(1);
+  });
+  it("maior do que o programa aceita: nem envia", async () => {
+    const c = await client();
+    expect(await c.printOnWindows("usb:1", new Uint8Array(WINDOWS_APP.maxBytes + 1), false)).toMatchObject({ error: "grande", partial: false });
+    expect(prints()).toHaveLength(0);
   });
   it("fechado: nada foi enviado, e volta sozinho quando ele abrir", async () => {
     app = null;
@@ -152,6 +190,12 @@ describe("a impressora do painel", () => {
     expect(await d.sendToPrinter(bytes).catch((x: unknown) => x)).toMatchObject({ partial: true });
     answer = () => ({ ...OK, naFila: true });
     expect(await d.sendToPrinter(bytes)).toBe(true);
+    expect(d.printerNow()).toMatchObject({ state: "ready", queued: true });
+    // a impressora voltou e a fila andou: o aviso some sozinho
+    await d.refreshWindows(false);
+    expect(d.printerNow().queued).toBe(false);
+    waiting = 1;
+    await d.refreshWindows(false);
     expect(d.printerNow()).toMatchObject({ state: "ready", queued: true });
     answer = () => ({ ...OK, erro: "acesso" });
     await d.sendToPrinter(bytes).catch(() => {});

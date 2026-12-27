@@ -7,7 +7,7 @@ import type { PrinterHost, PrinterVia } from "@/lib/printer/models";
 import { ASK_TSPL, PROBLEM_TEXT, askEscpos, readEscpos, readTspl, type Status } from "@/lib/printer/status";
 import { APP_ERRORS, isPrinterWarning } from "@/lib/printer/windows-app";
 import { printSheets } from "./system-print";
-import { printOnWindows } from "./windows-client";
+import { checkWindows, printOnWindows } from "./windows-client";
 
 /**
  * Conexão com a impressora, uma por aparelho.
@@ -751,6 +751,14 @@ async function sendWindows(bytes: Uint8Array, { begin, probe, force }: Pick<Send
   queued = r.queued;
   if (r.error !== null) throw new PrinterError(APP_ERRORS[r.error] ?? APP_ERRORS.interno, r.partial, false, isPrinterWarning(r.error), false, r.error);
   if (r.talks && !knownStore.get().talks) knownStore.set((k) => ({ ...k, talks: true }));
+}
+
+/** A fila do Windows andou ou parou: o aviso acompanha. `awake` segura o computador acordado */
+export async function refreshWindows(awake: boolean) {
+  const n = await checkWindows(awake);
+  if (n === null || savedStore.get()?.via !== "windows" || queued === n > 0) return;
+  queued = n > 0;
+  set(status.state, status.error, status.blocked, status.code);
 }
 
 async function write(o: Open, bytes: Uint8Array, onSent?: (n: number) => void) {

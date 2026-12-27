@@ -22,20 +22,32 @@ const edge = () => /\bEdg\//.test(navigator.userAgent);
 export function WindowsSetup({ model: m, paper, ready, help, busy, onPick, onManual, onOther, onBack }: { model: PrinterModel | null; /** tamanho da etiqueta, ou o que ela imprime */ paper: ReactNode; /** falta escolher o papel? avisa e devolve false */ ready: () => boolean; help: string | null; busy: boolean; onPick: (p: WindowsPrinter) => void; /** do jeito antigo: driver e atalho */ onManual: () => void; /** outro caminho: Bluetooth ou porta serial */ onOther?: { label: string; go: () => void }; onBack: () => void }) {
   const [step, setStep] = useState<Step>("start");
   const [found, setFound] = useState<WindowsPrinter[]>([]);
+  /** o navegador ainda espera o "Permitir" */
+  const [asked, setAsked] = useState(false);
+  /** voltou, ou procurou de novo: a resposta da procura antiga não vale mais */
+  const turn = useRef(0);
+  useEffect(() => () => void turn.current++, []);
   const top = useRef<HTMLDivElement>(null);
   const go = (s: Step) => {
+    turn.current++;
     setStep(s);
     top.current?.parentElement?.scrollTo({ top: 0 });
   };
 
   const look = async (quiet = false) => {
     if (!quiet) go("looking");
+    const mine = ++turn.current;
     const r = await findWindowsApp();
-    if (!r.ok) return void (quiet || go(r.why));
+    if (mine !== turn.current) return;
+    if (!r.ok) {
+      setAsked(r.asked);
+      return void (quiet || go(r.why));
+    }
     if (r.app.version < WINDOWS_APP.version) return go("old");
     const list = sortPrinters(r.app.printers);
     setFound(list);
-    if (!list.some((p) => p.on)) return go("empty");
+    // só a de folha comum ligada: a de cupom é que não apareceu
+    if (!list.some((p) => p.on && p.kind !== "office")) return go("empty");
     // com papel ainda por escolher, a tela espera a loja
     const one = paper ? null : onlyPrinter(list);
     if (one && !quiet) return onPick(one);
@@ -126,6 +138,7 @@ export function WindowsSetup({ model: m, paper, ready, help, busy, onPick, onMan
               ]}
             />
             <RunBox />
+            <BlueWindow />
             <p className="px-1 text-[13px] leading-snug text-fg-2">O aviso aparece porque o programa é novo e ainda não tem o selo da Microsoft. Baixe só por aqui: o Vitraa nunca manda este arquivo por WhatsApp ou e-mail.</p>
           </>
         )}
@@ -136,16 +149,18 @@ export function WindowsSetup({ model: m, paper, ready, help, busy, onPick, onMan
         )}
         {step === "off" && (
           <>
+            {asked && <Steps bullets list={[<><b className="font-semibold">O navegador perguntou se o Vitraa pode acessar este dispositivo?</b> Toque em Procurar de novo e escolha Permitir.</>]} />}
             <Steps bullets list={["Abriu o arquivo Vitraa-Impressora? Ele fica na pasta Downloads.", "A janela preta tem de dizer “Pronto”. Se ainda está instalando, espere alguns segundos.", "Já tinha instalado antes? Abra “Vitraa Impressora” no menu Iniciar do Windows."]} />
             {download(line, "Baixar de novo")}
+            <BlueWindow />
           </>
         )}
-        {step === "denied" && <Steps list={["Clique no desenho à esquerda do endereço, no alto do navegador.", "Procure “Apps neste dispositivo” (se não aparecer, abra Configurações do site) e escolha Permitir.", "Volte aqui e toque em Já liberei."]} />}
+        {step === "denied" && <AppFix code="permissao" />}
         {step === "old" && <Steps list={["Toque em Atualizar o programa e abra o arquivo que baixar, como da primeira vez.", "Volte aqui e toque em Continuar. Seus ajustes continuam."]} />}
-        {step === "empty" && <Steps bullets list={["Ligue a impressora no botão dela e veja a luz acesa.", "Confira o cabo USB dos dois lados. Se der, troque de entrada no computador.", "Espere uns 10 segundos: na primeira vez o Windows leva um tempo para reconhecer."]} />}
-        {step === "choose" && (
-          <>
-            {paper}
+        {step === "empty" && <Steps bullets list={["Ligue a impressora no botão dela e veja a luz acesa.", "Confira o cabo USB dos dois lados. Se der, troque de entrada no computador.", "Espere uns 10 segundos: na primeira vez o Windows leva um tempo para reconhecer.", "Continua sem aparecer? Instale o programa que vem com ela, ou o do site da marca, e procure de novo: o Vitraa acha sozinho."]} />}
+        {step === "choose" && paper}
+        {step === "empty" && found.some((p) => p.on) && <h3 className="px-1 text-[15px] font-semibold text-ink">O que o Windows mostra agora</h3>}
+        {(step === "choose" || (step === "empty" && found.some((p) => p.on))) && (
             <ul className="divide-y divide-line overflow-hidden rounded-[22px] bg-card shadow-float">
               {found.map((p) => (
                 <li key={p.id}>
@@ -160,16 +175,20 @@ export function WindowsSetup({ model: m, paper, ready, help, busy, onPick, onMan
                 </li>
               ))}
             </ul>
+        )}
+        {step === "choose" && (
+          <>
             <button type="button" onClick={() => void look()} disabled={busy} className={line}>
               Procurar de novo
             </button>
+            <p className="px-1 text-[13px] leading-snug text-fg-2">A sua não está aqui? Veja se ela está ligada e com o cabo encaixado, e procure de novo.</p>
           </>
         )}
       </div>
       <div className="grid justify-items-start">
         {step === "start" && <Link onClick={() => void look()}>Já instalei neste computador</Link>}
-        {step === "start" && onOther && <Link onClick={onOther.go}>{onOther.label}</Link>}
-        {(step === "open" || step === "off") && <Link onClick={onManual}>Apareceu um bloqueio? Fazer do jeito manual</Link>}
+        {(step === "start" || step === "empty" || step === "choose") && onOther && <Link onClick={onOther.go}>{onOther.label}</Link>}
+        {(step === "open" || step === "off" || step === "empty" || step === "choose") && <Link onClick={onManual}>{step === "open" || step === "off" ? "O Windows bloqueou? Fazer do jeito manual" : "Fazer do jeito manual"}</Link>}
         {help && step !== "looking" && (
           <a href={help} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 px-1 text-[14px] font-semibold text-fg-2">
             <WhatsAppIcon className="size-4 text-[#25D366]" /> Precisa de ajuda? Fale com o dev
@@ -186,10 +205,10 @@ const Link = ({ onClick, children }: { onClick: () => void; children: ReactNode 
   </button>
 );
 
-function Steps({ list, bullets }: { list: ReactNode[]; /** o que conferir, sem ordem */ bullets?: boolean }) {
+function Steps({ list, bullets, inset }: { list: ReactNode[]; /** o que conferir, sem ordem */ bullets?: boolean; inset?: boolean }) {
   const List = bullets ? "ul" : "ol";
   return (
-    <List className="grid gap-2.5 rounded-[18px] bg-card p-4 text-[14px] leading-snug text-fg">
+    <List className={cn("grid gap-2.5 rounded-[18px] p-4 text-[14px] leading-snug text-fg", inset ? "bg-bg" : "bg-card")}>
       {list.map((t, i) => (
         <li key={i} className="flex gap-2.5">
           {bullets ? <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-ink" /> : <span className="grid size-[22px] shrink-0 place-items-center rounded-full bg-ink text-[12px] font-semibold text-on-ink">{i + 1}</span>}
@@ -197,6 +216,27 @@ function Steps({ list, bullets }: { list: ReactNode[]; /** o que conferir, sem o
         </li>
       ))}
     </List>
+  );
+}
+
+/** O programa ainda não tem o selo da Microsoft: em alguns computadores o Windows nem mostra o Executar */
+const BlueWindow = () => (
+  <p className="rounded-[18px] bg-card p-4 text-[13.5px] leading-snug text-fg-2">
+    <b className="font-semibold text-ink">Abriu uma janela azul, “O Windows protegeu o computador”?</b> É o Windows barrando programa novo. Feche a janela e toque em Fazer do jeito manual, aqui embaixo.
+  </p>
+);
+
+/** Problemas que se resolvem fora da impressora: a tela mostra o passo a passo, e não só o aviso */
+export const needsFix = (code: string | null) => code === "permissao" || code === "fechado";
+export function AppFix({ code, inset }: { code: string | null; /** dentro de um cartão */ inset?: boolean }) {
+  if (code === "permissao") return <Steps inset={inset} list={["Clique no desenho à esquerda do endereço, no alto do navegador.", "Procure “Apps neste dispositivo” (se não aparecer, abra Configurações do site) e escolha Permitir.", inset ? "Volte aqui e toque em Imprimir teste." : "Volte aqui e toque em Já liberei."]} />;
+  return (
+    <>
+      <Steps inset={inset} list={["Abra o menu Iniciar do Windows e procure Vitraa Impressora.", "Clique nele. O V vermelho aparece perto do relógio, no canto da tela.", inset ? "Volte aqui e toque em Imprimir teste." : "Volte aqui e tente de novo."]} />
+      <a href={WINDOWS_APP.file} download className="inline-flex min-h-11 items-center gap-1.5 justify-self-start px-1 text-[14px] font-semibold text-ink underline decoration-line-2 underline-offset-4">
+        <Download className="size-4" aria-hidden /> Não está no menu? Baixe e abra de novo
+      </a>
+    </>
   );
 }
 

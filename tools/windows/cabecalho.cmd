@@ -12,6 +12,9 @@ rem
 rem  Para tirar: Configuracoes, Aplicativos instalados, Vitraa Impressora.
 rem ---------------------------------------------------------------------------
 setlocal
+set "EU=%~f0"
+rem daqui para a frente nada e procurado na pasta Downloads
+cd /d "%SystemRoot%\System32"
 title Vitraa Impressora
 set "PASTA=%LOCALAPPDATA%\Vitraa Impressora"
 set "CSC="
@@ -22,16 +25,24 @@ echo.
 echo   Instalando. Leva alguns segundos...
 if not defined CSC goto antigo
 if not exist "%PASTA%" mkdir "%PASTA%"
-"%CSC%" /nologo /codepage:65001 /target:winexe /optimize+ /out:"%PASTA%\instalador.exe" /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll "%~f0" > "%PASTA%\instalacao.txt" 2>&1
+"%CSC%" /nologo /codepage:65001 /target:winexe /optimize+ /out:"%PASTA%\instalador.exe" /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll "%EU%" > "%PASTA%\instalacao.txt" 2>&1
 if errorlevel 1 goto falhou
 start "" /wait "%PASTA%\instalador.exe" --instalar
-if errorlevel 1 goto falhou
+if "%errorlevel%"=="2" goto admin
+if not "%errorlevel%"=="0" goto falhou
 del /f /q "%PASTA%\instalador.exe" "%PASTA%\instalacao.txt" >nul 2>&1
 echo.
 echo   Pronto. Volte para o Vitraa no navegador e toque em Continuar.
 echo   Esta janela fecha sozinha.
-timeout /t 10 >nul 2>&1
+"%SystemRoot%\System32\timeout.exe" /t 10 >nul 2>&1
 exit /b 0
+
+:admin
+del /f /q "%PASTA%\instalador.exe" "%PASTA%\instalacao.txt" >nul 2>&1
+echo.
+echo   Este arquivo foi aberto como administrador, e nao precisa.
+echo   Feche esta janela e abra de novo com dois cliques.
+goto fim
 
 :antigo
 echo.

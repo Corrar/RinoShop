@@ -32,6 +32,7 @@ import { PrinterPhoto, PrinterPicker, type Fit } from "./printer-picker";
 import { PrinterTest } from "./printer-test";
 import { drawPage, orderPages, type Page } from "./render";
 import { orderJob, printerStores } from "./state";
+import { AppFix, needsFix } from "./windows-setup";
 import { askQuietly, findWindowsApp, setWindowsStartup } from "./windows-client";
 
 const KINDS: { key: CopyKind; label: string; short: string; hint: string }[] = [
@@ -212,6 +213,7 @@ function Connection({ slug, board, phone, config, onFit, onTest, auto, onAuto }:
         </div>
       </div>
 
+      {printer.state === "error" && needsFix(printer.code) && <AppFix code={printer.code} inset />}
       {model && config.model !== model.id && (
         <div className="grid justify-items-start gap-2.5 rounded-[18px] bg-amber-soft p-4 text-[13.5px] leading-snug text-amber-deep">
           <p>O papel desta loja ainda não está ajustado para esta impressora.</p>
@@ -340,11 +342,15 @@ function Startup({ board }: { board: string }) {
     // só pergunta ao programa o que o navegador já deixou: abrir a tela não pode disparar a pergunta dele
     void askQuietly()
       .then((ok) => (ok ? findWindowsApp() : null))
-      .then((r) => !stop && r?.ok && setOn(r.app.startup));
+      .then(async (r) => {
+        if (stop || !r?.ok) return;
+        // a automática está ligada e a loja nunca mexeu nisto: já fica ligado, para o dia seguinte começar sozinho
+        setOn(r.app.startup || (!r.app.chosen && (await setWindowsStartup(true, board))));
+      });
     return () => {
       stop = true;
     };
-  }, []);
+  }, [board]);
   if (on === null) return null;
   const change = async () => {
     setOn(!on);

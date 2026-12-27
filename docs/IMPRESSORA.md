@@ -89,7 +89,9 @@ Perguntar o modelo a ela pode sair como letras no papel de quem não conhece o c
   em `public/programas` é gerado por `node tools/windows/gerar.mjs` a partir do `cabecalho.cmd` e do `VitraaImpressora.cs`: o teste falha se
   ficar diferente. Para lançar uma versão nova, suba `Version` no `.cs` e `version` em `src/lib/printer/windows-app.ts` juntos. O
   `windows.yml` do GitHub instala, imprime byte a byte e desinstala num Windows x64 e num ARM. O ARM não traz o driver de
-  texto: lá só vale o caminho direto pelo cabo ou o driver da marca.
+  texto: lá só vale o caminho direto pelo cabo ou o driver da marca. Só os comandos da comanda passam, e só do site do Vitraa. Um
+  pedido que perdeu a resposta não se repete sozinho. Impressora parada no meio de uma imagem recebe o resto dela em branco antes
+  do próximo pedido. Com a automática ligada, abrir os pedidos ao ligar o computador já vem ligado, até a loja mexer.
 - **Janela escondida** (`src/lib/steady.ts`): o navegador atrasa os relógios de janela coberta para até um minuto. A busca de pedidos e
   a impressão usam o relógio de um worker, que não atrasa.
 - **Impressão do Windows** (`system-print.ts`): o pedido vai em imagem num quadro escondido, cortado no branco entre as linhas para
@@ -162,6 +164,9 @@ Na etiqueta pequena, logo, CNPJ, data e rodapé são os primeiros a sair.
 | O Android não deu permissão | Tentar de novo e tocar em **Permitir** na pergunta que aparece |
 | "Ainda não achei o programa" (Windows) | Abrir **Vitraa Impressora** no menu Iniciar, ou instalar de novo: a escolha continua guardada |
 | "O navegador não deixou" (Windows) | Liberar no ícone ao lado do endereço, como a tela mostra |
+| Janela azul "O Windows protegeu o computador" | O Windows barrou o programa, que ainda não é assinado. Fechar e usar o jeito manual. Não peça para a loja desligar proteção |
+| "Tem pedido parado na impressora" (Windows) | Está na fila do Windows e sai quando ela voltar. Conferir se está ligada, papel e tampa |
+| Duas impressoras iguais, e uma diz que não apareceu | O programa não troca uma pela outra. Se mudou o cabo de entrada, **Trocar** e escolher de novo |
 | Tirar o programa do Windows | Configurações › Aplicativos instalados › Vitraa Impressora › Desinstalar |
 | Abre uma janela a cada pedido (Windows) | **Trocar** › **Instalar no Windows**, ou abrir o painel pelo atalho e refazer o teste lá dentro |
 | Pelo atalho, sai na impressora errada | No Windows, deixar a de cupom como padrão e desligar "Permitir que o Windows gerencie minha impressora padrão" |

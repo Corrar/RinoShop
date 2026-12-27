@@ -42,6 +42,10 @@ namespace Vitraa
             public void KeepAwake() { Note("acordado"); }
             public void SetStartup(bool on, string path, string browser) { Note("abrir " + on + " " + path + " " + browser); }
             public bool StartupOn() { return Read("abrir.txt") == "1"; }
+            public bool StartupChosen() { return Read("abrir.txt") != ""; }
+            public int Waiting() { int n; return int.TryParse(Read("esperando.txt"), out n) ? n : 0; }
+            public string Recall(string name) { return Read("guardado-" + name + ".txt"); }
+            public void Remember(string name, string value) { File.WriteAllText(Path.Combine(dir, "guardado-" + name + ".txt"), value); }
         }
 
         public static int Main(string[] args)
@@ -54,6 +58,11 @@ namespace Vitraa
                     string[] f = line.Split('|');
                     Console.Out.WriteLine(f[0] == "virtual" ? Names.Virtual(f[1], f[2], f[3]).ToString() : f[0] == "id" ? WindowsPrinters.UsbId(f[1]) : f[0] == "aparelho" ? Names.FromDevice(f[1]) : Names.Kind(f[1], f[2]));
                 }
+                return 0;
+            }
+            if (args[0] == "--resto")
+            {
+                Console.WriteLine(BitConverter.ToString(Commands.Rest(Convert.FromBase64String(Console.In.ReadLine()), int.Parse(args[1]), 0)).Replace("-", "").ToLowerInvariant());
                 return 0;
             }
             if (args[0] == "--fila") { Console.WriteLine(WindowsPrinters.CreateQueue(args[1], args[2], false) ?? "ok"); return 0; }

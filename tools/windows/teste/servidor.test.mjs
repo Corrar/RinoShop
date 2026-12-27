@@ -49,6 +49,7 @@ beforeEach(() => {
   put("feito.txt", "");
   put("preparo.txt", "");
   put("abrir.txt", "");
+  put("esperando.txt", "");
 });
 
 test("diz o que achou, com acento e aspas no nome", async () => {
@@ -57,7 +58,7 @@ test("diz o que achou, com acento e aspas no nome", async () => {
   assert.match(r.json.inicio, /^[0-9a-f]{32}$/);
   delete r.json.inicio;
   assert.deepEqual(r.json, {
-    app: "vitraa-impressora", versao: 1, abrir: false,
+    app: "vitraa-impressora", versao: 1, abrir: false, escolheu: false, esperando: 0,
     impressoras: [
       { id: "usb:vid_0416&pid_5011#a", nome: "POS-80", tipo: "cupom", usb: true, fila: true, ligada: true },
       { id: "fila:Rede", nome: "Rede ação", tipo: "outra", usb: false, fila: true, ligada: false },
@@ -67,6 +68,10 @@ test("diz o que achou, com acento e aspas no nome", async () => {
   assert.deepEqual(done(), []);
   await call("/estado?acordado=1");
   assert.deepEqual(done(), ["acordado"]);
+  put("abrir.txt", "0");
+  put("esperando.txt", "2");
+  const leve = (await call("/estado?lista=0")).json;
+  assert.deepEqual([leve.abrir, leve.escolheu, leve.esperando, leve.impressoras], [false, true, 2, []]);
 });
 
 test("só o site do Vitraa é atendido", async () => {
@@ -112,6 +117,10 @@ test("só passam os comandos da comanda", async () => {
     vazio: [],
     pcl: [...Buffer.from("\x1b%-12345X@PJL\r\n")],
     "tspl estranho": [...Buffer.from("SIZE 60 mm,40 mm\r\nFORMATFLASH\r\n")],
+    "gaveta dentro de imagem larga demais": [0x1b, 0x40, 0x1d, 0x76, 0x30, 0, 200, 0, 1, 0, 0x1b, 0x70, 0, 25, 250, ...Array(195).fill(0)],
+    "imagem alta demais": [0x1b, 0x40, 0x1d, 0x76, 0x30, 0, 1, 0, 0, 16, ...Array(4096).fill(0)],
+    "imagem do tamanho do mundo": [0x1b, 0x40, 0x1d, 0x76, 0x30, 0, 1, 0, 200, 0, ...Array(200).fill(0), ...Array(700).fill([0x1d, 0x76, 0x30, 0, 1, 0, 200, 0, ...Array(200).fill(0)]).flat(), 0x1d, 0x76, 0x30, 0, 255, 255, 255, 255],
+    "papel sem fim": [0x1b, 0x40, ...Array(2000).fill([0x1b, 0x4a, 255]).flat()],
     "tspl depois da etiqueta": [...label, ...Buffer.from("SET CUTTER ON\r\n")],
   };
   for (const [name, bytes] of Object.entries(bad)) assert.deepEqual([name, (await print(bytes)).json], [name, { erro: "comando" }]);
@@ -147,6 +156,25 @@ test("trocou o cabo de entrada: acha a mesma impressora, e nunca outra", async (
   assert.equal(done().length, 1);
 });
 
+test("a outra igual, que já esteve ligada junto, nunca é usada no lugar", async () => {
+  const two = (a, b) => put("impressoras.txt", ["usb:vid_0416&pid_5011#balcao|A||cupom|1", "usb:vid_0416&pid_5011#cozinha|B||cupom|1"].filter((_, i) => [a, b][i]).join("\n"));
+  two(true, true);
+  await call("/estado");
+  two(false, true);
+  assert.equal((await print(receipt, { printer: "usb:vid_0416&pid_5011#balcao" })).json.erro, "desligada");
+  assert.equal((await print(receipt, { printer: "usb:vid_0416&pid_5011#cozinha" })).status, 200);
+  assert.equal(done().filter((l) => l.startsWith("imprimir")).length, 1);
+});
+
+test("pedido grande de etiquetas passa; maior que o limite tem resposta clara", async () => {
+  const big = { bytesPerRow: 100, height: 1200, data: new Uint8Array(120000) };
+  const many = tspl(Array(60).fill(big), { kind: "label", width: 100, height: 150, gap: 2, feed: 0, cut: false }, { mm: 8, left: 0, top: 0 });
+  assert.ok(many.length > 7e6);
+  assert.equal((await print(many)).status, 200);
+  const r = await call(`/imprimir?impressora=x&envio=${id()}`, { method: "POST", body: Buffer.alloc(40e6) });
+  assert.deepEqual([r.status, r.json, r.headers["access-control-allow-origin"]], [413, { erro: "grande" }, SITE]);
+});
+
 test("fila, conferência e preparo", async () => {
   put("resultado.txt", "fila");
   assert.deepEqual((await print(receipt, { extra: "&confere=1" })).json, { erro: null, parcial: false, naFila: true, responde: true });
@@ -158,10 +186,11 @@ test("fila, conferência e preparo", async () => {
 });
 
 test("abrir ao ligar: só as telas de pedidos, no navegador de quem pediu", async () => {
-  const go = (path, on = "1", agent = "Mozilla/5.0 Chrome/159.0 Safari/537.36 Edg/159.0") => call(`/abrir?ligado=${on}&caminho=${encodeURIComponent(path)}`, { method: "POST", headers: { "User-Agent": agent } });
+  const go = (path, on = "1", browser = "edge") => call(`/abrir?ligado=${on}&caminho=${encodeURIComponent(path)}&navegador=${encodeURIComponent(browser)}`, { method: "POST" });
   assert.equal((await go("/painel/pedidos")).status, 200);
-  await go("/equipe/pastelaria-boa", "0", "Mozilla/5.0 Chrome/159.0");
-  assert.deepEqual(done(), ["abrir True /painel/pedidos msedge.exe", "abrir False /equipe/pastelaria-boa chrome.exe"]);
+  await go("/equipe/pastelaria-boa", "0", "chrome");
+  await go("/painel/pedidos", "1", "opera.exe --x");
+  assert.deepEqual(done(), ["abrir True /painel/pedidos msedge.exe", "abrir False /equipe/pastelaria-boa chrome.exe", "abrir True /painel/pedidos"]);
   for (const p of ["/painel", "//outro.com", "/painel/pedidos\" --x", "/equipe/a/../b", "/painel/pedidos\n"]) assert.equal((await go(p)).status, 400, p);
 });
 
@@ -176,7 +205,7 @@ test("pedido torto não derruba nem passa", async () => {
   const H = `Host: 127.0.0.1:${port}\r\nOrigin: ${SITE}\r\n`;
   for (const t of ["\r\n\r\n", "GET\r\n\r\n", `GET http://x/estado HTTP/1.1\r\n${H}\r\n`, `GET /estado HTTP/1.1\r\n${H}Origin: https://outro.com\r\n\r\n`, `POST /imprimir HTTP/1.1\r\n${H}Transfer-Encoding: chunked\r\n\r\n`, `POST /imprimir HTTP/1.1\r\n${H}Content-Length: 99999999\r\n\r\n`, `POST /imprimir HTTP/1.1\r\n${H}Content-Length: -1\r\n\r\n`, `GET /estado?x=%zz HTTP/1.1\r\n${H}: \r\n\r\n`, "A".repeat(40000)]) {
     const answer = await raw(t);
-    assert.ok(answer === "" || answer.startsWith("HTTP/1.1 400"), t.slice(0, 60) + " → " + answer.slice(0, 40));
+    assert.ok(answer === "" || /^HTTP\/1\.1 4(00|13)/.test(answer), t.slice(0, 60) + " → " + answer.slice(0, 40));
   }
   const slow = Array.from({ length: 30 }, () => net.connect(port, "127.0.0.1").on("error", () => {}));
   await new Promise((r) => setTimeout(r, 300));
@@ -189,8 +218,9 @@ test("pedido torto não derruba nem passa", async () => {
 
 test("nomes: cupom, escritório ou não sei", () => {
   const rows = [
-    ["nome|POS-80|", "cupom"], ["nome|OIA-8371 |", "cupom"], ["nome|EPSON TM-T20X Receipt|ESC/POS", "cupom"], ["nome|ELGIN i9(USB)|", "cupom"], ["nome|MP-4200 TH|", "cupom"], ["nome|Printer-80|", "cupom"], ["nome|XP-80C|", "cupom"], ["nome|ZDesigner GC420t|EPL", "cupom"],
+    ["nome|POS-80|", "cupom"], ["nome|OIA-8371 |", "cupom"], ["nome|EPSON TM-T20X Receipt|ESC/POS", "cupom"], ["nome|ELGIN i9(USB)|", "cupom"], ["nome|MP-4200 TH|", "cupom"], ["nome|Printer-80|", "cupom"], ["nome|XP-80C|", "cupom"], ["nome|ZDesigner GC420t|EPL", "cupom"], ["nome|EPSON TM-T88V|", "cupom"], ["nome|Xprinter XP-N160II|", "cupom"],
     ["nome|HP LaserJet M404|PCL,PJL", "escritorio"], ["nome|HPDeskJet 2700 series|PCL3GUI,PJL,URF", "escritorio"], ["nome|EPSON L3250 Series|ESCPL2,BDC,D4", "escritorio"], ["nome|Canon G3010 series|BJRaster3", "escritorio"], ["nome|Brother DCP-L2540|PJL,PCL", "escritorio"],
+    ["nome|EPSON XP-2200 Series|ESCPL2,ESCPR7", "escritorio"], ["nome|EPSON XP-241 Series|", "escritorio"], ["nome|EPSONXP-2200 XP-2200 Series|", "escritorio"], ["nome|RICOH MP 2014|", "escritorio"], ["nome|Canon MP280 series|", "escritorio"], ["nome|Lexmark PostScript|", "escritorio"],
     ["nome|Impressora USB|", "outra"], ["nome|USB Printing Support|", "outra"],
     ["virtual|Microsoft Print to PDF|PORTPROMPT:|Microsoft Print To PDF", "True"], ["virtual|OneNote (Desktop)|nul:|x", "True"], ["virtual|Fax|SHRFAX:|Microsoft Shared Fax Driver", "True"], ["virtual|Cozinha|IP_10.0.0.9|Generic / Text Only", "False"],
     ["id|\\\\?\\usb#vid_0416&pid_5011#5&2F0&0&1#{28d78fad-5a12-11d1-ae5b-0000f803a8c2}", "usb:vid_0416&pid_5011#5&2f0&0&1"],
@@ -198,4 +228,19 @@ test("nomes: cupom, escritório ou não sei", () => {
   ];
   const out = spawnSync(cmd[0], [...cmd.slice(1), "--nomes"], { input: rows.map((r) => r[0]).join("\n") + "\n", encoding: "utf8" }).stdout.trim().split(/\r?\n/);
   assert.deepEqual(rows.map((r, i) => [r[0], out[i]]), rows);
+});
+
+test("parou no meio: antes do próximo, completa só o que faltava daquela imagem", () => {
+  const rest = (bytes, sent) => spawnSync(cmd[0], [...cmd.slice(1), "--resto", String(sent)], { input: Buffer.from(bytes).toString("base64") + "\n", encoding: "utf8" }).stdout.trim();
+  const same = (hex, what, n) => assert.equal(hex, what.repeat(n));
+  // rolo: a primeira faixa começa depois de ESC @ e ESC a, com 8 bytes de cabeçalho
+  const at = Buffer.from(receipt).indexOf(Buffer.from([0x1d, 0x76, 0x30]));
+  const size = (receipt[at + 4] | (receipt[at + 5] << 8)) * (receipt[at + 6] | (receipt[at + 7] << 8));
+  same(rest(receipt, at + 8 + 100), "00", size - 100);
+  assert.equal(rest(receipt, at + 6), Buffer.from(receipt.subarray(at + 6, at + 8)).toString("hex") + "00".repeat(size));
+  assert.equal(rest(receipt, at), "");
+  assert.equal(rest(receipt, 1), "40");
+  // etiqueta: zero é preto, e a próxima já limpa a memória com CLS
+  const pixels = Buffer.from(label).indexOf(",0,", 40) + 3;
+  assert.equal(rest(label, pixels + 50), "ff".repeat(72 * 300 - 50) + "0d0a");
 });

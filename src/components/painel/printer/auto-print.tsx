@@ -12,9 +12,8 @@ import { steadyTimeout } from "@/lib/steady";
 import { useLocalStore } from "@/components/site/cart/local-store";
 import { hasCopies } from "@/lib/printer/ticket";
 import { toast } from "@/components/ui/toast";
-import { choosePrinter, noList, printerNow, usePrinter, whenFree } from "./device";
+import { choosePrinter, noList, printerNow, refreshWindows, usePrinter, whenFree } from "./device";
 import { openHere } from "./open-here";
-import { keepWindowsAwake } from "./windows-client";
 import { NEEDS_SHORTCUT, autoLock, markPrinted, onOrders, printOrder, printerStores } from "./state";
 
 const POLL_MS = 10_000;
@@ -22,6 +21,8 @@ const POLL_MS = 10_000;
 const RETRY_MS = 20_000;
 /** o programa do Windows segura o computador acordado por 4 minutos a cada aviso */
 const AWAKE_MS = 120_000;
+/** com pedido parado na fila do Windows, confere mais vezes: o aviso some quando ela anda */
+const QUEUE_MS = 10_000;
 
 type WakeLock = { release(): Promise<void> };
 
@@ -147,16 +148,17 @@ export function AutoPrint({ slug, storeName, service, logoUrl, cnpj, team }: { s
 
   // no Windows quem segura o computador acordado é o programa: vale também com a janela do painel escondida
   const windows = printer.via === "windows";
+  const queued = windows && printer.queued;
   useEffect(() => {
-    if (!auto.on || !auto.awake || !windows) return;
+    if (!auto.on || !windows) return;
     let cancel = () => {};
     const again = () => {
-      void keepWindowsAwake();
-      cancel = steadyTimeout(again, AWAKE_MS);
+      void refreshWindows(auto.awake);
+      cancel = steadyTimeout(again, queued ? QUEUE_MS : AWAKE_MS);
     };
     again();
     return () => cancel();
-  }, [auto.on, auto.awake, windows]);
+  }, [auto.on, auto.awake, windows, queued]);
 
   // tela apagada = o Android para o painel e nada imprime
   useEffect(() => {
@@ -218,6 +220,13 @@ export function AutoPrint({ slug, storeName, service, logoUrl, cnpj, team }: { s
           </button>
         </Notice>
       ))}
+      {queued && !(left && (failed || lost)) && (
+        <Notice title="Tem pedido parado na impressora" text="Ele já está na fila do Windows e sai sozinho quando ela voltar. Veja se está ligada, com papel e com a tampa fechada.">
+          <Link href={settings} className={cn(SOFT, "inline-flex items-center")}>
+            Ver impressora
+          </Link>
+        </Notice>
+      )}
       {left && (failed || lost) && (
         <Notice
           title={waiting.length === 1 ? `O pedido ${waiting[0]} ainda não foi impresso` : `${waiting.length} pedidos esperando a impressora`}

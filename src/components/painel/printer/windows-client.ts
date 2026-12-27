@@ -1,6 +1,6 @@
 "use client";
 
-import { WINDOWS_APP, readState, type WindowsAppState } from "@/lib/printer/windows-app";
+import { WINDOWS_APP, browserName, readState, type WindowsAppState } from "@/lib/printer/windows-app";
 
 /**
  * Conversa com o Vitraa Impressora, dentro do próprio computador. A primeira chamada faz o navegador perguntar se o
@@ -30,8 +30,11 @@ let run = "";
 /** Dá para procurar o programa sem ninguém ter tocado em nada? Só quando o navegador não vai perguntar */
 export const askQuietly = async () => port !== null || ["granted", "unknown"].includes(await appPermission());
 
-export type Found = { ok: true; app: WindowsAppState } | { ok: false; why: "off" | "denied" };
+/** `asked`: o navegador ainda espera um "Permitir" (a pergunta pode ter sido fechada sem resposta) */
+export type Found = { ok: true; app: WindowsAppState } | { ok: false; why: "off" | "denied"; asked: boolean };
 
+/** sem a lista de impressoras, que é a parte demorada */
+const LIGHT = "?lista=0";
 async function stateAt(p: number, ms: number, query = ""): Promise<WindowsAppState> {
   const r = await ask(p, `/estado${query}`, {}, ms);
   const app = r.ok ? readState(await r.json()) : null;
@@ -44,7 +47,7 @@ async function stateAt(p: number, ms: number, query = ""): Promise<WindowsAppSta
 /** Procura o programa. Com a pergunta do navegador na tela, espera a pessoa responder */
 export async function findWindowsApp(): Promise<Found> {
   const before = await appPermission();
-  if (before === "denied") return { ok: false, why: "denied" };
+  if (before === "denied") return { ok: false, why: "denied", asked: false };
   const ms = before === "granted" ? 8_000 : 90_000;
   try {
     if (port !== null)
@@ -55,7 +58,8 @@ export async function findWindowsApp(): Promise<Found> {
       }
     return { ok: true, app: await Promise.any(WINDOWS_APP.ports.map((p) => stateAt(p, ms))) };
   } catch {
-    return { ok: false, why: (await appPermission()) === "denied" ? "denied" : "off" };
+    const after = await appPermission();
+    return { ok: false, why: after === "denied" ? "denied" : "off", asked: after === "prompt" };
   }
 }
 
@@ -68,6 +72,14 @@ const post = (path: string, body: Uint8Array | null, ms: number) => ask(port!, p
 export async function printOnWindows(printer: string, bytes: Uint8Array, check: boolean): Promise<Sent> {
   // o mesmo envio repetido sai uma vez só: quem confere é o programa
   const path = `/imprimir?impressora=${encodeURIComponent(printer)}&envio=${crypto.randomUUID()}${check ? "&confere=1" : ""}`;
+  if (bytes.length > WINDOWS_APP.maxBytes) return failed("grande");
+  // o programa pode ter fechado desde o último pedido: descobre antes de enviar, enquanto se tem certeza de que nada saiu
+  if (port !== null)
+    try {
+      await stateAt(port, 8_000, LIGHT);
+    } catch {
+      port = null;
+    }
   for (let attempt = 0; ; attempt++) {
     if (port === null) {
       const found = await findWindowsApp();
@@ -83,7 +95,8 @@ export async function printOnWindows(printer: string, bytes: Uint8Array, check: 
       // ficou sem resposta com o envio já feito: só a loja sabe se saiu
       if (e instanceof DOMException && e.name === "TimeoutError") return failed("parada", true);
       const found = await findWindowsApp();
-      if (!found.ok) return failed(found.why === "denied" ? "permissao" : "fechado");
+      // já tinha sido enviado: pode ter saído antes de o programa fechar
+      if (!found.ok) return failed(found.why === "denied" ? "permissao" : "fechado", true);
       // o programa fechou e abriu de novo no meio: não lembra mais o que já tinha saído
       if (at && found.app.run !== at) return failed("parada", true);
       if (attempt > 0) return failed("interno", true);
@@ -110,20 +123,24 @@ export async function prepareOnWindows(printer: string): Promise<string | null> 
 export async function setWindowsStartup(on: boolean, path: string): Promise<boolean> {
   try {
     if (port === null && !(await findWindowsApp()).ok) return false;
-    return (await post(`/abrir?ligado=${on ? 1 : 0}&caminho=${encodeURIComponent(path)}`, null, 10_000)).ok;
+    return (await post(`/abrir?ligado=${on ? 1 : 0}&caminho=${encodeURIComponent(path)}&navegador=${browserName(navigator.userAgent, (navigator as Navigator & { userAgentData?: { brands: { brand: string }[] } }).userAgentData?.brands)}`, null, 10_000)).ok;
   } catch {
     port = null;
     return false;
   }
 }
 
-/** Painel aberto com a automática ligada: o computador não dorme nos próximos minutos. Nunca abre a pergunta do navegador */
-export async function keepWindowsAwake(): Promise<void> {
-  if (!(await askQuietly())) return;
+/**
+ * Quantos pedidos estão parados na fila do Windows (null = não deu para saber). `awake`: painel aberto com a automática
+ * ligada, e o computador não dorme nos próximos minutos. Nunca abre a pergunta do navegador
+ */
+export async function checkWindows(awake: boolean): Promise<number | null> {
+  if (!(await askQuietly())) return null;
   try {
     if (port === null) await findWindowsApp();
-    if (port !== null) await stateAt(port, 8_000, "?acordado=1");
+    return port === null ? null : (await stateAt(port, 8_000, LIGHT + (awake ? "&acordado=1" : ""))).waiting;
   } catch {
     port = null;
+    return null;
   }
 }

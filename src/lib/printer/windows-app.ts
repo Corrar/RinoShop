@@ -7,6 +7,8 @@ export const WINDOWS_APP = {
   version: 1,
   ports: [28371, 28372, 28373],
   file: "/programas/Vitraa-Impressora.cmd",
+  /** o que cabe num envio (MaxBody no programa): umas 200 etiquetas grandes */
+  maxBytes: 24 * 1024 * 1024,
 } as const;
 
 /** Endereços que a página pode chamar, para a política de conteúdo */
@@ -26,6 +28,10 @@ export type WindowsAppState = {
   run: string;
   /** abre os pedidos quando o computador liga */
   startup: boolean;
+  /** a loja já disse se quer isso ou não */
+  chosen: boolean;
+  /** pedidos parados na fila do Windows, esperando a impressora */
+  waiting: number;
   printers: WindowsPrinter[];
 };
 
@@ -34,17 +40,30 @@ const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max
 
 /** null = quem respondeu nessa porta não é o nosso programa */
 export function readState(raw: unknown): WindowsAppState | null {
-  const r = raw as { app?: unknown; versao?: unknown; inicio?: unknown; abrir?: unknown; impressoras?: unknown } | null;
+  const r = raw as { app?: unknown; versao?: unknown; inicio?: unknown; abrir?: unknown; escolheu?: unknown; esperando?: unknown; impressoras?: unknown } | null;
   if (r?.app !== "vitraa-impressora" || typeof r.versao !== "number") return null;
   const list = Array.isArray(r.impressoras) ? (r.impressoras as Record<string, unknown>[]) : [];
   return {
     version: r.versao,
     run: str(r.inicio, 60),
     startup: r.abrir === true,
+    chosen: r.escolheu === true,
+    waiting: typeof r.esperando === "number" ? r.esperando : 0,
     printers: list
       .filter((p) => p && typeof p.id === "string" && p.id)
       .map((p) => ({ id: str(p.id, 300), name: str(p.nome, 80) || "Impressora", kind: KINDS[p.tipo as keyof typeof KINDS] ?? "unknown", usb: p.usb === true, on: p.ligada === true })),
   };
+}
+
+/**
+ * Em qual navegador o programa abre os pedidos quando o computador liga: naquele em que a loja entrou na conta. Vazio =
+ * o padrão do Windows. Opera, Brave e outros também dizem "Chrome": abrir o Chrome no lugar deles pediria a senha.
+ */
+export function browserName(agent: string, brands: readonly { brand: string }[] | undefined): "chrome" | "edge" | "" {
+  const has = (b: string) => brands?.some((x) => x.brand === b);
+  if (has("Microsoft Edge") || /\bEdg\//.test(agent)) return "edge";
+  if (brands ? has("Google Chrome") : /\bChrome\//.test(agent) && !/OPR|Vivaldi|YaBrowser|Whale|UCBrowser/.test(agent)) return "chrome";
+  return "";
 }
 
 /** A que dá para escolher sem perguntar: a única de cupom ligada, ou a única ligada que não é de escritório */
@@ -74,6 +93,7 @@ export const APP_ERRORS: Record<string, string> = {
   aviso: "A impressora avisou que não está pronta. Veja o papel e a tampa.",
   recusado: "A autorização foi recusada. Tente de novo e, quando o Windows perguntar, clique em Sim.",
   interno: "O Vitraa Impressora não conseguiu imprimir. Desligue e ligue a impressora e tente de novo.",
+  grande: "São etiquetas demais num pedido só. Em O que imprimir, diminua as cópias ou desligue a etiqueta por item.",
   comando: "O Vitraa Impressora não reconheceu o pedido. Atualize o programa na tela Impressora.",
   envio: "O Vitraa Impressora não reconheceu o pedido. Atualize o programa na tela Impressora.",
   pedido: "O Vitraa Impressora não reconheceu o pedido. Atualize o programa na tela Impressora.",
