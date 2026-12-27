@@ -28,7 +28,7 @@ export function PrintOrderButton({
   cnpj?: string | null;
   href: string;
 }) {
-  const { state } = usePrinter();
+  const { state, alone } = usePrinter();
   const [busy, setBusy] = useState(false);
   // em outra aba: o quadro (e a impressão automática) continua aberto nesta
   const system = { href, label: "Imprimir pelo sistema", newTab: true };
@@ -47,7 +47,7 @@ export function PrintOrderButton({
         setBusy(true);
         try {
           const printed = await printOrder(slug, o, { name: storeName, service, logoUrl, cnpj });
-          if (printed) toast.success(`Pedido ${orderNumber(o.number)} enviado para a impressora.`);
+          if (printed) toast.success(alone ? `Pedido ${orderNumber(o.number)} enviado para a impressora.` : `Pedido ${orderNumber(o.number)} aberto na janela de impressão.`);
           else toast("Nenhuma via escolhida em Impressora serve para este pedido.", "error", system);
         } catch (e) {
           toast(e instanceof Error ? e.message : "Não deu para imprimir.", "error", system);

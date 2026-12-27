@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CONFIG, withPaper } from "@/lib/printer/config";
-import { nextFix, type Setup } from "@/lib/printer/fix";
+import { nextFix, systemFix, type Setup } from "@/lib/printer/fix";
 
 const roll = (width: number): Setup => ({ config: withPaper(DEFAULT_CONFIG, "roll", width), baud: 9600 });
 const label: Setup = { config: withPaper(DEFAULT_CONFIG, "label", 60, 40), baud: 9600 };
@@ -90,5 +90,21 @@ describe("acertar a impressora pelo que saiu no papel", () => {
     expect([b.config.lang, back.config]).toEqual(["tspl", a.config]);
     expect(nextFix("nothing", [a, b, back], false, checked)).toBeNull();
     expect(nextFix("symbols", [a, b, back], false, checked)).toBeNull();
+  });
+});
+
+describe("impressora do Windows: quem fala com ela é o driver", () => {
+  const roll = (width: number): Setup => ({ config: withPaper(DEFAULT_CONFIG, "roll", width), baud: 9600 });
+  it("nunca troca comando nem velocidade: daqui só muda o tamanho da folha", () => {
+    for (const s of ["symbols", "cut", "small", "blank", "nothing"] as const) {
+      const fix = systemFix(s, [roll(80)]);
+      expect(fix?.say, s).toBeTruthy();
+      expect(fix?.setup?.config.lang ?? "escpos", s).toBe("escpos");
+      expect(fix?.setup?.baud ?? 9600, s).toBe(9600);
+    }
+    expect(systemFix("small", [roll(58)])?.setup?.config.width).toBe(80);
+  });
+  it("deu a orientação e continua igual: não repete", () => {
+    for (const s of ["symbols", "small", "blank", "nothing"] as const) expect(systemFix(s, [roll(80)], [s]), s).toBeNull();
   });
 });

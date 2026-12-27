@@ -13,13 +13,26 @@ Tela: **Painel › Loja › Impressora** (o atendente tem a mesma em `/equipe/<l
    imprime de novo. Saiu certo: ligar a impressão automática ali mesmo.
 6. Deixar o painel aberto e o aparelho na tomada. Com a tela apagada o Android para a página.
 
+### Pelo cabo USB
+
+- **Android**: adaptador OTG no celular e, nele, o cabo USB da impressora. O pedido sai sozinho. Para ficar ligado o dia todo, use
+  um adaptador que também tenha entrada para o carregador: o comum deixa o celular sem carregar.
+- **Windows**: o driver da impressora toma conta do cabo, e o navegador não fala com ela. O painel usa a impressão do Windows:
+  instalar o driver, deixar a impressora como padrão e conectar. Sem mais nada, cada pedido abre a janela de impressão, e por isso
+  a automática não liga. Para sair sem janela, o painel é aberto por um **atalho** (o teste mostra o texto para copiar), que usa
+  `--kiosk-printing` do Chrome ou do Edge.
+- O atalho usa um perfil separado do navegador, senão a opção é ignorada quando o navegador já está aberto. Por isso a loja
+  entra na conta de novo e conecta a impressora outra vez dentro dessa janela, só na primeira vez.
+
 ## Onde funciona
 
 | Aparelho | Funciona? |
 | --- | --- |
 | Android, Chrome 138 ou mais novo | Sim, impressora Bluetooth comum (SPP) |
 | Android com impressora só BLE | Sim, em "Ela não aparece na lista" |
-| Computador com Chrome ou Edge | Sim, se a impressora aparecer como porta serial |
+| Android com impressora só de cabo USB | Sim, com adaptador OTG |
+| Windows com Chrome ou Edge | Sim: porta serial, ou cabo USB pelo driver dela (sem janela, só pelo atalho) |
+| Mac e ChromeOS | Sim: porta serial ou cabo USB |
 | iPhone e iPad | Não: o navegador do iPhone não conecta em impressora. O botão Imprimir abre a comanda pelo sistema |
 
 A impressora precisa entender **ESC/POS** (cupom, quase todas as de 58 e 80 mm) ou **TSPL** (etiqueta).
@@ -30,7 +43,8 @@ O navegador não deixa o painel ver o que está ligado por perto: a tela "Escolh
 lista dos aparelhos pareados é do próprio Chrome, depois do toque.
 
 - `src/lib/printer/models-list.ts` tem os modelos; `models.ts`, a busca e a configuração que cada um aplica.
-- **Compatível**: tem Bluetooth (celular e computador) ou porta serial (só computador) e entende ESC/POS com imagem `GS v 0`,
+- **Compatível**: tem Bluetooth, porta serial (só computador) ou cabo USB (`link: "usb"`, ou `usb: true` nas de mesa que também têm
+  serial; `waysFor` diz os caminhos em cada aparelho) e entende ESC/POS com imagem `GS v 0`,
   ou TSPL. Com `untested`, a ficha diz que serve, mas ninguém confirmou no papel: aparece "Ainda não testada".
 - **Não compatível**: aparece apagada, com o motivo e "Fale com o dev" (WhatsApp do suporte, em Admin › Configurações), já com o
   nome da impressora na mensagem.
@@ -63,11 +77,16 @@ Perguntar o modelo a ela pode sair como letras no papel de quem não conhece o c
 - **Estado da impressora** (`src/lib/printer/status.ts`): sem papel, tampa aberta, papel preso, em pausa e papel acabando. No teste o
   app pergunta uma vez; só quem respondeu direito passa a ser perguntada antes e depois de cada pedido (`talks`). Silêncio, ruído
   ou número fora do manual é "não sei", e "não sei" imprime. Com problema avisado, nada é enviado: o pedido espera, sai sozinho
-  quando ela voltar, e a loja pode tocar em **Imprimir mesmo assim**. Vale para a porta serial; BLE ainda não pergunta.
+  quando ela voltar, e a loja pode tocar em **Imprimir mesmo assim**. Vale para a porta serial e para o cabo USB; BLE ainda não pergunta.
 - **Impresso só depois de sair do aparelho**: o pedido é dado por impresso quando o navegador confirma que entregou o fim dele
   (`flush`). Se cair antes, ou se o papel acabar no meio, a tela pergunta em vez de repetir.
 - **Lista vazia**: no Android a lista é pedida pelo Bluetooth de impressora (SPP), e assim o próprio Chrome avisa quando o
   Bluetooth está desligado ou sem permissão. Fechou a lista sem escolher: a tela diz o que conferir.
+- **USB** (`openUsb`): WebUSB, na interface de classe impressora (7). As mais baratas se apresentam com a classe do fabricante
+  (255), e no Android a lista mostra as duas. Impressora sem número de série perde a permissão quando desliga ou sai do cabo:
+  o navegador não deixa voltar sozinho, e o painel pede **Reconectar**. Precisa de `usb=(self)` no `Permissions-Policy`.
+- **Impressão do Windows** (`system-print.ts`): o pedido vai em imagem num quadro escondido, cortado no branco entre as linhas para
+  a folha do driver não partir uma letra. O navegador não conta se saiu: vale como impresso quando o Windows recebe.
 - **BLE**: usa o canal de impressão conhecido. Muitas têm outro que aceita os dados e não imprime nada.
 
 ## O que é configurável
@@ -133,6 +152,11 @@ Na etiqueta pequena, logo, CNPJ, data e rodapé são os primeiros a sair.
 
 | Sintoma | O que fazer |
 | --- | --- |
+| O Android não deu permissão | Tentar de novo e tocar em **Permitir** na pergunta que aparece |
+| Abre uma janela a cada pedido (Windows) | Abrir o painel pelo atalho do Vitraa e refazer o teste lá dentro |
+| Pelo atalho, sai na impressora errada | No Windows, deixar a de cupom como padrão e desligar "Permitir que o Windows gerencie minha impressora padrão" |
+| Cabo USB no Android e a lista vazia | O adaptador precisa ser OTG; conferir se a impressora está ligada |
+| "Outro programa ou outra aba está usando a impressora" | Fechar a outra aba, tirar o cabo e ligar de novo |
 | Símbolos, cortado, pequeno, em branco ou nada | **Imprimir teste** e tocar no que apareceu: o app ajusta e imprime de novo |
 | Etiqueta sai deslocada | Conferir a medida e o espaço entre etiquetas |
 | "Acabou o papel" ou "A tampa está aberta" sem ser verdade | **Imprimir mesmo assim** |

@@ -1,7 +1,7 @@
 import { BASELINE, baseScale, layoutTicket, type Page as Sheet } from "@/lib/printer/layout";
 import { paperDots, testHeight, type CopyKind, type PrinterConfig } from "@/lib/printer/config";
 import { emojiInk, splitEmoji } from "@/lib/printer/emoji";
-import { encodePages, toBitmap } from "@/lib/printer/encode";
+import { encodePages, toBitmap, type Bitmap, type Sheets } from "@/lib/printer/encode";
 import { orderTickets, type TicketOrder, type TicketStore } from "@/lib/printer/ticket";
 import { ticketFont } from "./font";
 import { loadLogo, logoArt, within } from "./logo";
@@ -118,24 +118,40 @@ export async function drawTest(canvas: HTMLCanvasElement, c: PrinterConfig) {
   line("Pão, maçã e café R$ 12,50", false, 3.4, 10.4);
 }
 
-export async function testBytes(c: PrinterConfig): Promise<Uint8Array> {
+async function testBitmap(c: PrinterConfig): Promise<Bitmap> {
   const canvas = document.createElement("canvas");
   await drawTest(canvas, c);
   const { width, height } = canvas;
-  return encodePages([toBitmap(canvas.getContext("2d")!.getImageData(0, 0, width, height).data, width, height)], c, paperDots(c));
+  return toBitmap(canvas.getContext("2d")!.getImageData(0, 0, width, height).data, width, height);
 }
+const sheets = (pages: readonly Bitmap[], c: PrinterConfig): Sheets => {
+  const { mm, top } = paperDots(c);
+  return { pages, mm, top };
+};
 
-/** O pedido inteiro (todas as vias) em comandos da impressora; null = nenhuma via se aplica a ele */
-export async function orderBytes(o: TicketOrder, c: PrinterConfig, store: TicketStore, only?: CopyKind): Promise<Uint8Array | null> {
+export const testBytes = async (c: PrinterConfig): Promise<Uint8Array> => encodePages([await testBitmap(c)], c, paperDots(c));
+export const testSheets = async (c: PrinterConfig): Promise<Sheets> => sheets([await testBitmap(c)], c);
+
+async function orderBitmaps(o: TicketOrder, c: PrinterConfig, store: TicketStore, only?: CopyKind): Promise<Bitmap[] | null> {
   const p = paperDots(c);
   const pages = await orderPages(o, c, store, only);
   if (!pages.length) return null;
   const canvas = document.createElement("canvas");
-  const bitmaps = pages.map((page) => {
+  return pages.map((page) => {
     drawPage(canvas, page, p.mm);
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) throw new Error("canvas");
     return toBitmap(ctx.getImageData(0, 0, page.width, page.height).data, page.width, page.height);
   });
-  return encodePages(bitmaps, c, p);
+}
+
+/** O pedido inteiro (todas as vias) em comandos da impressora; null = nenhuma via se aplica a ele */
+export async function orderBytes(o: TicketOrder, c: PrinterConfig, store: TicketStore, only?: CopyKind): Promise<Uint8Array | null> {
+  const pages = await orderBitmaps(o, c, store, only);
+  return pages && encodePages(pages, c, paperDots(c));
+}
+/** O mesmo pedido em folhas, para a impressora do computador */
+export async function orderSheets(o: TicketOrder, c: PrinterConfig, store: TicketStore): Promise<Sheets | null> {
+  const pages = await orderBitmaps(o, c, store);
+  return pages && sheets(pages, c);
 }

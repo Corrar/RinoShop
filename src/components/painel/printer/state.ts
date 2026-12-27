@@ -4,9 +4,9 @@ import { createLocalStore, type LocalStore } from "@/components/site/cart/local-
 import { AUTO_OFF, addPrinted, cleanAuto, cleanPrinted, type AutoState } from "@/lib/printer/auto";
 import { DEFAULT_CONFIG, cleanConfig, type PrinterConfig } from "@/lib/printer/config";
 import type { BoardOrder } from "@/lib/orders";
-import type { TicketStore } from "@/lib/printer/ticket";
-import { PrinterError, printerSettled, printerTurn, sendToPrinter } from "./device";
-import { orderBytes } from "./render";
+import type { TicketOrder, TicketStore } from "@/lib/printer/ticket";
+import { PrinterError, printerNow, printerSettled, printerTurn, restorePrinter, sendToPrinter, type Job } from "./device";
+import { orderBytes, orderSheets } from "./render";
 
 /* Escolhas da impressora guardadas neste aparelho, por loja */
 
@@ -26,6 +26,12 @@ export function printerStores(slug: string): Stores {
     bySlug.set(slug, s);
   }
   return s;
+}
+
+/** O pedido do jeito que a impressora deste aparelho recebe */
+export async function orderJob(o: TicketOrder, c: PrinterConfig, store: TicketStore): Promise<Job | null> {
+  await restorePrinter();
+  return printerNow().via === "system" ? orderSheets(o, c, store) : orderBytes(o, c, store);
 }
 
 const flying = new Map<string, Promise<boolean>>();
@@ -48,20 +54,29 @@ export async function printOrder(slug: string, o: BoardOrder, store: TicketStore
   }
 }
 
+export const NEEDS_SHORTCUT = "Para sair sozinho, abra o painel pelo atalho do Vitraa no Windows.";
+
 async function print(slug: string, o: BoardOrder, store: TicketStore, auto: boolean, force: boolean, again = false): Promise<boolean> {
   const { config, printed, half } = printerStores(slug);
   const unmark = () => half.set((list) => list.filter((id) => id !== o.id));
+  // sem o atalho do Windows abriria uma janela, prendendo o painel: a automática deixa o pedido esperando a loja tocar.
+  // Aqui, e não só em quem chama, porque a impressora pode ter sido trocada com o pedido na fila
+  if (auto && !force && !printerNow().alone) throw new PrinterError(NEEDS_SHORTCUT);
   const settle = () => {
     printed.set((list) => addPrinted(list, o.id));
     if (half.get().includes(o.id)) unmark();
   };
   const turn = printerTurn();
-  const bytes = await orderBytes(o, config.get(), store);
-  if (!bytes) {
+  const job = await orderJob(o, config.get(), store);
+  if (!job) {
     // automática: retirada numa loja que só imprime a via do entregador, por exemplo. Não há o que esperar
     if (auto) settle();
     return false;
   }
+  // a janela do Windows não conta se a pessoa imprimiu ou cancelou: o quadro pergunta. Sem a automática, ninguém perguntaria
+  const done = () => {
+    if (printerNow().alone || !printerStores(slug).auto.get().on) settle();
+  };
   // marca antes do primeiro byte, e não no erro: se a página recarregar no meio, ninguém roda o erro
   let marked = false;
   const begin = () => {
@@ -70,7 +85,7 @@ async function print(slug: string, o: BoardOrder, store: TicketStore, auto: bool
     half.set((list) => addPrinted(list, o.id));
   };
   try {
-    await sendToPrinter(bytes, { turn, force, skip: auto ? () => printed.get().includes(o.id) || half.get().includes(o.id) : undefined, begin, done: settle });
+    await sendToPrinter(job, { turn, force, skip: auto ? () => printed.get().includes(o.id) || half.get().includes(o.id) : undefined, begin, done });
   } catch (e) {
     // nada saiu: volta para a fila sem perguntar (a pergunta que já existia continua)
     if (marked && !(e instanceof PrinterError && e.partial)) unmark();

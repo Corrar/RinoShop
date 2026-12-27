@@ -7,17 +7,19 @@ import type { PrinterModel } from "./models";
 type Yes = Pick<PrinterModel, "about"> & Partial<Omit<PrinterModel, "id" | "brand" | "name">>;
 const both = (id: string, brand: string, name: string, m: Yes): PrinterModel => ({ id, brand, name, kind: "roll", width: 58, dpi: 203, lang: "escpos", cut: false, link: "spp", ok: "android", also: [], ...m });
 const label = (id: string, brand: string, name: string, m: Yes) => both(id, brand, name, { kind: "label", width: 110, lang: "tspl", ...m });
-/** Só no computador: porta serial de verdade ou cabo USB que cria uma (VCOM) */
-const pc = (id: string, brand: string, name: string, m: Yes) => both(id, brand, name, { width: 80, cut: true, link: "com", ok: "pc", ...m });
+/** Porta serial de verdade ou cabo USB que cria uma (VCOM): só no computador. A de cupom também imprime pelo cabo USB comum */
+const pc = (id: string, brand: string, name: string, m: Yes) => both(id, brand, name, { width: 80, cut: true, link: "com", ok: "pc", usb: m.kind !== "label", ...m });
+/** Só cabo USB: direto no Android (adaptador OTG); no Windows, pelo driver dela */
+const cable = (id: string, brand: string, name: string, m: Yes) => both(id, brand, name, { width: 80, cut: true, link: "usb", untested: true, ...m });
 const no = (id: string, brand: string, name: string, about: string, why: string, also: string[] = [], kind: PrinterModel["kind"] = "roll"): PrinterModel => ({ id, brand, name, about, why, also, kind, width: 80, dpi: 203, lang: kind === "roll" ? "escpos" : "tspl", cut: false, link: null, ok: "no" });
 
 /* Cabo serial de verdade: a velocidade da porta tem de ser a mesma dos dois lados, e ninguém conferiu a de cada uma */
-const SERIAL = { only: "Só com cabo serial, não o USB", setup: "Se o teste sair com símbolos ou não sair, mude a velocidade em Ajustes finos, no fim da página.", untested: true };
+const SERIAL = { setup: "Aqui é o cabo serial, não o USB. Se o teste sair com símbolos ou não sair, mude a velocidade em Ajustes finos, no fim da página.", untested: true };
 const VCOM = "No USB, ligue antes o modo porta serial (VCOM) no programa do fabricante.";
 /* 180 pontos por polegada: 512 pontos de largura no papel de 80 mm, e não 576. A margem maior faz caber */
 const DOTS_512 = { margin: 8, untested: true };
 
-const USB = "Só liga por cabo USB ou rede, e o navegador não imprime por eles.";
+const USB = "Só liga por cabo USB ou rede, e ainda não confirmamos se imprime pelo app.";
 const OWN = "Só entende o aplicativo da própria marca.";
 const LANG = "Usa comandos que o app ainda não envia.";
 const INSIDE = "A impressora é interna e só imprime pelos aplicativos da maquininha.";
@@ -59,7 +61,7 @@ export const PRINTER_MODELS: readonly PrinterModel[] = [
   pc("elgin-i9", "Elgin", "i9", { about: "Cupom de 80 mm, de mesa, com corte automático", ...SERIAL, also: ["i9 full", "bematech i9"] }),
   pc("elgin-i8", "Elgin", "i8", { about: "Cupom de 80 mm, de mesa, com corte automático", ...SERIAL, also: ["i8 full"] }),
   pc("elgin-i7", "Elgin", "i7", { about: "Cupom de 80 mm, de mesa, corte manual", cut: false, setup: "Ligue o modo Serial Virtual: com a tampa aberta, ligue segurando o botão Avanço por 10 segundos." }),
-  pc("bematech-mp-4200-th", "Bematech", "MP-4200 TH", { about: "Cupom de 80 mm, de mesa, com corte automático", setup: "Instale o driver da Bematech que cria a porta serial e deixe a impressora em modo ESC/POS." }),
+  pc("bematech-mp-4200-th", "Bematech", "MP-4200 TH", { about: "Cupom de 80 mm, de mesa, com corte automático", usb: false, setup: "Instale o driver da Bematech que cria a porta serial e deixe a impressora em modo ESC/POS." }),
   pc("bematech-mp-4200-hs", "Bematech", "MP-4200 HS", { about: "Cupom de 80 mm, de mesa, com corte automático", ...SERIAL }),
   pc("bematech-mp-2800-th", "Bematech", "MP-2800 TH", { about: "Cupom de 80 mm, de mesa, com corte automático", setup: VCOM }),
   pc("epson-tm-t20x", "Epson", "TM-T20X", { about: "Cupom de 80 mm, de mesa, com corte automático", ...SERIAL, also: ["t20x-ii", "tmt20x"] }),
@@ -75,27 +77,30 @@ export const PRINTER_MODELS: readonly PrinterModel[] = [
   pc("jetway-jp-800", "Jetway", "JP-800", { about: "Cupom de 80 mm, de mesa, com corte automático", ...SERIAL }),
   pc("dimep-d-print-250", "Dimep", "D-Print 250", { about: "Cupom de 80 mm, de mesa, com corte automático" }),
   pc("waytec-wp-100", "Waytec", "WP-100", { about: "Cupom de 80 mm, de mesa, com corte automático", setup: VCOM }),
-  pc("leopardo-a8", "Leopardo", "A8", { about: "Cupom de 58 mm, portátil, com bateria", width: 58, cut: false, untested: true }),
+  pc("leopardo-a8", "Leopardo", "A8", { about: "Cupom de 58 mm, portátil, com bateria", width: 58, cut: false, usb: false, untested: true }),
   pc("tsc-ttp-244", "TSC", "TTP-244 Pro", { about: "Etiqueta de até 112 mm, de mesa, com ou sem fita", kind: "label", lang: "tspl", width: 112, cut: false, ...SERIAL, also: ["ttp-244ce", "tdp-244"] }),
   pc("tsc-te210", "TSC", "TE210 e DA220", { about: "Etiqueta de até 112 mm, de mesa", kind: "label", lang: "tspl", width: 112, cut: false, ...SERIAL }),
   pc("bematech-lb-1000", "Bematech", "LB-1000", { about: "Etiqueta de até 112 mm, de mesa, com ou sem fita", kind: "label", lang: "tspl", width: 112, cut: false, ...SERIAL }),
   pc("elgin-tt042", "Elgin", "TT042", { about: "Etiqueta de até 112 mm, industrial", kind: "label", lang: "tspl", width: 112, cut: false, ...SERIAL, also: ["tt042 plus"] }),
   pc("elgin-l42-dt", "Elgin", "L42 DT", { about: "Etiqueta de até 112 mm, de mesa, sem fita", kind: "label", lang: "tspl", width: 112, cut: false, ...SERIAL }),
 
+  // Só cabo USB
+  cable("oasis-oia-8371", "Oásis", "OIA-8371", { about: "Cupom de 80 mm, de mesa, com corte automático", also: ["oasis market", "oia8371", "oia 8370"] }),
+  cable("elgin-i7-plus", "Elgin", "i7 Plus", { about: "Cupom de 80 mm, de mesa, com corte automático", also: ["i7+"] }),
+  cable("controlid-print-id", "Control iD", "Print iD", { about: "Cupom de 80 mm, de mesa, com corte automático", also: ["print id touch", "controlid"] }),
+  cable("jetway-jp-500", "Jetway", "JP-500", { about: "Cupom de 80 mm, de mesa", cut: false }),
+  cable("dimep-d-print-dual", "Dimep", "D-Print Dual", { about: "Cupom de 80 mm, de mesa, com corte automático" }),
+  cable("c3tech-it-100", "C3Tech", "IT-100", { about: "Cupom de 80 mm, de mesa, com corte automático", also: ["c3 tech"] }),
+  cable("knup-kp-im607", "Knup", "KP-IM607", { about: "Cupom de 58 mm, de mesa", width: 58, cut: false }),
+
   // Cupom que não conecta
-  no("elgin-i7-plus", "Elgin", "i7 Plus", "Cupom de 80 mm, de mesa, com corte automático", USB, ["i7+"]),
   no("bematech-mp-100s-th", "Bematech", "MP-100S TH", "Cupom de 80 mm, de mesa, corte manual", USB),
   no("bematech-mp-4000-th", "Bematech", "MP-4000 TH", "Cupom de 80 mm, de mesa, modelo antigo", "Ainda não confirmamos se ela imprime pelo app."),
   no("bematech-pp-10", "Bematech", "PP-10", "Cupom de 58 mm, portátil, com bateria", LANG, ["pp10b"]),
   no("daruma-dr700", "Daruma", "DR700 e DR800", "Cupom de 80 mm, de mesa", LANG, ["dr-700", "dr-800"]),
   no("daruma-drm-380", "Daruma", "DRM-380", "Cupom de 80 mm, portátil, com bateria", LANG),
-  no("controlid-print-id", "Control iD", "Print iD", "Cupom de 80 mm, de mesa, com corte automático", USB, ["print id touch", "controlid"]),
-  no("jetway-jp-500", "Jetway", "JP-500", "Cupom de 80 mm, de mesa", USB),
-  no("dimep-d-print-dual", "Dimep", "D-Print Dual", "Cupom de 80 mm, de mesa, com corte automático", USB),
-  no("c3tech-it-100", "C3Tech", "IT-100", "Cupom de 80 mm, de mesa, com corte automático", USB, ["c3 tech"]),
   no("perto-pertoprinter", "Perto", "PertoPrinter", "Cupom de 80 mm, de mesa", USB),
   no("diebold-im453h", "Diebold", "IM453H", "Cupom de mesa, comum de segunda mão", LANG, ["mecaf"]),
-  no("knup-kp-im607", "Knup", "KP-IM607", "Cupom de 58 mm, de mesa", USB),
   no("knup-kp-1025", "Knup", "KP-1025", "Cupom de 58 mm, portátil, com bateria", DOUBT, ["mini impressora knup"]),
   no("knup-kp-1020", "Knup", "KP-1020", "Cupom de 58 mm, portátil", DOUBT, ["mini impressora knup"]),
   no("leopardo-mxr", "Leopardo", "MXR", "Cupom de 58 mm, portátil, com bateria", DOUBT),
