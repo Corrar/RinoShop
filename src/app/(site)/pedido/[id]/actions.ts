@@ -31,15 +31,16 @@ export async function cancelMyOrder(orderId: string, token: string | null): Prom
   return { ok: true, message: "Pedido cancelado. A loja foi avisada no painel." };
 }
 
-/** "Já paguei" do Pix da loja: só avisa a loja (uma vez); quem confirma é ela */
-export async function claimMyPix(orderId: string, token: string | null): Promise<{ ok: boolean; message: string }> {
+/** "Já paguei" do Pix da loja: só avisa a loja (uma vez); quem confirma é ela. `seen`: o valor na tela (null = a combinar) */
+export async function claimMyPix(orderId: string, token: string | null, seen?: number | null): Promise<{ ok: boolean; message: string }> {
   if (typeof orderId !== "string" || orderId.length > 40) return { ok: false, message: "Pedido inválido." };
   if (token != null && (typeof token !== "string" || token.length > 64)) return { ok: false, message: "Pedido inválido." };
   const user = await getCurrentUser();
+  if (seen != null && !Number.isInteger(seen)) return { ok: false, message: "Pedido inválido." };
   const limit = await rateLimit(`order-pix:${user?.id ?? await clientIp()}`, 20, 60 * 60);
   if (!limit.ok) return { ok: false, message: "Muitas tentativas. Tente daqui a pouco." };
   try {
-    const { first } = await claimOrderPix(orderId, token, user?.id ?? null);
+    const { first } = await claimOrderPix(orderId, token, user?.id ?? null, seen);
     if (first) after(() => notifyPixClaimed(orderId));
   } catch (e) {
     if (e instanceof OrderError) return { ok: false, message: e.message };

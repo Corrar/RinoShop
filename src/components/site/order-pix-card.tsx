@@ -12,7 +12,7 @@ import { toast } from "@/components/ui/toast";
  * Pix da loja dentro do pedido: o cliente paga direto para a chave da loja.
  * O QR é gerado aqui no aparelho; do servidor vem só o copia-e-cola.
  */
-export function OrderPixCard({ pix, orderId, token, onClaimed }: { pix: OrderPixView; orderId: string; token: string | null; onClaimed: () => void }) {
+export function OrderPixCard({ pix, orderId, token, onClaimed, onRefused }: { pix: OrderPixView; orderId: string; token: string | null; onClaimed: () => void; /** o aviso não valeu (o valor mudou, a loja já confirmou…): a tela busca o pedido de novo */ onRefused: () => void }) {
   const [pending, start] = useTransition();
   const [qr, setQr] = useState<{ payload: string; url: string } | null>(null);
   const payload = pix.state === "PAY" || pix.state === "CLAIMED" ? pix.payload : null;
@@ -118,8 +118,9 @@ export function OrderPixCard({ pix, orderId, token, onClaimed }: { pix: OrderPix
             disabled={pending}
             onClick={() =>
               start(async () => {
-                const r = await runAction(() => claimMyPix(orderId, token));
+                const r = await runAction(() => claimMyPix(orderId, token, pix.amount));
                 if (r?.ok) onClaimed();
+                else if (r) onRefused();
               })
             }
             className="hit relative press inline-flex h-9 sm:h-10 shrink-0 items-center gap-2 rounded-full bg-sunken px-4 text-[13px] sm:text-[13.5px] font-semibold text-ink hover:bg-raised disabled:opacity-60"

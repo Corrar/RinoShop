@@ -5,22 +5,23 @@ import { X } from "lucide-react";
 import { Input } from "@/components/ui/field";
 import { MAX_FLAVOR_CHOICES } from "@/lib/cart";
 import { flavorWord, type ChargeTrade } from "@/lib/charge-mode";
-import { flavorName, flavorTalk, itemsKey, nameKey, newId, priceKey, tierKey, turnFlavors, type ChargeForm, type FlavorRow, type PriceList, type TierRow } from "./form";
+import { flavorName, flavorTalk, itemsKey, nameKey, newId, priceKey, splitNames, splitReady, tierKey, turnFlavors, type ChargeForm, type FlavorRow, type PriceList, type TierRow } from "./form";
 import { oneOf, type PartProps } from "./price-fields";
-import { AddLink, Block, Price, RemoveButton, Title, TwoWay, Wrong, nameField } from "./ui";
+import { AddLink, Block, PRICE_W, Price, RemoveButton, Title, TwoWay, Wrong, nameField, priceRow, priceRowName, priceRowPrice } from "./ui";
+import { cn } from "@/lib/utils";
 
 const FLAVOR_EX: Record<string, string> = { sabor: "Brigadeiro", tamanho: "Grande", tecido: "Algodão", material: "Porcelanato", modelo: "Liso", porte: "Médio", tipo: "Completo" };
 
 const listOf = (f: ChargeForm) => (f.mode === "measure" ? f.measure : f.fixed);
 const withList = (f: ChargeForm, v: Partial<PriceList>): ChargeForm => (f.mode === "measure" ? { ...f, measure: { ...f.measure, ...v } } : { ...f, fixed: { ...f.fixed, ...v } });
 
-/** "O preço muda pelo sabor?" (a palavra é a do ramo) */
+/** "O preço muda pelo sabor?" (a palavra é a do grupo da loja; sem ele, a do ramo) */
 export function FlavorPrices(props: PartProps) {
-  const { form, change, trade, err, wire } = props;
+  const { form, change, trade, wire } = props;
   const on = form.mode === "qty" ? form.qty.on : listOf(form).on;
-  const word = flavorWord(trade, form.mode === "measure" ? form.measure.unit : null);
   const title = flavorName(form, trade);
-  const ask = `O preço muda pelo ${word}?`;
+  const word = form.title != null ? flavorTalk(title).word : flavorWord(trade, form.mode === "measure" ? form.measure.unit : null);
+  const ask = `O preço muda ${word === "opção" ? "pela" : "pelo"} ${word}?`;
   return (
     <Block label={ask}>
       <Title>{ask}</Title>
@@ -42,12 +43,7 @@ export function FlavorPrices(props: PartProps) {
           </label>
         </>
       )}
-      {form.mode !== "measure" && (
-        <>
-          <input type="hidden" name="charge" value={wire} />
-          <Wrong>{err("charge")}</Wrong>
-        </>
-      )}
+      {form.mode !== "measure" && <input type="hidden" name="charge" value={wire} />}
     </Block>
   );
 }
@@ -65,7 +61,7 @@ function Rows({ form, change, err, title }: PartProps & { title: string; trade: 
       </p>
       {rows.map((r) => (
         <div key={r.id} className="grid gap-1">
-          <div className="flex items-center gap-2.5">
+          <div className={priceRow}>
             <Input
               name={nameKey(r.id)}
               aria-label={`Nome: ${talk.word}`}
@@ -75,9 +71,9 @@ function Rows({ form, change, err, title }: PartProps & { title: string; trade: 
               maxLength={60}
               autoFocus={r.id === added}
               aria-invalid={err(nameKey(r.id)) ? true : undefined}
-              className={nameField}
+              className={cn(nameField, priceRowName)}
             />
-            <Price name={priceKey(r.id)} value={r.price} onChange={(price) => setRows((all) => all.map((x) => (x.id === r.id ? { ...x, price } : x)))} label={`Preço de ${r.name || `cada ${talk.word}`}`} wrong={Boolean(err(priceKey(r.id)))} className="w-[108px]" />
+            <Price name={priceKey(r.id)} value={r.price} onChange={(price) => setRows((all) => all.map((x) => (x.id === r.id ? { ...x, price } : x)))} label={`Preço de ${r.name || `cada ${talk.word}`}`} wrong={Boolean(err(priceKey(r.id)))} className={cn(PRICE_W, priceRowPrice)} />
             <RemoveButton label={`Tirar ${r.name || talk.word}`} disabled={rows.length === 1} onClick={() => setRows((all) => all.filter((x) => x.id !== r.id))} />
           </div>
           <Wrong>{err(nameKey(r.id)) ?? err(priceKey(r.id))}</Wrong>
@@ -104,6 +100,9 @@ function Tiers({ form, change, err, title }: PartProps & { title: string }) {
   const talk = flavorTalk(title);
   // grupo sem sabor nenhum já abre para preencher
   const [open, setOpen] = useState<string[]>([]);
+  // abriu ou fechou um grupo: o cursor vai junto, senão quem usa teclado ou leitor de tela volta ao começo da página
+  const [focus, setFocus] = useState<{ key: string; on: "name" | "edit" } | null>(null);
+  const extra = tiers.reduce((n, t) => n + t.items.length, 0) - MAX_FLAVOR_CHOICES;
   const setTier = (key: string, fn: (t: TierRow) => TierRow) => change((f) => ({ ...f, qty: { ...f.qty, tiers: f.qty.tiers.map((t) => (t.key === key ? fn(t) : t)) } }));
   return (
     <>
@@ -118,13 +117,17 @@ function Tiers({ form, change, err, title }: PartProps & { title: string }) {
               <TierEditor
                 tier={t}
                 talk={talk}
+                autoFocus={focus?.on === "name" && focus.key === t.key}
                 wrong={err(itemsKey(t.key))}
                 onChange={(fn) => {
                   // com o primeiro sabor o grupo já não está vazio: continua aberto até "Pronto"
                   setOpen((o) => (o.includes(t.key) ? o : [...o, t.key]));
                   setTier(t.key, fn);
                 }}
-                onDone={() => setOpen((o) => o.filter((k) => k !== t.key))}
+                onDone={() => {
+                  setOpen((o) => o.filter((k) => k !== t.key));
+                  setFocus({ key: t.key, on: "edit" });
+                }}
                 onRemove={tiers.length > 1 ? () => change((f) => ({ ...f, qty: { ...f.qty, tiers: f.qty.tiers.filter((x) => x.key !== t.key) } })) : undefined}
               />
             ) : (
@@ -133,7 +136,16 @@ function Tiers({ form, change, err, title }: PartProps & { title: string }) {
                   <p className="text-[14.5px] font-semibold text-ink">{name}</p>
                   <p className="text-[12.5px] text-fg-2">{t.items.map((x) => x.name).join(", ")}</p>
                 </div>
-                <button type="button" aria-label={`Editar ${name}`} onClick={() => setOpen((o) => [...o, t.key])} className="hit relative text-[13px] font-semibold text-ink underline underline-offset-4">
+                <button
+                  type="button"
+                  aria-label={`Editar ${name}`}
+                  autoFocus={focus?.on === "edit" && focus.key === t.key}
+                  onClick={() => {
+                    setOpen((o) => [...o, t.key]);
+                    setFocus({ key: t.key, on: "name" });
+                  }}
+                  className="hit relative text-[13px] font-semibold text-ink underline underline-offset-4"
+                >
                   Editar
                 </button>
               </div>
@@ -154,16 +166,28 @@ function Tiers({ form, change, err, title }: PartProps & { title: string }) {
           </fieldset>
         );
       })}
-      <AddLink onClick={() => change((f) => ({ ...f, qty: { ...f.qty, tiers: [...f.qty.tiers, { key: newId(), name: "", prices: {}, items: [] }] } }))}>Outro grupo de {talk.many}</AddLink>
+      {extra > 0 && (
+        <Wrong>
+          {`São até ${MAX_FLAVOR_CHOICES} ${talk.many} por item, somando os grupos. Tire ${extra}.`}
+        </Wrong>
+      )}
+      <AddLink
+        onClick={() => {
+          const key = newId();
+          setFocus({ key, on: "name" });
+          change((f) => ({ ...f, qty: { ...f.qty, tiers: [...f.qty.tiers, { key, name: "", prices: {}, items: [] }] } }));
+        }}
+      >
+        Outro grupo de {talk.many}
+      </AddLink>
     </>
   );
 }
 
-function TierEditor({ tier, talk, wrong, onChange, onDone, onRemove }: { tier: TierRow; talk: ReturnType<typeof flavorTalk>; wrong?: string; onChange: (fn: (t: TierRow) => TierRow) => void; onDone: () => void; onRemove?: () => void }) {
+function TierEditor({ tier, talk, wrong, autoFocus, onChange, onDone, onRemove }: { tier: TierRow; talk: ReturnType<typeof flavorTalk>; wrong?: string; autoFocus?: boolean; onChange: (fn: (t: TierRow) => TierRow) => void; onDone: () => void; onRemove?: () => void }) {
   const [text, setText] = useState("");
-  /** "Brigadeiro, beijinho" de uma vez: cada nome vira um sabor */
   const add = (typed: string) => {
-    const names = typed.split(/[,;\n]/).map((n) => n.replace(/\s+/g, " ").trim().slice(0, 60)).filter(Boolean);
+    const names = splitNames(typed);
     setText("");
     if (names.length) onChange((t) => ({ ...t, items: [...t.items, ...names.map((name) => ({ id: newId(), name }))] }));
   };
@@ -171,7 +195,7 @@ function TierEditor({ tier, talk, wrong, onChange, onDone, onRemove }: { tier: T
     <div className="grid gap-2.5">
       <label className="grid gap-1">
         <span className="text-[12.5px] text-fg-2">Nome do grupo (opcional)</span>
-        <Input value={tier.name} onChange={(e) => onChange((t) => ({ ...t, name: e.target.value }))} placeholder="Ex.: Tradicional" maxLength={40} className="font-semibold" />
+        <Input value={tier.name} onChange={(e) => onChange((t) => ({ ...t, name: e.target.value }))} placeholder="Ex.: Tradicional" maxLength={40} autoFocus={autoFocus} className="font-semibold" />
       </label>
       {tier.items.length > 0 && (
         <ul className="flex flex-wrap gap-1.5">
@@ -191,7 +215,7 @@ function TierEditor({ tier, talk, wrong, onChange, onDone, onRemove }: { tier: T
           <Input
             name={itemsKey(tier.key)}
             value={text}
-            onChange={(e) => (/[,;]/.test(e.target.value) ? add(e.target.value) : setText(e.target.value))}
+            onChange={(e) => (splitReady(e.target.value) ? add(e.target.value) : setText(e.target.value))}
             onKeyDown={(e) => {
               if (e.key !== "Enter") return;
               e.preventDefault();
@@ -206,7 +230,17 @@ function TierEditor({ tier, talk, wrong, onChange, onDone, onRemove }: { tier: T
         <Wrong>{wrong}</Wrong>
       </div>
       <div className="flex items-center justify-between">
-        <button type="button" onClick={onDone} disabled={!tier.items.length} className="hit relative text-[13px] font-semibold text-ink underline underline-offset-4 disabled:opacity-40">
+        {/* o que está escrito sem vírgula entra junto; sem o preventDefault, sair do campo mexeria a tela e o toque se perderia */}
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            add(text);
+            onDone();
+          }}
+          disabled={!tier.items.length && !splitNames(text).length}
+          className="hit relative text-[13px] font-semibold text-ink underline underline-offset-4 disabled:opacity-40"
+        >
           Pronto
         </button>
         {onRemove && (

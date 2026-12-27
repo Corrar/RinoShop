@@ -5,10 +5,10 @@ import { ChevronDown, Plus } from "lucide-react";
 import { Input } from "@/components/ui/field";
 import { packUnits, type ChargeTrade } from "@/lib/charge-mode";
 import { money, parseMoney } from "@/lib/format";
-import { SERVES_MAX, UNIT, amountInput, amountText, parseAmount, type MeasureUnit } from "@/lib/measure";
+import { SERVES_MAX, UNIT, amountInput, amountText, type MeasureUnit } from "@/lib/measure";
 import { cn } from "@/lib/utils";
-import { PRICE, changeUnit, dropPack, minChoices, nameKey, newId, packChoices, priceKey, stepChoices, unitChoices, type ChargeForm, type FinishRow, type MeasurePart, type PackRow } from "./form";
-import { AddLink, Block, Pills, Price, RemoveButton, Title, Wrong, nameField } from "./ui";
+import { PRICE, changeUnit, dropPack, minChoices, nameKey, newId, packChoices, priceKey, readMinimum, stepChoices, unitChoices, type ChargeForm, type FinishRow, type MeasurePart, type PackRow } from "./form";
+import { AddLink, Block, PRICE_W, Pills, Price, RemoveButton, Title, Wrong, nameField, priceRow, priceRowName, priceRowPrice } from "./ui";
 
 export type PartProps = {
   form: ChargeForm;
@@ -89,7 +89,7 @@ export function Quantities({ form, change, trade, err }: PartProps) {
                 )}
                 {hint && <p className={cn("text-[12.5px] text-fg-2", p.own && "mt-1 pl-1")}>{hint}</p>}
               </div>
-              {!on && <Price name={priceKey(p.id)} value={p.price} onChange={(price) => setPack(p.id, { price })} label={`Preço de ${p.name || "cada quantidade"}`} wrong={Boolean(err(priceKey(p.id)))} className="w-[116px]" />}
+              {!on && <Price name={priceKey(p.id)} value={p.price} onChange={(price) => setPack(p.id, { price })} label={`Preço de ${p.name || "cada quantidade"}`} wrong={Boolean(err(priceKey(p.id)))} className={PRICE_W} />}
               <RemoveButton label={`Tirar ${p.name || "quantidade"}`} disabled={packs.length === 1} onClick={() => change((f) => ({ ...f, qty: dropPack(f.qty, p.id) }))} />
             </div>
             <Wrong>{wrong}</Wrong>
@@ -126,8 +126,13 @@ export function stepText(unit: MeasureUnit, step: number): string {
 export function MeasureFields({ form, change, trade, err, wire }: PartProps) {
   const m = form.measure;
   const [steps, setSteps] = useState(false);
-  // menor pedido sendo digitado; null = mostra o que vale
+  // menor pedido sendo digitado (só vale ao sair do campo: no meio de "1500" está "150"); null = mostra o que vale
   const [typedMin, setTypedMin] = useState<string | null>(null);
+  const [wrongMin, setWrongMin] = useState("");
+  const showMin = () => {
+    setTypedMin(null);
+    setWrongMin("");
+  };
   const set = (v: Partial<MeasurePart>) => change((f) => ({ ...f, measure: { ...f.measure, ...v } }));
   const servable = (trade === "sweets" || trade === "food") && (m.unit === "kg" || m.unit === "l");
   return (
@@ -138,7 +143,7 @@ export function MeasureFields({ form, change, trade, err, wire }: PartProps) {
         options={unitChoices(trade, m.unit).map((value) => ({ value, text: UNIT[value].label }))}
         value={m.unit}
         onPick={(unit) => {
-          setTypedMin(null);
+          showMin();
           change((f) => ({ ...f, measure: changeUnit(f.measure, unit) }));
         }}
       />
@@ -167,7 +172,7 @@ export function MeasureFields({ form, change, trade, err, wire }: PartProps) {
             options={minChoices(m).map((value) => ({ value, text: amountText(m.unit, value) }))}
             value={m.min}
             onPick={(min) => {
-              setTypedMin(null);
+              showMin();
               set({ min });
             }}
           />
@@ -182,18 +187,30 @@ export function MeasureFields({ form, change, trade, err, wire }: PartProps) {
                 inputMode="decimal"
                 value={typedMin ?? amountInput(m.unit, m.min)}
                 onChange={(e) => {
-                  const text = e.target.value.replace(/[^\d.,]/g, "");
-                  setTypedMin(text);
-                  const min = parseAmount(m.unit, text);
-                  if (min) set({ min });
+                  setTypedMin(e.target.value.replace(/[^\d.,]/g, ""));
+                  setWrongMin("");
                 }}
-                // o que não deu para ler volta ao último valor certo
-                onBlur={() => setTypedMin(null)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter") return;
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                }}
+                // o que não vale volta ao mínimo de antes, e a tela diz por quê
+                onBlur={() => {
+                  if (typedMin == null) return;
+                  const { min, error } = readMinimum(m.unit, typedMin);
+                  showMin();
+                  if (min) set({ min });
+                  if (error) setWrongMin(error);
+                }}
+                enterKeyHint="done"
+                aria-invalid={wrongMin ? true : undefined}
                 maxLength={7}
                 className="w-20! text-center font-semibold"
               />
               {m.unit === "100g" ? "g" : UNIT[m.unit].label}
             </label>
+            <Wrong>{wrongMin}</Wrong>
           </div>
         )}
       </div>
@@ -217,7 +234,6 @@ export function MeasureFields({ form, change, trade, err, wire }: PartProps) {
         </div>
       )}
       <input type="hidden" name="charge" value={wire} />
-      <Wrong>{err("charge")}</Wrong>
     </Block>
   );
 }
@@ -234,8 +250,8 @@ export function Finishes({ form, change, trade, err }: PartProps) {
       <Title extra="(opcional)">Algum material ou acabamento muda o preço?</Title>
       {finishes.map((x) => (
         <div key={x.id} className="grid gap-1">
-          <div className="flex items-start gap-2.5">
-            <div className="min-w-0 flex-1">
+          <div className={cn(priceRow, "items-start")}>
+            <div className={priceRowName}>
               <Input
                 name={nameKey(x.id)}
                 aria-label="Nome do material"
@@ -259,9 +275,9 @@ export function Finishes({ form, change, trade, err }: PartProps) {
               </span>
             </div>
             {x.how !== "included" && (
-              <span className="flex items-center gap-1.5 text-[15px] text-fg-3">
+              <span className={cn("flex items-center gap-1 text-[15px] text-fg-3", priceRowPrice)}>
                 +
-                <Price name={priceKey(x.id)} value={x.price} onChange={(price) => setRow(x.id, { price })} label={`Quanto soma ${x.name || "o material"}`} wrong={Boolean(err(priceKey(x.id)))} className="w-[108px]" />
+                <Price name={priceKey(x.id)} value={x.price} onChange={(price) => setRow(x.id, { price })} label={`Quanto soma ${x.name || "o material"}`} wrong={Boolean(err(priceKey(x.id)))} className={PRICE_W} />
               </span>
             )}
             <span className="grid h-11 place-items-center">

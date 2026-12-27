@@ -4,7 +4,7 @@ import {
   type ChargeMode, type ChargeTrade, type Finish,
 } from "@/lib/charge-mode";
 import { MAX_MONEY_CENTS, centsToInput, parseMoney } from "@/lib/format";
-import { defaultMeasure, parseMeasure, type Measure, type MeasureUnit } from "@/lib/measure";
+import { AMOUNT_MAX, amountText, defaultMeasure, parseAmount, parseMeasure, type Measure, type MeasureUnit } from "@/lib/measure";
 import { shownPrice, type PriceType, type ShownPrice } from "@/lib/price-type";
 import { typedMoneyError } from "@/lib/typed-money";
 
@@ -112,6 +112,38 @@ export function flavorTalk(title: string) {
     : { word: "opção", one: "uma opção", other: "Outra opção", many: "opções" };
 }
 
+/** A vírgula de um número ("1,5 litro") não separa; "36,38,40" é uma lista de tamanhos */
+const DECIMAL = "\u0001";
+const keepDecimals = (text: string) =>
+  text.replace(/\d+(?:,\d+)+/g, (run: string, at: number) => {
+    const parts = run.split(",");
+    const list = parts.length > 2 || (parts.every((p) => p.length > 1) && !/^\s*\p{L}/u.test(text.slice(at + run.length)));
+    return list ? run : run.replaceAll(",", DECIMAL);
+  });
+
+/** "Brigadeiro, beijinho" de uma vez: cada nome vira um sabor */
+export const splitNames = (text: string): string[] =>
+  keepDecimals(text)
+    .split(/[,;\n]/)
+    .map((n) => clean(n.replaceAll(DECIMAL, ",")).slice(0, 60))
+    .filter(Boolean);
+
+/** Já dá para separar enquanto a pessoa digita? Depois de "1," ainda pode vir "1,5 litro" */
+export const splitReady = (text: string) => !/\d,\d*$/.test(text) && /[,;\n]/.test(keepDecimals(text));
+
+/** "Outro pedido mínimo" digitado por inteiro: o valor, ou por que não vale (vazio não é erro) */
+export function readMinimum(unit: MeasureUnit, text: string): { min?: number; error?: string } {
+  const t = text.trim();
+  if (!t) return {};
+  const min = parseAmount(unit, t);
+  if (min && min <= AMOUNT_MAX) return { min };
+  const n = Number(t.replace(",", "."));
+  if (!(n > 0)) return { error: n === 0 ? "Escreva um número maior que zero." : "Não deu para ler. Escreva só o número, como 1,5." };
+  // digitou em gramas na medida de kg
+  if (unit === "kg" && Number.isInteger(n) && n <= AMOUNT_MAX) return { error: `Use kg. Para ${n.toLocaleString("pt-BR")} g, escreva ${(n / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 3 })}.` };
+  return { error: `O pedido mínimo vai até ${amountText(unit, AMOUNT_MAX)}.` };
+}
+
 /* ------------------------------ abrir e trocar ------------------------------ */
 
 const blankRow = (id: string): FlavorRow => ({ id, name: "", price: "" });
@@ -216,6 +248,9 @@ export function switchMode(f: ChargeForm, mode: ChargeMode): ChargeForm {
   const rows = items.map(({ id, name, minutes }) => ({ id, name, price: "", ...(minutes ? { minutes } : {}) }));
   return to === "fixed" ? { ...next, fixed: { ...f.fixed, on: true, rows } } : { ...next, measure: { ...f.measure, on: true, rows } };
 }
+
+/** Materiais escritos no "por kg" que não valem no jeito de agora: a tela avisa, em vez de sumir com eles */
+export const lostFinishes = (f: ChargeForm): string[] => (f.mode === "measure" ? [] : named(f.measure.finishes).map((x) => clean(x.name)));
 
 const cheapestText = (texts: readonly string[]) => texts.reduce<string>((a, b) => ((readPrice(b) ?? 0) > 0 && (!a || readPrice(b)! < readPrice(a)!) ? b : a), "");
 
@@ -367,10 +402,12 @@ export function resolveCharge(w: ChargeWire, others: readonly OptionGroup[]): Re
     }
     case "qty": {
       const q = w.qty;
-      const packs = q.packs.filter((p) => clean(p.name) || p.price.trim());
+      // com sabores o preço fica nos grupos: linha sem nome, mas com preço em algum deles, também conta
+      const priced = (p: PackRow) => (q.on ? q.tiers.some((t) => t.prices[p.id]?.trim()) : p.price.trim());
+      const packs = q.packs.filter((p) => clean(p.name) || priced(p));
       if (!packs.length) fail("charge", "Coloque pelo menos uma quantidade.");
       names(packs, "quantidade");
-      const ids = new Set(packs.map((p) => p.id));
+      const ids = new Set(q.packs.map((p) => p.id));
       const base = { id: q.id, name: clean(q.name) || PACK_GROUP, rest: plain };
       const cleanPack = ({ own: _own, price: _price, ...p }: PackRow) => {
         void _own;
@@ -393,7 +430,7 @@ export function resolveCharge(w: ChargeWire, others: readonly OptionGroup[]): Re
           else if (seen.has(n)) fail(itemsKey(t.key), `“${clean(i.name)}” está repetido.`);
           seen.add(n);
         }
-        if (Object.keys(t.prices).some((k) => !ids.has(k))) fail("charge", "Há preço de uma quantidade que não está mais na lista. Recarregue a página e tente de novo.");
+        if (Object.entries(t.prices).some(([k, v]) => v.trim() && !ids.has(k))) fail("charge", "Há preço de uma quantidade que não está mais na lista. Recarregue a página e tente de novo.");
         return {
           name: clean(t.name),
           items: t.items.map((i) => ({ ...i, name: clean(i.name) })),

@@ -193,7 +193,7 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     sortOrder: v.sortOrder,
     options,
     ...(charge ? { measure: charge.measure ?? Prisma.DbNull } : {}),
-    // sob encomenda não tem estoque: a loja pede ao fornecedor quando o pedido chega
+    // sob encomenda não tem estoque: a loja faz (ou vai buscar) quando o pedido chega
     leadTimeDays: v.leadTimeDays,
     stock: v.leadTimeDays ? null : v.stock,
     // estoque zerado não vende, mesmo com "À venda" marcado

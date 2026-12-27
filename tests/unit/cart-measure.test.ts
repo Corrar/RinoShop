@@ -3,7 +3,8 @@ import {
   addLine, buildOrderMessage, choicePrice, computeTotals, lineStillSold, parseOptionGroups, removeSent, resolveLines, resolveOptions, setLineAmount, setLineNote, setLineQty,
   type CartProduct, type StoredLine,
 } from "@/lib/cart";
-import type { Measure } from "@/lib/measure";
+import { replaceLine } from "@/components/site/cart/edit-line";
+import { convertAmount, type Measure } from "@/lib/measure";
 
 const nbsp = (s: string) => s.replace(/\u00a0/g, " ");
 const kg: Measure = { unit: "kg", min: 1000, step: 500, weigh: true };
@@ -63,7 +64,7 @@ describe("quantidade com preço por sabor", () => {
     expect([total("c50", "beij"), total("c100", "beij"), total("c50", "chur"), total("c100", "chur")]).toEqual([7500, 13_000, 9000, 15_500]);
     const r = resolveOptions(sweetsOptions, ["chur", "c100"]);
     expect(r).toMatchObject({ ok: true, extra: 8000, ids: ["c100", "chur"] });
-    expect(r.chosen[1]).toEqual({ id: "chur", group: "Sabor", name: "Churros", price: 8000 });
+    expect(r.chosen[1]).toEqual({ id: "chur", group: "Sabor", name: "Churros", price: 8000, role: "flavor" });
     expect(choicePrice(sweetsOptions[1].choices[1], "c50")).toBe(1500);
     expect(resolveOptions(sweetsOptions, ["chur"]).ok).toBe(false);
   });
@@ -79,7 +80,7 @@ describe("linha por medida", () => {
     expect(l).toMatchObject({ qty: 1, amount: 2000, unitPrice: 20_500, lineTotal: 20_500, listPrice: 20_500, priceType: "ABOUT" });
     expect(l.measure).toEqual({ unit: "kg", asked: 2000, amount: 2000, rate: 6000, weigh: true });
     expect(l.chosen.map((c) => c.name)).toEqual(["2 kg", "Leitinho com morango", "Pasta americana", "Topo personalizado"]);
-    expect(l.chosen[1]).toEqual({ id: "leit", group: "Sabor", name: "Leitinho com morango", price: 1500, per: true });
+    expect(l.chosen[1]).toEqual({ id: "leit", group: "Sabor", name: "Leitinho com morango", price: 1500, per: true, role: "flavor" });
     const exact = new Map([["bolo", { ...cake, measure: { ...kg, step: 50 } }]]);
     expect(one(bag(2150), exact).lineTotal).toBe(21_850);
     // sabor de R$ 90/kg com chantilly e topo dá os mesmos valores
@@ -162,5 +163,66 @@ describe("total aproximado", () => {
     expect(lines[0]).toMatchObject({ qty: 2, unitPrice: 0, listPrice: 0, lineTotal: 0, priceType: "QUOTE" });
     expect(lines[0].measure).toBeUndefined();
     expect(computeTotals({ lines, mode: "PICKUP", deliveryFee: 0, coupon: null })).toMatchObject({ total: 0, estimate: "QUOTE" });
+  });
+});
+
+describe("a loja mudou o jeito de vender com o item na sacola", () => {
+  const plain: CartProduct = { id: "queijo", name: "Queijo", price: 3000, promoPrice: null, available: true };
+  const soldBy = (measure: Measure | null) => new Map([["queijo", { ...plain, measure }]]);
+  const grams: Measure = { unit: "100g", min: 1000, step: 1000, weigh: true };
+  const bag = (unit?: "kg" | "100g" | "hora", amount = 3000) => addLine([], "queijo", 1, "", [], undefined, amount, unit);
+
+  it("3 unidades não viram 1 kg calado: a sacola pede para conferir", () => {
+    const stored = addLine([], "queijo", 3);
+    const l = one(stored, soldBy(kg));
+    expect(l).toMatchObject({ qty: 1, amount: 1000, needsAmount: true });
+    // conferiu (mesmo sem mudar o número): segue
+    const ok = one(setLineAmount(stored, stored[0].key, kg, 1000), soldBy(kg));
+    expect(ok).toMatchObject({ amount: 1000, unit: "kg" });
+    expect(ok.needsAmount).toBeUndefined();
+  });
+  it("2 kg não viram 1 unidade calado", () => {
+    const stored = bag("kg", 2000);
+    expect(one(stored, soldBy(null))).toMatchObject({ qty: 1, lineTotal: 3000, needsAmount: true });
+    const fixed = setLineQty(stored, stored[0].key, 2);
+    expect(fixed[0]).toEqual({ key: "queijo", productId: "queijo", qty: 2, note: "" });
+    expect(one(fixed, soldBy(null)).needsAmount).toBeUndefined();
+  });
+  it("300 g continuam 300 g quando passa a vender por kg (e ao contrário)", () => {
+    expect(one(bag("100g"), soldBy({ ...kg, min: 100, step: 100 }))).toMatchObject({ amount: 300, unit: "kg", lineTotal: 900 });
+    expect(one(bag("100g"), soldBy({ ...kg, min: 100, step: 100 })).needsAmount).toBeUndefined();
+    expect(one(bag("kg", 1500), soldBy(grams))).toMatchObject({ amount: 15_000, unit: "100g" });
+    // 300 g abaixo do mínimo novo: vai para o mínimo, e avisa
+    expect(one(bag("100g"), soldBy(kg))).toMatchObject({ amount: 1000, needsAmount: true });
+  });
+  it("medidas que não se convertem voltam ao mínimo e avisam", () => {
+    expect(one(bag("hora"), soldBy(kg))).toMatchObject({ amount: 1000, needsAmount: true });
+    expect(convertAmount(3000, "hora", "kg")).toBeNull();
+  });
+  it("sacola antiga, sem a medida guardada, segue valendo como está", () => {
+    const l = one(bag(), soldBy(grams));
+    expect(l).toMatchObject({ amount: 3000, unit: "100g" });
+    expect(l.needsAmount).toBeUndefined();
+  });
+  it("somar com a linha de outra medida converte antes", () => {
+    expect(addLine(bag("100g"), "queijo", 1, "", [], undefined, 1000, "kg")[0]).toMatchObject({ amount: 1300, unit: "kg" });
+  });
+  it("medida estragada: sai de venda, nunca vai por unidade a preço de kg", () => {
+    expect(resolveLines(addLine([], "queijo", 2), soldBy({ unit: "arroba", min: 1, step: 1 } as unknown as Measure))).toEqual([]);
+  });
+});
+
+describe("editar um item da sacola", () => {
+  const ids = ["leit", "pasta", "topo"];
+  const it2 = { productId: "bolo", qty: 1, note: "", options: ["brig", "pasta", "topo"], amount: 2000, unit: "kg" as const };
+  it("dois toques em Salvar não dobram o peso", () => {
+    const l = addLine([], "bolo", 1, "", ids, undefined, 2000, "kg");
+    const once = replaceLine(l, l[0].key, it2);
+    expect(once).toHaveLength(1);
+    expect(replaceLine(once, l[0].key, it2)).toEqual(once);
+  });
+  it("igual a outra linha: as duas se juntam", () => {
+    const l = addLine(addLine([], "bolo", 1, "", ids, undefined, 2000, "kg"), "bolo", 1, "", it2.options, undefined, 1000, "kg");
+    expect(replaceLine(l, l[0].key, it2)).toMatchObject([{ amount: 3000 }]);
   });
 });

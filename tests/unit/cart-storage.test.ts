@@ -26,3 +26,7 @@ it("guarda a quantidade por medida e ignora a estragada", async () => {
   expect(got?.map((l) => l.amount)).toEqual([2000, undefined, undefined, undefined, undefined]);
   expect(got).toHaveLength(5);
 });
+it("a medida em que o cliente escolheu fica junto; desconhecida sai", async () => {
+  const line = (unit: unknown, amount: unknown = 3000) => ({ key: "p", productId: "p", qty: 1, note: "", amount, unit });
+  expect((await read([line("100g"), line("arroba"), line(undefined), line("kg", "x")]))?.map((l) => l.unit)).toEqual(["100g", undefined, undefined, undefined]);
+});

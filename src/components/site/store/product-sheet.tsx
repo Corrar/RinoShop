@@ -2,7 +2,7 @@
 
 import { canSchedule } from "@/lib/scheduled-order";
 import { daysText } from "@/lib/made-to-order";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Check, Clock, FileText, MessageCircle, Moon, PackageCheck, PauseCircle, Share2, ShoppingBag } from "lucide-react";
 import { resolveOptions, serviceInCart, unitPrice, type OptionGroup } from "@/lib/cart";
 import { productShareText, shownPrice } from "@/lib/price-type";
@@ -46,7 +46,7 @@ export function ProductSheet() {
 }
 
 function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: string }) {
-  const { store, enabled, add, closeProduct, openInfo, qtyByProduct, toast, cart, lines, editKey, saveEdit } = useStorePage();
+  const { store, enabled, add, closeProduct, openInfo, qtyByProduct, toast, cart, lines, editKey, saveEdit, productId } = useStorePage();
   // "Editar" da sacola: a ficha abre com o que já estava escolhido
   const [from] = useState(() => (editKey ? (cart?.lines.find((l) => l.key === editKey) ?? null) : null));
   const [said] = useState(() => splitChoiceNote(from?.note));
@@ -73,7 +73,8 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
       }),
     );
   });
-  const [amount, setAmount] = useState(() => (measure ? snapAmount(measure, from?.amount) : 1000));
+  // a sacola já converteu: 300 g continuam 300 g se a loja passou a vender por kg
+  const [amount, setAmount] = useState(() => (measure ? snapAmount(measure, lines.find((l) => l.key === from?.key)?.amount) : 1000));
   const [tried, setTried] = useState(false);
   // serviço: respostas às perguntas da loja (id da pergunta → resposta)
   const [answers, setAnswers] = useState<Record<string, string>>(from?.answers ?? {});
@@ -148,7 +149,14 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
     });
   }
 
+  // já foi para a sacola: a folha ainda está fechando, e o segundo toque poria de novo. Reabriu, vale outra vez
+  const sent = useRef(false);
+  useEffect(() => {
+    if (productId) sent.current = false;
+  }, [productId]);
+
   function submit() {
+    if (sent.current) return;
     if (missing || !opts.ok) {
       setTried(true);
       const el = groupsRef.current?.querySelector(`[data-group="${missing?.id}"]`);
@@ -185,12 +193,14 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
     }
     const much = measure ? amount : undefined;
     if (from) {
-      saveEdit(from.key, { productId: p.id, qty: measure || single ? 1 : Math.min(qty, maxQty), note: fullNote, options: opts.ids, answers, amount: much });
+      sent.current = true;
+      saveEdit(from.key, { productId: p.id, qty: measure || single ? 1 : Math.min(qty, maxQty), note: fullNote, options: opts.ids, answers, amount: much, unit: measure?.unit });
       return closeProduct();
     }
     // com movimento: o item voa até a sacola (sem aviso por cima); sem movimento: aviso normal
     const flies = !reducedMotion();
     if (add(p.id, single || measure ? 1 : Math.min(qty, maxQty), fullNote, opts.ids, answers, flies, much)) {
+      sent.current = true;
       if (flies) flyToCart(artRef.current);
       closeProduct();
     }
@@ -216,7 +226,8 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
 
       {/* conteúdo */}
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-3 sm:px-7 sm:pb-5 sm:pt-7">
+        {/* relative: o botão escondido (sr-only) das escolhas fica preso aqui; sem isso, o foco nele rolava a folha inteira */}
+        <div className="no-scrollbar relative min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-3 sm:px-7 sm:pb-5 sm:pt-7">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[12.5px] sm:text-[13px] text-fg-2">{p.section || (store.kind === "food" ? "Cardápio" : "Catálogo")}</div>
@@ -280,7 +291,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
             <p className="mt-3 flex items-start gap-2.5 rounded-[14px] bg-sunken/70 p-3 text-[12.5px] sm:text-[13px] leading-snug text-fg-2">
               <PackageCheck className="mt-px size-4 shrink-0 text-ink" strokeWidth={2.2} aria-hidden />
               <span>
-                <b className="font-semibold text-ink">Sob encomenda · até {daysText(p.leadTimeDays)}.</b> A loja providencia depois que você pede e
+                <b className="font-semibold text-ink">Sob encomenda · até {daysText(p.leadTimeDays)}.</b> A loja prepara depois que você pede e
                 avisa quando ficar pronto.
               </span>
             </p>

@@ -1,6 +1,6 @@
 import { money } from "@/lib/format";
 import { orderDiscounts } from "@/lib/cart";
-import { UNIT, amountText, isMeasurePart, measuredPrice, needsWeighing, perAmount, weighsTooMuch, type ItemMeasure, type MeasureUnit } from "@/lib/measure";
+import { UNIT, amountText, isMeasurePart, measuredPrice, needsWeighing, perAmount, weighsTooLittle, weighsTooMuch, type ItemMeasure, type MeasureUnit } from "@/lib/measure";
 import { priceEstimate } from "@/lib/price-type";
 import { repriceOrder, type AgreedOff } from "@/lib/weigh-order";
 
@@ -9,7 +9,7 @@ import { repriceOrder, type AgreedOff } from "@/lib/weigh-order";
    pela loja e pelo cliente. Puro: quem grava e cobra é o servidor (weighOrder).
    ========================================================================== */
 
-type Option = { id: string; group: string; name: string; price: number; per?: boolean };
+type Option = { id: string; group: string; name: string; price: number; per?: boolean; role?: string };
 /** o que estas contas leem de um item do pedido (OrderItem) */
 export type WeighLine = { name: string; qty: number; unitPrice: number; priceType?: string | null; options: readonly Option[]; measure?: ItemMeasure | null };
 /** peso digitado por posição do item no pedido (milésimos); null = ainda não deu para ler */
@@ -88,6 +88,27 @@ export const overAsked = (items: readonly WeighLine[], weights: Weights): string
     return amount != null && weighsTooMuch(measure.asked, amount) ? [`${item.name}: ${weighedText(measure, amount)}`] : [];
   });
 
+/** Itens que deram menos da metade do pedido: quase sempre faltou um número ("0,2" no lugar de "2") */
+export const underAsked = (items: readonly WeighLine[], weights: Weights): string[] =>
+  weighItems(items).flatMap(({ index, item, measure }) => {
+    const amount = weights[index];
+    return amount != null && weighsTooLittle(measure.asked, amount) ? [`${item.name}: ${weighedText(measure, amount)}`] : [];
+  });
+
+/** Pesos longe do que foi pedido, para mais ou para menos: o segundo toque que o servidor também exige (null = nada a perguntar) */
+export function farFromAsked(items: readonly WeighLine[], weights: Weights): { title: string; lines: string[] } | null {
+  const over = overAsked(items, weights);
+  const lines = [...over, ...underAsked(items, weights)];
+  return lines.length ? { title: over.length ? "Passou bastante do pedido" : "Deu bem menos que o pedido", lines } : null;
+}
+
+/** O nome do total depois de pesar: só é "final" quando não falta combinar outro item nem a entrega */
+export function totalLabel(o: { mode: string | null; deliveryCharged: number | null; items: readonly { priceType?: string | null }[] }): string {
+  const fee = o.mode === "DELIVERY" && o.deliveryCharged === null;
+  if (priceEstimate(o.items.map((i) => (i.priceType === "ABOUT" ? null : i.priceType)))) return `Total até agora${fee ? ", sem a entrega" : ""}`;
+  return fee ? "Total sem a entrega" : "Total final";
+}
+
 /** unidade que a loja digita, ao lado do campo */
 export const FIELD_UNIT: Record<MeasureUnit, string> = { kg: "kg", "100g": "g", l: "litros", m: "metros", m2: "m²", hora: "horas", diaria: "diárias" };
 
@@ -113,9 +134,12 @@ export function measuredNote(items: readonly Pick<WeighLine, "measure">[]): stri
   return items.flatMap((i) => (i.measure ? [lower(measureLine(i.measure))] : [])).join(" + ") || null;
 }
 
-/** Acréscimo de uma escolha: "+R$ 25,00" ou, por medida, "+R$ 15,00 /kg"; null = já incluso */
-export const optionPriceText = (o: Pick<Option, "price" | "per">, measure?: ItemMeasure | null) =>
-  o.price > 0 ? `+${money(o.price)}${o.per && measure ? ` ${UNIT[measure.unit].short}` : ""}` : null;
+/**
+ * Acréscimo de uma escolha: "+R$ 25,00" ou, por medida, "+R$ 15,00 /kg"; null = já incluso. Quantidade e sabor (`role`)
+ * são o preço do item, guardado como diferença: mostrar "+R$ 55,00" ao lado do sabor seria uma conta que ninguém fez
+ */
+export const optionPriceText = (o: Pick<Option, "price" | "per" | "role">, measure?: ItemMeasure | null) =>
+  o.price > 0 && !o.role ? `+${money(o.price)}${o.per && measure ? ` ${UNIT[measure.unit].short}` : ""}` : null;
 
 /** Por que o total ainda não fechou, para a loja e para o cliente; null = fechado */
 export function openValueText(items: readonly WeighLine[]): { store: string; customer: string } | null {

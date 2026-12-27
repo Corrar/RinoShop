@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { addLine, OPTION_ID_MAX, resolveLines, resolveOptions } from "@/lib/cart";
 import { splitCombo } from "@/components/painel/combo-lost";
 import { comboEligible, comboSaves, parseComboItems, saleView, type SaleRow } from "@/lib/combo";
@@ -57,6 +57,14 @@ describe("combo", () => {
     // por medida não há controle de estoque
     expect(saleView(row({ id: "x", measure, stock: 3 }), map(), "food")).toMatchObject({ measure, stock: null });
     expect(saleView(row({ id: "x", measure, priceType: "QUOTE" }), map(), "food").measure).toBeNull();
+    // medida estragada no banco: sai de venda e fica no log (uma vez), em vez de ir por unidade a preço de 1 kg
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const broken = row({ id: "estragado", measure: { unit: "arroba", min: 1, step: 1 } });
+    for (let i = 0; i < 2; i++) expect(saleView(broken, map(), "food")).toMatchObject({ measure: null, available: false });
+    expect(saleView({ ...broken, priceType: "QUOTE" }, map(), "food").available).toBe(true);
+    expect(comboEligible(broken)).toBe(false);
+    expect(log).toHaveBeenCalledTimes(1);
+    log.mockRestore();
   });
 
   it("dois itens com preço por sabor no mesmo combo: cada um com a sua escolha", () => {

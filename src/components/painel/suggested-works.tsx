@@ -8,6 +8,24 @@ import { cn } from "@/lib/utils";
 /** quantos trabalhos bastam para passar ao próximo passo */
 export const WORKS_GOAL = 3;
 
+/** Em Trabalhos realizados, com a loja ainda sem itens: o que falta para ela começar a receber pedidos */
+export function WorksNext({ works, nextHref }: { works: number; nextHref: string }) {
+  const left = Math.max(0, WORKS_GOAL - works);
+  return (
+    <section className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-[24px] bg-card p-4 shadow-float sm:p-5">
+      <div>
+        <h2 className="text-[16px] font-semibold text-ink">{left ? `${left === 1 ? "Falta" : "Faltam"} ${left} ${left === 1 ? "trabalho" : "trabalhos"}` : "Agora diga o que você faz"}</h2>
+        <p className="mt-0.5 text-[13px] leading-snug text-fg-2">
+          {left ? `Com ${WORKS_GOAL}, quem abre a sua página já entende o que você faz. Depois é só dizer os seus serviços.` : "Seus trabalhos já estão na página. Coloque os serviços para o cliente pedir orçamento."}
+        </p>
+      </div>
+      <ButtonLink href={left ? "/painel/trabalhos/novo" : nextHref} variant="primary" size="lg" className="w-full sm:w-auto sm:justify-self-start">
+        {left ? "Adicionar outro trabalho" : "Dizer o que eu faço"}
+      </ButtonLink>
+    </section>
+  );
+}
+
 /** Começo de quem vende pelo trabalho pronto: fotos (em Trabalhos realizados), serviços e orçamento */
 export function SuggestedWorks({ works, project, nextHref, page }: { works: number; project: boolean; /** onde dizer o que faz */ nextHref: string; page?: boolean }) {
   const shown = works >= WORKS_GOAL;

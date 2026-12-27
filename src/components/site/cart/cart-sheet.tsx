@@ -230,6 +230,8 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
   const pending = lines.find((l) => l.needsAnswers);
   // sabor, cor… que a loja não teria como adivinhar
   const undecided = lines.find((l) => l.needsChoice);
+  // a loja trocou "por unidade" por kg (ou o contrário): a quantidade que aparece não foi o cliente que escolheu
+  const unsure = lines.find((l) => l.needsAmount);
   // fora do dia ou horário de venda (agendando, o seletor já só mostra horas em que todos são vendidos)
   const offSale = scheduling ? undefined : lines.find((l) => productsById.get(l.productId)?.offHours);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -344,6 +346,13 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
       blocked("perguntas");
       return;
     }
+    if (unsure) {
+      const items = bodyRef.current?.querySelector<HTMLElement>('[data-field="items"]');
+      (items?.querySelector<HTMLElement>("[data-amount]") ?? items)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      toast.error(`${unsure.name} mudou na loja. Confira a quantidade antes de enviar.`);
+      blocked("perguntas");
+      return;
+    }
     if (undecided) {
       const items = bodyRef.current?.querySelector<HTMLElement>('[data-field="items"]');
       (items?.querySelector<HTMLElement>("[data-choice]") ?? items)?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -427,7 +436,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
       const res = await placeOrder({
         idemKey,
         storeId: store.id,
-        lines: lines.map((l) => ({ productId: l.productId, qty: l.qty, note: l.note, options: l.options ?? [], ...(l.measure ? { amount: l.measure.asked } : {}), ...(l.answers ? { answers: l.answers } : {}) })),
+        lines: lines.map((l) => ({ productId: l.productId, qty: l.qty, note: l.note, options: l.options ?? [], ...(l.measure ? { amount: l.measure.asked, unit: l.measure.unit } : {}), ...(l.answers ? { answers: l.answers } : {}) })),
         mode,
         coupon: sentCoupon,
         useReward: rewardApplied,
@@ -965,7 +974,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
           <p className="mt-5 sm:mt-6 flex items-start gap-2.5 rounded-[14px] border-[1.5px] border-line-2 p-3 sm:p-3.5 text-[12.5px] sm:text-[13px] leading-snug text-fg-2">
             <PackageCheck className="mt-px size-4 shrink-0 text-ink" strokeWidth={2.2} aria-hidden />
             <span>
-              <b className="font-semibold text-ink">Tem item sob encomenda.</b> A loja providencia depois que confirmar o pedido e ele fica
+              <b className="font-semibold text-ink">Tem item sob encomenda.</b> A loja prepara depois que confirmar o pedido e ele fica
               pronto em até {daysText(leadDays)}. Você acompanha tudo por aqui.
             </span>
           </p>

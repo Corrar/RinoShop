@@ -97,6 +97,23 @@ export function ReadyOrOrder({ lead, onLead, note, err }: { lead: number | null;
   );
 }
 
+/** Sob orçamento o prazo sai na resposta da loja. O que já estava gravado continua, à vista e com como tirar */
+export function SavedLead({ lead, onRemove }: { lead: number; onRemove: () => void }) {
+  return (
+    <Block label="Prazo da encomenda">
+      <input type="hidden" name="leadTimeDays" value={lead} />
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <Title hint="O cliente vê “Sob encomenda” neste item. Se tirar, você combina o prazo na resposta do orçamento.">Prazo de até {daysText(lead)}</Title>
+        </div>
+        <button type="button" onClick={onRemove} className="hit relative shrink-0 text-[13px] font-semibold text-ink underline underline-offset-4">
+          Tirar o prazo
+        </button>
+      </div>
+    </Block>
+  );
+}
+
 /** durações que o lojista escolhe (minutos); null = não informar */
 const DURATIONS: readonly (number | null)[] = [null, 15, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480];
 

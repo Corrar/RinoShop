@@ -108,5 +108,7 @@ describe("addReadyItems", () => {
     expect((sweet.options as { role: string }[]).map((g) => g.role)).toEqual(["pack", "flavor"]);
     expect(cake).toMatchObject({ price: 7500, measure: { unit: "kg", weigh: true }, stock: null });
     expect(table).toMatchObject({ price: 0, priceType: "QUOTE" });
+    expect((table.questions as { label: string }[]).map((q) => q.label)).toEqual(["Qual é o tema?", "Quantas unidades?", "Para que dia?"]);
+    expect(cake.questions).toEqual([]);
   });
 });

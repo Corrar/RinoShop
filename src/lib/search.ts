@@ -306,6 +306,7 @@ function runSearch(idx: SearchIndex, query: string, opts: SearchOptions, now: Da
         unit: p.unit,
         max: p.max,
         pack: p.pack,
+        about: p.about,
         imageUrl: p.imageUrl,
         ...(p.vehicle ? { vehicle: true as const, emoji: p.emoji } : {}),
         score: pSum * (0.3 + 0.7 * pCov * pCov),

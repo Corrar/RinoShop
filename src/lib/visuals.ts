@@ -56,8 +56,9 @@ const PRODUCT_RULES: [RegExp, string][] = [
   [/corte|escova|cabelo|progressiva/, "💇"],
   [/clareamento|limpeza|dente|aparelho|implante/, "🦷"],
   [/oculos|armacao|lente/, "👓"],
-  [/racao gado|sal mineral|\bgado\b/, "🐄"],
-  [/racao|petisco/, "🦴"],
+  [/\bracao gado|sal mineral|\bgado\b/, "🐄"],
+  // a palavra inteira: "decoracao" termina em "racao"
+  [/\brac(ao|oes)\b|petisco/, "🦴"],
   [/banho|tosa/, "🛁"],
   [/areia/, "🐈"],
   [/cimento|tijolo|piso/, "🧱"],
@@ -122,6 +123,8 @@ export function productEmoji(
   // o nome manda: "Lasanha" na seção "Pizzas" continua sendo lasanha; seção e tags só desempatam
   const name = normalize(product.name);
   for (const [re, emoji] of PRODUCT_RULES) if (re.test(name)) return emoji;
+  // "Decoração para mesa": o nome diz o que é; como seção ("Decoração" de uma loja de móveis) não quer dizer festa
+  if (/^decorac(ao|oes)\b/.test(name)) return "🎉";
   const extra = normalize(`${product.section ?? ""} ${product.tags ?? ""}`);
   for (const [re, emoji] of PRODUCT_RULES) if (re.test(extra)) return emoji;
   return category ? categoryEmoji(category) : "🛍️";

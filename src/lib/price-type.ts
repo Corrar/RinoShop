@@ -46,6 +46,8 @@ export type ShownPrice = {
   max?: number;
   /** por quantidade: a que tem o preço mostrado, já com artigo ("o meio cento") */
   pack?: string;
+  /** sob orçamento, em listas e links: o valor de referência ("a partir de R$ 400,00"); só informa */
+  about?: number;
 };
 
 /** "Meio cento" → "o meio cento"; "Dúzia" → "a dúzia"; "50 unidades" → "por 50 unidades" */
@@ -100,12 +102,27 @@ export function shownPrice(p: Priced & { options: readonly RequiredGroup[]; meas
 }
 
 /**
+ * A promoção de um preço mostrado: o que vai riscado ("R$ 25,90" ou, com preço por sabor, "R$ 25,90 a R$ 38,40",
+ * igual ao preço de agora) e quanto por cento. Por sabor cada um tem o seu desconto: `pct` null. null = sem promoção
+ */
+export function promoOf(p: Priced & Pick<ShownPrice, "max">): { was: string; pct: number | null } | null {
+  const now = valueOf(p);
+  const type = cleanPriceType(p.priceType);
+  if (now >= p.price || type === "QUOTE") return null;
+  if (type !== "FROM" && p.max != null && p.max > now) return { was: `${money(p.price)} a ${money(p.max + p.price - now)}`, pct: null };
+  return { was: money(p.price), pct: Math.round((1 - now / p.price) * 100) };
+}
+
+/** No selo: "-22%" ou, sem um número só, "Promoção"; "" = sem selo */
+export const promoLabel = (promo: { pct: number | null } | null): string => (!promo ? "" : promo.pct === null ? "Promoção" : promo.pct > 0 ? `-${promo.pct}%` : "");
+
+/**
  * Preço como o cliente lê: "R$ 50,00", "Grátis", "a partir de R$ 50,00" ou "Sob orçamento"; por medida e por
  * quantidade, "R$ 60,00 a R$ 90,00 o kg" e "a partir de R$ 75,00 o meio cento" (use com shownPrice)
  */
-export function priceText(p: Priced & Pick<ShownPrice, "unit" | "max" | "pack">): string {
+export function priceText(p: Priced & Pick<ShownPrice, "unit" | "max" | "pack" | "about">): string {
   const type = cleanPriceType(p.priceType);
-  if (type === "QUOTE") return "Sob orçamento";
+  if (type === "QUOTE") return p.about ? `Sob orçamento · a partir de ${money(p.about)}` : "Sob orçamento";
   const value = valueOf(p);
   const of = p.unit ? UNIT[p.unit].price : p.pack;
   if (of && value > 0) return `${type === "FROM" ? "a partir de " : ""}${money(value)}${type !== "FROM" && p.max && p.max > value ? ` a ${money(p.max)}` : ""} ${of}`;

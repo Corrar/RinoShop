@@ -1,4 +1,5 @@
 import type { BoardOrder } from "@/lib/orders";
+import { changePair } from "@/lib/change-for";
 import { isComboPart, orderDeliveryText, orderDiscounts } from "@/lib/cart";
 import { splitChoiceNote } from "@/lib/choice-ask";
 import { isMeasurePart } from "@/lib/measure";
@@ -111,7 +112,7 @@ function paymentRows(o: TicketOrder): Row[] {
   const how = o.payment ? (PAY[o.payment] ?? o.payment) : "A combinar";
   return [
     { k: "pair", l: "Pagamento", r: paid ? "Pix (já pago)" : how, s: "sm", b: true },
-    ...(o.payment === "CASH" ? [{ k: "pair", l: "Troco para", r: o.changeFor ? money(o.changeFor) : "sem troco", s: "sm" } satisfies Row] : []),
+    ...(o.payment === "CASH" ? [{ k: "pair", l: changePair(o)[0], r: changePair(o)[1], s: "sm" } satisfies Row] : []),
   ];
 }
 

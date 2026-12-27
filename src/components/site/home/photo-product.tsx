@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { money } from "@/lib/format";
 import { photoName } from "@/lib/home-shelves";
+import { promoOf } from "@/lib/price-type";
 import { closedByHours } from "@/lib/hours";
 import type { PhotoTile as Item } from "@/lib/queries/public";
 import { productEmoji } from "@/lib/visuals";
@@ -27,8 +28,8 @@ function PriceLine({ item, unit, className }: { item: Item; unit: string | null;
       {item.priceType === "FROM" && <small className="text-[11.5px] font-normal tracking-normal text-fg-2 sm:text-[12.5px]">a partir de</small>}
       <b className={cn("font-bold", promo != null ? "text-mint" : "text-ink")}>{money(now)}</b>
       {item.priceType !== "FROM" && item.max != null && item.max > now && <b className={cn("font-bold", promo != null ? "text-mint" : "text-ink")}>a {money(item.max)}</b>}
-      {promo != null && <s className="text-[11.5px] font-normal text-fg-3 sm:text-[12.5px]">{money(item.price)}</s>}
       {unit && <small className="text-[11.5px] font-normal tracking-normal text-fg-2 sm:text-[12.5px]">{unit}</small>}
+      {promo != null && <s className="text-[11.5px] font-normal text-fg-3 sm:text-[12.5px]">{promoOf(item)?.was}</s>}
     </span>
   );
 }

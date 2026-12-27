@@ -7,7 +7,8 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { OPEN_ORDER_STATUS, ORDER_NEXT, type OrderStatus } from "@/lib/constants";
-import { orderPixView, type OrderPixView } from "@/lib/order-pix";
+import { orderPixAmount, orderPixView, type OrderPixView } from "@/lib/order-pix";
+import { money } from "@/lib/format";
 import { onlyDigits, phoneDigits } from "@/lib/utils";
 import { containsPlain } from "@/lib/accents";
 import { visibleStoreWhere } from "@/lib/billing";
@@ -67,11 +68,17 @@ import {
   paymentRefused,
   type CartCoupon,
   type ChosenOption,
+  type OptionRole,
   type CartProduct,
   type FulfillmentMode,
 } from "@/lib/cart";
+import { changeShort } from "@/lib/change-for";
+import { reachableOrders } from "@/lib/whatsapp/reach";
 import { choiceAsks } from "@/lib/choice-ask";
-import { AMOUNT_MAX, amountText, isMeasurePart, needsWeighing, readItemMeasure, validAmount, weighsTooMuch, type ItemMeasure } from "@/lib/measure";
+import {
+  AMOUNT_MAX, MEASURE_UNITS, amountText, isMeasurePart, needsWeighing, readItemMeasure, validAmount, weighsTooLittle, weighsTooMuch,
+  type ItemMeasure, type MeasureUnit,
+} from "@/lib/measure";
 import {
   ORDER_VALUE_MAX,
   WEIGHT_MAX,
@@ -96,6 +103,8 @@ export const orderInputSchema = z.object({
         qty: z.number().int().min(1).max(MAX_QTY),
         /** por kg ou medida: quanto, em milésimos da unidade (a `qty` vai em 1) */
         amount: z.number().int().min(1).max(AMOUNT_MAX).optional(),
+        /** a medida em que o cliente escolheu (tela antiga não manda): 300 de "100 g" não são 300 de kg */
+        unit: z.enum(MEASURE_UNITS).optional(),
         note: z.string().max(NOTE_MAX).default(""),
         /** ids das opções escolhidas (adicionais/variações) */
         options: z.array(z.string().max(OPTION_ID_MAX)).max(80).optional(),
@@ -243,7 +252,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
         note,
         options,
         ...(answers ? { answers } : {}),
-        ...(l.amount ? { amount: l.amount } : {}),
+        ...(l.amount ? { amount: l.amount, ...(l.unit ? { unit: l.unit } : {}) } : {}),
       };
     }),
     byId,
@@ -399,9 +408,11 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
 }
 
 /** A quantidade pedida combina com o jeito que o item é vendido agora? null = combina */
-function amountError(p: CartProduct, l: { qty: number; amount?: number }): string | null {
+function amountError(p: CartProduct, l: { qty: number; amount?: number; unit?: MeasureUnit }): string | null {
   if (!p.measure) return l.amount == null ? null : `${p.name}: a loja mudou o jeito de vender este item. Tire da sacola e escolha de novo.`;
   if (l.amount == null || l.qty !== 1) return `${p.name}: este item agora é vendido ${soldByText(p.measure.unit)}. Abra o item e escolha a quantidade.`;
+  // o mesmo número noutra medida é outra quantidade (300 g virariam 3 kg)
+  if (l.unit && l.unit !== p.measure.unit) return `${p.name}: este item mudou desde que você abriu a sacola e agora é vendido ${soldByText(p.measure.unit)}. Atualize a página e confira a quantidade.`;
   if (validAmount(p.measure, l.amount)) return null;
   return `${p.name}: a loja mudou as quantidades deste item (a partir de ${amountText(p.measure.unit, p.measure.min)}). Atualize a página e escolha de novo.`;
 }
@@ -434,6 +445,7 @@ function readChosen(raw: unknown): ChosenOption[] {
       price: typeof x.price === "number" ? x.price : 0,
       ...(cleanOptionMinutes(x.minutes) ? { minutes: x.minutes as number } : {}),
       ...(x.per === true ? { per: true as const } : {}),
+      ...(x.role === "pack" || x.role === "flavor" ? { role: x.role as OptionRole } : {}),
     }));
 }
 
@@ -647,7 +659,7 @@ function sameSlot(saved: SavedSubmission, items: OrderItem[], raw: CheckoutInput
 async function sameSubmission(saved: SavedSubmission, input: CheckoutInput) {
   const items = readOrderItems(saved.items);
   const asWas = askedMoney(saved, items);
-  // pesar pode ter tirado um troco que ficou menor que o total
+  // pedidos de antes: ao pesar, o troco que deixava de cobrir o total era apagado
   const changeDropped = saved.changeFor === null && items.some((i) => i.measure?.done);
   const savedLines = items.map((i) => ({
     productId: i.productId,
@@ -1379,8 +1391,8 @@ export type WeighResult =
       changed: boolean;
       /** corrigiu um pedido que já estava Pronto */
       corrected: boolean;
-      /** o troco pedido ficou menor que o total e saiu: a loja combina de novo */
-      changeDropped: number | null;
+      /** o cliente pediu troco para este valor, que ficou menor que o total: a loja combina de novo */
+      changeShort: number | null;
     }
   | { ok: false; code: "TOO_MUCH" | "PAID" | "CHANGED" | "INVALID"; message: string };
 
@@ -1399,6 +1411,7 @@ export async function weighOrder(
   weights: readonly { index: number; amount: number }[],
   opts: { confirmed?: boolean; from?: OrderStatus } = {},
 ): Promise<WeighResult> {
+  // TOO_MUCH: muito mais ou muito menos que o pedido; a tela pergunta de novo e manda `confirmed`
   const no = (code: "TOO_MUCH" | "PAID" | "CHANGED" | "INVALID", message: string): WeighResult => ({ ok: false, code, message });
   return db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT 1 FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`;
@@ -1425,15 +1438,16 @@ export async function weighOrder(
 
     // só o que muda de verdade: o segundo toque igual acha tudo gravado
     const edits = [...news].filter(([i, amount]) => !items[i].measure!.done || items[i].measure!.amount !== amount);
-    if (!edits.length) return { ok: true, total: o.total, status: o.status, changed: false, corrected: false, changeDropped: null };
+    if (!edits.length) return { ok: true, total: o.total, status: o.status, changed: false, corrected: false, changeShort: null };
     if (opts.from && opts.from !== o.status) return no("CHANGED", MOVED);
     if (o.status === "READY" && (o.paidAt || o.pixClaimedAt))
       return no("PAID", o.paidAt ? "Este pedido já foi pago. Combine a diferença direto com o cliente." : "O cliente já avisou que pagou o Pix. Combine a diferença direto com ele.");
+    const said = ([i, amount]: [number, number]) => `${items[i].name}: deu ${amountText(items[i].measure!.unit, amount)} e o cliente pediu ${amountText(items[i].measure!.unit, items[i].measure!.asked)}.`;
     const over = edits.find(([i, amount]) => weighsTooMuch(items[i].measure!.asked, amount));
-    if (over && !opts.confirmed) {
-      const { name, measure } = items[over[0]];
-      return no("TOO_MUCH", `${name}: deu ${amountText(measure!.unit, over[1])} e o cliente pediu ${amountText(measure!.unit, measure!.asked)}. Combine com ele antes e confirme de novo.`);
-    }
+    if (over && !opts.confirmed) return no("TOO_MUCH", `${said(over)} Combine com ele antes e confirme de novo.`);
+    // a tela pede o mesmo segundo toque: sem ele, 0,2 no lugar de 2 cobraria um décimo
+    const under = edits.find(([i, amount]) => weighsTooLittle(items[i].measure!.asked, amount));
+    if (under && !opts.confirmed) return no("TOO_MUCH", `${said(under)} É bem menos que o pedido. Confira o número e confirme de novo.`);
 
     const next = items.map((i) => ({ ...i }));
     const saved = [...rows] as Record<string, unknown>[];
@@ -1446,7 +1460,8 @@ export async function weighOrder(
     const money = repriceOrder(o, next.reduce((s, i) => s + i.qty * i.unitPrice, 0), savedOff(rows));
     if (money.subtotal > ORDER_VALUE_MAX || money.total > ORDER_VALUE_MAX) return no("INVALID", "O valor passou do máximo de um pedido pelo app. Confira a quantidade.");
     // (com item "a partir de" junto o total ainda não fechou, mas já passou do troco)
-    const changeDropped = o.changeFor !== null && o.changeFor < money.total ? o.changeFor : null;
+    // o pedido de troco fica gravado: as telas dizem "a combinar", nunca "sem troco"
+    const short = changeShort({ changeFor: o.changeFor, total: money.total }) ? o.changeFor : null;
     const ready = o.status === "ACCEPTED" && !needsWeighing(next);
 
     // as mesmas linhas da tabela de itens (relatórios): iguais entre si, tanto faz qual recebe o peso
@@ -1464,11 +1479,10 @@ export async function weighOrder(
       data: {
         ...money,
         items: saved as Prisma.InputJsonValue,
-        ...(changeDropped !== null ? { changeFor: null } : {}),
         ...(ready ? { status: "READY" as const, readyAt: new Date() } : {}),
       },
     });
-    return { ok: true, total: money.total, status: ready ? "READY" : o.status, changed: true, corrected: o.status === "READY", changeDropped };
+    return { ok: true, total: money.total, status: ready ? "READY" : o.status, changed: true, corrected: o.status === "READY", changeShort: short };
   });
 }
 
@@ -1497,11 +1511,13 @@ const PIX_PAYABLE: OrderStatus[] = ["ACCEPTED", "READY", "COMPLETED"];
 /**
  * Cliente tocou "Já paguei": grava o aviso uma vez só (não confirma nada; quem confirma é a loja).
  * `first` diz se este toque é o primeiro, para avisar a loja uma vez.
+ * `seen` é o valor que estava na tela (null = "a combinar"): se a loja corrigiu o peso no meio, o cliente pagou
+ * outro valor e precisa ver o certo. Tela antiga não manda.
  */
-export async function claimOrderPix(orderId: string, token: string | null, viewerId: string | null): Promise<{ first: boolean }> {
+export async function claimOrderPix(orderId: string, token: string | null, viewerId: string | null, seen?: number | null): Promise<{ first: boolean }> {
   const o = await db.order.findUnique({
     where: { id: orderId },
-    select: { id: true, userId: true, tokenHash: true, status: true, channel: true, pixKey: true, paidAt: true, items: true },
+    select: { id: true, userId: true, tokenHash: true, status: true, channel: true, pixKey: true, pixClaimedAt: true, paidAt: true, items: true, total: true, mode: true, deliveryCharged: true },
   });
   if (!o || o.channel !== "APP" || !((viewerId && o.userId === viewerId) || tokenMatches(o.tokenHash, token)))
     throw new OrderError("Pedido não encontrado.");
@@ -1509,11 +1525,20 @@ export async function claimOrderPix(orderId: string, token: string | null, viewe
   if (!PIX_PAYABLE.includes(o.status)) throw new OrderError("O Pix aparece depois que a loja aceitar o pedido.");
   if (o.paidAt) throw new OrderError("A loja já confirmou este pagamento.");
   // falta pesar: o cliente ainda não viu código nenhum
-  if (toWeighNames(readOrderItems(o.items))) throw new OrderError("O Pix aparece depois que a loja pesar o pedido e fechar o valor.");
+  const items = readOrderItems(o.items);
+  if (toWeighNames(items)) throw new OrderError("O Pix aparece depois que a loja pesar o pedido e fechar o valor.");
+  const amount = orderPixAmount({ ...o, items });
+  if (seen !== undefined && !o.pixClaimedAt && seen !== amount)
+    throw new OrderError(amount === null ? "O valor do pedido mudou. Combine com a loja antes de pagar." : `O valor mudou para ${money(amount)}. Confira antes de avisar que pagou.`);
   const res = await db.order.updateMany({
-    where: { id: o.id, pixClaimedAt: null, paidAt: null, status: { in: PIX_PAYABLE } },
+    // o total de agora há pouco: corrigido entre a leitura e a gravação, não vale
+    where: { id: o.id, pixClaimedAt: null, paidAt: null, status: { in: PIX_PAYABLE }, ...(seen === undefined ? {} : { total: o.total }) },
     data: { pixClaimedAt: new Date() },
   });
+  if (!res.count && seen !== undefined) {
+    const now = await db.order.findUnique({ where: { id: o.id }, select: { total: true, pixClaimedAt: true, paidAt: true } });
+    if (now && !now.pixClaimedAt && !now.paidAt && now.total !== o.total) throw new OrderError(`O valor mudou para ${money(now.total)}. Confira antes de avisar que pagou.`);
+  }
   return { first: res.count > 0 };
 }
 
@@ -1572,10 +1597,12 @@ const boardSelect = {
   cancelReason: true,
   createdAt: true,
   userId: true,
+  storeId: true,
+  whatsappTo: true,
   store: { select: { state: true } },
 } satisfies Prisma.OrderSelect;
 
-export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelect }>, "items" | "userId" | "couponId" | "giftTitle" | "pixKey" | "store" | `${string}At`> & {
+export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelect }>, "items" | "storeId" | "whatsappTo" | "userId" | "couponId" | "giftTitle" | "pixKey" | "store" | `${string}At`> & {
   /** fuso da cidade da loja */
   tz: StoreZone;
   items: OrderItem[];
@@ -1586,6 +1613,8 @@ export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelec
   /** cupom de brinde usado: o que a loja tem de entregar junto (ex.: "Ganhe uma coxinha") */
   gift: string | null;
   hasAccount: boolean;
+  /** o aviso do pedido chega ao cliente (aparelho inscrito ou conversa aberta no WhatsApp ligado da loja) */
+  reach: boolean;
   createdAt: string;
   acceptedAt: string | null;
   readyAt: string | null;
@@ -1608,11 +1637,14 @@ async function giftTitles(couponIds: (string | null)[]) {
 
 async function toBoardList(rows: BoardRow[]) {
   const gifts = await giftTitles(rows.map((r) => (r.giftTitle ? null : r.couponId)));
-  return rows.map((r) => toBoard(r, gifts));
+  // só interessa a quem a loja vai pesar: é a tela que promete avisar o cliente
+  const reach = await reachableOrders(rows[0]?.storeId ?? "", rows.filter((r) => (r.status === "ACCEPTED" || r.status === "READY") && readOrderItems(r.items).some((i) => i.measure?.weigh)));
+  return rows.map((r) => toBoard(r, gifts, reach.has(r.id)));
 }
 
-function toBoard(o: BoardRow, gifts: Map<string, string>): BoardOrder {
-  const { userId, items, couponId, giftTitle, createdAt, acceptedAt, readyAt, completedAt, cancelledAt, pixKey, pixClaimedAt, paidAt, store, ...rest } = o;
+function toBoard(o: BoardRow, gifts: Map<string, string>, reach: boolean): BoardOrder {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- a tela não precisa destes dois
+  const { userId, storeId, whatsappTo, items, couponId, giftTitle, createdAt, acceptedAt, readyAt, completedAt, cancelledAt, pixKey, pixClaimedAt, paidAt, store, ...rest } = o;
   const lines = readOrderItems(items);
   const pix = orderPixView({ ...o, items: lines, pixKey, pixClaimedAt, paidAt, acceptedAt, store: { name: "", city: "" } });
   return {
@@ -1623,6 +1655,7 @@ function toBoard(o: BoardRow, gifts: Map<string, string>): BoardOrder {
     pix: pix && { ...pix, payload: null },
     gift: giftTitle ?? (couponId ? (gifts.get(couponId) ?? null) : null),
     hasAccount: Boolean(userId),
+    reach,
     createdAt: createdAt.toISOString(),
     acceptedAt: acceptedAt?.toISOString() ?? null,
     readyAt: readyAt?.toISOString() ?? null,

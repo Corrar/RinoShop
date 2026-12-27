@@ -279,7 +279,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
           note: i.note,
           options: i.options.map((o) => o.id).filter(Boolean),
           // por medida: volta o que o cliente pediu, não o peso que deu
-          ...(i.measure ? { amount: i.measure.asked } : {}),
+          ...(i.measure ? { amount: i.measure.asked, unit: i.measure.unit } : {}),
         })),
       }
     : null;

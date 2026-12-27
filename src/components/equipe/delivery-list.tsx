@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Bell, Bike, Check, MapPin, Phone } from "lucide-react";
 import { advanceDeliveryAction } from "@/app/equipe/actions";
 import { savePushSubscription } from "@/app/painel/pedidos/actions";
+import { changeShort } from "@/lib/change-for";
 import { orderNumber } from "@/lib/constants";
 import { money } from "@/lib/format";
 import { orderSlotText } from "@/lib/preferred-slot";
@@ -22,14 +23,14 @@ import { readDeliveries, type Deliveries } from "./delivery-live";
 const outline = "inline-flex h-11 items-center justify-center gap-1.5 rounded-full border-[1.5px] border-ink px-4 text-[14px] font-semibold text-ink transition-colors hover:bg-sunken/60";
 
 /** O que cobrar na porta */
-function charge(d: Delivery): { text: string; hint: string | null; done: boolean } {
+export function charge(d: Delivery): { text: string; hint: string | null; done: boolean } {
   if (d.paid) return { text: "Já está pago", hint: "Não precisa cobrar.", done: true };
   if (d.openPrice) return { text: "Valor a confirmar", hint: "Pergunte à loja quanto cobrar antes de sair.", done: false };
   const total = money(d.total);
   if (d.payment === "CASH")
     return {
       text: `Cobrar ${total} em dinheiro`,
-      hint: d.changeFor && d.changeFor > d.total ? `Vai pagar com ${money(d.changeFor)}: leve ${money(d.changeFor - d.total)} de troco.` : "Sem troco.",
+      hint: d.changeFor && changeShort(d) ? `O troco é a combinar: o cliente ia pagar com ${money(d.changeFor)}, menos que o total.` : d.changeFor && d.changeFor > d.total ? `Vai pagar com ${money(d.changeFor)}: leve ${money(d.changeFor - d.total)} de troco.` : "Sem troco.",
       done: false,
     };
   if (d.payment === "CARD") return { text: `Cobrar ${total} no cartão`, hint: "Leve a maquininha.", done: false };

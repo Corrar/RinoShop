@@ -15,6 +15,7 @@ import type { ComboItem } from "@/lib/combo";
 import { focusFirstError } from "@/lib/form-focus";
 import { centsToInput, parseMoney } from "@/lib/format";
 import { UNIT } from "@/lib/measure";
+import { startQuestions } from "@/lib/quote-questions";
 import type { SaleWindow } from "@/lib/sale-hours";
 import { optionPresets, questionPresets, type ServiceKind } from "@/lib/service-kinds";
 import { durationRangeText, type ServiceQuestion } from "@/lib/service-questions";
@@ -23,14 +24,14 @@ import { splitTags } from "@/lib/utils";
 import type { StoreKind } from "@/lib/verticals";
 import { productEmoji } from "@/lib/visuals";
 import type { ActionState } from "./action-state";
-import { Description, Duration, PhotoName, ReadyOrOrder } from "./charge/basics";
+import { Description, Duration, PhotoName, ReadyOrOrder, SavedLead } from "./charge/basics";
 import { FlavorPrices } from "./charge/flavors";
-import { basePrice, chargeWire, emptyCharge, flavorItems, flavorName, flavorTalk, noStock, previewPrice, readCharge, resolveCharge, switchMode } from "./charge/form";
+import { basePrice, chargeWire, emptyCharge, flavorItems, flavorName, flavorTalk, lostFinishes, noStock, previewPrice, readCharge, resolveCharge, switchMode } from "./charge/form";
 import { Combo, MoreOptions, Placement, Promotion, SaleHours, Stock, WeighFirst } from "./charge/more";
 import { Preview, previewLine } from "./charge/preview";
 import { Finishes, FixedPrice, MeasureFields, Quantities, type PartProps } from "./charge/price-fields";
 import { ChargeQuestion, ChosenMode, StepHeader } from "./charge/question";
-import { QuoteQuestions, QuoteReference, startQuestions } from "./charge/quote";
+import { QuoteQuestions, QuoteReference } from "./charge/quote";
 import { Block, Title, Wrong } from "./charge/ui";
 import { ActionButton } from "./confirm-button";
 import { PendingButton, useActionForm, useHiddenInputValue } from "./fields";
@@ -121,7 +122,7 @@ export function ProductForm({
   const [picked, setPicked] = useState(!isNew);
   const [swap, setSwap] = useState(false);
   const [choice, setChoice] = useState<ChargeMode | null>(isNew ? null : origin.form.mode);
-  const [suggested, setSuggested] = useState(false);
+  const [suggested, setSuggested] = useState<ChargeMode | null>(null);
   const [help, setHelp] = useState<number | null>(null);
   const mode = charge.mode;
   // depois da primeira tentativa de salvar, os erros acompanham o que a loja digita
@@ -149,10 +150,12 @@ export function ProductForm({
   const stockText = typedStock?.typed ?? serverStock;
   // "À venda" de quando a tela abriu: sem mexer nele, o servidor mantém o de agora
   const [openedAvailable] = useState(product.available);
+  // sob orçamento não há o que contar; o estoque que já estava gravado nele continua à vista
+  const hidesStock = (m: ChargeMode) => noStock(m) || (m === "quote" && !(origin.form.mode === "quote" && serverStock));
   // esgotado que ganhou estoque volta à venda: a loja vê a chave ligar e pode desligar
   const sellAgain = (next: { typed?: string; lead?: number | null; mode?: ChargeMode }) => {
-    const before = { typed: noStock(mode) ? "" : stockText, lead };
-    const after = { typed: noStock(next.mode ?? mode) ? "" : (next.typed ?? stockText), lead: next.lead === undefined ? lead : next.lead };
+    const before = { typed: hidesStock(mode) ? "" : stockText, lead };
+    const after = { typed: hidesStock(next.mode ?? mode) ? "" : (next.typed ?? stockText), lead: next.lead === undefined ? lead : next.lead };
     setAvailable((a) => availableAfterStock(product, before, after, a));
   };
   const pickLead = (v: number | null) => {
@@ -256,16 +259,19 @@ export function ProductForm({
       setChoice(mode);
       setPicked(false);
     }
-    setSuggested(false);
+    setSuggested(null);
   };
   // o Voltar do celular faz o mesmo que a seta do topo
   useStepBack({ step, busy: pending, onBack: goBack });
 
-  // cada tela começa pelo topo
+  // cada tela começa pelo topo, com o foco no título dela (o botão tocado sumiu)
   const seenScreen = useRef("");
   useEffect(() => {
     const screen = `${asking}:${help}`;
-    if (seenScreen.current && seenScreen.current !== screen) window.scrollTo({ top: 0 });
+    if (seenScreen.current && seenScreen.current !== screen) {
+      [...document.querySelectorAll<HTMLElement>("[data-step]")].find((el) => el.getClientRects().length)?.focus({ preventScroll: true });
+      window.scrollTo({ top: 0 });
+    }
     seenScreen.current = screen;
   }, [asking, help]);
 
@@ -286,7 +292,7 @@ export function ProductForm({
     setTried(false);
     setPicked(true);
     setSwap(false);
-    setSuggested(false);
+    setSuggested(null);
   }
 
   /* ---- contas da tela ---- */
@@ -314,7 +320,9 @@ export function ProductForm({
   const emoji = productEmoji({ name, section, tags: tags.join(",") }, category);
   // por hora o tempo é o que o cliente pede
   const byHour = services && mode === "measure" && charge.measure.unit === "hora";
-  const showStock = !services && !lead && !noStock(mode);
+  // orçamento: só vale o prazo que já estava gravado nele (o do último item, ou de outro jeito, não vai escondido)
+  const leadNow = mode === "quote" && (isNew || origin.form.mode !== "quote") ? null : lead;
+  const showStock = !services && !leadNow && !hidesStock(mode);
   const showCombo = !services && (comboOn || (mode === "fixed" && comboChoices.length > 0));
   const many = flavors.length ? flavorTalk(title).many : null;
   const summary = [
@@ -324,11 +332,20 @@ export function ProductForm({
     "adicionais",
     showStock && "estoque",
     showCombo && "combo",
-    !services && !lead && "horários",
-    "seção",
+    !services && !leadNow && "horários",
+    !section.trim() && "seção",
   ]
     .filter(Boolean)
-    .join(", ");
+    .join(", ")
+    .replace(/^./, (c) => c.toUpperCase())
+    .concat(section.trim() && ` · Seção: ${section.trim()}`);
+  const lost = lostFinishes(charge);
+  const openOptions = () => {
+    setMore(true);
+    window.setTimeout(() => document.getElementById("opcoes")?.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
+  };
+  // erro que não é de um campo: na barra de salvar, que está sempre à vista
+  const general = err("charge");
   const save = storeLive && !photoRound;
 
   function submit(e: React.FormEvent<HTMLFormElement>) {
@@ -339,7 +356,11 @@ export function ProductForm({
       if (IN_MORE.some((k) => k in bad)) setMore(true);
       const form = e.currentTarget;
       // espera o erro aparecer (e "Mais opções" abrir) para medir o lugar certo
-      window.setTimeout(() => focusFirstError(form, Object.fromEntries(Object.entries(bad).map(([k, v]) => [k, [v]]))), 60);
+      window.setTimeout(() => {
+        if (focusFirstError(form, Object.fromEntries(Object.entries(bad).map(([k, v]) => [k, [v]])))) return;
+        // campo fora da tela (grupo de sabores fechado): leva até a mensagem dele
+        [...form.querySelectorAll<HTMLElement>("[role=alert]")].find((el) => el.getClientRects().length)?.scrollIntoView({ block: "center" });
+      }, 60);
       return;
     }
     draft.clear();
@@ -355,15 +376,12 @@ export function ProductForm({
           suggested={suggested}
           help={help}
           as={isNew ? "h1" : "h2"}
-          onPick={(m) => {
-            setChoice(m);
-            setSuggested(false);
-          }}
+          onPick={setChoice}
           onHelp={() => setHelp(0)}
           onAnswer={(go) => {
             if (go === "next") return setHelp((h) => (h ?? 0) + 1);
             setChoice(go);
-            setSuggested(true);
+            setSuggested(go);
             setHelp(null);
           }}
           onBack={step > 0 ? goBack : undefined}
@@ -422,6 +440,14 @@ export function ProductForm({
               <QuoteReference {...part} />
             </>
           )}
+          {lost.length > 0 && (
+            <p role="status" className="rounded-[18px] bg-amber-soft p-3.5 text-[13px] leading-snug text-fg">
+              <b className="font-semibold text-ink">Os materiais do “por kg ou medida” não valem neste jeito</b>: {lost.join(", ")}. Se ainda precisar, coloque em “Opções e adicionais”.{" "}
+              <button type="button" className="hit-y relative font-semibold text-ink underline underline-offset-4" onClick={openOptions}>
+                Ver as opções
+              </button>
+            </p>
+          )}
           {asks.map((a) => (
             <p key={a.key} role="status" className="rounded-[18px] bg-amber-soft p-3.5 text-[13px] leading-snug text-fg">
               <b className="font-semibold text-ink">O app já pergunta “{a.label}” ao cliente</b>, porque {description.trim() ? "o nome ou a descrição deixa" : "o nome deixa"} a escolha para ele.{" "}
@@ -435,10 +461,7 @@ export function ProductForm({
               <button
                 type="button"
                 className="hit-y relative font-semibold text-ink underline underline-offset-4"
-                onClick={() => {
-                  setMore(true);
-                  window.setTimeout(() => document.getElementById("opcoes")?.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
-                }}
+                onClick={openOptions}
               >
                 Ver as opções
               </button>
@@ -447,8 +470,7 @@ export function ProductForm({
           {byHour ? null : services ? (
             <Duration value={duration} onChange={setDuration} />
           ) : mode === "quote" ? (
-            // orçamento: o prazo sai na resposta da loja; o que já estava gravado continua
-            lead && <input type="hidden" name="leadTimeDays" value={lead} />
+            leadNow && <SavedLead lead={leadNow} onRemove={() => pickLead(null)} />
           ) : (
             <ReadyOrOrder
               lead={lead}
@@ -462,7 +484,7 @@ export function ProductForm({
         <Preview
           className="lg:sticky lg:top-6 lg:row-span-2"
           name={name}
-          line={mode === "quote" ? previewLine({ flavors: 0, many: "", lead: null, description }) : previewLine({ flavors: flavors.length, many: many ?? "", lead: available && !services ? lead : null, description })}
+          line={previewLine({ flavors: mode === "quote" ? 0 : flavors.length, many: many ?? "", lead: available && !services ? leadNow : null, description })}
           image={image}
           emoji={emoji}
           price={previewPrice(charge, trade, hasPromo ? promoCents : null)}
@@ -513,6 +535,8 @@ export function ProductForm({
               }}
             />
           )}
+          {/* estoque de quando não era orçamento: sai ao salvar */}
+          {mode === "quote" && !showStock && serverStock && <input type="hidden" name="stockBefore" value={serverStock} />}
           {mode === "measure" && <WeighFirst value={charge.measure.weigh} word={UNIT[charge.measure.unit].group === "Peso" ? "pesar" : "medir"} onChange={(weigh) => setCharge((f) => ({ ...f, measure: { ...f.measure, weigh } }))} />}
           {showCombo && (
             <Combo
@@ -531,7 +555,7 @@ export function ProductForm({
               fits={mode === "fixed" && !lead}
             />
           )}
-          {!services && !lead && <SaleHours on={hoursOn} onToggle={setHoursOn} value={saleHours} onChange={setSaleHours} example={ex.saleHours} err={err} />}
+          {!services && !leadNow && <SaleHours on={hoursOn} onToggle={setHoursOn} value={saleHours} onChange={setSaleHours} example={ex.saleHours} err={err} />}
           <Placement
             kind={kind}
             section={section}
@@ -557,9 +581,9 @@ export function ProductForm({
         </MoreOptions>
 
         <div data-save-bar className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-2 rounded-[20px] bg-card p-2.5 shadow-pop lg:bottom-4 lg:col-span-2">
-          {state?.message && (
+          {(general || state?.message) && (
             <div className="min-w-0 basis-full">
-              <FormMessage state={state} />
+              <FormMessage state={general ? { ok: false, message: general } : state} />
             </div>
           )}
           {deleteAction && (

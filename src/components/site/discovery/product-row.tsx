@@ -6,6 +6,7 @@ import type { EventSource } from "@/lib/constants";
 import type { CategoryLite } from "@/lib/queries/public";
 import type { HighlightPart } from "@/lib/search";
 import type { PriceExtra } from "@/lib/list-price";
+import { promoLabel, promoOf } from "@/lib/price-type";
 import { productEmoji } from "@/lib/visuals";
 import { cn } from "@/lib/utils";
 import { Dot, Highlight, OffPill, Price } from "../bits";
@@ -40,8 +41,6 @@ export type ProductRowData = PriceExtra & {
 
 /** Item de produto estilo iFood: texto à esquerda, arte em quadrado cinza-claro à direita */
 export function ProductRow({ product: p, from = "SEARCH" }: { product: ProductRowData; from?: EventSource }) {
-  const promo = p.promoPrice != null && p.promoPrice < p.price;
-  const off = promo ? Math.round((1 - (p.promoPrice as number) / p.price) * 100) : 0;
   return (
     <div className="relative">
     <Link
@@ -60,8 +59,8 @@ export function ProductRow({ product: p, from = "SEARCH" }: { product: ProductRo
         <Highlight parts={p.parts} className="line-clamp-2 text-[14px] leading-snug text-ink sm:text-[15px]" />
         {p.description && <span className="line-clamp-2 text-[12.5px] leading-snug text-fg-2 sm:text-[13px]">{oneLine(p.description)}</span>}
         <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-          <Price price={p.price} promoPrice={p.promoPrice} priceType={p.priceType} unit={p.unit} max={p.max} pack={p.pack} className="text-[14px] sm:text-[15px]" />
-          <OffPill pct={off} />
+          <Price price={p.price} promoPrice={p.promoPrice} priceType={p.priceType} unit={p.unit} max={p.max} pack={p.pack} about={p.about} className="text-[14px] sm:text-[15px]" />
+          <OffPill label={promoLabel(promoOf(p))} />
         </span>
       </span>
       <ItemArt

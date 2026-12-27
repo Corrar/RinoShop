@@ -146,6 +146,11 @@ describe("preço e gravação", () => {
     await refuse({ amount: 500 }, "a partir de 1 kg");
     await refuse({ amount: 2001 }, "a loja mudou as quantidades");
     await expect(place({ lines: [{ productId: soda, qty: 1, amount: 2000, note: "" }] })).rejects.toThrow("Vela de aniversário: a loja mudou o jeito de vender este item.");
+    // 300 de "100 g" não são 300 de kg: a medida em que o cliente escolheu vai junto (tela antiga não manda)
+    const pot = (unit?: "100g" | "kg", amount = 3000): Line => ({ productId: ribbon, qty: 1, amount, note: "", ...(unit ? { unit } : {}) });
+    await expect(place({ lines: [pot("kg")] })).rejects.toThrow("Recheio no pote: este item mudou desde que você abriu a sacola e agora é vendido por 100 g.");
+    expect((await place({ lines: [pot("100g")] })).total).toBe(3000);
+    expect((await place({ lines: [pot()] })).total).toBe(3000);
     // a medida não entra como opção escolhida
     await expect(place({ lines: [bolo({ options: ["ninho", "med_amount"] })] })).rejects.toThrow(OrderError);
   });
@@ -193,7 +198,7 @@ describe("reenvio com a mesma chave", () => {
     const first = input({ coupon: "DEZ", payment: "CASH", changeFor: 19000, expectedTotal: 18450 });
     const o = await createAppOrder(first, null);
     await advanceOrder(storeId, o.id, "NEW");
-    expect(await weighOrder(storeId, o.id, w(2200))).toMatchObject({ ok: true, total: 20070, changeDropped: 19000 });
+    expect(await weighOrder(storeId, o.id, w(2200))).toMatchObject({ ok: true, total: 20070, changeShort: 19000 });
     expect((await placedBefore(first, null))?.changed).toBeUndefined();
   });
 });
@@ -211,7 +216,7 @@ describe("a balança antes do Pronto e do Pix", () => {
 
   it("pesar fecha o valor, marca Pronto, abre o Pix e atualiza a linha", async () => {
     const o = await accepted();
-    expect(await weighOrder(storeId, o.id, w(2150))).toEqual({ ok: true, total: 21850, status: "READY", changed: true, corrected: false, changeDropped: null });
+    expect(await weighOrder(storeId, o.id, w(2150))).toEqual({ ok: true, total: 21850, status: "READY", changed: true, corrected: false, changeShort: null });
     const saved = await row(o.id);
     expect(saved).toMatchObject({ status: "READY", subtotal: 21850, total: 21850, itemCount: 1 });
     expect(saved.readyAt).not.toBeNull();
@@ -257,6 +262,14 @@ describe("a balança antes do Pronto e do Pix", () => {
     expect(await weighOrder(storeId, p.id, w(2310))).toEqual({ ok: false, code: "TOO_MUCH", message: "Bolo de festa: deu 2,31 kg e o cliente pediu 2 kg. Combine com ele antes e confirme de novo." });
     expect((await row(p.id)).status).toBe("ACCEPTED");
     expect(await weighOrder(storeId, p.id, w(2310), { confirmed: true })).toMatchObject({ ok: true, total: 23290 });
+  });
+
+  it("menos da metade do pedido também pede o segundo toque, com o motivo dele", async () => {
+    const o = await accepted();
+    expect(await weighOrder(storeId, o.id, w(200))).toEqual({ ok: false, code: "TOO_MUCH", message: "Bolo de festa: deu 0,2 kg e o cliente pediu 2 kg. É bem menos que o pedido. Confira o número e confirme de novo." });
+    expect(await row(o.id)).toMatchObject({ status: "ACCEPTED", total: 20500 });
+    expect(await weighOrder(storeId, o.id, w(200), { confirmed: true })).toMatchObject({ ok: true, total: 4300 });
+    expect(await weighOrder(storeId, (await accepted()).id, w(1000))).toMatchObject({ ok: true });
   });
 
   it("pedido antigo, sem o campo, segue como sempre", async () => {
@@ -312,12 +325,13 @@ describe("cupom, prêmio e troco ao pesar", () => {
     }
   });
 
-  it("troco que ainda cobre o total fica; menor sai", async () => {
+  it("o pedido de troco fica gravado, mesmo quando deixa de cobrir o total", async () => {
     const o = await accepted({ payment: "CASH", changeFor: 21000 });
-    expect(await weighOrder(storeId, o.id, w(2050))).toMatchObject({ total: 20950, changeDropped: null });
+    expect(await weighOrder(storeId, o.id, w(2050))).toMatchObject({ total: 20950, changeShort: null });
     expect((await row(o.id)).changeFor).toBe(21000);
-    expect(await weighOrder(storeId, o.id, w(2150))).toMatchObject({ total: 21850, changeDropped: 21000, corrected: true });
-    expect((await row(o.id)).changeFor).toBeNull();
+    expect(await weighOrder(storeId, o.id, w(2150))).toMatchObject({ total: 21850, changeShort: 21000, corrected: true });
+    // some daqui e a loja leria "sem troco" de quem pediu troco
+    expect((await row(o.id)).changeFor).toBe(21000);
   });
 });
 
@@ -333,6 +347,33 @@ describe("corrigir e corridas", () => {
     await setOrderPixPaid(storeId, o.id, true);
     expect(await weighOrder(storeId, o.id, w(2000))).toMatchObject({ ok: false, code: "PAID" });
     expect((await row(o.id)).total).toBe(21400);
+  });
+
+  it("'Já paguei' com o valor antigo na tela é recusado; com o certo, vale", async () => {
+    const o = await accepted();
+    await weighOrder(storeId, o.id, w(2150));
+    const seen = (await getTrackedOrder(o.id, o.token, null))!.pix!.amount!;
+    await weighOrder(storeId, o.id, w(2500), { confirmed: true });
+    const err = await claimOrderPix(o.id, o.token, null, seen).then(() => null, (e: Error) => e);
+    expect(err).toBeInstanceOf(OrderError);
+    expect(nb(err!.message)).toBe("O valor mudou para R$ 250,00. Confira antes de avisar que pagou.");
+    expect((await row(o.id)).pixClaimedAt).toBeNull();
+    const now = (await getTrackedOrder(o.id, o.token, null))!.pix!.amount;
+    expect(await claimOrderPix(o.id, o.token, null, now)).toEqual({ first: true });
+    // já avisou: o toque repetido não vira erro
+    expect(await claimOrderPix(o.id, o.token, null, seen)).toEqual({ first: false });
+  });
+
+  it("correção e 'Já paguei' juntos: o aviso nunca fica num valor que o cliente não viu", async () => {
+    for (let i = 0; i < 8; i++) {
+      const o = await accepted();
+      await weighOrder(storeId, o.id, w(2150));
+      const [, claim] = await Promise.allSettled([weighOrder(storeId, o.id, w(2000)), claimOrderPix(o.id, o.token, null, 21850)]);
+      const now = await row(o.id);
+      expect(now.pixClaimedAt !== null).toBe(claim.status === "fulfilled");
+      if (now.pixClaimedAt) expect(now.total).toBe(21850);
+      else expect(now.total).toBe(20500);
+    }
   });
 
   it("dois toques juntos: pesa uma vez só", async () => {
@@ -415,6 +456,45 @@ describe("ação do painel e avisos", () => {
     expect((await weighOrderAction({ orderId: o.id, weights: w(2000) })).message).toContain("Valor corrigido");
     await Promise.all(jobs.splice(0));
     expect(pushes.map((p) => nb(`${p.title}|${p.body}`))).toEqual(["A loja corrigiu o valor do seu pedido|2 kg, total R$ 205,00. Doceria Peso conferiu a quantidade de novo."]);
+  });
+
+  it("só diz que o cliente foi avisado quando há por onde avisar", async () => {
+    me = owner;
+    const reach = async (id: string) => (await getBoardOrder(storeId, id))?.reach;
+    // sem aviso ligado e sem conversa no WhatsApp da loja
+    const o = await accepted();
+    expect(await reach(o.id)).toBe(false);
+    const res = await weighOrderAction({ orderId: o.id, weights: w(2150) });
+    expect(res.told).toBe(false);
+    expect(nb(res.message)).toBe("Pedido pronto: total R$ 218,50. Avise o cliente pelo WhatsApp.");
+
+    const { sealToken } = await import("@/lib/oauth");
+    const b = await accepted();
+    const waId = `55${(await row(b.id)).customerPhone}`;
+    await db.storeWhatsApp.create({ data: { storeId, wabaId: TAG, phoneNumberId: TAG, accessToken: sealToken("t") } });
+    try {
+      // conversa de mais de um dia: a mensagem não sai
+      await db.whatsAppContact.create({ data: { storeId, waId, lastInboundAt: new Date(Date.now() - 48 * 3_600_000) } });
+      expect(await reach(b.id)).toBe(false);
+      await db.whatsAppContact.updateMany({ where: { storeId, waId }, data: { lastInboundAt: new Date() } });
+      expect(await reach(b.id)).toBe(true);
+      // número gravado sem o 9, como a Meta às vezes manda
+      await db.whatsAppContact.updateMany({ where: { storeId, waId }, data: { waId: waId.replace(/^(55\d{2})9/, "$1") } });
+      expect(await reach(b.id)).toBe(true);
+      await db.storeWhatsApp.update({ where: { storeId }, data: { statusUpdates: false } });
+      expect(await reach(b.id)).toBe(false);
+    } finally {
+      await db.whatsAppContact.deleteMany({ where: { storeId } });
+      await db.storeWhatsApp.deleteMany({ where: { storeId } });
+    }
+  });
+
+  it("com item sob orçamento junto, o aviso não chama de total fechado", async () => {
+    me = owner;
+    const quote = await product("Decoração da mesa", 0, { priceType: "QUOTE" });
+    const o = await accepted({ lines: [bolo(), { productId: quote, qty: 1, note: "" }], payment: "CARD" });
+    const res = await weighOrderAction({ orderId: o.id, weights: w(2150) });
+    expect(nb(res.message)).toContain("Pedido pronto: total até agora R$ 218,50 + orçamento.");
   });
 });
 

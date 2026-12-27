@@ -30,8 +30,8 @@ export default async function NovoProdutoPage({ searchParams }: PageProps<"/pain
   const names = sections.map((s) => s.section);
   if (secao && !names.includes(secao)) names.push(secao);
   const reached = limits.maxProducts != null && count >= limits.maxProducts;
-  // loja que trabalha sob encomenda: o produto novo já vem com o prazo do último cadastrado
-  const last = await db.product.findFirst({ where: { storeId: store.id }, orderBy: { createdAt: "desc" }, select: { leadTimeDays: true } });
+  // o produto novo segue o último cadastrado: a seção e, na loja que trabalha sob encomenda, o prazo
+  const last = await db.product.findFirst({ where: { storeId: store.id }, orderBy: { createdAt: "desc" }, select: { leadTimeDays: true, section: true } });
 
   const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
   const comboChoices = await listComboChoices(store.id);
@@ -78,7 +78,7 @@ export default async function NovoProdutoPage({ searchParams }: PageProps<"/pain
             price: null,
             promoPrice: null,
             imageUrl: null,
-            section: secao ?? sections[0]?.section ?? importSection(kind),
+            section: secao ?? last?.section ?? importSection(kind),
             tags: "",
             available: true,
             stock: null,

@@ -5,7 +5,7 @@ import { pushSubscriptionSchema } from "@/lib/push-endpoint";
 import { saveCartReminder } from "@/lib/cart-reminder";
 import { getCartPreview, type CartPreview } from "@/lib/cart-preview";
 import { MAX_OPTION_CHOICES, MAX_OPTION_GROUPS } from "@/lib/cart";
-import { AMOUNT_MAX } from "@/lib/measure";
+import { AMOUNT_MAX, MEASURE_UNITS } from "@/lib/measure";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 
 const schema = z
@@ -39,6 +39,7 @@ const previewSchema = z.object({
         qty: z.number().int().min(1).max(999),
         /** por kg ou medida, em milésimos */
         amount: z.number().int().min(1).max(AMOUNT_MAX).optional(),
+        unit: z.enum(MEASURE_UNITS).optional(),
         // o mesmo teto que a sacola aceita por linha
         options: z.array(z.string().max(80)).max(MAX_OPTION_GROUPS * MAX_OPTION_CHOICES),
       }),

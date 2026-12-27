@@ -150,8 +150,8 @@ export function SuggestedReady({
                   <span className={cn("grid size-6 shrink-0 place-items-center rounded-[8px] border-[1.5px]", on ? "border-ink bg-ink text-on-ink" : "border-line-2 text-transparent")}>
                     <Check className="size-4" strokeWidth={3} />
                   </span>
-                  <span className={cn("min-w-0 flex-1", !on && "opacity-60")}>
-                    <span className="block text-[14.5px] font-semibold text-ink">{r.name}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className={cn("block text-[14.5px] font-semibold", on ? "text-ink" : "text-fg-2")}>{r.name}</span>
                     {(r.minutes || r.how) && (
                       <span className="flex flex-wrap items-center gap-x-1 text-[12.5px] leading-snug text-fg-2">
                         {r.minutes && (

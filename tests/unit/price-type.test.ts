@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addLine, buildOrderMessage, computeTotals, resolveLines, type CartProduct } from "@/lib/cart";
-import { cleanLineType, cleanPriceType, estimateText, itemPriceText, orderTotalText, priceEstimate, priceText, productShareText, referenceText, requiredExtra, shownPrice, showsSubtotal } from "@/lib/price-type";
+import { cleanLineType, cleanPriceType, estimateText, itemPriceText, orderTotalText, priceEstimate, priceText, promoLabel, promoOf, productShareText, referenceText, requiredExtra, shownPrice, showsSubtotal } from "@/lib/price-type";
 import { deliveryFeeLabel, deliveryLabel, storeKindOf } from "@/lib/verticals";
 
 const nbsp = (s: string) => s.replace(/ /g, " ");
@@ -239,5 +239,16 @@ describe("pedido só de orçamento", () => {
     expect(showsSubtotal(5000, "QUOTE")).toBe(true);
     expect(showsSubtotal(0, null)).toBe(true);
     expect(showsSubtotal(0, "FROM")).toBe(true);
+  });
+});
+
+describe("promoção", () => {
+  const of = (o: Partial<Parameters<typeof promoOf>[0]>) => promoOf({ price: 6000, promoPrice: 5000, priceType: "FIXED", ...o });
+  const said = (o: Partial<Parameters<typeof promoOf>[0]>) => [nbsp(of(o)?.was ?? "-"), promoLabel(of(o))];
+  it("um preço só: riscado e porcentagem; faixa: a faixa antiga e 'Promoção'", () => {
+    expect(said({})).toEqual(["R$ 60,00", "-17%"]);
+    expect(said({ max: 8000 })).toEqual(["R$ 60,00 a R$ 90,00", "Promoção"]);
+    expect(said({ priceType: "FROM", max: 8000 })).toEqual(["R$ 60,00", "-17%"]);
+    for (const o of [{ promoPrice: null }, { promoPrice: 6000 }, { priceType: "QUOTE" }]) expect(said(o)).toEqual(["-", ""]);
   });
 });

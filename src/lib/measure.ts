@@ -53,7 +53,7 @@ export const UNIT: Record<MeasureUnit, UnitInfo> = {
 export const AMOUNT_MAX = 500_000;
 export const SERVES_MAX = 100;
 
-const isUnit = (v: unknown): v is MeasureUnit => MEASURE_UNITS.includes(v as MeasureUnit);
+export const isUnit = (v: unknown): v is MeasureUnit => MEASURE_UNITS.includes(v as MeasureUnit);
 const int = (v: unknown, min: number, max: number) => (typeof v === "number" && Number.isInteger(v) && v >= min && v <= max ? v : null);
 
 /** Medida do banco ou do formulário; null = o item não é por medida (ou o que veio está estragado) */
@@ -69,6 +69,20 @@ export function parseMeasure(raw: unknown): Measure | null {
 }
 
 export const defaultMeasure = (unit: MeasureUnit): Measure => ({ unit, min: UNIT[unit].min, step: UNIT[unit].step, weigh: UNIT[unit].weigh });
+
+/** Medida gravada que não dá para ler. O preço é o de 1 kg: sem ela o item não pode ser vendido "por unidade" */
+export const brokenMeasure = (raw: unknown): boolean => raw != null && parseMeasure(raw) === null;
+
+/** Os gramas da medida "100 g" e os do kg são os mesmos: 300 g continuam 300 g quando a loja troca uma pela outra */
+const GRAMS: Partial<Record<MeasureUnit, number>> = { kg: 1, "100g": 10 };
+
+/** Quantidade escolhida noutra medida, na de agora; null = não dá para converter (1 hora não vira kg). Sem `from` (sacola antiga), vale como está */
+export function convertAmount(amount: number, from: MeasureUnit | undefined, to: MeasureUnit): number | null {
+  if (!from || from === to) return amount;
+  const a = GRAMS[from];
+  const b = GRAMS[to];
+  return a && b ? Math.max(1, Math.round((amount * b) / a)) : null;
+}
 
 /** maior quantidade que respeita o mínimo e o passo */
 export const maxAmount = (m: Pick<Measure, "min" | "step">) => m.min + Math.floor((AMOUNT_MAX - m.min) / m.step) * m.step;
@@ -179,6 +193,9 @@ export function measuredPrice(rate: number, options: readonly { price: number; p
 
 /** Passou de 15% do pedido: a loja combina com o cliente antes */
 export const weighsTooMuch = (asked: number, amount: number) => amount * 100 > asked * 115;
+
+/** Deu menos da metade do pedido: quase sempre é erro de digitação */
+export const weighsTooLittle = (asked: number, amount: number) => amount * 2 < asked;
 
 /** Falta pesar algum item deste pedido? */
 export const needsWeighing = (items: readonly { measure?: ItemMeasure | null }[]) => items.some((i) => i.measure?.weigh && !i.measure.done);

@@ -66,6 +66,16 @@ describe("ficha por kg", () => {
     // o preço de cada escolha fica dentro do rótulo dela
     expect(setup("bolo")).toMatch(/<label[^>]*>(?:(?!<\/label>).)*Leitinho com morango(?:(?!<\/label>).)*75,00(?:(?!<\/label>).)*type="radio"/);
   });
+  it("o que é opcional é caixa; o que tem de escolher é bolinha", () => {
+    const h = setup("bolo");
+    const label = (name: string) => h.match(new RegExp(`<label[^>]*>(?:(?!</label>).)*${name}(?:(?!</label>).)*</label>`))![0];
+    expect(label("Topo personalizado")).toContain('type="checkbox"');
+    expect(label("Chantilly")).toContain('type="radio"');
+    // o preço do sabor é o que decide a escolha: escuro e em negrito
+    expect(label("Leitinho com morango")).toMatch(/font-bold text-ink[^>]*>[^<]*75,00/);
+  });
+  it("o número encosta na unidade", () => expect(setup("bolo")).toMatch(/<input type="text"[^>]*style="width:calc\(1ch \+ 2px\)"[^>]*text-right/));
+  it("a lista segura o que é sr-only: sem isso o foco rolava a folha e o X saía da tela", () => expect(setup("bolo")).toMatch(/class="[^"]*\brelative\b[^"]*overflow-y-auto/));
   it("editar abre com as escolhas da sacola e a conta aberta", () => {
     const stored = boloNaSacola();
     const h = setup("bolo", stored, stored[0].key);
@@ -123,6 +133,15 @@ describe("sacola", () => {
     expect(h).toContain('aria-label="Editar Bolo de festa"');
     expect(t).not.toContain("Observação");
   });
+  it("a loja trocou o jeito de vender: pede para conferir, e 'Está certa' vale como escolha", () => {
+    const [l] = addLine([], "cenoura", 3, "", []);
+    const h = row([l]);
+    expect(h).toContain("data-amount");
+    expect(text(h)).toContain("Este item mudou, confira a quantidade.");
+    expect(text(h)).toContain("1 kg");
+    expect(row(boloNaSacola())).not.toContain("data-amount");
+    expect(row([{ ...addLine([], "lanche", 1, "", ["g1"])[0], amount: 2000, unit: "kg" }])).toContain("data-amount");
+  });
   it("no mínimo, o − vira remover", () => expect(row(addLine([], "cenoura", 1, "", [], undefined, 1000))).toContain('aria-label="Remover item"'));
   it("item antigo segue com quantidade e observação", () => {
     const t = text(row(addLine([], "lanche", 2, "", ["g1"])));
@@ -132,7 +151,9 @@ describe("sacola", () => {
   it("total com ≈ e o motivo", () => {
     const lines = resolveLines(boloNaSacola(), all);
     const totals = computeTotals({ lines, mode: "PICKUP", deliveryFee: 0, coupon: null } as unknown as Parameters<typeof computeTotals>[0]);
-    const t = text(renderToStaticMarkup(createElement(TotalsList, { totals, mode: "PICKUP", weigh: weighVerb(lines) })));
+    const html = renderToStaticMarkup(createElement(TotalsList, { totals, mode: "PICKUP", weigh: weighVerb(lines) }));
+    expect(html.match(/<dl.*<\/dl>/)![0]).not.toContain("<p");
+    const t = text(html);
     expect(t).toContain(`Total ≈ ${m(205)}`);
     expect(t).toContain("O total certo sai quando a loja pesar. Ela confirma com você antes de cobrar.");
   });

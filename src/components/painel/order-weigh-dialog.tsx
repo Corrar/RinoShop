@@ -10,7 +10,7 @@ import { useModal } from "@/components/ui/use-modal";
 import { orderNumber } from "@/lib/constants";
 import { money } from "@/lib/format";
 import { UNIT, amountInput, amountText, parseAmount } from "@/lib/measure";
-import { FIELD_UNIT, byWeight, choicesOf, overAsked, weighItems, weighLines, weighPrice, weighTotals, weighTypo, type WeighLine, type Weights } from "@/lib/weigh-view";
+import { FIELD_UNIT, byWeight, choicesOf, farFromAsked, totalLabel, weighItems, weighLines, weighPrice, weighTotals, weighTypo, type WeighLine, type Weights } from "@/lib/weigh-view";
 import type { BoardOrder } from "@/lib/orders";
 import { orderSlotText } from "@/lib/preferred-slot";
 import { estimateText, priceEstimate } from "@/lib/price-type";
@@ -53,10 +53,10 @@ export function OrderWeighDialog({
   const totals = weighTotals(o, weights);
   const key = JSON.stringify(weights);
   const asking = warned?.key === key;
-  const over = overAsked(o.items, weights);
+  const far = farFromAsked(o.items, weights);
   const fee = o.deliveryCharged ?? 0;
   const cut = totals.items !== null && totals.total !== null ? totals.items + fee - totals.total : 0;
-  const finalLabel = o.mode === "DELIVERY" && o.deliveryCharged === null ? "Total sem a entrega" : "Total final";
+  const finalLabel = totalLabel(o);
   // só este item, sem entrega nem desconto: o valor dele já é o total
   const alone = o.items.length === 1 && fee === 0 && o.discount === 0;
   const estimate = priceEstimate(o.items.map((i) => (i.priceType === "ABOUT" ? null : i.priceType)));
@@ -70,7 +70,7 @@ export function OrderWeighDialog({
       return;
     }
     setError(null);
-    if (over.length && !asking) return setWarned({ key, at: Date.now() });
+    if (far && !asking) return setWarned({ key, at: Date.now() });
     if (asking && Date.now() - warned.at < DOUBLE_TAP_MS) return;
     setBusy(true);
     try {
@@ -85,7 +85,7 @@ export function OrderWeighDialog({
 
   const wa = whatsappLink(
     o.customerPhone,
-    `Olá, ${o.customerName.split(" ")[0]}! Sobre o seu pedido ${orderNumber(o.number)}: ${over.join("; ")}.${totals.total !== null ? ` O total fica ${money(totals.total)}.` : ""} Posso fechar assim?`,
+    `Olá, ${o.customerName.split(" ")[0]}! Sobre o seu pedido ${orderNumber(o.number)}: ${far?.lines.join("; ") ?? "confira a quantidade"}.${totals.total !== null ? ` O total fica ${money(totals.total)}.` : ""} Posso fechar assim?`,
   );
 
   // portal: como o diálogo do pedido, para ficar por cima da barra de abas (e do próprio diálogo)
@@ -138,9 +138,9 @@ export function OrderWeighDialog({
                 {cut > 0 && <Row label={`Desconto${o.couponCode ? ` (${o.couponCode})` : ""}`} value={`-${money(cut)}`} />}
                 {fee > 0 && <Row label="Entrega" value={money(fee)} />}
                 <Total label={totals.items !== null && totals.total === null ? "Total antes do desconto" : finalLabel} value={totals.items === null ? null : estimateText(totals.total ?? totals.items + fee, estimate)} line={totals.others > 0 || cut > 0 || fee > 0} />
-                {totals.items !== null && totals.total === null && <p className="text-[12.5px] leading-snug">O desconto{o.couponCode ? ` do cupom ${o.couponCode}` : ""} é refeito com o peso novo ao confirmar.</p>}
-                {totals.seen !== null && <Seen cents={totals.seen} />}
               </dl>
+              {totals.items !== null && totals.total === null && <p className="mt-2 text-[12.5px] leading-snug text-fg-2">O desconto{o.couponCode ? ` do cupom ${o.couponCode}` : ""} é refeito com o peso novo ao confirmar.</p>}
+              {totals.seen !== null && <Seen cents={totals.seen} className="mt-2" />}
             </section>
           )}
 
@@ -152,8 +152,8 @@ export function OrderWeighDialog({
 
           {asking ? (
             <div ref={reveal} tabIndex={-1} role="alert" className="rounded-[20px] bg-amber-soft p-4 text-[13.5px] leading-snug text-fg outline-none">
-              <p className="text-[15px] font-semibold text-ink">Passou bastante do pedido</p>
-              {over.map((t) => (
+              <p className="text-[15px] font-semibold text-ink">{far?.title ?? "Confira a quantidade"}</p>
+              {far?.lines.map((t) => (
                 <p key={t} className="mt-1 break-words">{t}.</p>
               ))}
               <p className="mt-1">Combine com o cliente antes de confirmar. Se digitou errado, é só corrigir o número.</p>
@@ -165,7 +165,7 @@ export function OrderWeighDialog({
             </div>
           ) : (
             <p className="px-1 text-[12.5px] leading-snug text-fg-2">
-              Se {byWeight(o.items) ? "o peso" : "a medida"} passar muito do que o cliente pediu, o app avisa você para combinar com ele antes.
+              Se {byWeight(o.items) ? "o peso" : "a medida"} ficar longe do que o cliente pediu, o app avisa você para combinar com ele antes.
             </p>
           )}
         </div>
@@ -182,7 +182,7 @@ export function OrderWeighDialog({
             disabled={busy}
             className="inline-flex h-12 w-full items-center justify-center rounded-full bg-coral px-5 text-[15px] font-semibold text-white transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-60"
           >
-            {busy ? "Confirmando…" : asking ? "Já combinei, confirmar" : "Confirmar e avisar o cliente"}
+            {busy ? "Confirmando…" : asking ? "Já combinei, confirmar" : o.reach ? "Confirmar e avisar o cliente" : "Confirmar"}
           </button>
         </footer>
       </div>
@@ -270,7 +270,6 @@ export function WeighCard({
                 <Row key={i} label={l.label} value={amount == null ? "—" : money(l.value)} />
               ))}
               <Total label={total} value={amount == null ? null : money(weighPrice(item, amount))} line />
-              {seen !== null && <Seen cents={seen} />}
             </>
           ) : (
             <>
@@ -279,6 +278,7 @@ export function WeighCard({
             </>
           )}
         </dl>
+        {choices.length > 0 && seen !== null && <Seen cents={seen} className="-mt-1" />}
       </section>
     </>
   );
@@ -298,4 +298,4 @@ const Total = ({ label, value, line = false }: { label: string; value: string | 
     </dd>
   </div>
 );
-const Seen = ({ cents }: { cents: number }) => <p className="text-[12.5px]">O cliente viu cerca de {money(cents)} ao pedir.</p>;
+const Seen = ({ cents, className }: { cents: number; className?: string }) => <p className={cn("text-[12.5px] text-fg-2", className)}>O cliente viu cerca de {money(cents)} ao pedir.</p>;

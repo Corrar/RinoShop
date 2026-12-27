@@ -165,3 +165,26 @@ describe("pedido por peso", () => {
     expect(screen(now, 1, { snap: { pix } })).toContain("quando a loja aceitar o pedido");
   });
 });
+
+describe("depois de pesar e na encomenda", () => {
+  const now = "2026-12-17T20:03:00-03:00";
+  const nb = (html: string) => html.replace(/\u00a0/g, " ");
+  it("o troco pedido que não cobre mais o total fica a combinar", () => {
+    const cash = (total: number, changeFor: number | null) => nb(screen(now, 1, { more: { payment: "CASH", total, subtotal: total, changeFor } }));
+    expect(cash(21850, 21000)).toContain("· troco a combinar (pediu para R$ 210,00)");
+    expect(cash(20500, 21000)).toContain("· troco para R$ 210,00");
+    expect(cash(20500, null)).toContain("· sem troco");
+  });
+  it("encomenda serve para quem faz o próprio bolo", () => {
+    const html = screen(now, 60, { snap: { status: "READY", leadTimeDays: 2, acceptedAt: "2026-12-17T22:30:00.000Z", readyAt: "2026-12-17T23:00:00.000Z" } });
+    expect(html).toContain("A loja confirmou e está preparando");
+    expect(html).toContain("Pronto para retirar");
+    expect(html).not.toMatch(/Chegou|providenci/);
+  });
+  it("nenhum parágrafo solto dentro da lista de valores", () => {
+    const item = { productId: "q", name: "q", qty: 1, unitPrice: 0, note: "", options: [], priceType: "QUOTE" };
+    const html = screen(now, 1, { more: { items: [item], subtotal: 0, total: 0 } });
+    expect(html).toContain("A combinar");
+    for (const [dl] of html.matchAll(/<dl.*?<\/dl>/g)) expect(dl).not.toContain("<p");
+  });
+});

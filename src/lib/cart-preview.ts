@@ -6,12 +6,13 @@ import { priceEstimate, type Estimate } from "@/lib/price-type";
 import { parseComboItems, saleRowSelect, saleView, type SaleRow } from "@/lib/combo";
 import { resolveLines, subtotalOf, type CartProduct, type StoredLine } from "@/lib/cart";
 import { isDiscreetStore } from "@/lib/cart-reminder-rules";
+import type { MeasureUnit } from "@/lib/measure";
 import { productEmoji } from "@/lib/visuals";
 import { storeKindOf } from "@/lib/verticals";
 import { storeZone, type StoreZone } from "@/lib/store-zone";
 
 /** Linha da sacola como o aparelho manda: só o necessário para preço e foto. */
-export type PreviewLine = { productId: string; qty: number; options: string[]; /** por kg ou medida: quanto, em milésimos (sem ele vale o mínimo) */ amount?: number };
+export type PreviewLine = { productId: string; qty: number; options: string[]; /** por kg ou medida: quanto, em milésimos (sem ele vale o mínimo) */ amount?: number; unit?: MeasureUnit };
 
 export type CartPreview = {
   store: {
@@ -104,7 +105,7 @@ export async function getCartPreview(storeId: string, lines: PreviewLine[]): Pro
       },
     ]),
   );
-  const stored: StoredLine[] = lines.map((l, i) => ({ key: String(i), productId: l.productId, qty: l.qty, note: "", options: l.options, ...(l.amount ? { amount: l.amount } : {}) }));
+  const stored: StoredLine[] = lines.map((l, i) => ({ key: String(i), productId: l.productId, qty: l.qty, note: "", options: l.options, ...(l.amount ? { amount: l.amount, ...(l.unit ? { unit: l.unit } : {}) } : {}) }));
   const resolved = resolveLines(stored, catalog);
   const discreet = isDiscreetStore({ categorySlug: store.category.slug, extraCategorySlug: store.extraCategory?.slug ?? null, serviceKind: store.serviceKind });
 

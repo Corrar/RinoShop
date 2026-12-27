@@ -2,7 +2,7 @@
 
 import { money } from "@/lib/format";
 import { listPrice, priceUnit } from "@/lib/list-price";
-import { priceText } from "@/lib/price-type";
+import { priceText, promoOf } from "@/lib/price-type";
 
 export type TemplateProduct = {
   id: string;
@@ -58,7 +58,7 @@ function productTemplate(store: { tagline: string }, product: TemplateProduct): 
     kind: "product",
     label: p.name,
     title: fit(TITLE_MAX, priced, short, p.name),
-    subtitle: promo ? `De ${money(p.price)} por ${money(promo)}${per ? ` ${per}` : ""}` : about(store),
+    subtitle: promo && promoOf(p)?.pct === null ? fit(SUB_MAX, `Em promoção: antes ${promoOf(p)!.was}${per ? ` ${per}` : ""}`, "Em promoção") : promo ? `De ${money(p.price)} por ${money(promo)}${per ? ` ${per}` : ""}` : about(store),
     ctaLabel: quote ? "Ver loja" : "Pedir agora",
     couponId: null,
     imageUrl: p.imageUrl,

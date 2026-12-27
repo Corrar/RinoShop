@@ -164,7 +164,7 @@ export function orderStatusLabel(status: string, mode?: string | null, service =
     case "NEW":
       return "Aguardando a loja";
     case "ACCEPTED":
-      // encomenda: a loja já pediu ao fornecedor (ou está produzindo)
+      // encomenda: a loja está produzindo (ou já pediu ao fornecedor)
       if (madeToOrder) return "Encomendado";
       // agendado: aceito agora, preparado só na hora combinada
       if (scheduled) return "Agendado";

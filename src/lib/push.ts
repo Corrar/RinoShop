@@ -227,7 +227,7 @@ export function orderStatusPush(o: {
         const eta = etaText(o.acceptedAt, o.etaMinutes, o.tz);
         return {
           title: `${o.storeName} confirmou sua encomenda`,
-          body: `A loja já está providenciando.${eta ? ` Previsão: ${eta}.` : ""} Avisamos quando ficar pronta.`,
+          body: `A loja já está preparando.${eta ? ` Previsão: ${eta}.` : ""} Avisamos quando ficar pronta.`,
         };
       }
       if (o.scheduledWhen)
@@ -249,7 +249,7 @@ export function orderStatusPush(o: {
       if (o.leadTimeDays)
         return delivery
           ? { title: "Sua encomenda saiu para entrega", body: `${o.storeName} já mandou a sua encomenda. Fique de olho na porta!` }
-          : { title: "Sua encomenda chegou", body: `${o.storeName}: já pode retirar.` };
+          : { title: "Sua encomenda está pronta", body: `${o.storeName}: já pode retirar.` };
       if (service)
         return delivery
           ? { title: "Profissional a caminho", body: `${o.storeName} está indo até você.` }

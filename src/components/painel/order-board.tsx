@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { Bell, BellOff, BellRing, Bike, Check, ChefHat, Clock, PackageCheck, Pause, Play, Store as StoreIcon, Volume2, VolumeX } from "lucide-react";
 import { MINUTES_PER_DAY, acceptDayChoices, daysText, etaText, isDaysEta } from "@/lib/made-to-order";
 import { advanceOrderAction, assignCourierAction, cancelOrderAction, deleteOrderAction, savePushSubscription, sendTestPush, setAcceptingOrders, setPixPaidAction, weighOrderAction } from "@/app/painel/pedidos/actions";
+import { changeShort } from "@/lib/change-for";
 import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import type { BoardOrder } from "@/lib/orders";
 import type { StoreZone } from "@/lib/store-zone";
@@ -15,7 +16,7 @@ import { orderSlotText } from "@/lib/preferred-slot";
 import { money } from "@/lib/format";
 import { orderTotalText } from "@/lib/price-type";
 import { GlassTabs } from "@/components/ui/glass";
-import { cn } from "@/lib/utils";
+import { cn, whatsappLink } from "@/lib/utils";
 import { toast } from "@/components/ui/toast";
 import { reloadIfNewVersion, reportActionFailure, runAction } from "@/lib/safe-action";
 import { needsWeighing } from "@/lib/measure";
@@ -26,7 +27,7 @@ import type { QuoteDesk } from "@/lib/queries/quote-desk";
 import { useBackToClose } from "@/components/ui/use-back-to-close";
 import { dropOpenParam } from "./back-to-close";
 import { titleOnLeave } from "./board-open";
-import { boardTitle, etaPrompt, keepTitle } from "./order-board-text";
+import { boardTitle, etaPrompt, keepTitle, readyMessage } from "./order-board-text";
 import { raiseSeen } from "./order-seen";
 import { calledStore, dueToCall } from "./prep-call";
 import { pollOutcome } from "./poll-outcome";
@@ -373,7 +374,9 @@ export function OrderBoard({
       closeWeigh();
       return { ok: false };
     }
-    toast.success(res.message);
+    // ninguém avisou o cliente: a mensagem pronta fica a um toque
+    const wa = res.told === false && res.totalText ? whatsappLink(o.customerPhone, readyMessage(o, storeName, res.totalText)) : null;
+    toast.success(res.message, wa ? { href: wa, label: "Avisar pelo WhatsApp", newTab: true } : undefined);
     router.refresh();
     return { ok: true };
   }
@@ -805,7 +808,7 @@ function OrderCard({
               {it.answers?.[0] && <span className="text-fg-2"> · {it.answers[0].a}</span>}
               {splitChoiceNote(it.note).choices.length > 0 && <span className="font-medium text-ink"> ({splitChoiceNote(it.note).choices.map((c) => c.value).join(", ")})</span>}
               {splitChoiceNote(it.note).rest && <span className="text-fg-3"> · {splitChoiceNote(it.note).rest}</span>}
-              {lead && it.leadDays && <span className="text-fg-3"> · encomendar</span>}
+              {lead && it.leadDays && <span className="text-fg-3"> · sob encomenda</span>}
             </li>
           ))}
           {more > 0 && (
@@ -824,7 +827,7 @@ function OrderCard({
             ) : (
               <>
                 {o.payment ? PAY[o.payment] : "A combinar"}
-                {o.payment === "CASH" && o.changeFor ? ` · troco p/ ${money(o.changeFor)}` : ""}
+                {o.payment === "CASH" && o.changeFor ? (changeShort(o) ? " · troco a combinar" : ` · troco p/ ${money(o.changeFor)}`) : ""}
               </>
             )}
           </span>

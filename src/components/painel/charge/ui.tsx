@@ -106,7 +106,7 @@ export function Price({ name, value, onChange, label, wrong, className, id }: { 
       aria-label={label}
       aria-invalid={wrong ? true : undefined}
       maxLength={12}
-      className={cn("shrink-0 [&>span]:left-3! [&_input]:pl-[34px]! [&_input]:pr-1.5! [&_input]:font-semibold [&_input]:tabular-nums", className)}
+      className={cn("shrink-0 [&>span]:left-2.5! [&_input]:pl-[31px]! [&_input]:pr-1.5! [&_input]:font-semibold [&_input]:tabular-nums", className)}
     />
   );
 }
@@ -123,5 +123,13 @@ export const AddLink = ({ children, onClick }: { children: ReactNode; onClick: (
   </button>
 );
 
+/** Preço ao lado do nome: cabe "12.500,00" */
+export const PRICE_W = "w-[124px]";
+
+/** Nome, preço e o X na mesma linha; em tela bem estreita o preço desce, para o nome aparecer inteiro */
+export const priceRow = "flex items-center gap-2 max-[400px]:flex-wrap";
+export const priceRowName = "min-w-0 flex-1 max-[400px]:basis-[calc(100%-32px)]";
+export const priceRowPrice = "max-[400px]:order-last max-[400px]:ml-auto";
+
 /** Texto que se edita no próprio lugar: parece um título até ser tocado */
-export const nameField = "h-11 min-w-0 flex-1 text-[14.5px] font-semibold";
+export const nameField = "h-11 min-w-0 flex-1 px-3! text-[14.5px] font-semibold";

@@ -50,18 +50,18 @@ export function ChoiceGroup({
 }) {
   const name = useId();
   const single = g.max === 1;
+  // "Topo de bolo" (opcional, no máximo 1) é uma caixa para marcar; bolinha é para o que tem de escolher
+  const box = !single || g.min === 0;
   const full = !single && selected.length >= g.max;
   const input = (c: OptionChoice, className: string) => {
     const on = selected.includes(c.id);
     return (
       <input
-        type={single ? "radio" : "checkbox"}
+        type={box ? "checkbox" : "radio"}
         name={name}
         checked={on}
         disabled={disabled || (full && !on)}
         onChange={() => onToggle(c.id)}
-        // rádio opcional: tocar de novo desmarca
-        onClick={() => single && on && g.min === 0 && onToggle(c.id)}
         className={className}
       />
     );
@@ -125,11 +125,11 @@ export function ChoiceGroup({
                       </span>
                       {price && (
                         // com grupo de preço, o valor já está no título dele: aqui só para o leitor de tela
-                        <span className={cn(tier.name ? "sr-only" : "max-w-[50%] shrink-0 text-right tabular-nums", pack ? "text-[14.5px] font-bold text-ink" : "text-[13px] text-fg-2")}>
+                        <span className={cn(tier.name ? "sr-only" : "max-w-[50%] shrink-0 text-right tabular-nums", pack ? "text-[14.5px] font-bold text-ink" : g.role === "flavor" ? "text-[13.5px] sm:text-[14px] font-bold text-ink" : "text-[13px] text-fg-2")}>
                           {price}
                         </span>
                       )}
-                      {input(c, cn("size-5 shrink-0 accent-coral", single ? "rounded-full" : "rounded-[5px]"))}
+                      {input(c, cn("size-5 shrink-0 accent-coral", box ? "rounded-[5px]" : "rounded-full"))}
                     </label>
                   </li>
                 );
@@ -183,8 +183,9 @@ export function AmountPicker({ measure: m, value, onChange, disabled }: { measur
                 setDraft(null);
               }}
               onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-              style={{ width: `${Math.max(1, typed.length) + 0.5}ch` }}
-              className="min-w-0 max-w-[7ch] rounded-none border-b border-dashed border-line-2 bg-transparent p-0 font-bold tabular-nums text-ink outline-none focus:border-solid focus:border-ink"
+              // à direita: a vírgula é mais estreita que um número, e a sobra afastaria o "kg"
+              style={{ width: `calc(${Math.max(1, typed.length)}ch + 2px)` }}
+              className="min-w-0 max-w-[7ch] rounded-none text-right border-b border-dashed border-line-2 bg-transparent p-0 font-bold tabular-nums text-ink outline-none focus:border-solid focus:border-ink"
             />
             <span aria-hidden>{word}</span>
           </label>

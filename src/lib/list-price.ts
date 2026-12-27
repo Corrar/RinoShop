@@ -10,12 +10,12 @@ import { shownPrice, type ShownPrice } from "./price-type";
 type Row = { price: number; promoPrice?: number | null; priceType?: string | null; options?: unknown; measure?: unknown };
 
 /** O que acompanha o preço: "o kg", "a R$ 90,00", "o meio cento" */
-export type PriceExtra = Pick<ShownPrice, "unit" | "max" | "pack">;
+export type PriceExtra = Pick<ShownPrice, "unit" | "max" | "pack" | "about">;
 
-/** Preço para mostrar. O valor de referência do sob orçamento fica de fora: em lista pareceria preço de venda (e o mais barato). */
+/** Preço para mostrar. O valor de referência do sob orçamento vai à parte (`about`): em `price` pareceria preço de venda (e o mais barato). */
 export function listPrice(p: Row): ShownPrice {
   const shown = shownPrice({ ...p, options: parseOptionGroups(p.options) });
-  return shown.priceType === "QUOTE" ? { price: 0, promoPrice: null, priceType: "QUOTE" } : shown;
+  return shown.priceType === "QUOTE" ? { price: 0, promoPrice: null, priceType: "QUOTE", ...(p.price > 0 ? { about: p.price } : {}) } : shown;
 }
 
 /** De que quantidade é o preço: "o kg", "o meio cento"; null = do item inteiro */

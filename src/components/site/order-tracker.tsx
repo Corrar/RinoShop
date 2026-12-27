@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation";
 import { Bike, Check, ChefHat, Clock, MapPin, PackageCheck, Phone, ReceiptText, Stamp, Star, Store as StoreIcon, X } from "lucide-react";
 import { daysText, etaText } from "@/lib/made-to-order";
 import { amIWatching, cancelMyOrder, unwatchMyOrder, watchMyOrder } from "@/app/(site)/pedido/[id]/actions";
+import { changeText } from "@/lib/change-for";
 import { ORDER_WAIT_ALERT_MIN, orderStatusLabel } from "@/lib/constants";
 import { date, elapsedText, money } from "@/lib/format";
 import { closedByHours, openState } from "@/lib/hours";
@@ -228,7 +229,17 @@ export function OrderTracker({
     };
   }, [live, order.id, token, measured, router]);
 
-  // encomenda: a loja providencia com o fornecedor; a previsão é uma data, não minutos
+  /** o pedido de agora, sem esperar o próximo ciclo */
+  async function reload() {
+    try {
+      const res = await fetch(`/api/pedido/${order.id}${token ? `?t=${encodeURIComponent(token)}` : ""}`, { cache: "no-store" });
+      if (res.ok) setSnap((await res.json()) as Snapshot);
+    } catch {
+      /* sem rede: o ciclo de 8 s atualiza */
+    }
+  }
+
+  // encomenda: a loja ainda vai fazer (ou buscar); a previsão é uma data, não minutos
   const lead = snap.leadTimeDays ?? null;
   const eta = snap.status === "ACCEPTED" ? etaText(snap.acceptedAt, snap.etaMinutes, tz) : null;
   // agendado: a loja confirma quando abrir e prepara na hora combinada
@@ -242,14 +253,14 @@ export function OrderTracker({
     { key: "NEW", label: lead ? "Encomenda enviada" : scheduled ? "Pedido agendado enviado" : "Pedido enviado", at: order.createdAt, icon: ReceiptText },
     {
       key: "ACCEPTED",
-      label: lead ? "Loja confirmou e está providenciando" : order.service || (scheduled && !due) ? "Loja confirmou o pedido" : "Loja aceitou e está preparando",
+      label: lead ? "A loja confirmou e está preparando" : order.service || (scheduled && !due) ? "Loja confirmou o pedido" : "Loja aceitou e está preparando",
       at: snap.acceptedAt,
       icon: lead ? PackageCheck : order.service ? Clock : ChefHat,
       hint: when && !lead ? `Para ${when}` : eta ? `Previsão: ${eta}` : undefined,
     },
     {
       key: "READY",
-      label: delivery ? (order.service ? "Profissional a caminho" : "Saiu para entrega") : lead ? "Chegou! Pronto para retirar" : order.service ? "Pronto para atender você" : "Pronto para retirar",
+      label: delivery ? (order.service ? "Profissional a caminho" : "Saiu para entrega") : order.service ? "Pronto para atender você" : "Pronto para retirar",
       at: snap.readyAt,
       icon: delivery ? Bike : StoreIcon,
     },
@@ -299,6 +310,11 @@ export function OrderTracker({
           orderId={order.id}
           token={token}
           onClaimed={() => setSnap((s) => (s.pix ? { ...s, pix: { ...s.pix, state: "CLAIMED" } } : s))}
+          onRefused={() => {
+            // o valor mudou (a loja corrigiu o peso): código, itens e total certos já
+            void reload();
+            router.refresh();
+          }}
         />
       )}
 
@@ -419,12 +435,7 @@ export function OrderTracker({
                     router.refresh();
                   } else {
                     // a loja mudou o pedido antes: mostra o status de agora, sem esperar o próximo ciclo
-                    try {
-                      const res = await fetch(`/api/pedido/${order.id}${token ? `?t=${encodeURIComponent(token)}` : ""}`, { cache: "no-store" });
-                      if (res.ok) setSnap((await res.json()) as Snapshot);
-                    } catch {
-                      /* sem rede: o ciclo de 8 s atualiza */
-                    }
+                    await reload();
                   }
                 })
               }}
@@ -436,7 +447,7 @@ export function OrderTracker({
         </div>
       </section>
 
-      {snap.pix && !pixPending && <OrderPixCard pix={snap.pix} orderId={order.id} token={token} onClaimed={() => undefined} />}
+      {snap.pix && !pixPending && <OrderPixCard pix={snap.pix} orderId={order.id} token={token} onClaimed={() => undefined} onRefused={() => undefined} />}
 
       {/* detalhes */}
       <section className="rounded-[20px] sm:rounded-[22px] bg-card p-3.5 sm:p-5 shadow-float">
@@ -475,8 +486,8 @@ export function OrderTracker({
           {off.loyalty > 0 && <Row label="Prêmio do cartão fidelidade" value={`-${money(off.loyalty)}`} tone="mint" />}
           {delivery && <Row label={order.service ? "Deslocamento" : "Entrega"} value={orderDeliveryText(order, off.delivery, order.couponCode)} />}
           <Row label="Total" value={orderTotalText(order)} strong />
-          {openValue && <p className="text-right text-[12px] sm:text-[12.5px] leading-snug text-fg-2">{openValue.customer}</p>}
         </dl>
+        {openValue && <p className="mt-1.5 text-right text-[12px] sm:text-[12.5px] leading-snug text-fg-2">{openValue.customer}</p>}
         <div className="mt-4 grid gap-2 rounded-[16px] bg-sunken p-3 sm:p-3.5 text-[12.5px] sm:text-[13.5px] text-fg">
           <p className="flex items-start gap-2">
             {delivery ? <MapPin className="mt-0.5 size-4 shrink-0 text-fg-3" /> : <StoreIcon className="mt-0.5 size-4 shrink-0 text-fg-3" />}
@@ -515,7 +526,7 @@ export function OrderTracker({
               <ReceiptText className="mt-0.5 size-4 shrink-0 text-fg-3" />
               <span>
                 Pagamento: <b className="font-medium">{PAY[order.payment] ?? order.payment}</b>, direto para a loja
-                {order.payment === "CASH" && (order.changeFor ? ` (troco para ${money(order.changeFor)})` : " (sem troco)")}
+                {order.payment === "CASH" && ` · ${changeText(order)}`}
               </span>
             </p>
           ) : (

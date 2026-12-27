@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  AMOUNT_MAX, UNIT, amountInput, amountText, defaultMeasure, isMeasurePart, maxAmount, measureOption, measuredPrice, needsWeighing, parseAmount, parseMeasure,
-  perAmount, readItemMeasure, servesText, snapAmount, validAmount, weighsTooMuch, type Measure,
+  AMOUNT_MAX, UNIT, amountInput, amountText, brokenMeasure, defaultMeasure, isMeasurePart, maxAmount, measureOption, measuredPrice, needsWeighing, parseAmount, parseMeasure,
+  perAmount, readItemMeasure, servesText, snapAmount, validAmount, weighsTooLittle, weighsTooMuch, type Measure,
 } from "@/lib/measure";
 
 const kg: Measure = { unit: "kg", min: 1000, step: 500, weigh: true, serves: 10 };
@@ -70,6 +70,16 @@ describe("contas", () => {
     expect(weighsTooMuch(2000, 2301)).toBe(true);
     for (let a = 100; a < 20_000; a += 100) expect(weighsTooMuch(a, (a * 115) / 100)).toBe(false);
   });
+});
+
+it("menos da metade do pedido pede para conferir (a metade certa ainda não)", () => {
+  expect(weighsTooLittle(2000, 1000)).toBe(false);
+  expect(weighsTooLittle(2000, 999)).toBe(true);
+});
+
+it("medida estragada não é o mesmo que não ter medida", () => {
+  expect([null, undefined, defaultMeasure("kg")].map(brokenMeasure)).toEqual([false, false, false]);
+  expect([{}, "kg", [], { unit: "kg" }, { unit: "arroba", min: 1, step: 1 }].map(brokenMeasure)).toEqual([true, true, true, true, true]);
 });
 
 describe("medida no pedido", () => {

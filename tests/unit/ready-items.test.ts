@@ -7,6 +7,7 @@ import { centsToInput } from "@/lib/format";
 import { optionPriceError } from "@/lib/option-check";
 import { priceText, shownPrice } from "@/lib/price-type";
 import { readyMenus, readyProduct, worksFirst, type ReadyProduct, type ReadyStore } from "@/lib/ready-items";
+import { startQuestions } from "@/lib/quote-questions";
 import { SERVICE_KINDS } from "@/lib/service-kinds";
 import { cleanDuration } from "@/lib/service-questions";
 
@@ -88,6 +89,16 @@ describe("modelos prontos com o jeito de cobrar", () => {
     const shirt = build({ categorySlug: "moda" }, "items", "camiseta-basica", [3990]);
     expect(text(shirt)).toBe("R$ 39,90");
     expect(shirt.options[0].choices.map((c) => c.name)).toEqual(["P", "M", "G", "GG"]);
+  });
+
+  it("sob orçamento já nasce com as perguntas do cadastro", () => {
+    const ask = (p: ReadyProduct) => p.questions?.map((q) => q.label);
+    expect(ask(build(sweets, "items", "mesa-de-festa", []))).toEqual(["Qual é o tema?", "Quantas unidades?", "Para que dia?"]);
+    // serviço: as do ramo da lista, as mesmas de quem cadastra à mão
+    const m = readyMenus({ categorySlug: "servicos", serviceKind: "project" }).services!;
+    const quote = m.rows.find((r) => r.mode === "quote")!;
+    expect(ask(build({ categorySlug: "servicos", serviceKind: "project" }, "services", quote.id, []))).toEqual(startQuestions("project").map((q) => q.label));
+    expect(ask(build(sweets, "items", "bolo-por-kg", [8000, 9550]))).toBeUndefined();
   });
 
   it("nada é montado sem todos os preços, e o exemplo nunca entra no lugar do que falta", () => {

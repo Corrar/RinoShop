@@ -29,8 +29,9 @@ describe("listPrice", () => {
   it("por quantidade: a mais barata, com o nome dela", () => {
     expect(listPrice(p({ price: 7500, options: packs }))).toMatchObject({ price: 7500, priceType: "FROM", pack: "o meio cento" });
   });
-  it("valor de referência do sob orçamento não sai como preço (nem com medida ou promoção que sobrou)", () => {
-    expect(listPrice(p({ priceType: "QUOTE", price: 400, promoPrice: 300, measure: kg }))).toEqual({ price: 0, promoPrice: null, priceType: "QUOTE" });
+  it("valor de referência do sob orçamento vai à parte, nunca como preço (nem com medida ou promoção que sobrou)", () => {
+    expect(listPrice(p({ priceType: "QUOTE", price: 400, promoPrice: 300, measure: kg }))).toEqual({ price: 0, promoPrice: null, priceType: "QUOTE", about: 400 });
+    expect(listPrice(p({ priceType: "QUOTE", price: 0 }))).toEqual({ price: 0, promoPrice: null, priceType: "QUOTE" });
   });
   it("item comum continua igual", () => {
     expect(listPrice(p({ promoPrice: 5000 }))).toEqual({ price: 6000, promoPrice: 5000, priceType: "FIXED" });
@@ -44,8 +45,11 @@ describe("Price (busca e cartões)", () => {
     expect(text({ measure: kg })).toBe("R$ 60,00 o kg");
     expect(text({ measure: kg, options: flavors })).toBe("R$ 60,00 a R$ 90,00 o kg");
     expect(text({ price: 7500, options: packs })).toBe("a partir de R$ 75,00 o meio cento");
-    expect(text({ measure: kg, promoPrice: 5000 })).toBe("R$ 50,00 R$ 60,00 o kg");
-    expect(text({ priceType: "QUOTE", price: 400 })).toBe("Sob orçamento");
+    expect(text({ measure: kg, promoPrice: 5000 })).toBe("R$ 50,00 o kg R$ 60,00");
+    // preço por sabor em promoção: o riscado é a faixa antiga, não só o menor preço
+    expect(text({ measure: kg, promoPrice: 5000, options: flavors })).toBe("R$ 50,00 a R$ 80,00 o kg R$ 60,00 a R$ 90,00");
+    expect(text({ priceType: "QUOTE", price: 400 })).toBe("Sob orçamento · a partir de R$ 4,00");
+    expect(text({ priceType: "QUOTE", price: 0 })).toBe("Sob orçamento");
   });
 });
 
@@ -56,10 +60,11 @@ describe("sugestão da busca", () => {
   };
   it("diz por quanto é o preço", () => {
     expect(row({ measure: kg })).toContain("R$ 60,00 o kg");
-    expect(row({ measure: kg, options: flavors })).toContain("R$ 60,00+ o kg");
-    expect(row({ price: 7500, options: packs })).toContain("R$ 75,00+ o meio cento");
+    expect(row({ measure: kg, options: flavors })).toContain("a partir de R$ 60,00 o kg");
+    expect(row({ price: 7500, options: packs })).toContain("a partir de R$ 75,00 o meio cento");
     expect(row()).toMatch(/R\$ 60,00$/);
-    expect(row({ priceType: "QUOTE", price: 400 })).toMatch(/Orçamento$/);
+    expect(row({ priceType: "QUOTE", price: 400 })).toMatch(/Sob orçamento a partir de R\$ 4,00$/);
+    expect(row({ priceType: "QUOTE", price: 0 })).toMatch(/Sob orçamento$/);
   });
 });
 

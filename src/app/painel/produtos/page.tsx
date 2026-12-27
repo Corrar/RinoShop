@@ -7,9 +7,8 @@ import { requireMerchant } from "@/lib/auth";
 import { getStoreLimits } from "@/lib/billing";
 import { productPhotoEnabled } from "@/lib/product-photo/enabled";
 import { db } from "@/lib/db";
-import { money } from "@/lib/format";
 import { parseOptionGroups } from "@/lib/cart";
-import { priceText, referenceText, shownPrice } from "@/lib/price-type";
+import { priceText, promoLabel, promoOf, referenceText, shownPrice } from "@/lib/price-type";
 import { cn, normalize } from "@/lib/utils";
 import { productEmoji } from "@/lib/visuals";
 import { ItemArt } from "@/components/site/item-art";
@@ -322,9 +321,8 @@ function ProductRow({ product: p, sale, emoji }: { product: Product; sale: SaleV
   const combo = parseComboItems(p.comboItems).length > 0;
   // o mesmo preço que o cliente lê, em todos os jeitos de cobrar (p já traz a medida)
   const price = shownPrice({ ...p, options: parseOptionGroups(p.options) });
-  const promo = price.promoPrice != null && price.promoPrice < price.price;
+  const promo = promoOf(price);
   const reference = referenceText(p);
-  const off = promo ? Math.round((1 - price.promoPrice! / price.price) * 100) : 0;
   return (
     <li className="flex items-center gap-2 py-3.5">
       <Link href={`/painel/produtos/${p.id}`} className="group flex min-w-0 flex-1 items-center gap-3.5">
@@ -345,8 +343,8 @@ function ProductRow({ product: p, sale, emoji }: { product: Product; sale: SaleV
             <b className="font-semibold text-ink">{priceText(price)}</b>
             {promo && (
               <>
-                <s className="text-[12.5px] text-fg-3">{money(price.price)}</s>
-                <span className="text-[12.5px] font-semibold text-mint-deep">-{off}%</span>
+                <s className="text-[12.5px] text-fg-3">{promo.was}</s>
+                <span className="text-[12.5px] font-semibold text-mint-deep">{promoLabel(promo)}</span>
               </>
             )}
             {reference && <span className="text-[12.5px] text-fg-2">{reference}</span>}

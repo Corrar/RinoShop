@@ -316,10 +316,12 @@ export function StorePageProvider({
 
   const doAdd = useCallback(
     (productId: string, qty: number, note = "", options: string[] = [], answers?: Record<string, string>, quiet = false, amount?: number) => {
-      write((c) => ({ ...c, lines: addLine(c.lines, productId, qty, note, options, answers, amount) }));
-      setBump((b) => b + 1);
       const p = productsById.get(productId);
-      const much = p?.measure ? `${amountText(p.measure.unit, snapAmount(p.measure, amount))} de` : `${qty}×`;
+      // atalho sem a ficha: entra o mínimo
+      const milli = p?.measure ? snapAmount(p.measure, amount) : undefined;
+      write((c) => ({ ...c, lines: addLine(c.lines, productId, qty, note, options, answers, milli, p?.measure?.unit) }));
+      setBump((b) => b + 1);
+      const much = p?.measure ? `${amountText(p.measure.unit, milli!)} de` : `${qty}×`;
       toast(p ? `${much} ${p.name} na sacola` : "Item adicionado à sacola", "ok", quiet);
       // sem item voando: a sacola atualiza na hora
       if (!quiet) cartLanded();
@@ -336,7 +338,7 @@ export function StorePageProvider({
     (items: ItemInput[]) => {
       write((c) => ({
         ...c,
-        lines: items.reduce<StoredLine[]>((acc, it) => addLine(acc, it.productId, it.qty, it.note, it.options, it.answers, it.amount), []),
+        lines: items.reduce<StoredLine[]>((acc, it) => addLine(acc, it.productId, it.qty, it.note, it.options, it.answers, it.amount, it.unit), []),
         coupon: null,
       }));
       setBump((b) => b + 1);

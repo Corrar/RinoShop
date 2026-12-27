@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { HELP } from "@/components/painel/charge/help";
 import {
-  basePrice, changeUnit, chargeWire, dropPack, emptyCharge, flavorTalk, nameKey, packChoices, previewPrice, priceKey, readCharge, resolveCharge, stepChoices, switchMode, tierKey, turnFlavors, unitChoices,
+  basePrice, changeUnit, chargeWire, dropPack, emptyCharge, flavorTalk, lostFinishes, nameKey, packChoices, previewPrice, priceKey, readCharge, readMinimum, resolveCharge, splitNames, splitReady, stepChoices, switchMode, tierKey, turnFlavors, unitChoices,
   type ChargeForm, type ChargeProduct,
 } from "@/components/painel/charge/form";
 import { oneOf, stepText } from "@/components/painel/charge/price-fields";
@@ -132,6 +132,16 @@ describe("erros dizem qual campo", () => {
     expect(errors(f).charge).toContain("não está mais na lista");
   });
 
+  it("quantidade nova sem nome, com o preço já no grupo: pede o nome, no campo dela", () => {
+    const f = turnFlavors(start("qty"), true);
+    f.qty.packs.push({ id: "nova", name: "", price: "", own: true });
+    f.qty.tiers = [{ key: "t1", name: "", prices: Object.fromEntries(f.qty.packs.map((p) => [p.id, "10"])), items: [{ id: "s1", name: "Avelã" }] }];
+    expect(errors(f)).toEqual({ [nameKey("nova")]: "Dê um nome a cada quantidade." });
+    // aberta e deixada em branco, sem preço: não conta e não atrapalha
+    f.qty.tiers[0].prices.nova = "";
+    expect(save(f)).toMatchObject({ ok: true, options: [{ choices: [{ name: "Meio cento" }, { name: "Cento" }] }, {}] });
+  });
+
   it("nome vazio, repetido e nenhum sabor", () => {
     const f = turnFlavors(start("measure"), true);
     expect(Object.values(errors(f))).toEqual(["Coloque pelo menos um sabor, ou responda que o preço é um só."]);
@@ -157,6 +167,16 @@ describe("trocar de jeito", () => {
     expect(switchMode(q, "measure").measure.rows).toEqual(f.measure.rows);
     expect(switchMode(f, "fixed").fixed).toMatchObject({ on: true, rows: [{ name: "Ninho", price: "" }] });
     expect(switchMode(start("fixed"), "qty").qty.on).toBe(false);
+  });
+
+  it("sair do kg diz quais materiais ficaram para trás", () => {
+    const f = start("measure");
+    f.measure.finishes = [{ id: "x", name: "Chantilly", how: "included", price: "" }, { id: "z", name: "Topo ", how: "once", price: "25" }, { id: "w", name: "", how: "per", price: "" }];
+    expect(lostFinishes(f)).toEqual([]);
+    expect(lostFinishes(switchMode(f, "fixed"))).toEqual(["Chantilly", "Topo"]);
+    // sob orçamento não tem preço de material para perder
+    expect(lostFinishes(switchMode(f, "quote"))).toEqual(["Chantilly", "Topo"]);
+    expect(lostFinishes(start("fixed"))).toEqual([]);
   });
 
   it("fixo e a partir de dividem o mesmo preço", () => {
@@ -199,6 +219,32 @@ describe("pequenas contas da tela", () => {
     expect(changeUnit(m, "kg")).toBe(m);
     expect(unitChoices("beauty", "l")).toContain("l");
     expect(stepChoices({ unit: "kg", step: 300 })).toContain(300);
+  });
+
+  it("separar sabores: a vírgula de um número não divide", () => {
+    expect(splitNames("Brigadeiro, beijinho ;  Doce  de leite")).toEqual(["Brigadeiro", "beijinho", "Doce de leite"]);
+    expect(splitNames("Refri 1,5 litro")).toEqual(["Refri 1,5 litro"]);
+    expect(splitNames("Refri 1,5 litro, Água 0,5 L")).toEqual(["Refri 1,5 litro", "Água 0,5 L"]);
+    expect(splitNames("12,50 m")).toEqual(["12,50 m"]);
+    // numeração de roupa e calçado continua sendo uma lista
+    expect(splitNames("36,38,40")).toEqual(["36", "38", "40"]);
+    expect(splitNames("36,38")).toEqual(["36", "38"]);
+    expect(splitNames("P,M,G")).toEqual(["P", "M", "G"]);
+    expect(splitNames(" , ")).toEqual([]);
+    // enquanto digita, espera o que vem depois da vírgula de um número
+    for (const wait of ["Refri", "Refri 1", "Refri 1,", "Refri 1,5", "Refri 1,5 litro", "36,38"]) expect(splitReady(wait), wait).toBe(false);
+    for (const go of ["Refri,", "Refri 1,5 litro,", "Coca 2, ", "1;", "P,M"]) expect(splitReady(go), go).toBe(true);
+  });
+
+  it("outro pedido mínimo: vale o que deu para ler inteiro; o resto diz o limite", () => {
+    expect(readMinimum("kg", "1,5")).toEqual({ min: 1500 });
+    expect(readMinimum("100g", "1.500")).toEqual({ min: 15_000 });
+    expect(readMinimum("kg", "1500")).toEqual({ error: "Use kg. Para 1.500 g, escreva 1,5." });
+    // passa do maior pedido que o servidor aceita
+    expect(readMinimum("kg", "700")).toEqual({ error: "Use kg. Para 700 g, escreva 0,7." });
+    expect(readMinimum("m", "700")).toEqual({ error: "O pedido mínimo vai até 500 metros." });
+    expect(readMinimum("m", "0")).toEqual({ error: "Escreva um número maior que zero." });
+    expect(readMinimum("m", "")).toEqual({});
   });
 
   it("textos", () => {

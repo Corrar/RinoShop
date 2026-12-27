@@ -4,7 +4,10 @@ import { normalize, phoneDigits } from "./utils";
 import { rewardFor, type LoyaltyRules, type RewardProduct, type RewardStatus } from "@/lib/loyalty";
 import { freeDeliveryName, type StoreKind } from "./verticals";
 import { aboutText, choicePrice, cleanPriceType, priceEstimate, showsSubtotal, type Estimate, type LineType } from "./price-type";
-import { AMOUNT_MAX, isMeasurePart, measureOption, measuredPrice, parseMeasure, snapAmount, type ItemMeasure, type Measure } from "./measure";
+import {
+  AMOUNT_MAX, brokenMeasure, convertAmount, isMeasurePart, measureOption, measuredPrice, parseMeasure, snapAmount,
+  type ItemMeasure, type Measure, type MeasureUnit,
+} from "./measure";
 import { parseSlot, slotText } from "./preferred-slot";
 import type { StoreZone } from "@/lib/store-zone";
 import { missingChoice, type ChoiceAsk } from "./choice-ask";
@@ -80,8 +83,8 @@ export type OptionGroup = {
   role?: OptionRole;
 };
 export type OptionRole = "pack" | "flavor";
-/** O que foi escolhido, como fica gravado no pedido (`price` já é o da quantidade escolhida) */
-export type ChosenOption = { id: string; group: string; name: string; price: number; minutes?: number; per?: true };
+/** O que foi escolhido, como fica gravado no pedido (`price` já é o da quantidade escolhida; `role` diz que ele é o preço do item, não um adicional) */
+export type ChosenOption = { id: string; group: string; name: string; price: number; minutes?: number; per?: true; role?: OptionRole };
 export { choicePrice };
 
 /** maior id de opção que a sacola e o servidor aceitam (as do combo levam o item na frente) */
@@ -191,7 +194,7 @@ export function resolveOptions(groups: OptionGroup[], picked: readonly string[] 
     const sel = g.fixed ? g.choices : g.choices.filter((c) => want.has(c.id));
     if (sel.length < g.min || sel.length > g.max) ok = false;
     for (const c of sel) {
-      chosen.push({ id: c.id, group: g.name, name: c.name, price: choicePrice(c, packId), ...(c.minutes ? { minutes: c.minutes } : {}), ...(c.per ? { per: true } : {}) });
+      chosen.push({ id: c.id, group: g.name, name: c.name, price: choicePrice(c, packId), ...(c.minutes ? { minutes: c.minutes } : {}), ...(c.per ? { per: true } : {}), ...(g.role ? { role: g.role } : {}) });
       want.delete(c.id);
     }
   }
@@ -238,6 +241,8 @@ export type StoredLine = {
   answers?: Record<string, string>;
   /** por kg ou medida: quanto, em milésimos da unidade (a `qty` fica em 1); sem ela vale o mínimo */
   amount?: number;
+  /** a medida em que o `amount` foi escolhido (sacola antiga não tem): a loja pode trocar 100 g por kg depois */
+  unit?: MeasureUnit;
 };
 
 /** Linha resolvida contra o catálogo atual */
@@ -258,6 +263,8 @@ export type CartLine = StoredLine & {
   needsAnswers?: boolean;
   /** falta dizer o sabor, a cor…: a sacola pede antes de enviar (ex.: "Qual sabor?") */
   needsChoice?: string;
+  /** a loja mudou o jeito de vender (por unidade, por kg): a quantidade mostrada não foi o cliente que escolheu, a sacola pede para conferir */
+  needsAmount?: boolean;
   durationMin?: number | null;
   /** só vende em alguns dias ou horários */
   windows?: SaleWindow[];
@@ -334,13 +341,15 @@ export const clampQty = (q: number) => Math.max(0, Math.min(MAX_QTY, Math.floor(
 const sumAmount = (a: number | undefined, b: number | undefined) => (a == null && b == null ? undefined : Math.min(AMOUNT_MAX, (a ?? 0) + (b ?? 0)));
 
 /** A linha com a mesma chave recebe mais: por medida soma o `amount` e continua 1; senão soma a `qty` */
-function growLine(l: StoredLine, qty: number, amount: number | undefined): StoredLine {
-  const { amount: had, ...line } = l;
+function growLine(l: StoredLine, qty: number, amount: number | undefined, unit: MeasureUnit | undefined): StoredLine {
+  const { amount: kept, unit: keptUnit, ...line } = l;
+  const now = unit ?? keptUnit;
+  const had = kept != null && now ? (convertAmount(kept, keptUnit, now) ?? undefined) : kept;
   const sum = sumAmount(amount == null ? undefined : had, amount);
-  return sum == null ? { ...line, qty: clampQty(l.qty + qty) } : { ...line, qty: 1, amount: sum };
+  return sum == null ? { ...line, qty: clampQty(l.qty + qty) } : { ...line, qty: 1, amount: sum, ...(now ? { unit: now } : {}) };
 }
 
-/** Adiciona (ou soma) uma linha; `amount` só no item por medida. Retorna NOVA lista. */
+/** Adiciona (ou soma) uma linha; `amount` (e a medida dele, `unit`) só no item por medida. Retorna NOVA lista. */
 export function addLine(
   lines: StoredLine[],
   productId: string,
@@ -349,6 +358,7 @@ export function addLine(
   options: readonly string[] = [],
   answers?: Record<string, string>,
   amount?: number | null,
+  unit?: MeasureUnit,
 ): StoredLine[] {
   const n = cleanNote(note);
   // "pedir de novo" traz os itens do combo e a medida gravados no pedido: eles entram sozinhos
@@ -362,9 +372,9 @@ export function addLine(
   if (i === -1)
     return [
       ...lines,
-      { key, productId, qty: milli ? 1 : q, note: n, ...(opts.length ? { options: [...opts] } : {}), ...(ans ? { answers: ans } : {}), ...(milli ? { amount: milli } : {}) },
+      { key, productId, qty: milli ? 1 : q, note: n, ...(opts.length ? { options: [...opts] } : {}), ...(ans ? { answers: ans } : {}), ...(milli ? { amount: milli, ...(unit ? { unit } : {}) } : {}) },
     ];
-  return lines.map((l, k) => (k === i ? growLine(l, q, milli) : l));
+  return lines.map((l, k) => (k === i ? growLine(l, q, milli, unit) : l));
 }
 
 /**
@@ -382,15 +392,23 @@ export function serviceInCart(
   return lines.some((l) => l.key === key);
 }
 
+/** Muda a quantidade de um item por unidade (o peso de quando ele era por kg sai: quem mandou agora foi o cliente) */
 export function setLineQty(lines: StoredLine[], key: string, qty: number): StoredLine[] {
   const q = clampQty(qty);
-  return q <= 0 ? lines.filter((l) => l.key !== key) : lines.map((l) => (l.key === key ? { ...l, qty: q } : l));
+  if (q <= 0) return lines.filter((l) => l.key !== key);
+  return lines.map((l) => {
+    if (l.key !== key) return l;
+    const line = { ...l, qty: q };
+    delete line.amount;
+    delete line.unit;
+    return line;
+  });
 }
 
 /** Muda a quantidade de um item por medida; abaixo do mínimo ele sai (o "−" no mínimo tira da sacola) */
-export function setLineAmount(lines: StoredLine[], key: string, measure: Pick<Measure, "min" | "step">, amount: number): StoredLine[] {
+export function setLineAmount(lines: StoredLine[], key: string, measure: Pick<Measure, "min" | "step" | "unit">, amount: number): StoredLine[] {
   if (!(amount >= measure.min)) return lines.filter((l) => l.key !== key);
-  return lines.map((l) => (l.key === key ? { ...l, qty: 1, amount: snapAmount(measure, amount) } : l));
+  return lines.map((l) => (l.key === key ? { ...l, qty: 1, amount: snapAmount(measure, amount), unit: measure.unit } : l));
 }
 
 /** Pedido enviado: tira só o que foi nele. O que entrou na sacola durante um envio lento fica. */
@@ -412,7 +430,7 @@ export function setLineNote(lines: StoredLine[], key: string, note: string): Sto
   const newKey = lineKey(line.productId, n, line.options, answersKey(line.answers));
   const at = lines.findIndex((l) => l.key === key);
   const dup = rest.findIndex((l) => l.key === newKey);
-  if (dup !== -1) return rest.map((l, k) => (k === dup ? growLine(l, line.qty, line.amount ?? (l.amount == null ? undefined : 0)) : l));
+  if (dup !== -1) return rest.map((l, k) => (k === dup ? growLine(l, line.qty, line.amount ?? (l.amount == null ? undefined : 0), line.unit) : l));
   const next = [...rest];
   next.splice(at, 0, { ...line, key: newKey, note: n });
   return next;
@@ -459,13 +477,18 @@ export function resolveLines(stored: StoredLine[], products: Map<string, CartPro
     // sob orçamento: o item entra sem preço (só os adicionais, se houver)
     const priceType = cleanPriceType(p.priceType);
     const quote = priceType === "QUOTE";
+    // medida estragada: `price` é o de 1 kg, e vender por unidade cobraria errado
+    if (!quote && brokenMeasure(p.measure)) continue;
     const rate = quote ? 0 : unitPrice(p);
     const full = quote ? 0 : p.price;
     const m = quote ? null : parseMeasure(p.measure);
-    const { amount: kept, ...line } = l;
+    const { amount: kept, unit: keptUnit, ...line } = l;
+    const same = m && kept != null ? convertAmount(kept, keptUnit, m.unit) : null;
     // fora da medida nada é "por kg": o adicional soma uma vez, nunca fica de graça
     const picked = m ? opt.chosen : opt.chosen.map((c) => (c.per ? { ...c, per: undefined } : c));
-    const amount = m ? snapAmount(m, kept) : null;
+    const amount = m ? snapAmount(m, same) : null;
+    // "3 un." não é "1 kg": se a loja trocou o jeito de vender, o cliente confere antes de enviar
+    const changed = m ? same == null || (keptUnit !== undefined && keptUnit !== m.unit && amount !== same) : kept != null;
     const measure: ItemMeasure | null = m && amount != null ? { unit: m.unit, asked: amount, amount, rate, weigh: m.weigh } : null;
     const at = (base: number) => (amount == null ? base + picked.reduce((s, c) => s + c.price, 0) : measuredPrice(base, picked, amount));
     const u = at(rate);
@@ -477,7 +500,7 @@ export function resolveLines(stored: StoredLine[], products: Map<string, CartPro
     out.push({
       ...line,
       qty: count,
-      ...(measure ? { amount: measure.amount, measure } : {}),
+      ...(measure ? { amount: measure.amount, unit: measure.unit, measure } : {}),
       name: p.name,
       unitPrice: u,
       listPrice: at(full),
@@ -487,6 +510,7 @@ export function resolveLines(stored: StoredLine[], products: Map<string, CartPro
       answered: ans.ok ? ans.answers : [],
       ...(ans.ok ? {} : { needsAnswers: true }),
       ...(choice ? { needsChoice: choice.label } : {}),
+      ...(changed ? { needsAmount: true } : {}),
       ...(p.durationMin ? { durationMin: p.durationMin } : {}),
       ...(p.windows?.length ? { windows: p.windows } : {}),
     });

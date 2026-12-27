@@ -9,6 +9,7 @@ import { MINUTES_PER_DAY, leadBadge } from "@/lib/made-to-order";
 import { useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CalendarPlus, Check, ChefHat, Clock, MapPin, Pencil, Phone, ReceiptText, Store as StoreIcon, Trash2, UserRound, X } from "lucide-react";
+import { changeText } from "@/lib/change-for";
 import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import { cancelReasons } from "@/lib/order-details";
 import type { BoardOrder } from "@/lib/orders";
@@ -263,7 +264,7 @@ export function OrderDialog({
                       </span>
                     ))}
                     {splitChoiceNote(it.note).rest && <span className="block text-[12.5px] font-medium text-amber-deep">Obs.: {splitChoiceNote(it.note).rest}</span>}
-                    {it.leadDays && <span className="block text-[12.5px] font-medium text-fg-2">{leadBadge(it.leadDays)} — peça ao fornecedor</span>}
+                    {it.leadDays && <span className="block text-[12.5px] font-medium text-fg-2">{leadBadge(it.leadDays)}</span>}
                   </span>
                   <span className="shrink-0 tabular-nums text-fg-2">{itemPriceText(it)}</span>
                 </li>
@@ -276,12 +277,12 @@ export function OrderDialog({
               {o.mode === "DELIVERY" && <Line label={service ? "Deslocamento" : "Entrega"} value={orderDeliveryText(o, off.delivery, o.couponCode)} />}
               {o.gift && <Line label={`Brinde${o.couponCode ? ` (${o.couponCode})` : ""}`} value={o.gift} />}
               <Line label="Total" value={orderTotalText(o)} strong />
-              {openValue && <p className="text-[12.5px] font-medium leading-snug text-amber-deep">{openValue.store}</p>}
               <Line
                 label="Pagamento"
-                value={`${o.payment ? PAY[o.payment] : "A combinar"}${o.payment === "CASH" ? (o.changeFor ? ` · troco para ${money(o.changeFor)}` : " · sem troco") : ""}`}
+                value={`${o.payment ? PAY[o.payment] : "A combinar"}${o.payment === "CASH" ? ` · ${changeText(o)}` : ""}`}
               />
             </dl>
+            {openValue && <p className="mt-2 text-[12.5px] font-medium leading-snug text-amber-deep">{openValue.store}</p>}
             {onReweigh && canReweigh(o) && (
               <button
                 type="button"

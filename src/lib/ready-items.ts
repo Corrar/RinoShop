@@ -4,6 +4,7 @@ import {
   buildFlavors,
   buildMeasure,
   buildPacks,
+  chargeTrade,
   flavorPlural,
   type ChargeMode,
 } from "./charge-mode";
@@ -11,7 +12,9 @@ import type { OptionGroup } from "./cart";
 import { MAX_MONEY_CENTS } from "./format";
 import { UNIT, defaultMeasure, type Measure, type MeasureUnit } from "./measure";
 import type { PriceType } from "./price-type";
+import { startQuestions } from "./quote-questions";
 import { cleanServiceKind, defaultServiceKind, serviceKindLabel, serviceMenu, type ServiceKind } from "./service-kinds";
+import type { ServiceQuestion } from "./service-questions";
 import { normalize, slugify } from "./utils";
 import { storeKindOf } from "./verticals";
 
@@ -282,7 +285,7 @@ export function worksFirst(s: ReadyStore): boolean {
 
 /* ------------------------------ o que é gravado ------------------------------ */
 
-export type ReadyProduct = { name: string; section: string; durationMin: number | null; price: number; priceType: PriceType; measure: Measure | null; options: OptionGroup[] };
+export type ReadyProduct = { name: string; section: string; durationMin: number | null; price: number; priceType: PriceType; measure: Measure | null; options: OptionGroup[]; /** sob orçamento: o que a loja pergunta ao cliente */ questions?: ServiceQuestion[] };
 
 const okPrice = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v > 0 && v <= MAX_MONEY_CENTS;
 
@@ -333,7 +336,10 @@ export function readyProduct(s: ReadyStore, menu: "services" | "items", id: stri
   const defs = menu === "items" ? (itemDefs(s)?.list ?? []) : kind ? serviceDefs(s, kind).defs : [];
   const def = defs.find((d) => slugify(d.name) === id);
   if (!def) return "unknown";
-  return build(def, Array.isArray(prices) ? prices : []) ?? "price";
+  const p = build(def, Array.isArray(prices) ? prices : []);
+  if (!p) return "price";
+  // as mesmas perguntas de quem cadastra à mão: sem elas o orçamento chega sem tema, quantidade nem dia
+  return p.priceType === "QUOTE" ? { ...p, questions: startQuestions(menu === "services" && kind ? kind : chargeTrade(s)) } : p;
 }
 
 /** Ramo que a loja passa a ter se ligar "presta serviços" pela lista */

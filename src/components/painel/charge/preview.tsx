@@ -8,7 +8,7 @@ import { money } from "@/lib/format";
 import { priceUnit } from "@/lib/list-price";
 import { daysText, leadBadge } from "@/lib/made-to-order";
 import { oneLine } from "@/lib/multiline";
-import { referenceText, type ShownPrice } from "@/lib/price-type";
+import { promoLabel, promoOf, referenceText, type ShownPrice } from "@/lib/price-type";
 
 /** A linha embaixo do nome: "3 sabores · até 3 dias", "Sob encomenda · até 7 dias" ou a descrição */
 export function previewLine({ flavors, many, lead, description }: { flavors: number; many: string; lead: number | null; description: string }): string {
@@ -30,7 +30,7 @@ function PreviewPrice({ price }: { price: ShownPrice | null }) {
       </span>
     );
   }
-  const promo = price.promoPrice != null && price.promoPrice < price.price;
+  const promo = promoOf(price);
   const now = promo ? price.promoPrice! : price.price;
   const per = priceUnit(price);
   const from = price.priceType === "FROM";
@@ -48,7 +48,7 @@ function PreviewPrice({ price }: { price: ShownPrice | null }) {
       {promo && (
         <>
           {" "}
-          <s className="text-xs text-fg-3">{money(price.price)}</s> <span className="text-[12.5px] font-semibold text-mint-deep">-{Math.round((1 - now / price.price) * 100)}%</span>
+          <s className="text-xs text-fg-3">{promo.was}</s> <span className="text-[12.5px] font-semibold text-mint-deep">{promoLabel(promo)}</span>
         </>
       )}
     </>

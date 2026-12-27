@@ -1,7 +1,7 @@
 "use client";
 
 import { OPTION_ID_MAX, clampQty, cleanLineAnswers, cleanNote, type FulfillmentMode, type PaymentMethod, type StoredLine } from "@/lib/cart";
-import { AMOUNT_MAX } from "@/lib/measure";
+import { AMOUNT_MAX, isUnit } from "@/lib/measure";
 import { createLocalStore, storedKeys, type LocalStore } from "./local-store";
 
 /* Persistência da sacola (uma por loja) e dos dados do cliente */
@@ -51,7 +51,7 @@ function parseCart(v: unknown): StoredCart | null {
             ...(options.length ? { options } : {}),
             ...(answers ? { answers } : {}),
             // por kg ou medida, em milésimos; sacola antiga não tem
-            ...(typeof l.amount === "number" && Number.isInteger(l.amount) && l.amount > 0 && l.amount <= AMOUNT_MAX ? { amount: l.amount } : {}),
+            ...(typeof l.amount === "number" && Number.isInteger(l.amount) && l.amount > 0 && l.amount <= AMOUNT_MAX ? { amount: l.amount, ...(isUnit(l.unit) ? { unit: l.unit } : {}) } : {}),
           };
         })
         .filter((l) => l.key && l.productId && l.qty > 0)

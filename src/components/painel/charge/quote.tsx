@@ -5,26 +5,17 @@ import { Check } from "lucide-react";
 import { Input } from "@/components/ui/field";
 import type { ChargeTrade } from "@/lib/charge-mode";
 import { money } from "@/lib/format";
-import { questionPresets, type ServiceKind } from "@/lib/service-kinds";
+import { quotePresets } from "@/lib/quote-questions";
 import { MAX_QUESTIONS, QUESTION_LABEL_MAX, type ServiceQuestion } from "@/lib/service-questions";
 import { cn } from "@/lib/utils";
 import { ServiceQuestionsEditor } from "../service-questions-editor";
-import { PRICE, isGoods, newId } from "./form";
+import { PRICE, newId } from "./form";
 import type { PartProps } from "./price-fields";
 import { AddLink, Block, Price, Title, Wrong } from "./ui";
 
 const text = (label: string): Omit<ServiceQuestion, "id"> => ({ label, kind: "text", required: false });
 
-/** Perguntas prontas do orçamento: serviço usa as do ramo dele */
-export function quotePresets(trade: ChargeTrade): Omit<ServiceQuestion, "id">[] {
-  if (!isGoods(trade)) return questionPresets(trade as ServiceKind);
-  return [text(trade === "fashion" ? "Quais tamanhos?" : trade === "food" ? "Quantas pessoas?" : "Qual é o tema?"), text("Quantas unidades?"), text("Para que dia?")];
-}
-
 const same = (a: string, b: string) => a.trim().toLocaleLowerCase("pt-BR") === b.trim().toLocaleLowerCase("pt-BR");
-
-/** Item novo sob orçamento já nasce perguntando o básico (ids fixos: ver emptyCharge) */
-export const startQuestions = (trade: ChargeTrade): ServiceQuestion[] => quotePresets(trade).slice(0, MAX_QUESTIONS).map((q, i) => ({ ...q, id: `cb_p${i + 1}` }));
 
 /** "O que você precisa saber do cliente?": toque para pôr ou tirar */
 export function QuoteQuestions({ value, seed, onChange, trade }: { value: ServiceQuestion[]; /** muda quando o rascunho troca a lista: o editor completo abre com ela */ seed: number; onChange: (v: ServiceQuestion[]) => void; trade: ChargeTrade }) {
@@ -129,7 +120,6 @@ export function QuoteReference({ form, change, err, wire }: PartProps) {
           <Wrong>{err(PRICE)}</Wrong>
         </div>
       )}
-      <Wrong>{err("charge")}</Wrong>
     </Block>
   );
 }

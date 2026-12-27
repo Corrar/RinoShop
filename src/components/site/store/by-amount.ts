@@ -129,7 +129,9 @@ export function packLine(p: Item, c: OptionChoice): string {
   const units = `${n.toLocaleString("pt-BR")} ${n === 1 ? "unidade" : "unidades"}`;
   const total = baseOf(p) + c.price;
   const known = !isQuote(p) && n > 1 && total > 0 && !p.options.some((g) => g.role === "flavor");
-  return known ? `${units} · ${money(Math.round(total / n))} cada` : units;
+  // "25 unidades" já está escrito em cima
+  const named = c.name.trim().toLocaleLowerCase("pt-BR").replace(/\.$/, "") === units || /^\d+ (?:un|unid|unidades?)\.?$/i.test(c.name.trim());
+  return [named ? "" : units, known ? `${money(Math.round(total / n))} cada` : ""].filter(Boolean).join(" · ");
 }
 
 export const groupTitle = (g: OptionGroup) => (g.role === "flavor" ? flavorAsk(g.name) : g.role === "pack" && g.name === PACK_GROUP ? "Quantos você quer?" : g.name);

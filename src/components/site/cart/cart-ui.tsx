@@ -53,69 +53,71 @@ export function TotalsList({
   const row = "flex items-center justify-between gap-3";
   const c = totals.coupon;
   return (
-    <dl className={cn("grid gap-1.5", compact ? "text-[13px]" : "text-[13px] sm:text-[13.5px]", className)}>
-      {showsSubtotal(totals.subtotal, totals.estimate) && (
-        <div className={row}>
-          <dt className="text-fg-2">Subtotal</dt>
-          <dd className="tabular-nums text-ink">{totals.estimate === "ABOUT" ? aboutText(totals.subtotal) : money(totals.subtotal)}</dd>
-        </div>
-      )}
-      {c?.valid && totals.discount > 0 && (
-        <div className={row}>
-          <dt className="text-fg-2">
-            Desconto <span className="text-[12px] font-medium text-mint">{c.code}</span>
-          </dt>
-          <dd className="tabular-nums text-mint">−{money(totals.discount)}</dd>
-        </div>
-      )}
-      {totals.loyaltyDiscount > 0 && (
-        <div className={row}>
-          <dt className="inline-flex items-center gap-1.5 text-fg-2">
-            <Gift className="size-3.5 text-mint" /> Prêmio fidelidade
-          </dt>
-          <dd className="tabular-nums text-mint">−{money(totals.loyaltyDiscount)}</dd>
-        </div>
-      )}
-      {mode === "DELIVERY" && (
-        <div className={row}>
-          <dt className="text-fg-2">{deliveryFeeLabel(kind ?? "retail")}</dt>
-          <dd className="tabular-nums text-ink">
-            {totals.deliveryFee == null ? (
-              <span className="text-fg-3">{feeHint ?? "a combinar"}</span>
-            ) : totals.deliveryCharged === 0 ? (
-              <span className="inline-flex items-baseline gap-1.5">
-                {totals.deliveryDiscount > 0 && <s className="text-[12px] text-fg-3">{money(totals.deliveryFee)}</s>}
-                <span className="font-semibold text-mint">Grátis</span>
-              </span>
-            ) : (
-              money(totals.deliveryCharged)
+    <div className={className}>
+      <dl className={cn("grid gap-1.5", compact ? "text-[13px]" : "text-[13px] sm:text-[13.5px]")}>
+        {showsSubtotal(totals.subtotal, totals.estimate) && (
+          <div className={row}>
+            <dt className="text-fg-2">Subtotal</dt>
+            <dd className="tabular-nums text-ink">{totals.estimate === "ABOUT" ? aboutText(totals.subtotal) : money(totals.subtotal)}</dd>
+          </div>
+        )}
+        {c?.valid && totals.discount > 0 && (
+          <div className={row}>
+            <dt className="text-fg-2">
+              Desconto <span className="text-[12px] font-medium text-mint">{c.code}</span>
+            </dt>
+            <dd className="tabular-nums text-mint">−{money(totals.discount)}</dd>
+          </div>
+        )}
+        {totals.loyaltyDiscount > 0 && (
+          <div className={row}>
+            <dt className="inline-flex items-center gap-1.5 text-fg-2">
+              <Gift className="size-3.5 text-mint" /> Prêmio fidelidade
+            </dt>
+            <dd className="tabular-nums text-mint">−{money(totals.loyaltyDiscount)}</dd>
+          </div>
+        )}
+        {mode === "DELIVERY" && (
+          <div className={row}>
+            <dt className="text-fg-2">{deliveryFeeLabel(kind ?? "retail")}</dt>
+            <dd className="tabular-nums text-ink">
+              {totals.deliveryFee == null ? (
+                <span className="text-fg-3">{feeHint ?? "a combinar"}</span>
+              ) : totals.deliveryCharged === 0 ? (
+                <span className="inline-flex items-baseline gap-1.5">
+                  {totals.deliveryDiscount > 0 && <s className="text-[12px] text-fg-3">{money(totals.deliveryFee)}</s>}
+                  <span className="font-semibold text-mint">Grátis</span>
+                </span>
+              ) : (
+                money(totals.deliveryCharged)
+              )}
+            </dd>
+          </div>
+        )}
+        {c?.valid && c.gift && (
+          <div className={row}>
+            <dt className="inline-flex items-center gap-1.5 text-fg-2">
+              <Gift className="size-3.5 text-mint" /> Brinde
+            </dt>
+            <dd className="truncate text-right font-medium text-mint">{c.gift}</dd>
+          </div>
+        )}
+        <div className={cn(row, "mt-1.5 border-t border-line pt-2.5 first:mt-0 first:border-t-0 first:pt-0")}>
+          <dt className="font-semibold text-ink">Total</dt>
+          <dd className={cn("font-bold tabular-nums text-ink", compact ? "text-[17px]" : "text-[16px] sm:text-[19px]")}>
+            {estimateText(totals.total, totals.estimate)}
+            {mode === "DELIVERY" && totals.deliveryFee == null && (
+              <span className="ml-1 text-[11.5px] font-medium text-fg-2">{kind === "service" ? "+ deslocamento" : "+ entrega"}</span>
             )}
           </dd>
         </div>
-      )}
-      {c?.valid && c.gift && (
-        <div className={row}>
-          <dt className="inline-flex items-center gap-1.5 text-fg-2">
-            <Gift className="size-3.5 text-mint" /> Brinde
-          </dt>
-          <dd className="truncate text-right font-medium text-mint">{c.gift}</dd>
-        </div>
-      )}
-      <div className={cn(row, "mt-1.5 border-t border-line pt-2.5 first:mt-0 first:border-t-0 first:pt-0")}>
-        <dt className="font-semibold text-ink">Total</dt>
-        <dd className={cn("font-bold tabular-nums text-ink", compact ? "text-[17px]" : "text-[16px] sm:text-[19px]")}>
-          {estimateText(totals.total, totals.estimate)}
-          {mode === "DELIVERY" && totals.deliveryFee == null && (
-            <span className="ml-1 text-[11.5px] font-medium text-fg-2">{kind === "service" ? "+ deslocamento" : "+ entrega"}</span>
-          )}
-        </dd>
-      </div>
+      </dl>
       {totals.estimate && (
-        <p className="mt-1 text-right text-[12px] sm:text-[12.5px] leading-snug text-fg-2">
+        <p className="mt-2.5 text-right text-[12px] sm:text-[12.5px] leading-snug text-fg-2">
           {weigh && totals.estimate === "ABOUT" ? `O total certo sai quando a loja ${weigh}. Ela confirma com você antes de cobrar.` : "O valor final a loja confirma com você."}
         </p>
       )}
-    </dl>
+    </div>
   );
 }
 
@@ -217,6 +219,20 @@ export function CartLineRow({
               </button>
             )}
           </p>
+        )}
+        {line.needsAmount && (
+          <div data-amount className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-[12px] bg-coral-soft px-3 py-2 text-[12.5px] sm:text-[13px] leading-snug text-coral">
+            <span className="min-w-0">Este item mudou, confira a quantidade.</span>
+            <button
+              type="button"
+              // o que está no − e + passa a ser a escolha do cliente
+              onClick={() => (line.measure ? onAmount?.(line.measure.amount) : onQty(line.qty))}
+              aria-label={`A quantidade de ${line.name} está certa`}
+              className="hit relative shrink-0 font-semibold underline underline-offset-2"
+            >
+              Está certa
+            </button>
+          </div>
         )}
         {said.choices.map((c) => (
           <p key={c.key} className="mt-0.5 text-[12.5px] sm:text-[13px] leading-snug text-fg-2">

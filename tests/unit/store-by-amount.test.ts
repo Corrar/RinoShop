@@ -116,6 +116,13 @@ describe("por quantidade", () => {
     // com sabor o valor de cada um depende dele: só as unidades
     expect(qtd.choices.map((c) => packLine(docinho, c))).toEqual(["50 unidades", "100 unidades"]);
   });
+  it("o nome que já é a quantidade não se repete embaixo", () => {
+    const line = (name: string, options = brigadeiro.options) => packLine({ ...brigadeiro, options }, { id: "x", name, price: 0, units: 25 });
+    expect(line("25 unidades")).toBe(`${m(3)} cada`);
+    expect(line("25 un.")).toBe(`${m(3)} cada`);
+    expect(line("Bandeja")).toBe(`25 unidades · ${m(3)} cada`);
+    expect(line("25 unidades", docinho.options)).toBe("");
+  });
   it("faixa enquanto falta escolher", () => {
     expect(priceRange(docinho, [], 1)).toEqual({ lo: 7500, hi: 15_500 });
     expect(priceRange(docinho, ["cento"], 1)).toEqual({ lo: 13_000, hi: 15_500 });

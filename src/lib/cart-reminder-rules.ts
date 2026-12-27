@@ -1,6 +1,7 @@
 import type { StoredCart } from "@/components/site/cart/cart-storage";
 import type { PushPayload } from "./push";
 import { openState } from "./hours";
+import type { MeasureUnit } from "./measure";
 import type { StoreZone } from "@/lib/store-zone";
 
 /* ==========================================================================
@@ -58,11 +59,11 @@ export const CART_OPEN_PARAM = "sacola";
 export const continueCartHref = (slug: string) => `/loja/${slug}?${CART_OPEN_PARAM}=1`;
 
 /** O que o cartão do início pede ao servidor: produto, quantidade (ou medida) e escolhas (sem observação) */
-export function previewRequest(cart: StoredCart | null): { storeId: string; lines: { productId: string; qty: number; options: string[]; amount?: number }[] } | null {
+export function previewRequest(cart: StoredCart | null): { storeId: string; lines: { productId: string; qty: number; options: string[]; amount?: number; unit?: MeasureUnit }[] } | null {
   if (!cart?.lines.length) return null;
   return {
     storeId: cart.storeId,
-    lines: cart.lines.slice(0, 80).map((l) => ({ productId: l.productId, qty: l.qty, options: l.options ?? [], ...(l.amount ? { amount: l.amount } : {}) })),
+    lines: cart.lines.slice(0, 80).map((l) => ({ productId: l.productId, qty: l.qty, options: l.options ?? [], ...(l.amount ? { amount: l.amount, ...(l.unit ? { unit: l.unit } : {}) } : {}) })),
   };
 }
 

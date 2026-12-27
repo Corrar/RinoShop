@@ -4,12 +4,12 @@ import { ArrowLeft, Check, ChevronRight, Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { chargeOptions, type ChargeMode, type ChargeTrade } from "@/lib/charge-mode";
+import { CHARGE_INFO, chargeOptions, type ChargeMode, type ChargeTrade } from "@/lib/charge-mode";
 import { cn } from "@/lib/utils";
 import { HELP } from "./help";
 import { MODE_ICON } from "./ui";
 
-/** Seta redonda e título: nas telas do cadastro a seta volta uma etapa */
+/** Seta redonda e título: nas telas do cadastro a seta volta uma etapa. `data-step`: recebe o foco quando a tela troca */
 export function StepHeader({ title, sub, onBack, as: Tag = "h1" }: { title: string; sub?: string; /** sem função: sai para a lista */ onBack?: () => void; as?: "h1" | "h2" }) {
   const round = "hit relative grid size-9 shrink-0 place-items-center rounded-full bg-card text-ink shadow-float [&_svg]:size-[18px]";
   return (
@@ -24,7 +24,7 @@ export function StepHeader({ title, sub, onBack, as: Tag = "h1" }: { title: stri
         </Link>
       )}
       <div className="min-w-0 pt-0.5">
-        <Tag className="text-[21px] font-bold leading-tight tracking-[-0.02em] text-ink">{title}</Tag>
+        <Tag tabIndex={-1} data-step className="text-[21px] font-bold leading-tight tracking-[-0.02em] text-ink outline-none">{title}</Tag>
         {sub && <p className="mt-1 text-[13px] leading-snug text-fg-2">{sub}</p>}
       </div>
     </header>
@@ -50,8 +50,8 @@ export function ChargeQuestion({
 }: {
   trade: ChargeTrade;
   value: ChargeMode | null;
-  /** veio da ajuda: a tela diz por que está marcado */
-  suggested: boolean;
+  /** o jeito que a ajuda achou: vem primeiro na lista, e a tela diz o nome dele */
+  suggested: ChargeMode | null;
   /** pergunta da ajuda na tela; null = a escolha */
   help: number | null;
   onPick: (m: ChargeMode) => void;
@@ -64,7 +64,7 @@ export function ChargeQuestion({
   const step = help == null ? null : HELP[help];
   if (step)
     return (
-      <div className="grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-3">
+      <div key={help} className="grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-3">
         <StepHeader title={step.ask} sub={step.hint} onBack={onBack} as={as} />
         <p className="text-[12.5px] font-semibold text-fg-2">
           Pergunta {help! + 1} de {HELP.length}
@@ -88,16 +88,22 @@ export function ChargeQuestion({
       </div>
     );
 
+  // no celular só cabem dois jeitos na tela: o da ajuda não pode ficar lá embaixo
+  const options = chargeOptions(trade);
+  const list = suggested ? [...options.filter((o) => o.mode === suggested), ...options.filter((o) => o.mode !== suggested)] : options;
   return (
-    <div className="grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-3">
+    <div key="jeitos" className="grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-3">
       <StepHeader title="Como você cobra?" sub="Escolha o jeito deste item. O app só pergunta o que for preciso." onBack={onBack} as={as} />
-      {suggested && value && (
+      {suggested && value === suggested && (
         <p role="status" className="flex items-center gap-2 rounded-[14px] bg-sunken px-3 py-2.5 text-[13px] leading-snug text-fg">
-          <Sparkles className="size-4 shrink-0" /> Pelo que você contou, este é o jeito. Se preferir, escolha outro.
+          <Sparkles className="size-4 shrink-0" />
+          <span>
+            Pelo que você contou, o seu jeito é <b className="font-semibold text-ink">{CHARGE_INFO[suggested].name}</b>. Se preferir, escolha outro.
+          </span>
         </p>
       )}
       <div role="radiogroup" aria-label="Como você cobra?" className="grid gap-2.5">
-        {chargeOptions(trade).map((o) => {
+        {list.map((o) => {
           const on = o.mode === value;
           return (
             <button
@@ -136,7 +142,7 @@ export function ChargeQuestion({
 
 /** "Você cobra … · Trocar" */
 export const ChosenMode = ({ mode, name, onSwap }: { mode: ChargeMode; name: string; onSwap: () => void }) => (
-  <button type="button" onClick={onSwap} className="flex w-full items-center gap-3 rounded-[18px] border-[1.5px] border-ink bg-card px-3 py-2.5 text-left">
+  <button type="button" data-step onClick={onSwap} className="flex w-full items-center gap-3 rounded-[18px] border-[1.5px] border-ink bg-card px-3 py-2.5 text-left">
     <span className="grid size-9 shrink-0 place-items-center rounded-full bg-ink text-on-ink [&_svg]:size-[18px]">{MODE_ICON[mode]}</span>
     <span className="min-w-0 flex-1 text-[14px] leading-tight text-fg-2">
       Você cobra <b className="block text-[15px] font-semibold text-ink">{name}</b>

@@ -171,6 +171,11 @@ describe("o que sai em cada via", () => {
     expect(t).toContain(`${day.slice(8)}/${day.slice(5, 7)}, às 18:00`);
     expect(t).not.toMatch(/amanhã|hoje/);
   });
+  it("troco menor que o total (o peso passou): a combinar, com o que o cliente pediu", () => {
+    const t = words(orderTickets(order({ total: 21850, changeFor: 21000 }), cfg(), store)[0].rows);
+    expect(t).toContain("Troco|a combinar (pediu para R$ 210,00)");
+    expect(words(orderTickets(order({ changeFor: null }), cfg(), store)[0].rows)).toContain("Troco|sem troco");
+  });
   it("item sob encomenda sai avisado", () => {
     const o = order();
     o.items[1].leadDays = 3;

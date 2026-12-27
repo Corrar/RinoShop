@@ -1,9 +1,9 @@
 /* eslint-disable @next/next/no-img-element */
 import { Minus, Plus, Trash2 } from "lucide-react";
-import { discountPercent, unitPrice } from "@/lib/cart";
+import { unitPrice } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { UNIT, type MeasureUnit } from "@/lib/measure";
-import { referenceText } from "@/lib/price-type";
+import { promoLabel, promoOf, referenceText } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
 import { Emoji } from "@/components/brand/emoji";
 import { UploadedImage } from "@/components/ui/uploaded-image";
@@ -61,8 +61,8 @@ export function ProductArt({
   );
 }
 
-export function OffBadge({ percent, className }: { percent: number; className?: string }) {
-  if (percent <= 0) return null;
+export function OffBadge({ label, className }: { label: string; className?: string }) {
+  if (!label) return null;
   return (
     <span
       className={cn(
@@ -70,7 +70,7 @@ export function OffBadge({ percent, className }: { percent: number; className?: 
         className,
       )}
     >
-      -{percent}%
+      {label}
     </span>
   );
 }
@@ -102,7 +102,7 @@ export function PriceTag({
   badge?: boolean;
 }) {
   const u = unitPrice({ price, promoPrice });
-  const off = discountPercent({ price, promoPrice });
+  const promo = promoOf({ price, promoPrice, priceType, max });
   const minor = size === "lg" ? "text-[13px] sm:text-[14px]" : "text-[12px] sm:text-[13px]";
   const main = size === "lg" ? "text-[18px] sm:text-[20px]" : size === "sm" ? "text-[14px]" : "text-[14px] sm:text-[15px]";
   if (priceType === "QUOTE") {
@@ -118,13 +118,13 @@ export function PriceTag({
   return (
     <span className={cn("inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5", className)}>
       {priceType === "FROM" && <span className={cn("text-fg-2", minor)}>a partir de</span>}
-      <b className={cn("font-semibold tabular-nums", off ? "text-mint" : "text-ink", main)}>
+      <b className={cn("font-semibold tabular-nums", promo ? "text-mint" : "text-ink", main)}>
         {money(u)}
         {priceType !== "FROM" && max && max > u ? ` a ${money(max)}` : ""}
       </b>
       {of && <span className={cn("text-fg-2", minor)}>{of}</span>}
-      {off > 0 && <s className={cn("tabular-nums text-fg-3", minor)}>{money(price)}</s>}
-      {badge && <OffBadge percent={off} />}
+      {promo && <s className={cn("tabular-nums text-fg-3", minor)}>{promo.was}</s>}
+      {badge && <OffBadge label={promoLabel(promo)} />}
     </span>
   );
 }

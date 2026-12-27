@@ -33,6 +33,14 @@ describe("adTemplates: modelos prontos para o anúncio", () => {
     expect(t.subtitle).toBe(`De ${money(1400)} por ${money(1100)}`);
   });
 
+  it("promoção com preço por sabor compara a faixa com a faixa", () => {
+    const measure = { unit: "kg", min: 1000, step: 500, weigh: true };
+    const options = [{ id: "s", name: "Sabor", role: "flavor", choices: [{ id: "a", name: "A", price: 0, per: true }, { id: "b", name: "B", price: 3000, per: true }] }];
+    const [t] = adTemplates(store, [p({ name: "Bolo", price: 6000, promoPrice: 5000, measure, options })], []);
+    expect(t.title).toBe(`Bolo ${money(5000)} a ${money(8000)} o kg`);
+    expect(t.subtitle).toBe(`Em promoção: antes ${money(6000)} a ${money(9000)} o kg`);
+  });
+
   it("preço a partir de e sob orçamento", () => {
     expect(adTemplates(store, [p({ priceType: "FROM" })], [])[0].title).toBe(`Bolo de pote a partir de ${money(1400)}`);
     const q = adTemplates(store, [p({ priceType: "QUOTE", price: 0 })], [])[0];

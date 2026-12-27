@@ -4,6 +4,7 @@ import { Star } from "lucide-react";
 import { deliveryTimeText, feeRangeText, freeDelivery, type FeeRange } from "@/lib/delivery-text";
 import { money } from "@/lib/format";
 import { priceUnit, type PriceExtra } from "@/lib/list-price";
+import { promoOf } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
 import { deliveryLabel, freeDeliveryName, type StoreKind } from "@/lib/verticals";
 import type { HighlightPart } from "@/lib/search";
@@ -161,6 +162,7 @@ export function Price({
   unit,
   max,
   pack,
+  about,
   className,
 }: {
   price: number;
@@ -169,12 +171,16 @@ export function Price({
   priceType?: string | null;
   className?: string;
 } & PriceExtra) {
-  const promo = promoPrice != null && promoPrice < price;
-  const now = promo ? promoPrice : price;
+  const promo = promoOf({ price, promoPrice, priceType, max });
+  const now = promo ? promoPrice! : price;
   const per = priceUnit({ unit, pack });
   // veículo sem preço publicado
   if (priceType === "ASK") return <span className={cn("font-semibold text-ink", className)}>A combinar</span>;
-  if (priceType === "QUOTE") return <span className={cn("font-semibold text-ink", className)}>Sob orçamento</span>;
+  if (priceType === "QUOTE") return (
+      <span className={cn("font-semibold text-ink", className)}>
+        Sob orçamento{about ? <span className="text-[11.5px] font-normal text-fg-2 sm:text-[12px]"> · a partir de {money(about)}</span> : null}
+      </span>
+    );
   if (price === 0 && !promo) return <span className={cn("font-semibold text-mint", className)}>Grátis</span>;
   return (
     <span className={cn("inline-flex flex-wrap items-baseline gap-x-1.5", className)}>
@@ -183,15 +189,15 @@ export function Price({
         {money(now)}
         {priceType !== "FROM" && max != null && max > now && ` a ${money(max)}`}
       </b>
-      {promo && <s className="text-[11.5px] text-fg-3 sm:text-[12px]">{money(price)}</s>}
       {per && now > 0 && <span className="text-[11.5px] font-normal text-fg-2 sm:text-[12px]">{per}</span>}
+      {promo && <s className="text-[11.5px] text-fg-3 sm:text-[12px]">{promo.was}</s>}
     </span>
   );
 }
 
-/** Selo verde "-22%" (fundo verde, texto branco) */
-export function OffPill({ pct, className }: { pct: number; className?: string }) {
-  if (pct <= 0) return null;
+/** Selo verde do desconto: "-22%" ou "Promoção" (promoLabel) */
+export function OffPill({ label, className }: { label: string; className?: string }) {
+  if (!label) return null;
   return (
     <span
       className={cn(
@@ -199,7 +205,7 @@ export function OffPill({ pct, className }: { pct: number; className?: string })
         className,
       )}
     >
-      -{pct}%
+      {label}
     </span>
   );
 }

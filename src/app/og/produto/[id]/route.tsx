@@ -4,7 +4,7 @@ import { visibleStoreWhere } from "@/lib/billing";
 import { money } from "@/lib/format";
 import { brandLogoPng, BrandBar, clip, emojiPng, INK, ogResponse, remotePng } from "@/lib/og";
 import { listPrice, priceUnit } from "@/lib/list-price";
-import { priceText } from "@/lib/price-type";
+import { priceText, promoOf } from "@/lib/price-type";
 import { initials, readableOn } from "@/lib/utils";
 import { productEmoji } from "@/lib/visuals";
 
@@ -47,7 +47,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/og/produto/[id]">) 
     remotePng(p.store.logoUrl, 64, 64),
   ]);
   const shown = listPrice({ ...p, promoPrice: p.requiresPrescription ? null : p.promoPrice });
-  const promo = shown.promoPrice != null && shown.promoPrice < shown.price;
+  const promo = promoOf(shown);
   const name = clip(p.name, 48);
   // "a partir de" e "o kg" vão menores, ao lado do número
   const value = priceText({ price: shown.price, promoPrice: shown.promoPrice, priceType: shown.priceType === "FROM" ? "FIXED" : shown.priceType });
@@ -66,7 +66,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/og/produto/[id]">) 
         ) : null}
         {promo && (
           <div style={{ position: "absolute", left: 32, top: 32, display: "flex", height: 52, padding: "0 20px", alignItems: "center", borderRadius: 10, background: "#13804B", color: "#FFFFFF", fontSize: 26, fontWeight: 800 }}>
-            {Math.round((1 - shown.promoPrice! / shown.price) * 100)}% OFF
+            {promo.pct === null ? "Promoção" : `${promo.pct}% OFF`}
           </div>
         )}
       </div>
@@ -90,8 +90,9 @@ export async function GET(_req: Request, ctx: RouteContext<"/og/produto/[id]">) 
             <span style={{ fontSize: range ? 44 : 54, fontWeight: 800, color: promo ? "#13804B" : INK, letterSpacing: -1 }}>
               {range ? `${value} a ${money(shown.max!)}` : value}
             </span>
-            {promo && <span style={{ fontSize: 32, color: "#9A9A9A", textDecoration: "line-through" }}>{money(shown.price)}</span>}
             {per && <span style={{ fontSize: 30, color: "#6B6B6B" }}>{clip(per, 34)}</span>}
+            {promo && <span style={{ fontSize: 32, color: "#9A9A9A", textDecoration: "line-through" }}>{promo.was}</span>}
+            {shown.about ? <span style={{ fontSize: 30, color: "#6B6B6B" }}>a partir de {money(shown.about)}</span> : null}
           </div>
         </div>
         <BrandBar logo={brand} />
