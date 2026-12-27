@@ -72,9 +72,11 @@ export function logoBox(logo: { w: number; h: number }, width: number, mm: numbe
 /** Como cada linha da comanda vira linhas no papel. `flat`: papel apertado, a letra não estica */
 function liner(rows: readonly Row[], scale: number, o: LayoutOptions, flat = false): (r: Row) => Line[] {
   const { width, mm, measure } = o;
+  // o rolo cresce com o pedido: sobra lugar para separar os blocos; na etiqueta cada linha conta
+  const airy = o.height === null;
   const size = (s: RowSize) => Math.max(Math.round(MIN_MM * mm), Math.round(PX[s] * scale));
   const stretch = (r: { tall?: boolean }) => (r.tall && !flat ? TALL : 1);
-  const lead = (px: number, tall = 1) => Math.round(px * LEAD * tall);
+  const lead = (px: number, tall = 1) => Math.round(px * LEAD * tall) + (airy && tall === 1 ? Math.round(2 * scale) : 0);
   const letters = (text: string, x: number, px: number, bold: boolean, tall = 1, y = 0, white = false): Piece => ({ k: "text", x, y, text, px, bold, ...(tall > 1 ? { tall } : {}), ...(white ? { white } : {}) });
   const middle = (w: number) => Math.max(0, Math.round((width - w) / 2));
   // coluna da quantidade: do tamanho da maior ("12x"), igual em todos os itens
@@ -111,15 +113,15 @@ function liner(rows: readonly Row[], scale: number, o: LayoutOptions, flat = fal
   };
 
   return (r) => {
-    if (r.k === "gap") return [{ h: Math.round(13 * scale), pieces: [], blank: true }];
+    if (r.k === "gap" || (r.k === "rule" && r.soft && flat)) return [{ h: Math.round((r.k === "gap" && r.air ? 14 : airy ? 26 : 13) * scale), pieces: [], blank: true }];
     if (r.k === "rule") {
-      const h = Math.round(18 * scale);
+      const h = Math.round((airy ? 42 : 18) * scale);
       return [{ h, pieces: [{ k: "dash", y: Math.round(h / 2) }], blank: true }];
     }
     if (r.k === "logo") {
       if (!o.logo) return [];
       const box = logoBox(o.logo, width, mm);
-      return [{ h: box.h + Math.round(14 * scale), pieces: [{ k: "logo", x: middle(box.w), y: 0, ...box }] }];
+      return [{ h: box.h + Math.round((airy ? 26 : 14) * scale), pieces: [{ k: "logo", x: middle(box.w), y: 0, ...box }] }];
     }
     const px = size(r.s);
     if (r.k === "text") {
@@ -130,10 +132,11 @@ function liner(rows: readonly Row[], scale: number, o: LayoutOptions, flat = fal
     if (r.k === "note") {
       const pad = Math.round(4 * scale);
       const x = Math.max(pad, Math.round(qty));
-      return wrap(r.t, width - x - pad, px, true, measure).map((t, i, parts) => {
+      // a faixa preta não encosta no que vem antes
+      return [...(airy ? [{ h: Math.round(6 * scale), pieces: [] }] : []), ...wrap(r.t, width - x - pad, px, true, measure).map((t, i, parts): Line => {
         const h = lead(px) + 1;
         return { h: h + (i === parts.length - 1 ? Math.round(3 * scale) : 0), pieces: [{ k: "fill", x: x - pad, y: 0, w: Math.min(width - x + pad, Math.round(measure(t, px, true)) + 2 * pad), h }, letters(t, x, px, true, 1, 0, true)] };
-      });
+      })];
     }
     if (r.k === "band") {
       const tall = stretch(r);
@@ -169,7 +172,9 @@ function place(lines: readonly Line[], width: number, height: number | null): Pa
   return { width, height: height ?? Math.max(8, y), pieces };
 }
 
-export function layoutTicket(rows: readonly Row[], o: LayoutOptions): Page[] {
+export function layoutTicket(all: readonly Row[], o: LayoutOptions): Page[] {
+  // o respiro é só do rolo: na etiqueta não ocupa lugar nem deixa o TOTAL ir para outra, longe das contas
+  const rows = o.height === null ? all : all.filter((r) => !(r.k === "gap" && r.air));
   const base = baseScale(o.width, o.mm, o.text);
   if (o.height === null) return [place(toLines(rows, base, o), o.width, null)];
 
