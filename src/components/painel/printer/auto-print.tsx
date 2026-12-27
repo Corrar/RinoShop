@@ -8,6 +8,7 @@ import type { BoardOrder } from "@/lib/orders";
 import { orderNumber } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { waitingToPrint } from "@/lib/printer/auto";
+import { steadyTimeout } from "@/lib/steady";
 import { useLocalStore } from "@/components/site/cart/local-store";
 import { hasCopies } from "@/lib/printer/ticket";
 import { toast } from "@/components/ui/toast";
@@ -99,7 +100,7 @@ export function AutoPrint({ slug, storeName, service, logoUrl, cnpj, team }: { s
 
   useEffect(() => {
     if (!auto.on || onBoard) return;
-    let timer: number | undefined;
+    let cancel = () => {};
     let stop = false;
     let version = "";
     const tick = async () => {
@@ -118,20 +119,27 @@ export function AutoPrint({ slug, storeName, service, logoUrl, cnpj, team }: { s
       } catch {
         /* sem rede: tenta no próximo ciclo */
       }
-      if (!stop) timer = window.setTimeout(tick, POLL_MS);
+      if (!stop) cancel = steadyTimeout(tick, POLL_MS);
     };
     void tick();
     return () => {
       stop = true;
-      window.clearTimeout(timer);
+      cancel();
     };
   }, [auto.on, onBoard, team, run]);
 
   const left = waiting.length > 0;
   useEffect(() => {
     if (!auto.on || !left) return;
-    const id = window.setInterval(() => void run(), RETRY_MS);
-    return () => window.clearInterval(id);
+    let cancel = () => {};
+    const again = () => {
+      cancel = steadyTimeout(() => {
+        void run();
+        again();
+      }, RETRY_MS);
+    };
+    again();
+    return () => cancel();
   }, [auto.on, left, run]);
 
   // vale também com a automática desligada: o botão Imprimir usa a mesma impressora
@@ -141,9 +149,13 @@ export function AutoPrint({ slug, storeName, service, logoUrl, cnpj, team }: { s
   const windows = printer.via === "windows";
   useEffect(() => {
     if (!auto.on || !auto.awake || !windows) return;
-    void keepWindowsAwake();
-    const id = window.setInterval(() => void keepWindowsAwake(), AWAKE_MS);
-    return () => window.clearInterval(id);
+    let cancel = () => {};
+    const again = () => {
+      void keepWindowsAwake();
+      cancel = steadyTimeout(again, AWAKE_MS);
+    };
+    again();
+    return () => cancel();
   }, [auto.on, auto.awake, windows]);
 
   // tela apagada = o Android para o painel e nada imprime

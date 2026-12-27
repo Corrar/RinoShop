@@ -15,6 +15,7 @@ function Instala($arquivo) {
   if (-not $p.WaitForExit(90000)) { Write-Host (Get-Content "$env:TEMP\tela.txt" -Raw); throw "a instalação não terminou" }
   Write-Host (Get-Content "$env:TEMP\tela.txt" -Raw)
   if (Test-Path "$pasta\instalacao.txt") { Write-Host (Get-Content "$pasta\instalacao.txt" -Raw) }
+  Write-Host "saída: $($p.ExitCode)"
   $p.ExitCode
 }
 
