@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { requireMerchant } from "@/lib/auth";
 import { getBoardOrder, getOrderBoard } from "@/lib/orders";
 import { getQuoteDesk } from "@/lib/queries/quote-desk";
-import { storeKindOf } from "@/lib/verticals";
+import { printStore } from "@/lib/printer/store";
 import { pushPublicKey } from "@/lib/push";
 import { OrdersHeader } from "@/components/painel/orders-tabs";
 import { OpenNotice, openNotice } from "@/components/painel/board-open";
@@ -51,9 +51,8 @@ export default async function PainelPedidosPage(props: { searchParams: Promise<R
         tz={storeZone(store.state)}
         acceptingOrders={acceptingNow(store)}
         pausedUntil={acceptingNow(store) ? null : (store.pausedUntil?.toISOString() ?? null)}
-        storeName={store.name}
         storeCity={`${store.city} - ${store.state}`}
-        service={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service"}
+        {...printStore(store)}
         storeOpen={store.status === "ACTIVE"}
         pushKey={pushKey}
         renderedAt={renderedAt}

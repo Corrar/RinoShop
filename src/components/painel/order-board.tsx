@@ -69,6 +69,8 @@ export function OrderBoard({
   tz,
   slug,
   storeName,
+  logoUrl,
+  cnpj,
   storeOpen,
   pushKey,
   renderedAt,
@@ -97,6 +99,9 @@ export function OrderBoard({
   /** endereço da loja: divide com o aviso das outras telas o último pedido visto */
   slug: string;
   storeName: string;
+  /** logo e CNPJ da loja, para o papel */
+  logoUrl?: string | null;
+  cnpj?: string | null;
   storeOpen: boolean;
   pushKey: string | null;
   renderedAt: number;
@@ -715,7 +720,7 @@ export function OrderBoard({
       </p>
 
       {choosingPause && <PauseDialog onClose={closePause} onPick={(m) => applyAccepting(false, m)} />}
-      {sel && <OrderDialog o={sel} now={now} storeCity={storeCity} service={service} onClose={closeOrder} onAdvance={advance} onCancel={cancel} onPixPaid={markPix} onReweigh={(x) => setWeighing({ id: x.id, status: x.status })} onDelete={team ? undefined : remove} couriers={couriers} onCourier={pickCourier} slug={slug} storeName={storeName} printHref={team ? `/equipe/${team}/pedido/${sel.id}/imprimir` : `/painel/pedidos/${sel.id}/imprimir`} />}
+      {sel && <OrderDialog o={sel} now={now} storeCity={storeCity} service={service} onClose={closeOrder} onAdvance={advance} onCancel={cancel} onPixPaid={markPix} onReweigh={(x) => setWeighing({ id: x.id, status: x.status })} onDelete={team ? undefined : remove} couriers={couriers} onCourier={pickCourier} slug={slug} storeName={storeName} logoUrl={logoUrl} cnpj={cnpj} printHref={team ? `/equipe/${team}/pedido/${sel.id}/imprimir` : `/painel/pedidos/${sel.id}/imprimir`} />}
       {toWeigh && <OrderWeighDialog key={`${toWeigh.id}-${toWeigh.status}`} o={toWeigh} onClose={closeWeigh} onConfirm={(w, confirmed) => weigh(toWeigh, w, confirmed)} />}
     </div>
   );

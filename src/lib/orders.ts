@@ -126,6 +126,8 @@ export type OrderInput = z.infer<typeof orderInputSchema>;
 export type OrderItem = {
   productId: string;
   name: string;
+  /** seção do cardápio na hora do pedido, para agrupar a comanda (pedido antigo não tem) */
+  section?: string;
   qty: number;
   /** preço unitário já com os adicionais */
   unitPrice: number;
@@ -207,7 +209,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
   const ids = [...new Set(input.lines.map((l) => l.productId))];
   const products = await db.product.findMany({
     where: { storeId: store.id, id: { in: ids } },
-    select: { ...saleRowSelect, durationMin: true },
+    select: { ...saleRowSelect, durationMin: true, section: true },
   });
   // combo: os itens dele também contam (escolhas, estoque e horário vêm de cada um)
   const rows = new Map<string, SaleRow>(products.map((p) => [p.id, p]));
@@ -219,6 +221,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
   // a ficha manda falar com a farmácia; aqui o pedido é recusado mesmo que chegue (sacola antiga, "pedir de novo")
   const rx = products.find((p) => p.requiresPrescription);
   if (rx) throw new OrderError(`${rx.name} precisa de receita e não é vendido pelo app. Tire da sacola e fale com a farmácia pelo WhatsApp.`);
+  const sectionById = new Map(products.map((p) => [p.id, cleanSection(p.section)]));
   const leadById = new Map(products.map((p) => [p.id, cleanLeadDays(p.leadTimeDays)]));
   const byId = new Map<string, CartProduct>(
     products.map((p) => [
@@ -341,6 +344,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     unitPrice: l.unitPrice,
     note: l.note,
     options: l.chosen,
+    ...(sectionById.get(l.productId) ? { section: sectionById.get(l.productId) } : {}),
     ...(leadById.get(l.productId) ? { leadDays: leadById.get(l.productId) } : {}),
     ...(l.priceType && l.priceType !== "FIXED" ? { priceType: l.priceType } : {}),
     ...(l.measure ? { measure: l.measure } : {}),
@@ -457,6 +461,11 @@ function readAnswered(raw: unknown): Answered[] {
     .filter((x) => x.a);
 }
 
+const SECTION_MAX = 60;
+/** Seção em uma linha só, sem caractere de controle, no tamanho que cabe na comanda */
+const cleanSection = (raw: unknown) =>
+  typeof raw === "string" ? [...raw.replace(/[\p{Cc}\s]+/gu, " ").trim()].slice(0, SECTION_MAX).join("").trim() : "";
+
 /** Um item gravado; null = não dá para ler (fica de fora) */
 function readOrderItem(r: unknown): OrderItem | null {
   if (!r || typeof r !== "object") return null;
@@ -466,6 +475,7 @@ function readOrderItem(r: unknown): OrderItem | null {
   // o "≈" sai da medida que falta pesar, não do texto gravado: nunca sobra um item aproximado que ninguém consegue fechar
   const priceType = needsWeighing([{ measure }]) ? "ABOUT" : o.priceType === "FROM" || o.priceType === "QUOTE" ? o.priceType : null;
   const answers = readAnswered(o.answers);
+  const section = cleanSection(o.section);
   return {
     productId: o.productId,
     name: o.name,
@@ -473,6 +483,7 @@ function readOrderItem(r: unknown): OrderItem | null {
     unitPrice: typeof o.unitPrice === "number" ? o.unitPrice : 0,
     note: typeof o.note === "string" ? o.note : "",
     options: readChosen(o.options),
+    ...(section ? { section } : {}),
     ...(typeof o.leadDays === "number" && o.leadDays > 0 ? { leadDays: o.leadDays } : {}),
     ...(priceType ? { priceType } : {}),
     ...(measure ? { measure } : {}),
@@ -1615,6 +1626,8 @@ export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelec
   hasAccount: boolean;
   /** o aviso do pedido chega ao cliente (aparelho inscrito ou conversa aberta no WhatsApp ligado da loja) */
   reach: boolean;
+  /** pedidos deste cliente nesta loja, contando este (ver customerOrderCounts); null = não dá para dizer */
+  customerOrders?: number | null;
   createdAt: string;
   acceptedAt: string | null;
   readyAt: string | null;
@@ -1635,11 +1648,35 @@ async function giftTitles(couponIds: (string | null)[]) {
   return new Map(rows.map((c) => [c.id, c.title]));
 }
 
-async function toBoardList(rows: BoardRow[]) {
-  const gifts = await giftTitles(rows.map((r) => (r.giftTitle ? null : r.couponId)));
+/**
+ * Quantos pedidos cada telefone já fez na loja, numa consulta só e só para os telefones da tela.
+ * O cliente é o WhatsApp do pedido (nem todo pedido tem conta). Cancelado não conta. Os antigos do
+ * canal WHATSAPP também não: eram só a mensagem aberta, sem a loja confirmar.
+ */
+async function customerOrderCounts(storeId: string, phones: string[]) {
+  const list = [...new Set(phones.filter(Boolean))];
+  if (!list.length) return new Map<string, number>();
+  const rows = await db.order.groupBy({
+    by: ["customerPhone"],
+    where: { storeId, channel: "APP", status: { not: "CANCELLED" }, customerPhone: { in: list } },
+    _count: { _all: true },
+  });
+  return new Map(rows.map((r) => [r.customerPhone, r._count._all]));
+}
+
+/** `countIn`: loja em que contar os pedidos de cada cliente (a busca do histórico não mostra, então não conta) */
+async function toBoardList(rows: BoardRow[], countIn?: string) {
+  const [gifts, counts] = await Promise.all([
+    giftTitles(rows.map((r) => (r.giftTitle ? null : r.couponId))),
+    countIn ? customerOrderCounts(countIn, rows.map((r) => r.customerPhone)) : null,
+  ]);
   // só interessa a quem a loja vai pesar: é a tela que promete avisar o cliente
   const reach = await reachableOrders(rows[0]?.storeId ?? "", rows.filter((r) => (r.status === "ACCEPTED" || r.status === "READY") && readOrderItems(r.items).some((i) => i.measure?.weigh)));
-  return rows.map((r) => toBoard(r, gifts, reach.has(r.id)));
+  return rows.map((r) => ({
+    ...toBoard(r, gifts, reach.has(r.id)),
+    // pedido cancelado não está na conta: "primeiro pedido" nele seria mentira
+    customerOrders: r.status === "CANCELLED" ? null : (counts?.get(r.customerPhone) ?? null),
+  }));
 }
 
 function toBoard(o: BoardRow, gifts: Map<string, string>, reach: boolean): BoardOrder {
@@ -1680,12 +1717,12 @@ export async function getOrderBoard(storeId: string) {
     list({ status: { in: OPEN_ORDER_STATUS } }),
     list({ status: { notIn: OPEN_ORDER_STATUS }, OR: [{ completedAt: recent }, { cancelledAt: recent }, { paidAt: recent }, donePixToCheck(now)] }),
   ]);
-  return toBoardList([...open, ...done].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()));
+  return toBoardList([...open, ...done].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()), storeId);
 }
 
 export async function getBoardOrder(storeId: string, orderId: string) {
   const o = await db.order.findFirst({ where: { id: orderId, storeId, channel: "APP" }, select: boardSelect });
-  return o ? (await toBoardList([o]))[0] : null;
+  return o ? (await toBoardList([o], storeId))[0] : null;
 }
 
 /** Busca no histórico de pedidos da loja (por número, nome ou telefone) */

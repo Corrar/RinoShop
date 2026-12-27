@@ -27,18 +27,49 @@ A impressora precisa entender **ESC/POS** (cupom, quase todas as de 58 e 80 mm) 
 - Rolo (58, 80 ou outra largura) ou etiqueta (40×30 até 100×150, ou outra medida de 30 a 112 mm por 15 a 200 mm);
 - vias e quantidade: pedido completo, cozinha (sem preço), entregador e uma etiqueta por item (pedido com mais de 30
   unidades sai com uma etiqueta por produto, com a quantidade);
-- o que aparece no pedido completo, tamanho da letra e recado no fim;
+- o que aparece no pedido completo (logo, nome, CNPJ, data, preços, pagamento, telefone, endereço), tamanho da letra e
+  recado no fim;
 - imprimir quando chega ou só quando a loja aceita;
 - ajustes finos: comandos, margem, espaço entre etiquetas, 203/300 dpi, guilhotina.
 
 Na etiqueta, a letra cresce quando sobra espaço e diminui quando falta. Se ainda não couber, o pedido
-continua na próxima etiqueta, numerada. Item, sabor e observação nunca são cortados.
+continua na próxima etiqueta: a primeira diz "Continua" e "parte 1/2", as outras repetem o número do pedido (e CANCELADO, se
+for o caso). Item que passa de uma etiqueta para a outra repete o nome com "(cont.)". Item, sabor e observação nunca são cortados.
+
+## O que sai em cada via
+
+- **Pedido completo**: logo em preto e branco, nome da loja e CNPJ; ENTREGA ou RETIRADA e o número numa faixa preta;
+  itens por seção do cardápio, com o preço de cada adicional na linha dele; quantidade de itens, contas e TOTAL; a
+  situação do pagamento; cliente e quantos pedidos ele já fez; endereço e previsão.
+- **Cozinha**: número, hora e itens em letra grande. Sem preço, telefone nem endereço.
+- **Entregador**: endereço grande, telefone e quanto receber.
+- **Etiqueta por item**: número, item, escolhas e observação.
+
+A observação do cliente sai em faixa preta em toda via que tem os itens. A faixa do pagamento diz o que fazer: COBRAR NA
+ENTREGA (ou NA RETIRADA) com o valor, JÁ PAGO no Pix confirmado, PIX A CONFERIR no que a loja ainda não confirmou e VALOR A
+CONFIRMAR quando falta combinar frete ou preço (aí não sai TOTAL). Item por kg que ainda não foi pesado sai com VALOR
+APROXIMADO; depois de pesar, a comanda reimpressa traz o total certo. Pedido concluído sai com PEDIDO CONCLUÍDO, sem mandar cobrar
+de novo. Pedido cancelado sai com CANCELADO em todas as vias e não tem nada a cobrar.
+
+Emoji sai em traço preto: o que é cor cheia na tela viraria uma mancha no papel.
+
+O CNPJ só sai com 14 dígitos: quem se cadastrou com CPF não tem documento impresso, e o CPF nem chega ao navegador
+(`src/lib/printer/store.ts`). A previsão é a hora do aceite mais o prazo que a loja informou; sem prazo, a linha não sai.
+
+Na etiqueta pequena, logo, CNPJ, data e rodapé são os primeiros a sair.
 
 ## Como funciona por dentro
 
 - As escolhas ficam **no aparelho** (`localStorage`, por loja): cada tablet tem a sua impressora. Não há tabela no banco.
 - `src/lib/printer/ticket.ts` (o que sai em cada via) → `layout.ts` (encaixe no papel) → `encode.ts` (comandos). Vai como
   imagem, para acento sair igual em qualquer marca e a prévia ser igual ao papel.
+- A comanda do botão Imprimir sem impressora conectada (`order-ticket.tsx`, pela janela do sistema, também em A4) usa as
+  mesmas linhas do `ticket.ts` e respeita o que a loja escolheu mostrar neste aparelho: texto novo entra num lugar só.
+- No ESC/POS, espaço em branco vai como avanço de papel, não como imagem: menos bytes pelo Bluetooth.
+- Letra: Iosevka (licença OFL, em `src/assets/fonts`), só com os caracteres do português e servida pelo próprio site.
+- Logo: `src/lib/printer/logo.ts` tira o fundo, escurece a figura e transforma o meio-tom em pontos. Fundo escuro com
+  letra clara sai invertido. O navegador busca a imagem pelo `/_next/image`, espera no máximo 4 segundos e guarda pronta;
+  se ela falhar, o pedido sai sem logo e só tenta de novo depois de um minuto.
 - `src/components/painel/printer/auto-print.tsx` decide o que falta imprimir (a regra está em `src/lib/printer/auto.ts`):
   só pedidos que chegaram depois de ligar e que ainda não saíram neste aparelho. Pedido que ainda espera resposta sai
   sempre, mesmo que tenha chegado com a loja fechada. Pedido já aceito só fica velho 12 horas depois da hora combinada:

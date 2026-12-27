@@ -10,6 +10,7 @@ export default defineConfig({
       "@": src,
       // módulos de servidor podem ser importados nos testes (fora do Next)
       "server-only": fileURLToPath(new URL("./tests/stubs/empty.ts", import.meta.url)),
+      "next/font/local": fileURLToPath(new URL("./tests/stubs/local-font.ts", import.meta.url)),
     },
   },
   test: {

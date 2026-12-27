@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { documentError, documentKind, formatDocument, validCnpj, validCpf } from "@/lib/document";
+import { documentError, documentKind, formatDocument, publicCnpj, validCnpj, validCpf } from "@/lib/document";
 
 // números de exemplo com dígitos válidos (gerados, não são de ninguém)
 const CNPJ_OK = "11222333000181";
@@ -22,6 +22,12 @@ describe("CPF e CNPJ", () => {
     expect(documentError("123")).toMatch(/11 dígitos/);
     expect(documentError("11222333000182")).toMatch(/CNPJ não existe/);
     expect(documentError("52998224726")).toMatch(/CPF não existe/);
+  });
+
+  it("no papel sai só CNPJ válido, formatado: CPF nunca", () => {
+    expect(publicCnpj(CNPJ_OK)).toBe("11.222.333/0001-81");
+    expect(publicCnpj("11.222.333/0001-81")).toBe("11.222.333/0001-81");
+    for (const d of [CPF_OK, "529.982.247-25", `000${CPF_OK}`, "11222333000182", "11222333", "", null, undefined]) expect(publicCnpj(d)).toBeNull();
   });
 
   it("tipo e formato", () => {

@@ -11,7 +11,23 @@ import { printOrder } from "./state";
 const CLS = "inline-flex h-11 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-4 text-[14px] font-semibold text-ink transition-colors hover:bg-sunken/60 disabled:opacity-50";
 
 /** Com impressora conectada neste aparelho, sai direto nela; sem, abre a comanda para imprimir pelo sistema */
-export function PrintOrderButton({ o, slug, storeName, service, href }: { o: BoardOrder; slug: string; storeName: string; service: boolean; href: string }) {
+export function PrintOrderButton({
+  o,
+  slug,
+  storeName,
+  service,
+  logoUrl,
+  cnpj,
+  href,
+}: {
+  o: BoardOrder;
+  slug: string;
+  storeName: string;
+  service: boolean;
+  logoUrl?: string | null;
+  cnpj?: string | null;
+  href: string;
+}) {
   const { state } = usePrinter();
   const [busy, setBusy] = useState(false);
   // em outra aba: o quadro (e a impressão automática) continua aberto nesta
@@ -30,7 +46,7 @@ export function PrintOrderButton({ o, slug, storeName, service, href }: { o: Boa
       onClick={async () => {
         setBusy(true);
         try {
-          const printed = await printOrder(slug, o, { name: storeName, service });
+          const printed = await printOrder(slug, o, { name: storeName, service, logoUrl, cnpj });
           if (printed) toast.success(`Pedido ${orderNumber(o.number)} enviado para a impressora.`);
           else toast("Nenhuma via escolhida em Impressora serve para este pedido.", "error", system);
         } catch (e) {

@@ -7,7 +7,7 @@ import { getQuoteDesk } from "@/lib/queries/quote-desk";
 import { acceptingNow } from "@/lib/order-pause";
 import { pushPublicKey } from "@/lib/push";
 import { courierDeliveries, listCouriers, memberOf } from "@/lib/staff";
-import { storeKindOf } from "@/lib/verticals";
+import { printStore } from "@/lib/printer/store";
 import { OpenNotice, openNotice } from "@/components/painel/board-open";
 import { OrderBoard } from "@/components/painel/order-board";
 import { DeliveryList } from "@/components/equipe/delivery-list";
@@ -45,11 +45,12 @@ export default async function TeamStorePage(props: PageProps<"/equipe/[slug]">) 
   const openInList = !openId || orders.some((o) => o.id === openId);
   const found = openInList ? null : await getBoardOrder(store.id, openId);
   const notice = openNotice({ inList: openInList, found });
+  const print = printStore(store);
   return (
     <>
       <TeamHeader store={store} subtitle={`${m.name} · Atendente`} />
       <TeamTabs slug={store.slug} active="pedidos" newCount={orders.filter((o) => o.status === "NEW").length} newQuotes={quotes.newQuotes} />
-      <AutoPrint slug={store.slug} storeName={store.name} service={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service"} team={store.slug} />
+      <AutoPrint slug={store.slug} {...print} team={store.slug} />
       {notice && (
         <div className="mb-5">
           <OpenNotice kind={notice} number={found?.number ?? null} history={false} />
@@ -62,9 +63,8 @@ export default async function TeamStorePage(props: PageProps<"/equipe/[slug]">) 
         tz={storeZone(store.state)}
         acceptingOrders={acceptingNow(store)}
         pausedUntil={acceptingNow(store) ? null : (store.pausedUntil?.toISOString() ?? null)}
-        storeName={store.name}
         storeCity={city}
-        service={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service"}
+        {...print}
         storeOpen={store.status === "ACTIVE"}
         pushKey={pushKey}
         renderedAt={new Date().getTime()}

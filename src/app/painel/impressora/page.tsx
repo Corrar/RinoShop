@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { requireMerchant } from "@/lib/auth";
 import { sampleProducts } from "@/lib/printer/sample";
+import { printStore } from "@/lib/printer/store";
 import { storeZone } from "@/lib/store-zone";
-import { storeKindOf } from "@/lib/verticals";
 import { PrinterSettings } from "@/components/painel/printer/printer-settings";
 import { BigHeader } from "@/components/painel/surface";
 
@@ -16,8 +16,7 @@ export default async function PrinterPage() {
       <BigHeader eyebrow="Loja" title="Impressora" description="O pedido chega e já sai impresso, no papel que você usa. As escolhas valem para este aparelho." />
       <PrinterSettings
         slug={store.slug}
-        storeName={store.name}
-        service={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service"}
+        {...printStore(store)}
         tz={storeZone(store.state)}
         products={products}
       />

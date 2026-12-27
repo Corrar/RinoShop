@@ -48,7 +48,10 @@ const order = (o: Partial<TicketOrder> = {}): TicketOrder =>
   }) as TicketOrder;
 
 const store = { name: "Pastelaria Teste", service: false };
-const words = (rows: readonly Row[]) => nb(rows.map((r) => (r.k === "pair" ? `${r.l}|${r.r}` : "t" in r ? r.t : `<${r.k}>`)).join("\n"));
+/** loja com logo e CNPJ (número inventado) */
+const brand = { ...store, logoUrl: "/api/uploads/x.png", cnpj: "11.222.333/0001-81" };
+const words = (rows: readonly Row[]) =>
+  nb(rows.map((r) => (r.k === "pair" ? `${r.l}|${r.r}` : r.k === "item" ? `${r.q} ${r.t}${r.r ? `|${r.r}` : ""}` : "t" in r ? r.t : `<${r.k}>`)).join("\n"));
 const pageText = (p: Page) => nb(p.pieces.map((x) => (x.k === "text" ? x.text : "")).join(" ")).replace(/\s+/g, " ");
 const cfg = (c: Partial<PrinterConfig> = {}): PrinterConfig => ({ ...DEFAULT_CONFIG, ...c });
 
@@ -93,24 +96,24 @@ describe("configuração", () => {
 describe("o que sai em cada via", () => {
   it("completa: tudo que a loja precisa", () => {
     const t = words(orderTickets(order(), cfg({ footer: "Obrigado!" }), store)[0].rows);
-    for (const s of ["#0042", "Entrega", "2x Pastel de carne com queijo|R$ 34,00", "+ Recheio extra: Catupiry", "Ponto da massa: Bem frita", "OBS: sem cebola", "Desconto VOLTE|-R$ 5,00", "Entrega|R$ 7,00", "TOTAL|R$ 48,00", "Pagamento|Dinheiro", "Troco para|R$ 100,00", "Marina Souza", "(18) 99999-0000", "Rua das Flores, 120, Centro", "Ref.: Portão azul", "Obrigado!"])
+    for (const s of ["#0042", "ENTREGA", "2x Pastel de carne com queijo|28,00", "2 Catupiry (Recheio extra)|6,00", "Ponto da massa: Bem frita", "Obs.: sem cebola", "Desconto VOLTE|-5,00", "Entrega|7,00", "TOTAL|48,00", "Forma de pagamento:|Dinheiro", "Troco para:|100,00", "Marina Souza", "(18) 99999-0000", "Rua das Flores, 120, Centro", "Ref.: Portão azul", "Obrigado!"])
       expect(t).toContain(s);
   });
   it("cozinha não mostra preço, telefone nem endereço", () => {
     const t = words(orderTickets(order(), cfg(), store, "kitchen")[0].rows);
-    expect(t).toContain("OBS: sem cebola");
-    expect(t).not.toMatch(/R\$|99999|Rua das Flores/);
+    expect(t).toContain("Obs.: sem cebola");
+    expect(t).not.toMatch(/R\$|\d,\d\d|99999|Rua das Flores/);
   });
   it("entregador: endereço e quanto receber; retirada não tem essa via", () => {
     const t = words(orderTickets(order(), cfg(), store, "delivery")[0].rows);
-    expect(t).toContain("RECEBER|R$ 48,00");
+    expect(t).toContain("COBRAR NA ENTREGA\nCobrar: 48,00");
     expect(t).toContain("#0042|3 itens");
     expect(orderTickets(order({ mode: "PICKUP" }), cfg(), store, "delivery")).toEqual([]);
   });
   it("Pix já recebido: o entregador não cobra de novo", () => {
     const t = words(orderTickets(order({ payment: "PIX", pix: { state: "PAID", payload: null, amount: 4800, storeName: "" } }), cfg(), store, "delivery")[0].rows);
-    expect(t).toContain("TOTAL (pago)");
-    expect(t).not.toContain("RECEBER");
+    expect(t).toContain("JÁ PAGO\nNão cobrar");
+    expect(t).not.toMatch(/COBRAR|Cobrar:/);
   });
   it("uma etiqueta por unidade, numeradas", () => {
     const list = orderTickets(order(), cfg(), store, "item");
@@ -142,18 +145,21 @@ describe("o que sai em cada via", () => {
     priced.items[1].priceType = "FROM";
     for (const o of [fee, priced]) {
       const t = words(orderTickets(o, cfg(), store, "delivery")[0].rows);
-      expect(t).toContain("Valor a confirmar com a loja");
-      expect(t).not.toContain("RECEBER");
-      expect(words(orderTickets(o, cfg(), store, "full")[0].rows)).toContain("Valor em aberto");
+      expect(t).toContain("VALOR A CONFIRMAR");
+      expect(t).not.toMatch(/COBRAR|Cobrar:|TOTAL/);
+      const full = words(orderTickets(o, cfg(), store, "full")[0].rows);
+      expect(full).toContain("VALOR A CONFIRMAR");
+      expect(full).not.toMatch(/COBRAR|Cobrar:|TOTAL/);
     }
     expect(words(orderTickets(fee, cfg(), store, "delivery")[0].rows)).toContain("Entrega|a combinar");
     // retirada não tem taxa: não é valor em aberto
-    expect(words(orderTickets(order({ mode: "PICKUP", deliveryCharged: null }), cfg(), store, "full")[0].rows)).not.toContain("Valor em aberto");
+    expect(words(orderTickets(order({ mode: "PICKUP", deliveryCharged: null }), cfg(), store, "full")[0].rows)).not.toContain("VALOR A CONFIRMAR");
   });
   it("Pix ainda não confirmado: manda conferir antes de cobrar", () => {
     const t = words(orderTickets(order({ payment: "PIX", pix: { state: "PAY", payload: null, amount: 4800, storeName: "" } }), cfg(), store, "delivery")[0].rows);
-    expect(t).not.toContain("RECEBER");
-    expect(t).toContain("confirme com a loja se já caiu");
+    expect(t).not.toMatch(/COBRAR|Cobrar:/);
+    expect(t).toContain("PIX A CONFERIR");
+    expect(t).toContain("Confirme com a loja se já caiu antes de cobrar");
   });
   it("escolhas dizem de qual grupo são; o que vem no combo sai limpo", () => {
     const o = order();
@@ -173,8 +179,49 @@ describe("o que sai em cada via", () => {
   });
   it("troco menor que o total (o peso passou): a combinar, com o que o cliente pediu", () => {
     const t = words(orderTickets(order({ total: 21850, changeFor: 21000 }), cfg(), store)[0].rows);
-    expect(t).toContain("Troco|a combinar (pediu para R$ 210,00)");
-    expect(words(orderTickets(order({ changeFor: null }), cfg(), store)[0].rows)).toContain("Troco|sem troco");
+    expect(t).toContain("Troco:|a combinar (pediu para 210,00)");
+    expect(words(orderTickets(order({ changeFor: null }), cfg(), store)[0].rows)).toContain("Troco:|sem troco");
+  });
+  const cake = (measure: object, o: Partial<TicketOrder> = {}) =>
+    order({
+      items: [{ productId: "b", name: "Bolo por kg", qty: 1, unitPrice: 18_000, note: "", priceType: "ABOUT", measure: { unit: "kg", asked: 2000, amount: 2000, rate: 7500, weigh: true, ...measure },
+        options: [{ id: "med_amount", group: "Peso", name: "2 kg", price: 0 }, { id: "n", group: "Sabor", name: "Ninho", price: 1500, per: true, role: "flavor" }] }] as TicketOrder["items"],
+      subtotal: 18_000, discount: 0, total: 18_700, couponCode: null, changeFor: null, ...o,
+    });
+  it("por kg, falta pesar: a quantidade em destaque, valor aproximado e ninguém cobra ainda", () => {
+    const [full] = orderTickets(cake({}), cfg(), store);
+    const t = words(full.rows);
+    expect(t).toContain("1x Bolo por kg|aprox. 180,00\nPeso: 2 kg\nSabor: Ninho");
+    expect(full.rows.find((r) => r.k === "text" && r.t.startsWith("Peso"))).toMatchObject({ b: true });
+    // o preço do sabor é por kg: sozinho na linha dele, a conta não fecharia
+    expect(t).not.toContain("15,00");
+    expect(t).toContain("Total aproximado|187,00");
+    expect(t).toContain("VALOR APROXIMADO\nO total certo sai ao pesar.");
+    expect(t).not.toMatch(/Cobrar:|TOTAL|≈/);
+    const road = words(orderTickets(cake({}), cfg(), store, "delivery")[0].rows);
+    expect(road).toContain("VALOR APROXIMADO\nConfirme o valor com a loja antes de cobrar.");
+    // na cozinha, o peso não leva o "+" de adicional
+    expect(words(orderTickets(cake({}), cfg(), store, "kitchen")[0].rows)).toContain("\nPeso: 2 kg\n+ Sabor: Ninho");
+  });
+  it("por kg, já pesado: total fechado e o que cobrar", () => {
+    const o = cake({ amount: 2100, done: true });
+    o.items[0] = { ...o.items[0], priceType: undefined, unitPrice: 18_900 };
+    const t = words(orderTickets({ ...o, subtotal: 18_900, total: 19_600 }, cfg(), store)[0].rows);
+    expect(t).toContain("1x Bolo por kg|189,00");
+    expect(t).toContain("TOTAL|196,00");
+    expect(t).toContain("Cobrar: 196,00");
+  });
+  it("falta pesar e falta combinar a entrega: vale o aviso de combinar", () => {
+    expect(words(orderTickets(cake({}, { deliveryCharged: null }), cfg(), store)[0].rows)).toContain("VALOR A CONFIRMAR\nCombine o valor com o cliente.");
+  });
+  it("cento e sabor são o preço do item, não adicional; o adicional pago continua na linha dele", () => {
+    const o = order();
+    o.items = [{ productId: "c", name: "Brigadeiro", qty: 1, unitPrice: 16_000, note: "", options: [
+      { id: "q1", group: "Quantidade", name: "Cento", price: 5500, role: "pack" }, { id: "e1", group: "Sabor", name: "Ninho", price: 2500, role: "flavor" }, { id: "x", group: "Adicionais", name: "Caixinha", price: 500 }] }];
+    const t = words(orderTickets(o, cfg(), store)[0].rows);
+    expect(t).toContain("1x Brigadeiro|155,00\nQuantidade: Cento\nSabor: Ninho\n1 Caixinha|5,00");
+    // na cozinha o cento é a quantidade, não um "+"
+    expect(words(orderTickets(o, cfg(), store, "kitchen")[0].rows)).toContain("1x Brigadeiro\nQuantidade: Cento\n+ Sabor: Ninho\n+ Caixinha");
   });
   it("item sob encomenda sai avisado", () => {
     const o = order();
@@ -187,9 +234,105 @@ describe("o que sai em cada via", () => {
     expect(hasCopies({ copies: { full: 0, kitchen: 0, delivery: 0, item: 0 } })).toBe(false);
   });
   it("esconde o que a loja desligou", () => {
-    const t = words(orderTickets(order(), cfg({ show: { store: false, date: false, prices: false, payment: false, phone: false, address: false } }), store)[0].rows);
-    expect(t).not.toMatch(/Pastelaria|R\$|Dinheiro|99999|Rua/);
+    const t = words(orderTickets(order(), cfg({ show: { logo: false, store: false, cnpj: false, date: false, prices: false, payment: false, phone: false, address: false } }), { ...store, logoUrl: "/api/uploads/x.png", cnpj: "11.222.333/0001-81" })[0].rows);
+    expect(t).not.toMatch(/PASTELARIA|<logo>|CNPJ|\d,\d\d|COBRAR|Dinheiro|99999|Rua|Criado|Impresso/);
     expect(t).toContain("Marina Souza");
+  });
+  it("começa pela loja: logo, cupom não fiscal, nome em maiúsculas, CNPJ, entrega e número em faixa", () => {
+    const rows = orderTickets(order(), cfg(), brand, "full")[0].rows;
+    const t = words(rows.filter((r) => r.k !== "rule" && r.k !== "gap")).split("\n");
+    expect(t.slice(0, 7)).toEqual(["<logo>", "CUPOM NÃO FISCAL", "PASTELARIA TESTE", "CNPJ: 11.222.333/0001-81", "ENTREGA", "#0042", "Criado em:|25/12/2026 19:53:00"]);
+    expect(rows.find((r) => r.k === "band" && r.t === "#0042")).toMatchObject({ fit: true });
+  });
+  it("CPF nunca sai no papel, nem CNPJ pela metade", () => {
+    for (const cnpj of ["529.982.247-25", "52998224725", "1122233300018", "", null]) expect(words(orderTickets(order(), cfg(), { ...store, cnpj }, "full")[0].rows)).not.toMatch(/CNPJ|529/);
+    expect(words(orderTickets(order(), cfg(), { ...store, cnpj: "11222333000181" }, "full")[0].rows)).toContain("CNPJ: 11.222.333/0001-81");
+  });
+  it("seção do cardápio vira título, sem repetir em itens seguidos; Destaques e pedido antigo não têm título", () => {
+    const o = order();
+    const [a, b] = o.items;
+    o.items = [
+      { ...a, section: "Pastéis" },
+      { ...b, name: "Pastel doce", section: "Pastéis" },
+      { ...b, section: "Bebidas" },
+      { ...b, name: "Do topo", section: "Destaques" },
+      { ...b, name: "Antigo" },
+    ] as TicketOrder["items"];
+    for (const k of ["full", "kitchen"] as const) {
+      const t = words(orderTickets(o, cfg(), store, k)[0].rows);
+      expect(t.match(/\* Pastéis \*/g)).toHaveLength(1);
+      expect(t.match(/\* Bebidas \*/g)).toHaveLength(1);
+      expect(t).not.toMatch(/Destaques|undefined/);
+    }
+  });
+  it("a coluna de valor fecha com o total dos itens, mesmo com adicionais e quantidade", () => {
+    const o = order();
+    o.items = [
+      { productId: "a", name: "Lanche", qty: 3, unitPrice: 2599, note: "", options: [{ id: "x", group: "Adicionais", name: "Bacon", price: 433 }, { id: "y", group: "Molho", name: "Alho", price: 0 }, { id: "z", group: "Adicionais", name: "Queijo", price: 166 }] },
+      { productId: "b", name: "Suco", qty: 1, unitPrice: 1105, note: "", options: [] },
+    ] as TicketOrder["items"];
+    o.subtotal = 3 * 2599 + 1105;
+    const rows = orderTickets(o, cfg(), store, "full")[0].rows;
+    const end = rows.findIndex((r) => r.k === "pair" && r.l === "Quantidade de itens:");
+    const values = rows.slice(0, end).flatMap((r) => ((r.k === "item" || r.k === "pair") && /^\d[\d.]*,\d\d$/.test(r.r ?? "") ? [Number(r.r!.replace(/\D/g, ""))] : []));
+    expect(values).toEqual([6000, 1299, 498, 1105]);
+    expect(values.reduce((x, y) => x + y)).toBe(o.subtotal);
+    const t = words(rows);
+    for (const s of ["3x Lanche|60,00", "3 Bacon|12,99", "Molho: Alho", "3 Queijo|4,98", "Quantidade de itens:|4"]) expect(t).toContain(s);
+  });
+  it("valor no tamanho, a partir de ou orçamento: o total fica na linha do item, sem separar", () => {
+    const size = [{ id: "g", group: "Tamanho", name: "Grande", price: 4000 }];
+    const one = (it: object) => words(orderTickets(order({ items: [{ productId: "p", name: "Pizza", qty: 2, unitPrice: 4000, note: "", options: size, ...it }] as TicketOrder["items"] }), cfg(), store, "full")[0].rows);
+    expect(one({})).toContain("2x Pizza|80,00\nTamanho: Grande\n");
+    expect(one({ unitPrice: 9000, priceType: "FROM" })).toContain("2x Pizza|a partir de 180,00\nTamanho: Grande\n");
+    expect(one({ priceType: "QUOTE" })).toContain("2x Pizza|80,00 + orçamento\nTamanho: Grande\n");
+  });
+  it("troco: quanto o cliente vai dar e quanto levar", () => {
+    const t = (o: Partial<TicketOrder>, k: "full" | "delivery" = "full") => words(orderTickets(order(o), cfg(), store, k)[0].rows);
+    for (const k of ["full", "delivery"] as const) expect(t({}, k)).toContain("Troco para:|100,00\nLevar 52,00 de troco");
+    expect(t({ mode: "PICKUP", deliveryCharged: null, total: 4100 })).toContain("Separar 59,00 de troco");
+    expect(t({ changeFor: null })).toContain("Troco:|sem troco");
+    // valor ainda em aberto ou cancelado: não dá para dizer quanto levar
+    expect(t({ deliveryCharged: null })).not.toContain("de troco");
+    expect(t({ status: "CANCELLED" })).not.toContain("de troco");
+  });
+  it("a cobrança diz a situação certa em cada caso", () => {
+    const t = (o: Partial<TicketOrder>, s = store, k: "full" | "delivery" = "full") => words(orderTickets(order(o), cfg(), s, k)[0].rows);
+    expect(t({})).toContain("COBRAR NA ENTREGA\nCobrar: 48,00");
+    expect(t({ mode: "PICKUP" })).toContain("COBRAR NA RETIRADA");
+    expect(t({}, { ...store, service: true })).toContain("COBRAR NO ATENDIMENTO");
+    const pix = { state: "PAID", payload: null, amount: 4800, storeName: "" } as const;
+    expect(t({ payment: "PIX", pix })).toContain("JÁ PAGO\nNão cobrar");
+    expect(t({ payment: "PIX", pix: { ...pix, state: "CLAIMED" } })).toContain("PIX A CONFERIR");
+    expect(t({ total: 0, discount: 5300 })).toContain("NADA A COBRAR");
+    for (const k of ["full", "delivery"] as const) {
+      const c = t({ status: "CANCELLED" }, store, k);
+      expect(c).toContain("CANCELADO");
+      expect(c).not.toMatch(/COBRAR|Cobrar/);
+    }
+  });
+  it("cliente: quantos pedidos já fez nesta loja", () => {
+    const t = (customerOrders?: number | null) => words(orderTickets(order({ customerOrders }), cfg(), store, "full")[0].rows);
+    expect(t(2)).toContain("Total de pedidos: 2");
+    expect(t(1)).toContain("Primeiro pedido nesta loja");
+    for (const n of [null, undefined]) expect(t(n)).not.toMatch(/Total de pedidos|Primeiro pedido/);
+  });
+  it("previsão só quando a loja já informou o prazo, no fuso dela", () => {
+    const t = (o: Partial<TicketOrder>) => words(orderTickets(order(o), cfg(), store, "full")[0].rows);
+    const acceptedAt = "2026-12-25T23:03:00.000Z";
+    expect(t({ status: "ACCEPTED", acceptedAt, etaMinutes: 40 })).toContain("Previsão: cerca de 20:43");
+    expect(t({ status: "ACCEPTED", acceptedAt, etaMinutes: 3 * 1440 })).toContain("Previsão: até 28/12");
+    for (const o of [{}, { acceptedAt }, { etaMinutes: 40 }, { acceptedAt, etaMinutes: 40, status: "CANCELLED" as const }]) expect(t(o)).not.toContain("Previsão");
+  });
+  it("quem entrega e quando imprimiu", () => {
+    const t = words(orderTickets(order({ courier: { name: "Entregador Teste" } }), cfg(), store, "full", new Date("2026-12-25T22:54:06.000Z"))[0].rows);
+    expect(t).toContain("Entrega feita pela loja\nEntregador: Entregador Teste");
+    expect(t).toContain("Impresso em: 25/12/2026 19:54:06\nVitraa · vitraa.com.br");
+    expect(words(orderTickets(order({ mode: "PICKUP" }), cfg(), store, "full")[0].rows)).not.toContain("Entrega feita");
+  });
+  it("logo e CNPJ entram ligados, também para quem já tinha escolhas salvas", () => {
+    expect(cleanConfig({ show: { store: false } }).show).toMatchObject({ store: false, logo: true, cnpj: true });
+    expect(cleanConfig({ show: { logo: false } }).show).toMatchObject({ logo: false, cnpj: true });
   });
   it("pedido cancelado e agendado saem em destaque", () => {
     const t = orderTickets(order({ status: "CANCELLED", preferredSlot: "2026-12-26|18:00" }), cfg(), store)[0].rows;
@@ -198,9 +341,9 @@ describe("o que sai em cada via", () => {
 });
 
 describe("ajuste ao papel", () => {
-  const lay = (c: PrinterConfig, rows: Row[], title = "#0042") => {
+  const lay = (c: PrinterConfig, rows: Row[], title = "#0042", logo = { w: 300, h: 280 }) => {
     const p = paperDots(c);
-    return { p, pages: layoutTicket(rows, { width: p.width, height: p.height, mm: p.mm, text: c.text, title, measure }) };
+    return { p, pages: layoutTicket(rows, { width: p.width, height: p.height, mm: p.mm, text: c.text, title, measure, logo }) };
   };
   it("nada passa da largura nem da altura, em todas as medidas, letras e vias", () => {
     const papers = [30, 58, 80, 112].map((w) => withPaper(DEFAULT_CONFIG, "roll", w)).concat(LABEL_PRESETS.map(([w, h]) => withPaper(DEFAULT_CONFIG, "label", w, h)), withPaper(DEFAULT_CONFIG, "label", 30, 15));
@@ -209,10 +352,11 @@ describe("ajuste ao papel", () => {
         for (const dpi of [203, 300] as const)
           for (const kind of ["full", "kitchen", "delivery", "item"] as const) {
             const c = cleanConfig({ ...paper, text, dpi });
-            for (const t of orderTickets(order(), c, store, kind)) {
+            for (const t of orderTickets(order(), c, brand, kind)) {
               const { p, pages } = lay(c, t.rows);
               for (const page of pages)
                 for (const x of page.pieces) {
+                  if (x.k === "fill" || x.k === "logo") expect(x.x >= 0 && x.x + x.w <= p.width + 1, `${paperLabel(c)} ${text} ${kind}: ${x.k}`).toBe(true);
                   if (x.k === "text") {
                     expect(x.x + measure(x.text, x.px, x.bold), `${paperLabel(c)} ${text} ${kind}: ${x.text}`).toBeLessThanOrEqual(p.width + 1);
                     if (p.height && p.height > 160) expect(x.y + x.px, `${paperLabel(c)} ${text} ${kind}: ${x.text}`).toBeLessThanOrEqual(p.height);
@@ -231,10 +375,10 @@ describe("ajuste ao papel", () => {
     const c = withPaper(DEFAULT_CONFIG, "label", 40, 30);
     const { pages } = lay(c, orderTickets(order(), c, store, "full")[0].rows);
     expect(pages.length).toBeGreaterThan(1);
-    pages.forEach((p, i) => expect(pageText(p)).toContain(`${i ? "#0042" : "Continua"} ${i + 1}/${pages.length}`));
+    pages.forEach((p, i) => expect(pageText(p)).toContain(`${i ? "#0042" : "Continua"} parte ${i + 1}/${pages.length}`));
     expect(pageText(pages[0])).toContain("#0042");
     const all = pages.map(pageText).join(" ");
-    for (const s of ["Suco de abacaxi", "R$ 48,00", "Rua das Flores", "Portão azul"]) expect(all).toContain(s);
+    for (const s of ["Suco de abacaxi", "48,00", "Rua das Flores", "Portão azul"]) expect(all).toContain(s);
   });
   it("etiqueta grande comporta o pedido inteiro em uma só", () => {
     const c = withPaper(DEFAULT_CONFIG, "label", 100, 150);
@@ -248,6 +392,55 @@ describe("ajuste ao papel", () => {
       return (x[0] as { px: number }).px;
     };
     expect(px(60, 40)).toBeGreaterThan(35);
+  });
+  it("a quantidade tem coluna própria, e nome, adicional e observação começam alinhados depois dela", () => {
+    const c = withPaper(DEFAULT_CONFIG, "roll", 80);
+    const x = (find: string) => {
+      const t = lay(c, orderTickets(order(), c, store, "full")[0].rows).pages[0].pieces.find((q) => q.k === "text" && q.text.startsWith(find));
+      return (t as { x: number }).x;
+    };
+    expect(x("2x")).toBe(0);
+    expect(x("Pastel")).toBeGreaterThan(20);
+    expect(x("Suco")).toBe(x("Pastel"));
+    expect(x("Obs.: sem")).toBe(x("Pastel"));
+    expect(x("2 Catupiry")).toBeGreaterThan(x("Pastel"));
+  });
+  it("número do pedido e observação: letra branca numa faixa só do tamanho do texto", () => {
+    const c = withPaper(DEFAULT_CONFIG, "roll", 80);
+    const { p, pages } = lay(c, orderTickets(order(), c, store, "full")[0].rows);
+    for (const find of ["#0042", "Obs.: sem"]) {
+      const t = pages[0].pieces.find((q) => q.k === "text" && q.text.startsWith(find)) as { x: number; y: number; text: string; px: number; bold: boolean; white?: boolean };
+      expect(t.white).toBe(true);
+      const w = measure(t.text, t.px, t.bold);
+      const box = pages[0].pieces.find((q) => q.k === "fill" && q.x <= t.x && q.x + q.w >= t.x + w && q.y <= t.y && q.y + q.h >= t.y + t.px) as { w: number };
+      expect(box, find).toBeTruthy();
+      expect(box.w).toBeLessThan(Math.min(p.width * 0.75, w + 3 * t.px));
+    }
+  });
+  it("logo centralizada no rolo, sem passar de um tamanho sensato, e sem logo nada muda", () => {
+    const c = withPaper(DEFAULT_CONFIG, "roll", 80);
+    const rows = orderTickets(order(), c, brand, "full")[0].rows;
+    const { p, pages } = lay(c, rows);
+    const logo = pages[0].pieces.find((x) => x.k === "logo") as { x: number; w: number; h: number };
+    expect(Math.abs(logo.x + logo.w / 2 - p.width / 2)).toBeLessThanOrEqual(1);
+    expect(logo.w / logo.h).toBeCloseTo(300 / 280, 1);
+    expect(logo.h).toBeLessThanOrEqual(26 * p.mm);
+    // não carregou: a comanda começa no texto
+    const bare = layoutTicket(rows, { width: p.width, height: null, mm: p.mm, text: "M", title: "#0042", measure });
+    expect(bare[0].pieces.some((x) => x.k === "logo")).toBe(false);
+    expect(bare[0].height).toBeLessThan(pages[0].height);
+  });
+  it("etiqueta: logo, CNPJ e rodapé são os primeiros a sair; item, sabor e observação ficam em todas as medidas", () => {
+    for (const [w, h] of LABEL_PRESETS) {
+      const c = withPaper(DEFAULT_CONFIG, "label", w, h);
+      const { pages } = lay(c, orderTickets(order(), c, brand, "full")[0].rows);
+      const all = pages.map(pageText).join(" ").replace(/\s+/g, " ");
+      for (const s of ["#0042", "Pastel", "Catupiry", "Bem frita", "sem cebola", "Suco"]) expect(all, `${w}x${h}`).toContain(s);
+      if (w <= 60) {
+        expect(pages.flatMap((p) => p.pieces).some((x) => x.k === "logo"), `${w}x${h}`).toBe(false);
+        expect(all).not.toMatch(/CNPJ|vitraa/);
+      }
+    }
   });
   it("palavra maior que o papel quebra em vez de sair cortada", () => {
     const parts = wrap("Paralelepipedo🍕🍕🍕", 60, 20, false, measure);
@@ -340,8 +533,8 @@ describe("impressão automática", () => {
   });
 });
 
-it("só serviço sob orçamento: sem 'Subtotal R$ 0,00' em cima do total a combinar", () => {
+it("só serviço sob orçamento: sem 'Total dos itens 0,00' em cima do total a combinar", () => {
   const quote = order({ items: [{ productId: "s", name: "Dia da noiva", qty: 1, unitPrice: 0, note: "", options: [], priceType: "QUOTE" }], subtotal: 0, discount: 0, deliveryCharged: 0, total: 0, mode: "PICKUP", couponCode: null });
-  expect(orderTickets(quote, cfg(), store, "full").map((x) => words(x.rows)).join("\n")).not.toContain("Subtotal");
-  expect(orderTickets(order(), cfg(), store, "full").map((x) => words(x.rows)).join("\n")).toContain("Subtotal|R$ 46,00");
+  expect(orderTickets(quote, cfg(), store, "full").map((x) => words(x.rows)).join("\n")).not.toContain("Total dos itens");
+  expect(orderTickets(order(), cfg(), store, "full").map((x) => words(x.rows)).join("\n")).toContain("Total dos itens|46,00");
 });
