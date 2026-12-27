@@ -39,6 +39,7 @@ import {
 import { COUPON_NOT_FOUND, pendingFeeText } from "./checkout-texts";
 import { useLocalStore } from "./local-store";
 import { useNow } from "./use-now";
+import { savedCopy, useSavedCopy } from "@/components/pwa/saved-copy-store";
 import { onSaleAt } from "@/lib/sale-hours";
 import { takeUrlParam } from "@/lib/url-param";
 import { addressStore, checkoutAddressParts } from "../address-store";
@@ -170,11 +171,13 @@ export function StorePageProvider({
   const now = useNow();
   const store = useMemo(() => (now == null ? initialStore : storeAt(initialStore, new Date(now))), [initialStore, now]);
   // a pausa acabou com a página aberta: o que o servidor desligou por causa dela ("Pedir orçamento") volta também
+  // (numa cópia guardada quem atualiza é a faixa "Sem internet": sem rede, o refresh vira recarregar a página)
+  const copyAt = useSavedCopy();
   const router = useRouter();
   const resumed = store.acceptingOrders && !initialStore.acceptingOrders;
   useEffect(() => {
-    if (resumed) router.refresh();
-  }, [resumed, router]);
+    if (resumed && savedCopy() === null) router.refresh();
+  }, [resumed, router, copyAt]);
   // o mesmo para o produto com dia ou horário de venda (só troca a lista quando algum vira)
   const flip = useMemo(
     () => (now == null ? "" : initialProducts.filter((p) => p.windows.length && !onSaleAt(p.windows, new Date(now), initialStore.tz) !== p.offHours).map((p) => p.id).join(" ")),
@@ -294,7 +297,8 @@ export function StorePageProvider({
   // "escolha de novo" fica na linha até a pessoa escolher: o aviso solto aparece uma vez
   const waited = useRef("");
   useEffect(() => {
-    if (!cart) return;
+    // o cardápio de uma cópia guardada pode ser mais velho que a sacola: quem limpa é o de agora
+    if (!cart || savedCopy() !== null) return;
     const fixed = settleBag(cart.lines, productsById);
     const couponGone = Boolean(cart.coupon) && !findCoupon(coupons, cart.coupon);
     if (!fixed && !couponGone) return;
@@ -308,7 +312,7 @@ export function StorePageProvider({
     waited.current = fixed ? (settleBag(fixed.lines, productsById)?.text ?? "") : "";
     if (couponGone) msgs.push(`O cupom ${cart.coupon} não vale mais e foi removido.`);
     if (msgs.length) toastAll(msgs.join(" "));
-  }, [cart, coupons, productsById, write]);
+  }, [cart, coupons, productsById, write, copyAt]);
 
   /* -------------------------------- sacola ------------------------------- */
   const [bump, setBump] = useState(0);

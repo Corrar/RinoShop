@@ -1,3 +1,4 @@
+import { LogoutForm } from "@/components/pwa/forget-saved-pages";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
@@ -688,7 +689,7 @@ function AppTab({ user, storeLink, teamLink, courierLink }: { user: CurrentUser;
 
 function LogoutButton({ variant = "text" }: { variant?: "text" | "outline" }) {
   return (
-    <form action={logout}>
+    <LogoutForm action={logout}>
       <button
         type="submit"
         className={cn(
@@ -698,14 +699,14 @@ function LogoutButton({ variant = "text" }: { variant?: "text" | "outline" }) {
       >
         <LogOut className="size-4" /> Sair da conta
       </button>
-    </form>
+    </LogoutForm>
   );
 }
 
 /** Celular perdido: derruba a conta em todos os aparelhos */
 function EverywhereForm() {
   return (
-    <form action={logoutEverywhere} className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+    <LogoutForm action={logoutEverywhere} className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
       <p className="min-w-0 text-[12.5px] sm:text-[13px] text-fg-2">Perdeu o celular ou entrou em outro aparelho?</p>
       <button
         type="submit"
@@ -713,7 +714,7 @@ function EverywhereForm() {
       >
         Sair de todos os aparelhos
       </button>
-    </form>
+    </LogoutForm>
   );
 }
 

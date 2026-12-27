@@ -43,6 +43,7 @@ import { newKey, pendingKey, setPendingKey } from "./order-key";
 import { placedOutcome, type PlacedOutcome } from "./placed-outcome";
 import { PlacedView, type Placed } from "./placed-view";
 import { periodIssue, schedulePick } from "./schedule-pick";
+import { savedCopy } from "@/components/pwa/saved-copy-store";
 import { useNow } from "./use-now";
 import { orderButtonLabel } from "@/lib/order-whatsapp";
 import { WhatsAppIcon } from "@/components/site/icons";
@@ -413,7 +414,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
       toast.error("A loja pausou os pedidos pelo app por enquanto.");
       blocked("pausada");
       // o lojista pode ter voltado antes da hora (ou a pausa não tem hora): confere, e o próximo toque já envia
-      router.refresh();
+      if (savedCopy() === null) router.refresh();
       return;
     }
     if (closed) {
@@ -524,7 +525,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
     } catch (e) {
       // versão nova no ar: recarrega e a sacola abre de novo sozinha (os itens e a chave do envio ficam no aparelho)
       reloading = reloadIfNewVersion(e, onScreen.current ? CART_OPEN_PARAM : undefined);
-      if (!reloading) toast.error(`Sem conexão. Confira a internet e toque em “${sendLabel}” de novo.`);
+      if (!reloading) toast.error(`Sem conexão: o pedido ainda não foi enviado. Sua sacola está guardada. Quando a internet voltar, toque em “${sendLabel}” de novo.`);
     } finally {
       window.clearTimeout(slow);
       if (!reloading) {
