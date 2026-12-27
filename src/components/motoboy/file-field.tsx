@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Camera, Check, FileUp, Loader2, RotateCcw } from "lucide-react";
 import { shrinkForUpload } from "@/lib/image-render";
 import { uploadPlan } from "@/lib/upload-limits";
@@ -45,7 +45,7 @@ function send(kind: FileKind, blob: Blob, name: string, onPct: (n: number) => vo
  * e nunca fica guardado no navegador. `sent`: já está lá, de antes.
  */
 export function FileField({
-  kind, title, hint, optional, pdf, camera, sent, error, onSent, sentText = "Recebido",
+  kind, title, hint, optional, pdf, camera, sent, error, onSent, sentText = "Recebido", look = "line", art, children,
 }: {
   kind: FileKind; title: string; hint?: string; optional?: boolean;
   /** aceita PDF */
@@ -53,6 +53,12 @@ export function FileField({
   /** abre direto a câmera: a da frente ou a de trás */
   camera?: "user" | "environment";
   sent: boolean; error?: string; onSent: () => void; sentText?: string;
+  /** cartão próprio, contorno (já está dentro de um cartão) ou linha de uma lista */
+  look?: "card" | "line" | "row";
+  /** desenho no lugar do ícone */
+  art?: ReactNode;
+  /** explicação maior, no lugar da dica, até o arquivo chegar */
+  children?: ReactNode;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [now, setNow] = useState<Sending | null>(null);
@@ -92,7 +98,12 @@ export function FileField({
   const problem = now?.error ?? (!busy && !now?.done ? error : undefined);
   const choose = () => input.current?.click();
   return (
-    <div role="group" aria-label={title} data-kind={kind} className={cn("rounded-[18px] border-[1.5px] p-3 transition-colors", problem ? "border-danger" : ok ? "border-mint-deep/40" : "border-line")}>
+    <div role="group" aria-label={title} data-kind={kind} className={cn(
+        "min-w-0 transition-colors",
+        look === "row" ? "py-3" : "border-[1.5px] p-3",
+        look === "card" ? "rounded-[22px] bg-card shadow-float" : look === "line" && "rounded-[18px]",
+        look !== "row" && (problem ? "border-danger" : ok ? "border-mint-deep/40" : look === "card" ? "border-transparent" : "border-line"),
+      )}>
       <input
         ref={input}
         type="file"
@@ -114,6 +125,8 @@ export function FileField({
             <img src={now.url} alt="" className="size-full object-cover" />
           ) : ok ? (
             <Check className="size-5" strokeWidth={2.6} />
+          ) : art ? (
+            art
           ) : pdf ? (
             <FileUp className="size-5" />
           ) : (
@@ -135,6 +148,7 @@ export function FileField({
           </button>
         )}
       </div>
+      {children && !ok && !busy && <div className="mt-3">{children}</div>}
       {hint && !ok && !busy && <p className="mt-2 text-[12.5px] leading-snug text-fg-2">{hint}</p>}
       {busy && (
         <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-sunken" role="progressbar" aria-label={`Envio: ${title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={now!.pct}>

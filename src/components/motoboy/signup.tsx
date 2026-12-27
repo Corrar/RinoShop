@@ -1,26 +1,28 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Check, Loader2, MailCheck, ShieldCheck, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ClipboardCheck, IdCard, Loader2, Mail, MailCheck, Paperclip, PenLine, ShieldCheck, UserRound, X } from "lucide-react";
 import { confirmCodeAction, savePartAction, sendCodeAction, submitAction } from "@/app/(site)/motoboys/actions";
 import { Logo } from "@/components/brand/logo";
 import type { ActionResult } from "@/components/painel/action-state";
 import { useStepBack } from "@/components/ui/use-step-back";
 import type { SignupView } from "@/lib/courier/profile";
-import { dayText, openAsks } from "@/lib/courier/rules";
+import { ANSWER_BY, dayText, LAW, NO_EAR, openAsks, refusedText } from "@/lib/courier/rules";
 import { focusFirstError } from "@/lib/form-focus";
 import { lockPage } from "@/lib/page-lock";
 import { runAction } from "@/lib/safe-action";
 import { cn, whatsappLink } from "@/lib/utils";
 import { AboutFields, aboutForm, aboutOf, type About } from "./about-fields";
 import { Consent } from "./consent";
+import { docArt, SelfieGuide } from "./doc-art";
+import { EarSheet } from "./ear-sheet";
 import { FileField, type FileKind } from "./file-field";
 import { AskPerson } from "./profile-panel";
-import { Pick, Tick } from "./sheets";
+import { Tick } from "./sheets";
 import { dateKey, FieldError, Help, maskDate, Part, Question, said, SField, SInput, SSelect } from "./signup-kit";
-import { inkButton, Note, softButton } from "./ui";
+import { inkButton, Note, softButton, textButton } from "./ui";
 
 type Errors = Record<string, string[]>;
 type City = { slug: string; name: string };
@@ -29,7 +31,9 @@ const YES_NO = [
   { key: "yes", label: "Sim" },
   { key: "no", label: "Não" },
 ] as const;
-const STEPS = 4;
+const LABELS = ["Sua CNH", "Você e sua moto", "Documentos e fotos", "Conferir e enviar"];
+const STEPS = LABELS.length;
+const NEED = ["CNH", "SELFIE", "PHOTO"] as const;
 
 /**
  * Cadastro em quatro telas, no molde do cadastro da loja: cada "Continuar" guarda no servidor, e quem fecha volta para a
@@ -97,6 +101,16 @@ export function Signup({ view, first, name, email, cities, openCities, store, su
     setErrors((e) => (keys.some((k) => e[k]) ? Object.fromEntries(Object.entries(e).filter(([k]) => !keys.includes(k))) : e));
   };
   const e = (k: string) => errors[k]?.[0];
+  // um "Não" que a lei não deixa passar: ele lê o porquê na hora, sem preencher o resto
+  const blocked = one.catA === "no" || one.twoYears === "no" ? refusedText(LAW, Boolean(p)) : one.ear === "no" ? NO_EAR : null;
+  // o aviso fica embaixo do cartão: a tela vai até ele, e o leitor de tela também
+  const peekWhy = (v: YesNo) => v === "no" && window.setTimeout(() => document.getElementById("cadastro-recusa")?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 60);
+  const showWhy = () =>
+    window.setTimeout(() => {
+      const el = document.getElementById("cadastro-recusa");
+      el?.focus({ preventScroll: true });
+      el?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }, 60);
   /** os erros de campo aparecem nos campos; o aviso do alto fica para o resto */
   const quiet = (r: ActionResult | null): ActionResult => {
     const x = r ?? { ok: false };
@@ -105,6 +119,7 @@ export function Signup({ view, first, name, email, cities, openCities, store, su
 
   function next() {
     if (busy) return;
+    if (step === 1 && blocked) return void showWhy();
     setRefused(null);
     start(async () => {
       if (step === 1) {
@@ -130,8 +145,7 @@ export function Signup({ view, first, name, email, cities, openCities, store, su
         if (r.ok) return go(2);
         if (r.errors) return fail(r);
         setRefused("why" in r ? (r.why ?? null) : null);
-        window.setTimeout(() => document.getElementById("cadastro-recusa")?.scrollIntoView({ block: "center", behavior: "smooth" }), 60);
-        return;
+        return void showWhy();
       }
       if (step === 2) {
         const r = await runAction(async () => quiet(await savePartAction(2, null, aboutForm(about))));
@@ -141,7 +155,7 @@ export function Signup({ view, first, name, email, cities, openCities, store, su
       }
       if (step === 3) {
         if (!boxes.documents) return fail({ ok: false, errors: { documents: ["Autorize a conferência para mandar os documentos."] } });
-        const missing = (["CNH", "SELFIE", "PHOTO"] as const).filter((k) => !sent.includes(k));
+        const missing = NEED.filter((k) => !sent.includes(k));
         if (!missing.length) return setDirect(false), go(4);
         setErrors(Object.fromEntries(missing.map((k) => [k, [MISSING[k]]])));
         root.current?.querySelector(`[data-kind="${missing[0]}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -165,16 +179,18 @@ export function Signup({ view, first, name, email, cities, openCities, store, su
     });
   }
 
-  const consent = <Consent byPerson={p?.byPerson} checked={boxes.documents} error={e("documents")} onChange={(documents) => (setBoxes((b) => ({ ...b, documents })), clear("documents"))} />;
-  const label = ["Pode trabalhar?", "Você e sua moto", "Documentos e fotos", "E-mail e envio"][step - 1];
+  const consent = <Consent own byPerson={p?.byPerson} checked={boxes.documents} error={e("documents")} onChange={(documents) => (setBoxes((b) => ({ ...b, documents })), clear("documents"))} />;
+  const label = LABELS[step - 1];
+  const got = NEED.filter((k) => sent.includes(k)).length;
+  const city = cities.find((c) => c.slug === one.citySlug)?.name;
   const file = (kind: FileKind, title: string, more: Partial<Parameters<typeof FileField>[0]> = {}) => (
-    <FileField key={kind} kind={kind} title={title} sent={sent.includes(kind)} error={e(kind)} onSent={() => (setSent((s) => (s.includes(kind) ? s : [...s, kind])), clear(kind))} {...more} />
+    <FileField key={kind} look="card" art={docArt(kind)} kind={kind} title={title} sent={sent.includes(kind)} error={e(kind)} onSent={() => (setSent((s) => (s.includes(kind) ? s : [...s, kind])), clear(kind))} {...more} />
   );
 
   return (
-    <div ref={root} className="fixed inset-0 z-[60] overflow-y-auto overscroll-contain bg-card">
+    <div ref={root} className="fixed inset-0 z-[60] overflow-y-auto overscroll-contain bg-bg">
       <div className="flex min-h-full flex-col">
-        <header className="sticky top-0 z-30 bg-card/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+        <header className="sticky top-0 z-30 bg-bg/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
           <div className="mx-auto flex h-14 w-full max-w-[720px] items-center justify-between gap-3 px-2 sm:h-16 sm:px-5">
             {step > 1 ? (
               <button type="button" onClick={() => go(step - 1)} disabled={busy} aria-label="Voltar para a tela anterior" className="grid size-11 place-items-center rounded-full text-ink transition-colors hover:bg-sunken active:scale-[.96]">
@@ -188,8 +204,14 @@ export function Signup({ view, first, name, email, cities, openCities, store, su
             <Logo />
             <Help href={whatsappLink(supportPhone, "Olá! Preciso de ajuda com o cadastro de motoboy.")} />
           </div>
-          <div className="h-1 w-full bg-sunken" role="progressbar" aria-label="Progresso do cadastro" aria-valuemin={1} aria-valuemax={STEPS} aria-valuenow={step} aria-valuetext={`Passo ${step} de ${STEPS}: ${label}`}>
-            <span className="block h-full bg-ink transition-[width] duration-500 ease-soft" style={{ width: `${(step / STEPS) * 100}%` }} />
+          <div className="mx-auto w-full max-w-[480px] px-4 pb-2.5">
+            <div className="flex gap-1.5" role="progressbar" aria-label="Progresso do cadastro" aria-valuemin={1} aria-valuemax={STEPS} aria-valuenow={step} aria-valuetext={`Passo ${step} de ${STEPS}: ${label}`}>
+              {LABELS.map((l, i) => (
+                <span key={l} className="h-1.5 flex-1 overflow-hidden rounded-full bg-raised">
+                  <span className={cn("block h-full rounded-full bg-brand transition-[width] duration-500 ease-soft", i < step ? "w-full" : "w-0")} />
+                </span>
+              ))}
+            </div>
           </div>
         </header>
 
@@ -200,18 +222,20 @@ export function Signup({ view, first, name, email, cities, openCities, store, su
             ev.preventDefault();
             next();
           }}
-          className="mx-auto flex w-full max-w-[480px] flex-1 flex-col px-5 pt-5 sm:pt-10"
+          className="mx-auto flex w-full max-w-[480px] flex-1 flex-col px-4 pt-3 sm:pt-7"
         >
-          <p className="mb-2 text-[13px] font-semibold text-fg-2">
+          <p className="mb-1.5 text-[13px] font-semibold text-fg-2">
             Passo {step} de {STEPS}
             {store && step === 1 && <span className="font-medium"> · convite de {store.name}</span>}
           </p>
-          <div key={step} className="stagger grid grid-cols-[minmax(0,1fr)] gap-5 pb-6">
+          <div key={step} className="stagger grid grid-cols-[minmax(0,1fr)] gap-3 pb-6">
             {asked.length > 0 && <Note>{asked.map((a) => a.text).join(" ")}</Note>}
             {asked.length > 0 && p?.canAskPerson && <AskPerson />}
             {step === 1 && (
               <>
-                <Question id="cadastro-pergunta" title="Pode trabalhar?" text="O Vitraa só aproxima você da loja. Quem contrata e paga é a loja. O cadastro é grátis." />
+                <Question id="cadastro-pergunta" title="Você pode rodar?" text="Umas perguntas rápidas, com a CNH na mão. Quem contrata e paga é a loja: o Vitraa só aproxima." />
+                <Part title="Você" icon={<UserRound />}>
+                  <div className="grid grid-cols-2 items-start gap-3">
                 <SField id="birth" label="Data de nascimento" error={e("birth")}>
                   <SInput id="birth" name="birth" value={one.birth} onChange={(x) => (setOne((o) => ({ ...o, birth: maskDate(x.target.value) })), clear("birth"))} inputMode="numeric" autoComplete="bday" placeholder="dia/mês/ano" {...said("birth", e("birth"))} />
                 </SField>
@@ -227,15 +251,21 @@ export function Signup({ view, first, name, email, cities, openCities, store, su
                     ))}
                   </SSelect>
                 </SField>
-                <Ask name="catA" label="Sua CNH tem a categoria A?" value={one.catA} error={e("catA")} onChange={(catA) => (setOne((o) => ({ ...o, catA })), clear("catA"))} />
-                <Ask name="twoYears" label="Há 2 anos ou mais?" value={one.twoYears} error={e("twoYears")} onChange={(twoYears) => (setOne((o) => ({ ...o, twoYears })), clear("twoYears"))} />
-                <Ask name="ear" label="Tem a observação EAR?" hint="Vem escrito na CNH: exerce atividade remunerada." value={one.ear} error={e("ear")} onChange={(ear) => (setOne((o) => ({ ...o, ear })), clear("ear"))} />
+                  </div>
+                </Part>
+                <Part title="Sua CNH" icon={<IdCard />} aside={<EarSheet label="O que é EAR?" className={cn(textButton, "-my-1.5 shrink-0")} />}>
+                  <div className="-my-2.5 grid divide-y divide-line">
+                    <Ask name="catA" label="Tem a categoria A?" value={one.catA} error={e("catA")} onChange={(catA) => (setOne((o) => ({ ...o, catA })), clear("catA"), peekWhy(catA))} />
+                    <Ask name="twoYears" label="Categoria A há 2 anos ou mais?" value={one.twoYears} error={e("twoYears")} onChange={(twoYears) => (setOne((o) => ({ ...o, twoYears })), clear("twoYears"), peekWhy(twoYears))} />
+                    <Ask name="ear" label="Tem EAR escrito nela?" hint="Exerce atividade remunerada" value={one.ear} error={e("ear")} onChange={(ear) => (setOne((o) => ({ ...o, ear })), clear("ear"), peekWhy(ear))} />
+                  </div>
                 <SField id="expires" label="A CNH vale até" error={e("expires")}>
                   <SInput id="expires" name="expires" value={one.expires} onChange={(x) => (setOne((o) => ({ ...o, expires: maskDate(x.target.value) })), clear("expires"))} inputMode="numeric" autoComplete="off" placeholder="dia/mês/ano" {...said("expires", e("expires"))} />
                 </SField>
-                {refused && (
-                  <div id="cadastro-recusa" role="alert">
-                    <Note>{refused}</Note>
+                </Part>
+                {(blocked ?? refused) && (
+                  <div id="cadastro-recusa" role="alert" tabIndex={-1} className="scroll-mb-28 outline-none">
+                    <Note>{blocked ?? refused}</Note>
                   </div>
                 )}
               </>
@@ -250,27 +280,30 @@ export function Signup({ view, first, name, email, cities, openCities, store, su
 
             {step === 3 && (
               <>
-                <Question id="cadastro-pergunta" title="Documentos e fotos" text="Um de cada vez. Se fechar o app, o que já foi fica guardado." />
+                <Question id="cadastro-pergunta" title="Documentos e fotos" text="São três. Se fechar o app, o que já foi fica guardado." />
                 {consent}
                 {/* antes de autorizar, nenhum arquivo sai do celular */}
                 <div inert={!boxes.documents} className={cn("grid grid-cols-[minmax(0,1fr)] gap-3 transition-opacity", !boxes.documents && "opacity-45")}>
+                  <div className="flex items-center gap-3 px-1 pt-1.5" role="status">
+                    <p className="shrink-0 text-[13px] font-semibold text-fg-2">{got === NEED.length ? "Os três chegaram" : `${got} de ${NEED.length} enviados`}</p>
+                    <span className="flex flex-1 gap-1" aria-hidden>
+                      {NEED.map((k, i) => (
+                        <span key={k} className={cn("h-1.5 flex-1 rounded-full transition-colors duration-300", i < got ? "bg-mint" : "bg-raised")} />
+                      ))}
+                    </span>
+                  </div>
                   {file("CNH", "CNH", { pdf: true, hint: "Melhor o PDF do app da CNH. Ou foto dela aberta, com o QR. Não mande print." })}
-                  {p?.phoneCode && (
-                    <div className="flex items-center gap-3 rounded-[18px] bg-sunken px-3.5 py-3">
-                      <p className="min-w-0 flex-1 text-[13px] leading-snug text-fg">
-                        Escreva num papel, com letra grande, <b className="font-semibold text-ink">Vitraa</b> e este código. Segure o papel na selfie.
-                      </p>
-                      <b className="shrink-0 rounded-[12px] bg-card px-3 py-1.5 text-[22px] font-bold tabular-nums tracking-[0.08em] text-ink shadow-float">{p.phoneCode}</b>
-                    </div>
-                  )}
-                  {file("SELFIE", "Selfie com o papel", { camera: "user", hint: "Rosto e papel bem visíveis." })}
+                  {file("SELFIE", "Selfie com o papel", p?.phoneCode ? { camera: "user", sentText: `Recebido. Código ${p.phoneCode}`, children: <SelfieGuide code={p.phoneCode} /> } : { camera: "user", hint: "Rosto e papel bem visíveis." })}
                   {file("PHOTO", "Foto do perfil", { camera: "user", hint: "Só o rosto. É com ela que a loja confere você na porta." })}
-                  <p className="px-1 pt-1 text-[13px] font-semibold text-fg-2">Se tiver</p>
-                  {file("CNH_BACK", "Verso da CNH", { camera: "environment", optional: true, hint: "Só se você mandou foto e a observação EAR está no verso." })}
-                  {file("COURSE", "Certificado do curso", { pdf: true, optional: true, hint: "Foto ou PDF." })}
-                  {about.hasBike === "yes" && file("BIKE_DOC", "Documento da moto", { pdf: true, optional: true, hint: "Foto ou PDF." })}
+                  <Part title="Se tiver" text="Não precisa para enviar o cadastro." icon={<Paperclip />}>
+                    <div className="-my-3 grid grid-cols-[minmax(0,1fr)] divide-y divide-line">
+                      {file("CNH_BACK", "Verso da CNH", { look: "row", camera: "environment", hint: "Só se você mandou foto e a observação EAR está no verso." })}
+                      {file("COURSE", "Certificado do curso", { look: "row", pdf: true, hint: "Foto ou PDF." })}
+                      {about.hasBike === "yes" && file("BIKE_DOC", "Documento da moto", { look: "row", pdf: true, hint: "Foto ou PDF." })}
+                    </div>
+                  </Part>
                 </div>
-                <p className="flex items-start gap-2 text-[12.5px] leading-snug text-fg-2">
+                <p className="flex items-start gap-2 px-1 pt-1 text-[12.5px] leading-snug text-fg-2">
                   <ShieldCheck className="mt-px size-4 shrink-0" aria-hidden />
                   Sua CNH e sua selfie só servem para conferir o cadastro. {docsText} A loja nunca recebe esses arquivos.
                 </p>
@@ -279,8 +312,16 @@ export function Signup({ view, first, name, email, cities, openCities, store, su
 
             {step === 4 && (
               <>
-                <Question id="cadastro-pergunta" title="Falta pouco" text="Confirme seu e-mail e mande para a conferência." />
-                <Part title="Seu e-mail">
+                <Question id="cadastro-pergunta" title="Falta pouco" text={p?.byPerson ? `Uma pessoa do Vitraa confere, ${ANSWER_BY}.` : `A resposta costuma sair em poucos minutos. Se precisar de uma pessoa, ${ANSWER_BY}.`} />
+                <Part title="Seu cadastro" icon={<ClipboardCheck />}>
+                  <dl className="-my-2 grid divide-y divide-line">
+                    <Line label="Cidade" value={city ?? ""} onEdit={() => go(1)} />
+                    <Line label="Você" value={about.publicName} onEdit={() => go(2)} />
+                    <Line label="Moto" value={about.hasBike === "yes" ? [about.bikeModel, about.plate].filter(Boolean).join(", ") : "Só com a da loja"} onEdit={() => go(2)} />
+                    <Line label="Documentos" value={`${got} de ${NEED.length} enviados`} onEdit={() => go(3)} />
+                  </dl>
+                </Part>
+                <Part title="Confirme seu e-mail" icon={<Mail />}>
                   {mailOk ? (
                     <Done>{email} confirmado</Done>
                   ) : mail.asked ? (
@@ -334,7 +375,7 @@ export function Signup({ view, first, name, email, cities, openCities, store, su
 
                 {/* quem volta direto para esta tela com os arquivos já guardados */}
                 {direct && consent}
-                <Part title="Para terminar">
+                <Part title="Para terminar" icon={<PenLine />}>
                   <div className="grid gap-1">
                     <Tick name="truth" checked={boxes.truth} onChange={(truth) => (setBoxes((b) => ({ ...b, truth })), clear("truth"))} error={e("truth")}>
                       Os dados são meus e são verdadeiros. Trabalho com capacete e colete.
@@ -356,8 +397,8 @@ export function Signup({ view, first, name, email, cities, openCities, store, su
             )}
           </div>
 
-          <div className="sticky bottom-0 z-20 -mx-5 mt-auto bg-card/95 px-5 pb-[calc(16px+env(safe-area-inset-bottom))] pt-3 backdrop-blur-md">
-            <button type="submit" disabled={busy} className={cn(inkButton, "h-12! w-full text-[15.5px]!")}>
+          <div className="sticky bottom-0 z-20 -mx-4 mt-auto bg-bg/95 px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-3 backdrop-blur-md">
+            <button type="submit" disabled={busy} className={cn(inkButton, "h-13! w-full text-[16px]!")}>
               {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
               {step === STEPS ? "Enviar cadastro" : "Continuar"}
               {!busy && step < STEPS && <ArrowRight className="size-[18px]" strokeWidth={2.4} aria-hidden />}
@@ -375,14 +416,48 @@ const EMPTY_ABOUT: About = {
   legalName: "", publicName: "", cpf: "", phone: "", alsoCities: [], meiCnpj: "", hasBike: null, bikeModel: "", bikeColor: "", bikeYear: "", plate: "", hasBag: false, course: null, redPlate: null, inspection: null, dailyFrom: "", deliveryFrom: "",
 };
 
+/** Pergunta de sim ou não numa linha: a resposta fica à direita */
 function Ask({ name, label, hint, value, error, onChange }: { name: string; label: string; hint?: string; value: YesNo | null; error?: string; onChange: (v: YesNo) => void }) {
+  const id = useId();
   return (
-    <div className="grid gap-1.5">
-      <Pick name={name} label={label} hint={hint} value={value} options={YES_NO} onChange={onChange} />
-      {error && <FieldError>{error}</FieldError>}
+    <div role="radiogroup" aria-labelledby={id} aria-describedby={error ? `${id}-msg` : undefined} aria-invalid={error ? true : undefined} className="grid gap-1.5 py-2.5">
+      <div className="flex items-center gap-3">
+        <p id={id} className="min-w-0 flex-1 text-[14px] font-semibold leading-snug text-ink">
+          {label}
+          {hint && <span className="block text-[12.5px] font-normal text-fg-2">{hint}</span>}
+        </p>
+        <div className={cn("flex shrink-0 rounded-full bg-sunken p-1", error && "ring-[1.5px] ring-danger")}>
+          {YES_NO.map((o) => (
+            <label
+              key={o.key}
+              className={cn(
+                "relative grid h-10 w-[58px] cursor-pointer place-items-center rounded-full text-[14px] font-semibold transition-colors has-focus-visible:ring-4 has-focus-visible:ring-ink/15",
+                value === o.key ? "bg-ink text-on-ink" : "text-ink hover:bg-raised",
+              )}
+            >
+              <input type="radio" name={name} value={o.key} checked={value === o.key} onChange={() => onChange(o.key)} className="sr-only" />
+              {o.label}
+            </label>
+          ))}
+        </div>
+      </div>
+      {error && <FieldError id={`${id}-msg`}>{error}</FieldError>}
     </div>
   );
 }
+
+/** Uma linha do resumo antes de enviar */
+const Line = ({ label, value, onEdit }: { label: string; value: string; onEdit: () => void }) => (
+  <div className="flex items-center gap-3 py-1">
+    <dt className="w-[88px] shrink-0 text-[13px] text-fg-2">{label}</dt>
+    <dd className="flex min-w-0 flex-1 items-center justify-between gap-2 text-[14px] font-semibold leading-snug text-ink [overflow-wrap:anywhere]">
+      <span className="min-w-0">{value}</span>
+      <button type="button" onClick={onEdit} aria-label={`Mudar: ${label}`} className={cn(textButton, "shrink-0")}>
+        Mudar
+      </button>
+    </dd>
+  </div>
+);
 
 const Done = ({ children }: { children: ReactNode }) => (
   <p className="flex items-center gap-2.5 text-[14px] font-semibold text-ink">

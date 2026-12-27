@@ -20,7 +20,7 @@ import { FILE_FRESH_MS, lockProfile, nextSent, noLeak } from "./files";
 import { inNetwork } from "./photo";
 import { confirmedBy, network } from "./gate";
 import { announce } from "./notify";
-import { CHECKING_NOW, cleanPlate, courierView, isDayKey, itemState, MONEY_LIMITS, openAsks, reais, screenOne, sentence } from "./rules";
+import { CHECKING_NOW, cleanPlate, courierView, isDayKey, itemState, MONEY_LIMITS, openAsks, reais, refusedText, screenOne, sentence } from "./rules";
 import { courierSecretReady, cpfHash, emailCodeHash, open, seal } from "./secret";
 import type { Fail, FixAsk, Items, ItemState, Mode, Result, Tx } from "./types";
 
@@ -210,8 +210,7 @@ async function saveOne(userId: string, input: unknown, now: Date): Promise<Resul
   const f = parsed.data;
   const exists = (await db.courierProfile.count({ where: { userId } })) > 0;
   const can = screenOne(f, now);
-  // quem já tinha rascunho não perde nada, e então a frase "não guardamos" não seria verdade
-  if (!can.ok) return exists ? { ...can, message: can.message.replace("Não guardamos seus dados.", "Seu cadastro ficou como estava.") } : can;
+  if (!can.ok) return { ...can, message: refusedText(can.message, exists) };
   const net = await network();
   const base = { birthDate: dateOf(f.birth), cnhExpires: dateOf(f.expires), citySlug: f.citySlug };
   const declared: Items = { catA: "DECLARED", ear: "DECLARED" };
