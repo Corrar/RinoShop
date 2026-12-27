@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, ChevronDown, Mail } from "lucide-react";
 import { WhatsAppIcon } from "@/components/site/icons";
+import { network } from "@/lib/courier/gate";
 import { emailEnabled } from "@/lib/email";
 import { walletEnabled, walletPublic } from "@/lib/google-wallet";
 import { helpFaq, helpFaqJsonLd } from "@/lib/help";
@@ -23,9 +24,9 @@ const phoneText = (d: string) => d.replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2
  * Também é a "URL de suporte ao cliente" do perfil do Vitraa no Google Pay & Wallet Console.
  */
 export default async function HelpPage() {
-  const s = await getSettings();
+  const [s, net] = await Promise.all([getSettings(), network()]);
   const app = s.platformName;
-  const sections = helpFaq({ platformName: app, billingEnabled: s.billingEnabled, walletEnabled: walletEnabled() && walletPublic(), emailEnabled: emailEnabled() });
+  const sections = helpFaq({ platformName: app, billingEnabled: s.billingEnabled, walletEnabled: walletEnabled() && walletPublic(), emailEnabled: emailEnabled(), courierNetwork: net.mode !== "OFF" });
   const wa = whatsappLink(s.supportPhone, `Olá! Preciso de ajuda com o ${app}.`);
   const email = SUPPORT_INBOX();
 

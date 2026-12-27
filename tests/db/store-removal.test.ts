@@ -5,6 +5,8 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
+import { courierWorld } from "./courier-fixtures";
+import { makeDay, makeDeal, makeJob, PROPOSAL, subscribe } from "./courier-ops-kit";
 
 const jobs: (() => unknown)[] = [];
 /** o que acontece depois da resposta: os after() começam juntos, como no Next */
@@ -35,8 +37,8 @@ vi.mock("web-push", async (orig) => {
   return { ...real, default: { ...(real as unknown as { default: object }).default, sendNotification }, sendNotification };
 });
 
-const { closeStore } = await import("@/lib/store-removal");
-const { deleteStore } = await import("@/app/admin/lojas/actions");
+const { closeStore, finishStoreRemoval } = await import("@/lib/store-removal");
+const { deleteStore, setStoreStatus } = await import("@/app/admin/lojas/actions");
 const { eraseUserAccount } = await import("@/app/admin/usuarios/actions");
 const { eraseAccount } = await import("@/lib/account-deletion");
 const { purgeOldData } = await import("@/lib/retention");
@@ -72,8 +74,10 @@ beforeEach(() => {
     return new Response(JSON.stringify({ messages: [{ id: "wamid.s" }] }), { status: 200 });
   });
 });
+const w = courierWorld(`${TAG}-moto`);
 afterAll(async () => {
   vi.unstubAllGlobals();
+  await w.clean();
   const stores = await db.store.findMany({ where: { ownerId: { in: users } }, select: { id: true } });
   const ids = stores.map((s) => s.id);
   await db.transaction.deleteMany({ where: { storeId: { in: ids } } });
@@ -302,5 +306,74 @@ describe("faxina diária", () => {
     // loja no ar não é tocada
     expect(await orderStatus(other.id)).toBe("NEW");
     expect(await connections(open.id)).toEqual({ whatsapp: 1, contacts: 1, instagram: 1 });
+  });
+});
+
+describe("rede de motoboys", () => {
+  const HOUR = 3_600_000;
+  /** loja com um dia que já foi, um em andamento, um marcado para daqui a 2 dias, uma proposta e uma vaga */
+  async function hired(over: { status?: "DELETED"; deletedAt?: Date } = {}) {
+    const { owner, store } = await w.store(over);
+    const { user, profile } = await w.rider();
+    await subscribe(user.id);
+    const start = new Date(Date.now() + 2 * DAY);
+    const deal = await makeDeal(store.id, profile.id, start);
+    const staff = await db.storeStaff.create({ data: { storeId: store.id, userId: user.id, role: "COURIER", name: "João", joinedAt: new Date(), endsAt: new Date(start.getTime() + 7 * HOUR) } });
+    const day = await makeDay(deal, start);
+    // outro contrato, com o dia em andamento: já conferido na porta e com acesso às entregas
+    const now = new Date(Date.now() - HOUR);
+    const today = await makeDay(await makeDeal(store.id, profile.id, now), now, { doorOkAt: now, staffId: staff.id });
+    const past = await makeDay(deal, new Date(Date.now() - 2 * DAY), { endedAt: new Date(Date.now() - 2 * DAY) });
+    const job = await makeJob(store.id, start);
+    const offer = await makeDeal(store.id, profile.id, new Date(start.getTime() + DAY), { ...PROPOSAL, jobId: job.id });
+    return { owner, store, user, deal, staff, day, today, past, job, offer };
+  }
+  const day = (id: string) => db.courierDay.findUniqueOrThrow({ where: { id } });
+
+  it("loja que sai: desmarca os dias futuros, corta o acesso, fecha vaga e proposta, e o motoboy sabe uma vez", async () => {
+    const h = await hired();
+    await finishStoreRemoval([h.store.id], await closeStore(h.store));
+    await finishStoreRemoval([h.store.id], []);
+    expect(await day(h.day.id)).toMatchObject({ cancelledBy: "STORE", cancelledAt: expect.any(Date) });
+    expect((await day(h.past.id)).cancelledAt).toBeNull();
+    // o dia em andamento acaba, sem ser cancelado: o acerto dele continua
+    expect(await day(h.today.id)).toMatchObject({ cancelledAt: null, endedAt: expect.any(Date) });
+    expect((await db.storeStaff.findUniqueOrThrow({ where: { id: h.staff.id } })).removedAt).not.toBeNull();
+    expect((await db.courierJob.findUniqueOrThrow({ where: { id: h.job.id } })).closedAt).not.toBeNull();
+    expect((await db.courierDeal.findUniqueOrThrow({ where: { id: h.offer.id } })).status).toBe("NOT_CHOSEN");
+    // o CPF de quem assinava pela loja não fica
+    expect(await db.courierStore.count({ where: { storeId: h.store.id } })).toBe(0);
+    expect(pushes.filter((p) => p.userId === h.user.id)).toEqual([expect.objectContaining({ title: "Dia desmarcado", body: expect.stringContaining("saiu do Vitraa") })]);
+  });
+
+  it("a faxina termina a loja que saiu e ficou com dia marcado", async () => {
+    const h = await hired({ status: "DELETED", deletedAt: new Date(Date.now() - 2 * HOUR) });
+    expect((await purgeOldData()).closedStores).toBeGreaterThanOrEqual(1);
+    expect((await day(h.day.id)).cancelledAt).not.toBeNull();
+    expect(pushes.filter((p) => p.userId === h.user.id)).toHaveLength(1);
+    // resolvida: não volta na próxima
+    pushes.length = 0;
+    await purgeOldData();
+    expect(pushes).toEqual([]);
+  });
+
+  it("falha ao desmarcar não impede a loja de sair", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const h = await hired();
+    const jam = vi.spyOn(db.courierDeal, "count").mockRejectedValue(new Error("banco fora do ar"));
+    await closeStore(h.store);
+    jam.mockRestore();
+    log.mockRestore();
+    expect((await db.store.findUniqueOrThrow({ where: { id: h.store.id } })).status).toBe("DELETED");
+  });
+
+  it("loja suspensa: o que já foi fechado continua", async () => {
+    const h = await hired();
+    const f = fd(h.store.id);
+    f.set("status", "SUSPENDED");
+    await setStoreStatus(IDLE, f);
+    expect((await db.store.findUniqueOrThrow({ where: { id: h.store.id } })).status).toBe("SUSPENDED");
+    expect((await day(h.day.id)).cancelledAt).toBeNull();
+    expect((await db.storeStaff.findUniqueOrThrow({ where: { id: h.staff.id } })).removedAt).toBeNull();
   });
 });

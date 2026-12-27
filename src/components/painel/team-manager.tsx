@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Bike, Copy, Headset, UserPlus, UsersRound } from "lucide-react";
+import { Bike, CalendarDays, Copy, Headset, UserPlus, UsersRound } from "lucide-react";
 import type { StaffRole } from "@prisma/client";
 import { inviteStaffAction, removeStaffAction, renewInviteAction, type InviteResult } from "@/app/painel/equipe/actions";
 import { runAction } from "@/lib/safe-action";
@@ -15,14 +15,22 @@ import { FormSection } from "./fields";
 
 const ROLES: StaffRole[] = ["ATTENDANT", "COURIER"];
 const ICON = { ATTENDANT: <Headset />, COURIER: <Bike /> };
+/** `until`: até quando tem acesso, já escrito no relógio da loja ("domingo, 10/01") */
+type Row = StaffRow & { until: string | null };
 const STATUS: Record<StaffRow["status"], string> = { ACTIVE: "Com acesso", INVITED: "Convite enviado", EXPIRED: "Convite vencido" };
+/** "Com acesso", "acesso até domingo, 10/01" ou "Convite enviado · acesso até domingo, 10/01" */
+const accessText = (s: Row) => [(s.status !== "ACTIVE" || !s.until) && STATUS[s.status], s.until && `acesso até ${s.until}`].filter(Boolean).join(" · ");
 const pill = "inline-flex h-11 items-center justify-center gap-1.5 rounded-full px-4 text-[14px] font-semibold transition-colors disabled:opacity-60";
 
-/** Dono monta a equipe: convida por link, manda outro link e tira o acesso */
-export function TeamManager({ staff, storeName, full }: { staff: StaffRow[]; storeName: string; full: boolean }) {
+const field = "h-12 w-full rounded-full border-[1.5px] border-line-2 bg-card px-4 text-[16px] text-ink outline-none focus:border-ink";
+
+/** Dono monta a equipe: convida por link (entregador, se quiser, só até um dia), manda outro link e tira o acesso */
+export function TeamManager({ staff, storeName, full, range }: { staff: Row[]; storeName: string; full: boolean; /** dias que o "Até um dia" aceita */ range: { min: string; max: string } }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [role, setRole] = useState<StaffRole>("ATTENDANT");
+  /** null = sem data; "" = escolheu "Até um dia" e ainda não disse qual */
+  const [until, setUntil] = useState<string | null>(null);
   const [invite, setInvite] = useState<{ id: string; name: string; role: StaffRole; link: string; /** link novo de quem já está na lista: aparece na linha da pessoa */ again?: true } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [busy, start] = useTransition();
@@ -35,6 +43,70 @@ export function TeamManager({ staff, storeName, full }: { staff: StaffRow[]; sto
       router.refresh();
     });
 
+  const team = staff.filter((s) => !s.hired);
+  const hired = staff.filter((s) => s.hired);
+  const row = (s: Row) => (
+    <li key={s.id} className="py-3 first:pt-0 last:pb-0">
+      <div className="flex items-center gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sunken text-ink [&_svg]:size-[18px]">{ICON[s.role]}</span>
+        <div className="min-w-0 flex-1 leading-tight">
+          <p className="truncate text-[15px] font-semibold text-ink">{s.name}</p>
+          <p className="mt-0.5 text-[13px] text-fg-2">
+            {!s.hired && `${STAFF_ROLE_LABEL[s.role]} · `}
+            <span className={s.status === "ACTIVE" ? "font-medium text-mint" : undefined}>{accessText(s)}</span>
+          </p>
+          {s.account && s.account !== s.name && <p className="truncate text-[12.5px] text-fg-3">Conta: {s.account}</p>}
+        </div>
+        {removing !== s.id && (
+          <button type="button" onClick={() => setRemoving(s.id)} aria-label={`Tirar ${s.name} da equipe`} className={cn(pill, "px-3! text-fg-2 hover:bg-hover hover:text-ink")}>
+            Tirar
+          </button>
+        )}
+      </div>
+      {s.status !== "ACTIVE" && removing !== s.id && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => go(() => renewInviteAction(s.id), (r) => setInvite({ id: s.id, name: s.name, role: s.role, link: r.link!, again: true }))}
+          className={cn(pill, "ml-[52px] mt-2 border-[1.5px] border-line-2 text-ink hover:border-ink")}
+        >
+          Gerar outro link
+        </button>
+      )}
+      {invite?.again && invite.id === s.id && s.status !== "ACTIVE" && removing !== s.id && (
+        <InviteLink {...invite} storeName={storeName} onClose={() => setInvite(null)} />
+      )}
+      {removing === s.id && (
+        <div role="alertdialog" aria-label={`Tirar ${s.name} da equipe`} className="mt-3 rounded-[20px] bg-sunken p-4">
+          <p className="text-[14px] leading-snug text-fg">
+            <b className="font-semibold text-ink">Tirar {s.name}?</b> O acesso acaba na hora{s.role === "COURIER" ? " e as entregas em aberto ficam sem entregador" : ""}.{s.hired ? " O dia combinado termina agora, e o que já foi feito continua para acertar." : ""}
+          </p>
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                go(
+                  () => removeStaffAction(s.id),
+                  () => {
+                    setRemoving(null);
+                    if (invite?.id === s.id) setInvite(null);
+                  },
+                )
+              }
+              className={cn(pill, "bg-coral text-white hover:opacity-90")}
+            >
+              Tirar da equipe
+            </button>
+            <button type="button" onClick={() => setRemoving(null)} className={cn(pill, "text-fg-2 hover:bg-hover")}>
+              Voltar
+            </button>
+          </div>
+        </div>
+      )}
+    </li>
+  );
+
   return (
     <>
       {invite && !invite.again && <InviteLink {...invite} storeName={storeName} onClose={() => setInvite(null)} />}
@@ -45,10 +117,11 @@ export function TeamManager({ staff, storeName, full }: { staff: StaffRow[]; sto
           onSubmit={(e) => {
             e.preventDefault();
             go(
-              () => inviteStaffAction({ name, role }),
+              () => inviteStaffAction({ name, role, until: role === "COURIER" ? until : null }),
               (r) => {
                 setInvite({ id: r.id!, name: name.trim(), role, link: r.link! });
                 setName("");
+                setUntil(null);
               },
             );
           }}
@@ -81,9 +154,39 @@ export function TeamManager({ staff, storeName, full }: { staff: StaffRow[]; sto
               maxLength={40}
               autoComplete="off"
               placeholder="Ex.: João"
-              className="h-12 w-full rounded-full border-[1.5px] border-line-2 bg-card px-4 text-[16px] text-ink outline-none focus:border-ink"
+              className={field}
             />
           </label>
+          {role === "COURIER" && (
+            <div className="grid gap-2">
+              <span id="ate-quando" className="text-[13.5px] font-medium text-ink">
+                Até quando?
+              </span>
+              <div role="radiogroup" aria-labelledby="ate-quando" className="grid grid-cols-2 gap-2">
+                {([["Sem data", null], ["Até um dia", ""]] as const).map(([label, value]) => {
+                  const on = (until === null) === (value === null);
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => !on && setUntil(value)}
+                      className={cn(pill, "border-[1.5px]", on ? "border-ink bg-ink text-on-ink" : "border-line-2 text-ink hover:border-fg-3")}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+              {until !== null && (
+                <label className="grid gap-1.5">
+                  <span className="text-[13px] text-fg-2">Último dia com acesso. Vale até o fim desse dia e acaba sozinho.</span>
+                  <input type="date" value={until} min={range.min} max={range.max} required onChange={(e) => setUntil(e.target.value)} className={field} />
+                </label>
+              )}
+            </div>
+          )}
           <button type="submit" disabled={busy || full} className={cn(pill, "h-12 bg-ink text-on-ink hover:opacity-90")}>
             {busy ? "Um instante…" : "Criar convite"}
           </button>
@@ -91,72 +194,19 @@ export function TeamManager({ staff, storeName, full }: { staff: StaffRow[]; sto
         </form>
       </FormSection>
 
-      <FormSection icon={<UsersRound />} title="Sua equipe" description={staff.length ? undefined : "Ninguém ainda. Quem você convidar aparece aqui."}>
-        {staff.length > 0 && (
+      <FormSection icon={<UsersRound />} title="Sua equipe" description={team.length ? undefined : "Ninguém ainda. Quem você convidar aparece aqui."}>
+        {team.length > 0 && (
           <ul className="divide-y divide-line">
-            {staff.map((s) => (
-              <li key={s.id} className="py-3 first:pt-0 last:pb-0">
-                <div className="flex items-center gap-3">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sunken text-ink [&_svg]:size-[18px]">{ICON[s.role]}</span>
-                  <div className="min-w-0 flex-1 leading-tight">
-                    <p className="truncate text-[15px] font-semibold text-ink">{s.name}</p>
-                    <p className="mt-0.5 text-[13px] text-fg-2">
-                      {STAFF_ROLE_LABEL[s.role]} · <span className={s.status === "ACTIVE" ? "font-medium text-mint" : undefined}>{STATUS[s.status]}</span>
-                    </p>
-                    {s.account && s.account !== s.name && <p className="truncate text-[12.5px] text-fg-3">Conta: {s.account}</p>}
-                  </div>
-                  {removing !== s.id && (
-                    <button type="button" onClick={() => setRemoving(s.id)} aria-label={`Tirar ${s.name} da equipe`} className={cn(pill, "px-3! text-fg-2 hover:bg-hover hover:text-ink")}>
-                      Tirar
-                    </button>
-                  )}
-                </div>
-                {s.status !== "ACTIVE" && removing !== s.id && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => go(() => renewInviteAction(s.id), (r) => setInvite({ id: s.id, name: s.name, role: s.role, link: r.link!, again: true }))}
-                    className={cn(pill, "ml-[52px] mt-2 border-[1.5px] border-line-2 text-ink hover:border-ink")}
-                  >
-                    Gerar outro link
-                  </button>
-                )}
-                {invite?.again && invite.id === s.id && s.status !== "ACTIVE" && removing !== s.id && (
-                  <InviteLink {...invite} storeName={storeName} onClose={() => setInvite(null)} />
-                )}
-                {removing === s.id && (
-                  <div role="alertdialog" aria-label={`Tirar ${s.name} da equipe`} className="mt-3 rounded-[20px] bg-sunken p-4">
-                    <p className="text-[14px] leading-snug text-fg">
-                      <b className="font-semibold text-ink">Tirar {s.name}?</b> O acesso acaba na hora{s.role === "COURIER" ? " e as entregas em aberto ficam sem entregador" : ""}.
-                    </p>
-                    <div className="mt-3 flex gap-2">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() =>
-                          go(
-                            () => removeStaffAction(s.id),
-                            () => {
-                              setRemoving(null);
-                              if (invite?.id === s.id) setInvite(null);
-                            },
-                          )
-                        }
-                        className={cn(pill, "bg-coral text-white hover:opacity-90")}
-                      >
-                        Tirar da equipe
-                      </button>
-                      <button type="button" onClick={() => setRemoving(null)} className={cn(pill, "text-fg-2 hover:bg-hover")}>
-                        Voltar
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </li>
-            ))}
+            {team.map(row)}
           </ul>
         )}
       </FormSection>
+
+      {hired.length > 0 && (
+        <FormSection icon={<CalendarDays />} title="Contratados por dia" description="Motoboys que você contratou pelo Vitraa. O acesso acaba sozinho e eles não ocupam vaga da equipe.">
+          <ul className="divide-y divide-line">{hired.map(row)}</ul>
+        </FormSection>
+      )}
     </>
   );
 }

@@ -11,6 +11,8 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { PasswordForm, ProfileForm } from "@/components/painel/account-forms";
 import { CreatePasswordForm, DeleteAccountForm } from "@/app/(site)/perfil/profile-forms";
 import Link from "next/link";
+import { leavingLines } from "@/components/painel/courier/leaving";
+import { storePending } from "@/lib/courier/queries-store";
 import { ThemePicker } from "@/components/theme/theme-picker";
 import { changePassword, logout, updateProfile } from "./actions";
 import { logoutEverywhere } from "@/app/(auth)/actions";
@@ -19,7 +21,8 @@ export const metadata: Metadata = { title: "Minha conta" };
 
 export default async function ContaPage() {
   const { user, store } = await requireMerchant();
-  const settings = await getSettings();
+  const [settings, pending] = await Promise.all([getSettings(), storePending(user.id, new Date())]);
+  const leaving = leavingLines(pending);
   const publicHref = publicStoreHref(store);
   return (
     <div className="grid gap-6">
@@ -91,6 +94,9 @@ export default async function ContaPage() {
                 <li>· A loja sai do app e perde CNPJ/CPF, razão social, contatos e endereço.</li>
                 <li>· Os pedidos ficam no caixa (relatórios), sem os seus dados.</li>
                 <li>· Pedidos em andamento precisam ser concluídos ou cancelados antes.</li>
+                {leaving.map((line) => (
+                  <li key={line} className="font-medium text-ink">· {line}</li>
+                ))}
               </ul>
               {user.role === "MERCHANT" ? (
                 <DeleteAccountForm hasPassword={user.passwordSet} withStore />

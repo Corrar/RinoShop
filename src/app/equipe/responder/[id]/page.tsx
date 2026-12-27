@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { quotePanelUrl } from "@/lib/quote";
+import { activeStaff } from "@/lib/store-team";
 
 /**
  * Link "Responder pelo Vitraa" da mensagem do cliente (quoteDeskUrl). A mesma mensagem é aberta pelo
@@ -15,7 +16,7 @@ export default async function AnswerQuoteLinkPage({ params }: PageProps<"/equipe
   const q = valid
     ? await db.quote.findFirst({
         where: { id, store: { deletedAt: null } },
-        select: { store: { select: { slug: true, ownerId: true, staff: { where: { userId: user.id, role: "ATTENDANT", removedAt: null }, select: { id: true } } } } },
+        select: { store: { select: { slug: true, ownerId: true, staff: { where: { userId: user.id, role: "ATTENDANT", ...activeStaff() }, select: { id: true } } } } },
       })
     : null;
   if (!q) redirect("/equipe");

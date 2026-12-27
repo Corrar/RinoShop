@@ -3,8 +3,11 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Check, X } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
-import { findInvite, memberOf } from "@/lib/staff";
+import { findInvite } from "@/lib/staff";
 import { STAFF_ROLE_LABEL } from "@/lib/staff-roles";
+import { untilText } from "@/lib/staff-until";
+import { isStaffOf } from "@/lib/store-team";
+import { storeZone } from "@/lib/store-zone";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { JoinButton } from "@/components/equipe/join-button";
 
@@ -33,8 +36,8 @@ export default async function InvitePage({ params }: PageProps<"/equipe/entrar/[
         </Link>
       </div>
     );
-  // já é da equipe: não precisa do convite
-  if (user && (await memberOf(user.id, inv.store.slug))) redirect(`/equipe/${inv.store.slug}`);
+  // já é da equipe: não precisa do convite. Quem já acabou o prazo e só conclui uma entrega precisa dele para voltar
+  if (user && (await isStaffOf(user.id, inv.store.id))) redirect(`/equipe/${inv.store.slug}`);
   const next = encodeURIComponent(`/equipe/entrar/${token}`);
   return (
     <div className="mx-auto max-w-[460px] rounded-[28px] bg-card p-6 shadow-float sm:p-8">
@@ -52,6 +55,7 @@ export default async function InvitePage({ params }: PageProps<"/equipe/entrar/[
           </li>
         ))}
       </ul>
+      {inv.endsAt && <p className="mt-5 text-[14px] leading-snug text-fg-2">Seu acesso vale até {untilText(inv.endsAt, new Date(), storeZone(inv.store.state))} e acaba sozinho.</p>}
       <div className="mt-7 grid gap-2.5">
         {user ? (
           <>

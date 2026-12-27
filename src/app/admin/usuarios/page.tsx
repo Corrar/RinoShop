@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ChevronDown, Search, Users } from "lucide-react";
 import { Card, CardBody } from "@/components/ui/card";
 import { EmptyState, PageHeader, Table } from "@/components/ui/misc";
+import { plural } from "@/components/admin/texts";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Input, Select } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,9 @@ const ROLE_LABEL: Record<Role, string> = { CUSTOMER: "Consumidor", MERCHANT: "Em
 const ROLE_TONE: Record<Role, BadgeTone> = { CUSTOMER: "neutral", MERCHANT: "amber", ADMIN: "lavender" };
 
 /** Pedido de exclusão que chegou ao suporte: apaga a conta pela pessoa (lojista: fecha a loja junto) */
-function EraseButton({ id, role, compact }: { id: string; role: string; compact?: boolean }) {
+function EraseButton({ id, role, courierDays, compact }: { id: string; role: string; courierDays: number; compact?: boolean }) {
+  // rede de motoboys: o outro lado conta com estes dias
+  const days = courierDays ? ` ${plural(courierDays, "dia de motoboy marcado será cancelado", "dias de motoboy marcados serão cancelados")}, e o outro lado é avisado.` : "";
   return (
     <ActionButton
       action={eraseUserAccount}
@@ -34,8 +37,8 @@ function EraseButton({ id, role, compact }: { id: string; role: string; compact?
       confirmLabel="Excluir conta"
       confirm={
         role === "MERCHANT"
-          ? "Excluir a conta e fechar a loja? Pedidos em andamento são cancelados, os dados pessoais e o CNPJ/CPF saem e não dá para desfazer."
-          : "Excluir a conta? Os pedidos ficam sem nome, telefone e endereço, e não dá para desfazer."
+          ? `Excluir a conta e fechar a loja? Pedidos em andamento são cancelados, os dados pessoais e o CNPJ/CPF saem e não dá para desfazer.${days}`
+          : `Excluir a conta? Os pedidos ficam sem nome, telefone e endereço, e não dá para desfazer.${days}`
       }
     >
       {compact ? "Excluir" : "Excluir conta"}
@@ -140,7 +143,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/usua
                             Reativar conta
                           </ActionButton>
                         )}
-                        {u.role !== "ADMIN" && <EraseButton id={u.id} role={u.role} />}
+                        {u.role !== "ADMIN" && <EraseButton id={u.id} role={u.role} courierDays={u.courierDays} />}
                       </div>
                     </details>
                   )}
@@ -214,14 +217,14 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/usua
                           <ActionButton action={setUserActive} fields={{ id: u.id, active: "false" }} variant="ghost" confirm={deactivateConfirm(u._count.stores)} confirmLabel="Desativar">
                             Desativar
                           </ActionButton>
-                          {u.role !== "ADMIN" && <EraseButton id={u.id} role={u.role} compact />}
+                          {u.role !== "ADMIN" && <EraseButton id={u.id} role={u.role} courierDays={u.courierDays} compact />}
                         </div>
                       ) : (
                         <div className="flex flex-wrap justify-end gap-1">
                           <ActionButton action={setUserActive} fields={{ id: u.id, active: "true" }} variant="secondary">
                             Reativar
                           </ActionButton>
-                          {u.role !== "ADMIN" && <EraseButton id={u.id} role={u.role} compact />}
+                          {u.role !== "ADMIN" && <EraseButton id={u.id} role={u.role} courierDays={u.courierDays} compact />}
                         </div>
                       )}
                     </td>

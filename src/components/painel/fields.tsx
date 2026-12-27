@@ -385,14 +385,17 @@ export function PillRadio<T extends string | number>({
   value,
   onChange,
   options,
+  even,
 }: {
   name: string;
   value: T;
   onChange: (v: T) => void;
   options: { value: T; label: ReactNode; hint?: string }[];
+  /** todas na mesma linha, com a mesma largura; no celular estreito o texto quebra dentro da pílula */
+  even?: boolean;
 }) {
   return (
-    <div className="flex flex-wrap gap-1.5" role="radiogroup">
+    <div className={even ? "grid gap-1.5" : "flex flex-wrap gap-1.5"} style={even ? { gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` } : undefined} role="radiogroup">
       <input type="hidden" name={name} value={String(value)} />
       {options.map((o) => (
         <button
@@ -403,7 +406,8 @@ export function PillRadio<T extends string | number>({
           title={o.hint}
           onClick={() => onChange(o.value)}
           className={cn(
-            "inline-flex h-10 items-center rounded-full border px-4 text-[13.5px] font-medium transition-colors",
+            "inline-flex items-center rounded-full border text-[13.5px] font-medium transition-colors",
+            even ? "min-h-11 justify-center text-balance px-1 py-1 text-center leading-[1.15]" : "h-10 px-4",
             o.value === value
               ? "border-ink bg-ink text-on-ink"
               : "border-line-2 bg-card text-fg hover:border-fg-3",

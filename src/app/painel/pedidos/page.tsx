@@ -10,6 +10,9 @@ import { OrdersHeader } from "@/components/painel/orders-tabs";
 import { OpenNotice, openNotice } from "@/components/painel/board-open";
 import { OrderBoard } from "@/components/painel/order-board";
 import { listCouriers } from "@/lib/staff";
+import { deskDays } from "@/lib/courier/queries-store";
+import { DoorStrip } from "@/components/painel/courier/door-strip";
+import { storeCanHire } from "@/lib/courier/gate";
 import Link from "next/link";
 import { googleCalendarStatus } from "@/lib/google-calendar-sync";
 
@@ -22,16 +25,23 @@ export default async function PainelPedidosPage(props: { searchParams: Promise<R
   const openId = typeof sp.pedido === "string" ? sp.pedido.slice(0, 40) : null;
   // os números do Início abrem a coluna deles (no celular o quadro mostra uma por vez)
   const startTab = (["NEW", "ACCEPTED", "READY"] as const).find((s) => s === sp.aba);
-  const [orders, pushKey, gcal, couriers, quotes] = await Promise.all([getOrderBoard(store.id), pushPublicKey(), googleCalendarStatus(store.id), listCouriers(store.id), getQuoteDesk(store.id)]);
+  const now = new Date();
+  const tz = storeZone(store.state);
+  const [orders, pushKey, gcal, couriers, quotes, hire, desk] = await Promise.all([
+    getOrderBoard(store.id), pushPublicKey(), googleCalendarStatus(store.id), listCouriers(store.id, now), getQuoteDesk(store.id), storeCanHire(store.id, now), deskDays(store.id, now),
+  ]);
   const newCount = orders.filter((o) => o.status === "NEW").length;
+  // só quem já está na porta: o resto do dia fica em Motoboys
+  const atDoor = desk.filter((d) => d.arrived && !d.ok);
   const openInList = !openId || orders.some((o) => o.id === openId);
   const found = openInList ? null : await getBoardOrder(store.id, openId);
   const notice = openNotice({ inList: openInList, found });
   // o relógio do cartão ("há 3 min") começa na hora do servidor: assim o HTML e a hidratação batem
-  const renderedAt = new Date().getTime();
+  const renderedAt = now.getTime();
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
       <OrdersHeader active="ao-vivo" newCount={newCount} newQuotes={quotes.newQuotes} />
+      <DoorStrip days={atDoor} />
       {/* Google Agenda parou de receber: o lojista precisa saber aqui, onde ele trabalha, e não só nas configurações */}
       {gcal && (gcal.needsReconnect || gcal.failing) && (
         <p role="status" className="rounded-[18px] bg-amber/15 px-4 py-3 text-[13.5px] leading-snug text-fg">
@@ -48,7 +58,7 @@ export default async function PainelPedidosPage(props: { searchParams: Promise<R
       <OrderBoard
         slug={store.slug}
         initial={orders}
-        tz={storeZone(store.state)}
+        tz={tz}
         acceptingOrders={acceptingNow(store)}
         pausedUntil={acceptingNow(store) ? null : (store.pausedUntil?.toISOString() ?? null)}
         storeCity={`${store.city} - ${store.state}`}
@@ -59,7 +69,9 @@ export default async function PainelPedidosPage(props: { searchParams: Promise<R
         openId={openId}
         startTab={startTab}
         couriers={couriers}
+        callCourier={hire.ok ? "/painel/motoboys/nova?agora=1" : undefined}
         quotes={quotes}
+        doors={atDoor.length}
       />
     </div>
   );

@@ -10,6 +10,7 @@ import { OPEN_ORDER_STATUS, ORDER_NEXT, type OrderStatus } from "@/lib/constants
 import { orderPixAmount, orderPixView, type OrderPixView } from "@/lib/order-pix";
 import { money } from "@/lib/format";
 import { onlyDigits, phoneDigits } from "@/lib/utils";
+import { STAFF_GRACE_H } from "@/lib/store-team";
 import { containsPlain } from "@/lib/accents";
 import { visibleStoreWhere } from "@/lib/billing";
 import { activeCouponWhere } from "@/lib/queries/public";
@@ -997,7 +998,7 @@ export function isLockConflict(e: unknown): boolean {
 }
 
 /** Uma segunda tentativa quando o pedido cai por trava do banco (a transação inteira foi desfeita) */
-async function retryLockConflict<T>(run: () => Promise<T>): Promise<T> {
+export async function retryLockConflict<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (e) {
@@ -1599,7 +1600,7 @@ const boardSelect = {
   slotMinutes: true,
   professionalName: true,
   courierId: true,
-  courier: { select: { name: true } },
+  courier: { select: { name: true, role: true, userId: true, removedAt: true, endsAt: true } },
   acceptedAt: true,
   readyAt: true,
   completedAt: true,
@@ -1613,7 +1614,9 @@ const boardSelect = {
   store: { select: { state: true } },
 } satisfies Prisma.OrderSelect;
 
-export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelect }>, "items" | "storeId" | "whatsappTo" | "userId" | "couponId" | "giftTitle" | "pixKey" | "store" | `${string}At`> & {
+export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelect }>, "items" | "storeId" | "whatsappTo" | "userId" | "couponId" | "giftTitle" | "pixKey" | "store" | "courier" | `${string}At`> & {
+  /** quem leva. `access`: "ending" = o prazo acabou, mas ele ainda termina esta entrega; "gone" = não entra mais. Sem nada, está na equipe */
+  courier: { name: string; access?: "ending" | "gone" } | null;
   /** fuso da cidade da loja */
   tz: StoreZone;
   items: OrderItem[];
@@ -1679,13 +1682,22 @@ async function toBoardList(rows: BoardRow[], countIn?: string) {
   }));
 }
 
+/** O acesso de quem leva, com a mesma regra de store-team.ts: depois do prazo, só termina o que já foi aceito */
+function courierAccess(c: NonNullable<BoardRow["courier"]>, status: string, now = Date.now()): { access?: "ending" | "gone" } {
+  if (c.removedAt || !c.userId || c.role !== "COURIER") return { access: "gone" };
+  if (!c.endsAt || c.endsAt.getTime() > now) return {};
+  const finishing = (status === "ACCEPTED" || status === "READY") && c.endsAt.getTime() > now - STAFF_GRACE_H * 3_600_000;
+  return { access: finishing ? "ending" : "gone" };
+}
+
 function toBoard(o: BoardRow, gifts: Map<string, string>, reach: boolean): BoardOrder {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- a tela não precisa destes dois
-  const { userId, storeId, whatsappTo, items, couponId, giftTitle, createdAt, acceptedAt, readyAt, completedAt, cancelledAt, pixKey, pixClaimedAt, paidAt, store, ...rest } = o;
+  const { userId, storeId, whatsappTo, items, couponId, giftTitle, createdAt, acceptedAt, readyAt, completedAt, cancelledAt, pixKey, pixClaimedAt, paidAt, store, courier, ...rest } = o;
   const lines = readOrderItems(items);
   const pix = orderPixView({ ...o, items: lines, pixKey, pixClaimedAt, paidAt, acceptedAt, store: { name: "", city: "" } });
   return {
     ...rest,
+    courier: courier && { name: courier.name, ...courierAccess(courier, o.status) },
     tz: storeZone(store.state),
     items: lines,
     off: savedOff(items),

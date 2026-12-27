@@ -12,18 +12,22 @@ import { saveSettings } from "./actions";
 import { requireAdmin } from "@/lib/auth";
 import { verificationEnabled } from "@/lib/store-verification/run";
 import { formatDocument } from "@/lib/document";
+import { networkSettings } from "@/lib/courier/queries-admin";
+import { SERVED_CITIES } from "@/lib/served-cities";
+import { NetworkCard } from "./network-card";
 
 export const metadata: Metadata = { title: "Configurações" };
 
 export default async function SettingsPage() {
   // o layout não roda em navegação de cliente (RSC só do segmento): cada página checa o papel
   await requireAdmin();
-  const s = await getAdminSettings();
+  const [s, net] = await Promise.all([getAdminSettings(), networkSettings()]);
   return (
     <div className="grid grid-cols-1 gap-6">
       <PageHeader eyebrow="Sistema" emoji="⚙️" title="Configurações" description="Dados da plataforma exibidos para lojistas e consumidores." />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-4">
         <Card>
           <CardHeader>
             <CardTitle>Plataforma</CardTitle>
@@ -89,6 +93,8 @@ export default async function SettingsPage() {
             </ActionForm>
           </CardBody>
         </Card>
+          <NetworkCard key={JSON.stringify([net.chosen, net.cities, net.signupPaused, net.missing])} net={net} cities={SERVED_CITIES.map(({ slug, name }) => ({ slug, name }))} />
+        </div>
 
         <div className="grid grid-cols-1 content-start gap-4">
           <Card>

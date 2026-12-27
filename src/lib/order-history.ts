@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { money } from "@/lib/format";
 import { coversOrder } from "@/lib/ratings";
+import { activeStaff } from "@/lib/store-team";
 
 /** Histórico de quem tem conta: o resumo, quais pedidos pedem nota e o que a pessoa economizou (Perfil). */
 
@@ -36,7 +37,7 @@ export function reviewsToAsk(orders: readonly Row[], reviews: readonly Rated[], 
 export async function ownStoreIds(userId: string, storeIds: string[]): Promise<Set<string>> {
   if (!storeIds.length) return new Set();
   const rows = await db.store.findMany({
-    where: { id: { in: storeIds }, OR: [{ ownerId: userId }, { staff: { some: { userId, removedAt: null } } }] },
+    where: { id: { in: storeIds }, OR: [{ ownerId: userId }, { staff: { some: { userId, ...activeStaff() } } }] },
     select: { id: true },
   });
   return new Set(rows.map((s) => s.id));

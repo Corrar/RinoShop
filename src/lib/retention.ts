@@ -1,4 +1,5 @@
 import "server-only";
+import { purgeCourier } from "./courier/purge";
 import { db } from "./db";
 import { ERROR_KEEP_DAYS } from "./monitoring";
 import { purgeQuotes } from "./quotes";
@@ -7,6 +8,8 @@ import { pruneContacts } from "./whatsapp/store";
 
 /**
  * Faxina diária (cron de /api/cron/verificacao), para guardar só o necessário (LGPD):
+ * - rede de motoboys: documentos em 4 dias e os outros prazos dela (lib/courier/purge.ts). Primeiro de tudo e por
+ *   conta própria: aqui embaixo, um erro pula o que vem depois. Também roda de madrugada, em /api/cron/agendados;
  * - buscas: depois de SEARCH_ACCOUNT_DAYS perdem o vínculo com a conta e o código do
  *   visitante (ficam só para as estatísticas); depois de SEARCH_KEEP_DAYS são apagadas;
  * - pedidos de loja ("Quero essa loja no Vitraa"): os mesmos dois prazos das buscas,
@@ -25,6 +28,7 @@ const DAY_MS = 86_400_000;
 
 export async function purgeOldData(now = new Date()) {
   const t = now.getTime();
+  const courier = await purgeCourier(now);
   // em sequência (apagar primeiro): as duas mexeriam nas mesmas linhas ao mesmo tempo
   const deleted = await db.searchLog.deleteMany({ where: { createdAt: { lt: new Date(t - SEARCH_KEEP_DAYS * DAY_MS) } } });
   // sai a conta e também o código do visitante (derivado do IP): com ele, a busca antiga
@@ -61,5 +65,6 @@ export async function purgeOldData(now = new Date()) {
     rateWindows: windows.count,
     whatsappContacts,
     closedStores,
+    courier,
   };
 }

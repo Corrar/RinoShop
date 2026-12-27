@@ -9,12 +9,14 @@ import { AlertsCard } from "@/components/painel/alerts-card";
 import { Ring } from "@/components/painel/ring";
 import { SalesCard, type QueueCell } from "@/components/painel/sales-card";
 import { StoreStatusBanner } from "@/components/painel/status-banner";
+import { DoorStrip } from "@/components/painel/courier/door-strip";
 import { SURFACE } from "@/components/painel/surface";
 import { WeekBars } from "@/components/painel/week-bars";
 import { ItemArt } from "@/components/site/item-art";
 import { PilotCertificate } from "@/components/pilot/pilot";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { requireMerchant } from "@/lib/auth";
+import { deskDays } from "@/lib/courier/queries-store";
 import { db } from "@/lib/db";
 import { date, elapsedText, money, number } from "@/lib/format";
 import { openState } from "@/lib/hours";
@@ -69,7 +71,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
 
   const now = new Date();
   const tz = storeZone(store.state);
-  const [today, week, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, vehicleCount, soldOut, noPhoto, devices, pushKey, waitingOrders, bestSellers, quotes] = await Promise.all([
+  const [today, week, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, vehicleCount, soldOut, noPhoto, devices, pushKey, waitingOrders, bestSellers, quotes, desk] = await Promise.all([
     getStoreToday(store.id, tz, now),
     getDailySeries(store.id, 7, tz),
     getStoreChecklist(store),
@@ -88,6 +90,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     getWaitingOrders(store.id, now, 3),
     getBestSellers(store.id, tz, now),
     getQuoteDesk(store.id),
+    deskDays(store.id, now),
   ]);
 
   const hours = openState(store.openingHours, now, tz);
@@ -168,6 +171,9 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
           {greeting}, {firstName}
         </h1>
       </header>
+
+      {/* motoboy na porta: vem antes de tudo, porque ele está esperando */}
+      <DoorStrip days={desk.filter((d) => d.arrived && !d.ok)} />
 
       {welcome &&
         (store.pilotNumber ? (

@@ -79,13 +79,19 @@ export function OrderBoard({
   openId = null,
   startTab,
   couriers = [],
+  callCourier,
   team,
   quotes,
+  doors = 0,
 }: {
+  /** motoboys que chegaram e esperam a conferência na porta quando a página foi montada: mudou, a faixa e o menu atualizam */
+  doors?: number;
   /** orçamentos da loja quando a página foi montada: o quadro também avisa quando chega um */
   quotes: QuoteDesk;
   /** entregadores da equipe (com acesso aceito): escolhidos no pedido de entrega */
-  couriers?: { id: string; name: string }[];
+  couriers?: { id: string; name: string; until?: string }[];
+  /** loja na rede de motoboys, só para o dono: "Chamar motoboy" no pedido sem entregador */
+  callCourier?: string;
   /** página da equipe (/equipe/<loja>): o atendente usa o mesmo quadro, sem apagar pedido nem ver o histórico */
   team?: string;
   /** pedido a abrir ao carregar (veio do toque no aviso) */
@@ -132,6 +138,7 @@ export function OrderBoard({
   const [help, setHelp] = useState<"ios" | "denied" | null>(null);
   // avisos com a tela bloqueada (push): "on" quando este aparelho está inscrito
   const [push, setPush] = useState<"off" | "on" | "ios">("off");
+  const lastDoors = useRef(doors);
   const seen = useRef(new Set(initial.map((o) => o.id)));
   const lastChime = useRef(0);
   const version = useRef<string | null>(null);
@@ -182,7 +189,7 @@ export function OrderBoard({
         return;
       }
       if (outcome === "retry") throw new Error(String(r.status));
-      const data = (await r.json()) as QuoteDesk & { unchanged?: true; version?: string; orders: BoardOrder[]; acceptingOrders: boolean; pausedUntil?: string | null };
+      const data = (await r.json()) as QuoteDesk & { unchanged?: true; doors: number; version?: string; orders: BoardOrder[]; acceptingOrders: boolean; pausedUntil?: string | null };
       if (mine !== request.current) return;
       setOffline(false);
       version.current = data.version ?? null;
@@ -205,7 +212,9 @@ export function OrderBoard({
       announceQuote(slug, data.newestQuote, team);
       const quotesMoved = data.quotesVersion !== quotesVersion.current;
       quotesVersion.current = data.quotesVersion;
-      if (fresh.length || quotesMoved) router.refresh(); // contadores do menu e das abas
+      const doorsMoved = data.doors !== lastDoors.current;
+      lastDoors.current = data.doors;
+      if (fresh.length || quotesMoved || doorsMoved) router.refresh(); // contadores do menu e das abas
     } catch {
       if (mine === request.current) setOffline(true);
     }
@@ -427,7 +436,7 @@ export function OrderBoard({
   // quem leva a entrega (null = ninguém)
   async function pickCourier(o: BoardOrder, courierId: string | null) {
     const res = await runAction(() => assignCourierAction({ orderId: o.id, courierId }));
-    if (res?.ok) patch(o.id, { courierId, courier: couriers.find((c) => c.id === courierId) ?? null });
+    if (res?.ok) patch(o.id, { courierId, courier: couriers.flatMap((c) => (c.id === courierId ? [{ name: c.name }] : []))[0] ?? null });
     version.current = null;
     void refresh();
   }
@@ -720,7 +729,7 @@ export function OrderBoard({
       </p>
 
       {choosingPause && <PauseDialog onClose={closePause} onPick={(m) => applyAccepting(false, m)} />}
-      {sel && <OrderDialog o={sel} now={now} storeCity={storeCity} service={service} onClose={closeOrder} onAdvance={advance} onCancel={cancel} onPixPaid={markPix} onReweigh={(x) => setWeighing({ id: x.id, status: x.status })} onDelete={team ? undefined : remove} couriers={couriers} onCourier={pickCourier} slug={slug} storeName={storeName} logoUrl={logoUrl} cnpj={cnpj} printHref={team ? `/equipe/${team}/pedido/${sel.id}/imprimir` : `/painel/pedidos/${sel.id}/imprimir`} />}
+      {sel && <OrderDialog o={sel} now={now} storeCity={storeCity} service={service} onClose={closeOrder} onAdvance={advance} onCancel={cancel} onPixPaid={markPix} onReweigh={(x) => setWeighing({ id: x.id, status: x.status })} onDelete={team ? undefined : remove} couriers={couriers} callCourier={callCourier} onCourier={pickCourier} slug={slug} storeName={storeName} logoUrl={logoUrl} cnpj={cnpj} printHref={team ? `/equipe/${team}/pedido/${sel.id}/imprimir` : `/painel/pedidos/${sel.id}/imprimir`} />}
       {toWeigh && <OrderWeighDialog key={`${toWeigh.id}-${toWeigh.status}`} o={toWeigh} onClose={closeWeigh} onConfirm={(w, confirmed) => weigh(toWeigh, w, confirmed)} />}
     </div>
   );
@@ -739,6 +748,7 @@ function OrderCard({
   now: number;
   /** loja de serviço: "No endereço" e "No local" no lugar de entrega e retirada */
   service?: boolean;
+  /** quem levaria não está mais na equipe */
   onOpen: () => void;
   onAdvance: (o: BoardOrder, eta?: number | null) => Promise<boolean>;
 }) {
@@ -797,7 +807,7 @@ function OrderCard({
         {o.mode === "DELIVERY" && o.address && <p className="truncate text-[13px] text-fg-2">{o.address}</p>}
         {o.courier && (
           <p className="mt-0.5 flex items-start gap-1 text-[13px] font-medium leading-snug text-ink">
-            <Bike className="mt-0.5 size-3.5 shrink-0" /> <span className="min-w-0 break-words">Com {o.courier.name}</span>
+            <Bike className="mt-0.5 size-3.5 shrink-0" /> <span className="min-w-0 break-words">{o.courier.access === "gone" ? `${o.courier.name} está sem acesso. Escolha quem leva` : `Com ${o.courier.name}`}</span>
           </p>
         )}
         {orderSlotText(o) && (

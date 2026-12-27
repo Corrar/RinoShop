@@ -81,6 +81,12 @@ Banco novo: depois do primeiro deploy, rode o seed uma vez, à mão, com a `DATA
 4. Imagens: `UPLOAD_STORAGE=db` (Postgres) ou um Vercel Blob (`BLOB_READ_WRITE_TOKEN`).
 5. `NEXT_PUBLIC_SITE_URL` com a URL pública (links de convite e de acompanhamento de pedido).
 6. Opcional: `RESEND_API_KEY` + `EMAIL_FROM` para recuperação de senha por e-mail.
+7. Só para ligar a rede de motoboys: `COURIER_SECRET` com 32+ caracteres (`openssl rand -base64 48`).
+   Ele cifra os CPFs, os documentos e os contratos. **Perdido ou trocado, os CPFs e contratos já
+   guardados nunca mais abrem**: guarde uma cópia fora do projeto, num cofre de senhas. Não reaproveite
+   o `AUTH_SECRET`: ele pode ser trocado a qualquer hora, este não. Sem ele, a rede fica desligada e o
+   resto do app funciona igual. Com `ANTHROPIC_API_KEY`, um agente confere os documentos dos motoboys
+   (`COURIER_CHECK_DAILY_LIMIT` limita as leituras por dia); sem ela, o admin confere cada um.
 
 Também funciona na Vercel (script `vercel-build`). Roteiro do piloto com as primeiras lojas:
 [`docs/PILOTO.md`](docs/PILOTO.md).

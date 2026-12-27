@@ -1,6 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { getCurrentUser, renewSession } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { arrivedCount } from "@/lib/courier/queries-store";
 import { countNewOrders, getOrderBoard } from "@/lib/orders";
 import { acceptingNow } from "@/lib/order-pause";
 import { remindDueScheduled } from "@/lib/push";
@@ -37,20 +38,22 @@ export async function GET(request: Request) {
   const accepting = acceptingNow(store);
   const pausedUntil = accepting ? null : (store.pausedUntil?.toISOString() ?? null);
   const headers = { "Cache-Control": "private, no-store" };
-  const [agg, quotesVersion] = await Promise.all([
+  const [agg, quotesVersion, doors] = await Promise.all([
     db.order.aggregate({
       where: { storeId: store.id, channel: "APP" },
       _max: { updatedAt: true },
       _count: { _all: true },
     }),
     getQuotesVersion(store.id),
+    arrivedCount(store.id, new Date()),
   ]);
-  // muda com qualquer pedido ou orçamento novo/alterado, com pausar pedidos e a cada hora (pedidos
+  // muda com qualquer pedido ou orçamento novo/alterado, com motoboy esperando na porta, com pausar pedidos e a cada hora (pedidos
   // antigos saem do quadro depois de 12 h)
   const version = [
     agg._max.updatedAt?.getTime() ?? 0,
     agg._count._all,
     quotesVersion,
+    doors,
     accepting ? 1 : 0,
     pausedUntil ?? "",
     Math.floor(Date.now() / 3_600_000),
@@ -66,13 +69,13 @@ export async function GET(request: Request) {
   ]);
   if (params.get("count")) {
     return NextResponse.json(
-      { newCount: await countNewOrders(store.id), newest, ...quotes, acceptingOrders: accepting, pausedUntil },
+      { newCount: await countNewOrders(store.id), newest, ...quotes, doors, acceptingOrders: accepting, pausedUntil },
       { headers },
     );
   }
   const orders = await getOrderBoard(store.id);
   return NextResponse.json(
-    { orders, newCount: orders.filter((o) => o.status === "NEW").length, newest, ...quotes, acceptingOrders: accepting, pausedUntil, version, at: Date.now() },
+    { orders, newCount: orders.filter((o) => o.status === "NEW").length, newest, ...quotes, doors, acceptingOrders: accepting, pausedUntil, version, at: Date.now() },
     { headers },
   );
 }

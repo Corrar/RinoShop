@@ -6,6 +6,7 @@ import { answerLabel, durationText } from "@/lib/service-questions";
 import { lineMinutes } from "@/lib/booking";
 import { googleCalendarLink } from "@/lib/calendar-feed";
 import { MINUTES_PER_DAY, leadBadge } from "@/lib/made-to-order";
+import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CalendarPlus, Check, ChefHat, Clock, MapPin, Pencil, Phone, ReceiptText, Store as StoreIcon, Trash2, UserRound, X } from "lucide-react";
@@ -39,6 +40,7 @@ export function OrderDialog({
   onReweigh,
   onDelete,
   couriers = [],
+  callCourier,
   onCourier,
   printHref,
   slug,
@@ -62,8 +64,11 @@ export function OrderDialog({
   onReweigh?: (o: BoardOrder) => void;
   /** apaga o pedido de vez (pedidos de teste) */
   onDelete?: (o: BoardOrder) => Promise<boolean>;
-  /** entregadores da equipe; sem nenhum, a escolha não aparece */
-  couriers?: { id: string; name: string }[];
+  /** entregadores da equipe; sem nenhum, a escolha só aparece se o pedido ficou com quem perdeu o acesso */
+  /** `until`: contratado por dia, "até 1h" */
+  couriers?: { id: string; name: string; until?: string }[];
+  /** loja na rede de motoboys, só para o dono: chamar alguém quando não há entregador */
+  callCourier?: string;
   onCourier?: (o: BoardOrder, courierId: string | null) => Promise<void>;
   slug: string;
   storeName: string;
@@ -203,13 +208,28 @@ export function OrderDialog({
                 >
                   <MapPin className="size-4" /> Abrir no mapa
                 </a>
-                {onCourier && open && couriers.length > 0 && (
+                {onCourier && open && (couriers.length > 0 || o.courier || callCourier) && (
                   <div className="mt-4 border-t border-line pt-3">
                     <p id="quem-leva" className="text-[13.5px] font-semibold text-ink">
                       Quem leva
                     </p>
-                    <div role="group" aria-labelledby="quem-leva" className="mt-2 flex flex-wrap gap-1.5">
-                      {[...couriers, { id: null, name: "Ninguém ainda" }].map((c) => (
+                    {o.courier?.access && (
+                      <p className="mt-1 text-[13px] text-fg-2">
+                        {o.courier.access === "ending"
+                          ? `O prazo de ${o.courier.name} acabou, mas ainda dá para terminar esta entrega.`
+                          : `${o.courier.name} não tem mais acesso às entregas. Escolha outra pessoa.`}
+                      </p>
+                    )}
+                    {couriers.length === 0 && callCourier && (
+                      <p className="mt-0.5 text-[13px] leading-snug text-fg-2">
+                        Ninguém para entregar agora.{" "}
+                        <Link href={callCourier} className="inline-flex min-h-8 items-center font-semibold text-ink underline underline-offset-2">
+                          Chamar motoboy
+                        </Link>
+                      </p>
+                    )}
+                    <div role="group" aria-labelledby="quem-leva" className={cn("mt-2 flex flex-wrap gap-1.5", !couriers.length && !o.courier && "hidden")}>
+                      {[...couriers, { id: null, name: "Ninguém ainda", until: undefined }].map((c) => (
                         <button
                           key={c.id ?? "ninguem"}
                           type="button"
@@ -230,6 +250,7 @@ export function OrderDialog({
                           )}
                         >
                           {c.name}
+                          {c.until && <span className="font-normal opacity-75"> · {c.until}</span>}
                         </button>
                       ))}
                     </div>

@@ -1,9 +1,21 @@
 /** Privacidade: o limite de tentativas não guarda IP puro, e a faxina diária cumpre os prazos da página de privacidade. */
 import { randomUUID } from "node:crypto";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import { rateLimit, rateLimitStoreKey, resetRateLimit } from "@/lib/rate-limit";
 import { purgeOldData, SEARCH_ACCOUNT_DAYS, SEARCH_KEEP_DAYS } from "@/lib/retention";
+import { courierWorld } from "./courier-fixtures";
+
+const queue = vi.hoisted(() => ({ down: false }));
+vi.mock("@/lib/scheduled-queue", async (orig) => {
+  const real = await orig<typeof import("@/lib/scheduled-queue")>();
+  const queueDueReminders: typeof real.queueDueReminders = async (...a) => {
+    if (queue.down) throw new Error("fila fora do ar");
+    return real.queueDueReminders(...a);
+  };
+  return { ...real, queueDueReminders };
+});
+const { GET: nightly } = await import("@/app/api/cron/agendados/route");
 
 const IP = `203.0.113.${Math.floor(Math.random() * 200) + 1}`;
 const KEY = `login:ip:${IP}:${randomUUID().slice(0, 6)}`;
@@ -13,7 +25,10 @@ const logIds: string[] = [];
 const requestTerm = `vitest retencao ${randomUUID().slice(0, 8)}`;
 const TAG = `vitest-retencao-${randomUUID().slice(0, 8)}`;
 
+const w = courierWorld(TAG);
 afterAll(async () => {
+  vi.unstubAllEnvs();
+  await w.clean();
   await db.errorLog.deleteMany({ where: { fingerprint: { startsWith: TAG } } });
   // as denúncias saem junto com a loja
   await db.store.deleteMany({ where: { slug: TAG } });
@@ -135,5 +150,39 @@ describe("faxina diária", () => {
     // o prazo conta da última vez: o que ainda acontece fica
     expect(await db.errorLog.findUnique({ where: { id: kept } })).not.toBeNull();
     expect(r.errorsDeleted).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("documentos de motoboy saem mesmo com o resto da faxina parado", () => {
+  /** cadastro cujos documentos já passaram dos 4 dias */
+  async function late() {
+    const at = new Date(Date.now() - 4 * DAY - 60_000);
+    const { profile } = await w.rider({ status: "PENDING", checkedAt: null, submittedAt: at });
+    await db.courierFile.create({ data: { profileId: profile.id, kind: "CNH", type: "image/webp", size: 1, data: new Uint8Array([1]), createdAt: at } });
+    return () => db.courierFile.count({ where: { profileId: profile.id } });
+  }
+
+  it("a passada das lojas falha", async () => {
+    const files = await late();
+    const jam = vi.spyOn(db.store, "findMany").mockRejectedValueOnce(new Error("banco fora do ar"));
+    await expect(purgeOldData()).rejects.toThrow("banco fora do ar");
+    jam.mockRestore();
+    expect(await files()).toBe(0);
+  });
+
+  it("a fila está fora do ar: a passada da madrugada responde erro, mas já apagou", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubEnv("CRON_SECRET", "segredo-de-teste");
+    const call = () => nightly(new Request("http://localhost/api/cron/agendados", { headers: { authorization: "Bearer segredo-de-teste" } }));
+    const files = await late();
+    queue.down = true;
+    const res = await call();
+    expect(res.status).toBe(500);
+    expect(await res.json()).toMatchObject({ ok: false, orders: null, courierDays: { queued: 0, failed: 0 } });
+    expect(await files()).toBe(0);
+    queue.down = false;
+    expect((await call()).status).toBe(200);
+    expect((await nightly(new Request("http://localhost/api/cron/agendados"))).status).toBe(401);
+    log.mockRestore();
   });
 });
