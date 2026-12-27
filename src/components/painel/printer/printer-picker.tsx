@@ -2,16 +2,15 @@
 
 import Image from "next/image";
 import { useRef, useState, type ReactNode } from "react";
-import { Bluetooth, ChevronLeft, ChevronRight, Loader2, Monitor, Printer, Search, X } from "lucide-react";
+import { flushSync } from "react-dom";
+import { Bluetooth, ChevronLeft, ChevronRight, Loader2, Monitor, Printer, Search, Usb, X } from "lucide-react";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { Window, dark, line } from "@/components/painel/addons/window";
 import { toast } from "@/components/ui/toast";
 import type { PrinterConfig } from "@/lib/printer/config";
-import { OTHER_PAPERS, configFor, configForOther, devMessage, fitFor, fullName, imageOf, labelSizes, searchModels, type PrinterModel } from "@/lib/printer/models";
+import { OTHER_PAPERS, configFor, configForOther, devMessage, fitFor, fullName, imageOf, labelSizes, searchModels, waysFor, type PrinterModel, type PrinterVia } from "@/lib/printer/models";
 import { cn, whatsappLink } from "@/lib/utils";
-import { choosePrinter, type PrinterSupport, type PrinterVia } from "./device";
-
-const NO_LIST = "Não deu para abrir a lista de impressoras. Ligue o Bluetooth do aparelho e tente de novo.";
+import { choosePrinter, noList, type PrinterSupport } from "./device";
 
 /** Foto da impressora em cima de um fundo claro, igual no tema escuro */
 export function PrinterPhoto({ model, className, dim }: { model: PrinterModel; className?: string; dim?: boolean }) {
@@ -54,7 +53,7 @@ export function PrinterPicker({ support, phone, config, onFit, onDone, onClose }
       onDone();
       onClose();
     } catch {
-      toast.error(NO_LIST);
+      toast.error(noList(via));
     } finally {
       setBusy(false);
     }
@@ -104,7 +103,7 @@ export function PrinterPicker({ support, phone, config, onFit, onDone, onClose }
       )}
       <Missing q={found.length ? "" : q} phone={phone} onTry={support.host === "none" ? undefined : () => setOpen("other")} />
     </Window>
-    {open && <Connect model={open === "other" ? null : open} support={support} phone={phone} config={config} busy={busy} closed={closed} onConnect={connect} onBack={() => (setClosed(false), setOpen(null))} />}
+    {open && <Connect model={open === "other" ? null : open} support={support} phone={phone} config={config} busy={busy} closed={closed} onConnect={connect} onSwap={() => setClosed(false)} onBack={() => (setClosed(false), setOpen(null))} />}
     </>
   );
 }
@@ -123,10 +122,11 @@ function Where({ model, support }: { model: PrinterModel; support: PrinterSuppor
   if (fitFor(model, support.host) === "elsewhere")
     return (
       <Tag>
-        <Monitor aria-hidden /> {model.ok === "pc" ? "Só no computador" : "Android ou computador"}
+        <Monitor aria-hidden /> {model.ok === "pc" && !model.usb ? "Só no computador" : "Android ou computador"}
       </Tag>
     );
-  return <Tag tone="mint">{model.link === "com" ? "Pela porta serial" : <><Bluetooth aria-hidden /> Bluetooth</>}</Tag>;
+  const way = waysFor(model, support.host, support.system)[0];
+  return <Tag tone="mint">{way === "usb" || way === "system" ? <><Usb aria-hidden /> Cabo USB</> : model.link === "com" ? "Pela porta serial" : <><Bluetooth aria-hidden /> Bluetooth</>}</Tag>;
 }
 
 function Row({ model: m, support, onClick }: { model: PrinterModel; support: PrinterSupport; onClick: () => void }) {
@@ -178,7 +178,7 @@ function Missing({ q, phone, onTry }: { q: string; phone: string; onTry?: () => 
     <section className="grid gap-3 rounded-[22px] bg-card p-4 shadow-float">
       <div>
         <h3 className="text-[15.5px] font-semibold leading-tight text-ink [overflow-wrap:anywhere]">{q.trim() ? `Não achamos “${q.trim().slice(0, 40)}”` : "Não achou a sua?"}</h3>
-        <p className="mt-1 text-[13.5px] leading-snug text-fg-2">{onTry ? "Se ela tem Bluetooth e imprime cupom ou etiqueta, pode funcionar mesmo fora da lista." : href ? "Mande a marca e o modelo para a gente conferir." : "Confira a marca e o modelo na etiqueta embaixo dela."}</p>
+        <p className="mt-1 text-[13.5px] leading-snug text-fg-2">{onTry ? "Se ela tem Bluetooth ou cabo USB e imprime cupom ou etiqueta, pode funcionar mesmo fora da lista." : href ? "Mande a marca e o modelo para a gente conferir." : "Confira a marca e o modelo na etiqueta embaixo dela."}</p>
       </div>
       <div className="flex flex-wrap gap-2">
         {onTry && (
@@ -197,15 +197,38 @@ function Missing({ q, phone, onTry }: { q: string; phone: string; onTry?: () => 
 }
 
 /** Passo a passo do modelo escolhido (null = um que não está na lista) e o botão que abre a lista do navegador */
-function Connect({ model: m, support, phone, config, busy, closed, onConnect, onBack }: { model: PrinterModel | null; support: PrinterSupport; phone: string; config: PrinterConfig; busy: boolean; closed: boolean; onConnect: (m: PrinterModel | null, via: PrinterVia, fit: Fit) => void; onBack: () => void }) {
+function Connect({ model: m, support, phone, config, busy, closed, onConnect, onSwap, onBack }: { model: PrinterModel | null; support: PrinterSupport; phone: string; config: PrinterConfig; busy: boolean; closed: boolean; onConnect: (m: PrinterModel | null, via: PrinterVia, fit: Fit) => void; /** trocou de caminho: o aviso do outro não vale mais */ onSwap: () => void; onBack: () => void }) {
   const away = m ? fitFor(m, support.host) === "elsewhere" : support.host === "none";
-  const ble = m?.link === "ble" || (!m && !support.serial);
-  const main: PrinterVia = ble ? "ble" : "serial";
+  const ways = waysFor(m, support.host, support.system);
+  const [picked, setPicked] = useState<PrinterVia | null>(null);
+  // a que está fora da lista começa pelo que este navegador tem
+  const main: PrinterVia = picked ?? (m ? ways[0] : ways.find((w) => support[w])) ?? "serial";
+  const ble = main === "ble";
+  const cable = main === "usb" || main === "system";
+  const wired = cable || m?.link === "com";
   // Chrome antigo no Android: ainda não conecta no Bluetooth comum
-  const old = !away && (main === "serial" ? !support.serial : !support.ble);
-  const other: PrinterVia = main === "serial" ? "ble" : "serial";
+  const old = !away && !support[main];
+  const rest = away ? [] : ways.filter((w) => w !== main && support[w]);
+  // do cabo se volta para um caminho só: o outro Bluetooth aparece lá
+  const others = cable ? rest.slice(0, 1) : rest;
   const pair = support.host === "android" ? "No celular, abra Configurações › Bluetooth e pareie com ela. Se pedir senha, tente 0000 ou 1234." : m?.link === "com" ? "Ligue o cabo dela no computador." : "No computador, abra as configurações de Bluetooth e pareie com ela. Se pedir senha, tente 0000 ou 1234.";
-  const steps = ["Ligue a impressora e coloque o papel.", ...(ble ? ["Deixe o Bluetooth do aparelho ligado. Não precisa parear antes."] : [pair]), ...(m?.setup ? [m.setup] : []), "Toque em Conectar e escolha a impressora na lista que o navegador abre."];
+  const steps = main === "system" ? [
+    "Ligue o cabo USB dela no computador e coloque o papel.",
+    "Instale no Windows o driver da impressora (vem com ela ou no site da marca).",
+    "No Windows, abra Impressoras e scanners, desligue “Permitir que o Windows gerencie minha impressora padrão” e deixe ela como padrão.",
+    "Toque em Conectar. Se abrir a janela de impressão, confira se é ela e toque em Imprimir.",
+  ] : main === "usb" ? [
+    "Ligue a impressora e coloque o papel.",
+    support.host === "android" ? "Encaixe um adaptador OTG no celular e ligue nele o cabo USB da impressora." : "Ligue o cabo USB dela no computador.",
+    `Toque em Conectar e escolha a impressora na lista.${support.host === "android" ? " Se o Android pedir permissão, aceite." : ""}`,
+  ] : ["Ligue a impressora e coloque o papel.", ...(ble ? ["Deixe o Bluetooth do aparelho ligado. Não precisa parear antes."] : [pair]), ...(m?.setup ? [m.setup] : []), "Toque em Conectar e escolha a impressora na lista que o navegador abre."];
+  const list = useRef<HTMLOListElement>(null);
+  // o botão tocado some: quem usa leitor de tela ou teclado segue pelos passos novos
+  const change = (via: PrinterVia) => {
+    onSwap();
+    flushSync(() => setPicked(via));
+    list.current?.focus();
+  };
   // etiqueta e impressora fora da lista: só a loja sabe o papel que está nela
   const sizes = m?.kind === "label" ? labelSizes(m) : [];
   const mine = config.kind === "label" ? sizes.findIndex(([w, h]) => w === config.width && h === config.height) : -1;
@@ -217,7 +240,7 @@ function Connect({ model: m, support, phone, config, busy, closed, onConnect, on
   return (
     <Window
       title={m ? fullName(m) : "Outra impressora"}
-      note={m ? m.about : "Precisa ter Bluetooth e imprimir cupom ou etiqueta."}
+      note={m ? m.about : "Precisa ter Bluetooth ou cabo USB e imprimir cupom ou etiqueta."}
       onClose={onBack}
       busy={busy}
       footer={
@@ -231,7 +254,7 @@ function Connect({ model: m, support, phone, config, busy, closed, onConnect, on
             </button>
           ) : (
             <button type="button" onClick={() => go(main)} disabled={busy} className={cn(dark, "flex-1")}>
-              {busy ? <Loader2 className="animate-spin" /> : main === "serial" && m?.link === "com" ? <Printer /> : <Bluetooth />} Conectar
+              {busy ? <Loader2 className="animate-spin" /> : wired ? <Printer /> : <Bluetooth />} Conectar
             </button>
           )}
         </>
@@ -247,14 +270,15 @@ function Connect({ model: m, support, phone, config, busy, closed, onConnect, on
         <div role="status" className="grid gap-1.5 rounded-[18px] bg-amber-soft p-4 text-[13.5px] leading-snug text-amber-deep">
           <b className="font-semibold">Ela não apareceu na lista?</b>
           <ul className="grid list-disc gap-1 pl-4">
-            <li>Veja se ela está ligada{main === "serial" && (m?.link === "com" ? " e com o cabo no computador" : " e pareada no Bluetooth do aparelho")}.</li>
-            {main === "serial" && m?.link !== "com" && <li>Desconecte dela o outro celular que estiver usando.</li>}
-            {support.host === "android" && <li>Lista vazia? Ligue o Bluetooth, feche o Chrome de vez e abra de novo.</li>}
+            <li>Veja se ela está ligada{main === "usb" ? " e com o cabo bem encaixado dos dois lados" : main === "serial" && (m?.link === "com" ? " e com o cabo no computador" : " e pareada no Bluetooth do aparelho")}.</li>
+            {main === "usb" && support.host === "android" && <li>O adaptador precisa ser OTG: o de carregar não serve.</li>}
+            {main === "serial" && !wired && <li>Desconecte dela o outro celular que estiver usando.</li>}
+            {support.host === "android" && !wired && <li>Lista vazia? Ligue o Bluetooth, feche o Chrome de vez e abra de novo.</li>}
           </ul>
         </div>
       )}
-      {m?.only && <p className="rounded-[18px] bg-amber-soft p-4 text-[13.5px] font-medium leading-snug text-amber-deep">{m.only}.{m.link !== "com" && " Confira na etiqueta embaixo dela ou na nota fiscal."}</p>}
-      {!away && (!old || support[other]) && papers.length > 0 && (
+      {m?.only && <p className="rounded-[18px] bg-amber-soft p-4 text-[13.5px] font-medium leading-snug text-amber-deep">{m.only}.{!["com", "usb"].includes(m.link ?? "") && " Confira na etiqueta embaixo dela ou na nota fiscal."}</p>}
+      {!away && (!old || others.length > 0) && papers.length > 0 && (
         <fieldset className="grid gap-2.5 rounded-[18px] bg-card p-4">
           <legend className="float-left text-[14px] font-semibold text-ink">{m ? "Tamanho da etiqueta (mm)" : "O que ela imprime?"}</legend>
           <div className="flex flex-wrap gap-2">
@@ -268,7 +292,7 @@ function Connect({ model: m, support, phone, config, busy, closed, onConnect, on
       )}
       {away ? (
         <p className="rounded-[18px] bg-card p-4 text-[14px] leading-snug text-fg-2">
-          <b className="font-semibold text-ink">{m?.ok === "pc" ? "Esta conecta só pelo computador." : "Este navegador não conecta em impressora."}</b> {m?.ok === "pc" ? "Abra o painel no Chrome ou no Edge do computador, em Loja › Impressora." : "Abra o painel no Chrome de um celular ou tablet Android, ou de um computador. No iPhone não é possível."}
+          <b className="font-semibold text-ink">{m?.ok === "pc" && !m.usb ? "Esta conecta só pelo computador." : "Este navegador não conecta em impressora."}</b> {m?.ok === "pc" && !m.usb ? "Abra o painel no Chrome ou no Edge do computador, em Loja › Impressora." : "Abra o painel no Chrome de um celular ou tablet Android, ou de um computador. No iPhone não é possível."}
         </p>
       ) : old ? (
         <p className="rounded-[18px] bg-card p-4 text-[14px] leading-snug text-fg-2">
@@ -276,7 +300,7 @@ function Connect({ model: m, support, phone, config, busy, closed, onConnect, on
         </p>
       ) : (
         <>
-          <ol className="grid gap-2.5 rounded-[18px] bg-card p-4 text-[14px] leading-snug text-fg">
+          <ol ref={list} tabIndex={-1} aria-label="Passo a passo" className="grid gap-2.5 rounded-[18px] outline-none bg-card p-4 text-[14px] leading-snug text-fg">
             {steps.map((t, i) => (
               <li key={t} className="flex gap-2.5">
                 <span className="grid size-[22px] shrink-0 place-items-center rounded-full bg-ink text-[12px] font-semibold text-on-ink">{i + 1}</span>
@@ -284,15 +308,27 @@ function Connect({ model: m, support, phone, config, busy, closed, onConnect, on
               </li>
             ))}
           </ol>
-          <p className="px-1 text-[13px] leading-snug text-fg-2">Ao conectar, sai um teste pequeno. Você diz como ficou e o app se ajusta sozinho.</p>
+          {main === "usb" && (
+            <p className="rounded-[18px] bg-card p-4 text-[13.5px] leading-snug text-fg-2">Algumas impressoras precisam de um toque em Reconectar depois de desligar ou de tirar o cabo.</p>
+          )}
+          {main === "usb" && support.host === "android" && (
+            <p className="rounded-[18px] bg-card p-4 text-[13.5px] leading-snug text-fg-2">
+              <b className="font-semibold text-ink">Vai ficar ligado o dia todo?</b> Use um adaptador OTG com entrada para o carregador, senão a bateria do celular acaba.
+            </p>
+          )}
+          <p className="px-1 text-[13px] leading-snug text-fg-2">Ao conectar, sai um teste pequeno. Você diz como ficou e o app se ajusta sozinho.{main === "system" && " Depois ele mostra como fazer os pedidos saírem sem abrir janela."}</p>
           {m?.untested && <p className="rounded-[18px] bg-card p-4 text-[13.5px] leading-snug text-fg-2">Pela ficha do fabricante ela conecta, mas ninguém testou com o Vitraa ainda.{help && " Se não sair certo, fale com o dev."}</p>}
         </>
       )}
-      {!away && support[other] && m?.link !== "com" && (
-          <button type="button" onClick={() => go(other)} disabled={busy} className="min-h-11 rounded-full px-1 text-left text-[14px] font-semibold text-ink underline decoration-line-2 underline-offset-4 disabled:opacity-40">
-            {old ? "Procurar de outro jeito" : "Ela não aparece na lista: procurar de outro jeito"}
+      {others.map((w) => {
+        // pelo cabo os passos são outros: mostra antes de abrir a lista
+        const swap = w === "usb" || w === "system" || cable || m?.link === "com";
+        return (
+          <button key={w} type="button" onClick={() => (swap ? change(w) : go(w))} disabled={busy} className="min-h-11 rounded-full px-1 text-left text-[14px] font-semibold text-ink underline decoration-line-2 underline-offset-4 disabled:opacity-40">
+            {w === "usb" || w === "system" ? "Ligar pelo cabo USB" : m?.link === "com" ? "Ligar pela porta serial" : cable ? "Ligar pelo Bluetooth" : old ? "Procurar de outro jeito" : "Ela não aparece na lista: procurar de outro jeito"}
           </button>
-        )}
+        );
+      })}
       {help && (
         <a href={help} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 px-1 text-[14px] font-semibold text-fg-2">
           <WhatsAppIcon className="size-4 text-[#25D366]" /> Precisa de ajuda? Fale com o dev

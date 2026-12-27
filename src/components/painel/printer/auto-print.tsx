@@ -11,9 +11,9 @@ import { waitingToPrint } from "@/lib/printer/auto";
 import { useLocalStore } from "@/components/site/cart/local-store";
 import { hasCopies } from "@/lib/printer/ticket";
 import { toast } from "@/components/ui/toast";
-import { choosePrinter, usePrinter, whenFree } from "./device";
+import { choosePrinter, noList, printerNow, usePrinter, whenFree } from "./device";
 import { openHere } from "./open-here";
-import { autoLock, markPrinted, onOrders, printOrder, printerStores } from "./state";
+import { NEEDS_SHORTCUT, autoLock, markPrinted, onOrders, printOrder, printerStores } from "./state";
 
 const POLL_MS = 10_000;
 /** impressora sem responder: tenta de novo sozinho, sem martelar */
@@ -50,9 +50,16 @@ export function AutoPrint({ slug, storeName, service, logoUrl, cnpj, team }: { s
     const s = printerStores(slug);
     const pending = () => (hasCopies(s.config.get()) ? waitingToPrint(orders.current, s.auto.get(), s.config.get().when, [...s.printed.get(), ...s.half.get()], Date.now()) : []);
     if (busy.current) return;
+    // sem o atalho, cada pedido abriria uma janela e prenderia o painel: só imprime se a loja tocar
+    if (!force && !printerNow().alone) {
+      const list = pending();
+      setWaiting(list.map((o) => orderNumber(o.number)));
+      return setFailed(list.length > 0);
+    }
     busy.current = true;
     const printAll = async () => {
       // relê a cada pedido: o botão Imprimir pode ter acabado de imprimir. "Mesmo assim" vale para um: se saiu, os outros seguem
+      // (menos com a janela do Windows, em que é um pedido por toque)
       for (let o = pending()[0], anyway = force; o; o = pending()[0], anyway = false) await printOrder(slug, o, { name: storeName, service, logoUrl, cnpj }, true, anyway);
       setFailed(false);
     };
@@ -159,7 +166,11 @@ export function AutoPrint({ slug, storeName, service, logoUrl, cnpj, team }: { s
   return (
     <>
       {unknown.map((o) => (
-        <Notice key={o.id} title={`O pedido ${orderNumber(o.number)} pode ter saído pela metade`} text="A impressão parou no meio. Confira o papel.">
+        <Notice
+          key={o.id}
+          title={printer.alone ? `O pedido ${orderNumber(o.number)} pode ter saído pela metade` : `O pedido ${orderNumber(o.number)} saiu no papel?`}
+          text={printer.alone ? "A impressão parou no meio. Confira o papel." : "O Windows não avisa se a janela de impressão foi cancelada."}
+        >
           <button
             type="button"
             onClick={() => {
@@ -186,7 +197,7 @@ export function AutoPrint({ slug, storeName, service, logoUrl, cnpj, team }: { s
       {left && (failed || lost) && (
         <Notice
           title={waiting.length === 1 ? `O pedido ${waiting[0]} ainda não foi impresso` : `${waiting.length} pedidos esperando a impressora`}
-          text={printer.state === "none" ? "Nenhuma impressora conectada neste aparelho." : lost ? "Toque em Reconectar e escolha a impressora." : printer.blocked ? `${printer.error} ${waiting.length === 1 ? "O pedido sai" : "Os pedidos saem"} em seguida, sem você tocar em nada.` : (printer.error ?? "Tentando de novo sozinho.")}
+          text={printer.state === "none" ? "Nenhuma impressora conectada neste aparelho." : !printer.alone ? NEEDS_SHORTCUT : lost ? "Toque em Reconectar e escolha a impressora." : printer.blocked ? `${printer.error} ${waiting.length === 1 ? "O pedido sai" : "Os pedidos saem"} em seguida, sem você tocar em nada.` : (printer.error ?? "Tentando de novo sozinho.")}
         >
           {printer.state === "none" ? (
             <Link href={settings} className={cn(MAIN, "inline-flex items-center")}>
@@ -204,7 +215,7 @@ export function AutoPrint({ slug, storeName, service, logoUrl, cnpj, team }: { s
                     try {
                       if (await choosePrinter(printer.via ?? "serial")) void run();
                     } catch {
-                      toast.error("Não deu para abrir a lista de impressoras. Ligue o Bluetooth do aparelho e tente de novo.");
+                      toast.error(noList(printer.via));
                     }
                   }}
                   className={MAIN}
@@ -212,8 +223,8 @@ export function AutoPrint({ slug, storeName, service, logoUrl, cnpj, team }: { s
                   Reconectar
                 </button>
               ) : (
-                <button type="button" onClick={() => void run(printer.blocked)} className={MAIN}>
-                  {printer.blocked ? "Imprimir mesmo assim" : "Tentar agora"}
+                <button type="button" onClick={() => void run(printer.blocked || !printer.alone)} className={MAIN}>
+                  {printer.blocked ? "Imprimir mesmo assim" : !printer.alone ? "Imprimir agora" : "Tentar agora"}
                 </button>
               )}
             </>

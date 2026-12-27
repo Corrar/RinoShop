@@ -19,6 +19,21 @@ export type Setup = { config: PrinterConfig; baud: number; why?: Symptom };
 /** `setup` vem quando há o que mudar; sem ele, `say` é o que a loja precisa conferir */
 export type Fix = { setup?: Setup; say: string };
 
+/**
+ * Impressora do computador: quem fala com ela é o driver. Daqui só se muda o tamanho da folha; o resto se confere no
+ * Windows, uma vez por resposta.
+ */
+export function systemFix(symptom: Symptom, tried: readonly Setup[], checked: readonly Symptom[] = []): Fix | null {
+  if (symptom === "cut") return nextFix("cut", tried, false);
+  const now = tried[tried.length - 1];
+  if (symptom === "small" && now.config.kind === "roll" && now.config.width < 80) return nextFix("small", tried, false);
+  if (checked.includes(symptom)) return null;
+  if (symptom === "small") return { say: `No Windows, abra as preferências da impressora e escolha o papel dela (${now.config.kind === "roll" ? `${now.config.width} mm` : `${now.config.width} × ${now.config.height} mm`}). Depois tente de novo.` };
+  if (symptom === "blank") return { say: "O papel térmico só imprime de um lado. Tire o rolo, vire e tente de novo." };
+  if (symptom === "symbols") return { say: "O driver instalado não é o desta impressora. Baixe o do modelo dela, instale e tente de novo." };
+  return { say: "No Windows, abra Impressoras e veja se ela está ligada e como padrão. Imprima por lá a página de teste: se não sair, o problema é no cabo ou no driver." };
+}
+
 /** as mais usadas primeiro */
 const BAUD_ORDER = [115200, 9600, 19200, 38400, 57600];
 const keyOf = ({ config: c, baud }: Setup) => [c.lang, baud, c.width, c.margin, c.dpi].join();

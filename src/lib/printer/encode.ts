@@ -8,6 +8,32 @@ import type { PaperDots, PrinterConfig } from "./config";
 /** 1 bit por ponto, 8 pontos por byte, 1 = preto */
 export type Bitmap = { bytesPerRow: number; height: number; data: Uint8Array };
 
+/** Folhas para a impressão do sistema (Windows): quem fala com a impressora é o driver dela */
+export type Sheets = { pages: readonly Bitmap[]; mm: number; /** branco antes da imagem, em pontos (etiqueta) */ top: number };
+
+/**
+ * Pedaços da folha, em linhas [de, até): cortados no branco entre um item e outro. O papel do driver pode ser mais curto
+ * que o pedido, e sem isso a quebra passaria no meio de uma letra.
+ */
+export function strips(b: Bitmap, gap = 8): [number, number][] {
+  const blank = (y: number) => b.data.subarray(y * b.bytesPerRow, (y + 1) * b.bytesPerRow).every((v) => v === 0);
+  const out: [number, number][] = [];
+  let from = 0;
+  let empty = 0;
+  for (let y = 0; y < b.height; y++) {
+    if (blank(y)) empty++;
+    else {
+      if (empty >= gap && y - empty > from) {
+        const cut = y - (empty >> 1);
+        out.push([from, cut]);
+        from = cut;
+      }
+      empty = 0;
+    }
+  }
+  return b.height > from ? [...out, [from, b.height]] : out;
+}
+
 /** RGBA (canvas) → preto e branco. Transparente conta como papel. */
 export function toBitmap(rgba: ArrayLike<number>, width: number, height: number): Bitmap {
   const bytesPerRow = Math.ceil(width / 8);

@@ -2,13 +2,17 @@
 
 import { useSyncExternalStore } from "react";
 import { createLocalStore } from "@/components/site/cart/local-store";
-import type { PrinterHost } from "@/lib/printer/models";
+import type { Sheets } from "@/lib/printer/encode";
+import type { PrinterHost, PrinterVia } from "@/lib/printer/models";
 import { ASK_TSPL, PROBLEM_TEXT, askEscpos, readEscpos, readTspl, type Status } from "@/lib/printer/status";
+import { printSheets } from "./system-print";
 
 /**
  * Conexão com a impressora, uma por aparelho.
  * - Bluetooth comum (quase toda impressora térmica): Web Serial, no Chrome do Android 138+ e no computador;
- * - Bluetooth de baixa energia (BLE): Web Bluetooth.
+ * - Bluetooth de baixa energia (BLE): Web Bluetooth;
+ * - cabo USB: WebUSB, no Android (com adaptador OTG), no Mac e no ChromeOS. No Windows o driver da impressora não deixa;
+ * - impressora do computador: a janela de impressão do sistema, que não aparece quando o painel abre pelo atalho.
  * A primeira escolha precisa de um toque do lojista; depois o navegador lembra a permissão.
  * A porta abre para imprimir e fecha sozinha: muita impressora barata derruba conexão parada.
  */
@@ -36,14 +40,39 @@ type BleDevice = {
 };
 type BluetoothLike = { requestDevice(o: object): Promise<BleDevice>; getDevices?(): Promise<BleDevice[]> };
 
-const nav = () => navigator as Navigator & { serial?: SerialLike; bluetooth?: BluetoothLike };
+type UsbAlternate = { alternateSetting: number; interfaceClass: number; interfaceProtocol?: number; endpoints: { endpointNumber: number; direction: "in" | "out"; type: string }[] };
+type UsbDevice = {
+  productName?: string;
+  opened: boolean;
+  configuration: { interfaces: { interfaceNumber: number; alternates: UsbAlternate[] }[] } | null;
+  open(): Promise<void>;
+  close(): Promise<void>;
+  forget?(): Promise<void>;
+  selectConfiguration(n: number): Promise<void>;
+  claimInterface(n: number): Promise<void>;
+  selectAlternateInterface(n: number, alternate: number): Promise<void>;
+  clearHalt?(direction: "in" | "out", endpoint: number): Promise<void>;
+  transferOut(endpoint: number, data: Uint8Array): Promise<{ status: string }>;
+  transferIn(endpoint: number, length: number): Promise<{ status: string; data?: DataView }>;
+};
+type UsbLike = EventTarget & { requestDevice(o: object): Promise<UsbDevice>; getDevices(): Promise<UsbDevice[]> };
+
+const nav = () => navigator as Navigator & { serial?: SerialLike; bluetooth?: BluetoothLike; usb?: UsbLike };
 const serial = () => (typeof navigator === "undefined" ? undefined : nav().serial);
 const bluetooth = () => (typeof navigator === "undefined" ? undefined : nav().bluetooth);
+const usbApi = () => (typeof navigator === "undefined" ? undefined : nav().usb);
 
 /** serviços de impressão das marcas mais comuns: o navegador só mostra o que for pedido antes */
 const BLE_SERVICES = [0x18f0, 0xff00, 0xffe0, 0xfee7, 0xffb0, "e7810a71-73ae-499d-8c15-faa9aef0c3f2", "49535343-fe7d-4ae5-8fa9-9fafd205e455", "0000ae30-0000-1000-8000-00805f9b34fb"];
 
-export type PrinterVia = "serial" | "ble";
+/** Classe de impressora do USB; algumas das mais baratas se apresentam com a do fabricante */
+const USB_PRINTER = 0x07;
+const USB_VENDOR = 0xff;
+export type { PrinterVia };
+const VIAS: readonly unknown[] = ["serial", "ble", "usb", "system"] satisfies PrinterVia[];
+const NAMELESS: Record<PrinterVia, string> = { serial: "Impressora Bluetooth", ble: "Impressora Bluetooth", usb: "Impressora USB", system: "Impressora do computador" };
+/** O navegador não abriu a lista dele */
+export const noList = (via: PrinterVia | null) => (via === "system" ? "Não deu para conectar. Tente de novo." : `Não deu para abrir a lista de impressoras. ${via === "usb" ? "Confira o cabo USB" : "Ligue o Bluetooth do aparelho"} e tente de novo.`);
 /** Só importa no cabo serial de verdade: Bluetooth e porta virtual aceitam qualquer uma */
 export const BAUDS = [9600, 19200, 38400, 57600, 115200] as const;
 const BAUD = 9600;
@@ -56,18 +85,18 @@ type Saved = { via: PrinterVia; name: string; model?: string; /** velocidade da 
 
 const savedStore = createLocalStore<Saved>("vitraa:impressora:aparelho", null, (v) => {
   const r = v as { via?: unknown; name?: unknown; model?: unknown; baud?: unknown } | null;
-  return r && (r.via === "serial" || r.via === "ble") ? { via: r.via, name: typeof r.name === "string" && r.name ? r.name.slice(0, 60) : "Impressora Bluetooth", ...(typeof r.model === "string" && r.model ? { model: r.model.slice(0, 60) } : {}), ...((BAUDS as readonly unknown[]).includes(r.baud) && r.baud !== BAUD ? { baud: r.baud as number } : {}) } : null;
+  return r && VIAS.includes(r.via) ? { via: r.via as PrinterVia, name: typeof r.name === "string" && r.name ? r.name.slice(0, 60) : NAMELESS[r.via as PrinterVia], ...(typeof r.model === "string" && r.model ? { model: r.model.slice(0, 60) } : {}), ...((BAUDS as readonly unknown[]).includes(r.baud) && r.baud !== BAUD ? { baud: r.baud as number } : {}) } : null;
 });
 
 /**
  * O que se descobriu dela com o uso. `talks`: já respondeu direito como está, dá para perguntar antes de cada pedido ·
- * `ok`: a loja viu o teste no papel e disse que saiu certo. Fica fora de `savedStore` porque gravar lá avisa as outras
+ * `ok`: a loja viu o teste no papel e disse que saiu certo · `silent`: na impressora do computador, sai sem abrir janela. Fica fora de `savedStore` porque gravar lá avisa as outras
  * abas de que a impressora mudou, e a que estivesse imprimindo cortaria o pedido no meio.
  */
-type Known = { talks?: boolean; ok?: boolean };
+type Known = { talks?: boolean; ok?: boolean; silent?: boolean };
 const knownStore = createLocalStore<Known>("vitraa:impressora:conferida", {}, (v) => {
-  const r = v as { talks?: unknown; ok?: unknown } | null;
-  return { ...(r?.talks === true ? { talks: true } : {}), ...(r?.ok === true ? { ok: true } : {}) };
+  const r = v as { talks?: unknown; ok?: unknown; silent?: unknown } | null;
+  return { ...(r?.talks === true ? { talks: true } : {}), ...(r?.ok === true ? { ok: true } : {}), ...(r?.silent === true ? { silent: true } : {}) };
 });
 
 export type PrinterStatus = {
@@ -84,31 +113,37 @@ export type PrinterStatus = {
   cable: boolean;
   /** a loja conferiu o teste no papel */
   ok: boolean;
+  /** imprime sem ninguém tocar em nada. Só a do computador, aberta sem o atalho, não faz isso: abre uma janela por pedido */
+  alone: boolean;
   /** ela mesma avisou o que tem (sem papel, tampa aberta): nada foi enviado */
   blocked: boolean;
   /** o papel está acabando */
   low: boolean;
 };
-const NONE: PrinterStatus = { state: "none", name: null, error: null, via: null, model: null, baud: BAUD, cable: false, ok: false, blocked: false, low: false };
+const NONE: PrinterStatus = { state: "none", name: null, error: null, via: null, model: null, baud: BAUD, cable: false, ok: false, alone: true, blocked: false, low: false };
 let status: PrinterStatus = NONE;
 let port: SerialPortLike | null = null;
 let device: BleDevice | null = null;
+let usb: UsbDevice | null = null;
+/** tem por onde imprimir agora */
+const linked = () => Boolean(port || device || usb) || savedStore.get()?.via === "system";
 let low = false;
 let restoring: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
 function set(state: PrinterStatus["state"], error: string | null = null, blocked = false) {
   const saved = savedStore.get();
-  status = saved ? { state, name: saved.name, error, via: saved.via, model: saved.model ?? null, baud: saved.baud ?? BAUD, cable: Boolean(port?.getInfo) && !port?.getInfo?.().bluetoothServiceClassId, ok: knownStore.get().ok === true, blocked, low } : { ...NONE, error };
+  status = saved ? { state, name: saved.name, error, via: saved.via, model: saved.model ?? null, baud: saved.baud ?? BAUD, cable: Boolean(port?.getInfo) && !port?.getInfo?.().bluetoothServiceClassId, ok: knownStore.get().ok === true, alone: saved.via !== "system" || knownStore.get().silent === true, blocked, low } : { ...NONE, error };
   listeners.forEach((l) => l());
 }
 
 /** tablet com "site para computador" ligado não diz Android no nome do navegador, mas o processador entrega */
 const onAndroid = () => /android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 0 && /linux (arm|aarch)/i.test(navigator.platform));
-export type PrinterSupport = { serial: boolean; ble: boolean; host: PrinterHost };
+export type PrinterSupport = { serial: boolean; ble: boolean; usb: boolean; /** Windows: o cabo USB imprime pelo driver, na janela do sistema */ system: boolean; host: PrinterHost };
 export const printerSupport = (): PrinterSupport => {
-  const has = { serial: Boolean(serial()), ble: Boolean(bluetooth()) };
-  return { ...has, host: !has.serial && !has.ble ? "none" : onAndroid() ? "android" : "pc" };
+  const has = { serial: Boolean(serial()), ble: Boolean(bluetooth()), usb: Boolean(usbApi()) };
+  const none = !has.serial && !has.ble && !has.usb;
+  return { ...has, system: !none && /windows/i.test(navigator.userAgent), host: none ? "none" : onAndroid() ? "android" : "pc" };
 };
 
 /**
@@ -116,17 +151,20 @@ export const printerSupport = (): PrinterSupport => {
  * chamada: o Bluetooth pode ter ligado depois de a página abrir.
  */
 export function restorePrinter(): Promise<void> {
-  if (port || device) return Promise.resolve();
+  if (port || device || usb) return Promise.resolve();
   return (restoring ??= (async () => {
     const saved = savedStore.get();
     if (!saved) return;
     try {
       if (saved.via === "serial") port = (await serial()?.getPorts())?.at(-1) ?? null;
-      else device = (await bluetooth()?.getDevices?.())?.find((d) => d.name === saved.name) ?? null;
+      else if (saved.via === "usb") {
+        const allowed = (await usbApi()?.getDevices()) ?? [];
+        usb = allowed.find((d) => d.productName === saved.name) ?? allowed.at(-1) ?? null;
+      } else if (saved.via === "ble") device = (await bluetooth()?.getDevices?.())?.find((d) => d.name === saved.name) ?? null;
     } catch {
       /* permissão retirada: cai no "toque para reconectar" */
     }
-    if (port || device) {
+    if (linked()) {
       if (status.state === "none" || status.state === "lost") set("ready");
     } else if (status.state !== "lost") set("lost");
   })().finally(() => {
@@ -138,13 +176,23 @@ export function restorePrinter(): Promise<void> {
 function changedElsewhere() {
   turn++;
   dropOpening?.();
-  port = device = null;
+  port = device = usb = null;
   status = NONE;
   void closeNow().then(() => {
     if (savedStore.get()) return restorePrinter();
     set("none");
   });
 }
+
+/** Cabo de volta: quem tem número de série volta sozinha; as outras, o Chrome pede para escolher de novo */
+const plugged = () => {
+  if (savedStore.get()?.via === "usb" && !usb) void restorePrinter();
+};
+const unplugged = (e: Event) => {
+  if (!usb || (e as Event & { device?: unknown }).device !== usb) return;
+  usb = null;
+  void closeNow(false).then(restorePrinter);
+};
 
 let offStorage: (() => void) | null = null;
 export const watchPrinter = (l: () => void) => {
@@ -155,7 +203,14 @@ export const watchPrinter = (l: () => void) => {
       else if (e.key === knownStore.key) set(status.state, status.error, status.blocked);
     };
     window.addEventListener("storage", onStorage);
-    offStorage = () => window.removeEventListener("storage", onStorage);
+    const api = usbApi();
+    api?.addEventListener?.("connect", plugged);
+    api?.addEventListener?.("disconnect", unplugged);
+    offStorage = () => {
+      window.removeEventListener("storage", onStorage);
+      api?.removeEventListener?.("connect", plugged);
+      api?.removeEventListener?.("disconnect", unplugged);
+    };
   }
   void restorePrinter();
   return () => {
@@ -193,14 +248,16 @@ function quiet(f: () => Promise<void>): Promise<void> {
 export async function choosePrinter(via: PrinterVia, pick?: string | null, apply?: () => void): Promise<boolean> {
   let nextPort: SerialPortLike | null = null;
   let nextDevice: BleDevice | null = null;
+  let nextUsb: UsbDevice | null = null;
   try {
     if (via === "serial") nextPort = await serial()!.requestPort(...(onAndroid() ? [SPP_ONLY] : []));
-    else nextDevice = await bluetooth()!.requestDevice({ acceptAllDevices: true, optionalServices: BLE_SERVICES });
+    else if (via === "usb") nextUsb = await usbApi()!.requestDevice({ filters: [{ classCode: USB_PRINTER }, ...(onAndroid() ? [{ classCode: USB_VENDOR }] : [])] });
+    else if (via === "ble") nextDevice = await bluetooth()!.requestDevice({ acceptAllDevices: true, optionalServices: BLE_SERVICES });
   } catch (e) {
     if (e instanceof DOMException && (e.name === "NotFoundError" || e.name === "AbortError")) return false;
     throw e;
   }
-  const changed = port !== nextPort || device !== nextDevice;
+  const changed = port !== nextPort || device !== nextDevice || usb !== nextUsb || savedStore.get()?.via !== via;
   // quem esperava a antiga voltar desiste já; quem está com papel saindo termina antes
   turn++;
   if (changed) dropOpening?.();
@@ -211,10 +268,12 @@ export async function choosePrinter(via: PrinterVia, pick?: string | null, apply
     const devices = (await bluetooth()?.getDevices?.().catch(() => [])) ?? [];
     for (const p of new Set([...ports, port])) if (p && p !== nextPort) await p.forget?.().catch(() => {});
     for (const d of new Set([...devices, device])) if (d && d !== nextDevice) await d.forget?.().catch(() => {});
+    for (const u of new Set([...((await usbApi()?.getDevices().catch(() => [])) ?? []), usb])) if (u && u !== nextUsb) await u.forget?.().catch(() => {});
     // a imagem cortada ficou na outra impressora
-    if (changed && (port || device)) cutShort.set(false);
+    if (changed && (port || device || usb)) cutShort.set(false);
     port = nextPort;
     device = nextDevice;
+    usb = nextUsb;
     if (changed) low = false;
     apply?.();
     const old = savedStore.get();
@@ -222,7 +281,7 @@ export async function choosePrinter(via: PrinterVia, pick?: string | null, apply
     const baud = pick === undefined ? old?.baud : undefined;
     // só reconectou: o que se sabe dela continua valendo
     if (pick !== undefined) knownStore.set({});
-    savedStore.set({ via, name: nextDevice?.name || "Impressora Bluetooth", ...(model ? { model } : {}), ...(baud ? { baud } : {}), mark: Math.random() });
+    savedStore.set({ via, name: nextDevice?.name || nextUsb?.productName || NAMELESS[via], ...(model ? { model } : {}), ...(baud ? { baud } : {}), mark: Math.random() });
     turn++;
     set("ready");
   });
@@ -246,21 +305,29 @@ export const setPrinterBaud = (baud: number) =>
 export function printerChecked(ok: boolean, forced = false) {
   const known = knownStore.get();
   if (!savedStore.get() || (Boolean(known.ok) === ok && !(forced && known.talks))) return;
-  knownStore.set({ ...(known.talks && !forced ? { talks: true } : {}), ...(ok ? { ok: true } : {}) });
+  knownStore.set({ ...(known.talks && !forced ? { talks: true } : {}), ...(ok ? { ok: true } : {}), ...(known.silent ? { silent: true } : {}) });
+  set(status.state, status.error, status.blocked);
+}
+
+/** Impressora do computador: a loja viu se o teste saiu direto ou se abriu uma janela */
+export function printerSilent(yes: boolean) {
+  if (savedStore.get()?.via !== "system") return;
+  knownStore.set((k) => ({ ...(k.ok ? { ok: true } : {}), ...(yes ? { silent: true } : {}) }));
   set(status.state, status.error, status.blocked);
 }
 
 export async function forgetPrinter() {
   turn++;
   dropOpening?.();
-  const [oldPort, oldDevice] = [port, device];
-  port = device = null;
+  const [oldPort, oldDevice, oldUsb] = [port, device, usb];
+  port = device = usb = null;
   savedStore.remove();
   knownStore.remove();
   set("none");
   await closeNow();
   await oldPort?.forget?.().catch(() => {});
   await oldDevice?.forget?.().catch(() => {});
+  await oldUsb?.forget?.().catch(() => {});
 }
 
 /* -------------------------------- impressão -------------------------------- */
@@ -274,18 +341,25 @@ export class PrinterError extends Error {
     readonly swapped = false,
     /** a própria impressora avisou o problema, e nada foi enviado */
     readonly blocked = false,
+    /** depende da pessoa: tentar de novo em seguida não muda nada */
+    readonly final = false,
   ) {
     super(message);
   }
 }
 const RECONNECT = "Toque em Reconectar para a impressora voltar.";
 const OFFLINE = "A impressora não respondeu. Veja se ela está ligada, com papel, perto do aparelho e sem outro celular conectado nela.";
+const OFFLINE_USB = "A impressora não respondeu. Veja se ela está ligada, com papel e com o cabo USB bem encaixado dos dois lados.";
+const USB_TAKEN = "Outro programa ou outra aba está usando a impressora. Feche, tire o cabo USB e ligue de novo.";
+const USB_PERMIT = "O Android não deu permissão para usar a impressora. Tente de novo e toque em Permitir.";
+const OFFLINE_SYSTEM = "O navegador não conseguiu imprimir. No Windows, veja se a impressora está ligada e como padrão, e tente de novo.";
+const offline = () => ({ usb: OFFLINE_USB, system: OFFLINE_SYSTEM, serial: OFFLINE, ble: OFFLINE })[savedStore.get()?.via ?? "serial"];
 const BUSY = "A impressora ainda está presa na impressão anterior. Veja se tem papel. Se ela não voltar, desligue e ligue.";
 
 const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
 function within<T>(p: Promise<T>, ms: number): Promise<T> {
   return new Promise((ok, fail) => {
-    const id = window.setTimeout(() => fail(new PrinterError(OFFLINE)), ms);
+    const id = window.setTimeout(() => fail(new PrinterError(offline())), ms);
     p.then(ok, fail).finally(() => window.clearTimeout(id));
   });
 }
@@ -301,6 +375,8 @@ const bleRank = (c: GattChar) => {
 type Open = {
   write: (part: Uint8Array) => Promise<void>;
   size: number;
+  /** uma parte que não terminou pode ter entrado em pedaços: só a impressora sabe quanto */
+  cuts?: boolean;
   close: (flush: boolean) => Promise<void>;
   /** espera o navegador entregar o fim do pedido: até aqui ele só está na memória dele */
   flush?: () => Promise<void>;
@@ -342,13 +418,14 @@ const ANSWER_MS = 1500;
  * Ouve as respostas da impressora, uma leitura só por conexão. Não respondeu uma vez, não se pergunta mais até
  * reconectar: a resposta atrasada de uma pergunta passaria por resposta da seguinte.
  */
-function listen(p: SerialPortLike) {
-  let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+type Reader = { read(): Promise<{ value?: Uint8Array; done: boolean }>; cancel(): Promise<void>; releaseLock(): void };
+function listen(getReader: () => Reader | null) {
+  let reader: Reader | null = null;
   let mute = false;
   let got: ((b: number | null) => void) | null = null;
   const start = () => {
     try {
-      reader = p.readable?.getReader() ?? null;
+      reader = getReader();
     } catch {
       /* outra leitura aberta: segue sem ouvir */
     }
@@ -427,7 +504,7 @@ async function openSerial(p: SerialPortLike, baud: number): Promise<Open> {
     await p.close().catch(() => {});
     throw new PrinterError(OFFLINE);
   }
-  const ear = listen(p);
+  const ear = listen(() => (p.readable?.getReader() as Reader | undefined) ?? null);
   return {
     size: 1024,
     write: (part) => writer!.write(part),
@@ -452,6 +529,89 @@ async function openSerial(p: SerialPortLike, baud: number): Promise<Open> {
   };
 }
 
+/** Por onde a impressora recebe (e, se houver, responde). A classe de impressora vem antes da do fabricante */
+function usbPath(d: UsbDevice) {
+  const paths = (d.configuration?.interfaces ?? []).flatMap((i) =>
+    i.alternates.flatMap((a) => {
+      const end = (direction: "in" | "out") => a.endpoints.find((e) => e.type === "bulk" && e.direction === direction)?.endpointNumber;
+      const out = end("out");
+      const rank = a.interfaceClass === USB_PRINTER ? (a.interfaceProtocol === 4 ? 2 : 0) : a.interfaceClass === USB_VENDOR ? 1 : 3;
+      return out === undefined || rank === 3 ? [] : [{ number: i.interfaceNumber, alternate: a.alternateSetting, out, back: end("in"), rank }];
+    }),
+  );
+  return paths.sort((a, b) => a.rank - b.rank || a.alternate - b.alternate)[0] ?? null;
+}
+
+/** A janela de permissão do Android que ainda não teve resposta */
+let asking: { device: UsbDevice; opening: Promise<void> } | null = null;
+
+async function openUsb(d: UsbDevice): Promise<Open> {
+  // sobrou aberta sem dono (uma tentativa que demorou demais)
+  if (d.opened) await d.close().catch(() => {});
+  // na primeira vez o Android pergunta se o Chrome pode usar a impressora: a pessoa precisa de tempo para ler.
+  // Ninguém respondeu? A pergunta continua na tela, e a próxima tentativa espera por ela em vez de abrir outra
+  const opening = asking?.device === d ? asking.opening : d.open();
+  const mine = (asking = { device: d, opening });
+  let answered = false;
+  opening
+    .catch(() => {})
+    .then(() => {
+      answered = true;
+      if (asking === mine) asking = null;
+    });
+  const phone = /Android/i.test(navigator.userAgent);
+  try {
+    await within(opening, 45_000).catch((e: unknown) => {
+      if (phone && (!answered || (e instanceof DOMException && e.name === "SecurityError"))) throw new PrinterError(USB_PERMIT, false, false, false, true);
+      throw e;
+    });
+    if (!d.configuration) await within(d.selectConfiguration(1), 10_000);
+    const path = usbPath(d);
+    if (!path) throw new PrinterError("Este aparelho não aceita impressão pelo cabo. Confira se escolheu a impressora na lista.");
+    await within(d.claimInterface(path.number), 10_000);
+    if (path.alternate) await within(d.selectAlternateInterface(path.number, path.alternate), 10_000);
+    const { out, back } = path;
+    const ear = listen(() =>
+      back === undefined
+        ? null
+        : {
+            read: async () => {
+              const r = await d.transferIn(back, 64);
+              if (r.status !== "ok" || !r.data) return { done: true };
+              const value = new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength);
+              // tem impressora que responde vazio sem parar
+              if (!value.length) await wait(100);
+              return { value, done: false };
+            },
+            cancel: async () => {},
+            releaseLock: () => {},
+          },
+    );
+    // só termina quando a impressora recebeu: sem papel, fica esperando, e o prazo de quem chama corta
+    const write = async (part: Uint8Array) => {
+      const { status } = await d.transferOut(out, part);
+      if (status === "ok") return;
+      if (status === "stall") await d.clearHalt?.("out", out).catch(() => {});
+      throw new PrinterError(OFFLINE_USB);
+    };
+    return {
+      // pequenas: a que parou no meio não conta como enviada, e pouco papel sai sem se saber
+      size: 1024,
+      cuts: true,
+      write,
+      ask: async (question) => (ear.ready() ? ear.after(() => write(question)) : null),
+      close: async () => {
+        await ear.stop();
+        await Promise.race([d.close().catch(() => {}), wait(3000)]);
+      },
+    };
+  } catch (e) {
+    // abriu depois de ninguém mais querer (a não ser que outra tentativa já esteja esperando por ela)
+    opening.then(() => (asking && asking !== mine ? undefined : d.close())).catch(() => {});
+    throw e instanceof DOMException && (e.name === "SecurityError" || e.name === "NetworkError" || e.name === "InvalidStateError") ? new PrinterError(USB_TAKEN) : e;
+  }
+}
+
 async function openBle(d: BleDevice): Promise<Open> {
   if (!d.gatt) throw new PrinterError(OFFLINE);
   const server = await within(d.gatt.connect(), 20_000);
@@ -472,7 +632,7 @@ async function openBle(d: BleDevice): Promise<Open> {
   throw new PrinterError("Este aparelho não aceita impressão pelo navegador. Confira se escolheu a impressora na lista.");
 }
 
-const connect = (baud: number) => (port ? openSerial(port, baud) : device ? openBle(device) : Promise.reject(new PrinterError("Toque em Reconectar para escolher a impressora de novo.")));
+const connect = (baud: number) => (port ? openSerial(port, baud) : device ? openBle(device) : usb ? openUsb(usb) : Promise.reject(new PrinterError("Toque em Reconectar para escolher a impressora de novo.")));
 
 /**
  * Parou no meio de uma imagem: a impressora ainda espera o resto dela antes do próximo comando.
@@ -506,6 +666,7 @@ async function send(bytes: Uint8Array, at: number, { begin, probe, force, baud =
   let sent = 0;
   for (let attempt = 0; ; attempt++) {
     let started = false;
+    let cuts = false;
     try {
       if (!open) {
         open = await connectNow(baud);
@@ -523,6 +684,7 @@ async function send(bytes: Uint8Array, at: number, { begin, probe, force, baud =
         if (at !== turn) throw new PrinterError(SWAPPED, false, true);
       }
       started = true;
+      cuts = open.cuts ?? false;
       begin?.();
       cutShort.set(true);
       await write(open, bytes, (n) => (sent = n));
@@ -544,7 +706,9 @@ async function send(bytes: Uint8Array, at: number, { begin, probe, force, baud =
       }
       await closeNow(false);
       if (sent > 0) throw new PrinterError("A impressão parou no meio. Veja se acabou o papel.", true);
-      if (started) cutShort.set(false);
+      // pelo cabo USB a impressora fica com o que coube da parte que não terminou: pode estar no meio da imagem
+      if (started && !cuts) cutShort.set(false);
+      if (e instanceof PrinterError && e.final) throw e;
       // conexão guardada que caiu, ou ainda presa em outra aba: mais uma chance. Com papel já saindo, não
       if (attempt > 0 || at !== turn) throw e instanceof DOMException && e.name === "InvalidStateError" ? new PrinterError(BUSY) : e;
       await wait(1200);
@@ -554,6 +718,11 @@ async function send(bytes: Uint8Array, at: number, { begin, probe, force, baud =
         port = null;
         await restorePrinter();
         if (!port) throw new PrinterError(RECONNECT);
+      }
+      if (savedStore.get()?.via === "usb") {
+        usb = null;
+        await restorePrinter();
+        if (!usb) throw new PrinterError(RECONNECT);
       }
     }
   }
@@ -590,10 +759,12 @@ export type SendOptions = {
   /** a loja viu o aviso da impressora e quer imprimir assim mesmo */
   force?: boolean;
 };
-export function sendToPrinter(bytes: Uint8Array, { skip, begin, done, probe, force, baud, turn: at = turn }: SendOptions = {}): Promise<boolean> {
+/** O que vai para a impressora: comandos, ou as folhas prontas quando quem imprime é o sistema do computador */
+export type Job = Uint8Array | Sheets;
+export function sendToPrinter(what: Job, { skip, begin, done, probe, force, baud, turn: at = turn }: SendOptions = {}): Promise<boolean> {
   const job = queue.then(async () => {
     await restorePrinter();
-    if (!port && !device) {
+    if (!linked()) {
       const known = savedStore.get() !== null;
       set(known ? "lost" : "none");
       throw new PrinterError(known ? RECONNECT : "Nenhuma impressora conectada.");
@@ -602,7 +773,14 @@ export function sendToPrinter(bytes: Uint8Array, { skip, begin, done, probe, for
       if (at !== turn) throw new PrinterError(SWAPPED, false, true);
       if (skip?.()) return false;
       set("printing");
-      await send(bytes, at, { begin, probe, force, baud });
+      const system = savedStore.get()?.via === "system";
+      // montado para o outro tipo de impressora: quem chamou monta de novo
+      if (system === what instanceof Uint8Array) throw new PrinterError(SWAPPED, false, true);
+      if (what instanceof Uint8Array) await send(what, at, { begin, probe, force, baud });
+      else {
+        begin?.();
+        await printSheets(what);
+      }
       done?.();
       return true;
     };
@@ -611,9 +789,9 @@ export function sendToPrinter(bytes: Uint8Array, { skip, begin, done, probe, for
       set("ready");
       return sent;
     } catch (e) {
-      const error = e instanceof PrinterError ? e : new PrinterError(OFFLINE);
+      const error = e instanceof PrinterError ? e : new PrinterError(offline());
       // o recado é da impressora que saiu: a nova está pronta
-      if (at !== turn || (!port && !device)) set(port || device ? "ready" : savedStore.get() ? "lost" : "none");
+      if (at !== turn || !linked()) set(linked() ? "ready" : savedStore.get() ? "lost" : "none");
       else set("error", error.message, error.blocked);
       throw error;
     }

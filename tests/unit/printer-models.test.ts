@@ -1,7 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CONFIG, LIMITS, paperDots, testHeight, withPaper } from "@/lib/printer/config";
-import { OTHER_PAPERS, PRINTER_MODELS, configFor, configForOther, devMessage, fitFor, imageOf, labelSizes, modelById, searchModels, testMessage, type PrinterModel } from "@/lib/printer/models";
+import { OTHER_PAPERS, PRINTER_MODELS, configFor, configForOther, devMessage, fitFor, imageOf, labelSizes, modelById, searchModels, testMessage, waysFor, type PrinterModel } from "@/lib/printer/models";
 
 const model = (o: Partial<PrinterModel> = {}): PrinterModel => ({ id: "x-1", brand: "Marca", name: "X-1", about: "Cupom de 80 mm", kind: "roll", width: 80, dpi: 203, lang: "escpos", cut: true, link: "spp", ok: "android", also: [], ...o });
 const LIST = [
@@ -71,6 +71,37 @@ describe("conecta neste aparelho?", () => {
     expect(fitFor(model({ ok: "pc" }), "android")).toBe("elsewhere");
     expect(fitFor(model({ ok: "pc" }), "pc")).toBe("yes");
     for (const d of ["android", "pc", "none"] as const) expect(fitFor(model({ ok: "no" }), d)).toBe("no");
+  });
+});
+
+describe("por onde ela imprime", () => {
+  const usb = model({ link: "usb" });
+  it("só cabo USB: direto no Android, no Mac e no ChromeOS; no Windows, pelo driver", () => {
+    expect(waysFor(usb, "android")).toEqual(["usb"]);
+    expect(waysFor(usb, "pc")).toEqual(["usb"]);
+    expect(waysFor(usb, "pc", true)).toEqual(["system"]);
+    expect(waysFor(usb, "none")).toEqual([]);
+  });
+  it("de mesa com porta serial: no computador a serial vem antes; no Android sobra o cabo", () => {
+    const desk = model({ link: "com", ok: "pc", usb: true });
+    expect(waysFor(desk, "pc", true)).toEqual(["serial", "system"]);
+    expect(waysFor(desk, "android")).toEqual(["usb"]);
+    expect(fitFor(desk, "android")).toBe("yes");
+    expect(waysFor(model({ link: "com", ok: "pc" }), "android")).toEqual([]);
+  });
+  it("Bluetooth continua como era, e a fora da lista tenta de tudo", () => {
+    expect(waysFor(model({ link: "spp" }), "android")).toEqual(["serial", "ble"]);
+    expect(waysFor(model({ link: "ble" }), "android")).toEqual(["ble", "serial"]);
+    expect(waysFor(null, "android")).toEqual(["serial", "ble", "usb"]);
+    expect(waysFor(null, "pc", true)).toEqual(["serial", "ble", "system"]);
+  });
+  it("toda impressora marcada como compatível tem um caminho no aparelho dela", () => {
+    for (const m of PRINTER_MODELS)
+      for (const host of ["android", "pc"] as const) if (fitFor(m, host) === "yes") expect(waysFor(m, host), `${m.id} ${host}`).not.toEqual([]);
+  });
+  it("a Oásis OIA-8371 está na lista, por qualquer jeito de escrever", () => {
+    for (const q of ["oasis", "OIA-8371", "oia8371", "oásis market"]) expect(searchModels(q).map((m) => m.id), q).toContain("oasis-oia-8371");
+    expect(modelById("oasis-oia-8371")).toMatchObject({ link: "usb", width: 80, cut: true, untested: true });
   });
 });
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Bluetooth, Check, ChevronDown, Minus, Plus, Printer } from "lucide-react";
+import { Check, ChevronDown, Minus, Plus, Printer } from "lucide-react";
 import type { BoardOrder } from "@/lib/orders";
 import { cn } from "@/lib/utils";
 import { toast } from "@/components/ui/toast";
@@ -27,11 +27,11 @@ import { hasCopies, type TicketOrder, type TicketStore } from "@/lib/printer/tic
 import { pollOutcome, toastSignedOut } from "../poll-outcome";
 import { SectionHead, SURFACE } from "../surface";
 import { configFor, fullName, modelById } from "@/lib/printer/models";
-import { BAUDS, choosePrinter, forgetPrinter, printerSupport, sendToPrinter, setPrinterBaud, usePrinter, type PrinterSupport } from "./device";
+import { BAUDS, choosePrinter, forgetPrinter, printerSupport, sendToPrinter, setPrinterBaud, usePrinter, noList, type PrinterSupport } from "./device";
 import { PrinterPhoto, PrinterPicker, type Fit } from "./printer-picker";
 import { PrinterTest } from "./printer-test";
-import { drawPage, orderBytes, orderPages, type Page } from "./render";
-import { printerStores } from "./state";
+import { drawPage, orderPages, type Page } from "./render";
+import { orderJob, printerStores } from "./state";
 
 const KINDS: { key: CopyKind; label: string; short: string; hint: string }[] = [
   { key: "full", label: "Pedido completo", short: "Completo", hint: "Itens, valores, cliente e endereço" },
@@ -132,13 +132,14 @@ export function PrinterSettings({
       <div className="contents lg:grid lg:gap-5">
         <Connection
           slug={slug}
+          board={team ? `/equipe/${team}` : "/painel/pedidos"}
           phone={support}
           config={config}
           onFit={(fit) => stores.config.set(fit)}
           onTest={async () => {
-            const bytes = await orderBytes(order, config, store);
-            if (!bytes) throw new Error("Escolha pelo menos uma via em “O que imprimir”.");
-            await sendToPrinter(bytes);
+            const job = await orderJob(order, config, store);
+            if (!job) throw new Error("Escolha pelo menos uma via em “O que imprimir”.");
+            await sendToPrinter(job);
           }}
           auto={auto.on}
           onAuto={() => turnOn(slug, team)}
@@ -158,7 +159,7 @@ const Card = ({ children, className }: { children: ReactNode; className?: string
 
 /* -------------------------------- conexão -------------------------------- */
 
-function Connection({ slug, phone, config, onFit, onTest, auto, onAuto }: { slug: string; phone: string; config: PrinterConfig; onFit: (fit: Fit) => void; /** imprime o pedido de exemplo */ onTest: () => Promise<void>; auto: boolean; onAuto: () => Promise<boolean> }) {
+function Connection({ slug, board, phone, config, onFit, onTest, auto, onAuto }: { slug: string; /** onde o atalho do Windows abre */ board: string; phone: string; config: PrinterConfig; onFit: (fit: Fit) => void; /** imprime o pedido de exemplo */ onTest: () => Promise<void>; auto: boolean; onAuto: () => Promise<boolean> }) {
   const printer = usePrinter();
   const [busy, setBusy] = useState<"choose" | null>(null);
   const [testing, setTesting] = useState(false);
@@ -178,7 +179,7 @@ function Connection({ slug, phone, config, onFit, onTest, auto, onAuto }: { slug
     try {
       if (await choosePrinter(printer.via ?? "serial")) toast.success("Impressora de volta.");
     } catch {
-      toast.error("Não deu para abrir a lista de impressoras. Ligue o Bluetooth do aparelho e tente de novo.");
+      toast.error(noList(printer.via));
     } finally {
       setBusy(null);
     }
@@ -205,7 +206,7 @@ function Connection({ slug, phone, config, onFit, onTest, auto, onAuto }: { slug
                 ? "O aparelho pediu para escolher de novo."
                 : printer.state === "printing"
                   ? "Imprimindo…"
-                  : (printer.error ?? (printer.low ? "O papel está acabando." : printer.ok ? "Pronta neste aparelho." : "Conectada. Falta conferir o teste no papel."))}
+                  : (printer.error ?? (printer.low ? "O papel está acabando." : !printer.alone && printer.ok ? "Conectada, mas ainda abre uma janela a cada pedido." : printer.ok ? "Pronta neste aparelho." : "Conectada. Falta conferir o teste no papel."))}
           </p>
         </div>
       </div>
@@ -234,7 +235,7 @@ function Connection({ slug, phone, config, onFit, onTest, auto, onAuto }: { slug
           </button>
         ) : (
           <button type="button" onClick={() => (printer.state === "lost" ? void reconnect() : setPicking(true))} disabled={busy !== null || !support} className={main}>
-            <Bluetooth className="size-4" /> {printer.state === "lost" ? "Reconectar" : "Conectar impressora"}
+            <Printer className="size-4" /> {printer.state === "lost" ? "Reconectar" : "Conectar impressora"}
           </button>
         )}
         {!none && printer.state !== "none" && (
@@ -258,7 +259,7 @@ function Connection({ slug, phone, config, onFit, onTest, auto, onAuto }: { slug
           onClose={() => setPicking(false)}
         />
       )}
-      {testing && <PrinterTest slug={slug} model={model} phone={phone} config={config} onConfig={(c) => onFit(() => c)} onSample={onTest} auto={auto} onAuto={onAuto} onClose={() => setTesting(false)} />}
+      {testing && <PrinterTest slug={slug} board={board} model={model} phone={phone} config={config} onConfig={(c) => onFit(() => c)} onSample={onTest} auto={auto} onAuto={onAuto} onClose={() => setTesting(false)} />}
     </Card>
   );
 }
@@ -300,9 +301,9 @@ function Auto({ slug, team, config, on, awake, onWhen }: { slug: string; team?: 
       <Switch
         className="[&>span:first-child>span:first-child]:text-[18px] [&>span:first-child>span:first-child]:font-semibold [&>span:first-child>span:first-child]:tracking-[-0.01em] [&>span:first-child>span:last-child]:text-[13.5px] [&>span:first-child>span:last-child]:leading-snug [&>span:first-child>span:last-child]:text-fg-2"
         label="Imprimir sozinho"
-        description={printer.state === "none" ? (on ? "Ligado. Volta a imprimir quando você conectar uma impressora." : "Conecte a impressora para ligar.") : !on && !printer.ok ? "Faça antes o teste da impressora, para nenhum pedido sair errado." : "Cada pedido novo sai uma vez, sem tocar em nada."}
+        description={printer.state === "none" ? (on ? "Ligado. Volta a imprimir quando você conectar uma impressora." : "Conecte a impressora para ligar.") : !printer.alone ? "Falta abrir o painel pelo atalho do Vitraa no Windows. Faça o teste da impressora para ver como." : !on && !printer.ok ? "Faça antes o teste da impressora, para nenhum pedido sair errado." : "Cada pedido novo sai uma vez, sem tocar em nada."}
         checked={on}
-        disabled={busy || (!on && printer.state === "none")}
+        disabled={busy || (!on && (printer.state === "none" || !printer.alone))}
         onChange={() => void toggle()}
       />
       {on && (
@@ -320,7 +321,7 @@ function Auto({ slug, team, config, on, awake, onWhen }: { slug: string; team?: 
           />
           <Switch label="Manter a tela acesa" description="Com a tela apagada, o Android para o painel e nada imprime." checked={awake} onChange={() => store.set((a) => ({ ...a, awake: !awake }))} />
           <p className="rounded-[18px] bg-bg p-4 text-[13.5px] leading-snug text-fg-2">
-            <b className="font-semibold text-ink">Deixe o painel aberto neste aparelho</b>, de preferência na tomada. Se a impressora desligar, o pedido espera e sai quando ela voltar.
+            <b className="font-semibold text-ink">Deixe o painel aberto neste aparelho</b>, de preferência na tomada. {printer.via === "system" ? "Se a impressora estiver desligada, o pedido fica na fila do Windows e sai quando ela ligar: não precisa mandar de novo." : printer.via === "usb" ? "Se a impressora desligar ou o cabo sair, o pedido espera. Quando ela voltar, pode ser preciso tocar em Reconectar." : "Se a impressora desligar, o pedido espera e sai quando ela voltar."}
           </p>
           {!hasCopies(config) && <p className="text-[13.5px] font-medium text-danger">Nenhuma via escolhida: nada vai sair. Escolha em “O que imprimir”.</p>}
         </>
@@ -488,6 +489,8 @@ function Contents({ config, save }: { config: PrinterConfig; save: (c: Partial<P
 function Advanced({ config, save }: { config: PrinterConfig; save: (c: Partial<PrinterConfig>) => void }) {
   const roll = config.kind === "roll";
   const printer = usePrinter();
+  // quem fala com ela é o driver: comando, avanço e corte se escolhem no Windows
+  const system = printer.via === "system";
   return (
     <details className={cn(SURFACE, "group min-w-0 p-5 sm:p-6")}>
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
@@ -498,7 +501,7 @@ function Advanced({ config, save }: { config: PrinterConfig; save: (c: Partial<P
         <ChevronDown className="size-5 shrink-0 text-fg-3 transition-transform group-open:rotate-180" />
       </summary>
       <div className="mt-5 grid gap-5">
-        <div className="grid gap-2">
+        {!system && <div className="grid gap-2">
           <p className="text-[13px] font-medium text-fg-2">Tipo de impressora</p>
           <GlassTabs
             label="Tipo de impressora"
@@ -512,10 +515,10 @@ function Advanced({ config, save }: { config: PrinterConfig; save: (c: Partial<P
             ]}
           />
           <p className="text-[12.5px] leading-snug text-fg-3">Se saírem letras e símbolos sem sentido, troque aqui.</p>
-        </div>
+        </div>}
         <div className="grid grid-cols-2 gap-3">
           <Mm label="Margem de cada lado" value={config.margin} limits={LIMITS.margin} onSave={(margin) => save({ margin })} />
-          {roll ? (
+          {system ? null : roll ? (
             <Mm label="Papel em branco no fim" value={config.feed} limits={LIMITS.feed} onSave={(feed) => save({ feed })} />
           ) : (
             <Mm label="Espaço entre etiquetas" value={config.gap} limits={LIMITS.gap} onSave={(gap) => save({ gap })} />
@@ -539,7 +542,7 @@ function Advanced({ config, save }: { config: PrinterConfig; save: (c: Partial<P
             <p className="text-[12.5px] leading-snug text-fg-3">Só muda algo com cabo serial. O número certo sai no autoteste: ligue a impressora segurando o botão de avanço.</p>
           </div>
         )}
-        {roll && <Switch label="Cortar o papel no fim" description="Só para impressora com guilhotina." checked={config.cut} onChange={() => save({ cut: !config.cut })} />}
+        {system ? <p className="text-[12.5px] leading-snug text-fg-3">Corte e papel em branco no fim se escolhem no Windows, nas preferências da impressora.</p> : roll && <Switch label="Cortar o papel no fim" description="Só para impressora com guilhotina." checked={config.cut} onChange={() => save({ cut: !config.cut })} />}
       </div>
     </details>
   );

@@ -1,22 +1,23 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, FileQuestion, FileX, Loader2, Minimize2, Printer, Scissors, StickyNote, Type } from "lucide-react";
+import { Check, Copy, FileQuestion, FileX, Loader2, Minimize2, Printer, Scissors, StickyNote, Type } from "lucide-react";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { Action, Actions, Window, dark, line } from "@/components/painel/addons/window";
 import { toast } from "@/components/ui/toast";
 import { paperDots, type PrinterConfig } from "@/lib/printer/config";
-import { SYMPTOMS, nextFix, type Setup, type Symptom } from "@/lib/printer/fix";
+import { SYMPTOMS, nextFix, systemFix, type Setup, type Symptom } from "@/lib/printer/fix";
 import { fullName, testMessage, type PrinterModel } from "@/lib/printer/models";
+import { windowsShortcut } from "@/lib/printer/shortcut";
 import { cn, whatsappLink } from "@/lib/utils";
-import { PrinterError, printerChecked, sendToPrinter, setPrinterBaud, usePrinter } from "./device";
-import { drawTest, testBytes } from "./render";
+import { PrinterError, printerChecked, printerNow, printerSilent, sendToPrinter, setPrinterBaud, usePrinter } from "./device";
+import { drawTest, testBytes, testSheets } from "./render";
 import { holdAuto } from "./state";
 
 const ICON = { symbols: <Type />, cut: <Scissors />, small: <Minimize2 />, blank: <StickyNote />, nothing: <FileX />, other: <FileQuestion /> };
 const OTHER = { key: "other", label: "Outro problema" } as const;
 
-type Step = { k: "printing" | "ask" | "done" } | { k: "tip"; say: string } | { k: "stuck"; problem: string } | { k: "error"; text: string; /** ela avisou, e nada saiu */ blocked: boolean; /** parou no meio */ partial: boolean };
+type Step = { k: "printing" | "ask" | "silent" | "shortcut" | "done" } | { k: "tip"; say: string } | { k: "stuck"; problem: string } | { k: "error"; text: string; /** ela avisou, e nada saiu */ blocked: boolean; /** parou no meio */ partial: boolean };
 
 /**
  * "Como saiu?": imprime um teste pequeno e, pela resposta da loja, muda uma coisa de cada vez e imprime de novo.
@@ -24,7 +25,7 @@ type Step = { k: "printing" | "ask" | "done" } | { k: "tip"; say: string } | { k
  * O ajuste em teste só passa a valer para os pedidos no "Saiu certo". Impressora já conferida segue imprimindo como
  * antes durante o teste; a que ainda não foi, espera.
  */
-export function PrinterTest({ slug, model, phone, config, onConfig, onSample, auto, onAuto, onClose }: { slug: string; model: PrinterModel | null; phone: string; config: PrinterConfig; onConfig: (c: PrinterConfig) => void; onSample: () => Promise<void>; auto: boolean; onAuto: () => Promise<boolean>; onClose: () => void }) {
+export function PrinterTest({ slug, board, model, phone, config, onConfig, onSample, auto, onAuto, onClose }: { slug: string; /** onde o atalho do Windows abre */ board: string; model: PrinterModel | null; phone: string; config: PrinterConfig; onConfig: (c: PrinterConfig) => void; onSample: () => Promise<void>; auto: boolean; onAuto: () => Promise<boolean>; onClose: () => void }) {
   const printer = usePrinter();
   const [tried, setTried] = useState<Setup[]>(() => [{ config, baud: printer.baud }]);
   const [step, setStep] = useState<Step>({ k: "printing" });
@@ -36,6 +37,7 @@ export function PrinterTest({ slug, model, phone, config, onConfig, onSample, au
   const forced = useRef(false);
   const [busy, setBusy] = useState(false);
   const now = tried[tried.length - 1];
+  const system = printer.via === "system";
 
   const lang = tried[0].config.lang;
   const print = useCallback(
@@ -44,7 +46,8 @@ export function PrinterTest({ slug, model, phone, config, onConfig, onSample, au
       forced.current = force;
       try {
         // com o comando trocado não se pergunta nada: a pergunta errada também sai como letra no papel
-        await sendToPrinter(await testBytes(setup.config), { probe: setup.config.lang === lang, baud: setup.baud, force });
+        const job = await (printerNow().via === "system" ? testSheets : testBytes)(setup.config);
+        await sendToPrinter(job, { probe: setup.config.lang === lang, baud: setup.baud, force });
         setStep({ k: "ask" });
       } catch (e) {
         const known = e instanceof PrinterError ? e : null;
@@ -67,7 +70,7 @@ export function PrinterTest({ slug, model, phone, config, onConfig, onSample, au
 
   const answer = (symptom: Symptom | "other", label: string) => {
     printerChecked(false);
-    const fix = symptom === "other" ? null : nextFix(symptom, tried, printer.cable, checked);
+    const fix = symptom === "other" ? null : system ? systemFix(symptom, tried, checked) : nextFix(symptom, tried, printer.cable, checked);
     if (fix?.setup) {
       setTried([...tried, fix.setup]);
       setSay(fix.say);
@@ -85,7 +88,11 @@ export function PrinterTest({ slug, model, phone, config, onConfig, onSample, au
     if (now.baud !== printer.baud) await setPrinterBaud(now.baud);
     printerChecked(true, forced.current);
     setBusy(false);
-    setStep({ k: "done" });
+    setStep({ k: system ? "silent" : "done" });
+  };
+  const silent = (yes: boolean) => {
+    printerSilent(yes);
+    setStep({ k: yes ? "done" : "shortcut" });
   };
   const restart = () => {
     setTried([tried[0]]);
@@ -113,7 +120,7 @@ export function PrinterTest({ slug, model, phone, config, onConfig, onSample, au
     onClose();
   };
   const help = step.k === "stuck" ? whatsappLink(phone, testMessage(model, step.problem, tried)) : null;
-  const title = { printing: "Imprimindo o teste", ask: "Como saiu?", tip: "Confira o papel", stuck: "Ainda não acertamos", error: step.k === "error" && step.partial ? "O teste parou no meio" : "O teste não saiu", done: "Impressora pronta" }[step.k];
+  const title = { printing: "Imprimindo o teste", ask: "Como saiu?", tip: "Confira o papel", stuck: "Ainda não acertamos", silent: "Abriu uma janela?", shortcut: "Falta criar o atalho", error: step.k === "error" && step.partial ? "O teste parou no meio" : "O teste não saiu", done: "Impressora pronta" }[step.k];
 
   return (
     <Window title={title} note={step.k === "ask" ? "Olhe o papel. Tem de aparecer uma barra preta de cada lado." : model ? fullName(model) : undefined} onClose={onClose} busy={busy}>
@@ -132,6 +139,7 @@ export function PrinterTest({ slug, model, phone, config, onConfig, onSample, au
             {help ? "Já tentamos o que dá para ajustar daqui. Mande para o dev: a mensagem já vai com o modelo e o que foi testado." : "Já tentamos o que dá para ajustar daqui. Confira na etiqueta embaixo dela se é impressora de cupom ou de etiqueta térmica."}
           </p>
         )}
+        {step.k === "silent" && <p className="rounded-[18px] bg-card p-4 text-[15px] leading-snug text-ink">Antes de sair no papel, apareceu a janela de impressão para você confirmar?</p>}
         {step.k === "done" && (
           <p className="flex items-center gap-3 rounded-[18px] bg-mint-soft p-4 text-[14.5px] font-medium leading-snug text-mint">
             <Check className="size-5 shrink-0" strokeWidth={2.6} aria-hidden /> Os pedidos vão sair com este ajuste.
@@ -152,6 +160,17 @@ export function PrinterTest({ slug, model, phone, config, onConfig, onSample, au
           </Actions>
         </>
       )}
+      {step.k === "silent" && (
+        <div className="grid gap-2.5">
+          <button type="button" onClick={() => silent(false)} className={dark}>
+            Sim, abriu a janela
+          </button>
+          <button type="button" onClick={() => silent(true)} className={line}>
+            Não, saiu direto
+          </button>
+        </div>
+      )}
+      {step.k === "shortcut" && <Shortcut board={board} onClose={onClose} />}
       {step.k === "tip" && (
         <button type="button" onClick={() => void print(now)} className={dark}>
           <Printer /> Imprimir de novo
@@ -203,6 +222,43 @@ export function PrinterTest({ slug, model, phone, config, onConfig, onSample, au
         </div>
       )}
     </Window>
+  );
+}
+
+/** Windows: o painel aberto por este atalho imprime sem perguntar */
+function Shortcut({ board, onClose }: { board: string; onClose: () => void }) {
+  const text = windowsShortcut(window.location.origin, board, navigator.userAgent);
+  const steps = ["Na área de trabalho do Windows, clique com o botão direito e escolha Novo › Atalho.", "Cole o texto abaixo, avance e dê o nome Vitraa.", "Abra o Vitraa por esse atalho e entre na sua conta (só na primeira vez).", "Lá dentro, volte em Impressora, conecte e faça este teste de novo."];
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success("Texto copiado.");
+    } catch {
+      toast.error("Não deu para copiar. Selecione o texto e copie.");
+    }
+  };
+  return (
+    <>
+      <p className="px-1 text-[14px] leading-snug text-fg-2">Com o painel aberto por um atalho do Windows, cada pedido sai sozinho na impressora padrão, sem janela.</p>
+      <ol className="grid gap-2.5 rounded-[18px] bg-card p-4 text-[14px] leading-snug text-fg">
+        {steps.map((t, i) => (
+          <li key={t} className="flex gap-2.5">
+            <span className="grid size-[22px] shrink-0 place-items-center rounded-full bg-ink text-[12px] font-semibold text-on-ink">{i + 1}</span>
+            {t}
+          </li>
+        ))}
+      </ol>
+      <p className="select-all rounded-[18px] bg-sunken p-4 font-mono text-[12.5px] leading-relaxed text-ink [overflow-wrap:anywhere]">{text}</p>
+      <div className="grid gap-2.5">
+        <button type="button" onClick={() => void copy()} className={dark}>
+          <Copy /> Copiar o texto
+        </button>
+        <button type="button" onClick={onClose} className={line}>
+          Fazer depois
+        </button>
+      </div>
+      <p className="px-1 text-[13px] leading-snug text-fg-2">Deixe essa janela do Vitraa aberta enquanto a loja estiver atendendo. Sem o atalho, você ainda imprime tocando em Imprimir no pedido.</p>
+    </>
   );
 }
 
