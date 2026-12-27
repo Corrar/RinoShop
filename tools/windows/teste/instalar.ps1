@@ -9,7 +9,10 @@ $tirar = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\VitraaImpres
 function Confere($nome, $ok) { if ($ok) { Write-Host "ok   $nome" } else { throw "FALHOU: $nome" } }
 function Estado { Invoke-RestMethod "http://127.0.0.1:28371/estado" -Headers @{ Origin = $site } }
 function Instala($arquivo) {
-  $p = Start-Process cmd.exe -ArgumentList "/d /c `"`"$arquivo`" < nul > `"$env:TEMP\tela.txt`" 2>&1`"" -Wait -PassThru -WindowStyle Hidden
+  $p = Start-Process cmd.exe -ArgumentList "/d /c `"`"$arquivo`" < nul > `"$env:TEMP\tela.txt`" 2>&1`"" -PassThru -WindowStyle Hidden
+  # não é -Wait: ele esperaria também o programa, que fica aberto
+  $null = $p.Handle
+  if (-not $p.WaitForExit(90000)) { Write-Host (Get-Content "$env:TEMP\tela.txt" -Raw); throw "a instalação não terminou" }
   Write-Host (Get-Content "$env:TEMP\tela.txt" -Raw)
   if (Test-Path "$pasta\instalacao.txt") { Write-Host (Get-Content "$pasta\instalacao.txt" -Raw) }
   $p.ExitCode
@@ -61,7 +64,9 @@ Confere "instala por cima com ele aberto" ((Instala $arquivo) -eq 0)
 Confere "continua um só" (@(Get-Process VitraaImpressora).Count -eq 1 -and (Get-Process VitraaImpressora).Id -ne $id)
 Confere "e lembra a escolha" ((Estado).abrir -eq $true)
 
-$p = Start-Process $exe -ArgumentList "--desinstalar --quieto" -Wait -PassThru
+$p = Start-Process $exe -ArgumentList "--desinstalar --quieto" -PassThru
+$null = $p.Handle
+if (-not $p.WaitForExit(60000)) { throw "não terminou de desinstalar" }
 Confere "desinstala" ($p.ExitCode -eq 0)
 for ($i = 0; $i -lt 20 -and (Test-Path $pasta); $i++) { Start-Sleep 1 }
 Confere "não deixa arquivo" (-not (Test-Path $pasta))

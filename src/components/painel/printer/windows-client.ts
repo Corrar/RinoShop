@@ -20,6 +20,9 @@ export async function appPermission(): Promise<Permission> {
   return "unknown";
 }
 
+/** Dá para procurar o programa sem ninguém ter tocado em nada? Só quando o navegador não vai perguntar */
+export const askQuietly = async () => ["granted", "unknown"].includes(await appPermission());
+
 const base = (port: number) => `http://127.0.0.1:${port}`;
 const ask = (port: number, path: string, init: RequestInit = {}, ms = 20_000) =>
   fetch(base(port) + path, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", ...init, signal: AbortSignal.timeout(ms), targetAddressSpace: "loopback" } as RequestInit);
@@ -116,7 +119,7 @@ export async function setWindowsStartup(on: boolean, path: string): Promise<bool
 
 /** Painel aberto com a automática ligada: o computador não dorme nos próximos minutos. Nunca abre a pergunta do navegador */
 export async function keepWindowsAwake(): Promise<void> {
-  if ((await appPermission()) === "denied") return;
+  if (!(await askQuietly())) return;
   try {
     if (port === null) await findWindowsApp();
     if (port !== null) await stateAt(port, 8_000, "?acordado=1");

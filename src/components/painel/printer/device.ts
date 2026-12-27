@@ -127,8 +127,10 @@ export type PrinterStatus = {
   queued: boolean;
   /** o que o Vitraa Impressora respondeu (palavra de APP_ERRORS) */
   code: string | null;
+  /** no Windows: qual das impressoras do computador */
+  target: string | null;
 };
-const NONE: PrinterStatus = { state: "none", name: null, error: null, via: null, model: null, baud: BAUD, cable: false, ok: false, alone: true, blocked: false, low: false, queued: false, code: null };
+const NONE: PrinterStatus = { state: "none", name: null, error: null, via: null, model: null, baud: BAUD, cable: false, ok: false, alone: true, blocked: false, low: false, queued: false, code: null, target: null };
 let status: PrinterStatus = NONE;
 let port: SerialPortLike | null = null;
 let device: BleDevice | null = null;
@@ -142,7 +144,7 @@ const listeners = new Set<() => void>();
 
 function set(state: PrinterStatus["state"], error: string | null = null, blocked = false, code: string | null = null) {
   const saved = savedStore.get();
-  status = saved ? { state, name: saved.name, error, via: saved.via, model: saved.model ?? null, baud: saved.baud ?? BAUD, cable: Boolean(port?.getInfo) && !port?.getInfo?.().bluetoothServiceClassId, ok: knownStore.get().ok === true, alone: saved.via !== "system" || knownStore.get().silent === true, blocked, low, queued, code } : { ...NONE, error };
+  status = saved ? { state, name: saved.name, error, via: saved.via, model: saved.model ?? null, baud: saved.baud ?? BAUD, cable: Boolean(port?.getInfo) && !port?.getInfo?.().bluetoothServiceClassId, ok: knownStore.get().ok === true, alone: saved.via !== "system" || knownStore.get().silent === true, blocked, low, queued, code, target: saved.target ?? null } : { ...NONE, error };
   listeners.forEach((l) => l());
 }
 

@@ -13,11 +13,14 @@ import { hasCopies } from "@/lib/printer/ticket";
 import { toast } from "@/components/ui/toast";
 import { choosePrinter, noList, printerNow, usePrinter, whenFree } from "./device";
 import { openHere } from "./open-here";
+import { keepWindowsAwake } from "./windows-client";
 import { NEEDS_SHORTCUT, autoLock, markPrinted, onOrders, printOrder, printerStores } from "./state";
 
 const POLL_MS = 10_000;
 /** impressora sem responder: tenta de novo sozinho, sem martelar */
 const RETRY_MS = 20_000;
+/** o programa do Windows segura o computador acordado por 4 minutos a cada aviso */
+const AWAKE_MS = 120_000;
 
 type WakeLock = { release(): Promise<void> };
 
@@ -134,10 +137,19 @@ export function AutoPrint({ slug, storeName, service, logoUrl, cnpj, team }: { s
   // vale também com a automática desligada: o botão Imprimir usa a mesma impressora
   useEffect(() => ("serviceWorker" in navigator ? openHere((path) => router.push(path)) : undefined), [router]);
 
+  // no Windows quem segura o computador acordado é o programa: vale também com a janela do painel escondida
+  const windows = printer.via === "windows";
+  useEffect(() => {
+    if (!auto.on || !auto.awake || !windows) return;
+    void keepWindowsAwake();
+    const id = window.setInterval(() => void keepWindowsAwake(), AWAKE_MS);
+    return () => window.clearInterval(id);
+  }, [auto.on, auto.awake, windows]);
+
   // tela apagada = o Android para o painel e nada imprime
   useEffect(() => {
     const wake = (navigator as Navigator & { wakeLock?: { request(t: "screen"): Promise<WakeLock> } }).wakeLock;
-    if (!auto.on || !auto.awake || !wake) return;
+    if (!auto.on || !auto.awake || !wake || windows) return;
     let lock: WakeLock | null = null;
     let stop = false;
     const hold = async () => {
@@ -157,7 +169,7 @@ export function AutoPrint({ slug, storeName, service, logoUrl, cnpj, team }: { s
       document.removeEventListener("visibilitychange", hold);
       void lock?.release().catch(() => {});
     };
-  }, [auto.on, auto.awake]);
+  }, [auto.on, auto.awake, windows]);
 
   if (!auto.on) return null;
   const settings = team ? `/equipe/${team}/impressora` : "/painel/impressora";

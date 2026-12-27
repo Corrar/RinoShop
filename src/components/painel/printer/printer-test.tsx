@@ -13,11 +13,13 @@ import { cn, whatsappLink } from "@/lib/utils";
 import { PrinterError, printerChecked, printerNow, printerSilent, sendToPrinter, setPrinterBaud, usePrinter } from "./device";
 import { drawTest, testBytes, testSheets } from "./render";
 import { holdAuto } from "./state";
+import { prepareOnWindows, setWindowsStartup } from "./windows-client";
+import { APP_ERRORS } from "@/lib/printer/windows-app";
 
 const ICON = { symbols: <Type />, cut: <Scissors />, small: <Minimize2 />, blank: <StickyNote />, nothing: <FileX />, other: <FileQuestion /> };
 const OTHER = { key: "other", label: "Outro problema" } as const;
 
-type Step = { k: "printing" | "ask" | "silent" | "shortcut" | "done" } | { k: "tip"; say: string } | { k: "stuck"; problem: string } | { k: "error"; text: string; /** ela avisou, e nada saiu */ blocked: boolean; /** parou no meio */ partial: boolean };
+type Step = { k: "printing" | "ask" | "silent" | "shortcut" | "done" } | { k: "tip"; say: string } | { k: "stuck"; problem: string } | { k: "error"; text: string; /** ela avisou, e nada saiu */ blocked: boolean; /** parou no meio */ partial: boolean; /** o Windows quer a autorização da pessoa para usar a impressora */ allow?: boolean };
 
 /**
  * "Como saiu?": imprime um teste pequeno e, pela resposta da loja, muda uma coisa de cada vez e imprime de novo.
@@ -51,11 +53,20 @@ export function PrinterTest({ slug, board, model, phone, config, onConfig, onSam
         setStep({ k: "ask" });
       } catch (e) {
         const known = e instanceof PrinterError ? e : null;
-        setStep({ k: "error", text: e instanceof Error ? e.message : "Não deu para imprimir.", blocked: known?.blocked ?? false, partial: known?.partial ?? false });
+        setStep({ k: "error", text: e instanceof Error ? e.message : "Não deu para imprimir.", blocked: known?.blocked ?? false, partial: known?.partial ?? false, allow: known?.code === "acesso" });
       }
     },
     [lang],
   );
+
+  /** O Windows abre a pergunta dele ("Deseja permitir…"): quem responde é a pessoa */
+  const allow = async () => {
+    setBusy(true);
+    const error = await prepareOnWindows(printer.target ?? "");
+    setBusy(false);
+    if (error === null) return void print(now);
+    setStep({ k: "error", text: APP_ERRORS[error] ?? APP_ERRORS.interno, blocked: false, partial: false, allow: error === "recusado" });
+  };
 
   // abre já imprimindo, uma vez só (o React do desenvolvimento monta duas)
   const started = useRef(false);
@@ -116,11 +127,12 @@ export function PrinterTest({ slug, board, model, phone, config, onConfig, onSam
     const on = await onAuto();
     setBusy(false);
     if (!on) return;
+    if (printer.via === "windows") void setWindowsStartup(true, board);
     toast.success("Impressão automática ligada.");
     onClose();
   };
   const help = step.k === "stuck" ? whatsappLink(phone, testMessage(model, step.problem, tried)) : null;
-  const title = { printing: "Imprimindo o teste", ask: "Como saiu?", tip: "Confira o papel", stuck: "Ainda não acertamos", silent: "Abriu uma janela?", shortcut: "Falta criar o atalho", error: step.k === "error" && step.partial ? "O teste parou no meio" : "O teste não saiu", done: "Impressora pronta" }[step.k];
+  const title = { printing: "Imprimindo o teste", ask: "Como saiu?", tip: "Confira o papel", stuck: "Ainda não acertamos", silent: "Abriu uma janela?", shortcut: "Falta criar o atalho", error: step.k === "error" && step.allow ? "Falta uma autorização" : step.k === "error" && step.partial ? "O teste parou no meio" : "O teste não saiu", done: "Impressora pronta" }[step.k];
 
   return (
     <Window title={title} note={step.k === "ask" ? "Olhe o papel. Tem de aparecer uma barra preta de cada lado." : model ? fullName(model) : undefined} onClose={onClose} busy={busy}>
@@ -133,7 +145,7 @@ export function PrinterTest({ slug, board, model, phone, config, onConfig, onSam
         )}
         {step.k === "ask" && !say && <p className="sr-only">Teste enviado. Como saiu? Olhe o papel e escolha uma opção.</p>}
         {step.k === "tip" && <p className="rounded-[18px] bg-card p-4 text-[15px] leading-snug text-ink">{step.say}</p>}
-        {step.k === "error" && <p className="rounded-[18px] bg-card p-4 text-[15px] leading-snug text-ink">{step.text}</p>}
+        {step.k === "error" && <p className="rounded-[18px] bg-card p-4 text-[15px] leading-snug text-ink">{step.allow ? "O Windows precisa que você autorize o uso desta impressora, uma vez só. Toque em Autorizar e, na janela que abrir, clique em Sim." : step.text}</p>}
         {step.k === "stuck" && (
           <p className="rounded-[18px] bg-card p-4 text-[14.5px] leading-snug text-fg-2">
             {help ? "Já tentamos o que dá para ajustar daqui. Mande para o dev: a mensagem já vai com o modelo e o que foi testado." : "Já tentamos o que dá para ajustar daqui. Confira na etiqueta embaixo dela se é impressora de cupom ou de etiqueta térmica."}
@@ -178,7 +190,12 @@ export function PrinterTest({ slug, board, model, phone, config, onConfig, onSam
       )}
       {step.k === "error" && (
         <div className="grid gap-2.5">
-          <button type="button" onClick={() => void print(now)} className={dark}>
+          {step.allow && (
+            <button type="button" onClick={() => void allow()} disabled={busy} className={dark}>
+              {busy && <Loader2 className="animate-spin" />} {busy ? "Esperando o Windows…" : "Autorizar"}
+            </button>
+          )}
+          <button type="button" onClick={() => void print(now)} disabled={busy} className={step.allow ? line : dark}>
             Tentar de novo
           </button>
           {step.partial && (
@@ -239,7 +256,7 @@ function Shortcut({ board, onClose }: { board: string; onClose: () => void }) {
   };
   return (
     <>
-      <p className="px-1 text-[14px] leading-snug text-fg-2">Com o painel aberto por um atalho do Windows, cada pedido sai sozinho na impressora padrão, sem janela.</p>
+      <p className="px-1 text-[14px] leading-snug text-fg-2">Com o painel aberto por um atalho do Windows, cada pedido sai sozinho na impressora padrão, sem janela. Mais fácil: feche, toque em Trocar e escolha Instalar no Windows.</p>
       <ol className="grid gap-2.5 rounded-[18px] bg-card p-4 text-[14px] leading-snug text-fg">
         {steps.map((t, i) => (
           <li key={t} className="flex gap-2.5">
