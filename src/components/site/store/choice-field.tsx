@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { Check } from "lucide-react";
 import { choiceTextMax, type ChoiceAsk } from "@/lib/choice-ask";
 import { cn } from "@/lib/utils";
+import { ChoiceRowButton } from "./choice-row";
 
 /** Resposta guardada ("Carne, Queijo") de volta em botões marcados; o que não é botão foi escrito pelo cliente */
 export function readChoice(ask: Pick<ChoiceAsk, "choices" | "max">, value: string): { picked: string[]; text: string } {
@@ -24,6 +25,7 @@ export function ChoiceField({
   labelledBy,
   describedBy,
   error = false,
+  rows = false,
 }: {
   ask: ChoiceAsk;
   /** quantas perguntas o produto tem (com mais de uma, cada resposta é mais curta) */
@@ -35,6 +37,8 @@ export function ChoiceField({
   labelledBy: string;
   describedBy?: string;
   error?: boolean;
+  /** na ficha do item: uma linha por opção, como os adicionais */
+  rows?: boolean;
 }) {
   const [start] = useState(() => readChoice(ask, initial));
   const [picked, setPicked] = useState<string[]>(start.picked);
@@ -57,52 +61,52 @@ export function ChoiceField({
     push([...picked, c], writing && picked.length + 1 < ask.max, text);
   }
 
+  const full = !single && picked.length >= ask.max;
+  function other() {
+    if (writing) return push(picked, false, "");
+    if (full) return;
+    push(single ? [] : picked, true, "");
+  }
+  const Option = rows ? ChoiceRowButton : Chip;
+
   return (
     <div>
       {ask.choices.length > 0 && (
-        <div role="group" aria-labelledby={labelledBy} aria-describedby={describedBy} className="flex flex-wrap gap-2">
+        <div role="group" aria-labelledby={labelledBy} aria-describedby={describedBy} className={rows ? "grid grid-cols-[minmax(0,1fr)]" : "flex flex-wrap gap-2"}>
           {ask.choices.map((c) => (
-            <Chip key={c} on={picked.includes(c)} dim={!single && !picked.includes(c) && picked.length >= ask.max} onClick={() => toggle(c)}>
-              {c}
-            </Chip>
+            <Option key={c} label={c} on={picked.includes(c)} dim={full && !picked.includes(c)} onClick={() => toggle(c)} />
           ))}
-          <Chip
-            on={writing}
-            dim={!single && !writing && picked.length >= ask.max}
-            onClick={() => {
-              if (writing) return push(picked, false, "");
-              if (!single && picked.length >= ask.max) return;
-              push(single ? [] : picked, true, "");
-            }}
-          >
-            Outro
-          </Chip>
+          <Option label="Outro" on={writing} dim={full && !writing} onClick={other} />
         </div>
       )}
       {writing && (
-        <input
-          id={inputId}
-          data-choice-input
-          autoFocus={ask.choices.length > 0 && !start.text}
-          value={text}
-          onChange={(e) => push(picked, true, e.target.value.slice(0, limit))}
-          maxLength={limit}
-          aria-labelledby={labelledBy}
-          aria-describedby={describedBy}
-          aria-invalid={error}
-          placeholder={ask.placeholder}
-          className={cn(
-            "block h-11 sm:h-12 w-full rounded-[18px] bg-card px-3.5 text-[14px] text-ink shadow-float outline-none transition-colors placeholder:text-fg-3 focus:ring-[1.5px] focus:ring-ink",
-            ask.choices.length > 0 && "mt-2.5",
-            error && "ring-[1.5px] ring-coral",
-          )}
-        />
+        <div className={cn(rows && "p-3", rows && ask.choices.length > 0 && "pt-0.5")}>
+          <input
+            id={inputId}
+            autoFocus={ask.choices.length > 0 && !start.text}
+            value={text}
+            onChange={(e) => push(picked, true, e.target.value.slice(0, limit))}
+            maxLength={limit}
+            aria-labelledby={labelledBy}
+            aria-describedby={describedBy}
+            aria-invalid={error}
+            placeholder={ask.placeholder}
+            className={cn(
+              "block w-full text-ink outline-none transition-colors placeholder:text-fg-3",
+              rows
+                ? "h-12 rounded-[12px] border border-line-2 bg-transparent px-4 text-[15px] focus:border-ink"
+                : "h-11 rounded-[18px] bg-card px-3.5 text-[14px] shadow-float focus:ring-[1.5px] focus:ring-ink sm:h-12",
+              !rows && ask.choices.length > 0 && "mt-2.5",
+              error && (rows ? "border-coral!" : "ring-[1.5px] ring-coral"),
+            )}
+          />
+        </div>
       )}
     </div>
   );
 }
 
-function Chip({ on, dim, onClick, children }: { on: boolean; dim: boolean; onClick: () => void; children: React.ReactNode }) {
+function Chip({ label, on, dim, onClick }: { label: string; on: boolean; dim: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
@@ -116,7 +120,7 @@ function Chip({ on, dim, onClick, children }: { on: boolean; dim: boolean; onCli
       )}
     >
       {on && <Check className="size-4 shrink-0" strokeWidth={2.8} aria-hidden />}
-      {children}
+      {label}
     </button>
   );
 }

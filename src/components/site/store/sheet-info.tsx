@@ -1,0 +1,155 @@
+"use client";
+
+import type { ReactNode, RefObject } from "react";
+import { Clock, FileText, Moon, PackageCheck, PauseCircle, ShoppingBag, type LucideIcon } from "lucide-react";
+import { useStorePage } from "@/components/site/cart/cart-context";
+import { comboSaves } from "@/lib/combo";
+import { money } from "@/lib/format";
+import { closedByHours, neverOpens } from "@/lib/hours";
+import { daysText } from "@/lib/made-to-order";
+import { shownPrice } from "@/lib/price-type";
+import { saleText } from "@/lib/sale-hours";
+import { cn } from "@/lib/utils";
+import { PriceTag } from "./product-bits";
+import { servesUpTo } from "./store-tag";
+import type { MenuProduct } from "./types";
+
+/* Parte de leitura da ficha: nome, descrição, preço e os avisos do item e da loja */
+
+function Notice({ icon: Icon, tone = "plain", iconClass, children }: { icon: LucideIcon; tone?: "plain" | "coral" | "amber"; iconClass?: string; children: ReactNode }) {
+  return (
+    <p
+      className={cn(
+        "flex items-start gap-2.5 rounded-[16px] px-4 py-3.5 text-[13px] leading-snug",
+        tone === "coral" ? "bg-coral-soft text-coral" : tone === "amber" ? "bg-amber-soft text-fg" : "bg-bone text-fg-2",
+      )}
+    >
+      <Icon className={cn("mt-px size-4 shrink-0", iconClass)} strokeWidth={2.2} aria-hidden />
+      <span className="min-w-0">{children}</span>
+    </p>
+  );
+}
+
+const Strong = ({ children }: { children: ReactNode }) => <b className="font-semibold text-ink">{children}</b>;
+
+export function ProductInfo({
+  product: p,
+  titleId,
+  titleRef,
+  timeText,
+  offHours,
+  inBag,
+  children,
+}: {
+  product: MenuProduct;
+  titleId: string;
+  titleRef: RefObject<HTMLHeadingElement | null>;
+  /** serviço: duração, exata ou em faixa */
+  timeText: string | null;
+  /** loja aberta, mas fora do dia ou horário deste item */
+  offHours: boolean;
+  /** "Você já tem 2 na sacola" */
+  inBag: string | null;
+  /** aviso da loja (fechada, pausada): antes das escolhas, para ninguém montar o pedido à toa */
+  children?: ReactNode;
+}) {
+  const quote = p.priceType === "QUOTE";
+  const serves = servesUpTo(p.serves);
+  const saves = comboSaves(p);
+  const few = p.available && !p.measure && p.stock != null && p.stock <= 5;
+  return (
+    <div>
+      <h2 ref={titleRef} id={titleId} className="break-words text-[20px] font-semibold leading-[1.25] text-ink sm:pr-24 sm:text-[22px]">
+        {p.name}
+      </h2>
+      {p.description && <p className="mt-2 whitespace-pre-line break-words text-[14.5px] leading-normal text-fg-2">{p.description}</p>}
+      {serves && <p className="mt-2 text-[14.5px] text-fg">{serves}</p>}
+      <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <PriceTag {...shownPrice(p)} size="lg" />
+        {timeText && (
+          <span className="inline-flex items-center gap-1 text-[13.5px] font-medium text-fg-2">
+            <Clock className="size-4" strokeWidth={2.2} aria-hidden /> {timeText}
+          </span>
+        )}
+      </div>
+      {p.priceType !== "FIXED" && (
+        <p className="mt-1.5 text-[13px] leading-snug text-fg-2">
+          {quote ? "A loja vê o que você precisa e manda o valor antes de fazer." : "O valor final depende do serviço. A loja confirma com você antes de fazer."}
+        </p>
+      )}
+      {(few || inBag) && (
+        <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] font-medium text-coral">
+          {few && <span className="font-semibold">{p.stock === 1 ? "Última unidade" : `Últimas ${p.stock} unidades`}</span>}
+          {inBag && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-coral-soft px-2.5 py-1">
+              <ShoppingBag className="size-3.5 shrink-0" aria-hidden /> {inBag}
+            </span>
+          )}
+        </p>
+      )}
+      <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-3 empty:hidden">
+        {children}
+        {p.combo.length > 0 && (
+          <div className="rounded-[16px] bg-bone px-4 py-3.5">
+            <p className="text-[13px] font-semibold text-ink">Vem no combo</p>
+            <ul className="mt-1.5 grid gap-1 text-[14px] leading-snug text-fg">
+              {p.combo.map((c, i) => (
+                <li key={i} className="break-words">
+                  <b className="font-semibold tabular-nums text-ink">{c.qty}×</b> {c.name}
+                </li>
+              ))}
+            </ul>
+            {saves > 0 && (
+              <p className="mt-2 text-[13px] text-fg-2">
+                Separado: <s className="tabular-nums">{money(p.apart)}</s> · <b className="font-semibold text-mint">você economiza {money(saves)}</b>
+              </p>
+            )}
+          </div>
+        )}
+        {p.available && p.windows.length > 0 && (
+          <Notice icon={Clock} tone={offHours ? "coral" : "plain"}>
+            <b className="font-semibold">{offHours ? "Não dá para pedir agora." : "Tem dia e hora."}</b> A loja vende só {saleText(p.windows)}.
+          </Notice>
+        )}
+        {p.available && p.leadTimeDays != null && (
+          <Notice icon={PackageCheck} iconClass="text-ink">
+            <Strong>Sob encomenda · até {daysText(p.leadTimeDays)}.</Strong> A loja prepara depois que você pede e avisa quando ficar pronto.
+          </Notice>
+        )}
+        {p.requiresPrescription && (
+          <Notice icon={FileText} iconClass="text-ink">
+            <Strong>Remédio com receita: não é vendido pelo app.</Strong> Fale com a farmácia pelo WhatsApp para saber se tem e combinar a entrega ou a retirada com a receita.
+          </Notice>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Loja pausada ou fechada: o que ainda dá para fazer */
+export function StoreNotice({ product: p, paused, schedulable }: { product: MenuProduct; /** texto da pausa (null = recebendo) */ paused: string | null; schedulable: boolean }) {
+  const { store } = useStorePage();
+  if (paused)
+    return (
+      <Notice icon={PauseCircle} tone="amber" iconClass="text-amber-deep">
+        <Strong>Pedidos pausados agora.</Strong> {paused}
+      </Notice>
+    );
+  if (!closedByHours(store)) return null;
+  const when = store.openLabel.startsWith("Abre") ? ` (${store.openLabel.toLowerCase()})` : "";
+  const [title, text] =
+    store.timeBooking && p.durationMin
+      ? ["Loja fechada agora, mas dá para marcar.", "Escolha o dia e o horário na sacola e envie: a loja confirma quando abrir."]
+      : p.priceType === "QUOTE"
+        ? ["Loja fechada, mas o pedido de orçamento pode ir agora.", `A loja responde quando abrir${when}.`]
+        : p.leadTimeDays && !neverOpens(store.openingHours)
+          ? ["Loja fechada, mas encomenda pode.", `Envie agora: a loja confirma quando abrir${when}.`]
+          : schedulable
+            ? ["Loja fechada agora, mas dá para agendar.", `Escolha o horário na sacola: a loja confirma quando abrir${when}.`]
+            : ["Loja fechada agora.", `Você pode guardar na sacola; o pedido só pode ser enviado quando ela abrir${when}.`];
+  return (
+    <Notice icon={Moon} iconClass="text-lavender">
+      <Strong>{title}</Strong> {text}
+    </Notice>
+  );
+}

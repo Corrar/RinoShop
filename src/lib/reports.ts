@@ -7,14 +7,14 @@ import { recalcStoreRating } from "./ratings";
 import { REPORT_DETAILS_MAX, REPORT_REASON_CODES } from "./report-reasons";
 
 /**
- * Denúncias de conteúdo de usuário (avaliações e lojas) e moderação pelo admin.
+ * Denúncias de conteúdo de usuário (avaliações, itens e lojas) e moderação pelo admin.
  * Política de conteúdo gerado por usuário do Google Play: quem usa o app precisa conseguir
  * denunciar pelo próprio app, e o admin precisa conseguir tirar o conteúdo do ar.
  */
 
 export const reportSchema = z
   .object({
-    target: z.enum(["REVIEW", "STORE"]),
+    target: z.enum(["REVIEW", "STORE", "PRODUCT"]),
     id: z.string().min(1).max(40),
     reason: z.enum(REPORT_REASON_CODES, "Escolha um motivo."),
     details: multilineText(REPORT_DETAILS_MAX).default(""),
@@ -35,6 +35,13 @@ export function reportVisitor(ip: string) {
   return createHash("sha256").update(`${process.env.AUTH_SECRET}|report|${ip}`).digest("hex").slice(0, 24);
 }
 
+/** As denúncias do mesmo conteúdo */
+function sameContent(r: { target: string; storeId: string; reviewId: string | null; productId: string | null }) {
+  if (r.target === "REVIEW") return { target: "REVIEW", reviewId: r.reviewId };
+  if (r.target === "PRODUCT") return { target: "PRODUCT", storeId: r.storeId, productId: r.productId };
+  return { target: "STORE", storeId: r.storeId };
+}
+
 /**
  * Grava a denúncia. A mesma pessoa denunciando o mesmo conteúdo de novo (enquanto a primeira
  * está aberta) não cria outra linha. `first` diz se é a primeira denúncia aberta daquele
@@ -48,6 +55,7 @@ export async function createReport(input: ReportInput, who: Reporter): Promise<C
   let storeId: string;
   let storeName: string;
   let reviewId: string | null = null;
+  let productId: string | null = null;
   if (input.target === "REVIEW") {
     const review = await db.review.findUnique({
       where: { id: input.id },
@@ -58,6 +66,17 @@ export async function createReport(input: ReportInput, who: Reporter): Promise<C
     storeId = review.store.id;
     storeName = review.store.name;
     reviewId = review.id;
+  } else if (input.target === "PRODUCT") {
+    // a loja sai do próprio item, nunca do que o navegador mandou
+    const product = await db.product.findFirst({
+      where: { id: input.id, store: { deletedAt: null, status: { not: "DELETED" } } },
+      select: { id: true, store: { select: { id: true, name: true, ownerId: true } } },
+    });
+    if (!product) return { ok: false, message: "Item não encontrado." };
+    if (userId && product.store.ownerId === userId) return { ok: false, message: "Você não pode denunciar um item da sua própria loja." };
+    storeId = product.store.id;
+    storeName = product.store.name;
+    productId = product.id;
   } else {
     const store = await db.store.findFirst({
       where: { id: input.id, deletedAt: null, status: { not: "DELETED" } },
@@ -69,7 +88,7 @@ export async function createReport(input: ReportInput, who: Reporter): Promise<C
     storeName = store.name;
   }
 
-  const targetWhere = input.target === "REVIEW" ? { target: "REVIEW", reviewId } : { target: "STORE", storeId };
+  const targetWhere = sameContent({ target: input.target, storeId, reviewId, productId });
   const mine = await db.report.findFirst({
     where: { ...targetWhere, status: "OPEN", ...(userId ? { reporterId: userId } : { visitor }) },
     select: { id: true },
@@ -78,7 +97,7 @@ export async function createReport(input: ReportInput, who: Reporter): Promise<C
 
   const others = await db.report.count({ where: { ...targetWhere, status: "OPEN" } });
   await db.report.create({
-    data: { target: input.target, storeId, reviewId, reason: input.reason, details: input.details, reporterId: userId, visitor },
+    data: { target: input.target, storeId, reviewId, productId, reason: input.reason, details: input.details, reporterId: userId, visitor },
   });
   return { ok: true, created: true, storeName, first: others === 0 };
 }
@@ -87,9 +106,10 @@ export type Resolution = "HIDE_REVIEW" | "SUSPEND_STORE" | "NONE";
 
 /** Fecha todas as denúncias abertas do mesmo conteúdo da denúncia `reportId` */
 export async function resolveReports(reportId: string, resolution: Resolution) {
-  const report = await db.report.findUnique({ where: { id: reportId }, select: { target: true, storeId: true, reviewId: true } });
+  const report = await db.report.findUnique({ where: { id: reportId }, select: { target: true, storeId: true, reviewId: true, productId: true } });
   if (!report) return 0;
-  const same = report.target === "REVIEW" ? { target: "REVIEW", reviewId: report.reviewId } : { target: "STORE", storeId: report.storeId };
+  // item apagado: não dá mais para saber quais denúncias eram do mesmo item, então fecha só esta
+  const same = report.target === "PRODUCT" && !report.productId ? { id: reportId } : sameContent(report);
   const { count } = await db.report.updateMany({
     where: { ...same, status: "OPEN" },
     data: { status: "RESOLVED", resolution, resolvedAt: new Date() },
@@ -139,6 +159,7 @@ export async function listReports() {
     store: {
       select: { id: true, name: true, slug: true, status: true, ownerId: true, owner: { select: { active: true } }, category: { select: { active: true } } },
     },
+    product: { select: { id: true, name: true, description: true, imageUrl: true, section: true } },
     review: { select: { id: true, rating: true, comment: true, photoUrl: true, hiddenAt: true, createdAt: true, user: { select: { name: true, email: true } } } },
   } as const;
   const [open, resolved] = await Promise.all([

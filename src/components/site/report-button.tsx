@@ -16,10 +16,11 @@ import { cn } from "@/lib/utils";
 
 const safeReport = safeAction(reportContent);
 
-const TITLES: Record<ReportTarget, string> = { REVIEW: "Denunciar avaliação", STORE: "Denunciar loja" };
+const TITLES: Record<ReportTarget, string> = { REVIEW: "Denunciar avaliação", STORE: "Denunciar loja", PRODUCT: "Denunciar item" };
+const WHAT: Record<ReportTarget, string> = { REVIEW: "esta avaliação", STORE: "esta loja", PRODUCT: "este item" };
 
 /**
- * "Denunciar" de uma avaliação ou loja: abre uma janela com o motivo e um texto opcional.
+ * "Denunciar" de uma avaliação, item ou loja: abre uma janela com o motivo e um texto opcional.
  * Funciona com ou sem conta. Cada abertura começa um formulário novo.
  */
 export function ReportButton({
@@ -73,7 +74,6 @@ function ReportDialog({ target, id, onClose }: { target: ReportTarget; id: strin
     return () => form.removeEventListener("reset", guard.onReset);
   }, [guard]);
   const done = state?.ok === true;
-  const what = target === "REVIEW" ? "esta avaliação" : "esta loja";
 
   return createPortal(
     <div
@@ -94,7 +94,7 @@ function ReportDialog({ target, id, onClose }: { target: ReportTarget; id: strin
             <h2 id={titleId} className="text-[16px] font-semibold sm:text-[20px] leading-tight tracking-[-0.02em] text-ink">
               {TITLES[target]}
             </h2>
-            {!done && <p className="mt-0.5 text-[12.5px] leading-snug sm:mt-1 sm:text-[13.5px] text-fg-2">Por que {what} não deveria estar no Vitraa?</p>}
+            {!done && <p className="mt-0.5 text-[12.5px] leading-snug sm:mt-1 sm:text-[13.5px] text-fg-2">Por que {WHAT[target]} não deveria estar no Vitraa?</p>}
           </div>
           <button
             type="button"

@@ -5,6 +5,7 @@ import { CalendarClock, ChevronDown, FileText, Layers, Scale, Star, Store } from
 import { Input } from "@/components/ui/field";
 import type { ComboItem } from "@/lib/combo";
 import { parseMoney } from "@/lib/format";
+import { SERVES_MAX } from "@/lib/measure";
 import { importSection } from "@/lib/product-import";
 import type { SaleWindow } from "@/lib/sale-hours";
 import { cn } from "@/lib/utils";
@@ -62,6 +63,35 @@ export function Promotion({ value, onChange, base, many, rx, err }: { value: str
         {!rx && <Price id="promoPrice" name="promoPrice" value={typed} onChange={onChange} wrong={Boolean(err("promoPrice"))} className="w-[130px]" />}
       </div>
       <Wrong>{err("promoPrice")}</Wrong>
+    </Block>
+  );
+}
+
+/** "Serve até N pessoas" no item (por kg a pergunta é "1 kg serve quantas pessoas?", junto da medida) */
+export function Serves({ value, onChange, err }: { value: string; onChange: (v: string) => void; err: Err }) {
+  return (
+    <Block label="Serve quantas pessoas">
+      <div className="flex items-center gap-2.5">
+        <div className="min-w-0 flex-1">
+          <Title htmlFor="serves" extra="(opcional)" hint="Ajuda o cliente a escolher. Em branco, o item não diz.">
+            Serve quantas pessoas?
+          </Title>
+        </div>
+        <Input
+          id="serves"
+          name="serves"
+          inputMode="numeric"
+          maxLength={3}
+          value={value}
+          onChange={(e) => {
+            const n = Number(e.target.value.replace(/\D/g, ""));
+            onChange(n > 0 ? String(Math.min(n, SERVES_MAX)) : "");
+          }}
+          aria-invalid={err("serves") ? true : undefined}
+          className="w-24! shrink-0 text-center"
+        />
+      </div>
+      <Wrong>{err("serves")}</Wrong>
     </Block>
   );
 }

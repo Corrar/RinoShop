@@ -64,6 +64,14 @@ describe("saveImportRows", () => {
     expect(await db.product.findFirstOrThrow({ where: { storeId, name: "Escova" } })).toMatchObject({ price: 4500, priceType: "FROM" });
   });
 
+  it("importar de novo não apaga quantas pessoas o item serve", async () => {
+    await saveImportRows(storeId, [row("Pizza grande", 5000)], null);
+    await db.product.updateMany({ where: { storeId, name: "Pizza grande" }, data: { serves: 4 } });
+    await saveImportRows(storeId, [row("Pizza grande", 5500, { description: "8 pedaços" })], null);
+    await saveImportRows(storeId, [row("Pizza grande", 5600)], null, { bySection: true });
+    expect(await db.product.findFirstOrThrow({ where: { storeId, name: "Pizza grande" } })).toMatchObject({ price: 5600, description: "8 pedaços", serves: 4 });
+  });
+
   it("item por kg, por quantidade ou com preço por sabor: muda só a descrição, nada do preço", async () => {
     const measure = { unit: "kg", min: 1000, step: 500, weigh: true };
     const group = (role: string) => [{ id: "g", name: "Grupo", role, min: 1, max: 1, choices: [{ id: "a", name: "A", price: 0 }, { id: "b", name: "B", price: 5500 }] }];

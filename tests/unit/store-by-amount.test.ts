@@ -70,14 +70,14 @@ describe("por kg", () => {
   });
   it("preço de cada escolha", () => {
     expect(sabor.choices.map((c) => choicePriceText(bolo, sabor, c, null))).toEqual([`${m(60)} /kg`, `${m(75)} /kg`, `${m(90)} /kg`]);
-    expect(acab.choices.map((c) => choicePriceText(bolo, acab, c, null))).toEqual(["Incluso", `+ ${m(15)} /kg`]);
+    expect(acab.choices.map((c) => choicePriceText(bolo, acab, c, null))).toEqual(["", `+ ${m(15)} /kg`]);
     expect(choicePriceText(bolo, mais, mais.choices[0], null)).toBe(`+ ${m(25)}`);
   });
   it("com promoção, o sabor mostra o preço que vale", () => {
     expect(choicePriceText({ ...bolo, promoPrice: 5000 }, sabor, sabor.choices[1], null)).toBe(`${m(65)} /kg`);
   });
   it("títulos e dicas", () => {
-    expect(bolo.options.map((g) => [groupTitle(g), groupHint(bolo, g, null)])).toEqual([["Qual sabor?", "Cada sabor tem seu preço por kg"], ["Acabamento", "Escolha 1"], ["Quer adicionar?", "Opcional"]]);
+    expect(bolo.options.map((g) => [groupTitle(g), groupHint(bolo, g, null)])).toEqual([["Qual sabor?", "Cada sabor tem seu preço por kg"], ["Acabamento", "Escolha 1 opção"], ["Quer adicionar?", "Escolha até 1 opção"]]);
   });
   it("sem o sabor escolhido, o botão mostra o menor valor com +", () => {
     const r = priceRange(bolo, ["cha"], 2000);
@@ -89,17 +89,20 @@ describe("por kg", () => {
 });
 
 describe("por quantidade", () => {
+  /** grupos de preço do sabor, com o preço das linhas de cada um */
+  const tiers = (pack: string | null) => tierRows(docinho, sab2, pack).map((t) => [t.name, ...new Set(t.choices.map((c) => choicePriceText(docinho, sab2, c, pack)))]);
   it("o preço do sabor muda com a quantidade", () => {
-    expect(tierRows(docinho, sab2, "cento").map((t) => [t.name, t.price, t.choices.map((c) => c.name)])).toEqual([
-      ["Tradicional", m(130), ["Brigadeiro", "Beijinho"]],
-      ["Especial", m(155), ["Churros"]],
+    expect(tierRows(docinho, sab2, "cento").map((t) => [t.name, t.choices.map((c) => c.name)])).toEqual([
+      ["Tradicional", ["Brigadeiro", "Beijinho"]],
+      ["Especial", ["Churros"]],
     ]);
-    expect(tierRows(docinho, sab2, "meio").map((t) => t.price)).toEqual([m(75), m(90)]);
+    expect(tiers("cento")).toEqual([["Tradicional", m(130)], ["Especial", m(155)]]);
+    expect(tiers("meio")).toEqual([["Tradicional", m(75)], ["Especial", m(90)]]);
     expect(groupHint(docinho, sab2, "cento")).toBe("Preço do cento");
     expect(groupHint(docinho, sab2, "meio")).toBe("Preço do meio cento");
   });
   it("antes de escolher a quantidade, o sabor mostra a partir de quanto", () => {
-    expect(tierRows(docinho, sab2, null).map((t) => t.price)).toEqual([`a partir de ${m(75)}`, `a partir de ${m(90)}`]);
+    expect(tiers(null)).toEqual([["Tradicional", `a partir de ${m(75)}`], ["Especial", `a partir de ${m(90)}`]]);
     expect(groupHint(docinho, sab2, null)).toBe("O preço muda com a quantidade");
   });
   it("mesmo nome de grupo com preço diferente não se mistura", () => {

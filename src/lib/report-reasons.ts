@@ -1,5 +1,5 @@
 /**
- * Motivos de denúncia (avaliação ou loja). Fica fora de lib/reports para o formulário
+ * Motivos de denúncia (avaliação, item ou loja). Fica fora de lib/reports para o formulário
  * do navegador poder usar a mesma lista que o servidor confere.
  */
 export const REPORT_REASONS = [
@@ -13,7 +13,7 @@ export const REPORT_REASONS = [
 ] as const;
 
 export type ReportReason = (typeof REPORT_REASONS)[number]["code"];
-export type ReportTarget = "REVIEW" | "STORE";
+export type ReportTarget = "REVIEW" | "STORE" | "PRODUCT";
 
 export const REPORT_REASON_CODES = REPORT_REASONS.map((r) => r.code) as [ReportReason, ...ReportReason[]];
 

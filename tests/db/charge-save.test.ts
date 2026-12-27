@@ -108,6 +108,32 @@ describe("item novo em cada jeito", () => {
   });
 });
 
+describe("serve quantas pessoas", () => {
+  const fixed = () => form("fixed", (f) => (f.fixed.price = "40"));
+
+  it("grava de 1 a 100, limpa em branco e recusa o resto", async () => {
+    await save(send(fixed(), [], { serves: "4" }));
+    const p = await last();
+    expect(p.serves).toBe(4);
+    for (const serves of ["0", "101", "2,5", "abc"]) expect((await save(send(fixed(), [], { id: p.id, serves }))).errors, serves).toHaveProperty("serves");
+    expect((await last()).serves).toBe(4);
+    // aba aberta antes do campo existir não apaga
+    await save(send(fixed(), [], { id: p.id }));
+    expect((await last()).serves).toBe(4);
+    await save(send(fixed(), [], { id: p.id, serves: "" }));
+    expect((await last()).serves).toBeNull();
+  });
+
+  it("virou por kg, quantidade ou orçamento: o número do item sai", async () => {
+    const kinds = [form("measure", (f) => (f.measure.price = "60")), form("qty", (f) => f.qty.packs.forEach((p) => (p.price = "75"))), form("quote")];
+    for (const f of kinds) {
+      const p = await make({ serves: 6 });
+      expect((await save(send(f, [], { id: p.id }))).to, f.mode).toBeTruthy();
+      expect((await db.product.findUniqueOrThrow({ where: { id: p.id } })).serves, f.mode).toBeNull();
+    }
+  });
+});
+
 describe("o que não pode ser salvo", () => {
   it("diz o campo, junta com os outros erros e não grava nada", async () => {
     const f = form("qty", (x) => (x.qty.packs[0].price = "75"));

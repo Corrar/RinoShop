@@ -52,7 +52,7 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
         },
         {
           q: "Tive um problema com o pedido. O que faço?",
-          a: `Atraso, item errado, troca ou garantia: fale primeiro com a loja pelo WhatsApp que aparece na tela do pedido, porque a venda e a entrega são feitas por ela. Se a loja não responder, fale com o ${p} pelos contatos desta página. Na página da loja também existe a opção “Denunciar loja”.`,
+          a: `Atraso, item errado, troca ou garantia: fale primeiro com a loja pelo WhatsApp que aparece na tela do pedido, porque a venda e a entrega são feitas por ela. Se a loja não responder, fale com o ${p} pelos contatos desta página. Na página da loja também existe a opção “Denunciar loja”, e em cada item, “Denunciar item”.`,
         },
       ],
     },

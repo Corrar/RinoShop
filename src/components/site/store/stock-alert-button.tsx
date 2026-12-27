@@ -89,7 +89,7 @@ export function StockAlertButton({ productId, toast }: { productId: string; toas
         disabled={state === "busy"}
         aria-pressed={on}
         className={cn(
-          "press flex h-11 sm:h-12 w-full items-center justify-center gap-2 rounded-full px-4 text-[14.5px] sm:text-[15px] font-semibold transition-colors disabled:opacity-60",
+          "press flex h-11 sm:h-12 w-full items-center justify-center gap-2 rounded-[14px] px-4 text-[14.5px] sm:text-[15px] font-semibold transition-colors disabled:opacity-60",
           on ? "bg-mint-soft text-mint-deep hover:bg-mint-soft/80" : "bg-ink text-on-ink hover:brightness-110",
         )}
       >

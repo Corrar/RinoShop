@@ -21,13 +21,13 @@ import { optionPresets, questionPresets, type ServiceKind } from "@/lib/service-
 import { durationRangeText, type ServiceQuestion } from "@/lib/service-questions";
 import { availableAfterStock } from "@/lib/stock-return";
 import { splitTags } from "@/lib/utils";
-import type { StoreKind } from "@/lib/verticals";
+import { servesPeople, type StoreKind } from "@/lib/verticals";
 import { productEmoji } from "@/lib/visuals";
 import type { ActionState } from "./action-state";
 import { Description, Duration, PhotoName, ReadyOrOrder, SavedLead } from "./charge/basics";
 import { FlavorPrices } from "./charge/flavors";
 import { basePrice, chargeWire, emptyCharge, flavorItems, flavorName, flavorTalk, lostFinishes, noStock, previewPrice, readCharge, resolveCharge, switchMode } from "./charge/form";
-import { Combo, MoreOptions, Placement, Promotion, SaleHours, Stock, WeighFirst } from "./charge/more";
+import { Combo, MoreOptions, Placement, Promotion, SaleHours, Serves, Stock, WeighFirst } from "./charge/more";
 import { Preview, previewLine } from "./charge/preview";
 import { Finishes, FixedPrice, MeasureFields, Quantities, type PartProps } from "./charge/price-fields";
 import { ChargeQuestion, ChosenMode, StepHeader } from "./charge/question";
@@ -56,6 +56,8 @@ export type ProductFormData = {
   priceType?: string | null;
   /** por kg ou medida (como vem do banco) */
   measure?: unknown;
+  /** "Serve até N pessoas" (null = não diz) */
+  serves?: number | null;
   featured: boolean;
   requiresPrescription: boolean;
   sortOrder: number;
@@ -71,7 +73,7 @@ export type ProductFormData = {
 
 const DEFAULT_HOURS: SaleWindow = { days: [1, 2, 3, 4, 5], from: "11:00", to: "14:00" };
 /** campos que ficam dentro de "Mais opções": um erro neles abre a parte */
-const IN_MORE = ["description", "promoPrice", "options", "stock", "saleHours", "section", "tags"];
+const IN_MORE = ["description", "promoPrice", "serves", "options", "stock", "saleHours", "section", "tags"];
 
 /**
  * Cadastro e edição de item. Item novo começa em "Como você cobra?"; o salvo abre direto no jeito que está
@@ -143,6 +145,7 @@ export function ProductForm({
   const [combo, setCombo] = useState<ComboItem[]>(product.comboItems ?? []);
   const [hoursOn, setHoursOn] = useState(Boolean(product.saleHours));
   const [saleHours, setSaleHours] = useState<SaleWindow>(product.saleHours ?? DEFAULT_HOURS);
+  const [serves, setServes] = useState(product.serves ? String(product.serves) : "");
   const [duration, setDuration] = useState<number | null>(product.durationMin ?? null);
   // estoque digitado e o do servidor naquela hora (null = não mexeu: segue o do servidor, que muda quando entra pedido)
   const serverStock = product.stock == null ? "" : String(product.stock);
@@ -173,7 +176,7 @@ export function ProductForm({
   // rascunho: ligação, câmera ou aba fechada pelo celular no meio do cadastro não perde nada
   const draft = useFormDraft(
     `produto:${product.id ?? "novo"}`,
-    { picked, charge, name, promo, tags, description, section, available, featured, rx, image, lead, comboOn, combo, hoursOn, saleHours, duration, options, questions, stock: typedStock },
+    { picked, charge, name, promo, tags, description, section, available, featured, rx, image, lead, comboOn, combo, hoursOn, saleHours, serves, duration, options, questions, stock: typedStock },
     {
       picked: !isNew,
       charge: origin.form,
@@ -191,6 +194,7 @@ export function ProductForm({
       combo: product.comboItems ?? [],
       hoursOn: Boolean(product.saleHours),
       saleHours: product.saleHours ?? DEFAULT_HOURS,
+      serves: product.serves ? String(product.serves) : "",
       duration: product.durationMin ?? null,
       options: origin.rest,
       questions: product.questions ?? [],
@@ -220,6 +224,7 @@ export function ProductForm({
       combo: setCombo,
       hoursOn: setHoursOn,
       saleHours: setSaleHours,
+      serves: setServes,
       duration: setDuration,
       options: (v) => {
         setOptions(v);
@@ -323,11 +328,14 @@ export function ProductForm({
   // orçamento: só vale o prazo que já estava gravado nele (o do último item, ou de outro jeito, não vai escondido)
   const leadNow = mode === "quote" && (isNew || origin.form.mode !== "quote") ? null : lead;
   const showStock = !services && !leadNow && !hidesStock(mode);
+  // por medida, "1 kg serve" já responde; por quantidade, depende de quantas o cliente leva
+  const showServes = !noStock(mode) && mode !== "quote" && (servesPeople(category.slug) || Boolean(product.serves));
   const showCombo = !services && (comboOn || (mode === "fixed" && comboChoices.length > 0));
   const many = flavors.length ? flavorTalk(title).many : null;
   const summary = [
     mode !== "quote" && "Descrição",
     canPromo && "promoção",
+    showServes && "quantas pessoas serve",
     services && mode !== "quote" && "perguntas",
     "adicionais",
     showStock && "estoque",
@@ -500,6 +508,7 @@ export function ProductForm({
             </Block>
           )}
           {canPromo && <Promotion value={promo} onChange={setPromo} base={base} many={many} rx={rx} err={err} />}
+          {showServes && <Serves value={serves} onChange={setServes} err={err} />}
           {services && mode !== "quote" && (
             <Block label="Perguntas ao cliente">
               <Title hint="Até 3 perguntas, como o modelo do carro ou se já tem o suporte instalado. Assim você chega sabendo o que fazer.">O que você precisa saber do cliente?</Title>
