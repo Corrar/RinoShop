@@ -420,7 +420,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
       leadTimeDays: p.leadTimeDays,
       featured: p.featured && !p.requiresPrescription,
       topRank: topIds.includes(p.id) ? topIds.indexOf(p.id) + 1 : null,
-      emoji: productEmoji(p, store.category),
+      emoji: productEmoji(p, store.category, store.serviceKind),
       options: sale.options,
       combo: sale.parts.map(({ name, qty }) => ({ name, qty })),
       apart: sale.apart,

@@ -30,12 +30,18 @@ const KINDS: { id: PortfolioKind; title: string; text: string; icon: React.React
   { id: "BEFORE_AFTER", title: "Antes e depois", text: "Duas fotos que o cliente compara arrastando: lavagem, pintura, conserto.", icon: <Columns2 /> },
 ];
 
+const PHOTO_TEXT: Record<PortfolioKind, string> = {
+  GALLERY: "De 1 a 10 fotos: um ensaio, um casamento, um aniversário.",
+  BEFORE_AFTER: "Duas fotos que o cliente compara arrastando: antes e depois da edição.",
+};
+
 /** Formulário de um trabalho realizado (criar ou editar) */
 export function PortfolioForm({
   item,
   products,
   health,
   isService,
+  serviceKind,
   storeSlug,
 }: {
   item?: PortfolioFormItem;
@@ -43,6 +49,8 @@ export function PortfolioForm({
   /** loja de saúde: só galeria */
   health: boolean;
   isService: boolean;
+  /** ramo da loja: muda os exemplos */
+  serviceKind?: string | null;
   storeSlug: string;
 }) {
   const { state, pending, onSubmit, err } = useActionForm(savePortfolioItem);
@@ -91,6 +99,7 @@ export function PortfolioForm({
   useUnsavedGuard((draft.dirty || uploading) && !pending);
   const ba = kind === "BEFORE_AFTER";
   const word = isService ? "serviço" : "produto";
+  const photo = serviceKind === "photo";
 
   return (
     <form
@@ -129,7 +138,7 @@ export function PortfolioForm({
                   </span>
                   <span className="grid gap-0.5">
                     <b className="text-[15px] font-semibold text-ink">{k.title}</b>
-                    <span className="text-[12.5px] leading-snug text-fg-2">{k.text}</span>
+                    <span className="text-[12.5px] leading-snug text-fg-2">{serviceKind === "photo" ? PHOTO_TEXT[k.id] : k.text}</span>
                   </span>
                 </label>
               );
@@ -165,13 +174,13 @@ export function PortfolioForm({
 
       <FormSection title="Sobre o trabalho">
         <Field label="Título" error={err("title")}>
-          <Input name="title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} required placeholder={isService ? "Ex.: Polimento do Civic" : "Ex.: Bolo de aniversário da Ana"} />
+          <Input name="title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} required placeholder={photo ? "Ex.: Ensaio de 15 anos no parque" : isService ? "Ex.: Polimento do Civic" : "Ex.: Bolo de aniversário da Ana"} />
         </Field>
-        <Field label="Detalhes (opcional)" hint="Uma linha curta, ex.: 180 m² · 2025 ou Prazo: 2 dias" error={err("details")}>
+        <Field label="Detalhes (opcional)" hint={photo ? "Uma linha curta, ex.: 20 fotos · ao ar livre" : "Uma linha curta, ex.: 180 m² · 2025 ou Prazo: 2 dias"} error={err("details")}>
           <Input name="details" value={details} onChange={(e) => setDetails(e.target.value)} maxLength={60} />
         </Field>
         <Field label="Descrição (opcional)" error={err("description")}>
-          <Textarea name="description" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={400} rows={3} placeholder="Conte o que foi feito, o material usado, o resultado." />
+          <Textarea name="description" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={400} rows={3} placeholder={photo ? "Conte a ocasião, o lugar e o que foi entregue." : "Conte o que foi feito, o material usado, o resultado."} />
         </Field>
         <Field label={`Ligar a um ${word} (opcional)`} hint={`No trabalho aparece o botão "Ver ${word}", que abre a ficha dele.`} error={err("productId")}>
           <Select name="productId" value={productId} onChange={(e) => setProductId(e.target.value)}>

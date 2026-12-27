@@ -64,6 +64,7 @@ const START: Record<ChargeTrade, { packs: readonly string[]; unit: MeasureUnit }
   install: { packs: ["1 ponto", "5 pontos"], unit: "m2" },
   health: { packs: ["5 sessões", "10 sessões"], unit: "hora" },
   project: { packs: ["2 visitas", "4 visitas"], unit: "m2" },
+  photo: { packs: ["10 fotos", "20 fotos", "40 fotos"], unit: "hora" },
   other: { packs: ["4 aulas", "8 aulas"], unit: "hora" },
 };
 const GOODS = new Set<ChargeTrade>(["sweets", "food", "fashion", "retail"]);

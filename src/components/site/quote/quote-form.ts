@@ -18,7 +18,8 @@ const BY_SERVICE: Record<ServiceKind, string> = {
   install: "Ex.: instalar um ar-condicionado de 12.000 BTUs no quarto, no térreo",
   project: "Ex.: projeto de uma cozinha de 12 m², casa térrea",
   health: "Ex.: o que você precisa e para quem é",
-  other: "Ex.: fotos de um aniversário para 40 pessoas, sábado à tarde",
+  photo: "Ex.: fotos de um aniversário de 1 ano, 40 pessoas, em um salão",
+  other: "Ex.: mudança de um apartamento de 2 quartos, no mesmo bairro",
 };
 
 /** Exemplo do campo "O que você precisa?", conforme o ramo */
@@ -28,6 +29,12 @@ export function quotePlaceholder(kind: StoreKind, serviceKind?: string | null): 
   if (kind === "fashion") return "Ex.: 10 camisetas brancas, tamanhos M e G";
   return "Ex.: o produto, a marca ou o modelo e a quantidade";
 }
+
+/** Lembrete embaixo do campo: em "Pedir orçamento parecido" ele já vem escrito e o exemplo não aparece */
+export const quoteHint = (kind: StoreKind, serviceKind?: string | null): string | null =>
+  kind === "service" && serviceKind === "photo" ? "Conte a ocasião, a cidade, o local e quantas pessoas." : null;
+/** Exemplo de "Para quando?" */
+export const wishPlaceholder = (kind: StoreKind, serviceKind?: string | null): string => (kind === "service" && serviceKind === "photo" ? "Ex.: sábado, 15 de maio" : "Ex.: até sexta, de manhã");
 
 /** Aviso de loja fechada pelo horário (null = aberta, ou sem horário informado) */
 export function quoteClosedText(s: { open: boolean; openLabel: string }): string | null {

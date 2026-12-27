@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { groupBySection } from "@/lib/menu-order";
 import { publicStoreHref } from "@/lib/store-live";
 import { catalogExamples } from "@/lib/catalog-examples";
-import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
+import { storeServiceKind } from "@/lib/service-kinds";
 import { storeKindOf } from "@/lib/verticals";
 import { productEmoji } from "@/lib/visuals";
 import { MenuOrganizer } from "@/components/painel/menu-organizer";
@@ -31,7 +31,7 @@ export default async function OrganizarPage() {
       name: p.name,
       imageUrl: p.imageUrl,
       available: p.available,
-      emoji: productEmoji(p, store.category),
+      emoji: productEmoji(p, store.category, store.serviceKind),
       featured: p.featured && !p.requiresPrescription,
       rx: p.requiresPrescription,
     })),
@@ -39,7 +39,7 @@ export default async function OrganizarPage() {
   // acima do limite do plano (ex.: plano rebaixado), a loja mostra só os primeiros da ordem
   const visibleLimit = limits.maxProducts != null && products.length > limits.maxProducts ? limits.maxProducts : null;
   const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
-  const serviceKind = cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category.slug);
+  const serviceKind = storeServiceKind({ ...store, categorySlug: store.category.slug });
   const { sections } = catalogExamples({ kind, categorySlug: store.category.slug, serviceKind });
   return <MenuOrganizer initial={groups} action={saveMenuOrder} storeSlug={store.slug} publicHref={publicStoreHref(store)} visibleLimit={visibleLimit} storedOrder={products.map((p) => p.id)} inApp={await isAndroidApp()} kind={kind} sectionExamples={sections} />;
 }

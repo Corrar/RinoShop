@@ -4,7 +4,7 @@ import { ArrowLeft, Check, ChevronRight, Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { CHARGE_INFO, chargeOptions, type ChargeMode, type ChargeTrade } from "@/lib/charge-mode";
+import { chargeName, chargeOptions, type ChargeMode, type ChargeTrade } from "@/lib/charge-mode";
 import { cn } from "@/lib/utils";
 import { HELP } from "./help";
 import { MODE_ICON } from "./ui";
@@ -98,7 +98,7 @@ export function ChargeQuestion({
         <p role="status" className="flex items-center gap-2 rounded-[14px] bg-sunken px-3 py-2.5 text-[13px] leading-snug text-fg">
           <Sparkles className="size-4 shrink-0" />
           <span>
-            Pelo que você contou, o seu jeito é <b className="font-semibold text-ink">{CHARGE_INFO[suggested].name}</b>. Se preferir, escolha outro.
+            Pelo que você contou, o seu jeito é <b className="font-semibold text-ink">{chargeName(suggested, trade)}</b>. Se preferir, escolha outro.
           </span>
         </p>
       )}

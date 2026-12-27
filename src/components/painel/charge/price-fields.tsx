@@ -78,7 +78,7 @@ export function Quantities({ form, change, trade, err }: PartProps) {
                     aria-label="Nome da quantidade"
                     value={p.name}
                     onChange={(e) => setPack(p.id, { name: e.target.value })}
-                    placeholder="Ex.: 25 unidades"
+                    placeholder={trade === "photo" ? "Ex.: 60 fotos" : "Ex.: 25 unidades"}
                     maxLength={60}
                     autoFocus={p.id === added}
                     aria-invalid={err(nameKey(p.id)) ? true : undefined}
@@ -243,6 +243,8 @@ const FINISH_EX: Partial<Record<ChargeTrade, string>> = { sweets: "Pasta america
 /** Material ou acabamento: já incluso, por kg ou uma vez só */
 export function Finishes({ form, change, trade, err }: PartProps) {
   const { finishes, unit } = form.measure;
+  // fotógrafo que cobra por hora não tem material: o que ele soma (álbum, impressas) vai nos adicionais
+  if (trade === "photo" && !finishes.length) return null;
   const setRow = (id: string, v: Partial<FinishRow>) => change((f) => ({ ...f, measure: { ...f.measure, finishes: f.measure.finishes.map((x) => (x.id === id ? { ...x, ...v } : x)) } }));
   const how: Record<FinishRow["how"], string> = { included: "já incluso", per: `por ${UNIT[unit].label}`, once: "uma vez só" };
   return (

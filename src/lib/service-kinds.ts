@@ -3,9 +3,11 @@
  * típicas, para o prestador montar o catálogo sem adaptar um formulário de loja.
  * Puro (sem servidor): usado no painel, no cadastro e nos testes.
  */
+import type { MeasureUnit } from "./measure";
 import type { ServiceQuestion } from "./service-questions";
+import { normalize } from "./utils";
 
-export type ServiceKind = "beauty" | "pet" | "auto" | "install" | "health" | "project" | "other";
+export type ServiceKind = "beauty" | "pet" | "auto" | "install" | "health" | "project" | "photo" | "other";
 
 export const SERVICE_KINDS: readonly { id: ServiceKind; label: string; hint: string }[] = [
   { id: "beauty", label: "Beleza e Barbearia", hint: "Cabelo, barba, unhas, sobrancelha, estética" },
@@ -14,7 +16,8 @@ export const SERVICE_KINDS: readonly { id: ServiceKind; label: string; hint: str
   { id: "install", label: "Instalação e manutenção", hint: "Ar-condicionado, elétrica, hidráulica, reparos" },
   { id: "health", label: "Saúde", hint: "Consultas, exames, fisioterapia, odontologia" },
   { id: "project", label: "Projetos e consultoria", hint: "Arquitetura, engenharia, interiores, laudos" },
-  { id: "other", label: "Outros serviços", hint: "Fotografia, aulas, costura, fretes e mais" },
+  { id: "photo", label: "Fotografia e vídeo", hint: "Ensaios, casamentos, festas, produtos e vídeos" },
+  { id: "other", label: "Outros serviços", hint: "Aulas, costura, fretes e mais" },
 ];
 
 const IDS = new Set<string>(SERVICE_KINDS.map((k) => k.id));
@@ -43,6 +46,69 @@ export function defaultServiceKind(categorySlug: string | null | undefined): Ser
   }
 }
 
+/* ------------------------------ foto e vídeo pelo texto ------------------------------ */
+
+/** quem vende ou ensina fotografia não fotografa: a expressão sai do texto antes de procurar */
+const NOT_PHOTO =
+  /\b(loja|venda|vendo|aluguel|locacao|conserto|manutencao|assistencia) (de |em )(\w+ (de |para )?)?(fotos?|fotografi\w+|fotograf[oa]s?|filmage(m|ns)|videos?)\b|\b(produtos?|equipamentos?|materia(l|is)|artigos?|acessorios?|maquinas?|cameras?|papel|cursos?|aulas?|escola) (de |para |em )?(fotos?|fotografi\w+|fotograf[oa]s?|filmage(m|ns)|videomakers?|(edicao|producao) de videos?)\b|\bpara (fotograf[oa]s?|videomakers?)\b|\bimpress(ao|oes) de alb(um|uns)\b/g;
+/** a profissão ou o estúdio: basta */
+const PHOTO = /\bfotograf[oa]s?\b|\bfoto ?(estudio|studio)\b|\b(estudio|studio) (de )?(fotos?|fotografias?|fotografico)\b|\b(coberturas?|servicos?) fotografic[oa]s?\b|\b(video|film) ?makers?\b|\b(cinegrafistas?|cameram[ae]n|retratistas?)\b/;
+/** o que outro negócio também cita ("Buffet, decoração e fotografia", "Roupas para ensaio gestante"): conta quando o texto não diz outra coisa */
+const PHOTO_WORK = new RegExp(
+  [
+    "fotografias?",
+    "filmage(m|ns)",
+    "(ensaios?|registros?|producao|books?) fotografic[oa]s?",
+    "(ensaios?|books?) (de |do |da |para )?(newborn|recem nascid[oa]s?|gestantes?|infanti[sl]|15 anos|casa(l|is)|familias?|bebes?|noiv[oa]s)",
+    "fotos? (e )?videos?",
+    "videos? e fotos?",
+    "fotos? (de |para |em )(casamentos?|noiv[oa]s|festas?|aniversarios?|eventos?|formaturas?|batizados?|familias?|15 anos|gestantes?|bebes?|criancas?|casa(l|is)|produtos?|alimentos?|imoveis|empresas?)",
+    "fotos? profissiona(l|is)",
+    "(imagens?|fotos?|videos?) aere[ao]s?",
+    "(produtora?|producao|gravacao|edicao|editora?) de (fotos? e )?videos?",
+    "(edicao|editora?) de fotos?",
+    "videos? institucionais",
+    "videos? (de |para )(casamentos?|festas?|eventos?|formaturas?|empresas?)",
+    "(produtora|producao) audiovisual",
+  ]
+    .map((x) => `\\b${x}\\b`)
+    .join("|"),
+);
+/** gráfica e loja de revelação */
+const COPIES = /\brevela\w*|\bgraficas?\b|\bxerox\b|\b(foto)?copias?\b|\bimpress(ao|oes|os?|or\w*)\b|\bpapelaria\b/;
+const OTHER_TRADE =
+  /\b(buffets?|decora\w+|banners?|convites?|seguranca|alarmes?|cameras?|cftv|monitoramento|instalac\w+|som|dj|costur\w+|roupas?|moda|vestidos?|trajes?|fantasias?|enxova\w+|maquia\w+|camisetas?|canecas?|quadros?|molduras?|espelhos?|livros?|moveis|brindes?|lembrancinhas?|bolos?|notebooks?|computador(es)?|informatica|celulares|eletronicos|video ?games?|games?|(video ?)?locadora)\b/;
+
+const clean = (text: string) => normalize(text).replace(NOT_PHOTO, " ");
+/** O texto diz gráfica, cópia ou revelação? */
+export const saysCopies = (text: string): boolean => COPIES.test(clean(text));
+
+/** O texto da loja diz que ela fotografa ou filma? Na dúvida, não */
+export function saysPhoto(text: string): boolean {
+  const t = clean(text);
+  return PHOTO.test(t) || (PHOTO_WORK.test(t) && !COPIES.test(t) && !OTHER_TRADE.test(t));
+}
+
+type AboutStore = { categorySlug?: string | null; name?: string | null; tagline?: string | null; description?: string | null; tags?: string | null; categoryOther?: string | null };
+
+/** "Ana Fotos" é fotógrafa; "Loja de Fotos" e "Canecas e Fotos", não */
+const named = (name: string) => saysPhoto(name) || (/\b(?!(de|das|com|em|para|e|loja) )\w+ fotos$/.test(normalize(name)) && !OTHER_TRADE.test(normalize(name)));
+/** O nome fala mais alto: "Ana Fotografia" com "roupas inclusas" na descrição continua foto; "Gráfica Central" com "fotografia" na frase, não */
+function photoStore(s: AboutStore): boolean {
+  const all = [s.name, s.tagline, s.description, s.tags, s.categoryOther].filter(Boolean).join(" . ");
+  return saysPhoto(all) || (named(s.name ?? "") && !saysCopies(all));
+}
+
+/** O ramo da categoria, ou foto e vídeo quando a loja (ou a pesquisa do cadastro) diz. Beleza, saúde, pet e carro já dizem o ramo */
+export const kindOrPhoto = (base: ServiceKind, s: AboutStore, hint?: unknown): ServiceKind =>
+  (base === "install" || base === "other") && (photoStore(s) || (cleanServiceKind(hint) === "photo" && !saysCopies(`${s.name ?? ""} . ${s.categoryOther ?? ""}`))) ? "photo" : base;
+
+/** Ramo de quem ainda não escolheu. `hint`: o que a tela do cadastro mandou (só "photo" conta, e só onde faz sentido) */
+export const guessServiceKind = ({ hint, ...s }: AboutStore & { hint?: unknown }): ServiceKind => kindOrPhoto(defaultServiceKind(s.categorySlug), s, hint);
+
+/** Ramo da loja: o gravado vale sempre; sem ele, o que o texto e a categoria dizem */
+export const storeServiceKind = (s: AboutStore & { serviceKind?: string | null }): ServiceKind => cleanServiceKind(s.serviceKind) ?? guessServiceKind(s);
+
 export type ServiceSuggestion = {
   name: string;
   section: string;
@@ -50,7 +116,19 @@ export type ServiceSuggestion = {
   price: number;
   priceType: "FIXED" | "FROM" | "QUOTE";
   durationMin: number | null;
+  /** por quantidade: nome e preço de cada uma (`price` é o da menor) */
+  packs?: readonly (readonly [string, number])[];
+  /** preço por hora, por diária… */
+  unit?: MeasureUnit;
+  /** o que perguntar neste item (sem elas, só o sob orçamento leva as do ramo) */
+  questions?: readonly Omit<ServiceQuestion, "id">[];
 };
+
+/* foto e vídeo: a sacola só deixa escolher os próximos 14 dias, e festa se marca com meses. A data vai na pergunta */
+const ask = (label: string, required = true): Omit<ServiceQuestion, "id"> => ({ label, kind: "text", required });
+const PHOTO_WHAT = ask("Qual é a ocasião e a data?");
+const PHOTO_PEOPLE = ask("Quantas pessoas?", false);
+const PHOTO_WHERE = ask("Em qual cidade e local vai ser?");
 
 const SUGGESTIONS: Record<ServiceKind, ServiceSuggestion[]> = {
   beauty: [
@@ -96,6 +174,17 @@ const SUGGESTIONS: Record<ServiceKind, ServiceSuggestion[]> = {
     { name: "Regularização na prefeitura", section: "Documentação", price: 0, priceType: "QUOTE", durationMin: null },
     { name: "Laudo técnico", section: "Documentação", price: 0, priceType: "QUOTE", durationMin: null },
     { name: "Visita técnica", section: "Consultoria", price: 25000, priceType: "FIXED", durationMin: 90 },
+  ],
+  photo: [
+    { name: "Ensaio fotográfico", section: "Ensaios", price: 20_000, priceType: "FIXED", durationMin: 60, packs: [["10 fotos", 20_000], ["20 fotos", 32_000], ["40 fotos", 50_000]] },
+    { name: "Fotos de aniversário infantil", section: "Festas e eventos", price: 60_000, priceType: "FROM", durationMin: 180, questions: [ask("Qual é a data da festa?"), PHOTO_WHERE] },
+    { name: "Fotos de casamento", section: "Festas e eventos", price: 0, priceType: "QUOTE", durationMin: null, questions: [ask("Qual é a data do casamento?"), PHOTO_PEOPLE, PHOTO_WHERE] },
+    { name: "Ensaio gestante", section: "Ensaios", price: 35_000, priceType: "FROM", durationMin: 90 },
+    { name: "Ensaio de recém-nascido (newborn)", section: "Ensaios", price: 45_000, priceType: "FROM", durationMin: 180 },
+    { name: "Foto para documento", section: "Fotos rápidas", price: 2500, priceType: "FIXED", durationMin: 15 },
+    { name: "Fotos de produto", section: "Para empresas", price: 15_000, priceType: "FIXED", durationMin: null, packs: [["10 fotos", 15_000], ["20 fotos", 26_000], ["40 fotos", 45_000]] },
+    { name: "Cobertura de evento", section: "Festas e eventos", price: 20_000, priceType: "FIXED", durationMin: null, unit: "hora", questions: [PHOTO_WHAT, PHOTO_WHERE] },
+    { name: "Vídeo de casamento, festa ou formatura", section: "Vídeos", price: 0, priceType: "QUOTE", durationMin: null },
   ],
   other: [
     { name: "Visita ou orçamento", section: "Serviços", price: 0, priceType: "QUOTE", durationMin: 60 },
@@ -147,6 +236,7 @@ export function serviceMenu(kind: ServiceKind, { categorySlug, text = "" }: { ca
     install: "Comece pelos serviços de instalação e reparo",
     health: "Comece pelos atendimentos que você faz",
     project: "Diga o que você faz",
+    photo: "Comece pelos serviços de foto e vídeo",
     other: "Comece pelos serviços que você faz",
   };
   return { title: title[kind], list: SUGGESTIONS[kind] };
@@ -185,10 +275,17 @@ const OPTION_PRESETS: Record<ServiceKind, OptionPreset[]> = {
   ],
   health: [{ label: "Atendimento", min: 1, max: 1, choices: ["Particular", "Convênio"] }],
   project: [{ label: "Tipo de imóvel", min: 1, max: 1, choices: ["Casa", "Apartamento", "Comercial", "Rural"] }],
+  photo: [
+    { label: "Quantidade de fotos", min: 1, max: 1, choices: ["10 fotos", "20 fotos", "40 fotos"] },
+    { label: "Local", min: 1, max: 1, choices: ["No estúdio", "Externo"] },
+    { label: "Extras", min: 0, max: 3, choices: ["Álbum", "Fotos impressas", "Vídeo curto"] },
+  ],
   other: [],
 };
 
 export const optionPresets = (k: ServiceKind): OptionPreset[] => OPTION_PRESETS[k];
+/** Item de foto cobrado por quantidade já pergunta quantas fotos: a opção pronta faria o cliente escolher duas vezes */
+export const optionPresetsFor = (k: ServiceKind, mode: string | null): OptionPreset[] => (k === "photo" && mode === "qty" ? OPTION_PRESETS.photo.filter((p) => p.label !== "Quantidade de fotos") : OPTION_PRESETS[k]);
 
 const QUESTION_PRESETS: Record<ServiceKind, Omit<ServiceQuestion, "id">[]> = {
   beauty: [{ label: "Tem alguma alergia a produtos?", kind: "text", required: false }],
@@ -214,6 +311,7 @@ const QUESTION_PRESETS: Record<ServiceKind, Omit<ServiceQuestion, "id">[]> = {
     { label: "Bairro e cidade da obra", kind: "text", required: true },
     { label: "Prazo desejado", kind: "choice", required: false, choices: ["Sem pressa", "Até 3 meses", "Até 1 mês"] },
   ],
+  photo: [PHOTO_WHAT, PHOTO_PEOPLE, PHOTO_WHERE],
   other: [{ label: "Conte o que você precisa", kind: "text", required: false }],
 };
 

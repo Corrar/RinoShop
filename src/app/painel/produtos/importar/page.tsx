@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/ui/misc";
 import { ProductImport } from "@/components/painel/product-import";
 import { catalogExamples } from "@/lib/catalog-examples";
 import { keepsOwnPrice } from "@/lib/list-price";
-import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
+import { storeServiceKind } from "@/lib/service-kinds";
 import { storeKindOf } from "@/lib/verticals";
 import { importProducts } from "../actions";
 
@@ -21,7 +21,7 @@ export default async function ImportarProdutosPage() {
     db.product.findMany({ where: { storeId: store.id }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }], select: { name: true, options: true, measure: true } }),
   ]);
   const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
-  const serviceKind = cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category.slug);
+  const serviceKind = storeServiceKind({ ...store, categorySlug: store.category.slug });
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <Link href="/painel/produtos" className="inline-flex items-center gap-1 text-[13.5px] font-medium text-fg-2 hover:text-ink">

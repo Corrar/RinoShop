@@ -137,7 +137,7 @@ model Store {
   catalogOnRequest       Boolean     @default(false)
   /// garagem: vende carros, motos ou caminhões (painel "Veículos" e seção na página da loja)
   sellsVehicles          Boolean     @default(false)
-  /// ramo do serviço: beauty | auto | install | health | other (null = não escolhido; vale o da categoria)
+  /// ramo do serviço: beauty | pet | auto | install | health | project | photo | other (null = não escolhido; vale o da categoria)
   serviceKind            String?
   /// vagas por dia da semana e período: { "6": { "MORNING": 2 } }. {} = sem agenda (qualquer dia e período)
   serviceAgenda          Json        @default("{}")

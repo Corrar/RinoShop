@@ -13,7 +13,7 @@ import { whatsappLink } from "@/lib/utils";
 import { rememberQuote } from "./my-quotes";
 import { deliverQuote, setQuoteDraft, useQuoteDraft } from "./quote-draft";
 import { QuoteFieldsForm } from "./quote-fields";
-import { firstQuoteError, QUOTE_OPEN_PARAM, quoteClosedText, quoteErrors, quoteFormData, quotePlaceholder, type QuoteErrors, type QuoteField, type QuoteFields } from "./quote-form";
+import { firstQuoteError, QUOTE_OPEN_PARAM, quoteClosedText, quoteErrors, quoteFormData, quoteHint, quotePlaceholder, wishPlaceholder, type QuoteErrors, type QuoteField, type QuoteFields } from "./quote-form";
 import { QuotePhotoField, useQuotePhotos } from "./quote-photo-field";
 import { QuoteSent, type SentQuote } from "./quote-sent";
 
@@ -156,6 +156,8 @@ export function QuoteSheet() {
             errors={errors}
             failure={failure}
             placeholder={quotePlaceholder(store.kind, store.serviceKind)}
+            hint={quoteHint(store.kind, store.serviceKind)}
+            wishPlaceholder={wishPlaceholder(store.kind, store.serviceKind)}
             closedText={quoteClosedText(store)}
             sending={sending}
             preparing={photos.preparing}

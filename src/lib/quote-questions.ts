@@ -13,5 +13,8 @@ export function quotePresets(trade: ChargeTrade): Omit<ServiceQuestion, "id">[] 
   return [text(trade === "fashion" ? "Quais tamanhos?" : trade === "food" ? "Quantas pessoas?" : "Qual é o tema?"), text("Quantas unidades?"), text("Para que dia?")];
 }
 
+/** Ids fixos: o mesmo item montado de novo não troca as perguntas */
+export const withIds = (list: readonly Omit<ServiceQuestion, "id">[]): ServiceQuestion[] => list.slice(0, MAX_QUESTIONS).map((q, i) => ({ ...q, id: `cb_p${i + 1}` }));
+
 /** Item novo sob orçamento já nasce perguntando o básico (ids fixos: ver emptyCharge) */
-export const startQuestions = (trade: ChargeTrade): ServiceQuestion[] => quotePresets(trade).slice(0, MAX_QUESTIONS).map((q, i) => ({ ...q, id: `cb_p${i + 1}` }));
+export const startQuestions = (trade: ChargeTrade): ServiceQuestion[] => withIds(quotePresets(trade));

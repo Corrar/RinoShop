@@ -61,6 +61,8 @@ export function QuoteFieldsForm({
   errors,
   failure,
   placeholder,
+  hint,
+  wishPlaceholder,
   closedText,
   sending,
   preparing,
@@ -73,6 +75,9 @@ export function QuoteFieldsForm({
   /** por que o último envio não deu certo (fora dos campos) */
   failure: string | null;
   placeholder: string;
+  /** quoteHint */
+  hint: string | null;
+  wishPlaceholder: string;
   /** quoteClosedText */
   closedText: string | null;
   sending: boolean;
@@ -114,12 +119,12 @@ export function QuoteFieldsForm({
               maxLength={QUOTE_TEXT_MAX}
               placeholder={placeholder}
               aria-invalid={Boolean(errors.text)}
-              aria-describedby={errors.text ? `${id}-erro` : undefined}
+              aria-describedby={errors.text || hint ? `${id}-erro` : undefined}
               className={cn(control, "resize-none py-3 leading-snug")}
             />
             <div className="mt-1.5 flex items-start justify-between gap-3 text-[12.5px] sm:text-[13px]">
-              <p id={`${id}-erro`} className="text-danger">
-                {errors.text}
+              <p id={`${id}-erro`} className={errors.text ? "text-danger" : "text-fg-2"}>
+                {errors.text || hint}
               </p>
               <span className="shrink-0 tabular-nums text-fg-3" aria-hidden>
                 {values.text.length}/{QUOTE_TEXT_MAX}
@@ -128,7 +133,7 @@ export function QuoteFieldsForm({
           </div>
 
           <div className="grid gap-2">
-            <Line field="wishDate" label="Para quando?" optional value={values.wishDate} onChange={(v) => onChange("wishDate", v)} error={errors.wishDate} maxLength={QUOTE_WISH_MAX} placeholder="Ex.: até sexta, de manhã" autoComplete="off" />
+            <Line field="wishDate" label="Para quando?" optional value={values.wishDate} onChange={(v) => onChange("wishDate", v)} error={errors.wishDate} maxLength={QUOTE_WISH_MAX} placeholder={wishPlaceholder} autoComplete="off" />
             <div className="flex flex-wrap gap-2">
               {WISH_SHORTCUTS.map((w) => {
                 const on = values.wishDate === w;

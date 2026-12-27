@@ -505,6 +505,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
         slotExtra: useTime ? { minutes: bookMinutes, professional: timeProName } : undefined,
         placed: { number: orderNumber(res.number), url: `${window.location.origin}${href}`, panelUrl: `${window.location.origin}/painel/pedidos` },
         kind: store.kind,
+        serviceKind: store.serviceKind,
         tz: store.tz,
       });
       confirmPlaced({ number: res.number, href, guest, whatsapp: whatsappLink(store.whatsapp, message), outcome, autoOpen: true, scheduledWhen: slotText(scheduledSlot, undefined, { tz: store.tz }) || undefined });

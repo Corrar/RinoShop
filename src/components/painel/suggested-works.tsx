@@ -3,6 +3,7 @@ import { Check, ChevronRight, FileText, Images, MessageCircle } from "lucide-rea
 import { Emoji } from "@/components/brand/emoji";
 import { StartHead } from "@/components/painel/suggested-ready";
 import { ButtonLink } from "@/components/ui/button";
+import type { ServiceKind } from "@/lib/service-kinds";
 import { cn } from "@/lib/utils";
 
 /** quantos trabalhos bastam para passar ao próximo passo */
@@ -26,9 +27,25 @@ export function WorksNext({ works, nextHref }: { works: number; nextHref: string
   );
 }
 
+type Start = { sub: string; does: string; sample: { emoji: string[]; name: string; text: string } };
+const PARTY: Start = {
+  sub: "Para projetos, festas e personalizados, a loja começa pelo que você já fez.",
+  does: "Convites, lembrancinhas, decoração…",
+  sample: { emoji: ["🎉", "🎁"], name: "Festa de 1 ano", text: "Painel, topo de bolo e 40 lembrancinhas" },
+};
+const START: Partial<Record<ServiceKind, Start>> = {
+  project: { ...PARTY, does: "Projeto de casa, reforma, regularização…", sample: { emoji: ["🏠", "📋"], name: "Casa térrea com varanda", text: "180 m² · projeto completo" } },
+  photo: {
+    sub: "Coloque as suas melhores fotos: é por elas que o cliente escolhe você.",
+    does: "Ensaios, casamentos, aniversários…",
+    sample: { emoji: ["📷", "🌳"], name: "Ensaio ao ar livre", text: "20 fotos · fim de tarde" },
+  },
+};
+
 /** Começo de quem vende pelo trabalho pronto: fotos (em Trabalhos realizados), serviços e orçamento */
-export function SuggestedWorks({ works, project, nextHref, page }: { works: number; project: boolean; /** onde dizer o que faz */ nextHref: string; page?: boolean }) {
+export function SuggestedWorks({ works, kind, nextHref, page }: { works: number; /** ramo da loja */ kind: ServiceKind | null; /** onde dizer o que faz */ nextHref: string; page?: boolean }) {
   const shown = works >= WORKS_GOAL;
+  const { sub, does, sample } = (kind && START[kind]) || PARTY;
   const steps = [
     {
       icon: <Images />,
@@ -40,20 +57,17 @@ export function SuggestedWorks({ works, project, nextHref, page }: { works: numb
     {
       icon: <FileText />,
       title: "Diga o que você faz",
-      text: project ? "Projeto de casa, reforma, regularização…" : "Convites, lembrancinhas, decoração…",
+      text: does,
       href: nextHref,
       done: false,
     },
     { icon: <MessageCircle />, title: "Receba pedidos de orçamento", text: "O cliente conta o que precisa e você responde.", href: "/painel/pedidos/orcamentos", done: false },
   ];
   const now = shown ? 1 : 0;
-  const sample = project
-    ? { emoji: ["🏠", "📋"], name: "Casa térrea com varanda", text: "180 m² · projeto completo" }
-    : { emoji: ["🎉", "🎁"], name: "Festa de 1 ano", text: "Painel, topo de bolo e 40 lembrancinhas" };
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-      <StartHead page={page} title="Seu trabalho vende por foto" sub="Para projetos, festas e personalizados, a loja começa pelo que você já fez." />
+      <StartHead page={page} title="Seu trabalho vende por foto" sub={sub} />
       <ol className="grid grid-cols-[minmax(0,1fr)] divide-y divide-line rounded-[24px] bg-card px-4 py-1 shadow-float">
         {steps.map((s, i) => (
           <li key={s.title}>

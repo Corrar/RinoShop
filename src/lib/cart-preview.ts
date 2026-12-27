@@ -105,7 +105,7 @@ export async function getCartPreview(storeId: string, lines: PreviewLine[]): Pro
       if (seen) seen.qty += l.qty;
       else {
         const p = row.get(l.productId)!;
-        byProduct.set(l.productId, { productId: l.productId, name: l.name, qty: l.qty, imageUrl: p.imageUrl, emoji: productEmoji(p, store.category) });
+        byProduct.set(l.productId, { productId: l.productId, name: l.name, qty: l.qty, imageUrl: p.imageUrl, emoji: productEmoji(p, store.category, store.serviceKind) });
       }
     }
   }

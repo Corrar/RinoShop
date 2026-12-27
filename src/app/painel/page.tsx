@@ -260,7 +260,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
         {side && steps && <div className="lg:col-start-1 lg:row-start-2">{steps}</div>}
       </div>
 
-      {bestSellers.length > 0 && <BestSellers items={bestSellers} category={store.category} />}
+      {bestSellers.length > 0 && <BestSellers items={bestSellers} category={store.category} serviceKind={store.serviceKind} />}
 
       <section className={cn(SURFACE, "p-5 sm:p-6")} aria-labelledby="atalhos">
         <h2 id="atalhos" className={HEADING}>
@@ -361,7 +361,7 @@ function Waiting({ orders, total, service }: { orders: WaitingOrder[]; total: nu
 }
 
 /** O que mais saiu na semana, com foto: dá para ver num olhar o que não pode faltar */
-function BestSellers({ items, category }: { items: Awaited<ReturnType<typeof getBestSellers>>; category: { slug: string; icon: string } }) {
+function BestSellers({ items, category, serviceKind }: { items: Awaited<ReturnType<typeof getBestSellers>>; category: { slug: string; icon: string }; serviceKind: string | null }) {
   return (
     <section aria-labelledby="mais-vendidos">
       <div className="flex items-baseline justify-between gap-3 px-1">
@@ -374,7 +374,7 @@ function BestSellers({ items, category }: { items: Awaited<ReturnType<typeof get
         {items.map((p) => (
           <li key={p.id} className="w-[136px] shrink-0 snap-start lg:w-auto">
             <Link href={`/painel/produtos/${p.id}`} className="group block">
-              <ItemArt name={p.name} imageUrl={p.imageUrl} emoji={productEmoji(p, category)} dim={!p.available} rounded="rounded-[24px]" className="aspect-square w-full transition-transform group-active:scale-[.97]" />
+              <ItemArt name={p.name} imageUrl={p.imageUrl} emoji={productEmoji(p, category, serviceKind)} dim={!p.available} rounded="rounded-[24px]" className="aspect-square w-full transition-transform group-active:scale-[.97]" />
               <b className="mt-2.5 block truncate px-1 text-[14px] font-semibold leading-tight tracking-[-0.01em] text-ink">{p.name}</b>
               <span className="mt-0.5 block truncate px-1 text-[13px] leading-snug text-fg-2">
                 {p.sold === 1 ? "1 vendido" : `${number(p.sold)} vendidos`}

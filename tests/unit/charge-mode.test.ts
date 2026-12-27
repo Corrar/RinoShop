@@ -156,7 +156,7 @@ describe("qual é o jeito de cobrar", () => {
     expect(chargeMode(p({ options: buildPacks(form([1, 2], [3, 4]))!.options }))).toBe("qty");
   });
   it("cada ramo vê os cinco jeitos, na ordem e com os exemplos dele", () => {
-    for (const trade of ["sweets", "food", "fashion", "beauty", "pet", "auto", "install", "health", "project", "retail", "other"] as const) {
+    for (const trade of ["sweets", "food", "fashion", "beauty", "pet", "auto", "install", "health", "project", "photo", "retail", "other"] as const) {
       const list = chargeOptions(trade);
       expect([...list.map((o) => o.mode)].sort()).toEqual([...CHARGE_MODES].sort());
       expect(list.every((o) => o.examples && o.sample)).toBe(true);

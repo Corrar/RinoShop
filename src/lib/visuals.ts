@@ -8,6 +8,9 @@ import { normalize } from "./utils";
 
 // ordem importa: termos mais específicos primeiro
 const PRODUCT_RULES: [RegExp, string][] = [
+  // foto e vídeo como serviço (não "video game", "fotocópia" nem "caneca com foto"); antes de "smash" e "aniversário"
+  [/\bfilmage(m|ns)\b|\bvideo ?makers?\b|^videos? (curto|institucional|(de|do|da|para) (festas?|eventos?|casamentos?|aniversarios?|formaturas?|empresas?|redes sociais))\b/, "🎥"],
+  [/^fotos? ?(\d|(de|do|da|para|com|em|profissiona(l|is)|impressas?|editadas?)\b|$)|^fotografias?\b|\bensaios? (fotografic|gestante|newborn|smash|infantil|externo|feminino|de (recem|gestante|bebe|casal|familia|\d))|\bcobertura (fotografica|de (eventos?|festas?|casamentos?))\b/, "📷"],
   [/x.?tudo|burger|hamburg|smash/, "🍔"],
   [/pizza/, "🍕"],
   [/esfiha|esfirra/, "🫓"],
@@ -119,7 +122,10 @@ export function categoryEmoji(category: { slug: string; icon?: string | null }):
 export function productEmoji(
   product: { name: string; section?: string | null; tags?: string | null },
   category?: { slug: string; icon?: string | null } | null,
+  /** ramo gravado: na loja de foto e vídeo tudo é foto ou vídeo ("Casamento", "Álbum", "Smash the cake") */
+  serviceKind?: string | null,
 ): string {
+  if (serviceKind === "photo") return /\bvideos?|\bfilma|\breels\b/.test(normalize(product.name)) ? "🎥" : "📷";
   // o nome manda: "Lasanha" na seção "Pizzas" continua sendo lasanha; seção e tags só desempatam
   const name = normalize(product.name);
   for (const [re, emoji] of PRODUCT_RULES) if (re.test(name)) return emoji;

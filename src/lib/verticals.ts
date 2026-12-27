@@ -34,8 +34,12 @@ export function notePlaceholder(kind: StoreKind, short = false, sweets = false):
   }
 }
 
-/** Nome do modo "retirada": em serviço o cliente vai até o local */
-export function pickupLabel(kind: StoreKind): string {
+/**
+ * Nome do modo "retirada": em serviço o cliente vai até o local.
+ * Foto e vídeo: a festa não é na loja nem na casa do cliente, e "No local" pareceria o da festa.
+ */
+export function pickupLabel(kind: StoreKind, serviceKind?: string | null): string {
+  if (kind === "service" && serviceKind === "photo") return "No estúdio ou local combinado";
   return kind === "service" ? "No local" : "Retirada";
 }
 
@@ -75,7 +79,8 @@ export function storeKindOf(s: { categorySlug?: string | null; offersServices?: 
 }
 
 /** Nome do modo "entrega": em serviço o profissional vai até o cliente */
-export function deliveryLabel(kind: StoreKind): string {
+export function deliveryLabel(kind: StoreKind, serviceKind?: string | null): string {
+  if (kind === "service" && serviceKind === "photo") return "Na sua casa ou evento";
   return kind === "service" ? "No seu endereço" : "Entrega";
 }
 

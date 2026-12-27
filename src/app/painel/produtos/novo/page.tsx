@@ -9,7 +9,7 @@ import { EmptyState, PageHeader } from "@/components/ui/misc";
 import { ProductForm } from "@/components/painel/product-form";
 import { storeKindOf } from "@/lib/verticals";
 import { chargeTrade } from "@/lib/charge-mode";
-import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
+import { storeServiceKind } from "@/lib/service-kinds";
 import { importSection } from "@/lib/product-import";
 import { cleanSectionName } from "@/lib/menu-order";
 import { listComboChoices } from "@/lib/combo-server";
@@ -69,9 +69,9 @@ export default async function NovoProdutoPage({ searchParams }: PageProps<"/pain
           category={store.category}
           comboChoices={comboChoices}
           kind={kind}
-          trade={chargeTrade({ categorySlug: store.category.slug, offersServices: store.offersServices, serviceKind: store.serviceKind })}
+          trade={chargeTrade({ ...store, categorySlug: store.category.slug })}
           live={store.status === "ACTIVE"}
-          serviceKind={cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category.slug)}
+          serviceKind={storeServiceKind({ ...store, categorySlug: store.category.slug })}
           product={{
             name: "",
             description: "",
