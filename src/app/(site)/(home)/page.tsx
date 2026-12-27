@@ -82,7 +82,7 @@ export default async function HomePage(props: PageProps<"/">) {
       const i = taken.get(c.store.id) ?? 0;
       taken.set(c.store.id, i + 1);
       const own = home.byStore.get(c.store.id) ?? [];
-      // do fim para o começo: a primeira é a foto grande da capa, lá embaixo
+      // do fim para o começo: a primeira é a que mais aparece no resto da página
       return [c.id, own.length ? own[own.length - 1 - (i % own.length)].imageUrl : null] as const;
     }),
   );
@@ -298,11 +298,9 @@ export default async function HomePage(props: PageProps<"/">) {
         {list.length > 0 ? (
           <StoreShowcase
             stores={list}
-            photos={home.byStore}
             benefits={benefits}
             favoriteIds={favorites.map((s) => s.id)}
             limit={shown}
-            sorted={toStoreFilters(f).sort !== "relevancia"}
             moreHref={href({}, { lojas: String(shown + LIST_STEP) })}
           />
         ) : (
