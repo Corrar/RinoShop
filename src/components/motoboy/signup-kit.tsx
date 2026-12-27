@@ -1,7 +1,7 @@
 "use client";
 
-import type { ComponentProps, ReactNode } from "react";
-import { CircleAlert, MessageCircleQuestion } from "lucide-react";
+import { useId, useState, type ComponentProps, type ReactNode } from "react";
+import { ChevronDown, CircleAlert, MessageCircleQuestion } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /* Campos do cadastro, no desenho das telas de conta e do cadastro da loja: rótulo forte, caixa cinza sem borda.
@@ -49,7 +49,7 @@ export const said = (id: string, error?: string, hint?: unknown) => ({ "aria-inv
 export function Question({ title, text, id }: { title: string; text?: ReactNode; id?: string }) {
   return (
     <div className="grid gap-1.5">
-      <h1 id={id} tabIndex={-1} className="text-balance text-[24px] font-bold leading-[1.1] tracking-[-0.035em] text-ink outline-none sm:text-[30px]">
+      <h1 id={id} tabIndex={-1} className="text-balance text-[26px] font-bold leading-[1.08] tracking-[-0.04em] text-ink outline-none sm:text-[32px]">
         {title}
       </h1>
       {text && <p className="text-[14px] leading-snug text-fg-2 sm:text-[15px]">{text}</p>}
@@ -57,16 +57,51 @@ export function Question({ title, text, id }: { title: string; text?: ReactNode;
   );
 }
 
-/** Um assunto dentro da tela */
-export const Part = ({ title, text, children }: { title: string; text?: ReactNode; children: ReactNode }) => (
-  <section className="grid grid-cols-[minmax(0,1fr)] gap-4 border-t border-line pt-5">
-    <div>
-      <h2 className="text-[17px] font-bold tracking-[-0.02em] text-ink">{title}</h2>
-      {text && <p className="mt-0.5 text-[13px] leading-snug text-fg-2">{text}</p>}
-    </div>
+/** Um assunto dentro da tela: cartão com ícone no cadastro; `flat`, só uma linha em cima, para quem já está num cartão */
+export function Part({ title, text, icon, flat, aside, children }: { title: string; text?: ReactNode; icon?: ReactNode; flat?: boolean; aside?: ReactNode; children: ReactNode }) {
+  return (
+    <section className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4", flat ? "border-t border-line pt-5" : "rounded-[22px] bg-card p-4 shadow-float sm:p-5")}>
+      <div className="flex items-start gap-2.5">
+        {!flat && icon && <PartIcon>{icon}</PartIcon>}
+        <div className={cn("min-w-0 flex-1", !flat && icon && "pt-1")}>
+          <h2 className="text-[17px] font-bold leading-tight tracking-[-0.02em] text-ink">{title}</h2>
+          {text && <p className="mt-1 text-[13px] leading-snug text-fg-2">{text}</p>}
+        </div>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
+const PartIcon = ({ children }: { children: ReactNode }) => (
+  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-sunken text-ink [&_svg]:size-4" aria-hidden>
     {children}
-  </section>
+  </span>
 );
+
+/** Assunto opcional: fechado até tocarem. `force`: tem erro dentro, então abre */
+export function FoldPart({ title, text, icon, start, force, children }: { title: string; text: string; icon: ReactNode; start: boolean; force: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(start);
+  const id = useId();
+  if (force && !open) setOpen(true);
+  return (
+    <section className="min-w-0 rounded-[22px] bg-card shadow-float">
+      <h2>
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls={id} className="flex w-full items-center gap-2.5 rounded-[22px] p-4 text-left sm:p-5">
+          <PartIcon>{icon}</PartIcon>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[17px] font-bold leading-tight tracking-[-0.02em] text-ink">{title}</span>
+            <span className="mt-0.5 block text-[13px] leading-snug text-fg-2">{text}</span>
+          </span>
+          <ChevronDown className={cn("size-5 shrink-0 text-fg-3 transition-transform", open && "rotate-180")} aria-hidden />
+        </button>
+      </h2>
+      <div id={id} hidden={!open} className="px-4 pb-4 sm:px-5 sm:pb-5">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4">{children}</div>
+      </div>
+    </section>
+  );
+}
 
 export const Help = ({ href }: { href: string | null }) =>
   href ? (

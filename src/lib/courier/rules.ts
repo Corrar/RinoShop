@@ -49,9 +49,12 @@ export const cnhValidOn = (expires: Date | null, at: Date, tz: StoreZone): boole
 
 /* ---------- tela 1: pode trabalhar? ---------- */
 
-const LAW = "A lei pede 21 anos ou mais e CNH A há pelo menos 2 anos. Ainda não dá para continuar. Não guardamos seus dados.";
-const NO_EAR = "Falta a observação EAR na sua CNH. Peça a inclusão no Detran e volte aqui.";
+export const LAW = "A lei pede 21 anos ou mais e CNH A há pelo menos 2 anos. Ainda não dá para continuar. Não guardamos seus dados.";
+export const NO_EAR = "Falta a observação EAR na sua CNH. Peça a inclusão no Detran e volte aqui.";
 const CNH_OVER = "Sua CNH está vencida. Renove e volte aqui. Não guardamos seus dados.";
+
+/** Quem já tinha cadastro não perde nada, e então "não guardamos" não seria verdade */
+export const refusedText = (message: string, saved: boolean): string => (saved ? message.replace("Não guardamos seus dados.", "Seu cadastro ficou como estava.") : message);
 
 /** Antes de qualquer documento. Quem não passa não tem nada guardado. Curso e placa nem são perguntados aqui */
 export function screenOne(i: { birth: string; catA: boolean; twoYears: boolean; ear: boolean; expires: string; citySlug: string }, now: Date): Result {
