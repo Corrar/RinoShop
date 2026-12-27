@@ -127,9 +127,9 @@ export const AddLink = ({ children, onClick }: { children: ReactNode; onClick: (
 export const PRICE_W = "w-[124px]";
 
 /** Nome, preço e o X na mesma linha; em tela bem estreita o preço desce, para o nome aparecer inteiro */
-export const priceRow = "flex items-center gap-2 max-[400px]:flex-wrap";
+export const priceRow = "flex items-center gap-1.5 max-[400px]:flex-wrap";
 export const priceRowName = "min-w-0 flex-1 max-[400px]:basis-[calc(100%-32px)]";
 export const priceRowPrice = "max-[400px]:order-last max-[400px]:ml-auto";
 
 /** Texto que se edita no próprio lugar: parece um título até ser tocado */
-export const nameField = "h-11 min-w-0 flex-1 px-3! text-[14.5px] font-semibold";
+export const nameField = "h-11 min-w-0 flex-1 px-2! text-[14.5px] font-semibold";
