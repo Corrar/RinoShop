@@ -8,6 +8,8 @@ import { handleCheckRequest } from "@/lib/product-photo/handle-check";
 import { photoTries } from "@/lib/product-photo/tries";
 import { rateLimit } from "@/lib/rate-limit";
 
+// igual nas três rotas de IA com cancelamento (vercel.json): assim elas dividem uma função só na Vercel, que limita o total
+// (a conferência tem prazo próprio de 100 s)
 export const maxDuration = 120;
 
 /** Etapa 2 do agente do cardápio: confere todas as fotos juntas com o que a leitura trouxe */

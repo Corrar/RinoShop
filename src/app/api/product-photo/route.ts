@@ -8,7 +8,9 @@ import { productPhotoEnabled } from "@/lib/product-photo/enabled";
 import { backPhotoReads, photoTries, takePhotoReads } from "@/lib/product-photo/tries";
 import { makeTicket } from "@/lib/product-photo/ticket";
 
-export const maxDuration = 90;
+// igual nas três rotas de IA com cancelamento (vercel.json): assim elas dividem uma função só na Vercel, que limita o total
+// (a leitura tem prazo próprio de 75 s)
+export const maxDuration = 120;
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
