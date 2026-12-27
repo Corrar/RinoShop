@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { RotateCcw } from "lucide-react";
 import type { ContractPreview } from "@/app/(site)/motoboys/actions";
 import type { ActionResult } from "@/components/painel/action-state";
@@ -8,6 +9,7 @@ import { maskPhone } from "@/components/painel/phone-mask";
 import { Field, Input } from "@/components/ui/field";
 import { runAction } from "@/lib/safe-action";
 import { ContractView } from "./contract-view";
+import { readAgain } from "./reread";
 import { ActSheet, MainButton, Pick, Tick } from "./sheets";
 import { softButton, upper } from "./ui";
 
@@ -43,6 +45,7 @@ export function SignSheet({
   const [safety, setSafety] = useState<Safety>({ contactName: "", contactPhone: "", insurance: "UNKNOWN", inss: "UNKNOWN" });
   const [busy, start] = useTransition();
   const [turn, setTurn] = useState(0);
+  const router = useRouter();
   const loadRef = useRef(load);
   useEffect(() => {
     loadRef.current = load;
@@ -83,6 +86,11 @@ export function SignSheet({
       if (!r) return;
       if (r.ok) return onDone(r);
       setErrors(r.errors ?? {});
+      if (!readAgain(r)) return;
+      // o próximo toque precisa da versão nova, que vem do servidor
+      setRead(false);
+      setTurn((n) => n + 1);
+      router.refresh();
     });
   }
 

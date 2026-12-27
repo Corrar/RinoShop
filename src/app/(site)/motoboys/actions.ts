@@ -11,7 +11,7 @@ import { clientIp } from "@/lib/rate-limit";
 import { askReview, openCase, sendDefense, setMute } from "@/lib/courier/cases";
 import { askPerson } from "@/lib/courier/check";
 import * as days from "@/lib/courier/day";
-import { acceptDeal, applyToJob, counterDeal, declineDeal, saveSafety, undoDeal, withdrawDeal, type Sign } from "@/lib/courier/deal";
+import { acceptDeal, applyToJob, counterDeal, declineDeal, saveEmergency, saveSafety, undoDeal, withdrawDeal, type Sign } from "@/lib/courier/deal";
 import type { ContractView } from "@/lib/courier/deal-view";
 import { gateFail, requireCourier, requireCourierUser, requireDayParty, requireDealParty } from "@/lib/courier/gate";
 import { confirmEmailCode, joinWaitlist, savePart, sendEmailCode, setAvailable, setPix, submitProfile } from "@/lib/courier/profile";
@@ -33,6 +33,7 @@ const COURIER = "COURIER" satisfies Side;
 function refresh() {
   revalidatePath("/motoboys", "layout");
   revalidatePath("/m/[code]", "page");
+  revalidatePath("/motoboy", "layout");
   revalidatePath("/painel/motoboys", "layout");
   revalidatePath("/equipe", "layout");
 }
@@ -89,6 +90,12 @@ export async function availableAction(on: boolean): Promise<ActionResult> {
 export async function pixAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const user = await getCurrentUser();
   return user ? answer(await setPix(user.id, text(fd.get("pix"), 200))) : OUT;
+}
+
+/** Contato de emergência; null apaga */
+export async function emergencyAction(contact: { contactName: string; contactPhone: string } | null): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  return user ? answer(await saveEmergency(user.id, contact && { contactName: text(contact.contactName, 200), contactPhone: text(contact.contactPhone, 30) })) : OUT;
 }
 
 /** Conte o seu lado (pausa) */

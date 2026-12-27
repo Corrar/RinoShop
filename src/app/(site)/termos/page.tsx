@@ -38,6 +38,10 @@ export default async function TermsPage() {
         <li>O pagamento é feito direto para a loja (Pix, cartão ou dinheiro), na entrega ou retirada. O {s.platformName} não recebe esse valor.</li>
         <li>A loja pode recusar ou cancelar um pedido (por exemplo, item em falta) e informa o motivo na tela do pedido.</li>
         <li>Você pode cancelar enquanto a loja ainda não aceitou. Depois disso, combine direto com a loja.</li>
+        <li>
+          Na entrega, você recebe um código de 4 números na tela do pedido. Diga a quem entrega só com o pedido na mão: ele
+          confirma que você recebeu. Sem o código, quem confirma a entrega é a loja.
+        </li>
         <li>Preços, taxas de entrega e cupons são definidos pela loja e conferidos no momento do pedido.</li>
       </ul>
 
@@ -94,8 +98,11 @@ export default async function TermsPage() {
           responde por cumprir a lei ao contratar, inclusive a trabalhista.
         </li>
         <li>
+          Combinado, pagamento, impostos, INSS, seguro e papéis do trabalho são entre a loja e o motoboy. O {s.platformName} não responde por acidente, multa, dano à moto, ao pedido ou a outras pessoas, nem por falta de pagamento entre eles.
+        </li>
+        <li>
           O {s.platformName} responde pelo que ele mesmo faz: manter o app, conferir os documentos do jeito explicado, cuidar dos
-          dados e agir quando recebe denúncia.
+          dados e agir quando recebe denúncia. Este trecho não tira direitos de ninguém.
         </li>
         <li>
           Para entrar, o motoboy precisa ter 21 anos ou mais e CNH categoria A há pelo menos 2 anos, com EAR (exerce atividade

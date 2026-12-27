@@ -145,7 +145,8 @@ self.addEventListener("push", (event) => {
       // aviso do lojista fica na tela até ele ver; o do cliente some como um aviso comum
       requireInteraction: !data.quiet,
       vibrate: data.calm ? [100] : [200, 100, 200, 100, 400],
-      icon: "/icons/icon-192.png",
+      // aviso de entrega leva a moto do app do motoboy; os outros, a etiqueta
+      icon: String(data.url || "").startsWith("/motoboy/") ? "/icons/motoboy/icon-192.png" : "/icons/icon-192.png",
       // no topo do Android só a transparência conta: imagem cheia vira um quadrado branco
       badge: "/icons/badge-96.png",
       data: { url: data.url || "/painel/pedidos" },
@@ -177,13 +178,17 @@ function openInPage(client, url) {
   });
 }
 
-// Toque na notificação: foca uma aba da mesma área (painel ou o pedido) ou abre uma
+/** Aviso destas áreas aproveita a janela aberta em qualquer tela delas. Com a barra: /motoboys é outra área */
+const AREAS = ["/painel", "/motoboy/"];
+
+// Toque na notificação: foca uma aba da mesma área (painel, app do motoboy ou o pedido) ou abre uma
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const url = (event.notification.data && event.notification.data.url) || "/painel/pedidos";
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (list) => {
-      const area = new URL(url, self.location.origin).pathname.startsWith("/painel") ? "/painel" : new URL(url, self.location.origin).pathname;
+      const path = new URL(url, self.location.origin).pathname;
+      const area = AREAS.find((a) => path.startsWith(a)) || path;
       for (const c of list) {
         if (new URL(c.url).pathname.startsWith(area) && "focus" in c) {
           const focused = c.focus();

@@ -8,6 +8,7 @@ import { countNewQuotes } from "@/lib/quotes";
 import { orderNumber, orderStatusLabel } from "@/lib/constants";
 import { date } from "@/lib/format";
 import { orderTotalText } from "@/lib/price-type";
+import { confirmedText } from "@/lib/handoff-text";
 import { cn } from "@/lib/utils";
 import { storeKindOf } from "@/lib/verticals";
 import { SURFACE } from "@/components/painel/surface";
@@ -101,6 +102,7 @@ export default async function OrderHistoryPage({ searchParams }: PageProps<"/pai
                     {" · "}
                     {o.payment ? PAY[o.payment] : "A combinar"}
                   </p>
+                  {o.status === "COMPLETED" && o.handoff?.via && <p className="text-[13px] leading-snug text-fg-3">{confirmedText(o.handoff)}</p>}
                   <span className="mt-1 sm:hidden">
                     <StatusPill status={o.status} label={orderStatusLabel(o.status, o.mode, service, Boolean(o.leadTimeDays), isScheduled(o))} />
                   </span>

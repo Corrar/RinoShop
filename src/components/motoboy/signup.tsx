@@ -1,28 +1,32 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStore, useTransition, type ComponentProps } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Check, ClipboardCheck, IdCard, Loader2, Mail, MailCheck, Paperclip, PenLine, ShieldCheck, UserRound, X } from "lucide-react";
-import { confirmCodeAction, savePartAction, sendCodeAction, submitAction } from "@/app/(site)/motoboys/actions";
-import { Logo } from "@/components/brand/logo";
+import { ArrowLeft, ArrowRight, GraduationCap, HandCoins, IdCard, Loader2, MessageCircle, Motorbike, Paperclip, PenLine, ReceiptText, ShieldCheck, UserRound, X } from "lucide-react";
+import { savePartAction, submitAction } from "@/app/(site)/motoboys/actions";
 import type { ActionResult } from "@/components/painel/action-state";
+import { deviceAccount } from "@/components/site/cart/device-account";
 import { useStepBack } from "@/components/ui/use-step-back";
+import { type Place, PLACES } from "@/lib/courier/places";
 import type { SignupView } from "@/lib/courier/profile";
-import { ANSWER_BY, dayText, LAW, NO_EAR, openAsks, refusedText } from "@/lib/courier/rules";
+import { dayText, LAW, NO_EAR, openAsks, refusedText } from "@/lib/courier/rules";
 import { focusFirstError } from "@/lib/form-focus";
 import { lockPage } from "@/lib/page-lock";
 import { runAction } from "@/lib/safe-action";
 import { cn, whatsappLink } from "@/lib/utils";
-import { AboutFields, aboutForm, aboutOf, type About } from "./about-fields";
+import { aboutForm, aboutOf, BikeFields, ContactFields, COURSE_TEXT, CourseFields, MeiField, NameFields, PriceFields, type About } from "./about-fields";
 import { Consent } from "./consent";
 import { docArt, SelfieGuide } from "./doc-art";
 import { EarSheet } from "./ear-sheet";
 import { FileField, type FileKind } from "./file-field";
 import { AskPerson } from "./profile-panel";
 import { Tick } from "./sheets";
-import { dateKey, FieldError, Help, maskDate, Part, Question, said, SField, SInput, SSelect } from "./signup-kit";
-import { inkButton, Note, softButton, textButton } from "./ui";
+import { clearSignupDrafts, readSignupDraft, saveSignupDraft, type One } from "./signup-draft";
+import { DutyStep, MailCode, NextUp, Summary } from "./signup-review";
+import { resumeStep, SIGNUP_STEPS, stepErrors, stepNo, stepOf, type StepKey } from "./signup-steps";
+import { dateKey, FieldError, FoldPart, Help, maskCnpj, maskDate, Part, Question, said, SField, SInput, SSelect } from "./signup-kit";
+import { inkButton, Note, textButton } from "./ui";
 
 type Errors = Record<string, string[]>;
 type City = { slug: string; name: string };
@@ -31,42 +35,88 @@ const YES_NO = [
   { key: "yes", label: "Sim" },
   { key: "no", label: "Não" },
 ] as const;
-const LABELS = ["Sua CNH", "Você e sua moto", "Documentos e fotos", "Conferir e enviar"];
-const STEPS = LABELS.length;
+const STEPS = SIGNUP_STEPS.length;
+/** o servidor guarda os dados em duas partes: a primeira ao passar da CNH, a segunda a cada tela a partir da moto */
+const PART_TWO: readonly StepKey[] = ["name", "contact", "bike", "course", "pay"];
 const NEED = ["CNH", "SELFIE", "PHOTO"] as const;
 
 /**
- * Cadastro em quatro telas, no molde do cadastro da loja: cada "Continuar" guarda no servidor, e quem fecha volta para a
- * tela em que parou. Nada daqui fica no navegador: tem CPF e documento. O Voltar do celular volta uma tela.
+ * Cadastro com uma coisa por tela, no molde do cadastro da loja. Quem fecha volta para a tela em que parou (signup-steps.ts).
+ * O que ainda não foi para o servidor fica no aparelho, sem CPF nem documento (signup-draft.ts). O Voltar do celular volta
+ * uma tela. "Mudar", no resumo, volta ao resumo.
  */
-export function Signup({ view, first, name, email, cities, openCities, store, supportPhone, docsText }: {
-  view: SignupView; first: number; name: string; email: string;
+export function Signup(props: Omit<ComponentProps<typeof Steps>, "onDevice">) {
+  // o servidor não vê o rascunho: a primeira pintura é a dele, e a tela recomeça já com o que estava no aparelho
+  const onDevice = useSyncExternalStore(noChange, () => true, () => false);
+  return <Steps key={String(onDevice)} {...props} onDevice={onDevice} />;
+}
+const noChange = () => () => {};
+
+function Steps({ view, first, name, email, cities, openCities, store, supportPhone, docsText, at, account, base, onDevice }: {
+  /** `base`: quando o cadastro mudou no servidor */
+  account: string; base: string; onDevice: boolean;
+  at: Place; view: SignupView; first: number; name: string; email: string;
   /** todas as cidades do Vitraa, para "Também atendo" */
   cities: City[]; openCities: City[];
   store: { slug: string; name: string } | null; supportPhone: string; docsText: string;
 }) {
   const p = view.profile;
   const router = useRouter();
-  const [step, setStep] = useState(first);
+  const [draft] = useState(() => (onDevice ? readSignupDraft(account, base) : null));
+  const [opened] = useState(() => (draft ? resumeStep(draft.step, p) : first));
+  const [step, setStep] = useState(opened);
   const [busy, start] = useTransition();
   const [errors, setErrors] = useState<Errors>({});
   const [refused, setRefused] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const form = useRef<HTMLFormElement>(null);
 
-  const [one, setOne] = useState({
+  const [one, setOne] = useState<One>(() => draft?.one ?? {
     birth: p?.birth ? dayText(p.birth) : "", expires: p?.expires ? dayText(p.expires) : "", citySlug: p?.citySlug || (openCities.length === 1 ? openCities[0].slug : ""),
-    catA: (p ? "yes" : null) as YesNo | null, twoYears: (p ? "yes" : null) as YesNo | null, ear: (p ? "yes" : null) as YesNo | null,
+    catA: p ? "yes" : null, twoYears: p ? "yes" : null, ear: p ? "yes" : null,
   });
-  const [about, setAbout] = useState<About>(() => (p ? aboutOf(p, name) : { ...EMPTY_ABOUT, publicName: name.trim().split(/\s+/)[0] ?? "" }));
+  const [about, setAbout] = useState<About>(() => ({ ...(p ? aboutOf(p, name) : { ...EMPTY_ABOUT, publicName: name.trim().split(/\s+/)[0] ?? "" }), ...draft?.about }));
+  const savedMei = maskCnpj(p?.meiCnpj ?? "");
+  // digitado antes de sair e que não ficou no aparelho
+  const again = { cpf: Boolean(draft?.again.cpf) && !p?.cpf && !about.cpf, mei: Boolean(draft?.again.mei) && about.meiCnpj === savedMei };
   const [sent, setSent] = useState<FileKind[]>(() => (p?.files ?? []).map((f) => f.kind as FileKind));
   // correção: o arquivo que já foi mandado de novo não é mais assunto
   const asked = openAsks(p?.asks ?? [], sent);
   const [mailOk, setMailOk] = useState(view.emailConfirmed);
-  const [mail, setMail] = useState<{ asked: boolean; code: string }>({ asked: false, code: "" });
-  const [boxes, setBoxes] = useState({ truth: false, documents: false, terms: false });
-  // abriu direto no envio: a autorização é pedida ali e, marcada, continua à vista
-  const [direct, setDirect] = useState(first === 4);
+  const [boxes, setBoxes] = useState({ truth: false, documents: false, terms: false, liability: false });
+  // abriu depois dos documentos: a autorização é pedida no envio e, marcada, continua à vista
+  const [direct, setDirect] = useState(opened > stepNo("files"));
+  /** veio do resumo para mudar uma coisa só */
+  const [editing, setEditing] = useState(false);
+  const { key, label } = SIGNUP_STEPS[step - 1];
+
+  // um "Não" que a lei não deixa passar: ele lê o porquê na hora, sem preencher o resto
+  const blocked = one.catA === "no" || one.twoYears === "no" ? refusedText(LAW, Boolean(p)) : one.ear === "no" ? NO_EAR : null;
+  const answers = { step, one, about, again: { cpf: !p?.cpf && (again.cpf || about.cpf !== ""), mei: again.mei || about.meiCnpj !== savedMei } };
+  const [untouched] = useState(() => JSON.stringify(answers));
+  /** enviou, ou está enviando: nada volta para o aparelho */
+  const sending = useRef(false);
+  /** a data e a CNH que a lei não deixou passar: "não guardamos seus dados" vale também para o aparelho */
+  const no = useRef("");
+  const keep = useEffectEvent(() => {
+    // outra aba pode ter saído ou trocado de conta com esta aberta
+    if (!onDevice || sending.current || deviceAccount() !== account) return;
+    if (blocked || no.current === JSON.stringify(one)) return clearSignupDrafts();
+    if (draft || JSON.stringify(answers) !== untouched) saveSignupDraft(account, base, answers);
+  });
+  // a cada tela, a cada vez que o servidor guarda, e quando o app vai para o fundo ou a pessoa sai
+  useEffect(() => keep(), [step, base]);
+  useEffect(() => {
+    const onHide = () => document.visibilityState === "hidden" && keep();
+    const onLeave = () => keep();
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", onLeave);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", onLeave);
+      onLeave();
+    };
+  }, []);
 
   // tela cheia por cima da moldura do site: ela não rola nem recebe o teclado enquanto isso
   useEffect(() => {
@@ -79,8 +129,9 @@ export function Signup({ view, first, name, email, cities, openCities, store, su
     };
   }, []);
 
-  const go = (to: number) => {
+  const go = (to: number, edit = false) => {
     setStep(to);
+    setEditing(edit);
     setErrors({});
     setRefused(null);
     window.requestAnimationFrame(() => {
@@ -88,7 +139,9 @@ export function Signup({ view, first, name, email, cities, openCities, store, su
       document.getElementById("cadastro-pergunta")?.focus({ preventScroll: true });
     });
   };
-  useStepBack({ step: step - 1, busy, onBack: () => go(Math.max(1, step - 1)) });
+  const goBack = () => go(editing ? STEPS : Math.max(1, step - 1));
+  const goOn = () => go(editing ? STEPS : step + 1);
+  useStepBack({ step: step - 1, busy, onBack: goBack });
 
   const fail = (r: ActionResult | null) => {
     if (!r) return;
@@ -101,8 +154,6 @@ export function Signup({ view, first, name, email, cities, openCities, store, su
     setErrors((e) => (keys.some((k) => e[k]) ? Object.fromEntries(Object.entries(e).filter(([k]) => !keys.includes(k))) : e));
   };
   const e = (k: string) => errors[k]?.[0];
-  // um "Não" que a lei não deixa passar: ele lê o porquê na hora, sem preencher o resto
-  const blocked = one.catA === "no" || one.twoYears === "no" ? refusedText(LAW, Boolean(p)) : one.ear === "no" ? NO_EAR : null;
   // o aviso fica embaixo do cartão: a tela vai até ele, e o leitor de tela também
   const peekWhy = (v: YesNo) => v === "no" && window.setTimeout(() => document.getElementById("cadastro-recusa")?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 60);
   const showWhy = () =>
@@ -117,70 +168,100 @@ export function Signup({ view, first, name, email, cities, openCities, store, su
     return !x.ok && x.errors ? { ...x, message: undefined } : x;
   };
 
-  function next() {
-    if (busy) return;
-    if (step === 1 && blocked) return void showWhy();
-    setRefused(null);
-    start(async () => {
-      if (step === 1) {
-        // data pela metade nem sai daqui: o servidor só diria "inválida"
-        const empty: Errors = {};
-        if (!dateKey(one.birth)) empty.birth = ["Informe a data completa, como 10/05/1990."];
-        if (!one.citySlug) empty.citySlug = ["Escolha a cidade."];
-        for (const k of ["catA", "twoYears", "ear"] as const) if (!one[k]) empty[k] = ["Responda sim ou não."];
-        if (!dateKey(one.expires)) empty.expires = ["Informe a data completa, como está na CNH."];
-        if (Object.keys(empty).length) return fail({ ok: false, errors: empty });
-        const fd = new FormData();
-        fd.set("birth", dateKey(one.birth));
-        fd.set("expires", dateKey(one.expires));
-        fd.set("citySlug", one.citySlug);
-        for (const k of ["catA", "twoYears", "ear"] as const) if (one[k]) fd.set(k, one[k]);
-        if (store) fd.set("store", store.slug);
-        // a recusa fica escrita na tela: a pessoa precisa ler com calma
-        const r = await runAction(async () => {
-          const x = await savePartAction(1, null, fd);
-          return x?.ok ? { ...x, message: undefined } : { ...x, ok: false, message: undefined, why: x?.message, errors: x?.errors };
-        });
-        if (!r) return;
-        if (r.ok) return go(2);
-        if (r.errors) return fail(r);
-        setRefused("why" in r ? (r.why ?? null) : null);
-        return void showWhy();
-      }
-      if (step === 2) {
-        const r = await runAction(async () => quiet(await savePartAction(2, null, aboutForm(about))));
-        if (r?.ok) go(3);
-        else fail(r);
-        return;
-      }
-      if (step === 3) {
-        if (!boxes.documents) return fail({ ok: false, errors: { documents: ["Autorize a conferência para mandar os documentos."] } });
-        const missing = NEED.filter((k) => !sent.includes(k));
-        if (!missing.length) return setDirect(false), go(4);
-        setErrors(Object.fromEntries(missing.map((k) => [k, [MISSING[k]]])));
-        root.current?.querySelector(`[data-kind="${missing[0]}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
-        return;
-      }
-      const fd = new FormData();
-      for (const k of ["truth", "documents", "terms"] as const) if (boxes[k]) fd.set(k, "yes");
-      const r = await runAction(async () => {
-        const x = (await submitAction(null, fd)) ?? { ok: false };
-        return x.ok ? { ...x, message: undefined } : x;
-      });
-      if (r?.ok) return router.replace("/motoboys/meu");
-      const back = Object.keys(r?.errors ?? {});
-      // o que falta pode estar numa tela de antes
-      const to = back.some((k) => ["birth", "expires"].includes(k)) ? 1 : back.some((k) => ["legalName", "publicName", "cpf", "phone"].includes(k)) ? 2 : back.some((k) => k in FILE_KEYS) ? 3 : 4;
-      if (to !== 4) {
-        setSent((s) => s.filter((k) => !back.includes(k)));
-        go(to);
-      }
-      fail(r);
+  /** mostra os erros na tela deles, que pode ser uma de antes */
+  const failAt = (r: ActionResult) => {
+    const to = stepOf(r.errors ?? {});
+    if (to !== step) go(to, editing || step === STEPS);
+    fail(r);
+  };
+
+  async function saveOne() {
+    const fd = new FormData();
+    fd.set("birth", dateKey(one.birth));
+    fd.set("expires", dateKey(one.expires));
+    fd.set("citySlug", one.citySlug);
+    for (const k of ["catA", "twoYears", "ear"] as const) if (one[k]) fd.set(k, one[k]);
+    if (store) fd.set("store", store.slug);
+    // a recusa fica escrita na tela: a pessoa precisa ler com calma
+    const r = await runAction(async () => {
+      const x = await savePartAction(1, null, fd);
+      return x?.ok ? { ...x, message: undefined } : { ...x, ok: false, message: undefined, why: x?.message, errors: x?.errors };
     });
+    if (!r) return;
+    if (r.ok) return goOn();
+    if (r.errors) return failAt(r);
+    setRefused("why" in r ? (r.why ?? null) : null);
+    no.current = JSON.stringify(one);
+    clearSignupDrafts();
+    showWhy();
   }
 
+  async function saveTwo() {
+    let later = false;
+    const r = await runAction(async (): Promise<ActionResult> => {
+      const x = quiet(await savePartAction(2, null, aboutForm(about)));
+      if (x.ok || !x.errors) return x;
+      const errors = stepErrors(x.errors, step);
+      // falta só o que ainda vai ser perguntado
+      later = Object.keys(errors).length === 0;
+      return { ...x, errors };
+    });
+    if (!r) return;
+    if (r.ok || later) return goOn();
+    if (r.errors) failAt(r);
+  }
+
+  async function submit() {
+    const fd = new FormData();
+    for (const [k, on] of Object.entries(boxes)) if (on) fd.set(k, "yes");
+    sending.current = true;
+    const r = await runAction(async () => {
+      const x = (await submitAction(null, fd)) ?? { ok: false };
+      return x.ok ? { ...x, message: undefined } : x;
+    });
+    if (r?.ok) {
+      clearSignupDrafts();
+      return router.replace(at === "app" ? PLACES.app.profile : "/motoboys/meu");
+    }
+    sending.current = false;
+    if (!r?.errors) return;
+    setSent((s) => s.filter((k) => !r.errors?.[k]));
+    failAt(r);
+  }
+
+  function next() {
+    if (busy) return;
+    if (key === "cnh" && blocked) return void showWhy();
+    setRefused(null);
+    // data pela metade nem sai daqui: o servidor só diria "inválida"
+    const empty: Errors = {};
+    if (key === "you") {
+      if (!dateKey(one.birth)) empty.birth = ["Informe a data completa, como 10/05/1990."];
+      if (!one.citySlug) empty.citySlug = ["Escolha a cidade."];
+    }
+    if (key === "cnh") {
+      for (const k of ["catA", "twoYears", "ear"] as const) if (!one[k]) empty[k] = ["Responda sim ou não."];
+      if (!dateKey(one.expires)) empty.expires = ["Informe a data completa, como está na CNH."];
+    }
+    if (key === "duty" && !boxes.liability) empty.liability = ["Leia e marque para continuar."];
+    if (key === "files" && !boxes.documents) empty.documents = ["Autorize a conferência para mandar os documentos."];
+    if (Object.keys(empty).length) return fail({ ok: false, errors: empty });
+    if (key === "files") {
+      const missing = NEED.filter((k) => !sent.includes(k));
+      if (!missing.length) return setDirect(false), goOn();
+      setErrors(Object.fromEntries(missing.map((k) => [k, [MISSING[k]]])));
+      root.current?.querySelector(`[data-kind="${missing[0]}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+      return;
+    }
+    // a data e a cidade só são guardadas junto com a CNH: antes dela não se sabe se a pessoa pode
+    if (key === "cnh" || (key === "you" && editing)) return start(saveOne);
+    if (PART_TWO.includes(key)) return start(saveTwo);
+    if (key === "review") return start(submit);
+    goOn();
+  }
+
+  const fields = { value: about, set: (part: Partial<About>) => (setAbout((a) => ({ ...a, ...part })), clear(...Object.keys(part))), errors };
   const consent = <Consent own byPerson={p?.byPerson} checked={boxes.documents} error={e("documents")} onChange={(documents) => (setBoxes((b) => ({ ...b, documents })), clear("documents"))} />;
-  const label = LABELS[step - 1];
   const got = NEED.filter((k) => sent.includes(k)).length;
   const city = cities.find((c) => c.slug === one.citySlug)?.name;
   const file = (kind: FileKind, title: string, more: Partial<Parameters<typeof FileField>[0]> = {}) => (
@@ -193,21 +274,20 @@ export function Signup({ view, first, name, email, cities, openCities, store, su
         <header className="sticky top-0 z-30 bg-bg/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
           <div className="mx-auto flex h-14 w-full max-w-[720px] items-center justify-between gap-3 px-2 sm:h-16 sm:px-5">
             {step > 1 ? (
-              <button type="button" onClick={() => go(step - 1)} disabled={busy} aria-label="Voltar para a tela anterior" className="grid size-11 place-items-center rounded-full text-ink transition-colors hover:bg-sunken active:scale-[.96]">
+              <button type="button" onClick={goBack} disabled={busy} aria-label={editing ? "Voltar para o resumo" : "Voltar para a tela anterior"} className="grid size-11 place-items-center rounded-full text-ink transition-colors hover:bg-sunken active:scale-[.96]">
                 <ArrowLeft className="size-[22px]" strokeWidth={2.2} />
               </button>
             ) : (
-              <Link href="/motoboys" aria-label="Sair do cadastro" className="grid size-11 place-items-center rounded-full text-ink transition-colors hover:bg-sunken">
+              <Link href={at === "app" ? PLACES.app.profile : "/motoboys"} aria-label="Sair do cadastro" className="grid size-11 place-items-center rounded-full text-ink transition-colors hover:bg-sunken">
                 <X className="size-[22px]" strokeWidth={2.2} />
               </Link>
             )}
-            <Logo />
             <Help href={whatsappLink(supportPhone, "Olá! Preciso de ajuda com o cadastro de motoboy.")} />
           </div>
           <div className="mx-auto w-full max-w-[480px] px-4 pb-2.5">
-            <div className="flex gap-1.5" role="progressbar" aria-label="Progresso do cadastro" aria-valuemin={1} aria-valuemax={STEPS} aria-valuenow={step} aria-valuetext={`Passo ${step} de ${STEPS}: ${label}`}>
-              {LABELS.map((l, i) => (
-                <span key={l} className="h-1.5 flex-1 overflow-hidden rounded-full bg-raised">
+            <div className="flex gap-1" role="progressbar" aria-label="Progresso do cadastro" aria-valuemin={1} aria-valuemax={STEPS} aria-valuenow={step} aria-valuetext={`Passo ${step} de ${STEPS}: ${label}`}>
+              {SIGNUP_STEPS.map((x, i) => (
+                <span key={x.key} className="h-1.5 flex-1 overflow-hidden rounded-full bg-raised">
                   <span className={cn("block h-full rounded-full bg-brand transition-[width] duration-500 ease-soft", i < step ? "w-full" : "w-0")} />
                 </span>
               ))}
@@ -225,17 +305,29 @@ export function Signup({ view, first, name, email, cities, openCities, store, su
           className="mx-auto flex w-full max-w-[480px] flex-1 flex-col px-4 pt-3 sm:pt-7"
         >
           <p className="mb-1.5 text-[13px] font-semibold text-fg-2">
-            Passo {step} de {STEPS}
+            {editing ? "Mudar" : `Passo ${step} de ${STEPS}`}
+            <span className="font-medium"> · {label}</span>
             {store && step === 1 && <span className="font-medium"> · convite de {store.name}</span>}
           </p>
           <div key={step} className="stagger grid grid-cols-[minmax(0,1fr)] gap-3 pb-6">
             {asked.length > 0 && <Note>{asked.map((a) => a.text).join(" ")}</Note>}
             {asked.length > 0 && p?.canAskPerson && <AskPerson />}
-            {step === 1 && (
+            {(again.cpf || again.mei) && (
+              <Note tone="plain">
+                Você continua de onde parou. Por segurança, {again.cpf && again.mei ? "o CPF e o CNPJ do MEI não ficam" : again.cpf ? "o CPF não fica" : "o CNPJ do MEI não fica"} no aparelho.{" "}
+                {key === (again.cpf ? "name" : "pay") ? (
+                  "Digite de novo."
+                ) : (
+                  <button type="button" onClick={() => go(stepNo(again.cpf ? "name" : "pay"))} className="font-semibold text-ink underline underline-offset-2">
+                    Digitar de novo
+                  </button>
+                )}
+              </Note>
+            )}
+            {key === "you" && (
               <>
-                <Question id="cadastro-pergunta" title="Você pode rodar?" text="Umas perguntas rápidas, com a CNH na mão. Quem contrata e paga é a loja: o Vitraa só aproxima." />
+                <Question id="cadastro-pergunta" title="Quem vai rodar?" text="Quem contrata e paga é a loja. O Vitraa só aproxima. Deixe a CNH por perto." />
                 <Part title="Você" icon={<UserRound />}>
-                  <div className="grid grid-cols-2 items-start gap-3">
                 <SField id="birth" label="Data de nascimento" error={e("birth")}>
                   <SInput id="birth" name="birth" value={one.birth} onChange={(x) => (setOne((o) => ({ ...o, birth: maskDate(x.target.value) })), clear("birth"))} inputMode="numeric" autoComplete="bday" placeholder="dia/mês/ano" {...said("birth", e("birth"))} />
                 </SField>
@@ -251,9 +343,14 @@ export function Signup({ view, first, name, email, cities, openCities, store, su
                     ))}
                   </SSelect>
                 </SField>
-                  </div>
                 </Part>
-                <Part title="Sua CNH" icon={<IdCard />} aside={<EarSheet label="O que é EAR?" className={cn(textButton, "-my-1.5 shrink-0")} />}>
+              </>
+            )}
+
+            {key === "cnh" && (
+              <>
+                <Question id="cadastro-pergunta" title="Sua CNH" text="Responda com ela na mão." />
+                <Part title="O que está escrito nela" icon={<IdCard />} aside={<EarSheet label="O que é EAR?" className={cn(textButton, "-my-1.5 shrink-0")} />}>
                   <div className="-my-2.5 grid divide-y divide-line">
                     <Ask name="catA" label="Tem a categoria A?" value={one.catA} error={e("catA")} onChange={(catA) => (setOne((o) => ({ ...o, catA })), clear("catA"), peekWhy(catA))} />
                     <Ask name="twoYears" label="Categoria A há 2 anos ou mais?" value={one.twoYears} error={e("twoYears")} onChange={(twoYears) => (setOne((o) => ({ ...o, twoYears })), clear("twoYears"), peekWhy(twoYears))} />
@@ -271,14 +368,55 @@ export function Signup({ view, first, name, email, cities, openCities, store, su
               </>
             )}
 
-            {step === 2 && (
+            {key === "name" && (
               <>
-                <Question id="cadastro-pergunta" title="Você e sua moto" />
-                <AboutFields value={about} set={(part) => (setAbout((a) => ({ ...a, ...part })), clear(...Object.keys(part)))} errors={errors} cities={cities.filter((c) => c.slug !== one.citySlug)} cpfSaved={p?.cpf ?? ""} />
+                <Question id="cadastro-pergunta" title="Seus dados" text="Do jeito que estão na CNH." />
+                <Part title="Você" icon={<UserRound />}>
+                  <NameFields {...fields} cpfSaved={p?.cpf ?? ""} />
+                </Part>
               </>
             )}
 
-            {step === 3 && (
+            {key === "contact" && (
+              <>
+                <Question id="cadastro-pergunta" title="Contato e cidades" text={city && `Sua cidade é ${city}.`} />
+                <Part title="Como falar com você" icon={<MessageCircle />}>
+                  <ContactFields {...fields} cities={cities.filter((c) => c.slug !== one.citySlug)} />
+                </Part>
+              </>
+            )}
+
+            {key === "bike" && (
+              <>
+                <Question id="cadastro-pergunta" title="Moto e bag" text="Se a moto for da loja, é só dizer." />
+                <Part title="Com o que você trabalha" icon={<Motorbike />}>
+                  <BikeFields {...fields} />
+                </Part>
+              </>
+            )}
+
+            {key === "course" && (
+              <>
+                <Question id="cadastro-pergunta" title={about.hasBike === "yes" ? "Curso e placa" : "Curso de motofrete"} text={COURSE_TEXT} />
+                <Part title="O que você já tem" icon={<GraduationCap />}>
+                  <CourseFields {...fields} />
+                </Part>
+              </>
+            )}
+
+            {key === "pay" && (
+              <>
+                <Question id="cadastro-pergunta" title="Quanto você cobra?" text="Opcional. Dá para deixar em branco e preencher depois." />
+                <Part title="Valores mínimos" text="A loja vê antes de te chamar. O valor de cada trabalho vocês combinam." icon={<HandCoins />}>
+                  <PriceFields {...fields} />
+                </Part>
+                <FoldPart title="Tenho MEI" text="Só se você tiver CNPJ." icon={<ReceiptText />} start={Boolean(about.meiCnpj) || again.mei} force={Boolean(e("meiCnpj"))}>
+                  <MeiField {...fields} />
+                </FoldPart>
+              </>
+            )}
+
+            {key === "files" && (
               <>
                 <Question id="cadastro-pergunta" title="Documentos e fotos" text="São três. Se fechar o app, o que já foi fica guardado." />
                 {consent}
@@ -310,68 +448,29 @@ export function Signup({ view, first, name, email, cities, openCities, store, su
               </>
             )}
 
-            {step === 4 && (
+            {key === "duty" && <DutyStep id="cadastro-pergunta" checked={boxes.liability} error={e("liability")} onChange={(liability) => (setBoxes((b) => ({ ...b, liability })), clear("liability"))} />}
+
+            {key === "review" && (
               <>
-                <Question id="cadastro-pergunta" title="Falta pouco" text={p?.byPerson ? `Uma pessoa do Vitraa confere, ${ANSWER_BY}.` : `A resposta costuma sair em poucos minutos. Se precisar de uma pessoa, ${ANSWER_BY}.`} />
-                <Part title="Seu cadastro" icon={<ClipboardCheck />}>
-                  <dl className="-my-2 grid divide-y divide-line">
-                    <Line label="Cidade" value={city ?? ""} onEdit={() => go(1)} />
-                    <Line label="Você" value={about.publicName} onEdit={() => go(2)} />
-                    <Line label="Moto" value={about.hasBike === "yes" ? [about.bikeModel, about.plate].filter(Boolean).join(", ") : "Só com a da loja"} onEdit={() => go(2)} />
-                    <Line label="Documentos" value={`${got} de ${NEED.length} enviados`} onEdit={() => go(3)} />
-                  </dl>
-                </Part>
-                <Part title="Confirme seu e-mail" icon={<Mail />}>
-                  {mailOk ? (
-                    <Done>{email} confirmado</Done>
-                  ) : mail.asked ? (
-                    <div className="grid gap-2.5">
-                      <SField id="code" label="Código de 6 números" hint={`Mandamos para ${email}. Vale por 15 minutos.`} error={e("code")}>
-                        <SInput id="code" name="code" value={mail.code} onChange={(x) => (setMail((m) => ({ ...m, code: x.target.value.replace(/\D/g, "").slice(0, 6) })), clear("code"))} inputMode="numeric" autoComplete="one-time-code" placeholder="000000" className="text-center text-[22px]! font-bold tracking-[0.3em]" {...said("code", e("code"), 1)} />
-                      </SField>
-                      <div className="flex gap-2">
-                        <button type="button" disabled={busy} onClick={() => start(async () => void (await runAction(sendCodeAction)))} className={cn(softButton, "flex-1")}>
-                          Mandar outro
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy || mail.code.length !== 6}
-                          onClick={() =>
-                            start(async () => {
-                              const fd = new FormData();
-                              fd.set("code", mail.code);
-                              const r = await runAction(async () => quiet(await confirmCodeAction(null, fd)));
-                              if (r?.ok) {
-                                setMailOk(true);
-                                clear("email");
-                              } else fail(r);
-                            })
-                          }
-                          className={cn(inkButton, "flex-1")}
-                        >
-                          Confirmar
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="grid gap-2">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() =>
-                          start(async () => {
-                            const r = await runAction(sendCodeAction);
-                            if (r?.ok) setMail({ asked: true, code: "" });
-                          })
-                        }
-                        className={cn(softButton, "w-full")}
-                      >
-                        <MailCheck className="size-[18px]" aria-hidden /> Receber o código por e-mail
-                      </button>
-                      {e("email") && <FieldError>{e("email")}</FieldError>}
-                    </div>
-                  )}
-                </Part>
+                <Question id="cadastro-pergunta" title="Confira e envie" text="Algo errado? Toque em Mudar e volte para cá." />
+                <Summary
+                  rows={[
+                    ["you", "Nascimento", one.birth],
+                    ["you", "Cidade", city ?? ""],
+                    ["cnh", "CNH", `Vale até ${one.expires}`],
+                    ["name", "Nome", about.legalName],
+                    ["name", "A loja vê", about.publicName],
+                    ["contact", "WhatsApp", about.phone],
+                    ["contact", "Também atendo", new Intl.ListFormat("pt-BR").format(cities.filter((c) => c.slug !== one.citySlug && about.alsoCities.includes(c.slug)).map((c) => c.name)) || "Só a minha cidade"],
+                    ["bike", "Moto", about.hasBike === "yes" ? [about.bikeModel, about.bikeColor, about.plate].filter(Boolean).join(", ") : "Só com a da loja"],
+                    ["bike", "Bag", about.hasBag ? "Tenho" : "Não tenho"],
+                    ["course", "Curso", { DECLARED: "Tenho", NO: "Não tenho", UNKNOWN: "Não sei" }[about.course ?? "UNKNOWN"]],
+                    ["pay", "Valores", [about.dailyFrom && `Diária R$ ${about.dailyFrom}`, about.deliveryFrom && `Entrega R$ ${about.deliveryFrom}`].filter(Boolean).join(", ") || "Não informados"],
+                    ["files", "Documentos", `${got} de ${NEED.length} enviados`],
+                  ]}
+                  onEdit={(k) => go(stepNo(k), true)}
+                />
+                {!view.emailConfirmed && <MailCode email={email} done={mailOk} error={e("email")} onDone={() => (setMailOk(true), clear("email"))} />}
 
                 {/* quem volta direto para esta tela com os arquivos já guardados */}
                 {direct && consent}
@@ -393,15 +492,16 @@ export function Signup({ view, first, name, email, cities, openCities, store, su
                     </Tick>
                   </div>
                 </Part>
+                <NextUp byPerson={p?.byPerson} at={at} />
               </>
             )}
           </div>
 
           <div className="sticky bottom-0 z-20 -mx-4 mt-auto bg-bg/95 px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-3 backdrop-blur-md">
-            <button type="submit" disabled={busy} className={cn(inkButton, "h-13! w-full text-[16px]!")}>
+            <button type="submit" disabled={busy} className={cn(inkButton, "min-h-13! w-full text-[16px]!")}>
               {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
-              {step === STEPS ? "Enviar cadastro" : "Continuar"}
-              {!busy && step < STEPS && <ArrowRight className="size-[18px]" strokeWidth={2.4} aria-hidden />}
+              {step === STEPS ? "Enviar cadastro" : editing ? "Guardar e voltar ao resumo" : "Continuar"}
+              {!busy && step < STEPS && !editing && <ArrowRight className="size-[18px]" strokeWidth={2.4} aria-hidden />}
             </button>
           </div>
         </form>
@@ -410,7 +510,6 @@ export function Signup({ view, first, name, email, cities, openCities, store, su
   );
 }
 
-const FILE_KEYS = { CNH: 1, CNH_BACK: 1, SELFIE: 1, PHOTO: 1, COURSE: 1, BIKE_DOC: 1 };
 const MISSING = { CNH: "Mande a CNH.", SELFIE: "Mande a selfie com o papel.", PHOTO: "Mande a foto do perfil." };
 const EMPTY_ABOUT: About = {
   legalName: "", publicName: "", cpf: "", phone: "", alsoCities: [], meiCnpj: "", hasBike: null, bikeModel: "", bikeColor: "", bikeYear: "", plate: "", hasBag: false, course: null, redPlate: null, inspection: null, dailyFrom: "", deliveryFrom: "",
@@ -431,7 +530,7 @@ function Ask({ name, label, hint, value, error, onChange }: { name: string; labe
             <label
               key={o.key}
               className={cn(
-                "relative grid h-10 w-[58px] cursor-pointer place-items-center rounded-full text-[14px] font-semibold transition-colors has-focus-visible:ring-4 has-focus-visible:ring-ink/15",
+                "hit-y relative grid h-10 w-[58px] cursor-pointer place-items-center rounded-full text-[14px] font-semibold transition-colors has-focus-visible:ring-4 has-focus-visible:ring-ink/15",
                 value === o.key ? "bg-ink text-on-ink" : "text-ink hover:bg-raised",
               )}
             >
@@ -445,25 +544,3 @@ function Ask({ name, label, hint, value, error, onChange }: { name: string; labe
     </div>
   );
 }
-
-/** Uma linha do resumo antes de enviar */
-const Line = ({ label, value, onEdit }: { label: string; value: string; onEdit: () => void }) => (
-  <div className="flex items-center gap-3 py-1">
-    <dt className="w-[88px] shrink-0 text-[13px] text-fg-2">{label}</dt>
-    <dd className="flex min-w-0 flex-1 items-center justify-between gap-2 text-[14px] font-semibold leading-snug text-ink [overflow-wrap:anywhere]">
-      <span className="min-w-0">{value}</span>
-      <button type="button" onClick={onEdit} aria-label={`Mudar: ${label}`} className={cn(textButton, "shrink-0")}>
-        Mudar
-      </button>
-    </dd>
-  </div>
-);
-
-const Done = ({ children }: { children: ReactNode }) => (
-  <p className="flex items-center gap-2.5 text-[14px] font-semibold text-ink">
-    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-mint-soft text-mint-deep" aria-hidden>
-      <Check className="size-3.5" strokeWidth={3} />
-    </span>
-    <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
-  </p>
-);

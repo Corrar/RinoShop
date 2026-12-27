@@ -1,0 +1,116 @@
+/** Onde está a entrega: frases com a hora da loja, contas dos blocos do mapa e o que a tela mostra. */
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { mapTiles, project, viewOf } from "@/components/site/map-tiles";
+import { arrivingText, keepCenter, mapLink, OrderTrack, spotAge, spotNote, spotTime } from "@/components/site/order-track";
+import type { OrderTrackView } from "@/lib/track-text";
+
+const SP = "America/Sao_Paulo";
+const at = "2027-01-08T23:12:00.000Z";
+const later = (min: number) => Date.parse(at) + min * 60_000;
+const spot = { lat: -21.7253, lng: -50.7225, at };
+const html = (track: OrderTrackView) => renderToStaticMarkup(createElement(OrderTrack, { track, tz: SP }));
+const plain = (s: string) => s.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+
+describe("frases", () => {
+  it("a hora é a do relógio da cidade da loja", () => {
+    expect(arrivingText("2027-01-08T23:14:00.000Z", SP)).toBe("Quem entrega avisou às 20:14 que está chegando");
+    expect(arrivingText("2027-01-08T23:14:00.000Z", "America/Campo_Grande")).toContain("às 19:14");
+    expect(spotTime(at, SP)).toBe("Posição das 20:12");
+    expect(spotTime(at, "America/Campo_Grande")).toBe("Posição das 19:12");
+  });
+
+  it("à 1 da manhã a frase fica no singular, e a meia-noite é 00", () => {
+    expect(arrivingText("2027-01-09T04:05:00.000Z", SP)).toContain("avisou à 01:05");
+    expect(spotTime("2027-01-09T04:05:00.000Z", SP)).toBe("Posição da 01:05");
+    expect(spotTime("2027-01-09T03:00:00.000Z", SP)).toBe("Posição das 00:00");
+  });
+
+  it("diz há quanto tempo; relógio do aparelho atrasado não vira tempo negativo", () => {
+    expect(spotAge(at, later(0.5))).toBe("agora há pouco");
+    expect(spotAge(at, later(-5))).toBe("agora há pouco");
+    expect(spotAge(at, later(4.9))).toBe("há 4 min");
+    expect(spotAge(at, later(70))).toBe("há 1 h 10 min");
+  });
+
+  it("nunca parece ao vivo; passados 3 minutos avisa que pode ter mudado", () => {
+    for (const now of [null, later(1), later(2.9)]) {
+      expect(spotNote(at, now)).toContain("Não é ao vivo");
+      expect(spotNote(at, now)).not.toContain("mudado");
+    }
+    expect(spotNote(at, later(3))).toMatch(/^Já pode ter mudado\. Não é ao vivo/);
+  });
+});
+
+describe("contas do mapa", () => {
+  const size = { w: 380, h: 180 };
+
+  it("acha o bloco certo do OpenStreetMap", () => {
+    expect(project(0, 0, 0)).toEqual({ x: 128, y: 128 });
+    // conta de referência do wiki do OSM: x = (lng+180)/360·2^z; y = (1 − asinh(tan lat)/π)/2·2^z
+    const p = project(spot.lat, spot.lng, 15);
+    const rad = (spot.lat * Math.PI) / 180;
+    expect(p.x / 256).toBeCloseTo(((spot.lng + 180) / 360) * 2 ** 15, 6);
+    expect(p.y / 256).toBeCloseTo(((1 - Math.asinh(Math.tan(rad)) / Math.PI) / 2) * 2 ** 15, 6);
+  });
+
+  it("os blocos cobrem a caixa toda, e são poucos", () => {
+    const tiles = mapTiles(viewOf(spot, 15), size);
+    expect(tiles.length).toBeLessThanOrEqual(6);
+    expect(Math.min(...tiles.map((t) => t.x))).toBeLessThanOrEqual(0);
+    expect(Math.min(...tiles.map((t) => t.y))).toBeLessThanOrEqual(0);
+    expect(Math.max(...tiles.map((t) => t.x + 256))).toBeGreaterThanOrEqual(size.w);
+    expect(Math.max(...tiles.map((t) => t.y + 256))).toBeGreaterThanOrEqual(size.h);
+    for (const t of tiles) expect(t.src).toMatch(/^https:\/\/tile\.openstreetmap\.org\/15\/\d+\/\d+\.png$/);
+    expect(mapTiles(viewOf(spot, 15), { w: 0, h: 0 })).toEqual([]);
+  });
+
+  it("a posição exata não vai no endereço dos blocos", () => {
+    for (const t of mapTiles(viewOf(spot, 15), size)) expect(t.src).not.toContain("21.7");
+  });
+
+  it("andou pouco: o mapa fica no lugar; perto da borda: centraliza de novo", () => {
+    const near = { ...spot, lng: spot.lng + 0.001 };
+    const far = { ...spot, lng: spot.lng + 0.02 };
+    expect(keepCenter(spot, near, size)).toBe(spot);
+    expect(keepCenter(spot, far, size)).toBe(far);
+    expect(keepCenter(spot, far, { w: 0, h: 0 })).toBe(spot);
+  });
+
+  it("o link abre o ponto no mapa", () => {
+    expect(mapLink(spot)).toBe("https://www.google.com/maps/search/?api=1&query=-21.7253,-50.7225");
+  });
+});
+
+describe("tela", () => {
+  it("sem aviso e sem posição não ocupa espaço", () => {
+    expect(html({ arrivingAt: null, spot: null })).toBe("");
+  });
+
+  it("só o aviso: sem mapa nem crédito", () => {
+    const out = html({ arrivingAt: at, spot: null });
+    expect(out).toContain("avisou às 20:12 que está chegando");
+    expect(out).not.toMatch(/OpenStreetMap|Posição|role="img"/);
+  });
+
+  it("com posição: hora, aviso de que não é ao vivo, texto do mapa, link e crédito", () => {
+    const out = html({ arrivingAt: null, spot });
+    expect(plain(out)).toContain("Posição das 20:12");
+    expect(plain(out)).toContain("Não é ao vivo");
+    expect(plain(out)).toContain("© OpenStreetMap");
+    expect(plain(out)).toContain("Abrir no mapa");
+    expect(out).toMatch(/role="img" aria-label="Mapa com a posição de quem entrega às 20:12"/);
+    expect(plain(out)).not.toContain("chegando");
+  });
+
+  it("no servidor não diz há quanto tempo (o relógio do aparelho é outro), nem pede blocos", () => {
+    const out = html({ arrivingAt: null, spot });
+    expect(plain(out)).not.toMatch(/há \d|agora há pouco/);
+    expect(out).not.toContain("<img");
+  });
+
+  it("a posição não é lida a cada atualização", () => {
+    expect(html({ arrivingAt: null, spot })).toContain('aria-live="off"');
+  });
+});

@@ -26,7 +26,7 @@ export function ActSheet({
 /** Botão do pé: gira enquanto espera */
 export function MainButton({ busy, onClick, disabled, type = "button", children, className }: { busy: boolean; onClick?: () => void; disabled?: boolean; type?: "button" | "submit"; children: ReactNode; className?: string }) {
   return (
-    <button type={type} onClick={onClick} disabled={busy || disabled} className={cn(inkButton, "h-12! w-full text-[15px]!", className)}>
+    <button type={type} onClick={onClick} disabled={busy || disabled} className={cn(inkButton, "min-h-12! w-full text-[15px]!", className)}>
       {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
       {children}
     </button>

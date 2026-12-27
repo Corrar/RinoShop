@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { STAFF_ROLE_LABEL } from "@/lib/staff-roles";
 import { membershipsOf } from "@/lib/staff";
+import { OpenRiderApp } from "@/components/motoboy-app/shell/open-app-link";
 import { StoreLogo } from "@/components/brand/store-visuals";
 
 /** Lojas em que a pessoa trabalha; com uma só, vai direto para ela */
@@ -47,6 +48,7 @@ export default async function EquipePage() {
           ))}
         </ul>
       )}
+      {(rider || list.some((m) => m.role === "COURIER")) && <OpenRiderApp className="mt-4" />}
     </div>
   );
 }

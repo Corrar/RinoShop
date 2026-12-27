@@ -66,7 +66,15 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
         },
         {
           q: "Quem faz a entrega?",
-          a: "A própria loja. A taxa e o tempo de entrega são definidos por ela e aparecem na página da loja e na sacola, antes de você enviar o pedido.",
+          a: "A própria loja, com alguém da equipe ou um entregador que ela chamou. A taxa e o tempo de entrega são definidos por ela e aparecem na página da loja e na sacola, antes de você enviar o pedido.",
+        },
+        {
+          q: "Para que serve o código de entrega?",
+          a: "Para confirmar que o pedido chegou a você. Quando a loja aceita a entrega, aparecem 4 números na tela do pedido. Diga o código a quem entrega só com o pedido na mão. Ele não aparece no painel da loja nem para quem entrega.",
+        },
+        {
+          q: "Não tenho o código na hora, e agora?",
+          a: "Abra a tela do pedido: o código fica lá até a entrega. Se não der, quem entrega pede para a loja confirmar a entrega. Se o pedido ficar com outra pessoa, como um vizinho ou a portaria, quem entrega anota com quem ficou e você vê na tela do pedido.",
         },
         {
           q: `Em quais cidades o ${p} funciona?`,
@@ -195,6 +203,15 @@ const courierHelp = (p: string): HelpSection => ({
     {
       q: "Como o motoboy recebe?",
       a: `A loja paga direto a ele, por Pix ou dinheiro, no prazo do contrato. No fim do dia a loja manda o acerto com a conta, e o motoboy confere pelo app. O dinheiro nunca passa pelo ${p}.`,
+    },
+    {
+      q: "E se houver acidente, dano ou falta de pagamento?",
+      a: `O combinado, pagamento, impostos, INSS, seguro e papéis são entre a loja e o motoboy. O ${p} não responde por acidente, multa, dano à moto, ao pedido ou a outras pessoas, nem por falta de pagamento entre eles. Ele responde pelo que ele mesmo fizer, e isso não tira direitos de ninguém.`,
+    },
+    {
+      q: "O que é o Vitraa Entrega?",
+      a: "É o app de quem entrega, tanto o motoboy da rede quanto o entregador fixo da loja. Mostra as entregas com a rota no mapa, os ganhos e gastos e os trabalhos combinados.",
+      link: { href: "/motoboy", label: "Abrir o Vitraa Entrega" },
     },
     {
       q: "Tenho loja. Como chamo um motoboy?",

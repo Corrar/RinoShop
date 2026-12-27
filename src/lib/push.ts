@@ -21,6 +21,7 @@ import { elapsedText, money } from "./format";
 import { buttonEmail, emailEnabled, sendEmail } from "./email";
 import { newOrderItemsText, orderPanelUrl } from "./order-details";
 import { memoryRateLimit, rateLimit, resetRateLimit } from "./rate-limit";
+import { askText, type AskReason } from "./handoff-text";
 import { sendOrderStatusWhatsApp } from "./whatsapp/status";
 import { storeKindOf, type StoreKind } from "./verticals";
 
@@ -170,7 +171,7 @@ export async function notifyCourier(orderId: string, kind: "ASSIGNED" | "CANCELL
   try {
     const o = await db.order.findUnique({
       where: { id: orderId },
-      select: { number: true, address: true, status: true, acceptedAt: true, store: { select: { name: true, slug: true, deletedAt: true } }, courier: { select: { userId: true, removedAt: true, endsAt: true } } },
+      select: { number: true, address: true, status: true, acceptedAt: true, store: { select: { name: true } }, courier: { select: { userId: true, removedAt: true, endsAt: true } } },
     });
     const c = o?.courier;
     if (!c?.userId || c.removedAt || !o?.acceptedAt || (kind === "CANCELLED") !== (o.status === "CANCELLED")) return;
@@ -178,15 +179,76 @@ export async function notifyCourier(orderId: string, kind: "ASSIGNED" | "CANCELL
     const grace = kind === "CANCELLED" ? STAFF_GRACE_H * 3_600_000 : 0;
     if (c.endsAt && c.endsAt.getTime() + grace <= Date.now()) return;
     await sendPushToUser(c.userId, {
-      title: kind === "ASSIGNED" ? `Entrega para você ${orderNumber(o.number)} · ${o.store.name}` : `Entrega ${orderNumber(o.number)} cancelada · ${o.store.name}`,
+      title: kind === "ASSIGNED" ? `Pedido novo ${orderNumber(o.number)} · ${o.store.name}` : `Entrega ${orderNumber(o.number)} cancelada · ${o.store.name}`,
       body: kind === "ASSIGNED" ? `${o.address}\nToque para ver.` : "Não precisa mais entregar este pedido.",
-      // loja que saiu do Vitraa: a página da equipe não abre mais
-      url: o.store.deletedAt ? "/" : `/equipe/${o.store.slug}`,
+      // a página do app junta todas as lojas dele, e abre mesmo com a loja fora do Vitraa
+      url: `/motoboy/entregas${kind === "ASSIGNED" ? `?pedido=${orderId}` : ""}`,
       tag: `rinoshop-entrega-${orderId}`,
       quiet: true,
     });
   } catch (e) {
     console.error("push: entregador", e);
+  }
+}
+
+/** O entregador está sem o código do cliente: avisa o dono e os atendentes para confirmarem. Nunca lança. */
+export async function notifyDeskToConfirm(orderId: string) {
+  try {
+    const o = await db.order.findUnique({
+      where: { id: orderId },
+      select: { number: true, storeId: true, status: true, courier: { select: { name: true } }, handoff: { select: { askReason: true, leftWith: true } } },
+    });
+    if (o?.status !== "READY" || !o.handoff?.askReason) return;
+    await sendPushToDesk(o.storeId, {
+      title: `Confirme a entrega ${orderNumber(o.number)}`,
+      body: askText(o.courier?.name ?? "O entregador", o.handoff.askReason as AskReason, o.handoff.leftWith),
+      url: `/painel/pedidos?pedido=${orderId}`,
+      tag: `rinoshop-confirmar-${orderId}`,
+    });
+  } catch (e) {
+    console.error("push: confirmar entrega", e);
+  }
+}
+
+/** Quem ia entregar disse que não pode: avisa a loja para escolher outra pessoa. Nunca lança. */
+export async function notifyRefused(orderId: string) {
+  try {
+    const o = await db.order.findUnique({ where: { id: orderId }, select: { number: true, storeId: true, status: true, courierId: true, offer: { select: { staffId: true, refusedAt: true } } } });
+    // a loja já escolheu outra pessoa, ou o pedido acabou
+    if (!o?.offer?.refusedAt || o.courierId || (o.status !== "ACCEPTED" && o.status !== "READY")) return;
+    const who = await db.storeStaff.findUnique({ where: { id: o.offer.staffId }, select: { name: true } });
+    await sendPushToDesk(o.storeId, {
+      title: `Escolha quem leva o pedido ${orderNumber(o.number)}`,
+      body: `${who?.name ?? "O entregador"} não pode levar este pedido.`,
+      url: `/painel/pedidos?pedido=${orderId}`,
+      tag: `rinoshop-sem-entregador-${orderId}`,
+    });
+  } catch (e) {
+    console.error("push: não pode levar", e);
+  }
+}
+
+/** "Estou chegando": avisa os aparelhos do cliente que pediram aviso. Só push, uma vez por entrega (quem chama garante). Nunca lança. */
+export async function notifyArriving(orderId: string) {
+  try {
+    const o = await db.order.findUnique({
+      where: { id: orderId },
+      select: { number: true, status: true, idemKey: true, store: { select: { name: true } }, handoff: { select: { code: true } }, track: { select: { arrivingAt: true } }, watches: { select: { id: true, endpoint: true, p256dh: true, auth: true } } },
+    });
+    if (o?.status !== "READY" || !o.track?.arrivingAt || !o.watches.length) return;
+    const token = o.idemKey ? orderToken(o.idemKey) : null;
+    const about = `Pedido ${orderNumber(o.number)} · ${o.store.name}`;
+    const { dead } = await deliverPush(o.watches, {
+      title: "Quem entrega está chegando",
+      // toma o lugar do aviso "saiu para entrega": leva o código de novo
+      body: o.handoff?.code ? `Código de entrega: ${o.handoff.code}. Diga só com o pedido na mão.\n${about}` : about,
+      url: `/pedido/${orderId}${token ? `?t=${encodeURIComponent(token)}` : ""}`,
+      tag: `order-${orderId}`,
+      quiet: true,
+    });
+    if (dead.length) await db.orderWatch.deleteMany({ where: { id: { in: dead } } });
+  } catch (e) {
+    console.error("push: chegando", e);
   }
 }
 
@@ -312,6 +374,7 @@ export async function notifyOrderStatus(orderId: string, { corrected = false } =
           select: { name: true, city: true, state: true, offersServices: true, category: { select: { slug: true } }, ...loyaltyStoreSelect },
         },
         watches: { select: { id: true, endpoint: true, p256dh: true, auth: true } },
+        handoff: { select: { code: true } },
       },
     });
     if (!o) return;
@@ -351,6 +414,8 @@ export async function notifyOrderStatus(orderId: string, { corrected = false } =
       const token = o.idemKey ? orderToken(o.idemKey) : null;
       const { dead } = await deliverPush(o.watches, {
         ...msg,
+        // só no aparelho de quem comprou, e serve mesmo sem internet na porta. No WhatsApp não vai: a conversa é da loja
+        body: o.status === "READY" && o.handoff?.code ? `Código de entrega: ${o.handoff.code}. Diga só com o pedido na mão.\n${msg.body}` : msg.body,
         url: `/pedido/${o.id}${token ? `?t=${encodeURIComponent(token)}` : ""}`,
         tag: `order-${o.id}`,
         quiet: true,

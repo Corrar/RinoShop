@@ -265,7 +265,7 @@ export async function courierDealView(dealId: string, profileId: string, now: Da
 }
 
 /** null = não é dele, ou não há contrato para mostrar (recusado, vencido há tempo, texto já apagado) */
-export async function courierContract(dealId: string, profileId: string): Promise<ContractView | null> {
+export async function courierContract(dealId: string, profileId: string): Promise<ReturnType<typeof contractView>> {
   const row = await db.courierDeal.findFirst({ where: { id: dealId, profileId, NOT: NOT_SENT }, ...CONTRACT_ROW });
   return row && contractView(row, "COURIER");
 }

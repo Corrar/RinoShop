@@ -1,6 +1,8 @@
 import "server-only";
 import { StaffError } from "@/lib/staff";
 import { activeStaff } from "@/lib/store-team";
+import { closeTrack } from "@/lib/track";
+import { closeOffer } from "./offer";
 import type { Tx } from "./types";
 
 /**
@@ -61,5 +63,7 @@ export async function cutAccess(tx: Tx, staffId: string, at: Date): Promise<{ or
   const open = { courierId: staffId, status: { in: ["NEW", "ACCEPTED", "READY"] } } satisfies NonNullable<Parameters<Tx["order"]["findMany"]>[0]>["where"];
   const orders = await tx.order.findMany({ where: open, select: { id: true } });
   await tx.order.updateMany({ where: open, data: { courierId: null } });
+  await closeTrack(tx, { staffId });
+  await closeOffer(tx, { staffId });
   return { orderIds: orders.map((o) => o.id) };
 }

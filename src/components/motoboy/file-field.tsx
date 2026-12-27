@@ -143,7 +143,7 @@ export function FileField({
           </p>
         </div>
         {!now?.error && (
-          <button type="button" onClick={choose} disabled={busy} aria-label={`${ok ? "Trocar" : camera ? "Tirar foto" : "Escolher"}: ${title}`} className={cn(softButton, "h-10! shrink-0 text-[13px]!")}>
+          <button type="button" onClick={choose} disabled={busy} aria-label={`${ok ? "Trocar" : camera ? "Tirar foto" : "Escolher"}: ${title}`} className={cn(softButton, "hit-y relative min-h-10! shrink-0 text-[13px]!")}>
             {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : ok ? "Trocar" : camera ? "Tirar foto" : "Escolher"}
           </button>
         )}
@@ -160,10 +160,10 @@ export function FileField({
           <FieldError>{problem}</FieldError>
           {now?.error && (
             <div className="flex gap-2">
-              <button type="button" onClick={() => void go(now.file, now.url)} aria-label={`Tentar de novo: ${title}`} className={cn(softButton, "h-10! flex-1 whitespace-nowrap px-2! text-[13px]!")}>
+              <button type="button" onClick={() => void go(now.file, now.url)} aria-label={`Tentar de novo: ${title}`} className={cn(softButton, "hit-y relative min-h-10! flex-1 whitespace-nowrap px-2! text-[13px]!")}>
                 <RotateCcw className="size-3.5" aria-hidden /> Tentar de novo
               </button>
-              <button type="button" onClick={choose} aria-label={`Escolher outro: ${title}`} className={cn(softButton, "h-10! flex-1 whitespace-nowrap px-2! text-[13px]!")}>
+              <button type="button" onClick={choose} aria-label={`Escolher outro: ${title}`} className={cn(softButton, "hit-y relative min-h-10! flex-1 whitespace-nowrap px-2! text-[13px]!")}>
                 Escolher outro
               </button>
             </div>

@@ -122,7 +122,7 @@ async function joinRider(cpf: string, publicName: string): Promise<Rider> {
   );
   const { id } = await db.courierProfile.findUniqueOrThrow({ where: { userId: user.id }, select: { id: true } });
   for (const kind of ["CNH", "SELFIE", "PHOTO"] as const) must(await saveCourierFile(id, kind, photo));
-  const boxes = { truth: "on", documents: "on", terms: "on" };
+  const boxes = { truth: "on", documents: "on", terms: "on", liability: "on" };
   // sem o e-mail confirmado não envia
   expect((await profile.submitProfile(user.id, boxes, `10.${randomUUID()}`, now)).ok).toBe(false);
   await confirmEmail(user);
@@ -195,7 +195,9 @@ async function carry(shop: Shop, r: Rider, staffId: string) {
   await assignCourier(shop.store.id, id, staffId);
   expect((await courierDeliveries(staffId, shop.store.id)).open.map((o) => o.id)).toContain(id);
   expect(await advanceDelivery(r.user.id, id, "ACCEPTED")).toBe("READY");
-  expect(await advanceDelivery(r.user.id, id, "READY")).toBe("COMPLETED");
+  // na porta, o cliente diz o código
+  const { code } = await db.orderHandoff.findUniqueOrThrow({ where: { orderId: id } });
+  expect(await advanceDelivery(r.user.id, id, "READY", code)).toBe("COMPLETED");
 }
 
 /** encerra o dia, a loja manda a conta e o motoboy confere */

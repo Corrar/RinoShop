@@ -7,13 +7,15 @@ import { AddonError, setAddonOff } from "@/lib/addons-server";
 import { getCurrentUser, requireUser } from "@/lib/auth";
 import { ORDER_STATUS } from "@/lib/constants";
 import { syncOrderToGoogle } from "@/lib/google-calendar-sync";
+import { orderIdSchema } from "@/lib/order-id";
 import { OrderError } from "@/lib/orders";
 import { setProductAvailable } from "@/lib/product-availability";
 import { addonsChanged } from "@/lib/addons-refresh";
 import { revalidatePath } from "@/lib/public-cache";
-import { notifyOrderStatus } from "@/lib/push";
+import { ASK_REASONS } from "@/lib/handoff-text";
+import { notifyDeskToConfirm, notifyOrderStatus } from "@/lib/push";
 import { rateLimit, waitText } from "@/lib/rate-limit";
-import { StaffError, acceptInvite, advanceDelivery, memberOf } from "@/lib/staff";
+import { CodeError, DeliveredAlready, StaffError, acceptInvite, advanceDelivery, askStoreToConfirm, memberOf } from "@/lib/staff";
 import { removeMember } from "./remove-member";
 
 /* Página da equipe. Cada ação confere no banco quem está logado e o papel da pessoa na loja. */
@@ -73,20 +75,41 @@ export async function toggleStaffAddon(slug: string, groupId: string, choiceId: 
   }
 }
 
-const deliverySchema = z.object({ orderId: z.string().min(8).max(40), from: z.enum(ORDER_STATUS) });
+const deliverySchema = z.object({ orderId: orderIdSchema, from: z.enum(ORDER_STATUS), code: z.string().max(20).nullish() });
 
-/** Entregador: saiu para entrega → entregue, só nos pedidos dele */
-export async function advanceDeliveryAction(raw: unknown): Promise<Result> {
+/** Entregador: saiu para entrega → entregue (com o código do cliente), só nos pedidos dele */
+export async function advanceDeliveryAction(raw: unknown): Promise<Result & { triesLeft?: number }> {
   const user = await getCurrentUser();
   const p = deliverySchema.safeParse(raw);
   if (!user || !p.success) return NO_ACCESS;
   try {
-    const status = await advanceDelivery(user.id, p.data.orderId, p.data.from);
+    const status = await advanceDelivery(user.id, p.data.orderId, p.data.from, p.data.code);
     after(() => notifyOrderStatus(p.data.orderId));
     after(() => syncOrderToGoogle(p.data.orderId).then(() => undefined));
     revalidatePath("/painel", "layout");
     revalidatePath("/equipe", "layout");
     return { ok: true, message: status === "COMPLETED" ? "Entrega concluída." : "Pronto: o cliente vê que o pedido está a caminho." };
+  } catch (e) {
+    if (e instanceof DeliveredAlready) return { ok: true, message: "Entrega concluída." };
+    if (e instanceof CodeError) return { ok: false, message: e.message, triesLeft: e.triesLeft };
+    if (e instanceof OrderError) return { ok: false, message: e.message };
+    throw e;
+  }
+}
+
+const askSchema = z.object({ orderId: orderIdSchema, reason: z.enum(ASK_REASONS), leftWith: z.string().max(200).default("") });
+
+/** Entregador sem o código (cliente não tem, ou deixou com outra pessoa): pede para a loja confirmar */
+export async function askStoreAction(raw: unknown): Promise<Result> {
+  const user = await getCurrentUser();
+  const p = askSchema.safeParse(raw);
+  if (!user || !p.success) return NO_ACCESS;
+  try {
+    const { first } = await askStoreToConfirm(user.id, p.data.orderId, p.data.reason, p.data.leftWith);
+    if (first) after(() => notifyDeskToConfirm(p.data.orderId));
+    revalidatePath("/painel", "layout");
+    revalidatePath("/equipe", "layout");
+    return { ok: true, message: "Pedimos para a loja confirmar." };
   } catch (e) {
     if (e instanceof OrderError) return { ok: false, message: e.message };
     throw e;

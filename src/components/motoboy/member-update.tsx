@@ -5,18 +5,19 @@ import { useRouter } from "next/navigation";
 import { Loader2, ShieldCheck } from "lucide-react";
 import { savePartAction } from "@/app/(site)/motoboys/actions";
 import type { SignupView } from "@/lib/courier/profile";
+import { type Place, PLACES } from "@/lib/courier/places";
 import { ANSWER_BY, CHECKING_NOW } from "@/lib/courier/rules";
 import { focusFirstError } from "@/lib/form-focus";
 import { runAction } from "@/lib/safe-action";
 import { cn, whatsappLink } from "@/lib/utils";
-import { AboutFields, aboutForm, aboutOf, type About } from "./about-fields";
+import { aboutForm, aboutOf, MemberFields, type About } from "./about-fields";
 import { Consent } from "./consent";
 import { FileField, type FileKind } from "./file-field";
 import { AskPerson } from "./profile-panel";
-import { card, GroupLabel, inkButton, Note, page, PageHead } from "./ui";
+import { card, GroupLabel, inkButton, Note, PageHead, pageIn } from "./ui";
 
 /** Quem já está na rede troca a CNH, a foto e os dados da moto. Documento novo volta para a conferência, sem sair do ar */
-export function MemberUpdate({ profile: p, name, cities, supportPhone, docsText }: { profile: NonNullable<SignupView["profile"]>; name: string; cities: { slug: string; name: string }[]; supportPhone: string; docsText: string }) {
+export function MemberUpdate({ profile: p, name, cities, supportPhone, docsText, at }: { at: Place; profile: NonNullable<SignupView["profile"]>; name: string; cities: { slug: string; name: string }[]; supportPhone: string; docsText: string }) {
   const router = useRouter();
   const [about, setAbout] = useState<About>(() => aboutOf(p, name));
   const [errors, setErrors] = useState<Record<string, string[]>>({});
@@ -29,8 +30,8 @@ export function MemberUpdate({ profile: p, name, cities, supportPhone, docsText 
   const help = whatsappLink(supportPhone, "Olá! Preciso corrigir um dado do meu cadastro de motoboy.");
   const [allowed, setAllowed] = useState(false);
   return (
-    <div className={page}>
-      <PageHead back={{ href: "/motoboys/meu?aba=perfil", label: "Meu perfil" }} title="Atualizar cadastro" />
+    <div className={pageIn(at)}>
+      <PageHead back={{ href: PLACES[at].profile, label: "Meu perfil" }} title="Atualizar cadastro" />
       {p.key === "CNH_EXPIRED" ? <Note>{p.text}</Note> : p.changeAnswer ? <Note>{p.changeAnswer}</Note> : p.checking ? (
         <Note tone="plain">{p.soon ? CHECKING_NOW : `Uma pessoa do Vitraa vai conferir o que você mandou, ${ANSWER_BY}.`} Você continua na rede enquanto isso.</Note>
       ) : null}
@@ -70,13 +71,11 @@ export function MemberUpdate({ profile: p, name, cities, supportPhone, docsText 
           });
         }}
       >
-        <AboutFields
-          member
+        <MemberFields
           value={about}
           set={(part) => (setAbout((a) => ({ ...a, ...part })), setErrors({}))}
           errors={errors}
           cities={cities.filter((c) => c.slug !== p.citySlug)}
-          cpfSaved={p.cpf}
           before={
             <div className="rounded-[16px] bg-sunken/70 p-3">
               <dl className="grid gap-2 text-[13.5px]">
@@ -103,7 +102,7 @@ export function MemberUpdate({ profile: p, name, cities, supportPhone, docsText 
             </div>
           }
         />
-        <button type="submit" disabled={busy} className={cn(inkButton, "h-12! w-full text-[15px]!")}>
+        <button type="submit" disabled={busy} className={cn(inkButton, "min-h-12! w-full text-[15px]!")}>
           {busy && <Loader2 className="size-4 animate-spin" aria-hidden />} Guardar
         </button>
       </form>

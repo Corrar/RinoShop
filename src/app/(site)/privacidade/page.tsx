@@ -7,6 +7,7 @@ import { NotOpenYet } from "@/components/site/legal/network-off";
 import { getSettings } from "@/lib/settings";
 import { APPEAL_DAYS } from "@/lib/courier/cases";
 import { ANSWER_BY } from "@/lib/courier/rules";
+import { HANDOFF_KEEP_DAYS } from "@/lib/handoff";
 import { AI_CHECK_TEXT, DB_HISTORY_TEXT, DOCS_DELETE_TEXT, TERMS_UPDATED } from "@/lib/legal";
 
 export const metadata: Metadata = { title: "Política de privacidade", alternates: { canonical: "/privacidade" } };
@@ -34,6 +35,12 @@ export default async function PrivacyPage() {
           os cupons usados e os selos do cartão fidelidade.
         </li>
         <li>
+          <b>Código de entrega:</b> quando a loja aceita uma entrega, você recebe um código de 4 números para dizer a quem entrega.
+          Ele não aparece no painel da loja nem para quem entrega e é apagado quando o pedido é entregue. Se o pedido fica com outra pessoa, quem entrega
+          anota com quem ficou: aparece para você e a loja e sai em {HANDOFF_KEEP_DAYS} dias, junto com o código de pedido que não foi
+          entregue. Fica gravado quem confirmou a entrega e quando.
+        </li>
+        <li>
           <b>Pedidos de orçamento:</b> o que você precisa, para quando, até 3 fotos (se quiser enviar), seu nome e WhatsApp, e a
           resposta da loja. As fotos não ficam públicas: só você e a loja abrem, e a localização gravada nelas pelo celular é
           apagada.
@@ -43,7 +50,23 @@ export default async function PrivacyPage() {
           entrega, o celular informa a posição exata (GPS), que usamos para achar a rua e o bairro e preencher o endereço. Com a
           permissão dada, o app também lê a posição ao mostrar as lojas, para dizer a que distância elas estão. Essa conta é
           feita no próprio aparelho: a posição fica só nele, por até 30 minutos, e não é guardada nos nossos servidores. Você
-          pode tirar a permissão quando quiser nas configurações do navegador.
+          pode tirar a permissão quando quiser nas configurações do navegador. A posição de quem entrega é outro caso, explicado
+          logo abaixo.
+        </li>
+        <li>
+          <b>Posição de quem entrega:</b> só se a pessoa que entrega permitir, só do pedido que ela escolheu acompanhar e só
+          enquanto ele está a caminho, com o app aberto. Só o cliente daquele pedido (ou quem tiver o link dele) e a loja veem, sempre com
+          a hora. Guardamos apenas a última posição, não o trajeto. Ela é apagada quando a pessoa para de compartilhar e quando
+          o pedido é entregue, é cancelado ou troca de entregador. O que sobrar por alguma falha sai em até 2 dias.
+        </li>
+        <li>
+          <b>Pedido oferecido a quem entrega:</b> quando a loja escolhe quem vai entregar, guardamos se a pessoa aceitou ou disse que não pode, a
+          hora, o valor combinado e o ponto do endereço no mapa. Só a loja daquele pedido vê quem não pode. Tudo isso é apagado quando o pedido é
+          entregue ou cancelado. O que sobrar de pedido encerrado sai em até 2 dias, e o de pedido que ficou aberto, em cerca de 30 dias.
+        </li>
+        <li>
+          <b>Gastos e ganhos de quem entrega:</b> as anotações de dinheiro feitas no Vitraa Entrega, o app de quem entrega. Só quem anotou vê, e elas saem quando
+          a pessoa apaga a anotação ou a conta.
         </li>
         <li>
           <b>Avaliações:</b> a nota, o comentário e a foto (se você enviar uma) aparecem na página da loja, com o seu primeiro
@@ -98,6 +121,8 @@ export default async function PrivacyPage() {
         <li>
           <b>No aparelho:</b> um cookie de sessão para manter você conectado e, no próprio navegador, a sacola, seu nome, WhatsApp
           e endereço para o próximo pedido, as buscas recentes e preferências da tela. Ao sair da conta, a sacola, seus dados e as buscas saem deste aparelho. Não usamos cookies de publicidade.
+          No cadastro de motoboy, o que você ainda não enviou fica neste aparelho por 24 horas, para continuar de onde parou: nome, nascimento, WhatsApp, cidades, validade da CNH, moto, placa, valores e as respostas de sim ou não.
+          Sai ao enviar o cadastro e ao sair da conta; vencido, não é mais usado e é apagado na próxima vez que o app abrir. CPF, CNPJ do MEI, fotos e documentos não ficam no aparelho.
         </li>
       </ul>
 
@@ -156,7 +181,14 @@ export default async function PrivacyPage() {
         <li>
           Mapas e endereços: a posição do &ldquo;Usar minha localização&rdquo; e o endereço das lojas são enviados ao serviço
           de mapas do OpenStreetMap (Nominatim) para achar a rua ou o ponto no mapa; os mapas das lojas são carregados do
-          OpenStreetMap; a busca de bairro consulta os Correios pelo ViaCEP (só cidade e nome do bairro).
+          OpenStreetMap; a busca de bairro consulta os Correios pelo ViaCEP (só cidade e nome do bairro). Os mapas da
+          entrega (na tela do cliente, da loja e de quem entrega) também vêm do OpenStreetMap, que recebe do aparelho de quem olha o endereço IP e a região mostrada, sem a posição exata, o nome ou o
+          pedido. Para mostrar a entrega no mapa de quem entrega, o nosso servidor manda ao OpenStreetMap a rua, o número, a cidade e o
+          estado da entrega. O bairro e os campos de nome, telefone, complemento e referência não vão.
+        </li>
+        <li>
+          Google Maps: quando quem entrega toca na rota, o Google Maps abre com o endereço da entrega. Quando o cliente ou a
+          loja toca em &ldquo;Abrir no mapa&rdquo;, ele abre com a última posição de quem entrega. Sem o toque, nada vai para lá.
         </li>
         <li>
           Inteligência artificial da Anthropic (Claude), que não usa esses dados para treinar seus modelos, nestes casos:
@@ -274,7 +306,7 @@ export default async function PrivacyPage() {
       <p>
         Enquanto sua conta estiver ativa e pelo tempo necessário para obrigações legais. Pedidos feitos sem conta ficam
         acessíveis só por quem tem o link do pedido. Pedidos de orçamento são apagados com as fotos depois de 90 dias sem
-        mudança; os aceitos, depois de 1 ano. Os prazos menores (IP, erros, localização) e os da rede de motoboys estão descritos acima.
+        mudança; os aceitos, depois de 1 ano. Os prazos menores (IP, erros, localização, entrega) e os da rede de motoboys estão descritos acima.
         Depois que a conta é excluída, em alguns casos fica por 12 meses um{" "}
         <a href="#codigo" className="font-medium text-coral hover:underline">
           código que não mostra os seus dados

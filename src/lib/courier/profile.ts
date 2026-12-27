@@ -149,6 +149,8 @@ const boxesSchema = z.object({
   truth: mustBox("Confirme que os dados são verdadeiros."),
   documents: mustBox("Autorize a conferência automática dos documentos."),
   terms: mustBox("Aceite os termos e a privacidade."),
+  /** COURIER_DUTY_TEXT, lido a cada envio; fica gravado com os termos (termsVersion, termsAt) */
+  liability: mustBox("Leia e marque para continuar."),
 });
 
 /* ---------- vagas para conferir ---------- */

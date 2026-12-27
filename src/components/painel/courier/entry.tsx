@@ -63,7 +63,7 @@ export function EntryForm({ signerName, emailConfirmed }: { signerName: string; 
       <div className="grid gap-1">
         <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-[14px] leading-snug text-ink">
           <input type="checkbox" name="terms" className="size-5 shrink-0 accent-[var(--color-ink)]" />
-          <span>Li e aceito os <Link href="/termos#motoboys" target="_blank" className="font-semibold underline underline-offset-2">termos da rede de motoboys</Link>.</span>
+          <span>Li quem responde pelo quê e aceito os <Link href="/termos#motoboys" target="_blank" className="font-semibold underline underline-offset-2">termos da rede de motoboys</Link>.</span>
         </label>
         {err("terms") && <p className="text-xs text-danger">{err("terms")![0]}</p>}
       </div>

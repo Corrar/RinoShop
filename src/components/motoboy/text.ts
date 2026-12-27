@@ -143,6 +143,10 @@ export function dealTag(d: Pick<DealView, "state"> & { next: DayView | null; las
 /** Precisa de um toque dele agora: conta na aba Combinados */
 export const asksHim = (d: DayView | null): boolean => d !== null && (d.can.agree || Boolean(d.settle?.grew) || d.can.answerNoShow || Boolean(d.pay?.paidAt && d.can.received));
 
+/** "Você vai?" só na véspera e no dia: perguntar logo depois de fechar, para a semana que vem, não diz nada à loja */
+export const dayIsNear = (d: Pick<DayView, "start">, now: string): boolean => Date.parse(d.start) - Date.parse(now) < 24 * 3_600_000;
+export const asksGoing = (d: Pick<DayView, "start" | "can">, now: string): boolean => d.can.going && dayIsNear(d, now);
+
 /** O que cada lado fez naquele dia, em ordem */
 export function trailOf(d: DayView, storeName: string, now: string, tz: StoreZone): { text: string; at: string }[] {
   const rows: [string | null | undefined, string][] = [

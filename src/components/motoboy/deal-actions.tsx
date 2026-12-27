@@ -11,13 +11,14 @@ import { Textarea } from "@/components/ui/field";
 import type { ContractView, DealView, ReviewView } from "@/lib/courier/deal-view";
 import { CASE_REASONS, reais } from "@/lib/courier/rules";
 import { OtherValue, otherCents } from "./job-offer";
+import { acceptAfter } from "./reread";
 import { ActSheet, Choices, MainButton, Pick } from "./sheets";
 import { SignSheet } from "./sign-sheet";
 import { card, inkButton, Note, softButton, textButton } from "./ui";
 import { useAct } from "./use-act";
 
 /** Convite (ou resposta da loja) esperando por ele: Ler e aceitar, Propor outro valor, Não quero */
-export function AnswerDeal({ deal, contract, askSafety, until }: { deal: DealView; contract: ContractView; askSafety: boolean; until: string }) {
+export function AnswerDeal({ deal, contract, askSafety, until }: { deal: DealView; contract: ContractView & { closes: boolean }; askSafety: boolean; until: string }) {
   const router = useRouter();
   const { busy, act } = useAct();
   const [sheet, setSheet] = useState<"accept" | "other" | "counter" | "no" | null>(null);
@@ -35,7 +36,7 @@ export function AnswerDeal({ deal, contract, askSafety, until }: { deal: DealVie
   const now = [t.pay !== "DELIVERY" && t.dailyCents && `${reais(t.dailyCents)} a diária`, t.pay !== "DAILY" && t.perCents && `${reais(t.perCents)} por entrega`].filter(Boolean).join(" + ");
   return (
     <div className="grid gap-2">
-      <button type="button" disabled={busy} onClick={() => setSheet("accept")} className={`${inkButton} h-12! w-full text-[15px]!`}>
+      <button type="button" disabled={busy} onClick={() => setSheet("accept")} className={`${inkButton} min-h-12! w-full text-[15px]!`}>
         Ler e aceitar
       </button>
       <div className={deal.canCounter ? "grid grid-cols-2 gap-2 [&>*]:px-2" : "grid"}>
@@ -55,7 +56,7 @@ export function AnswerDeal({ deal, contract, askSafety, until }: { deal: DealVie
         onClose={close}
         title={`Contrato com ${deal.storeName}`}
         cta="Aceitar"
-        after={deal.kind === "INVITE" ? "Ao aceitar, o combinado fecha. Você tem 15 minutos para desfazer." : "Ao aceitar, a loja confirma e fecha."}
+        after={acceptAfter(deal.kind, contract.closes)}
         load={async (): Promise<ContractPreview> => ({ ok: true, contract, summary: deal.summary, askSafety })}
         sign={(read, safety) => acceptAction(deal.id, { version: deal.version, termsHash: deal.termsHash }, read, safety)}
         onDone={(r) => done(r.data?.closed ? "Combinado fechado." : "Você aceitou. Falta a loja confirmar.")}
@@ -108,7 +109,7 @@ export function AnswerDeal({ deal, contract, askSafety, until }: { deal: DealVie
           </MainButton>
         }
       >
-        <p className="text-[14px] leading-snug text-fg">Dizer não não custa nada. Não aparece para outras lojas nem muda a sua posição.</p>
+        <p className="text-[14px] leading-snug text-fg">Recusar não custa nada. Não aparece para outras lojas nem muda a sua posição.</p>
       </ActSheet>
     </div>
   );

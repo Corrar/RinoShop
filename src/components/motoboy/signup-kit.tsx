@@ -24,7 +24,7 @@ export function SSelect({ className, children, ...props }: ComponentProps<"selec
 }
 
 export const FieldError = ({ id, children }: { id?: string; children: ReactNode }) => (
-  <p id={id} role="alert" className="flex items-start gap-1.5 text-[13px] font-medium leading-snug text-danger">
+  <p id={id} role="alert" className="flex items-start gap-1.5 text-[13px] font-medium leading-snug text-danger-deep">
     <CircleAlert className="mt-px size-3.5 shrink-0" strokeWidth={2.4} aria-hidden />
     <span className="min-w-0">{children}</span>
   </p>
@@ -49,10 +49,10 @@ export const said = (id: string, error?: string, hint?: unknown) => ({ "aria-inv
 export function Question({ title, text, id }: { title: string; text?: ReactNode; id?: string }) {
   return (
     <div className="grid gap-1.5">
-      <h1 id={id} tabIndex={-1} className="text-balance text-[26px] font-bold leading-[1.08] tracking-[-0.04em] text-ink outline-none sm:text-[32px]">
+      <h1 id={id} tabIndex={-1} className="text-balance text-[30px] font-bold leading-[1.06] tracking-[-0.04em] text-ink outline-none sm:text-[34px]">
         {title}
       </h1>
-      {text && <p className="text-[14px] leading-snug text-fg-2 sm:text-[15px]">{text}</p>}
+      {text && <p className="text-[15px] leading-snug text-fg-2">{text}</p>}
     </div>
   );
 }
@@ -105,7 +105,7 @@ export function FoldPart({ title, text, icon, start, force, children }: { title:
 
 export const Help = ({ href }: { href: string | null }) =>
   href ? (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[14px] font-semibold text-ink transition-colors hover:bg-sunken">
+    <a href={href} target="_blank" rel="noopener noreferrer" className="hit relative inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[14px] font-semibold text-ink transition-colors hover:bg-sunken">
       <MessageCircleQuestion className="size-[18px]" strokeWidth={2.1} aria-hidden />
       Ajuda
     </a>

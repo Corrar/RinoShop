@@ -13,6 +13,7 @@ import { network } from "@/lib/courier/gate";
 import { signupView } from "@/lib/courier/profile";
 import { ANSWER_BY } from "@/lib/courier/rules";
 import { db } from "@/lib/db";
+import { COURIER_DUTY_TEXT, DUTY_TITLE } from "@/lib/legal";
 import { SERVED_CITIES } from "@/lib/served-cities";
 import bike from "../../../../public/brand/motoboy.webp";
 
@@ -74,7 +75,7 @@ export default async function CourierHome({ searchParams }: { searchParams: Prom
             </Note>
           )}
           {!wait && (
-            <Link href={p ? (off ? "/motoboys/meu?aba=combinados" : editing ? "/motoboys/cadastro" : "/motoboys/meu") : signup} className={`${inkButton} mt-4 h-13! w-full text-[16px]!`}>
+            <Link href={p ? (off ? "/motoboys/meu?aba=combinados" : editing ? "/motoboys/cadastro" : "/motoboys/meu") : signup} className={`${inkButton} mt-4 min-h-13! w-full text-[16px]!`}>
               {p ? (off ? "Meus combinados" : editing ? "Continuar meu cadastro" : "Ver vagas") : "Quero me cadastrar"}
               {(!p || editing) && <ArrowRight className="size-[18px]" strokeWidth={2.4} aria-hidden />}
             </Link>
@@ -150,6 +151,17 @@ export default async function CourierHome({ searchParams }: { searchParams: Prom
             </li>
           ))}
         </ol>
+      </section>
+      <section className={card}>
+        <h2 className="text-[17px] font-bold tracking-[-0.02em] text-ink sm:text-[19px]">{DUTY_TITLE}</h2>
+        <ul className="mt-3 grid gap-2.5">
+          {COURIER_DUTY_TEXT.map((t) => (
+            <li key={t} className="flex items-start gap-3 text-[14px] leading-snug text-fg">
+              <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-ink" aria-hidden />
+              <span className="min-w-0">{t}</span>
+            </li>
+          ))}
+        </ul>
       </section>
       <ScamNote />
     </div>

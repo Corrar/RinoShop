@@ -38,7 +38,7 @@ const two = {
   legalName: "João Pereira", publicName: "João", cpf: "529.982.247-25", phone: "(18) 90000-0002", alsoCities: ["piacatu"], hasBike: "yes", bikeModel: "Honda CG 160", bikeColor: "preta", bikeYear: "2019",
   plate: "abc-1d23", hasBag: "on", course: "NO", redPlate: "UNKNOWN", inspection: "UNKNOWN", dailyFrom: "", deliveryFrom: "6,00",
 };
-const boxes = { truth: "on", documents: "on", terms: "on" };
+const boxes = { truth: "on", documents: "on", terms: "on", liability: "on" };
 let photo: Buffer;
 
 const ok = <T extends { ok: boolean; message?: string }>(r: T) => {
@@ -301,7 +301,7 @@ describe("envio", () => {
     ok(await s.savePart(u.id, 1, one, now()));
     const r = await s.submitProfile(u.id, {}, ip(), now());
     const errors = r.ok ? {} : (r.errors ?? {});
-    expect(Object.keys(errors).sort()).toEqual(["CNH", "PHOTO", "SELFIE", "cpf", "documents", "email", "legalName", "phone", "publicName", "terms", "truth"]);
+    expect(Object.keys(errors).sort()).toEqual(["CNH", "PHOTO", "SELFIE", "cpf", "documents", "email", "legalName", "liability", "phone", "publicName", "terms", "truth"]);
     expect(JSON.stringify(r)).not.toMatch(/curso|placa|vistoria/i);
     expect((await profileOf(u.id)).status).toBe("DRAFT");
   });
@@ -316,6 +316,38 @@ describe("envio", () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  it("sem o aceite de quem responde pelo quê não envia; com ele, a versão e a hora ficam gravadas", async () => {
+    const { u, id } = await ready();
+    const { liability: _, ...without } = boxes;
+    for (const sent of [without, { ...without, liability: "" }, { ...without, liability: "no" }]) {
+      const r = await s.submitProfile(u.id, sent, ip(), now());
+      expect(r.ok || Object.keys(r.errors ?? {})).toEqual(["liability"]);
+    }
+    expect(await db.courierProfile.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: "DRAFT", termsAt: null, submittedAt: null });
+    const at = now();
+    ok(await s.submitProfile(u.id, boxes, ip(), at));
+    expect(await db.courierProfile.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: "PENDING", termsVersion: "rede-teste", termsAt: at });
+  });
+
+  it("quem já mandou, já entrou ou está pausado não é barrado nem refaz nada; quem corrige lê o aviso", async () => {
+    const { u, id } = await ready();
+    const { liability: _, ...old } = boxes;
+    const put = (status: "PENDING" | "APPROVED" | "PAUSED" | "FIX") => db.courierProfile.update({ where: { id }, data: { status, termsVersion: "antiga" } });
+    await put("PENDING");
+    ok(await s.submitProfile(u.id, old, ip(), now()));
+    for (const status of ["APPROVED", "PAUSED"] as const) {
+      await put(status);
+      const view = (await s.signupView(u.id, now())).profile!;
+      expect(view.canAccept).toBe(status === "APPROVED");
+      expect(await db.courierProfile.findUniqueOrThrow({ where: { id } })).toMatchObject({ status, termsVersion: "antiga" });
+    }
+    await put("APPROVED");
+    ok(await s.savePart(u.id, 2, { ...two, dailyFrom: "90" }, now()));
+    await put("FIX");
+    expect((await s.submitProfile(u.id, old, ip(), now()) as { errors?: object }).errors).toHaveProperty("liability");
+    ok(await s.submitProfile(u.id, boxes, ip(), now()));
   });
 
   it("documento com mais de 24 h precisa ser mandado de novo", async () => {

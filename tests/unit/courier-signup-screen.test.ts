@@ -1,10 +1,17 @@
 /** Cadastro do motoboy: peças da tela que mudam o que a pessoa entende ou faz. */
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SelfieGuide } from "@/components/motoboy/doc-art";
 import { FoldPart, Part } from "@/components/motoboy/signup-kit";
+import { Signup } from "@/components/motoboy/signup";
+import { DutyStep } from "@/components/motoboy/signup-review";
+import { COURIER_DUTY_TEXT, DUTY_ACCEPT, DUTY_TITLE } from "@/lib/legal";
+import type { SignupView } from "@/lib/courier/profile";
 import { bannedIn, LAW, NO_EAR, refusedText, screenOne } from "@/lib/courier/rules";
+
+vi.mock("@/app/(site)/motoboys/actions", () => ({}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({}), usePathname: () => "/" }));
 
 const ok = { birth: "1990-05-10", catA: true, twoYears: true, ear: true, expires: "2030-05-10", citySlug: "rinopolis" };
 const now = new Date("2026-12-27T15:00:00Z");
@@ -46,5 +53,25 @@ describe("parte opcional do cadastro", () => {
   });
   it("dentro de outro cartão, a parte não vira cartão", () => {
     expect(renderToStaticMarkup(h(Part, { title: "Sua moto", flat: true, children: null }))).not.toContain("shadow-float");
+  });
+});
+
+describe("quem responde pelo quê", () => {
+  it("o aviso inteiro à vista, e a caixa nunca vem marcada", () => {
+    const html = renderToStaticMarkup(h(DutyStep, { id: "x", checked: false, onChange: () => {} }));
+    for (const t of [DUTY_TITLE, ...COURIER_DUTY_TEXT, DUTY_ACCEPT]) expect(html).toContain(t);
+    expect(html).not.toMatch(/checked|<details|hidden=""/);
+  });
+});
+
+describe("topo do cadastro", () => {
+  it.each(["app", "site"] as const)("no %s: sair, Ajuda e a barra de passos, sem marca nenhuma", (at) => {
+    const view = { mode: "OPEN", cities: ["rinopolis"], emailConfirmed: true, closed: null, profile: null } as unknown as SignupView;
+    const html = renderToStaticMarkup(h(Signup, { at, account: "ivo", base: "", view, first: 1, name: "Ivo Prado", email: "ivo@exemplo.invalid", cities: [], openCities: [], store: null, supportPhone: "18900000000", docsText: "" }));
+    const top = html.match(/<header[\s\S]*?<\/header>/)![0];
+    expect(top).toContain("Sair do cadastro");
+    expect(top).toContain("Ajuda");
+    expect(top).toContain('role="progressbar"');
+    expect(top.replace(/href="[^"]*"/g, "")).not.toMatch(/vitraa|beta|entrega/i);
   });
 });

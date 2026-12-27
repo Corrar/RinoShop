@@ -9,9 +9,10 @@ import type { DealTerms, Items, ItemState } from "./types";
 /**
  * Texto do contrato entre a loja e o motoboy (seção 9.2 do desenho). Não usa banco, mas roda só no servidor
  * (precisa de node:crypto). MINUTA: falta um advogado revisar.
- * Mudou uma palavra do modelo? Troque MODEL_VERSION: contrato fechado guarda o texto com que foi aceito.
+ * Mudou uma palavra do modelo? Troque MODEL_VERSION: contrato fechado guarda o texto com que foi aceito,
+ * e proposta em pé pede para os dois lerem de novo (newModel, em deal.ts).
  */
-export const MODEL_VERSION = "minuta-1";
+export const MODEL_VERSION = "minuta-2";
 /** a tela do contrato e a impressão mostram DRAFT_NOTICE enquanto o modelo for minuta */
 export const isDraftModel = (version: string) => version.startsWith("minuta");
 export const DRAFT_NOTICE = "Minuta para revisão. Ainda não vale como contrato.";
@@ -205,7 +206,7 @@ export function buildContract(d: ContractData): { text: string; hash: string } {
     ["Duração.", "Vale para os dias do resumo. Um dia pode ser desmarcado sem desmarcar os outros."],
     [
       "O Vitraa",
-      "só aproximou as partes e guardou este registro. Não é parte, empregador nem fiador, não define preço e não recebe dinheiro. A conferência de documentos vale para o dia em que foi feita. O Vitraa responde pelo que ele mesmo fizer.",
+      "só aproximou as partes e guardou este registro. Não é parte, empregador nem fiador, não define preço e não recebe dinheiro. Pagamento, impostos, INSS, seguro e papéis são entre a loja e o motoboy. Não responde por acidente, multa, dano à moto, ao pedido ou a outras pessoas, nem por falta de pagamento entre eles. A conferência de documentos vale para o dia em que foi feita. O Vitraa responde pelo que ele mesmo fizer, e esta cláusula não tira direitos de ninguém.",
     ],
     [
       "Aceite pelo celular.",

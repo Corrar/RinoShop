@@ -16,6 +16,8 @@ import { orderTotalText } from "@/lib/price-type";
 import { WEIGHT_MAX } from "@/lib/weigh-order";
 import { totalLabel } from "@/lib/weigh-view";
 import { OrderError, advanceOrder, cancelOrderByStore, deleteOrderByStore, getBoardOrder, setOrderPixPaid, weighOrder } from "@/lib/orders";
+import { locateOffer } from "@/lib/courier/offer";
+import { orderIdSchema } from "@/lib/order-id";
 import { after } from "next/server";
 import { cleanPauseMinutes, pauseUntil, resumeText } from "@/lib/order-pause";
 import { notifyCourier, notifyOrderStatus, sendPushToUser } from "@/lib/push";
@@ -58,7 +60,7 @@ export async function advanceOrderAction(raw: unknown): Promise<Result> {
   const desk = await deskOfOrder(p.data.orderId);
   if (!desk) return NO_ACCESS;
   try {
-    const status = await advanceOrder(desk.storeId, p.data.orderId, p.data.from, p.data.eta ?? null);
+    const status = await advanceOrder(desk.storeId, p.data.orderId, p.data.from, p.data.eta ?? null, null, { via: "STORE", userId: desk.userId });
     after(() => notifyOrderStatus(p.data.orderId));
     let message = "Pedido atualizado.";
     if (status === "ACCEPTED") {
@@ -180,7 +182,7 @@ export async function setPixPaidAction(raw: unknown): Promise<Result> {
   }
 }
 
-const courierSchema = z.object({ orderId: z.string().min(8).max(40), courierId: z.string().min(8).max(40).nullable() });
+const courierSchema = z.object({ orderId: orderIdSchema, courierId: z.string().regex(/^[\w-]{8,40}$/).nullable() });
 
 /** Escolhe quem leva o pedido (null = ninguém); o entregador recebe o aviso */
 export async function assignCourierAction(raw: unknown): Promise<Result> {
@@ -190,7 +192,11 @@ export async function assignCourierAction(raw: unknown): Promise<Result> {
   if (!desk) return NO_ACCESS;
   try {
     const accepted = await assignCourier(desk.storeId, p.data.orderId, p.data.courierId);
-    if (p.data.courierId) after(() => notifyCourier(p.data.orderId, "ASSIGNED"));
+    if (p.data.courierId) {
+      after(() => notifyCourier(p.data.orderId, "ASSIGNED"));
+      // o ponto no mapa do entregador: depois da resposta, e a loja não espera nem vê se falhar
+      after(() => locateOffer(p.data.orderId));
+    }
     revalidatePath("/equipe", "layout");
     if (!p.data.courierId) return { ok: true, message: "Pedido sem entregador." };
     return { ok: true, message: `Entregador escolhido. ${accepted ? "A entrega já aparece para ele." : "Ele recebe a entrega quando você aceitar o pedido."}` };

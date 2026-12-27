@@ -7,9 +7,9 @@ import { lineMinutes } from "@/lib/booking";
 import { googleCalendarLink } from "@/lib/calendar-feed";
 import { MINUTES_PER_DAY, leadBadge } from "@/lib/made-to-order";
 import Link from "next/link";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { CalendarPlus, Check, ChefHat, Clock, MapPin, Pencil, Phone, ReceiptText, Store as StoreIcon, Trash2, UserRound, X } from "lucide-react";
+import { BellRing, CalendarPlus, Check, ChefHat, Clock, MapPin, Pencil, Phone, ReceiptText, Store as StoreIcon, Trash2, UserRound, X } from "lucide-react";
 import { changeText } from "@/lib/change-for";
 import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import { cancelReasons } from "@/lib/order-details";
@@ -21,7 +21,10 @@ import { byWeight, canReweigh, openValueText, optionPriceText } from "@/lib/weig
 import { needsWeighing } from "@/lib/measure";
 import { orderDeliveryText, orderDiscounts } from "@/lib/cart";
 import { cn, whatsappLink } from "@/lib/utils";
+import { askText, confirmedText } from "@/lib/handoff-text";
 import { WhatsAppIcon } from "@/components/site/icons";
+import { OrderTrack } from "@/components/site/order-track";
+import type { OrderTrackView } from "@/lib/track-text";
 import { useBackToClose } from "@/components/ui/use-back-to-close";
 import { useModal } from "@/components/ui/use-modal";
 import { PAY, ago, hhmm, pixBadge } from "./order-format";
@@ -29,6 +32,32 @@ import { DELETE_ORDER_TEXT } from "@/lib/order-delete";
 import { PrintOrderButton } from "./printer/print-order-button";
 
 /* Diálogo do pedido no painel: itens, cliente, entrega, pagamento e ações */
+
+/** O entregador está sem o código e espera a loja confirmar: o que ele contou (null = não pediu, ou já foi entregue) */
+export const askedHelp = (o: Pick<BoardOrder, "status" | "handoff" | "courier">) =>
+  o.status === "READY" && o.handoff?.waiting && o.handoff.asked ? askText(o.courier?.name ?? "O entregador", o.handoff.asked, o.handoff.leftWith) : null;
+
+/** O entregador escolhido ainda não aceitou. Antes de a loja aceitar o pedido, ele nem recebeu: não há o que esperar */
+export const waitingFor = (o: Pick<BoardOrder, "status" | "offer" | "courier">) =>
+  (o.status === "ACCEPTED" || o.status === "READY") && o.offer?.waiting && o.courier && !o.courier.access ? `Esperando ${o.courier.name} aceitar` : null;
+
+/** Quem foi escolhido não pode levar, e ainda não há outra pessoa */
+export const refusedText = (o: Pick<BoardOrder, "status" | "offer" | "courier">) =>
+  (o.status === "ACCEPTED" || o.status === "READY") && o.offer?.refusedBy && !o.courier ? `${o.offer.refusedBy} não pode levar este pedido. Escolha outra pessoa.` : null;
+
+/** Faixa de destaque do pedido que espera a loja (no cartão e no pedido aberto). `onPick`: atalho para escolher quem leva */
+export const HelpStrip = ({ text, className, onPick }: { text: string; className?: string; onPick?: () => void }) => (
+  <div className={cn("rounded-[14px] bg-amber-soft p-3 text-amber-deep", className)}>
+    <p role="status" className="flex items-start gap-2 text-[14px] font-semibold leading-snug">
+      <BellRing className="mt-px size-4 shrink-0" aria-hidden /> <span className="min-w-0 [overflow-wrap:anywhere]">{text}</span>
+    </p>
+    {onPick && (
+      <button type="button" onClick={onPick} className="mt-2.5 inline-flex h-11 w-full items-center justify-center rounded-full border-[1.5px] border-amber-deep px-4 text-[14px] font-semibold transition-transform active:scale-[.98]">
+        Escolher quem leva
+      </button>
+    )}
+  </div>
+);
 
 export function OrderDialog({
   o,
@@ -49,12 +78,18 @@ export function OrderDialog({
   cnpj,
   storeCity,
   service = false,
+  saving = false,
+  picking = false,
 }: {
   storeCity: string;
   /** loja de serviço: atendimento no endereço ou no local */
   service?: boolean;
   o: BoardOrder;
   now: number;
+  /** confirmando a entrega pela pergunta do quadro */
+  saving?: boolean;
+  /** aberto pelo atalho "Escolher quem leva": já mostra a escolha */
+  picking?: boolean;
   onClose: () => void;
   onAdvance: (o: BoardOrder, eta?: number | null) => Promise<boolean>;
   onCancel: (o: BoardOrder, reason: string) => Promise<boolean>;
@@ -92,13 +127,23 @@ export function OrderDialog({
   const [custom, setCustom] = useState("");
   const open = o.status === "NEW" || o.status === "ACCEPTED" || o.status === "READY";
   const off = orderDiscounts(o);
-  const next = orderNextLabel(o.status, o.mode, service);
+  const help = askedHelp(o);
+  const waiting = waitingFor(o);
+  const refused = refusedText(o);
+  const canPick = Boolean(onCourier && open && (couriers.length > 0 || o.courier || callCourier));
+  const confirmed = o.status === "COMPLETED" && o.handoff ? confirmedText(o.handoff) : null;
+  const next = help ? "Confirmar entrega" : orderNextLabel(o.status, o.mode, service);
   // cancelado não vai mais ser pesado
   const openValue = o.status === "CANCELLED" && needsWeighing(o.items) ? null : openValueText(o.items);
 
   const box = useRef<HTMLDivElement>(null);
   // com a pergunta de cancelar ou de apagar aberta, o Esc e o Voltar do celular fecham só a pergunta
   useModal(box, () => (cancelling ? setCancelling(false) : deleting ? setDeleting(false) : onClose()));
+  const people = useRef<HTMLDivElement>(null);
+  // depois do useModal, que põe o foco na janela
+  useEffect(() => {
+    if (picking) reveal(people.current);
+  }, [picking]);
   useBackToClose(cancelling || deleting, () => {
     setCancelling(false);
     setDeleting(false);
@@ -139,6 +184,10 @@ export function OrderDialog({
             <X className="size-5" />
           </button>
         </header>
+
+        {/* fora da rolagem: é o que a loja veio resolver */}
+        {help && <HelpStrip text={help} className="mx-5 mb-4 sm:mx-6" />}
+        {refused && <HelpStrip text={refused} onPick={canPick ? () => reveal(people.current) : undefined} className="mx-5 mb-4 sm:mx-6" />}
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 sm:px-6">
           <Box title="Cliente" icon={<UserRound className="size-4" />}>
@@ -208,11 +257,12 @@ export function OrderDialog({
                 >
                   <MapPin className="size-4" /> Abrir no mapa
                 </a>
-                {onCourier && open && (couriers.length > 0 || o.courier || callCourier) && (
-                  <div className="mt-4 border-t border-line pt-3">
+                {canPick && onCourier && (
+                  <div ref={people} tabIndex={-1} role="group" aria-labelledby="quem-leva" className="mt-4 scroll-my-5 outline-none border-t border-line pt-3">
                     <p id="quem-leva" className="text-[13.5px] font-semibold text-ink">
                       Quem leva
                     </p>
+                    {waiting && <p role="status" className="mt-1 text-[13px] text-fg-2">{waiting}. Não precisa esperar: você pode seguir com o pedido ou trocar.</p>}
                     {o.courier?.access && (
                       <p className="mt-1 text-[13px] text-fg-2">
                         {o.courier.access === "ending"
@@ -228,7 +278,7 @@ export function OrderDialog({
                         </Link>
                       </p>
                     )}
-                    <div role="group" aria-labelledby="quem-leva" className={cn("mt-2 flex flex-wrap gap-1.5", !couriers.length && !o.courier && "hidden")}>
+                    <div className={cn("mt-2 flex flex-wrap gap-1.5", !couriers.length && !o.courier && "hidden")}>
                       {[...couriers, { id: null, name: "Ninguém ainda", until: undefined }].map((c) => (
                         <button
                           key={c.id ?? "ninguem"}
@@ -257,6 +307,8 @@ export function OrderDialog({
                   </div>
                 )}
                 {!open && o.courier && <p className="mt-2 text-[13px] text-fg-2">Entregador: {o.courier.name}</p>}
+                {confirmed && <p className="mt-1 text-[13px] text-fg-2">{confirmed}</p>}
+                {o.status === "READY" && o.track && <LiveTrack orderId={o.id} track={o.track} tz={o.tz} />}
               </>
             ) : (
               <p className="text-[14px] text-fg-2">{o.mode === "PICKUP" ? (service ? "O cliente vem até você." : "O cliente vem buscar na loja.") : "Combine com o cliente."}</p>
@@ -472,7 +524,7 @@ export function OrderDialog({
           {open && next && (
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || saving}
               onClick={async () => {
                 setBusy(true);
                 try {
@@ -493,6 +545,34 @@ export function OrderDialog({
     </div>,
     document.body,
   );
+}
+
+const TRACK_MS = 15_000;
+
+/** Onde está o entregador, com o pedido aberto: a posição nova não muda a versão do quadro, então é buscada à parte */
+function LiveTrack({ orderId, track, tz }: { orderId: string; track: OrderTrackView; tz: BoardOrder["tz"] }) {
+  const [live, setLive] = useState<{ from: OrderTrackView; track: OrderTrackView | null } | null>(null);
+  useEffect(() => {
+    let stop = false;
+    const id = window.setInterval(async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const r = await fetch(`/api/painel/pedidos/${orderId}/posicao`, { cache: "no-store" });
+        if (!r.ok) return;
+        const data = (await r.json()) as { track: OrderTrackView | null };
+        if (!stop) setLive({ from: track, track: data.track });
+      } catch {
+        // sem internet: fica a última posição, que já vem com a hora
+      }
+    }, TRACK_MS);
+    return () => {
+      stop = true;
+      window.clearInterval(id);
+    };
+  }, [orderId, track]);
+  // o quadro trouxe a lista de novo: vale a dele até a próxima busca
+  const shown = live?.from === track ? live.track : track;
+  return shown && <OrderTrack track={shown} tz={tz} className="mt-4" />;
 }
 
 /**

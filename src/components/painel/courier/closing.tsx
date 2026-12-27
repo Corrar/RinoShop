@@ -6,6 +6,7 @@ import type { ContractView as Contract, TermsView } from "@/lib/courier/deal-vie
 import { sawMissing } from "@/lib/courier/rules";
 import { cn } from "@/lib/utils";
 import { ContractView } from "@/components/motoboy/contract-view";
+import { readAgain } from "@/components/motoboy/reread";
 import type { ActionResult } from "@/components/painel/action-state";
 import { FormMessage } from "@/components/ui/misc";
 import { useAct } from "./act";
@@ -68,6 +69,7 @@ export function Closing({ view, contract, missingText, name, cta, busyText, sign
         onClick={() => run("sign", async () => {
           const r = await sign({ read: true, readAgoMs: Date.now() - readAt! });
           setState(r.ok ? null : r);
+          if (readAgain(r)) setReadAt(null);
           return r;
         }, onDone)}
         className={cn(pillInk, "h-13! w-full text-[15.5px]!")}

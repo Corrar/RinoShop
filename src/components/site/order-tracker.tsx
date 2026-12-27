@@ -28,6 +28,8 @@ import type { OrderPixView } from "@/lib/order-pix";
 import type { ItemMeasure } from "@/lib/measure";
 import { choicesOf, measureLine, openValueText } from "@/lib/weigh-view";
 import { saveHref } from "@/app/(site)/pedido/[id]/guardar/links";
+import { OrderTrack } from "@/components/site/order-track";
+import type { OrderTrackView } from "@/lib/track-text";
 import { AccountInvite } from "@/components/site/account-invite";
 import { OrderPixCard } from "@/components/site/order-pix-card";
 import { PushButton, PushInvite, usePush } from "@/components/site/push-toggle";
@@ -56,8 +58,17 @@ type Snapshot = {
   storeReminded?: boolean;
   /** Pix da loja pelo app (null = este pedido não tem) */
   pix?: OrderPixView | null;
+  /** 4 números que o cliente diz a quem entrega (null = este pedido não tem, ou já terminou) */
+  code?: string | null;
+  /** entregue a outra pessoa: com quem ficou */
+  leftWith?: string | null;
+  /** a caminho: aviso de "chegando" e última posição (null = nada a mostrar) */
+  track?: OrderTrackView | null;
   updatedAt: string;
 };
+
+/** Nada mudou desde a última consulta? A posição de quem entrega anda sem mexer no pedido (updatedAt fica igual) */
+export const sameSnapshot = (a: Snapshot, b: Snapshot) => a.updatedAt === b.updatedAt && JSON.stringify(a.track ?? null) === JSON.stringify(b.track ?? null);
 
 type Item = {
   productId: string;
@@ -206,7 +217,7 @@ export function OrderTracker({
           if (r.ok) {
             const next = (await r.json()) as Snapshot;
             if (!stop && run === gen) {
-              setSnap((prev) => (prev.updatedAt === next.updatedAt ? prev : next));
+              setSnap((prev) => (sameSnapshot(prev, next) ? prev : next));
               // a loja pesou: a página busca o peso e o total certos (depois de uma resposta boa: sem rede, o refresh vira navegação)
               if (measured && shownAt.current !== next.updatedAt) router.refresh();
             }
@@ -252,7 +263,10 @@ export function OrderTracker({
   const timed = isTimedSlot(order.preferredSlot);
   const slotWhen = orderSlotText({ preferredSlot: order.preferredSlot ?? null, slotMinutes: order.slotMinutes, professionalName: order.professionalName, tz }, new Date(now));
   const when = scheduled ? slotText(scheduled, new Date(now), { tz }) : timed ? slotWhen : null;
-  const steps = [
+  const onTheWay = snap.status === "READY" && delivery;
+  const track = onTheWay ? (snap.track ?? null) : null;
+  const codeCard = open && snap.code ? <CodeCard code={snap.code} strong={onTheWay} /> : null;
+  const steps: { key: string; label: string; at: string | null; icon: typeof Bike; hint?: string; note?: string }[] = [
     { key: "NEW", label: lead ? "Encomenda enviada" : scheduled ? "Pedido agendado enviado" : "Pedido enviado", at: order.createdAt, icon: ReceiptText },
     {
       key: "ACCEPTED",
@@ -263,11 +277,11 @@ export function OrderTracker({
     },
     {
       key: "READY",
-      label: delivery ? (order.service ? "Profissional a caminho" : "Saiu para entrega") : order.service ? "Pronto para atender você" : "Pronto para retirar",
-      at: snap.readyAt,
+      label: track?.arrivingAt ? "Quem entrega está chegando" : delivery ? (order.service ? "Profissional a caminho" : "Saiu para entrega") : order.service ? "Pronto para atender você" : "Pronto para retirar",
+      at: track?.arrivingAt ?? snap.readyAt,
       icon: delivery ? Bike : StoreIcon,
     },
-    { key: "COMPLETED", label: order.service ? "Concluído" : delivery ? "Entregue" : "Retirado", at: snap.completedAt, icon: Check },
+    { key: "COMPLETED", label: order.service ? "Concluído" : delivery ? "Entregue" : "Retirado", at: snap.completedAt, icon: Check, note: snap.status === "COMPLETED" && snap.leftWith ? `Ficou com: ${snap.leftWith}` : undefined },
   ];
   const waitedMin = Math.floor((now - new Date(order.createdAt).getTime()) / 60_000);
   // fechada pelo horário, a loja só vê quando abrir, e o servidor também não lembra ela até lá (sem alarme)
@@ -306,6 +320,9 @@ export function OrderTracker({
         </div>
       </header>
 
+      {/* a caminho, é a primeira coisa que a pessoa procura; antes disso, o Pix e os avisos vêm primeiro */}
+      {onTheWay && codeCard}
+
       {/* status */}
       {snap.pix && pixPending && (
         <OrderPixCard
@@ -322,6 +339,8 @@ export function OrderTracker({
       )}
 
       {open && pushKey && invitePush && <PushInvite push={push} strong saved={!accountInvite && !stampOffer} />}
+
+      {!onTheWay && codeCard}
 
       <section className="rounded-[20px] sm:rounded-[22px] bg-card p-3.5 sm:p-5 shadow-float" aria-live="polite">
         {snap.status === "CANCELLED" ? (
@@ -388,12 +407,15 @@ export function OrderTracker({
                     <div className="min-w-0 pt-1.5">
                       <p className={cn("text-[14px] sm:text-[14.5px] font-medium", done ? "text-ink" : "text-fg-3")}>{s.label}</p>
                       {done && s.at && <p className="text-[12px] sm:text-[12.5px] text-fg-2">{time(s.at)}</p>}
+                      {s.note && <p className="mt-0.5 break-words text-[13px] sm:text-[13.5px] font-medium text-ink">{s.note}</p>}
                       {s.hint && <p className="mt-0.5 inline-flex items-center gap-1 text-[12px] sm:text-[12.5px] font-medium text-mint"><Clock className="size-3.5" />{s.hint}</p>}
                     </div>
                   </li>
                 );
               })}
             </ol>
+            {/* o "chegando" já está no passo acima: aqui, só a posição */}
+            {track && <OrderTrack track={{ ...track, arrivingAt: null }} tz={tz} className="mt-4 sm:mt-5" />}
             {stampOffer && <StampOffer href={saveHref(order.id, token)} offer={stampOffer} />}
             {snap.status === "COMPLETED" && askReview && <RateCard orderId={order.id} token={token} storeName={order.store.name} needsLogin={reviewNeedsLogin} />}
             {!stampOffer && accountInvite && <AccountInvite orderId={order.id} token={token} loggedIn={accountInvite === "logged"} className="mt-4 sm:mt-5" />}
@@ -605,5 +627,35 @@ function RateCard({ orderId, token, storeName, needsLogin }: { orderId: string; 
         ))}
       </span>
     </div>
+  );
+}
+
+/** Os 4 números que o cliente diz na entrega. `strong`: a caminho, quando ele vai precisar */
+function CodeCard({ code, strong }: { code: string; strong: boolean }) {
+  const digits = (
+    <>
+      <span aria-hidden>{code}</span>
+      {/* número a número: "0427" lido como quatrocentos e vinte e sete não serve */}
+      <span className="sr-only">{code.split("").join(", ")}</span>
+    </>
+  );
+  if (strong)
+    return (
+      <section aria-labelledby="codigo-entrega" className="rounded-[20px] sm:rounded-[22px] bg-ink p-4 sm:p-5 text-center text-on-ink shadow-float">
+        <h2 id="codigo-entrega" className="text-[15px] font-semibold">Código de entrega</h2>
+        <p className="my-3 pl-[.18em] text-[60px] sm:text-[68px] font-semibold leading-none tracking-[.18em] tabular-nums">{digits}</p>
+        <p className="text-[15px] font-medium leading-snug text-balance">Diga só quando o pedido estiver na sua mão.</p>
+        <p className="mt-1 text-[13px] leading-snug opacity-80">Se quem entregar não pedir, está tudo certo.</p>
+      </section>
+    );
+  return (
+    <section aria-labelledby="codigo-entrega" className="flex items-center gap-4 rounded-[20px] sm:rounded-[22px] bg-card p-3.5 sm:p-5 shadow-float">
+      <div className="min-w-0 flex-1">
+        <h2 id="codigo-entrega" className="text-[15px] sm:text-[16px] font-semibold text-ink">Código de entrega</h2>
+        <p className="mt-0.5 text-[13px] leading-snug text-balance text-fg-2">Diga só quando o pedido estiver na sua mão.</p>
+        <p className="mt-0.5 text-[12.5px] leading-snug text-fg-3">Se quem entregar não pedir, está tudo certo.</p>
+      </div>
+      <p className="shrink-0 text-[32px] font-semibold leading-none tracking-[.08em] tabular-nums text-ink">{digits}</p>
+    </section>
   );
 }

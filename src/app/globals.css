@@ -618,6 +618,11 @@
   }
 }
 
+/* Vitraa Entrega: a barra de abas fica em toda largura de tela */
+html:has([data-abas="sempre"]) {
+  scroll-padding-bottom: calc(108px + env(safe-area-inset-bottom));
+}
+
 /* cartão que levanta no hover (desktop) */
 @media (hover: hover) {
   .lift {

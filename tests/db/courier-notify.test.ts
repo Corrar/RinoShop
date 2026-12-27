@@ -103,7 +103,7 @@ describe("cadastro", () => {
       const { user, profile } = await pair({ rider: { status, statusReason: SECRETS.blame } });
       await deliver({ kind: "PROFILE_RESULT", profileId: profile.id });
       expect([toPush(user).length, toMail(user).length], status).toEqual([1, 1]);
-      expect(toPush(user)[0].url).toMatch(/^\/motoboys\//);
+      expect(toPush(user)[0].url).toMatch(/^\/motoboy\//);
     }
     const { user, profile } = await pair({ rider: { status: "PENDING", submittedAt: new Date() } });
     await deliver({ kind: "PROFILE_RESULT", profileId: profile.id });
@@ -116,7 +116,7 @@ describe("cadastro", () => {
       await db.courierEvent.create({ data: { profileId: profile.id, kind: "CHECK", data: { action, first: false, reason: SECRETS.blame } } });
       await deliver({ kind: "PROFILE_RESULT", profileId: profile.id });
       // o motivo e o que foi conferido ficam na aba Perfil
-      expect(toPush(user).map((p) => [p.title, p.url])).toEqual([[title, "/motoboys/meu?aba=perfil"]]);
+      expect(toPush(user).map((p) => [p.title, p.url])).toEqual([[title, "/motoboy/perfil"]]);
     }
   });
 
@@ -125,7 +125,7 @@ describe("cadastro", () => {
     await deliver({ kind: "PIX_CHANGED", profileId: profile.id });
     expect([toPush(user).length, toMail(user).length]).toEqual([1, 1]);
     expect(toMail(user)[0].text).toContain("Se não foi você");
-    expect(toPush(user)[0].url).toBe("/motoboys/meu?aba=perfil");
+    expect(toPush(user)[0].url).toBe("/motoboy/perfil");
   });
 
   it("CPF repetido: só o dono do Vitraa", async () => {
@@ -175,7 +175,7 @@ describe("vaga nova", () => {
     for (const r of [...no, attendant]) expect(toPush(r.user)).toEqual([]);
     expect(toPush(owner)).toEqual([]);
     const p = toPush(yes[0].user)[0];
-    expect(p.url).toBe(`/m/${job.code}`);
+    expect(p.url).toBe(`/motoboy/trabalhos/vaga/${job.code}`);
     expect(p.title).toBe("Vaga para motoboy em Rinópolis");
     expect(p.body).toContain("R$ 80 a diária + R$ 6 por entrega");
     // vaga nunca vai por e-mail
@@ -215,7 +215,7 @@ describe("proposta e contrato", () => {
     const invite = await makeDeal(store.id, profile.id, soon, { ...fresh, waitingFor: "COURIER" });
     await deliver({ kind: "INVITED", dealId: invite.id });
     expect(toPush(user)).toHaveLength(1);
-    expect(toPush(user)[0].url).toBe(`/motoboys/combinado/${invite.id}`);
+    expect(toPush(user)[0].url).toBe(`/motoboy/trabalhos/combinado/${invite.id}`);
     await db.courierDeal.update({ where: { id: invite.id }, data: { waitingFor: "STORE", version: 2, countered: true } });
     await deliver({ kind: "COUNTERED", dealId: invite.id });
     expect(toPush(owner)).toHaveLength(2);
@@ -256,7 +256,7 @@ describe("proposta e contrato", () => {
       expect(text).not.toContain("TEXTO-DO-CONTRATO");
     }
     expect(toMail(owner)[0].text).toContain(`/painel/motoboys/combinado/${d.id}`);
-    expect(toMail(user)[0].text).toContain(`/motoboys/combinado/${d.id}`);
+    expect(toMail(user)[0].text).toContain(`/motoboy/trabalhos/combinado/${d.id}`);
   });
 
   it("desfeito: só o outro lado", async () => {
@@ -292,8 +292,8 @@ describe("o dia", () => {
     await open(x, soon);
     await open(y, null);
     for (const p of [x, y]) await deliver({ kind: "DAY_CANCELLED", dayId: p.day.id });
-    expect(toPush(x.user)[0]).toMatchObject({ title: "Dia encerrado", url: "/motoboys/meu?aba=perfil" });
-    expect(toPush(y.user)[0].url).toBe(`/motoboys/combinado/${y.deal.id}`);
+    expect(toPush(x.user)[0]).toMatchObject({ title: "Dia encerrado", url: "/motoboy/perfil#relato" });
+    expect(toPush(y.user)[0].url).toBe(`/motoboy/trabalhos/combinado/${y.deal.id}`);
   });
 
   it("o motoboy que apagou a conta: a loja fica sabendo mesmo sem o perfil", async () => {
@@ -555,7 +555,7 @@ it("cadastro corrigido pelo dono: celular e e-mail, uma vez por correção, sem 
   await fix();
   await deliver({ kind: "PROFILE_CORRECTED", profileId: profile.id });
   expect(toPush(user)).toHaveLength(2);
-  expect(toPush(user).every((p) => p.url === "/motoboys/meu" && !p.body.includes("proposta"))).toBe(true);
+  expect(toPush(user).every((p) => p.url === "/motoboy/perfil" && !p.body.includes("proposta"))).toBe(true);
 });
 
 it("cadastro corrigido com proposta que voltou: o aviso diz para aceitar de novo e abre os combinados", async () => {
@@ -570,10 +570,10 @@ it("cadastro corrigido com proposta que voltou: o aviso diz para aceitar de novo
   // a correção de agora não mandou nada de volta: não repete o recado das outras
   await fix(0, new Date());
   const [one, two, none] = toPush(user);
-  expect(one).toMatchObject({ url: "/motoboys/meu?aba=combinados" });
+  expect(one).toMatchObject({ url: "/motoboy/trabalhos" });
   expect(one.body).toContain("Uma proposta que você já tinha aceitado voltou para você aceitar de novo.");
   expect(two.body).toContain("2 propostas que você já tinha aceitado voltaram para você aceitar de novo.");
-  expect(none).toMatchObject({ url: "/motoboys/meu" });
+  expect(none).toMatchObject({ url: "/motoboy/perfil" });
   expect(none.body).not.toContain("proposta");
 });
 

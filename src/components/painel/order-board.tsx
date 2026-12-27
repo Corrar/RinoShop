@@ -39,7 +39,8 @@ import { announceQuote, seedQuotes } from "./quotes-alert";
 import { iosNeedsInstall, notificationsSupported, notify, playChime, pushSupported, soundBlocked, soundStore, subscribePush, unlockSound } from "./order-sound";
 import { ETAS, PAY, ago, doneSummary, hhmm, pixBadge } from "./order-format";
 import { NotifyHelp } from "./notify-help";
-import { OrderDialog } from "./order-dialog";
+import { AskWindow } from "./addons/window";
+import { HelpStrip, OrderDialog, askedHelp, refusedText, waitingFor } from "./order-dialog";
 import { OrderWeighDialog, type WeighResult } from "./order-weigh-dialog";
 import { PauseDialog } from "./pause-dialog";
 import { resumeText } from "@/lib/order-pause";
@@ -62,6 +63,9 @@ const POLL_HIDDEN = 15000;
 const POLL_HIDDEN_PUSH = 30000;
 const REPEAT_MS = 25000;
 const noSubscribe = () => () => {};
+
+/** Concluir pela loja pula o código do cliente: pergunta antes só se um entregador está com o pedido e não pediu ajuda */
+export const asksBeforeDone = (o: Pick<BoardOrder, "status" | "courier" | "handoff">) => Boolean(o.status === "READY" && o.courier && o.handoff?.waiting && !o.handoff.asked);
 
 export function OrderBoard({
   initial,
@@ -165,8 +169,18 @@ export function OrderBoard({
   /** pedido aberto em "Quanto pesou?" (some sozinho se outro aparelho pesou, cancelou ou o cliente pagou) */
   const [weighing, setWeighing] = useState<{ id: string; status: string } | null>(null);
   const toWeigh = orders.find((o) => o.id === weighing?.id && o.status === weighing.status && ((o.status === "ACCEPTED" && needsWeighing(o.items)) || canReweigh(o))) ?? null;
+  /** "Concluir sem o código?" (some sozinha se o entregador digitou o código ou pediu ajuda enquanto isso) */
+  const [doubt, setDoubt] = useState<string | null>(null);
+  const inDoubt = orders.find((o) => o.id === doubt && asksBeforeDone(o)) ?? null;
+  /** respondeu que sim: o botão do pedido fica travado até o servidor gravar */
+  const [saving, setSaving] = useState<string | null>(null);
   const closeWeigh = useCallback(() => setWeighing(null), []);
-  const closeOrder = useCallback(() => setSelected(null), []);
+  /** aberto pelo atalho "Escolher quem leva" */
+  const [picking, setPicking] = useState(false);
+  const closeOrder = useCallback(() => {
+    setSelected(null);
+    setPicking(false);
+  }, []);
   const closePause = useCallback(() => setChoosingPause(false), []);
   const isOpen = sel !== null;
   useEffect(() => {
@@ -338,7 +352,11 @@ export function OrderBoard({
 
   // nunca lança erro: falha de rede, erro no servidor ou versão nova depois de um deploy
   // viram aviso (ou recarregam a página) e o botão destrava
-  async function advance(o: BoardOrder, eta?: number | null) {
+  async function advance(o: BoardOrder, eta?: number | null, sure = false) {
+    if (!sure && asksBeforeDone(o)) {
+      setDoubt(o.id);
+      return false;
+    }
     // vendido por peso: "Pronto" passa por "Quanto pesou?", e é a pesagem que leva o pedido para Pronto
     if (o.status === "ACCEPTED" && needsWeighing(o.items)) {
       setWeighing({ id: o.id, status: o.status });
@@ -364,11 +382,22 @@ export function OrderBoard({
       status: res.status as BoardOrder["status"],
       ...(res.status === "ACCEPTED" ? { acceptedAt: at, etaMinutes: eta ?? o.etaMinutes } : {}),
       ...(res.status === "READY" ? { readyAt: at } : {}),
-      ...(res.status === "COMPLETED" ? { completedAt: at } : {}),
+      ...(res.status === "COMPLETED" ? { completedAt: at, handoff: o.handoff && { ...o.handoff, waiting: false, via: "STORE" as const } } : {}),
     });
     void refresh(); // o que só o servidor sabe (código Pix liberado, previsão) entra no detalhe aberto sem esperar o ciclo
     router.refresh();
     return true;
+  }
+
+  async function answerDoubt(o: BoardOrder, yes: boolean) {
+    setDoubt(null);
+    if (!yes) return;
+    setSaving(o.id);
+    try {
+      await advance(o, null, true);
+    } finally {
+      setSaving(null);
+    }
   }
 
   // peso confirmado (ou corrigido): o que a janela não resolve sozinha vira aviso, e o quadro busca de novo
@@ -423,7 +452,7 @@ export function OrderBoard({
     request.current++;
     setOrders((list) => list.filter((x) => x.id !== o.id));
     version.current = null;
-    setSelected(null);
+    closeOrder();
     return true;
   }
 
@@ -438,7 +467,8 @@ export function OrderBoard({
   // quem leva a entrega (null = ninguém)
   async function pickCourier(o: BoardOrder, courierId: string | null) {
     const res = await runAction(() => assignCourierAction({ orderId: o.id, courierId }));
-    if (res?.ok) patch(o.id, { courierId, courier: couriers.flatMap((c) => (c.id === courierId ? [{ name: c.name }] : []))[0] ?? null });
+    // o que o entregador anterior contou não vale para o novo
+    if (res?.ok) patch(o.id, { courierId, courier: couriers.flatMap((c) => (c.id === courierId ? [{ name: c.name }] : []))[0] ?? null, handoff: o.handoff && { ...o.handoff, asked: null, leftWith: null }, track: null, offer: null });
     version.current = null;
     void refresh();
   }
@@ -642,7 +672,7 @@ export function OrderBoard({
         className="lg:hidden"
         value={tab}
         onSelect={(k) => setTab(k as Column)}
-        items={COLUMNS.map((c) => ({ key: c.key, label: c.short, count: byCol[c.key].length, alert: c.key === "NEW" }))}
+        items={COLUMNS.map((c) => ({ key: c.key, label: c.short, count: byCol[c.key].length, alert: c.key === "NEW" || byCol[c.key].some((o) => askedHelp(o) || refusedText(o)) }))}
       />
 
       {/* colunas */}
@@ -663,7 +693,19 @@ export function OrderBoard({
               </div>
             ) : (
               byCol[c.key].map((o) => (
-                <OrderCard key={o.id} o={o} now={now} service={service} onOpen={() => setSelected(o.id)} onAdvance={advance} />
+                <OrderCard
+                  key={o.id} o={o} now={now} service={service} saving={saving === o.id}
+                  onOpen={() => setSelected(o.id)}
+                  onPick={
+                    couriers.length > 0 || callCourier
+                      ? () => {
+                          setPicking(true);
+                          setSelected(o.id);
+                        }
+                      : undefined
+                  }
+                  onAdvance={advance}
+                />
               ))
             )}
           </section>
@@ -731,8 +773,16 @@ export function OrderBoard({
       </p>
 
       {choosingPause && <PauseDialog onClose={closePause} onPick={(m) => applyAccepting(false, m)} />}
-      {sel && <OrderDialog o={sel} now={now} storeCity={storeCity} service={service} onClose={closeOrder} onAdvance={advance} onCancel={cancel} onPixPaid={markPix} onReweigh={(x) => setWeighing({ id: x.id, status: x.status })} onDelete={team ? undefined : remove} couriers={couriers} callCourier={callCourier} onCourier={pickCourier} slug={slug} storeName={storeName} logoUrl={logoUrl} cnpj={cnpj} printHref={team ? `/equipe/${team}/pedido/${sel.id}/imprimir` : `/painel/pedidos/${sel.id}/imprimir`} />}
+      {sel && <OrderDialog o={sel} now={now} saving={saving === sel.id} picking={picking} storeCity={storeCity} service={service} onClose={closeOrder} onAdvance={advance} onCancel={cancel} onPixPaid={markPix} onReweigh={(x) => setWeighing({ id: x.id, status: x.status })} onDelete={team ? undefined : remove} couriers={couriers} callCourier={callCourier} onCourier={pickCourier} slug={slug} storeName={storeName} logoUrl={logoUrl} cnpj={cnpj} printHref={team ? `/equipe/${team}/pedido/${sel.id}/imprimir` : `/painel/pedidos/${sel.id}/imprimir`} />}
       {toWeigh && <OrderWeighDialog key={`${toWeigh.id}-${toWeigh.status}`} o={toWeigh} onClose={closeWeigh} onConfirm={(w, confirmed) => weigh(toWeigh, w, confirmed)} />}
+      {inDoubt && (
+        <AskWindow
+          title="Concluir sem o código?"
+          text={`${inDoubt.courier?.name} está com este pedido e ainda não digitou o código do cliente. Confirme só se você sabe que ele chegou. Fica gravado que a loja confirmou.`}
+          yes="Sim, foi entregue"
+          onAnswer={(yes) => void answerDoubt(inDoubt, yes)}
+        />
+      )}
     </div>
   );
 }
@@ -743,18 +793,25 @@ function OrderCard({
   o,
   now,
   onOpen,
+  onPick,
   onAdvance,
   service = false,
+  saving,
 }: {
   o: BoardOrder;
   now: number;
+  /** confirmando a entrega pela pergunta do quadro */
+  saving: boolean;
   /** loja de serviço: "No endereço" e "No local" no lugar de entrega e retirada */
   service?: boolean;
   /** quem levaria não está mais na equipe */
   onOpen: () => void;
+  /** abre o pedido já na escolha de quem leva; sem ninguém para escolher, não vem */
+  onPick?: () => void;
   onAdvance: (o: BoardOrder, eta?: number | null) => Promise<boolean>;
 }) {
-  const [busy, setBusy] = useState(false);
+  const [tapped, setBusy] = useState(false);
+  const busy = tapped || saving;
   // encomenda: a previsão é em dias (já vem marcada com o prazo do produto)
   const lead = o.leadTimeDays ?? null;
   // previsão escolhida antes de aceitar (tocar no tempo só marca; quem aceita é o botão)
@@ -770,6 +827,10 @@ function OrderCard({
   const shown = o.items.slice(0, 3);
   const more = o.items.length - shown.length;
   const next = orderNextLabel(o.status, o.mode, service);
+  const help = askedHelp(o);
+  const waiting = waitingFor(o);
+  const refused = refusedText(o);
+  const arriving = o.status === "READY" && !help && Boolean(o.track?.arrivingAt);
 
   async function run(eta?: number) {
     setBusy(true);
@@ -809,7 +870,7 @@ function OrderCard({
         {o.mode === "DELIVERY" && o.address && <p className="truncate text-[13px] text-fg-2">{o.address}</p>}
         {o.courier && (
           <p className="mt-0.5 flex items-start gap-1 text-[13px] font-medium leading-snug text-ink">
-            <Bike className="mt-0.5 size-3.5 shrink-0" /> <span className="min-w-0 break-words">{o.courier.access === "gone" ? `${o.courier.name} está sem acesso. Escolha quem leva` : `Com ${o.courier.name}`}</span>
+            <Bike className="mt-0.5 size-3.5 shrink-0" /> <span className="min-w-0 break-words">{o.courier.access === "gone" ? `${o.courier.name} está sem acesso. Escolha quem leva` : arriving ? `${o.courier.name} está chegando` : (waiting ?? `Com ${o.courier.name}`)}</span>
           </p>
         )}
         {orderSlotText(o) && (
@@ -865,6 +926,8 @@ function OrderCard({
         )}
       </button>
 
+      {refused && <HelpStrip text={refused} onPick={onPick} className="mt-3.5" />}
+
       {o.status === "NEW" ? (
         <div className="mt-3.5 grid gap-2">
           {withEta && (<>
@@ -899,6 +962,19 @@ function OrderCard({
             {busy ? "Aceitando…" : withEta && eta ? `${lead ? "Aceitar encomenda" : "Aceitar"} · ${etaChip(eta)}` : scheduled ? "Aceitar agendamento" : "Aceitar pedido"}
           </button>
         </div>
+      ) : help ? (
+        <>
+          <HelpStrip text={help} className="mt-3.5" />
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => run()}
+            className="mt-2 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-ink text-[15px] font-semibold text-on-ink transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-60"
+          >
+            <Check className="size-[18px]" />
+            {busy ? "Salvando…" : "Confirmar entrega"}
+          </button>
+        </>
       ) : (
         next && (
           <button

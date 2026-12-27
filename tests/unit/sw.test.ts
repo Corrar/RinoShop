@@ -162,6 +162,13 @@ describe("service worker: toque num aviso", () => {
     expect((await tap({ page: "/pedido/xyz", url: "/pedido/xyz?t=1" })).sort()).toEqual(["focus", "navigate /pedido/xyz?t=1"]);
   });
 
+  it("app do motoboy: aproveita a janela aberta em outra aba dele, mas nunca a do cadastro público (/motoboys)", async () => {
+    const url = "/motoboy/entregas";
+    expect((await tap({ page: "/motoboy/ganhos", url })).sort()).toEqual(["focus", `navigate ${url}`]);
+    expect(await tap({ page: "/motoboys/meu", url })).toEqual([`openWindow ${url}`]);
+    expect(await tap({ page: "/", url })).toEqual([`openWindow ${url}`]);
+  });
+
   it("papel saindo: não recarrega (cortaria a impressão); a própria página abre o pedido", async () => {
     expect((await tap({ printing: true })).sort()).toEqual(["focus", `vitraa:abrir ${ORDER}`]);
     // endereço completo também chega como caminho
@@ -170,5 +177,20 @@ describe("service worker: toque num aviso", () => {
 
   it("papel saindo numa página que não responde (aberta antes desta versão): recarrega, como antes", async () => {
     expect((await tap({ printing: true, answers: false })).sort()).toEqual(["focus", `navigate ${ORDER}`, `vitraa:abrir ${ORDER}`]);
+  });
+});
+
+describe("service worker: ícone do aviso", () => {
+  const icon = async (url?: string) => {
+    let shown = "";
+    const handlers: Record<string, (e: unknown) => void> = {};
+    const self = { location: new URL(ORIGIN), registration: { showNotification: async (_t: string, o: { icon: string }) => void (shown = o.icon) }, addEventListener: (type: string, fn: (e: unknown) => void) => (handlers[type] = fn) };
+    runInNewContext(SOURCE, { self, URL, Promise, Set, console });
+    handlers.push({ data: { json: () => ({ title: "Entrega para você", url }) }, waitUntil: () => {} });
+    return shown;
+  };
+  it("o do app do motoboy leva a moto; os outros, a etiqueta", async () => {
+    expect(await icon("/motoboy/entregas")).toBe("/icons/motoboy/icon-192.png");
+    for (const u of ["/motoboys/meu", "/painel/pedidos", undefined]) expect(await icon(u)).toBe("/icons/icon-192.png");
   });
 });

@@ -3,6 +3,7 @@
 import { accountChange } from "@/lib/device-account";
 import { NO_PROFILE, seededCustomer, type SeedProfile } from "@/lib/address-sync";
 import { addressMetaStore, clearAddress } from "@/components/site/address-store";
+import { clearSignupDrafts } from "@/components/motoboy/signup-draft";
 import { clearQuoteDrafts } from "@/components/site/quote/quote-draft";
 import { ownQuotes } from "@/components/site/quote/my-quotes";
 import { RECENT_KEY } from "@/components/site/search-box";
@@ -68,6 +69,8 @@ export function settleAccount(now: SeedProfile) {
     ownQuotes(owner);
   }
   if (left) forgetPerson();
+  // confere sempre, e não só na troca: o que venceu também sai
+  clearSignupDrafts(now.account);
   const bag = customerStore.get();
   const next = seededCustomer(bag, last, now);
   if (next !== bag) customerStore.set(next);

@@ -69,6 +69,17 @@ describe("textos legais", () => {
     for (const s of ["Não é empregador", "não define preço", "não recebe nem repassa dinheiro", "gratuito", "Não é garantia de conduta", "inclusive a trabalhista"]) expect(terms).toContain(s);
   });
 
+  it("quem responde pelo quê: o mesmo sentido no cadastro, na loja, nos termos e na ajuda, sem dizer que alguém perde direito", () => {
+    const help = helpFaq({ platformName: "Vitraa", billingEnabled: false, walletEnabled: false, emailEnabled: true, courierNetwork: true }).flatMap((s) => s.items).find((i) => /acidente/.test(i.q))!.a;
+    for (const t of [legal.COURIER_DUTY_TEXT.join(" "), legal.STORE_DUTY_TEXT.join(" "), terms, help]) {
+      for (const s of [/pagamento, impostos, INSS, seguro e papéis/, /não responde por acidente, multa, dano à moto, ao pedido ou a outras pessoas/, /responde pelo que ele mesmo f/, /não tira (nenhum )?direito/]) expect(t).toMatch(s);
+      expect(t).not.toMatch(/isent|renunci|abr[eo] mão|em nenhuma hipótese|qualquer responsabilidade/i);
+      expect(bannedIn(t)).toEqual([]);
+    }
+    expect(legal.COURIER_DUTY_SHORT.length).toBeLessThanOrEqual(200);
+    expect(legal.DUTY_ACCEPT).not.toMatch(/mão|isent|renunci/i);
+  });
+
   it("curso, placa vermelha e vistoria não impedem ninguém: a loja vê a situação", () => {
     expect(terms).toMatch(/Curso de motofrete, placa vermelha e vistoria não impedem/);
     expect(terms).toMatch(/a loja vê a situação/i);

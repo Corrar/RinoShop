@@ -10,7 +10,8 @@ export default function robots(): MetadataRoute.Robots {
       // a vaga (/m/...) fica de fora desta lista: bloqueada, o buscador nunca leria o noindex dela
       disallow: [
         "/painel", "/equipe", "/admin", "/api/", "/entrar", "/cadastro", "/perfil", "/favoritos", "/pedidos", "/offline",
-        "/motoboys/meu", "/motoboys/cadastro", "/motoboys/combinado",
+        // com a barra: sem ela, levaria junto o cadastro público (/motoboys)
+        "/motoboy/", "/motoboys/meu", "/motoboys/cadastro", "/motoboys/combinado",
       ],
     },
     sitemap: `${base}/sitemap.xml`,
