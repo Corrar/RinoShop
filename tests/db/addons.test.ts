@@ -460,6 +460,19 @@ describe("desfazer", () => {
     expect(await optionsOf(a)).toEqual(before);
   });
 
+  it("itens criados no mesmo instante: a ordem é sempre a mesma, sem depender do banco", async () => {
+    const [a, b] = [await make("A"), await make("B")];
+    const { group } = await S.createAddonGroup(store.id, extras, [a, b]);
+    await db.product.updateMany({ where: { storeId: store.id }, data: { createdAt: new Date() } });
+    // regravar um item muda o lugar dele na tabela
+    for (const id of [a, b, a, b, a]) {
+      await db.product.update({ where: { id }, data: { description: "Feito na hora" } });
+      const board = await S.addonBoard(store.id);
+      expect(board.products.map((p) => p.id)).toEqual([a, b]);
+      expect((await S.listAddonGroups(store.id)).find((g) => g.id === group.id)?.productIds).toEqual([a, b]);
+    }
+  });
+
   it.each(["remove", "keep"] as const)("apagar o grupo (%s) e desfazer: mesmo id, ordem, lugar e o que tinha acabado", async (how) => {
     const [a, b] = [await make("A", [own("m")]), await make("B")];
     const first = (await S.createAddonGroup(store.id, bread)).group;

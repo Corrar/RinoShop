@@ -67,7 +67,7 @@ const rowSelect = { id: true, name: true, min: true, max: true, choices: true, r
 type Row = AddonGroupData & { rev: number };
 
 async function readRows(tx: Tx, storeId: string): Promise<Row[]> {
-  const rows = await tx.addonGroup.findMany({ where: { storeId }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: rowSelect });
+  const rows = await tx.addonGroup.findMany({ where: { storeId }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }], select: rowSelect });
   return rows.flatMap((r) => {
     const g = readAddonGroup(r);
     return g ? [{ ...g, rev: r.rev }] : [];
@@ -87,7 +87,7 @@ type ItemRow = { id: string; name: string; price: number; priceType: string; opt
 const linkedItems = (tx: Tx, storeId: string, groupId: string) => tx.$queryRaw<ItemRow[]>`
   SELECT "id", "name", "price", "priceType", "options" FROM "Product"
   WHERE "storeId" = ${storeId} AND "options" @> ${JSON.stringify([{ lib: groupId }])}::jsonb
-  ORDER BY "sortOrder", "createdAt"`;
+  ORDER BY "sortOrder", "createdAt", "id"`;
 
 /** Regrava só as opções dos itens (o estoque pode estar baixando num pedido agora) */
 async function writeOptions(tx: Tx, storeId: string, items: { id: string; options: unknown[] }[]) {
@@ -173,7 +173,7 @@ export async function addonBoard(storeId: string): Promise<AddonBoard> {
     readRows(db, storeId),
     db.product.findMany({
       where: { storeId },
-      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
       select: { id: true, name: true, section: true, available: true, imageUrl: true, options: true },
     }),
   ]);
@@ -300,7 +300,7 @@ type LinkOptions = { sure?: boolean; /** itens em que o grupo só deles, de mesm
 async function link(tx: Tx, storeId: string, g: Row, add: string[], remove: string[], { sure = false, swap = [], places = new Map() }: LinkOptions = {}): Promise<LinkResult> {
   const out = new Set(remove);
   const change = new Set(swap);
-  const all = add.length + remove.length ? await tx.product.findMany({ where: { storeId, id: { in: [...add, ...remove] } }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: itemSelect }) : [];
+  const all = add.length + remove.length ? await tx.product.findMany({ where: { storeId, id: { in: [...add, ...remove] } }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }], select: itemSelect }) : [];
   const [full, own, was]: [string[], string[], ItemPlace[]] = [[], [], []];
   const changes = all.flatMap((item): Change[] => {
     const place = places.get(item.id);
@@ -412,7 +412,7 @@ export const shareProductGroup = (storeId: string, productId: unknown, groupId: 
 /** "Juntar num só": `key` é a de findRepeats, refeita aqui com o que está gravado agora */
 export const mergeRepeats = (storeId: string, key: unknown): Promise<AddonView> =>
   inStore(storeId, async (tx) => {
-    const products = await tx.product.findMany({ where: { storeId }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, name: true, options: true } });
+    const products = await tx.product.findMany({ where: { storeId }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }], select: { id: true, name: true, options: true } });
     const set = findRepeats(products, await readRows(tx, storeId)).find((s) => s.key === key);
     if (!set) throw new AddonError("Esses grupos mudaram. Atualize a página e confira de novo.", { code: "CHANGED" });
     const inSet = new Set(set.items.map((i) => i.id));

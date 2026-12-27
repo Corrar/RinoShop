@@ -59,7 +59,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
       include: { stockAlerts: { select: { id: true }, take: 1 } },
     }),
     getStoreLimits(store.id),
-    db.addonGroup.findMany({ where: { storeId: store.id }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { name: true, choices: true } }),
+    db.addonGroup.findMany({ where: { storeId: store.id }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }], select: { name: true, choices: true } }),
   ]);
   const reached = limits.maxProducts != null && products.length >= limits.maxProducts;
   const storeKind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
