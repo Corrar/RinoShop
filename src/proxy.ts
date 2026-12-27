@@ -87,5 +87,5 @@ export const config = {
   // sitemap…). Nunca "qualquer coisa com extensão": /pedido/abc.png abre a página do pedido, e ficaria sem a CSP.
   // Pasta ou arquivo novo em public/ entra aqui (tests/unit/proxy-matcher.test.ts cobra)
   // + APIs que levam id/termo na URL (a checagem do byte nulo); upload e demais APIs ficam de fora
-  matcher: ["/((?!api/|_next/static|_next/image|_vercel|\\.well-known/|(?:bimi|brand|emoji|icons|screenshots|splash|uploads|wallet)/|(?:sw\\.js|favicon\\.ico|apple-icon\\.png|manifest\\.webmanifest|robots\\.txt|sitemap\\.xml)$|calendario/[^/]+/agenda\\.ics$|.*\\.rsc$).*)", "/api/pedido/:path*", "/api/orcamento/:path*", "/api/loja/:path*", "/api/motoboy/:path*", "/api/search"],
+  matcher: ["/((?!api/|_next/static|_next/image|_vercel|\\.well-known/|(?:bimi|brand|emoji|icons|impressoras|screenshots|splash|uploads|wallet)/|(?:sw\\.js|favicon\\.ico|apple-icon\\.png|manifest\\.webmanifest|robots\\.txt|sitemap\\.xml)$|calendario/[^/]+/agenda\\.ics$|.*\\.rsc$).*)", "/api/pedido/:path*", "/api/orcamento/:path*", "/api/loja/:path*", "/api/motoboy/:path*", "/api/search"],
 };

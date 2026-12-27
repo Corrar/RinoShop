@@ -7,9 +7,10 @@ Tela: **Painel › Loja › Impressora** (o atendente tem a mesma em `/equipe/<l
 
 1. Ligar a impressora e colocar o papel.
 2. No Android, em Configurações › Bluetooth, parear com ela (senha comum: 0000 ou 1234).
-3. No Chrome, abrir Impressora, tocar em **Conectar** e escolher a impressora.
-4. **Imprimir teste**. Saiu certo: ligar **Imprimir sozinho**.
-5. Deixar o painel aberto e o aparelho na tomada. Com a tela apagada o Android para a página.
+3. No Chrome, abrir Impressora e tocar em **Conectar impressora**. Procurar pela marca ou modelo e tocar nela.
+4. Tocar em **Conectar** e escolher a impressora na lista que o navegador abre. Papel, comandos e corte já ficam certos.
+5. **Imprimir teste**. Saiu certo: ligar **Imprimir sozinho**.
+6. Deixar o painel aberto e o aparelho na tomada. Com a tela apagada o Android para a página.
 
 ## Onde funciona
 
@@ -21,6 +22,29 @@ Tela: **Painel › Loja › Impressora** (o atendente tem a mesma em `/equipe/<l
 | iPhone e iPad | Não: o navegador do iPhone não conecta em impressora. O botão Imprimir abre a comanda pelo sistema |
 
 A impressora precisa entender **ESC/POS** (cupom, quase todas as de 58 e 80 mm) ou **TSPL** (etiqueta).
+
+## Lista de impressoras
+
+O navegador não deixa o painel ver o que está ligado por perto: a tela "Escolha sua impressora" é um catálogo nosso, e a
+lista dos aparelhos pareados é do próprio Chrome, depois do toque.
+
+- `src/lib/printer/models-list.ts` tem os modelos; `models.ts`, a busca e a configuração que cada um aplica.
+- **Compatível**: tem Bluetooth (celular e computador) ou porta serial (só computador) e entende ESC/POS com imagem `GS v 0`,
+  ou TSPL. Com `untested`, a ficha diz que serve, mas ninguém confirmou no papel: aparece "Ainda não testada".
+- **Não compatível**: aparece apagada, com o motivo e "Fale com o dev" (WhatsApp do suporte, em Admin › Configurações), já com o
+  nome da impressora na mensagem.
+- Fora da lista: "Tentar conectar" continua disponível.
+- Impressora de 180 pontos por polegada (TM-T88, SI-300) entra com margem de 8 mm: são 512 pontos de largura no papel de 80 mm.
+- Etiqueta e impressora fora da lista: a tela pergunta o tamanho ou o papel antes de conectar, porque só a loja sabe.
+- Cabo serial: a porta abre em 9600. Se a impressora usa outra velocidade, ela muda em Ajustes finos.
+- O modelo fica no aparelho e o papel fica por loja. Quem cuida de duas lojas no mesmo aparelho vê, na segunda, o botão
+  "Ajustar agora".
+- Trocar de impressora espera o papel que está saindo. Pedido já montado para a antiga não vai para a nova: é montado de novo.
+- Imagens: `public/impressoras/<id>.webp`, 384 × 384, fundo transparente. São desenhos 3D nossos: foto de fabricante só com
+  autorização.
+
+Para incluir um modelo, confira na ficha do fabricante a ligação (Bluetooth SPP, BLE ou serial) e os comandos, acrescente a
+linha e a imagem e rode `npx vitest run tests/unit/printer-models.test.ts`.
 
 ## O que é configurável
 
@@ -86,6 +110,7 @@ Na etiqueta pequena, logo, CNPJ, data e rodapé são os primeiros a sair.
 | Sintoma | O que fazer |
 | --- | --- |
 | Letras e símbolos sem sentido | Trocar o tipo de impressora (ESC/POS ou TSPL) nos ajustes finos |
+| Símbolos ou nada, com cabo serial | Trocar a velocidade da porta nos ajustes finos |
 | Etiqueta sai deslocada | Conferir a medida e o espaço entre etiquetas |
 | Texto pequeno, ocupando só parte do papel | Trocar a resolução para 300 dpi |
 | "Pode ter saído pela metade" | Conferir o papel e escolher **Já saiu** ou **Imprimir de novo** |

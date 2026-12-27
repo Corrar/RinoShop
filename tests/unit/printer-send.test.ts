@@ -60,17 +60,26 @@ let alive = { yes: false };
 let log: string[];
 let got: Uint8Array[];
 /** off: desligada, não abre · room: quantas partes ela ainda aceita antes de parar de responder */
-let printer: { off: boolean; room: number };
+let printer: { off: boolean; room: number; release: () => void };
 
 const port = {
   writable: null as unknown,
-  open: async () => {
+  baud: 0,
+  open: async (o?: { baudRate: number }) => {
+    port.baud = o?.baudRate ?? 0;
     if (printer.off) throw new Error("fora do ar");
     log.push("abriu");
     port.writable = {
       getWriter: () => ({
         write: (part: Uint8Array) => {
-          if (printer.room <= 0) return new Promise(() => {});
+          if (printer.room <= 0)
+            return new Promise<void>((ok) => {
+              printer.release = () => {
+                printer.room = Infinity;
+                got.push(part);
+                ok();
+              };
+            });
           printer.room--;
           got.push(part);
           log.push("parte");
@@ -114,7 +123,8 @@ beforeEach(() => {
   locks = lockManager();
   log = [];
   got = [];
-  printer = { off: false, room: Infinity };
+  port.baud = 0;
+  printer = { off: false, room: Infinity, release: () => {} };
   paper.bytes = ticket();
 });
 afterEach(() => {
@@ -239,7 +249,7 @@ describe("pedido marcado antes de sair", () => {
     printer.off = true;
     await expect(p.printOrder("loja", order("p1"), store, true)).rejects.toMatchObject({ partial: false });
     expect(p.stores.half.get()).toEqual([]);
-    printer = { off: false, room: 0 };
+    printer = { off: false, room: 0, release: () => {} };
     await expect(p.printOrder("loja", order("p1"), store, true)).rejects.toMatchObject({ partial: false });
     expect(p.stores.half.get()).toEqual([]);
     printer.room = Infinity;
@@ -254,8 +264,178 @@ describe("pedido marcado antes de sair", () => {
     printer.off = true;
     await expect(p.printOrder("loja", order("p1"), store)).rejects.toThrow();
     expect(p.stores.half.get()).toEqual(["p1"]);
-    printer = { off: false, room: 0 };
+    printer = { off: false, room: 0, release: () => {} };
     await expect(p.printOrder("loja", order("p1"), store)).rejects.toThrow();
     expect(p.stores.half.get()).toEqual(["p1"]);
+  });
+
+  it("lembra o modelo escolhido na lista; reconectar não perde, e trocar por uma fora da lista apaga", async () => {
+    const p = await openPage();
+    const nav = navigator as unknown as { serial: { requestPort: () => Promise<typeof port> } };
+    nav.serial.requestPort = async () => port;
+    const saved = () => JSON.parse(disk.get("vitraa:impressora:aparelho") ?? "null") as { model?: string };
+    expect(await p.choosePrinter("serial", "elgin-i9")).toBe(true);
+    expect(saved().model).toBe("elgin-i9");
+    expect(await p.choosePrinter("serial")).toBe(true);
+    expect(saved().model).toBe("elgin-i9");
+    nav.serial.requestPort = async () => {
+      throw new DOMException("fechou a lista", "NotFoundError");
+    };
+    expect(await p.choosePrinter("serial", "outra")).toBe(false);
+    expect(saved().model).toBe("elgin-i9");
+    nav.serial.requestPort = async () => port;
+    expect(await p.choosePrinter("serial", null)).toBe(true);
+    expect(saved()).not.toHaveProperty("model");
+  });
+
+  /** a impressora nova: outra porta, com o que ela recebeu */
+  const other = () => {
+    const seen: Uint8Array[] = [];
+    const p = { writable: null as unknown, open: async () => void (p.writable = { getWriter: () => ({ write: async (x: Uint8Array) => void seen.push(x), close: async () => {}, abort: async () => {}, releaseLock: () => {} }) }), close: async () => void (p.writable = null) };
+    (navigator as unknown as { serial: { requestPort: () => Promise<unknown> } }).serial.requestPort = async () => p;
+    return { seen, bytes: () => Uint8Array.from(seen.flatMap((x) => [...x])) };
+  };
+
+  it("trocar com pedido esperando a velha voltar: o que foi montado para ela não vai para a nova, e o pedido é montado de novo e sai", async () => {
+    const p = await openPage();
+    printer.off = true;
+    const waiting = p.printOrder("loja", order("p1"), store, true).then(() => "saiu", () => "não saiu");
+    await vi.waitFor(() => expect(port.baud).toBe(9600), { interval: 1 });
+    const next = other();
+    const apply = vi.fn(() => void (paper.bytes = ticket(0x53)));
+    expect(await p.choosePrinter("serial", "etiqueta", apply)).toBe(true);
+    expect(apply).toHaveBeenCalledOnce();
+    expect(await waiting).toBe("saiu");
+    expect(next.bytes()).toEqual(ticket(0x53));
+    expect(p.stores.printed.get()).toEqual(["p1"]);
+    expect(p.stores.half.get()).toEqual([]);
+  });
+
+  it("tocou em Imprimir e trocou de impressora antes de sair: sai na nova, uma vez", async () => {
+    const p = await openPage();
+    printer.off = true;
+    const manual = p.printOrder("loja", order("p1"), store);
+    await vi.waitFor(() => expect(port.baud).toBe(9600), { interval: 1 });
+    const next = other();
+    await p.choosePrinter("serial", "nova");
+    expect(await manual).toBe(true);
+    expect(next.bytes()).toEqual(ticket());
+  });
+
+  it("tirou a impressora com pedido esperando: avisa que não há impressora", async () => {
+    const p = await openPage();
+    printer.off = true;
+    const manual = p.printOrder("loja", order("p1"), store).catch((e: Error) => e.message);
+    await vi.waitFor(() => expect(port.baud).toBe(9600), { interval: 1 });
+    await p.forgetPrinter();
+    expect(await manual).toBe("Nenhuma impressora conectada.");
+    expect(p.stores.half.get()).toEqual([]);
+  });
+
+  it("desligou e ligou o cabo: a porta que o navegador lembrava morreu, e o pedido sai pela nova", async () => {
+    const p = await openPage();
+    await p.sendToPrinter(ticket());
+    const next = other();
+    const again = await (navigator as unknown as { serial: { requestPort: () => Promise<unknown> } }).serial.requestPort();
+    (navigator as unknown as { serial: { getPorts: () => Promise<unknown[]> } }).serial.getPorts = async () => [again];
+    printer.off = true;
+    await port.close();
+    await p.setPrinterBaud(9600); // fecha a conexão guardada
+    expect(await p.printOrder("loja", order("p1"), store, true)).toBe(true);
+    expect(next.bytes()).toEqual(ticket());
+  });
+
+  it("tiraram a permissão: pede para reconectar, em vez de repetir o erro", async () => {
+    const p = await openPage();
+    await p.restorePrinter();
+    printer.off = true;
+    (navigator as unknown as { serial: { getPorts: () => Promise<unknown[]> } }).serial.getPorts = async () => [];
+    await expect(p.sendToPrinter(ticket())).rejects.toThrow("Reconectar");
+    expect(p.printerNow().state).toBe("lost");
+  });
+
+  it("mudar a velocidade depois de um erro deixa a impressora pronta para tentar de novo", async () => {
+    const p = await openPage();
+    printer.off = true;
+    await expect(p.sendToPrinter(ticket())).rejects.toThrow();
+    expect(p.printerNow().state).toBe("error");
+    await p.setPrinterBaud(38400);
+    expect(p.printerNow()).toMatchObject({ state: "ready", error: null, baud: 38400 });
+  });
+
+  it("trocar por outra do mesmo modelo avisa as outras abas: o que fica guardado muda", async () => {
+    const p = await openPage();
+    other();
+    await p.choosePrinter("serial", "x");
+    const before = disk.get("vitraa:impressora:aparelho");
+    other();
+    await p.choosePrinter("serial", "x");
+    expect(disk.get("vitraa:impressora:aparelho")).not.toBe(before);
+  });
+
+  it("outra aba troca enquanto esta abre a conexão: nada vai para a antiga", async () => {
+    let swapped: (e: { key: string }) => void = () => {};
+    const p = await openPage();
+    window.addEventListener = ((_: string, f: typeof swapped) => (swapped = f)) as never;
+    p.watchPrinter(() => {});
+    let opened = () => {};
+    const normal = port.open;
+    port.open = () => new Promise<void>((ok) => (opened = () => void normal().then(ok)));
+    try {
+      const sending = p.printOrder("loja", order("p1"), store, true);
+      await vi.waitFor(() => expect(String(opened)).toContain("normal"), { interval: 1 });
+      const next = other();
+      const fresh = await (navigator as unknown as { serial: { requestPort: () => Promise<unknown> } }).serial.requestPort();
+      (navigator as unknown as { serial: { getPorts: () => Promise<unknown[]> } }).serial.getPorts = async () => [fresh];
+      paper.bytes = ticket(0x53);
+      swapped({ key: "vitraa:impressora:aparelho" });
+      opened();
+      expect(await sending).toBe(true);
+      expect(got).toHaveLength(0);
+      expect(next.bytes()).toEqual(ticket(0x53));
+    } finally {
+      port.open = normal;
+    }
+  });
+
+  it("trocar com papel saindo: a comanda termina na velha antes", async () => {
+    const p = await openPage();
+    printer.room = 2;
+    const printing = p.sendToPrinter(ticket());
+    await vi.waitFor(() => expect(got).toHaveLength(2), { interval: 1 });
+    const next = other();
+    // a velha volta a responder: solta a parte presa
+    const swap = p.choosePrinter("serial", null);
+    printer.release();
+    expect(await printing).toBe(true);
+    expect(await swap).toBe(true);
+    expect(bytesSince(0)).toEqual(ticket());
+    await p.sendToPrinter(ticket());
+    expect(next.bytes()).toEqual(ticket());
+  });
+
+  it("comanda montada antes da troca e enviada depois: não sai", async () => {
+    const p = await openPage();
+    const turn = p.printerTurn();
+    const next = other();
+    await p.choosePrinter("serial", "nova");
+    await expect(p.sendToPrinter(ticket(), { turn })).rejects.toMatchObject({ partial: false });
+    expect(next.seen).toHaveLength(0);
+  });
+
+  it("velocidade da porta: 9600 até a loja mudar, e trocar de impressora volta ao padrão", async () => {
+    const p = await openPage();
+    await p.sendToPrinter(ticket());
+    expect(port.baud).toBe(9600);
+    await p.setPrinterBaud(38400);
+    await p.sendToPrinter(ticket());
+    expect(port.baud).toBe(38400);
+    (navigator as unknown as { serial: { requestPort: () => Promise<unknown> } }).serial.requestPort = async () => port;
+    await p.choosePrinter("serial");
+    await p.sendToPrinter(ticket());
+    expect(port.baud).toBe(38400);
+    await p.choosePrinter("serial", "outra");
+    await p.sendToPrinter(ticket());
+    expect(port.baud).toBe(9600);
   });
 });

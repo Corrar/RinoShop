@@ -26,7 +26,9 @@ import {
 import { hasCopies, type TicketOrder, type TicketStore } from "@/lib/printer/ticket";
 import { pollOutcome, toastSignedOut } from "../poll-outcome";
 import { SectionHead, SURFACE } from "../surface";
-import { choosePrinter, forgetPrinter, printerSupport, sendToPrinter, usePrinter, type PrinterVia } from "./device";
+import { configFor, fullName, modelById } from "@/lib/printer/models";
+import { BAUDS, choosePrinter, forgetPrinter, printerSupport, sendToPrinter, setPrinterBaud, usePrinter, type PrinterSupport } from "./device";
+import { PrinterPhoto, PrinterPicker, type Fit } from "./printer-picker";
 import { drawPage, orderBytes, orderPages, type Page } from "./render";
 import { printerStores } from "./state";
 
@@ -103,6 +105,7 @@ export function PrinterSettings({
   cnpj,
   tz,
   products,
+  support = "",
   team,
 }: {
   slug: string;
@@ -112,6 +115,8 @@ export function PrinterSettings({
   cnpj?: string | null;
   tz: BoardOrder["tz"];
   products: SampleProduct[];
+  /** WhatsApp do suporte, para "Fale com o dev" */
+  support?: string;
   team?: string;
 }) {
   const stores = printerStores(slug);
@@ -125,6 +130,9 @@ export function PrinterSettings({
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)] lg:gap-6">
       <div className="contents lg:grid lg:gap-5">
         <Connection
+          phone={support}
+          config={config}
+          onFit={(fit) => stores.config.set(fit)}
           onTest={async () => {
             const bytes = await orderBytes(order, config, store);
             if (!bytes) throw new Error("Escolha pelo menos uma via em “O que imprimir”.");
@@ -146,21 +154,24 @@ const Card = ({ children, className }: { children: ReactNode; className?: string
 
 /* -------------------------------- conexão -------------------------------- */
 
-function Connection({ onTest }: { onTest: () => Promise<void> }) {
+function Connection({ phone, config, onFit, onTest }: { phone: string; config: PrinterConfig; onFit: (fit: Fit) => void; onTest: () => Promise<void> }) {
   const printer = usePrinter();
   const [busy, setBusy] = useState<"choose" | "test" | null>(null);
-  const [support, setSupport] = useState<{ serial: boolean; ble: boolean } | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [support, setSupport] = useState<PrinterSupport | null>(null);
   useEffect(() => {
     const id = window.setTimeout(() => setSupport(printerSupport()), 0);
     return () => window.clearTimeout(id);
   }, []);
-  const none = support && !support.serial && !support.ble;
+  const none = support?.host === "none";
   const connected = printer.state !== "none" && printer.state !== "lost";
+  const model = modelById(printer.model);
 
-  const choose = async (via: PrinterVia) => {
+  /** A permissão do navegador caiu: abre direto a lista dele, com o mesmo modelo */
+  const reconnect = async () => {
     setBusy("choose");
     try {
-      if (await choosePrinter(via)) toast.success("Impressora escolhida. Imprima um teste para conferir.");
+      if (await choosePrinter(printer.via ?? "serial")) toast.success("Impressora de volta. Imprima um teste para conferir.");
     } catch {
       toast.error("Não deu para abrir a lista de impressoras. Ligue o Bluetooth do aparelho e tente de novo.");
     } finally {
@@ -178,15 +189,21 @@ function Connection({ onTest }: { onTest: () => Promise<void> }) {
       setBusy(null);
     }
   };
+  const main = "inline-flex h-11 items-center gap-2 rounded-full bg-ink px-5 text-[14px] font-semibold text-on-ink disabled:opacity-50";
+  const quiet = "h-11 rounded-full px-3 text-[14px] font-semibold text-fg-2 hover:text-ink disabled:opacity-50";
 
   return (
     <Card>
       <div className="flex items-center gap-3.5">
-        <span className={cn("grid size-12 shrink-0 place-items-center rounded-full", connected && printer.state !== "error" ? "bg-mint-soft text-mint" : "bg-sunken text-ink")}>
-          <Printer className="size-[22px]" />
-        </span>
+        {model ? (
+          <PrinterPhoto model={model} dim={!connected} className="size-[72px]" />
+        ) : (
+          <span className={cn("grid size-12 shrink-0 place-items-center rounded-full", connected && printer.state !== "error" ? "bg-mint-soft text-mint" : "bg-sunken text-ink")}>
+            <Printer className="size-[22px]" />
+          </span>
+        )}
         <div className="min-w-0 flex-1" aria-live="polite">
-          <h2 className="truncate text-[18px] font-semibold leading-tight tracking-[-0.01em] text-ink">{printer.state === "none" ? "Nenhuma impressora" : printer.name}</h2>
+          <h2 className="truncate text-[18px] font-semibold leading-tight tracking-[-0.01em] text-ink">{printer.state === "none" ? "Nenhuma impressora" : model ? fullName(model) : printer.name}</h2>
           <p className={cn("mt-1 text-[13.5px] leading-snug", printer.state === "error" ? "text-danger" : "text-fg-2")}>
             {printer.state === "none"
               ? "Conecte uma vez. Depois o aparelho lembra dela."
@@ -199,49 +216,53 @@ function Connection({ onTest }: { onTest: () => Promise<void> }) {
         </div>
       </div>
 
-      {none ? (
+      {model && config.model !== model.id && (
+        <div className="grid justify-items-start gap-2.5 rounded-[18px] bg-amber-soft p-4 text-[13.5px] leading-snug text-amber-deep">
+          <p>O papel desta loja ainda não está ajustado para esta impressora.</p>
+          <button type="button" onClick={() => onFit((c) => configFor(c, model))} className="h-11 rounded-full bg-ink px-4 text-[14px] font-semibold text-on-ink">
+            Ajustar agora
+          </button>
+        </div>
+      )}
+      {none && (
         <p className="rounded-[18px] bg-bg p-4 text-[13.5px] leading-snug text-fg-2">
           <b className="font-semibold text-ink">Este navegador não conecta em impressora.</b> Abra o painel no Chrome atualizado de um celular ou tablet Android, ou de um computador. No iPhone não é possível.
         </p>
-      ) : (
-        <>
-          {!connected && (
-            <ol className="grid gap-2.5 rounded-[18px] bg-bg p-4 text-[13.5px] leading-snug text-fg">
-              {["Ligue a impressora e coloque o papel.", "No Android, abra Configurações › Bluetooth e pareie com ela. Se pedir senha, tente 0000 ou 1234.", "Volte aqui, toque em Conectar e escolha a impressora na lista."].map((t, i) => (
-                <li key={t} className="flex gap-2.5">
-                  <span className="grid size-[22px] shrink-0 place-items-center rounded-full bg-ink text-[12px] font-semibold text-on-ink">{i + 1}</span>
-                  {t}
-                </li>
-              ))}
-            </ol>
-          )}
-          {!connected && support && !support.serial && (
-            <p className="text-[13.5px] leading-snug text-fg-2">
-              <b className="font-semibold text-ink">Ela não aparece na lista?</b> Atualize o Chrome na Play Store: a maioria das impressoras só conecta da versão 138 em diante.
-            </p>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            {connected ? (
-              <button type="button" onClick={test} disabled={busy !== null || printer.state === "printing"} className="inline-flex h-11 items-center gap-2 rounded-full bg-ink px-5 text-[14px] font-semibold text-on-ink disabled:opacity-50">
-                <Printer className="size-4" /> {busy === "test" ? "Imprimindo…" : "Imprimir teste"}
-              </button>
-            ) : (
-              <button type="button" onClick={() => choose(printer.via ?? (support?.serial ? "serial" : "ble"))} disabled={busy !== null || !support} className="inline-flex h-11 items-center gap-2 rounded-full bg-ink px-5 text-[14px] font-semibold text-on-ink disabled:opacity-50">
-                <Bluetooth className="size-4" /> {printer.state === "lost" ? "Reconectar" : "Conectar"}
-              </button>
-            )}
-            {!connected && support?.serial && support.ble && (
-              <button type="button" onClick={() => choose(printer.via === "ble" ? "serial" : "ble")} disabled={busy !== null} className="h-11 rounded-full px-3 text-[14px] font-semibold text-fg-2 hover:text-ink">
-                Ela não aparece na lista
-              </button>
-            )}
-            {printer.state !== "none" && (
-              <button type="button" onClick={() => void forgetPrinter()} disabled={busy !== null || printer.state === "printing"} className="h-11 rounded-full px-3 text-[14px] font-semibold text-fg-2 hover:text-ink">
-                Trocar impressora
-              </button>
-            )}
-          </div>
-        </>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {none ? (
+          <button type="button" onClick={() => setPicking(true)} className={main}>
+            <Printer className="size-4" /> Ver impressoras compatíveis
+          </button>
+        ) : connected ? (
+          <button type="button" onClick={test} disabled={busy !== null || printer.state === "printing"} className={main}>
+            <Printer className="size-4" /> {busy === "test" ? "Imprimindo…" : "Imprimir teste"}
+          </button>
+        ) : (
+          <button type="button" onClick={() => (printer.state === "lost" ? void reconnect() : setPicking(true))} disabled={busy !== null || !support} className={main}>
+            <Bluetooth className="size-4" /> {printer.state === "lost" ? "Reconectar" : "Conectar impressora"}
+          </button>
+        )}
+        {!none && printer.state !== "none" && (
+          <>
+            <button type="button" onClick={() => setPicking(true)} disabled={busy !== null || !support || printer.state === "printing"} className={quiet}>
+              Trocar
+            </button>
+            <button type="button" onClick={() => void forgetPrinter().then(() => toast.success("Impressora removida."))} disabled={busy !== null || printer.state === "printing"} className={quiet}>
+              Remover
+            </button>
+          </>
+        )}
+      </div>
+      {picking && support && (
+        <PrinterPicker
+          support={support}
+          phone={phone}
+          config={config}
+          onFit={onFit}
+          onDone={() => toast.success("Impressora conectada. Imprima um teste para conferir.")}
+          onClose={() => setPicking(false)}
+        />
       )}
     </Card>
   );
@@ -278,7 +299,7 @@ function Auto({ slug, team, config, on, awake, onWhen }: { slug: string; team?: 
       <Switch
         className="[&>span:first-child>span:first-child]:text-[18px] [&>span:first-child>span:first-child]:font-semibold [&>span:first-child>span:first-child]:tracking-[-0.01em] [&>span:first-child>span:last-child]:text-[13.5px] [&>span:first-child>span:last-child]:leading-snug [&>span:first-child>span:last-child]:text-fg-2"
         label="Imprimir sozinho"
-        description={printer.state === "none" ? "Conecte a impressora para ligar." : "Cada pedido novo sai uma vez, sem tocar em nada."}
+        description={printer.state === "none" ? (on ? "Ligado. Volta a imprimir quando você conectar uma impressora." : "Conecte a impressora para ligar.") : "Cada pedido novo sai uma vez, sem tocar em nada."}
         checked={on}
         disabled={busy || (!on && printer.state === "none")}
         onChange={() => void toggle()}
@@ -465,6 +486,7 @@ function Contents({ config, save }: { config: PrinterConfig; save: (c: Partial<P
 
 function Advanced({ config, save }: { config: PrinterConfig; save: (c: Partial<PrinterConfig>) => void }) {
   const roll = config.kind === "roll";
+  const printer = usePrinter();
   return (
     <details className={cn(SURFACE, "group min-w-0 p-5 sm:p-6")}>
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
@@ -503,6 +525,19 @@ function Advanced({ config, save }: { config: PrinterConfig; save: (c: Partial<P
           <GlassTabs label="Resolução" kind="radio" fill value={String(config.dpi)} onSelect={(k) => save({ dpi: k === "300" ? 300 : 203 })} items={[{ key: "203", label: "203 dpi (comum)" }, { key: "300", label: "300 dpi" }]} />
           <p className="text-[12.5px] leading-snug text-fg-3">Se o pedido sair pequeno demais, ocupando só parte do papel, tente 300.</p>
         </div>
+        {printer.via === "serial" && (
+          <div className="grid gap-2">
+            <p className="text-[13px] font-medium text-fg-2">Velocidade da porta serial</p>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Velocidade da porta serial">
+              {BAUDS.map((b) => (
+                <button key={b} type="button" aria-pressed={printer.baud === b} disabled={printer.state === "printing"} onClick={() => void setPrinterBaud(b)} className={chip(printer.baud === b)}>
+                  {b}
+                </button>
+              ))}
+            </div>
+            <p className="text-[12.5px] leading-snug text-fg-3">Só muda algo com cabo serial. O número certo sai no autoteste: ligue a impressora segurando o botão de avanço.</p>
+          </div>
+        )}
         {roll && <Switch label="Cortar o papel no fim" description="Só para impressora com guilhotina." checked={config.cut} onChange={() => save({ cut: !config.cut })} />}
       </div>
     </details>

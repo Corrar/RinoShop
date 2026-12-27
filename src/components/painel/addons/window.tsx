@@ -15,7 +15,7 @@ export const dark =
 export const line =
   "inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full border-[1.5px] border-ink px-5 text-[15px] font-semibold text-ink transition-[background-color,transform] hover:bg-sunken/60 active:scale-[.98] disabled:opacity-35 [&_svg]:size-[18px]";
 
-export function Window({ title, note, onClose, busy = false, footer, children }: { title: string; note?: ReactNode; onClose: () => void; busy?: boolean; footer?: ReactNode; children: ReactNode }) {
+export function Window({ title, note, onClose, busy = false, tall = false, footer, children }: { title: string; note?: ReactNode; onClose: () => void; busy?: boolean; /** altura fixa: a janela não encolhe enquanto a busca filtra */ tall?: boolean; footer?: ReactNode; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const id = useId();
   useModal(box, onClose, busy);
@@ -33,7 +33,10 @@ export function Window({ title, note, onClose, busy = false, footer, children }:
         aria-modal="true"
         aria-labelledby={id}
         tabIndex={-1}
-        className="relative flex max-h-[min(90dvh,100%)] w-full max-w-[520px] flex-col rounded-t-[28px] bg-bg outline-none transition-[translate,opacity] duration-300 ease-soft motion-reduce:transition-none starting:translate-y-10 starting:opacity-0 sm:rounded-[28px]"
+        className={cn(
+          "relative flex max-h-[min(90dvh,100%)] overflow-hidden w-full max-w-[520px] flex-col rounded-t-[28px] bg-bg outline-none transition-[translate,opacity] duration-300 ease-soft motion-reduce:transition-none starting:translate-y-10 starting:opacity-0 sm:rounded-[28px]",
+          tall && "h-[90dvh] sm:h-[720px]",
+        )}
       >
         <div className="flex items-start gap-3 px-5 pb-3 pt-5">
           <div className="min-w-0 flex-1">

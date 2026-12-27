@@ -5,6 +5,7 @@ import { countNewOrders } from "@/lib/orders";
 import { sampleProducts } from "@/lib/printer/sample";
 import { printStore } from "@/lib/printer/store";
 import { getQuoteDesk } from "@/lib/queries/quote-desk";
+import { getSettings } from "@/lib/settings";
 import { memberOf } from "@/lib/staff";
 import { storeZone } from "@/lib/store-zone";
 import { OrderAlert } from "@/components/painel/order-alert";
@@ -22,7 +23,7 @@ export default async function TeamPrinterPage({ params }: PageProps<"/equipe/[sl
   const m = await memberOf(user.id, slug, "ATTENDANT");
   if (!m) redirect("/equipe");
   const { store } = m;
-  const [products, newCount, quotes] = await Promise.all([sampleProducts(store.id), countNewOrders(store.id), getQuoteDesk(store.id)]);
+  const [products, newCount, quotes, settings] = await Promise.all([sampleProducts(store.id), countNewOrders(store.id), getQuoteDesk(store.id), getSettings()]);
   const print = printStore(store);
   return (
     <>
@@ -30,7 +31,7 @@ export default async function TeamPrinterPage({ params }: PageProps<"/equipe/[sl
       <TeamHeader store={store} subtitle={`${m.name} · Atendente`} />
       <TeamTabs slug={store.slug} active={null} newCount={newCount} newQuotes={quotes.newQuotes} />
       <AutoPrint slug={store.slug} {...print} team={store.slug} />
-      <PrinterSettings slug={store.slug} {...print} tz={storeZone(store.state)} products={products} team={store.slug} />
+      <PrinterSettings slug={store.slug} {...print} tz={storeZone(store.state)} products={products} support={settings.supportPhone} team={store.slug} />
     </>
   );
 }
