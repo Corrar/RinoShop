@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { CalendarClock, ChevronDown, FileText, Layers, Scale, Star, Store } from "lucide-react";
 import { Input } from "@/components/ui/field";
 import type { ComboItem } from "@/lib/combo";
@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { catalogWord, type StoreKind } from "@/lib/verticals";
 import { OptionCard, TagInput } from "../fields";
 import { ComboEditor, type ComboChoice } from "../product-combo";
+import { ProductOptionsEditor } from "../product-options";
 import { SaleHoursEditor } from "../product-sale-hours";
 import { Block, Price, Title, Wrong } from "./ui";
 
@@ -31,6 +32,21 @@ export function MoreOptions({ open, onToggle, summary, children, className }: { 
       <div id="mais-opcoes" hidden={!open} className={open ? "grid grid-cols-[minmax(0,1fr)] gap-3" : undefined}>
         {children}
       </div>
+    </div>
+  );
+}
+
+/** Adicionais, tamanhos e outras escolhas. Fica à vista: é o que mais muda numa lanchonete */
+export function Addons({ services, example, seed, err, ...editor }: { services: boolean; example: string; /** muda quando o rascunho volta: o editor abre de novo com ele */ seed: number; err: Err } & ComponentProps<typeof ProductOptionsEditor>) {
+  return (
+    <div id="opcoes" className="scroll-mt-24">
+      <Block label="Opções e adicionais">
+        <Title extra="(opcional)" hint={`${example} ${services ? "O cliente escolhe e o preço e o tempo se ajustam." : "O cliente escolhe antes de pôr na sacola."}`}>
+          {services ? "Variações e adicionais" : "Opções e adicionais"}
+        </Title>
+        <ProductOptionsEditor key={seed} {...editor} />
+        <Wrong>{err("options")}</Wrong>
+      </Block>
     </div>
   );
 }

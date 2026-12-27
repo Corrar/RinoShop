@@ -230,6 +230,8 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
   const pending = lines.find((l) => l.needsAnswers);
   // sabor, cor… que a loja não teria como adivinhar
   const undecided = lines.find((l) => l.needsChoice);
+  // a escolha obrigatória acabou com o item já na sacola
+  const outOf = lines.find((l) => l.needsOptions);
   // a loja trocou "por unidade" por kg (ou o contrário): a quantidade que aparece não foi o cliente que escolheu
   const unsure = lines.find((l) => l.needsAmount);
   // fora do dia ou horário de venda (agendando, o seletor já só mostra horas em que todos são vendidos)
@@ -343,6 +345,13 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
     if (pending) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="items"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast.error(`Responda as perguntas de ${pending.name} antes de enviar.`);
+      blocked("perguntas");
+      return;
+    }
+    if (outOf) {
+      const items = bodyRef.current?.querySelector<HTMLElement>('[data-field="items"]');
+      (items?.querySelector<HTMLElement>("[data-choice]") ?? items)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      toast.error(`${outOf.needsOptions}. Escolha de novo em ${outOf.name} para enviar.`);
       blocked("perguntas");
       return;
     }

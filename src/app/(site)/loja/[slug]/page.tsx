@@ -17,7 +17,8 @@ import { db } from "@/lib/db";
 import { cityCenterOf } from "@/lib/geo";
 import { readOrderItems } from "@/lib/orders";
 import { listPrice } from "@/lib/list-price";
-import { cleanPriceType, priceText } from "@/lib/price-type";
+import { cleanPriceType, priceText, shownPrice } from "@/lib/price-type";
+import { priceOptions } from "@/lib/addons";
 import { acceptsQuotes } from "@/lib/quote";
 import { takesAppOrders } from "@/lib/app-orders";
 import { hoodKey, parsePayments, parseZones } from "@/lib/cart";
@@ -404,13 +405,15 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   const now = new Date();
   const products: MenuProduct[] = menu.map((p) => {
     const sale = views.get(p.id)!;
+    // o valor está no obrigatório em que acabou tudo: fora de venda, mas não "Grátis"
+    const paid = sale.short.length && !p.price && !sale.measure && !sale.options.some((g) => g.role) ? shownPrice({ ...p, options: priceOptions(p.options) }) : p;
     return {
       id: p.id,
       name: p.name,
       description: p.description,
-      price: p.price,
+      price: paid.price,
       promoPrice: p.requiresPrescription ? null : p.promoPrice,
-      priceType: cleanPriceType(p.priceType),
+      priceType: cleanPriceType(paid.priceType),
       measure: sale.measure,
       serves: sale.measure ? null : p.serves,
       imageUrl: p.imageUrl,
@@ -422,6 +425,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
       topRank: topIds.includes(p.id) ? topIds.indexOf(p.id) + 1 : null,
       emoji: productEmoji(p, store.category, store.serviceKind),
       options: sale.options,
+      ...(sale.gone.length ? { gone: sale.gone } : {}),
       combo: sale.parts.map(({ name, qty }) => ({ name, qty })),
       apart: sale.apart,
       windows: sale.windows,

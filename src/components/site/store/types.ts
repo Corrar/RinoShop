@@ -3,7 +3,7 @@ import type { StoreSocialLink } from "@/lib/socials";
 import type { LoyaltyRules, RewardProduct } from "@/lib/loyalty";
 import type { CardLook } from "@/lib/loyalty-look";
 import type { StoreKind } from "@/lib/verticals";
-import type { DeliveryZone, OptionGroup, PaymentMethod } from "@/lib/cart";
+import type { DeliveryZone, GoneChoice, OptionGroup, PaymentMethod } from "@/lib/cart";
 import type { CartCoupon } from "@/lib/cart";
 import type { Measure } from "@/lib/measure";
 import type { EventSource } from "@/lib/constants";
@@ -37,8 +37,10 @@ export type MenuProduct = {
   topRank: number | null;
   /** ilustração quando não há foto (productEmoji) */
   emoji: string;
-  /** adicionais e variações */
+  /** adicionais e variações (sem o que acabou) */
   options: OptionGroup[];
+  /** adicionais que acabaram: a sacola que já tinha diz qual */
+  gone?: GoneChoice[];
   /** itens do combo (vazio = produto comum) e quanto sairiam separados, em centavos */
   combo: { name: string; qty: number }[];
   apart: number;

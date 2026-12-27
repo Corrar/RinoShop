@@ -1,7 +1,7 @@
 import "server-only";
 import { Prisma, type CourierFileKind, type CourierProfile } from "@prisma/client";
 import { db } from "@/lib/db";
-import { retryLockConflict } from "@/lib/orders";
+import { retryLockConflict } from "@/lib/lock-retry";
 import { prepareImage, sniffImageType, UploadError } from "@/lib/storage";
 import { activeStaff } from "@/lib/store-team";
 import { network } from "./gate";

@@ -360,7 +360,7 @@ export function resolveCharge(w: ChargeWire, others: readonly OptionGroup[]): Re
   const done = (built: { price: number; options: OptionGroup[]; measure?: Measure } | null, reason: () => string | null): Resolved => {
     if (!Object.keys(errors).length && !built) fail("charge", reason() ?? "Confira os preços deste item.");
     if (!built || Object.keys(errors).length) return { ok: false, errors };
-    if (built.options.length > MAX_OPTION_GROUPS) return { ok: false, errors: { options: `São até ${MAX_OPTION_GROUPS} grupos de opções por item. Tire um em “Mais opções”.` } };
+    if (built.options.length > MAX_OPTION_GROUPS) return { ok: false, errors: { options: `São até ${MAX_OPTION_GROUPS} grupos de opções por item. Tire um em “Opções e adicionais”.` } };
     const options = parseOptionGroups(built.options);
     // a limpeza não pode tirar nada: sumiria um sabor sem a loja saber
     const size = (list: readonly OptionGroup[]) => list.reduce((n, g) => n + 1 + g.choices.length, 0);
@@ -369,7 +369,7 @@ export function resolveCharge(w: ChargeWire, others: readonly OptionGroup[]): Re
   };
 
   // papel e preço por medida só valem no jeito que os criou
-  const plain = others.filter((g) => g.role !== "pack").map((g): OptionGroup => ({ id: g.id, name: g.name, min: g.min, max: g.max, choices: g.choices.map((c) => ({ id: c.id, name: c.name, price: c.price, ...(c.minutes ? { minutes: c.minutes } : {}) })) }));
+  const plain = others.filter((g) => g.role !== "pack").map((g): OptionGroup => ({ id: g.id, name: g.name, min: g.min, max: g.max, choices: g.choices.map((c) => ({ id: c.id, name: c.name, price: c.price, ...(c.minutes ? { minutes: c.minutes } : {}), ...(c.off ? { off: true } : {}), ...(c.was ? { was: c.was } : {}) })), ...(g.lib ? { lib: g.lib } : {}) }));
 
   switch (w.mode) {
     case "quote":

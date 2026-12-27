@@ -59,8 +59,10 @@ it("regra do grupo de adicionais", () => {
   expect(ruleText(0, 3, 9)).toBe("Escolha até 3 opções");
   expect(ruleText(1, 3, 9)).toBe("Escolha de 1 a 3 opções");
   expect(ruleText(2, 2, 9)).toBe("Escolha 2 opções");
-  // máximo maior que a lista: não promete mais do que existe
-  expect(ruleText(0, 20, 4)).toBe("Escolha até 4 opções");
+  // máximo que não limita nada: a mesma frase do painel; com mínimo, não promete mais do que existe
+  expect(ruleText(0, 20, 4)).toBe("Escolha quantos quiser");
+  expect(ruleText(0, 20, 1)).toBe("Escolha até 1 opção");
+  expect(ruleText(2, 20, 4)).toBe("Escolha de 2 a 4 opções");
 });
 
 it("cor da barra do relógio: o alto da foto que aparece, com a sombra", () => {

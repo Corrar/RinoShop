@@ -15,6 +15,7 @@ import { WeekBars } from "@/components/painel/week-bars";
 import { ItemArt } from "@/components/site/item-art";
 import { PilotCertificate } from "@/components/pilot/pilot";
 import { isAndroidApp } from "@/lib/app-mode-server";
+import { countStuckItems } from "@/lib/addons-server";
 import { requireMerchant } from "@/lib/auth";
 import { deskDays } from "@/lib/courier/queries-store";
 import { db } from "@/lib/db";
@@ -71,7 +72,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
 
   const now = new Date();
   const tz = storeZone(store.state);
-  const [today, week, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, vehicleCount, soldOut, noPhoto, devices, pushKey, waitingOrders, bestSellers, quotes, desk] = await Promise.all([
+  const [today, week, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, vehicleCount, soldOut, noPhoto, devices, pushKey, waitingOrders, bestSellers, quotes, stuck, desk] = await Promise.all([
     getStoreToday(store.id, tz, now),
     getDailySeries(store.id, 7, tz),
     getStoreChecklist(store),
@@ -90,6 +91,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     getWaitingOrders(store.id, now, 3),
     getBestSellers(store.id, tz, now),
     getQuoteDesk(store.id),
+    countStuckItems(store.id),
     deskDays(store.id, now),
   ]);
 
@@ -119,6 +121,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     quoteId: quotes.newestQuote?.id ?? null,
     unanswered,
     soldOut,
+    stuck,
     // serviço vende sem foto, e os primeiros passos já pedem as fotos
     noPhoto: service || photoStep ? 0 : noPhoto,
     pendingPayments: pendingPromos,
@@ -394,6 +397,7 @@ const ATTENTION_ICON: Record<AttentionKey, ReactNode> = {
   pix: <Banknote />,
   orcamento: <ClipboardList />,
   avaliacoes: <Star />,
+  parados: <PackageX />,
   esgotados: <PackageX />,
   pagamento: <Megaphone />,
   fotos: <ImageOff />,

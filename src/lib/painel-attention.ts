@@ -18,13 +18,15 @@ export type AttentionInput = {
   quoteId: string | null;
   unanswered: number;
   soldOut: number;
+  /** à venda, mas acabou tudo numa escolha obrigatória */
+  stuck?: number;
   noPhoto: number;
   pendingPayments: number;
   /** app da Play Store: nada de cobrança (ver painel-app-mode.ts) */
   inApp: boolean;
 };
 
-export type AttentionKey = "pix" | "orcamento" | "avaliacoes" | "esgotados" | "pagamento" | "fotos";
+export type AttentionKey = "pix" | "orcamento" | "avaliacoes" | "parados" | "esgotados" | "pagamento" | "fotos";
 export type AttentionItem = { key: AttentionKey; label: string; hint: string; href: string; urgent?: boolean };
 
 const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
@@ -50,6 +52,13 @@ export function attentionItems(c: AttentionInput): AttentionItem[] {
       label: many(c.unanswered, "avaliação sem resposta", "avaliações sem resposta"),
       hint: "Responder mostra que a loja cuida do cliente.",
       href: "/painel/avaliacoes",
+    },
+    (c.stuck ?? 0) > 0 && {
+      key: "parados",
+      label: many(c.stuck!, "item não pode ser pedido", "itens não podem ser pedidos"),
+      hint: "Acabou tudo numa escolha obrigatória. Ligue uma opção para voltar a vender.",
+      href: "/painel/produtos?filtro=parados",
+      urgent: true,
     },
     c.soldOut > 0 && {
       key: "esgotados",

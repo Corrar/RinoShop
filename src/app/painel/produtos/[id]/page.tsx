@@ -12,6 +12,8 @@ import { parseOptionGroups } from "@/lib/cart";
 import { parseComboItems } from "@/lib/combo";
 import { listComboChoices } from "@/lib/combo-server";
 import { parseSaleHours } from "@/lib/sale-hours";
+import { listAddonGroups } from "@/lib/addons-server";
+import { saveGroup } from "../adicionais/actions";
 import { deleteProduct, saveProduct } from "../actions";
 import { SavedToast } from "@/components/painel/limit-meter";
 
@@ -30,7 +32,7 @@ export default async function EditarProdutoPage({ params, searchParams }: PagePr
     select: { section: true },
   });
 
-  const comboChoices = await listComboChoices(store.id, product.id);
+  const [comboChoices, addons] = await Promise.all([listComboChoices(store.id, product.id), listAddonGroups(store.id)]);
   // item que não pode mais entrar no combo: o formulário mostra o nome para a loja tirar
   const comboItems = parseComboItems(product.comboItems);
   const lostIds = comboItems.map((i) => i.productId).filter((x) => !comboChoices.some((c) => c.id === x));
@@ -58,6 +60,8 @@ export default async function EditarProdutoPage({ params, searchParams }: PagePr
         product={{ ...product, options: parseOptionGroups(product.options), questions: parseQuestions(product.questions), comboItems, saleHours: parseSaleHours(product.saleHours) }}
         comboChoices={comboChoices}
         comboLost={comboLost}
+        addons={addons}
+        saveAddon={saveGroup}
       />
     </div>
   );

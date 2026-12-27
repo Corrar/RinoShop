@@ -66,6 +66,10 @@ export type OptionChoice = {
   by?: Record<string, number>;
   /** quantidade: quantas unidades vêm ("Cento" = 100) */
   units?: number;
+  /** acabou: some para o cliente até a loja ligar de novo (quem tira é lib/addons.ts, saleOptions) */
+  off?: true;
+  /** id que a escolha tinha neste item antes de o grupo virar da loja (mais de um: do mais novo ao mais antigo): sacola e "pedir de novo" antigos continuam valendo */
+  was?: string | string[];
 };
 /**
  * Grupo de opções: escolha entre `min` e `max` itens.
@@ -81,6 +85,8 @@ export type OptionGroup = {
   fixed?: boolean;
   /** pack: a quantidade vendida (meio cento, cento); flavor: o sabor, tamanho… que muda o preço. Escolha de 1, sempre na frente */
   role?: OptionRole;
+  /** cópia de um grupo da loja (id do AddonGroup): quem manda no conteúdo é a tabela (lib/addons-server.ts) */
+  lib?: string;
 };
 export type OptionRole = "pack" | "flavor";
 /** O que foi escolhido, como fica gravado no pedido (`price` já é o da quantidade escolhida; `role` diz que ele é o preço do item, não um adicional) */
@@ -108,6 +114,7 @@ export function cleanOptionMinutes(v: unknown): number | undefined {
   return typeof v === "number" && Number.isInteger(v) && v > 0 && v <= MAX_OPTION_MINUTES && v % 15 === 0 ? v : undefined;
 }
 const OPTION_ID = /^[A-Za-z0-9_-]{1,24}$/;
+export const isOptionId = (v: unknown): v is string => typeof v === "string" && OPTION_ID.test(v);
 
 const okPrice = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= MAX_OPTION_PRICE;
 
@@ -163,6 +170,9 @@ export function parseOptionGroups(v: unknown): OptionGroup[] {
         ...(tier ? { tier } : {}),
         ...(by ? { by } : {}),
         ...(units ? { units } : {}),
+        // quantidade e sabor têm o preço preso a eles: não acabam por aqui
+        ...(!role && co.off === true ? { off: true } : {}),
+        ...(!role ? oldIds(cid, wasOf(co as Pick<OptionChoice, "was">)) : {}),
       });
       if (choices.length >= (role === "flavor" ? MAX_FLAVOR_CHOICES : MAX_OPTION_CHOICES)) break;
     }
@@ -174,10 +184,29 @@ export function parseOptionGroups(v: unknown): OptionGroup[] {
     }
     const max = Math.max(1, Math.min(choices.length, Math.floor(Number(o.max) || 1)));
     const min = Math.max(0, Math.min(max, Math.floor(Number(o.min) || 0)));
-    out.push({ id, name, min, max, choices });
+    out.push({ id, name, min, max, choices, ...(isOptionId(o.lib) ? { lib: o.lib } : {}) });
     if (out.length >= MAX_OPTION_GROUPS) break;
   }
   return out;
+}
+
+/** quantos ids antigos uma escolha guarda */
+const MAX_WAS = 3;
+/** Os ids antigos da escolha, do mais novo ao mais antigo */
+export const wasOf = (c: Pick<OptionChoice, "was">): string[] => (Array.isArray(c.was) ? c.was : [c.was]).filter((x): x is string => typeof x === "string" && x !== "");
+/** O campo `was` com estes ids: um só fica como texto; sem nenhum, nem aparece */
+export function oldIds(id: string, was: readonly unknown[]): Pick<OptionChoice, "was"> {
+  const list = [...new Set(was.filter(isOptionId))].filter((x) => x !== id).slice(0, MAX_WAS);
+  return list.length ? { was: list.length > 1 ? list : list[0] } : {};
+}
+
+/** As escolhas com o id de agora: a que mudou de id quando o grupo virou da loja (`was`) continua a mesma */
+export function currentIds(groups: readonly { choices: readonly GoneChoice[] }[], picked: readonly string[]): string[] {
+  const all = groups.flatMap((g) => g.choices);
+  if (!picked.length || !all.some((c) => c.was)) return [...picked];
+  const known = new Set(all.map((c) => c.id));
+  const moved = new Map(all.flatMap((c) => wasOf(c).flatMap((old) => (known.has(old) ? [] : [[old, c.id] as const]))));
+  return [...new Set(picked.map((id) => moved.get(id) ?? id))];
 }
 
 /**
@@ -186,7 +215,7 @@ export function parseOptionGroups(v: unknown): OptionGroup[] {
  * vez só: o que é por unidade da medida (`per`) fica de fora (measuredPrice faz a conta toda).
  */
 export function resolveOptions(groups: OptionGroup[], picked: readonly string[] = []) {
-  const want = new Set(picked);
+  const want = new Set(currentIds(groups, picked));
   const chosen: ChosenOption[] = [];
   const packId = groups.find((g) => g.role === "pack")?.choices.find((c) => want.has(c.id))?.id;
   let ok = true;
@@ -228,7 +257,18 @@ export type CartProduct = {
   requiresPrescription?: boolean;
   /** dias e horários de venda (ausente = sempre); combo soma os dos itens */
   windows?: SaleWindow[];
+  /** adicionais que acabaram: já saíram de `options`, servem só para a sacola dizer o nome */
+  gone?: GoneChoice[];
 };
+export type GoneChoice = Pick<OptionChoice, "id" | "name" | "was">;
+
+/** Nomes dos adicionais desta linha que acabaram */
+export function goneNames(p: Pick<CartProduct, "gone"> | undefined, picked: readonly string[] = []): string[] {
+  return [...new Set((p?.gone ?? []).filter((c) => [c.id, ...wasOf(c)].some((id) => picked.includes(id))).map((c) => c.name))];
+}
+/** "Bacon e Ovo acabaram" */
+export const goneText = (names: readonly string[]) =>
+  `${listText(names)} ${names.length > 1 ? "acabaram" : "acabou"}`;
 
 /** Linha como é guardada no localStorage (sem preço: o preço vem sempre do catálogo atual) */
 export type StoredLine = {
@@ -261,6 +301,8 @@ export type CartLine = StoredLine & {
   answered?: Answered[];
   /** serviço: falta responder (pergunta nova ou obrigatória): a sacola pede antes de enviar */
   needsAnswers?: boolean;
+  /** a escolha obrigatória acabou depois de o item entrar na sacola: o que dizer ("Brioche acabou"). Não dá para enviar assim */
+  needsOptions?: string;
   /** falta dizer o sabor, a cor…: a sacola pede antes de enviar (ex.: "Qual sabor?") */
   needsChoice?: string;
   /** a loja mudou o jeito de vender (por unidade, por kg): a quantidade mostrada não foi o cliente que escolheu, a sacola pede para conferir */
@@ -440,19 +482,81 @@ export function setLineNote(lines: StoredLine[], key: string, note: string): Sto
 export const lineStillSold = (line: Pick<StoredLine, "options">, p: CartProduct | undefined): boolean =>
   p !== undefined && p.available && !p.requiresPrescription && resolveOptions(p.options ?? [], line.options).ok;
 
-/** Aviso do que saiu da sacola sozinho. Remédio que passou a exigir receita tem o motivo dele e o que fazer */
+/** Linha com adicional que acabou: `options` = o que ainda vale; `again` = era de um grupo obrigatório e falta escolher outro */
+type Settled = { options: string[]; names: string[]; again: boolean };
+/** null = nada acabou nesta linha, ou ela não vale mais por outro motivo */
+function settleLine(l: Pick<StoredLine, "options">, p: CartProduct | undefined): Settled | null {
+  const names = p?.available && !p.requiresPrescription ? goneNames(p, l.options) : [];
+  if (!names.length) return null;
+  const out = new Set(p!.gone!.flatMap((c) => [c.id, ...wasOf(c)]));
+  const options = (l.options ?? []).filter((id) => !out.has(id));
+  if (resolveOptions(p!.options ?? [], options).ok) return { options, names, again: false };
+  // só falta a escolha obrigatória? (opção que mudou no cardápio tira a linha, como sempre)
+  const loose = (p!.options ?? []).map((g) => ({ ...g, min: 0 }));
+  return resolveOptions(loose, options).ok ? { options, names, again: true } : null;
+}
+
+const listText = (names: readonly string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}` : (names[0] ?? ""));
+
+/**
+ * Acerta a sacola com o cardápio de agora. Adicional opcional que acabou sai e o item continua; se era obrigatório, o
+ * item fica esperando outra escolha; o que não vende mais sai. O pedido recusado diz o mesmo texto (lib/orders.ts):
+ * a pessoa lê um aviso só. null = nada a fazer.
+ */
+export function settleBag(lines: readonly StoredLine[], products: ReadonlyMap<string, CartProduct>): { lines: StoredLine[]; text: string; /** nada saiu, só falta escolher de novo */ waiting: boolean } | null {
+  const kept: StoredLine[] = [];
+  const gone: StoredLine[] = [];
+  const cut = new Map<string, Set<string>>();
+  const again = new Map<string, Set<string>>();
+  // sem o adicional a linha pode ficar igual a outra: as duas viram uma
+  const keep = (l: StoredLine) => {
+    const at = kept.findIndex((k) => k.key === l.key);
+    if (at >= 0) kept[at] = growLine(kept[at], l.qty, l.amount, l.unit);
+    else kept.push(l);
+  };
+  for (const l of lines) {
+    const p = products.get(l.productId);
+    const fix = settleLine(l, p);
+    if (!fix) {
+      if (lineStillSold(l, p)) keep(l);
+      else gone.push(l);
+      continue;
+    }
+    const why = goneText(fix.names);
+    const said = fix.again ? again : cut;
+    said.set(why, (said.get(why) ?? new Set()).add(p!.name));
+    keep(fix.again ? l : { ...l, key: lineKey(l.productId, l.note, fix.options, answersKey(l.answers)), options: fix.options });
+  }
+  if (!gone.length && !cut.size && !again.size) return null;
+  const text = [
+    ...[...cut].map(([why, on]) => `${why}: tiramos de ${listText([...on])}, que ${on.size > 1 ? "continuam" : "continua"} na sacola.`),
+    ...[...again].map(([why, on]) => `${why}. Escolha de novo em ${listText([...on])}, na sacola.`),
+    ...(gone.length ? [removedLinesText(gone, products)] : []),
+  ];
+  return { lines: kept, text: text.join(" "), waiting: !gone.length && !cut.size };
+}
+
+/** Aviso do que saiu da sacola sozinho. Escolha obrigatória que acabou e remédio que passou a exigir receita têm o motivo deles e o que fazer */
 export function removedLinesText(gone: readonly StoredLine[], products: ReadonlyMap<string, CartProduct>): string {
   const rx = new Map<string, string>();
   for (const l of gone) {
     const p = products.get(l.productId);
     if (p?.requiresPrescription) rx.set(l.productId, p.name);
   }
-  const others = gone.filter((l) => !rx.has(l.productId)).length;
   const out: string[] = [];
+  // parou de vender porque acabou tudo num grupo obrigatório: diz o quê
+  const addon = gone.flatMap((l) => {
+    const p = products.get(l.productId);
+    const names = rx.has(l.productId) ? [] : goneNames(p, l.options);
+    return names.length ? [{ name: p!.name, names }] : [];
+  });
+  const rest = gone.filter((l) => !rx.has(l.productId) && !goneNames(products.get(l.productId), l.options).length);
+  const others = rest.length;
+  for (const a of addon) out.push(`${a.name} saiu da sacola porque ${goneText(a.names)}.`);
   if (others)
     out.push(
       others === 1
-        ? "1 item saiu da sacola porque não está mais disponível como antes."
+        ? `${products.get(rest[0].productId)?.name ?? "1 item"} saiu da sacola porque não está mais disponível como antes.`
         : `${others} itens saíram da sacola porque não estão mais disponíveis como antes.`,
     );
   if (rx.size)
@@ -472,8 +576,9 @@ export function resolveLines(stored: StoredLine[], products: Map<string, CartPro
     const qty = clampQty(l.qty);
     if (!p || !p.available || p.requiresPrescription || qty <= 0) continue;
     // opções mudaram no cardápio (escolha sumiu, virou obrigatória…): a linha sai
-    const opt = resolveOptions(p.options ?? [], l.options);
-    if (!opt.ok) continue;
+    const fix = settleLine(l, p);
+    const opt = resolveOptions(p.options ?? [], fix ? fix.options : l.options);
+    if (!opt.ok && !fix) continue;
     // sob orçamento: o item entra sem preço (só os adicionais, se houver)
     const priceType = cleanPriceType(p.priceType);
     const quote = priceType === "QUOTE";
@@ -483,6 +588,8 @@ export function resolveLines(stored: StoredLine[], products: Map<string, CartPro
     const full = quote ? 0 : p.price;
     const m = quote ? null : parseMeasure(p.measure);
     const { amount: kept, unit: keptUnit, ...line } = l;
+    // o grupo virou da loja: "editar" já acha marcado o que estava na sacola
+    if (line.options) line.options = currentIds(p.options ?? [], fix ? fix.options : line.options);
     const same = m && kept != null ? convertAmount(kept, keptUnit, m.unit) : null;
     // fora da medida nada é "por kg": o adicional soma uma vez, nunca fica de graça
     const picked = m ? opt.chosen : opt.chosen.map((c) => (c.per ? { ...c, per: undefined } : c));
@@ -510,6 +617,7 @@ export function resolveLines(stored: StoredLine[], products: Map<string, CartPro
       answered: ans.ok ? ans.answers : [],
       ...(ans.ok ? {} : { needsAnswers: true }),
       ...(choice ? { needsChoice: choice.label } : {}),
+      ...(fix?.again ? { needsOptions: goneText(fix.names) } : {}),
       ...(changed ? { needsAmount: true } : {}),
       ...(p.durationMin ? { durationMin: p.durationMin } : {}),
       ...(p.windows?.length ? { windows: p.windows } : {}),

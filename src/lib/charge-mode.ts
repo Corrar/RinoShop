@@ -370,7 +370,7 @@ function finishGroups(list: readonly Finish[]): OptionGroup[] {
 
 /** Os acabamentos de um grupo montado aqui; null = a loja mudou o grupo por fora, e ele fica como opção comum */
 function readFinishes(g: OptionGroup): Finish[] | null {
-  if (g.id !== FINISH.id && g.id !== FINISH_ONCE.id) return null;
+  if (g.lib || (g.id !== FINISH.id && g.id !== FINISH_ONCE.id)) return null;
   const list = g.choices.map((c): Finish => ({ id: c.id, name: c.name, how: g.id === FINISH_ONCE.id ? "once" : c.per ? "per" : "included", price: c.price }));
   return JSON.stringify(finishGroups(list)) === JSON.stringify([{ id: g.id, name: g.name, min: g.min, max: g.max, choices: g.choices }]) ? list : null;
 }

@@ -7,7 +7,8 @@ import { FormMessage } from "@/components/ui/misc";
 import { useFormDraft } from "@/components/ui/use-draft";
 import { useStepBack } from "@/components/ui/use-step-back";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
-import { parseOptionGroups, type OptionGroup } from "@/lib/cart";
+import { shortGroups, type SentGroup } from "@/lib/addons";
+import type { OptionGroup } from "@/lib/cart";
 import { catalogExamples } from "@/lib/catalog-examples";
 import { chargeName, type ChargeMode, type ChargeTrade } from "@/lib/charge-mode";
 import { choiceAsks } from "@/lib/choice-ask";
@@ -17,6 +18,7 @@ import { centsToInput, parseMoney } from "@/lib/format";
 import { UNIT } from "@/lib/measure";
 import { startQuestions } from "@/lib/quote-questions";
 import type { SaleWindow } from "@/lib/sale-hours";
+import { afterWindows } from "@/lib/sheet-history";
 import { optionPresetsFor, questionPresets, type ServiceKind } from "@/lib/service-kinds";
 import { durationRangeText, type ServiceQuestion } from "@/lib/service-questions";
 import { availableAfterStock } from "@/lib/stock-return";
@@ -24,10 +26,11 @@ import { splitTags } from "@/lib/utils";
 import { servesPeople, type StoreKind } from "@/lib/verticals";
 import { productEmoji } from "@/lib/visuals";
 import type { ActionState } from "./action-state";
+import { filledGroups, itemGroups, loosen, serialize, toDraft, type LibraryGroup } from "./addon-draft";
 import { Description, Duration, PhotoName, ReadyOrOrder, SavedLead } from "./charge/basics";
 import { FlavorPrices } from "./charge/flavors";
 import { basePrice, chargeWire, emptyCharge, flavorItems, flavorName, flavorTalk, lostFinishes, noStock, previewPrice, readCharge, resolveCharge, switchMode } from "./charge/form";
-import { Combo, MoreOptions, Placement, Promotion, SaleHours, Serves, Stock, WeighFirst } from "./charge/more";
+import { Addons, Combo, MoreOptions, Placement, Promotion, SaleHours, Serves, Stock, WeighFirst } from "./charge/more";
 import { Preview, previewLine } from "./charge/preview";
 import { Finishes, FixedPrice, MeasureFields, Quantities, type PartProps } from "./charge/price-fields";
 import { ChargeQuestion, ChosenMode, StepHeader } from "./charge/question";
@@ -36,7 +39,7 @@ import { Block, Title, Wrong } from "./charge/ui";
 import { ActionButton } from "./confirm-button";
 import { PendingButton, useActionForm, useHiddenInputValue } from "./fields";
 import type { ComboChoice } from "./product-combo";
-import { ProductOptionsEditor } from "./product-options";
+import { SharedLeaveWindow, useSharedEdit, type SaveShared, type SharedDraft } from "./shared-edit";
 import { ServiceQuestionsEditor } from "./service-questions-editor";
 
 export type ProductFormData = {
@@ -73,7 +76,9 @@ export type ProductFormData = {
 
 const DEFAULT_HOURS: SaleWindow = { days: [1, 2, 3, 4, 5], from: "11:00", to: "14:00" };
 /** campos que ficam dentro de "Mais opções": um erro neles abre a parte */
-const IN_MORE = ["description", "promoPrice", "serves", "options", "stock", "saleHours", "section", "tags"];
+const IN_MORE = ["description", "promoPrice", "serves", "stock", "saleHours", "section", "tags"];
+
+const NO_ADDONS: readonly LibraryGroup[] = [];
 
 /**
  * Cadastro e edição de item. Item novo começa em "Como você cobra?"; o salvo abre direto no jeito que está
@@ -92,7 +97,13 @@ export function ProductForm({
   live: storeLive = false,
   comboChoices = [],
   comboLost = [],
+  addons = NO_ADDONS,
+  saveAddon,
 }: {
+  /** grupos de adicionais da loja, para marcar no item */
+  addons?: readonly LibraryGroup[];
+  /** muda um deles em todos os itens (saveGroup de Produtos › Adicionais) */
+  saveAddon?: SaveShared;
   /** produtos que podem entrar num combo (vazio = sem a opção) */
   comboChoices?: ComboChoice[];
   /** itens deste combo que ainda existem, mas não podem mais entrar nele (só para mostrar o nome) */
@@ -166,8 +177,14 @@ export function ProductForm({
     setLead(v);
   };
   // os editores só leem o valor inicial: o rascunho troca a chave deles (seed) para abrirem com o que voltou
-  const [options, setOptions] = useState<OptionGroup[]>(origin.rest);
-  const [optionsSeed, setOptionsSeed] = useState({ n: 0, value: origin.rest });
+  const startOptions = itemGroups(origin.rest);
+  const [options, setOptions] = useState<SentGroup[]>(startOptions);
+  const [optionsSeed, setOptionsSeed] = useState({ n: 0, value: startOptions });
+  // grupos da loja que o item tinha quando a tela abriu: um ligado depois, em outro aparelho, não é desfeito ao salvar
+  const [openedLinks] = useState(() => origin.rest.flatMap((g) => (g.lib ? [g.lib] : [])));
+  // grupo da loja mudado aqui e ainda não salvo: o "Salvar" do item pergunta o que fazer com ele
+  const edit = useSharedEdit(addons, product.id, saveAddon);
+  const [leaving, setLeaving] = useState(false);
   const [questions, setQuestions] = useState<ServiceQuestion[]>(product.questions ?? []);
   const [questionsSeed, setQuestionsSeed] = useState(0);
   const [imageSeed, setImageSeed] = useState(product.imageUrl ?? "");
@@ -176,7 +193,7 @@ export function ProductForm({
   // rascunho: ligação, câmera ou aba fechada pelo celular no meio do cadastro não perde nada
   const draft = useFormDraft(
     `produto:${product.id ?? "novo"}`,
-    { picked, charge, name, promo, tags, description, section, available, featured, rx, image, lead, comboOn, combo, hoursOn, saleHours, serves, duration, options, questions, stock: typedStock },
+    { picked, charge, name, promo, tags, description, section, available, featured, rx, image, lead, comboOn, combo, hoursOn, saleHours, serves, duration, options, shared: edit.changed ? edit.shared : null, questions, stock: typedStock },
     {
       picked: !isNew,
       charge: origin.form,
@@ -196,7 +213,8 @@ export function ProductForm({
       saleHours: product.saleHours ?? DEFAULT_HOURS,
       serves: product.serves ? String(product.serves) : "",
       duration: product.durationMin ?? null,
-      options: origin.rest,
+      options: startOptions,
+      shared: null as SharedDraft | null,
       questions: product.questions ?? [],
       stock: null as { typed: string; from: string } | null,
     },
@@ -230,6 +248,7 @@ export function ProductForm({
         setOptions(v);
         setOptionsSeed((s) => ({ n: s.n + 1, value: v }));
       },
+      shared: edit.setShared,
       questions: (v) => {
         setQuestions(v);
         setQuestionsSeed((n) => n + 1);
@@ -303,7 +322,7 @@ export function ProductForm({
   /* ---- contas da tela ---- */
 
   const wire = chargeWire(charge, trade);
-  const rest = parseOptionGroups(options);
+  const rest = filledGroups(options, origin.rest, addons);
   const resolved = resolveCharge(wire, rest);
   const wrongName = name.trim().length < 2 ? "Coloque o nome do item." : undefined;
   const err = (k: string) => (tried ? ((k === "name" ? wrongName : undefined) ?? (resolved.ok ? undefined : resolved.errors[k])) : undefined) ?? serverErr(k)?.[0];
@@ -315,7 +334,7 @@ export function ProductForm({
   const ex = catalogExamples({ kind, categorySlug: category.slug, serviceKind: serviceTrade });
   // o que o app vai perguntar ao cliente porque ainda não há opção cadastrada
   const flavorGroup: OptionGroup[] = flavors.length ? [{ id: "cb", name: title, role: "flavor", min: 1, max: 1, choices: flavors.map((f) => ({ id: f.id, name: f.name, price: 0 })) }] : [];
-  const asks = choiceAsks({ name, description, options: [...flavorGroup, ...options], requiresPrescription: rx }, kind);
+  const asks = choiceAsks({ name, description, options: [...flavorGroup, ...rest], requiresPrescription: rx }, kind);
   const pharmacy = category.slug === "farmacias" || product.requiresPrescription;
 
   const canPromo = mode !== "qty" && mode !== "quote";
@@ -337,7 +356,6 @@ export function ProductForm({
     canPromo && "promoção",
     showServes && "quantas pessoas serve",
     services && mode !== "quote" && "perguntas",
-    "adicionais",
     showStock && "estoque",
     showCombo && "combo",
     !services && !leadNow && "horários",
@@ -348,10 +366,7 @@ export function ProductForm({
     .replace(/^./, (c) => c.toUpperCase())
     .concat(section.trim() && ` · Seção: ${section.trim()}`);
   const lost = lostFinishes(charge);
-  const openOptions = () => {
-    setMore(true);
-    window.setTimeout(() => document.getElementById("opcoes")?.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
-  };
+  const openOptions = () => document.getElementById("opcoes")?.scrollIntoView({ block: "start", behavior: "smooth" });
   // erro que não é de um campo: na barra de salvar, que está sempre à vista
   const general = err("charge");
   const save = storeLive && !photoRound;
@@ -371,9 +386,42 @@ export function ProductForm({
       }, 60);
       return;
     }
+    // mudou um grupo da loja e não salvou: pergunta onde vale, e o salvamento do item segue daí
+    if (edit.changed) {
+      e.preventDefault();
+      return setLeaving(true);
+    }
     draft.clear();
     onSubmit(e);
   }
+
+  // resolvida a mudança do grupo da loja, o item salva sozinho (depois que a tela já tem as opções novas)
+  const goOn = useRef(false);
+  useEffect(() => {
+    if (!goOn.current || edit.shared) return;
+    goOn.current = false;
+    afterWindows(() => ref.current?.requestSubmit());
+  }, [edit.shared]);
+  const leave = (how: "all" | "here" | "drop") => {
+    const s = edit.shared;
+    if (!s) return;
+    if (how === "all") {
+      return edit.save((ok) => {
+        goOn.current = ok;
+        setLeaving(false);
+        // recusou: o motivo está no próprio grupo
+        if (!ok) document.getElementById("opcoes")?.scrollIntoView({ block: "start" });
+      });
+    }
+    if (how === "here") {
+      const next = serialize(loosen(toDraft(options, origin.rest), s.group));
+      setOptions(next);
+      setOptionsSeed((o) => ({ n: o.n + 1, value: next }));
+    }
+    goOn.current = true;
+    setLeaving(false);
+    edit.setShared(null);
+  };
 
   return (
     <>
@@ -487,6 +535,25 @@ export function ProductForm({
               note={!product.available && product.stock === 0 && available ? "Ao salvar, o produto volta à venda. Se não quiser, desmarque “À venda” em “Mais opções”." : null}
             />
           )}
+          <Addons
+            seed={optionsSeed.n}
+            services={services}
+            example={ex.options}
+            err={err}
+            initial={optionsSeed.value}
+            saved={origin.rest}
+            library={addons}
+            productId={product.id}
+            onChange={(v) => {
+              setOptions(v);
+              setTouched(true);
+            }}
+            edit={saveAddon && edit}
+            suggestions={asks.filter((a) => a.choices.length > 0).map((a) => ({ label: a.key, min: 1, max: a.max, choices: a.choices }))}
+            presets={(services ? optionPresetsFor(serviceTrade, mode) : ex.presets).filter((p) => !flavors.length || p.label.toLowerCase() !== title.toLowerCase())}
+            withMinutes={services && duration != null}
+          />
+          <input type="hidden" name="linksBefore" value={JSON.stringify(openedLinks)} />
         </div>
 
         <Preview
@@ -496,9 +563,10 @@ export function ProductForm({
           image={image}
           emoji={emoji}
           price={previewPrice(charge, trade, hasPromo ? promoCents : null)}
-          available={available}
+          available={available && !shortGroups(rest).length}
           featured={featured}
-          duration={services && !byHour && duration ? durationRangeText(duration, resolved.ok ? resolved.options : options) : ""}
+          duration={services && !byHour && duration ? durationRangeText(duration, resolved.ok ? resolved.options : rest) : ""}
+          options={rest}
         />
 
         <MoreOptions open={more} onToggle={() => setMore((v) => !v)} summary={summary}>
@@ -517,22 +585,6 @@ export function ProductForm({
           )}
           {/* deixou de ser orçamento: as perguntas dele não ficam escondidas no item */}
           {!services && mode !== "quote" && origin.form.mode === "quote" && <input type="hidden" name="questions" value="[]" />}
-          <div id="opcoes" className="scroll-mt-24">
-            <Block label="Opções e adicionais">
-              <Title extra="(opcional)" hint={`${ex.options} ${services ? "O cliente escolhe e o preço e o tempo se ajustam." : "O cliente escolhe antes de pôr na sacola."}`}>
-                {services ? "Variações e adicionais" : "Opções e adicionais"}
-              </Title>
-              <ProductOptionsEditor
-                key={optionsSeed.n}
-                initial={optionsSeed.value}
-                onChange={setOptions}
-                suggestions={asks.filter((a) => a.choices.length > 0).map((a) => ({ label: a.key, min: 1, max: a.max, choices: a.choices }))}
-                presets={(services ? optionPresetsFor(serviceTrade, mode) : ex.presets).filter((p) => !flavors.length || p.label.toLowerCase() !== title.toLowerCase())}
-                withMinutes={services && duration != null}
-              />
-              <Wrong>{err("options")}</Wrong>
-            </Block>
-          </div>
           {showStock && (
             <Stock
               value={stockText}
@@ -605,6 +657,10 @@ export function ProductForm({
           </PendingButton>
         </div>
       </form>
+      {leaving && edit.shared && (
+        <SharedLeaveWindow name={edit.shared.group.name.trim() || "grupo"} where={edit.where} others={edit.others} saving={edit.saving} onAll={() => leave("all")} onHere={() => leave("here")} onDrop={() => leave("drop")} onClose={() => setLeaving(false)} />
+      )}
+      {edit.window}
     </>
   );
 }

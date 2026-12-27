@@ -198,7 +198,7 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
 
   // combo com item em falta não aparece como item (igual a um produto esgotado)
   const [broken, outside] = await Promise.all([
-    brokenCombos(rows.flatMap((s) => s.products.map((p) => ({ id: p.id, comboItems: p.comboItems, store: s })))),
+    brokenCombos(rows.flatMap((s) => s.products.map((p) => ({ id: p.id, options: p.options, comboItems: p.comboItems, store: s })))),
     productsOutsidePlan(rows.map((s) => s.id)),
   ]);
 

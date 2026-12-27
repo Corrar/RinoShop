@@ -225,6 +225,16 @@ export function holdWindow(onBack: () => void, { busy }: { busy?: () => boolean 
   };
 }
 
+/**
+ * Faz `go` depois que as janelas que acabaram de fechar tiraram as entradas delas. Para o formulário que salva e troca de
+ * página: um Voltar no meio do envio fazia o Next descartar a ida, e a tela ficava parada como se nada tivesse sido salvo.
+ */
+export function afterWindows(go: () => void, win: Window = window) {
+  const w = windowsOf(win);
+  // na vez seguinte à de quem fechou, que é quando ele começa a voltar
+  win.setTimeout(() => void (w.arriving ? w.arriving.push(go) : go()), 0);
+}
+
 /** Entrada de janela sem janela: `open` é a profundidade da última que está aberta */
 export function orphanEntry(state: unknown, open: number): boolean {
   return sheetEntryDepth(state) > open && !(state as Record<string, unknown>)[STEPS];

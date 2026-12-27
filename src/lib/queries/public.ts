@@ -619,7 +619,7 @@ export const getStorePage = cache(async (slug: string) => {
   });
   if (!store) return null;
   // combo com item em falta sai junto com os esgotados (prévia do link e dados do Google)
-  const [broken, outside] = await Promise.all([brokenCombos(store.products.map((p) => ({ id: p.id, comboItems: p.comboItems, store }))), productsOutsidePlan([store.id])]);
+  const [broken, outside] = await Promise.all([brokenCombos(store.products.map((p) => ({ id: p.id, options: p.options, comboItems: p.comboItems, store }))), productsOutsidePlan([store.id])]);
   return { ...store, products: store.products.filter((p) => !broken.has(p.id) && !outside.has(p.id)), coupons: store.coupons.filter(couponHasUses) };
 });
 

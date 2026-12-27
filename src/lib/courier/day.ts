@@ -2,7 +2,7 @@ import "server-only";
 import type { CourierDay, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { localDayKey } from "@/lib/dates";
-import { retryLockConflict } from "@/lib/orders";
+import { retryLockConflict } from "@/lib/lock-retry";
 import { StaffError } from "@/lib/staff";
 import { activeStaff, STAFF_GRACE_H } from "@/lib/store-team";
 import { cutAccess, endAccess, openAccess } from "./access";

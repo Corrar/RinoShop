@@ -210,6 +210,16 @@ export function CartLineRow({
             ))}
           </ul>
         )}
+        {line.needsOptions && (
+          <p data-choice className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[12px] bg-coral-soft px-3 py-2 text-[12.5px] sm:text-[13px] leading-snug text-coral">
+            <span>{line.needsOptions}. Falta escolher outra opção.</span>
+            {onEdit && (
+              <button type="button" onClick={onEdit} aria-label={`Escolher de novo em ${line.name}`} className="hit relative font-semibold underline underline-offset-2">
+                Escolher de novo
+              </button>
+            )}
+          </p>
+        )}
         {line.needsAnswers && (
           <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[12px] bg-coral-soft px-3 py-2 text-[12.5px] sm:text-[13px] leading-snug text-coral">
             <span>A loja precisa de uma informação para este serviço.</span>

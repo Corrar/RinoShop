@@ -3,6 +3,8 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { localDayKey } from "@/lib/dates";
 import { storeZone } from "@/lib/store-zone";
+import { shortGroups } from "@/lib/addons";
+import { parseOptionGroups } from "@/lib/cart";
 import { soldByAmount } from "@/lib/combo";
 import { activeStaff, isStaffOf } from "@/lib/store-team";
 import { addStamp, LOYALTY_MAX_REWARDS, loyaltyRules, reviewStampOk, stampCheck, type LoyaltyRules, type RewardProduct } from "@/lib/loyalty";
@@ -73,7 +75,7 @@ function toRewardProduct(p: RewardProductRow): RewardProduct & { imageUrl: strin
     // preço unitário de agora: o promocional quando é menor
     price: p.promoPrice != null && p.promoPrice > 0 && p.promoPrice < p.price ? p.promoPrice : p.price,
     // "1 Bolo" de graça não diz quanto quando ele é vendido por kg ou por cento
-    usable: p.available && p.priceType === "FIXED" && !soldByAmount(p) && !p.requiresPrescription && (p.stock == null || p.stock > 0),
+    usable: p.available && p.priceType === "FIXED" && !soldByAmount(p) && !p.requiresPrescription && !shortGroups(parseOptionGroups(p.options)).length && (p.stock == null || p.stock > 0),
     imageUrl: p.imageUrl,
   };
 }
