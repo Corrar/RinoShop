@@ -36,6 +36,9 @@ const GS = 0x1d;
 /** impressora barata tem memória pequena: a imagem vai em faixas */
 const BAND = 128;
 
+/** trecho em branco a partir daqui vira avanço de papel: menos dados (o Bluetooth é lento) e o mesmo espaço */
+const BLANK_MIN = 8;
+
 /** avança n pontos (ESC J vai até 255 por vez) */
 function feedDots(n: number): Uint8Array {
   const out: number[] = [];
@@ -47,9 +50,28 @@ export function escpos(pages: readonly Bitmap[], c: Pick<PrinterConfig, "kind" |
   const parts: Uint8Array[] = [Uint8Array.of(ESC, 0x40, ESC, 0x61, 0x01)];
   for (const b of pages) {
     if (c.kind === "label") parts.push(feedDots(p.top));
-    for (let y = 0; y < b.height; y += BAND) {
-      const h = Math.min(BAND, b.height - y);
+    const blank = (y: number) => b.data.subarray(y * b.bytesPerRow, (y + 1) * b.bytesPerRow).every((v) => v === 0);
+    const blanks = (y: number) => {
+      let n = 0;
+      while (y + n < b.height && blank(y + n)) n++;
+      return n;
+    };
+    for (let y = 0; y < b.height; ) {
+      const skip = blanks(y);
+      if (skip >= BLANK_MIN) {
+        parts.push(feedDots(skip));
+        y += skip;
+        continue;
+      }
+      let h = skip;
+      while (y + h < b.height && h < BAND) {
+        const n = blanks(y + h);
+        if (n >= BLANK_MIN) break;
+        h = Math.min(BAND, h + n + 1);
+      }
+      h = Math.min(h, b.height - y);
       parts.push(Uint8Array.of(GS, 0x76, 0x30, 0, b.bytesPerRow & 255, b.bytesPerRow >> 8, h & 255, h >> 8), b.data.subarray(y * b.bytesPerRow, (y + h) * b.bytesPerRow));
+      y += h;
     }
     parts.push(feedDots(c.kind === "label" ? p.top + c.gap * p.mm : c.feed * p.mm));
     if (c.cut && c.kind === "roll") parts.push(Uint8Array.of(GS, 0x56, 0x42, 0));

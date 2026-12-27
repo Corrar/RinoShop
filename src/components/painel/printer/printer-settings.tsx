@@ -23,12 +23,11 @@ import {
   type ShowKey,
   type TextSize,
 } from "@/lib/printer/config";
-import { hasCopies, type TicketOrder } from "@/lib/printer/ticket";
-import type { Page } from "@/lib/printer/layout";
+import { hasCopies, type TicketOrder, type TicketStore } from "@/lib/printer/ticket";
 import { pollOutcome, toastSignedOut } from "../poll-outcome";
 import { SectionHead, SURFACE } from "../surface";
 import { choosePrinter, forgetPrinter, printerSupport, sendToPrinter, usePrinter, type PrinterVia } from "./device";
-import { drawPage, orderBytes, orderPages } from "./render";
+import { drawPage, orderBytes, orderPages, type Page } from "./render";
 import { printerStores } from "./state";
 
 const KINDS: { key: CopyKind; label: string; short: string; hint: string }[] = [
@@ -38,7 +37,9 @@ const KINDS: { key: CopyKind; label: string; short: string; hint: string }[] = [
   { key: "item", label: "Etiqueta por item", short: "Por item", hint: "Uma para cada unidade, para colar no pacote" },
 ];
 const SHOW: { key: ShowKey; label: string }[] = [
+  { key: "logo", label: "Logo" },
   { key: "store", label: "Nome da loja" },
+  { key: "cnpj", label: "CNPJ" },
   { key: "date", label: "Data e hora" },
   { key: "prices", label: "Preços e total" },
   { key: "payment", label: "Forma de pagamento" },
@@ -51,16 +52,19 @@ const TEXTS: { key: TextSize; label: string }[] = [
   { key: "L", label: "Grande" },
 ];
 
-/** Pedido de exemplo, com produtos da própria loja */
-function sampleOrder(products: { name: string; price: number }[], tz: BoardOrder["tz"]): TicketOrder {
+/** Pedido de exemplo, com produtos da própria loja: tem seção, adicional cobrado e observação, para a prévia mostrar tudo */
+function sampleOrder(products: SampleProduct[], tz: BoardOrder["tz"]): TicketOrder {
   const [a, b] = [products[0] ?? { name: "Produto da loja", price: 2500 }, products[1] ?? { name: "Outro produto", price: 1200 }];
-  const subtotal = a.price * 2 + b.price;
+  const extra = 400;
+  const subtotal = (a.price + extra) * 2 + b.price;
+  // loja que ainda não separou o cardápio em seções
+  const section = (p: SampleProduct) => (p.section && !/^destaques$/i.test(p.section.trim()) ? p.section : "Seção do cardápio");
   return {
     number: 128,
-    status: "NEW",
+    status: "ACCEPTED",
     items: [
-      { productId: "a", name: a.name, qty: 2, unitPrice: a.price, note: "Observação do cliente", options: [] },
-      { productId: "b", name: b.name, qty: 1, unitPrice: b.price, note: "", options: [] },
+      { productId: "a", name: a.name, qty: 2, unitPrice: a.price + extra, section: section(a), note: "Observação do cliente sai assim, em destaque", options: [{ id: "x", group: "Adicionais", name: "Adicional de exemplo", price: extra }] },
+      { productId: "b", name: b.name, qty: 1, unitPrice: b.price, section: section(b), note: "", options: [] },
     ],
     subtotal,
     discount: 0,
@@ -72,6 +76,7 @@ function sampleOrder(products: { name: string; price: number }[], tz: BoardOrder
     loyaltyDiscount: 0,
     customerName: "Cliente de exemplo",
     customerPhone: "18999990000",
+    customerOrders: 2,
     address: "Rua de Exemplo, 100, Centro",
     reference: "Portão azul",
     payment: "CASH",
@@ -80,18 +85,41 @@ function sampleOrder(products: { name: string; price: number }[], tz: BoardOrder
     preferredSlot: null,
     slotMinutes: null,
     professionalName: null,
-    createdAt: "2026-01-10T21:30:00.000Z",
+    createdAt: "2026-01-10T21:30:12.000Z",
+    acceptedAt: "2026-01-10T21:32:00.000Z",
+    etaMinutes: 40,
+    courier: null,
     tz,
   };
 }
 
-export function PrinterSettings({ slug, storeName, service, tz, products, team }: { slug: string; storeName: string; service: boolean; tz: BoardOrder["tz"]; products: { name: string; price: number }[]; team?: string }) {
+type SampleProduct = { name: string; price: number; section?: string | null };
+
+export function PrinterSettings({
+  slug,
+  storeName,
+  service,
+  logoUrl,
+  cnpj,
+  tz,
+  products,
+  team,
+}: {
+  slug: string;
+  storeName: string;
+  service: boolean;
+  logoUrl?: string | null;
+  cnpj?: string | null;
+  tz: BoardOrder["tz"];
+  products: SampleProduct[];
+  team?: string;
+}) {
   const stores = printerStores(slug);
   const config = useLocalStore(stores.config);
   const auto = useLocalStore(stores.auto);
   const save = (next: Partial<PrinterConfig>) => stores.config.set((c) => cleanConfig({ ...c, ...next }));
   const [order] = useState(() => sampleOrder(products, tz));
-  const store = { name: storeName, service };
+  const store: TicketStore = { name: storeName, service, logoUrl, cnpj };
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)] lg:gap-6">
@@ -483,30 +511,45 @@ function Advanced({ config, save }: { config: PrinterConfig; save: (c: Partial<P
 
 /* ---------------------------------- prévia ---------------------------------- */
 
-function Preview({ order, config, store, className }: { order: TicketOrder; config: PrinterConfig; store: { name: string; service: boolean }; className?: string }) {
+/** altura (px) da prévia fechada no celular */
+const PREVIEW_MAX = 560;
+
+function Preview({ order, config, store, className }: { order: TicketOrder; config: PrinterConfig; store: TicketStore; className?: string }) {
   const main = KINDS.find((k) => config.copies[k.key] > 0)?.key ?? "full";
   const [picked, setPicked] = useState<CopyKind | null>(null);
   const kind = picked ?? main;
   const [pages, setPages] = useState<Page[]>([]);
-  const { name, service } = store;
+  const { name, service, logoUrl, cnpj } = store;
   useEffect(() => {
     let stop = false;
-    void orderPages(order, config, { name, service }, kind).then((p) => {
+    void orderPages(order, config, { name, service, logoUrl, cnpj }, kind).then((p) => {
       if (!stop) setPages(p);
     });
     return () => {
       stop = true;
     };
-  }, [order, config, name, service, kind]);
+  }, [order, config, name, service, logoUrl, cnpj, kind]);
   const shown = pages.slice(0, 4);
+  const [open, setOpen] = useState(false);
+  // no celular a prévia começa pela metade; a altura sai da medida do papel, na mesma escala do desenho
+  const scale = Math.min(5, 300 / config.width) / paperDots(config).mm;
+  const long = shown.reduce((n, p) => n + p.height * scale + 36, 0) > PREVIEW_MAX;
   return (
     <section className={cn(SURFACE, "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 p-5 sm:p-6", className)} aria-label="Prévia da impressão">
       <SectionHead title="Prévia" caption={`Papel de ${paperLabel(config)}, com um pedido de exemplo.`} />
       <GlassTabs label="Via" kind="radio" size="sm" fill value={kind} onSelect={(k) => setPicked(k as CopyKind)} items={KINDS.map((k) => ({ key: k.key, label: k.short }))} />
-      <div className="grid max-h-[560px] justify-items-center gap-3 overflow-y-auto rounded-[20px] bg-sunken p-4">
-        {shown.map((p, i) => (
-          <Sheet key={i} page={p} config={config} />
-        ))}
+      <div className="relative overflow-hidden rounded-[20px] bg-sunken">
+        <div className={cn("grid justify-items-center gap-3 p-4", long && "lg:max-h-[max(560px,calc(100dvh-260px))] lg:overflow-y-auto lg:pb-16", long && !open && "max-lg:max-h-[560px] max-lg:overflow-hidden")}>
+          {shown.map((p, i) => (
+            <Sheet key={i} page={p} config={config} />
+          ))}
+        </div>
+        {long && <div aria-hidden className={cn("pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-linear-to-t from-sunken to-transparent", open && "max-lg:hidden", !open && "max-lg:h-28")} />}
+        {long && !open && (
+          <button type="button" onClick={() => setOpen(true)} className="absolute bottom-4 left-1/2 inline-flex h-11 -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-ink px-5 text-[14px] font-semibold text-on-ink shadow-float lg:hidden">
+            Ver comanda inteira <ChevronDown className="size-4" />
+          </button>
+        )}
       </div>
       {config.copies[kind] === 0 && <p className="text-[13px] leading-snug text-fg-2">Esta via está desligada em “O que imprimir”.</p>}
       {pages.length > shown.length && <p className="text-[13px] text-fg-2">E mais {pages.length - shown.length}.</p>}
@@ -522,7 +565,7 @@ function Sheet({ page, config }: { page: Page; config: PrinterConfig }) {
   }, [page, p.mm]);
   const label = config.kind === "label";
   // papel desenhado na proporção real, sem passar da largura da tela
-  const px = label ? Math.min(5, 300 / config.width) : 3.6;
+  const px = Math.min(5, 300 / config.width);
   const pct = (dots: number) => `${(dots / (config.width * p.mm)) * 100}%`;
   return (
     <div className={cn("max-w-full bg-white shadow-[0_2px_10px_rgb(0_0_0/.14)]", label ? "rounded-[6px]" : "rounded-[2px]")} style={{ width: config.width * px, padding: label ? `${pct(p.top)} ${pct(p.left)}` : `${pct(4 * p.mm)} ${pct(p.left)}` }}>

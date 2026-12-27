@@ -43,6 +43,8 @@ export function OrderDialog({
   printHref,
   slug,
   storeName,
+  logoUrl,
+  cnpj,
   storeCity,
   service = false,
 }: {
@@ -65,6 +67,8 @@ export function OrderDialog({
   onCourier?: (o: BoardOrder, courierId: string | null) => Promise<void>;
   slug: string;
   storeName: string;
+  logoUrl?: string | null;
+  cnpj?: string | null;
   /** endereço da comanda (muda na página da equipe) */
   printHref: string;
 }) {
@@ -438,7 +442,7 @@ export function OrderDialog({
         </div>
 
         <footer className="flex flex-wrap items-center gap-2 border-t border-line bg-card px-5 py-3.5 sm:px-6">
-          <PrintOrderButton o={o} slug={slug} storeName={storeName} service={service} href={printHref} />
+          <PrintOrderButton o={o} slug={slug} storeName={storeName} service={service} logoUrl={logoUrl} cnpj={cnpj} href={printHref} />
           {open && !cancelling && (
             <button type="button" onClick={() => setCancelling(true)} className="inline-flex h-11 items-center rounded-full px-3 text-[14px] font-semibold text-coral transition-colors hover:bg-coral-soft">
               Cancelar pedido

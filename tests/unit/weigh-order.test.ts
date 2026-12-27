@@ -104,7 +104,7 @@ describe("Pix do pedido a pesar", () => {
 });
 
 describe("papel da impressora", () => {
-  const words = (rows: readonly Row[]) => nb(rows.map((r) => (r.k === "pair" ? `${r.l}|${r.r}` : "t" in r ? r.t : `<${r.k}>`)).join("\n"));
+  const words = (rows: readonly Row[]) => nb(rows.map((r) => (r.k === "pair" ? `${r.l}|${r.r}` : r.k === "item" ? `${r.q} ${r.t}${r.r ? `|${r.r}` : ""}` : "t" in r ? r.t : `<${r.k}>`)).join("\n"));
   const order = (item: object, over: object = {}) =>
     ({
       number: 3, status: "ACCEPTED", items: [{ productId: "p", name: "Bolo", qty: 1, unitPrice: 20500, note: "", options: [kg, fill, top], ...item }],
@@ -117,16 +117,18 @@ describe("papel da impressora", () => {
     const o = order({ priceType: "ABOUT", measure: m() });
     expect(print(o, "kitchen")).toContain("1x Bolo\nPeso: 2 kg\n+ Recheio: Ninho");
     const full = print(o, "full");
-    expect(full).toContain("1x Bolo|≈ R$ 205,00");
-    expect(full).toContain("TOTAL|≈ R$ 212,00\nValor aproximado: o total certo sai ao pesar.");
-    expect(print(o, "delivery")).toContain("Valor a confirmar com a loja");
-    expect(print(o, "delivery")).not.toContain("RECEBER");
+    expect(full).toContain("1x Bolo|aprox. 205,00");
+    expect(full).toContain("Total aproximado|212,00");
+    expect(full).toContain("VALOR APROXIMADO\nO total certo sai ao pesar.");
+    expect(full).not.toMatch(/Cobrar:|^TOTAL/m);
+    expect(print(o, "delivery")).toContain("VALOR APROXIMADO\nConfirme o valor com a loja antes de cobrar.");
+    expect(print(o, "delivery")).not.toContain("Cobrar:");
   });
   it("com a entrega também a combinar, continua pedindo para combinar", () =>
-    expect(print(order({ priceType: "ABOUT", measure: m() }, { deliveryCharged: null, total: 20500 }), "full")).toContain("Valor em aberto: combine"));
+    expect(print(order({ priceType: "ABOUT", measure: m() }, { deliveryCharged: null, total: 20500 }), "full")).toContain("VALOR A CONFIRMAR\nCombine o valor com o cliente."));
   it("pesado: valor fechado", () => {
     const o = order({ measure: m({ amount: 2150, done: true }), unitPrice: 21850, options: [{ ...kg, name: "2,15 kg (pediu 2 kg)" }] }, { subtotal: 21850, total: 22550 });
-    expect(print(o, "delivery")).toContain("RECEBER|R$ 225,50");
+    expect(print(o, "delivery")).toContain("COBRAR NA ENTREGA\nCobrar: 225,50");
     expect(print(o, "full")).toContain("Peso: 2,15 kg (pediu 2 kg)");
   });
 });

@@ -39,6 +39,12 @@ export function documentError(digits: string): string | null {
   return null;
 }
 
+/** CNPJ da loja para sair no papel; CPF (loja de pessoa física) ou número errado = null */
+export function publicCnpj(document: string | null | undefined): string | null {
+  const digits = (document ?? "").replace(/\D/g, "");
+  return validCnpj(digits) ? formatDocument(digits) : null;
+}
+
 /** 12.345.678/0001-90 · 123.456.789-09 */
 export function formatDocument(digits: string) {
   if (digits.length === 14) return digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");

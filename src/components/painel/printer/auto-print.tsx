@@ -27,7 +27,7 @@ type WakeLock = { release(): Promise<void> };
  * impresso depois de a impressora receber tudo: se ela estiver desligada, o pedido espera. Se parou
  * no meio, ou a página recarregou no meio, não repete sozinho (sairia em dobro): pergunta para a loja.
  */
-export function AutoPrint({ slug, storeName, service, team }: { slug: string; storeName: string; service: boolean; team?: string }) {
+export function AutoPrint({ slug, storeName, service, logoUrl, cnpj, team }: { slug: string; storeName: string; service: boolean; logoUrl?: string | null; cnpj?: string | null; team?: string }) {
   const stores = printerStores(slug);
   const auto = useLocalStore(stores.auto);
   const half = useLocalStore(stores.half);
@@ -53,7 +53,7 @@ export function AutoPrint({ slug, storeName, service, team }: { slug: string; st
     busy.current = true;
     const printAll = async () => {
       // relê a cada pedido: o botão Imprimir pode ter acabado de imprimir
-      for (let o = pending()[0]; o; o = pending()[0]) await printOrder(slug, o, { name: storeName, service }, true);
+      for (let o = pending()[0]; o; o = pending()[0]) await printOrder(slug, o, { name: storeName, service, logoUrl, cnpj }, true);
       setFailed(false);
     };
     try {
@@ -69,7 +69,7 @@ export function AutoPrint({ slug, storeName, service, team }: { slug: string; st
       setWaiting(list.map((o) => orderNumber(o.number)));
       checkStuck();
     }
-  }, [slug, storeName, service, checkStuck]);
+  }, [slug, storeName, service, logoUrl, cnpj, checkStuck]);
 
   useEffect(() => {
     if (auto.on) checkStuck();
@@ -173,7 +173,7 @@ export function AutoPrint({ slug, storeName, service, team }: { slug: string; st
           <button
             type="button"
             onClick={() =>
-              void printOrder(slug, o, { name: storeName, service })
+              void printOrder(slug, o, { name: storeName, service, logoUrl, cnpj })
                 .catch((e: unknown) => toast.error(e instanceof Error ? e.message : "Não deu para imprimir."))
                 .finally(() => void run())
             }

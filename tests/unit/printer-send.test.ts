@@ -183,7 +183,8 @@ describe("enviar para a impressora", () => {
     const p = await openPage();
     printer.room = 2;
     const sending = p.sendToPrinter(ticket()).catch(() => {});
-    await vi.waitFor(() => expect(got).toHaveLength(2));
+    // olha a cada 1 ms: no padrão (50 ms) sobrava pouco dos 75 ms sem resposta, e num computador cheio a trava já tinha caído
+    await vi.waitFor(() => expect(got).toHaveLength(2), { interval: 1 });
     const free = p.whenFree(() => void log.push("livre"));
     await new Promise((r) => setTimeout(r, 20));
     expect(log).not.toContain("livre");

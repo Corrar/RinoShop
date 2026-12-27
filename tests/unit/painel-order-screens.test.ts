@@ -32,7 +32,7 @@ const words = (html: string) => nb(html).replace(/<[^>]+>/g, "|").replace(/\|+/g
 const dialog = (o: BoardOrder) =>
   renderToStaticMarkup(createElement(OrderDialog, { o, now: Date.parse("2026-12-20T13:00:00Z"), onClose() {}, onAdvance: async () => true, onCancel: async () => true, onPixPaid: async () => true, slug: "loja", storeName: "Loja", storeCity: "Cidade", printHref: "/x" }));
 const weigh = (o: BoardOrder) => renderToStaticMarkup(createElement(OrderWeighDialog, { o, onClose() {}, onConfirm: async () => ({ ok: true as const }) }));
-const ticket = (o: BoardOrder) => renderToStaticMarkup(createElement(OrderTicket, { o, storeName: "Loja", service: false }));
+const ticket = (o: BoardOrder) => renderToStaticMarkup(createElement(OrderTicket, { o, slug: "loja", at: "2026-12-20T13:00:00.000Z", storeName: "Loja", service: false }));
 
 describe("troco", () => {
   const short = { payment: "CASH", changeFor: 21000, total: 21850 };
@@ -47,7 +47,7 @@ describe("troco", () => {
   it("no pedido, na comanda e na entrega", () => {
     const o = order({ status: "READY", ...short, subtotal: 21850, items: [{ ...cake, priceType: undefined, unitPrice: 21850, measure: { ...kg, amount: 2150, done: true } }] });
     expect(words(dialog(o))).toContain("Dinheiro · troco a combinar (pediu para R$ 210,00)");
-    expect(words(ticket(o))).toContain("Troco|a combinar (pediu para R$ 210,00)");
+    expect(words(ticket(o))).toContain("Troco:|a combinar (pediu para 210,00)");
     const door = charge({ ...short, paid: false, openPrice: false } as unknown as Parameters<typeof charge>[0]);
     expect(nb(door.hint!)).toBe("O troco é a combinar: o cliente ia pagar com R$ 210,00, menos que o total.");
   });
@@ -110,7 +110,7 @@ describe("listas de valores", () => {
     const item = { ...cake, unitPrice: 15000, options };
     const list = [order(), order({ items: [item] }), order({ items: [item, { ...quote, priceType: undefined, unitPrice: 800 }], subtotal: 15800, total: 14220, discount: 1580, couponCode: "DEZ", off: undefined })];
     for (const o of list) for (const html of [dialog(o), weigh(o), ticket(o)]) expect(loose(html)).toBe(0);
-    expect(words(ticket(order()))).toContain("Valor aproximado: falta pesar");
+    expect(words(ticket(order()))).toContain("VALOR APROXIMADO|O total certo sai ao pesar.");
     expect(words(dialog(order()))).toContain("Valor aproximado: ao marcar pronto");
     expect(words(weigh(list[2]))).toContain("O desconto do cupom DEZ é refeito");
     expect(words(weigh(list[1]))).toContain("O cliente viu cerca de");

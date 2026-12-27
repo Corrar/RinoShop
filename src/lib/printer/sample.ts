@@ -8,5 +8,5 @@ export const sampleProducts = (storeId: string) =>
     where: { storeId, price: { gt: 0 }, measure: { equals: Prisma.AnyNull }, priceType: { not: "QUOTE" } },
     orderBy: [{ available: "desc" }, { sortOrder: "asc" }, { createdAt: "asc" }],
     take: 2,
-    select: { name: true, price: true },
+    select: { name: true, price: true, section: true },
   });

@@ -1,116 +1,119 @@
-import { isScheduled } from "@/lib/scheduled-order";
-import { splitChoiceNote } from "@/lib/choice-ask";
-import { answerLabel } from "@/lib/service-questions";
+"use client";
+
+import type { CSSProperties, ReactNode } from "react";
 import type { BoardOrder } from "@/lib/orders";
-import { isTimedSlot, orderSlotDateText } from "@/lib/preferred-slot";
-import { changePair } from "@/lib/change-for";
-import { orderNumber, orderStatusLabel } from "@/lib/constants";
-import { date, money } from "@/lib/format";
-import { itemPriceText, orderTotalText, priceEstimate, showsSubtotal } from "@/lib/price-type";
-import { leadBadge } from "@/lib/made-to-order";
-import { optionText } from "@/lib/printer/ticket";
-import { isMeasurePart, needsWeighing } from "@/lib/measure";
-import { byWeight } from "@/lib/weigh-view";
+import { orderStatusLabel } from "@/lib/constants";
+import { splitEmoji } from "@/lib/printer/emoji";
+import { orderTickets, type Row, type RowSize, type TicketStore } from "@/lib/printer/ticket";
+import { isScheduled } from "@/lib/scheduled-order";
+import { cn } from "@/lib/utils";
+import { useLocalStore } from "@/components/site/cart/local-store";
 import { PrintButton } from "./print-button";
-import { orderDeliveryText, orderDiscounts } from "@/lib/cart";
+import { ticketFont } from "./printer/font";
+import { printerStores } from "./printer/state";
+import { TicketLogo } from "./printer/ticket-logo";
 
-const PAY: Record<string, string> = { PIX: "Pix", CARD: "Cartão", CASH: "Dinheiro" };
+/** letra de cada linha em relação à do texto comum, como no papel da impressora */
+const EM: Record<RowSize, number> = { xs: 0.83, sm: 1, md: 1.125, mg: 1.25, lg: 1.375, xl: 2.25 };
+const PAD = { 0: "0px", 1: "var(--qt)", 2: "calc(var(--qt) + 0.75em)" } as const;
 
-/** Comanda para impressora térmica (58/80 mm) ou A4: painel do dono e página da equipe */
-export function OrderTicket({ o, storeName, service }: { o: BoardOrder; storeName: string; service: boolean }) {
-  const off = orderDiscounts(o);
-  const change = changePair(o);
-  const phone = o.customerPhone.replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3");
+/** Letra esticada para cima, palavra por palavra (assim o nome comprido ainda quebra de linha) */
+function Tall({ t }: { t: string }) {
+  return t.split(" ").map((w, i) => (
+    <span key={i}>
+      {i > 0 && " "}
+      <span className="inline-block scale-y-[1.4]">{w}</span>
+    </span>
+  ));
+}
+
+/** Na faixa preta, o emoji vai num quadradinho branco: o ❌ vermelho sumiria na impressora térmica */
+const onBlack = (t: string): ReactNode => splitEmoji(t).map((p, i) => (p.emoji ? <span key={i} className="rounded-[2px] bg-white">{p.t}</span> : p.t));
+/** as linhas seguintes alinham depois do sinal ou da quantidade (a letra tem largura fixa) */
+const hanging = (n = 0, left: string = PAD[0]): CSSProperties => ({ paddingLeft: `calc(${left} + ${n}ch)`, textIndent: `-${n}ch` });
+
+function Line({ r, logoUrl }: { r: Row; logoUrl?: string | null }) {
+  if (r.k === "logo") return logoUrl ? <TicketLogo url={logoUrl} /> : null;
+  if (r.k === "gap") return <div className="h-[0.45em]" />;
+  if (r.k === "rule") return <hr className="my-[0.4em] border-0 border-t border-dashed border-black" />;
+  const tall = "tall" in r && Boolean(r.tall);
+  const style: CSSProperties = { fontSize: `${EM[r.s]}em`, lineHeight: tall ? 1.74 : 1.24 };
+  const text = (t: string): ReactNode => (tall ? <Tall t={t} /> : t);
+  if (r.k === "band")
+    return (
+      <p style={style} className="my-[0.12em] text-center font-extrabold uppercase">
+        <span className={cn("bg-black text-white", r.fit ? "inline-block px-[0.45em]" : "block px-[0.3em] py-[0.15em]")}>{tall ? text(r.t) : onBlack(r.t)}</span>
+      </p>
+    );
+  if (r.k === "note")
+    return (
+      <p style={{ ...style, paddingLeft: PAD[1] }} className="font-extrabold [overflow-wrap:anywhere]">
+        <span className="bg-black box-decoration-clone px-[0.18em] py-[0.08em] text-white">{onBlack(r.t)}</span>
+      </p>
+    );
+  if (r.k === "text")
+    return (
+      <p style={{ ...style, ...hanging(r.hang, PAD[r.in ?? 0]) }} className={cn("[overflow-wrap:anywhere]", r.center && "text-center", r.b && "font-extrabold")}>
+        {text(r.t)}
+      </p>
+    );
+  if (r.k === "item")
+    // o valor flutua à direita: da segunda linha em diante o nome usa a largura toda
+    return (
+      <div style={{ ...style, paddingLeft: PAD[1] }} className="flow-root font-extrabold [overflow-wrap:anywhere]">
+        {r.r && <span className="float-right ml-[1ch] max-w-[60%] text-right">{r.r}</span>}
+        <span className="-ml-[var(--qt)] inline-block w-[var(--qt)]">{r.q}</span>
+        {r.t}
+      </div>
+    );
+  return (
+    <div style={{ ...style, paddingLeft: PAD[r.in ?? 0] }} className={cn("flex justify-between", r.b && "font-extrabold")}>
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]" style={hanging(r.hang)}>
+        {text(r.l)}
+      </span>
+      {r.r && <span className="ml-[1ch] max-w-[60%] text-right">{text(r.r)}</span>}
+    </div>
+  );
+}
+
+/** Item com o título da seção e os detalhes, contas, cobrança: cada bloco fica inteiro na mesma folha */
+function blocksOf(rows: readonly Row[]): Row[][] {
+  const out: Row[][] = [];
+  rows.forEach((r, i) => {
+    const blank = r.k === "gap" || r.k === "rule";
+    if (blank || !i || out[out.length - 1][0].k === "gap" || out[out.length - 1][0].k === "rule") out.push([r]);
+    else out[out.length - 1].push(r);
+  });
+  return out;
+}
+
+/**
+ * Comanda impressa pelo sistema (térmica de 58/80 mm instalada no aparelho, ou A4): painel do dono e
+ * página da equipe. As linhas são as mesmas da impressora conectada (lib/printer/ticket.ts), com o que a
+ * loja escolheu mostrar neste aparelho. `at`: hora da impressão, dita pelo servidor.
+ */
+export function OrderTicket({ o, slug, at, storeName, service, logoUrl, cnpj }: { o: BoardOrder; slug: string; at: string; storeName: string; service: boolean; logoUrl?: string | null; cnpj?: string | null }) {
+  const config = useLocalStore(printerStores(slug).config);
+  const logo = config.show.logo ? logoUrl : null;
+  const store: TicketStore = { name: storeName, service, logoUrl: logo, cnpj };
+  const { rows } = orderTickets(o, config, store, "full", new Date(at))[0];
+  const qty = Math.max(...rows.map((r) => (r.k === "item" ? r.q.length : 0)));
 
   return (
     <div className="grid justify-items-center gap-4">
-      <PrintButton />
-      <article className="print-area w-full max-w-[320px] rounded-[12px] bg-white p-5 font-mono text-[12.5px] leading-snug text-black shadow-float">
-        <header className="border-b border-dashed border-black pb-2 text-center">
-          <p className="text-[15px] font-bold">{storeName}</p>
-          <p>Pedido pelo Vitraa</p>
-        </header>
-        <div className="border-b border-dashed border-black py-2 text-center">
-          <p className="text-[22px] font-bold">{orderNumber(o.number)}</p>
-          <p>{date(o.createdAt, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: o.tz })}</p>
-          <p className="font-bold uppercase">{o.mode === "DELIVERY" ? (service ? "No endereço do cliente" : "Entrega") : o.mode === "PICKUP" ? (service ? "No local" : "Retirada") : "Combinar"}</p>
-          {orderSlotDateText(o) && (
-            <p className="font-bold">
-              {isScheduled(o) ? "AGENDADO PARA" : isTimedSlot(o.preferredSlot) ? "MARCADO" : "PREFERE"}: {orderSlotDateText(o).toUpperCase()}
-            </p>
-          )}
-          {o.status === "CANCELLED" && <p className="font-bold">*** CANCELADO ***</p>}
-        </div>
-        <ul className="grid gap-1 border-b border-dashed border-black py-2">
-          {o.items.map((it, i) => (
-            <li key={i}>
-              <div className="flex justify-between gap-2">
-                <span>
-                  <b>{it.qty}x</b> {it.name}
-                </span>
-                <span className="shrink-0">{itemPriceText(it)}</span>
-              </div>
-              {it.leadDays ? <p className="pl-4 font-bold">{leadBadge(it.leadDays)}</p> : null}
-              {it.options.map((o) => (
-                // quanto é (por kg ou medida) não é adicional: sai em destaque, sem o "+"
-                <p key={o.id || o.name} className={isMeasurePart(o.id) ? "pl-4 font-bold" : "pl-4"}>
-                  {isMeasurePart(o.id) ? "" : "+ "}
-                  {optionText(o)}
-                </p>
+      <PrintButton logoUrl={logo} />
+      <p className="text-[13px] text-fg-2 print:hidden">Status: {orderStatusLabel(o.status, o.mode, service, Boolean(o.leadTimeDays), isScheduled(o))}</p>
+      {/* o navegador tira fundo preto ao imprimir: sem o -adjust, a letra branca das faixas sumiria */}
+      <article className={cn(ticketFont.className, "print-area @container w-full max-w-[340px] rounded-[4px] bg-white p-5 font-medium text-black shadow-float [-webkit-print-color-adjust:exact] [print-color-adjust:exact]")}>
+        <div className="text-[clamp(10.5px,4.7cqi,14px)]" style={{ "--qt": `${(qty + 1) / 2}em` } as CSSProperties}>
+          {blocksOf(rows).map((b, i) => (
+            <div key={i} className="break-inside-avoid">
+              {b.map((r, j) => (
+                <Line key={j} r={r} logoUrl={logo} />
               ))}
-              {it.answers?.map((a) => (
-                <p key={a.q} className="pl-4">
-                  {answerLabel(a.q)} <b>{a.a}</b>
-                </p>
-              ))}
-              {splitChoiceNote(it.note).choices.map((c) => (
-                <p key={c.key} className="pl-4">
-                  {c.key}: <b>{c.value}</b>
-                </p>
-              ))}
-              {splitChoiceNote(it.note).rest && <p className="pl-4 font-bold">OBS: {splitChoiceNote(it.note).rest}</p>}
-            </li>
+            </div>
           ))}
-        </ul>
-        <div className="border-b border-dashed border-black py-2">
-        <dl className="grid gap-0.5">
-          {showsSubtotal(o.subtotal, priceEstimate(o.items.map((i) => i.priceType))) && (
-            <div className="flex justify-between"><dt>Subtotal</dt><dd>{money(o.subtotal)}</dd></div>
-          )}
-          {off.items > 0 && <div className="flex justify-between"><dt>Desconto{o.couponCode ? ` ${o.couponCode}` : ""}</dt><dd>-{money(off.items)}</dd></div>}
-          {off.loyalty > 0 && <div className="flex justify-between"><dt>Prêmio do cartão fidelidade</dt><dd>-{money(off.loyalty)}</dd></div>}
-          {o.mode === "DELIVERY" && (
-            <div className="flex justify-between gap-2">
-              <dt>Entrega</dt>
-              <dd className="text-right">{orderDeliveryText(o, off.delivery, o.couponCode)}</dd>
-            </div>
-          )}
-          {o.gift && (
-            <div className="flex justify-between gap-2 font-bold">
-              <dt>BRINDE{o.couponCode ? ` ${o.couponCode}` : ""}</dt>
-              <dd className="text-right">{o.gift}</dd>
-            </div>
-          )}
-          <div className="flex justify-between text-[15px] font-bold"><dt>TOTAL</dt><dd>{orderTotalText(o)}</dd></div>
-          <div className="flex justify-between">
-            <dt>Pagamento</dt>
-            <dd>{o.payment ? PAY[o.payment] : "A combinar"}</dd>
-          </div>
-          {o.payment === "CASH" && <div className="flex justify-between gap-2"><dt>{change[0]}</dt><dd className="text-right">{change[1]}</dd></div>}
-        </dl>
-        {needsWeighing(o.items) && <p className="mt-0.5">Valor aproximado: falta {byWeight(o.items) ? "pesar" : "medir"}</p>}
         </div>
-        <div className="py-2">
-          <p className="font-bold">{o.customerName}</p>
-          <p>{phone}</p>
-          {o.mode === "DELIVERY" && (
-            <>
-              <p className="mt-1">{o.address}</p>
-              {o.reference && <p>Ref.: {o.reference}</p>}
-            </>
-          )}
-        </div>
-        <p className="border-t border-dashed border-black pt-2 text-center">Status: {orderStatusLabel(o.status, o.mode, service, Boolean(o.leadTimeDays), isScheduled(o))}</p>
       </article>
     </div>
   );

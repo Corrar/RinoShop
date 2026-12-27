@@ -39,6 +39,7 @@ import { DeviceAccount } from "@/components/site/cart/customer-seed";
 import { OrderAlert } from "@/components/painel/order-alert";
 import { AutoPrint } from "@/components/painel/printer/auto-print";
 import { countNewOrders } from "@/lib/orders";
+import { printStore } from "@/lib/printer/store";
 import { getQuoteDesk } from "@/lib/queries/quote-desk";
 import { acceptingNow, pauseKey } from "@/lib/order-pause";
 import { isAndroidApp } from "@/lib/app-mode-server";
@@ -277,7 +278,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
     >
       <OrderAlert initialCount={newOrders} slug={store.slug} lastNumber={store.orderSeq} quotes={quotes} pause={pauseKey(acceptingNow(store), store.pausedUntil?.toISOString() ?? null)} />
       <DeviceAccount user={{ id: user.id, name: user.name, phone: user.phone }} />
-      <AutoPrint slug={store.slug} storeName={store.name} service={isService} />
+      <AutoPrint slug={store.slug} {...printStore(store)} />
       {children}
     </AppShell>
   );

@@ -1,7 +1,10 @@
-import { baseScale, layoutTicket, type Page } from "@/lib/printer/layout";
+import { BASELINE, baseScale, layoutTicket, type Page as Sheet } from "@/lib/printer/layout";
 import { paperDots, type CopyKind, type PrinterConfig } from "@/lib/printer/config";
+import { emojiInk, splitEmoji } from "@/lib/printer/emoji";
 import { encodePages, toBitmap } from "@/lib/printer/encode";
 import { orderTickets, type TicketOrder, type TicketStore } from "@/lib/printer/ticket";
+import { ticketFont } from "./font";
+import { loadLogo, logoArt, within } from "./logo";
 
 /* Desenha a comanda no navegador: a prévia da tela e o papel saem do mesmo desenho */
 
@@ -11,19 +14,43 @@ function context() {
   return ctx;
 }
 
-const fontOf = (px: number, bold: boolean, family: string) => `${bold ? 800 : 500} ${px}px ${family}`;
+const fontOf = (px: number, bold: boolean) => `${bold ? 800 : 500} ${px}px ${ticketFont.style.fontFamily}`;
+/** a letra da comanda só é baixada quando alguém imprime; se demorar, sai com a do aparelho */
+const fontReady = () => within(Promise.all([document.fonts?.load(fontOf(24, false)), document.fonts?.load(fontOf(24, true))]), 4000);
+
+/** Folha pronta para desenhar: o encaixe e de quem é a logo */
+export type Page = Sheet & { logo: string | null };
 
 /** Páginas de um pedido. `only` monta só uma via (prévia), mesmo que a loja tenha posto zero dela. */
 export async function orderPages(o: TicketOrder, c: PrinterConfig, store: TicketStore, only?: CopyKind): Promise<Page[]> {
-  await document.fonts?.ready;
-  const family = getComputedStyle(document.body).fontFamily;
+  const tickets = orderTickets(o, c, store, only);
+  const url = tickets.some((t) => t.rows.some((r) => r.k === "logo")) ? (store.logoUrl ?? null) : null;
+  const [logo] = await Promise.all([loadLogo(url), fontReady()]);
   const ctx = context();
   const p = paperDots(c);
   const measure = (t: string, px: number, bold: boolean) => {
-    ctx.font = fontOf(px, bold, family);
+    ctx.font = fontOf(px, bold);
     return ctx.measureText(t).width;
   };
-  return orderTickets(o, c, store, only).flatMap((t) => layoutTicket(t.rows, { width: p.width, height: p.height, mm: p.mm, text: c.text, title: t.title, measure }));
+  return tickets.flatMap((t) => layoutTicket(t.rows, { width: p.width, height: p.height, mm: p.mm, text: c.text, title: t.title, alert: t.alert, measure, logo }).map((page) => ({ ...page, logo: url })));
+}
+
+/** Emoji em uma cor só: no preto da faixa, o ❌ colorido sumiria. `y` é a linha em que a letra se apoia. */
+function drawEmoji(ctx: CanvasRenderingContext2D, t: string, x: number, y: number, tall: number, white: boolean) {
+  const { font } = ctx;
+  const px = Number.parseFloat(font.match(/([\d.]+)px/)?.[1] ?? "24");
+  const [w, h, base] = [Math.ceil(ctx.measureText(t).width) + 4, Math.ceil(px * 1.5 * tall), Math.round(px * 1.15 * tall)];
+  const one = context();
+  one.canvas.width = w;
+  one.canvas.height = h;
+  one.font = font;
+  one.setTransform(1, 0, 0, tall, 2, base);
+  one.fillText(t, 0, 0);
+  const image = one.getImageData(0, 0, w, h);
+  const v = white ? 255 : 0;
+  emojiInk(image.data, w, h).forEach((on, i) => image.data.set([v, v, v, on ? 255 : 0], i * 4));
+  one.putImageData(image, 0, 0);
+  ctx.drawImage(one.canvas, Math.round(x) - 2, y - base);
 }
 
 export function drawPage(canvas: HTMLCanvasElement, page: Page, mm: number) {
@@ -31,20 +58,33 @@ export function drawPage(canvas: HTMLCanvasElement, page: Page, mm: number) {
   canvas.height = page.height;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) throw new Error("canvas");
-  const family = getComputedStyle(document.body).fontFamily;
   // sempre preto no branco, também no modo escuro: é papel
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, page.width, page.height);
   ctx.fillStyle = "#000";
-  ctx.textBaseline = "top";
+  ctx.textBaseline = "alphabetic";
   const line = Math.max(1, Math.round(baseScale(page.width, mm, "M") * 2));
   for (const x of page.pieces) {
     if (x.k === "fill") ctx.fillRect(x.x, x.y, x.w, x.h);
-    else if (x.k === "dash") for (let i = 0; i < page.width; i += line * 6) ctx.fillRect(i, x.y, line * 3, line);
-    else {
+    else if (x.k === "dash") for (let i = 0; i < page.width; i += line * 5) ctx.fillRect(i, x.y, line * 3, line);
+    else if (x.k === "logo") {
+      const art = page.logo && logoArt(page.logo, x.w, x.h);
+      if (art) ctx.drawImage(art, x.x, x.y);
+    } else {
       ctx.fillStyle = x.white ? "#fff" : "#000";
-      ctx.font = fontOf(x.px, x.bold, family);
-      ctx.fillText(x.text, x.x, x.y + Math.round(x.px * 0.12));
+      ctx.font = fontOf(x.px, x.bold);
+      const tall = x.tall ?? 1;
+      const y = x.y + Math.round(x.px * BASELINE * tall);
+      let at = x.x;
+      for (const part of splitEmoji(x.text)) {
+        if (part.emoji) drawEmoji(ctx, part.t, at, y, tall, Boolean(x.white));
+        else {
+          ctx.setTransform(1, 0, 0, tall, at, y);
+          ctx.fillText(part.t, 0, 0);
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+        }
+        at += ctx.measureText(part.t).width;
+      }
       ctx.fillStyle = "#000";
     }
   }

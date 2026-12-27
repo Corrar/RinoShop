@@ -14,7 +14,7 @@ export type CopyKind = (typeof COPY_KINDS)[number];
 export const COPIES_MAX = 3;
 export const FOOTER_MAX = 80;
 
-export const SHOW_KEYS = ["store", "date", "prices", "payment", "phone", "address"] as const;
+export const SHOW_KEYS = ["logo", "store", "cnpj", "date", "prices", "payment", "phone", "address"] as const;
 export type ShowKey = (typeof SHOW_KEYS)[number];
 
 export type PrinterConfig = {
@@ -68,7 +68,7 @@ export const DEFAULT_CONFIG: PrinterConfig = {
   lang: "escpos",
   text: "M",
   copies: { full: 1, kitchen: 0, delivery: 0, item: 0 },
-  show: { store: true, date: true, prices: true, payment: true, phone: true, address: true },
+  show: { logo: true, store: true, cnpj: true, date: true, prices: true, payment: true, phone: true, address: true },
   footer: "",
   cut: false,
   feed: 12,

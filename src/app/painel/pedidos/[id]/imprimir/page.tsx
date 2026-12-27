@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { requireMerchant } from "@/lib/auth";
 import { getBoardOrder } from "@/lib/orders";
 import { OrderTicket } from "@/components/painel/order-ticket";
-import { storeKindOf } from "@/lib/verticals";
+import { printStore } from "@/lib/printer/store";
 
 export const metadata: Metadata = { title: "Comanda" };
 
@@ -12,5 +12,5 @@ export default async function PrintOrderPage({ params }: PageProps<"/painel/pedi
   const { store } = await requireMerchant();
   const o = await getBoardOrder(store.id, id);
   if (!o) notFound();
-  return <OrderTicket o={o} storeName={store.name} service={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service"} />;
+  return <OrderTicket o={o} slug={store.slug} at={new Date().toISOString()} {...printStore(store)} />;
 }
