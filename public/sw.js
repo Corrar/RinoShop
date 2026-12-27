@@ -1,12 +1,19 @@
 /* RinoShop — service worker
- * - Página /offline guardada para quando a internet cai (nada de tela do Chrome).
- * - Arquivos estáticos com hash (/_next/static) e ilustrações (/emoji, /icons)
+ * - Páginas do cliente que a pessoa já abriu (início, lojas, pedidos…) ficam guardadas no aparelho e
+ *   abrem sem internet. Com internet a página vem sempre da rede: a guardada só entra quando a rede
+ *   falha ou demora demais.
+ * - As guardadas são de UMA conta: quando ela sai ou troca, todas somem. Painel, admin, equipe, login e
+ *   motoboys nunca são guardados: só entra página com a marca `data-vitraa-conta` (offline-copy.tsx).
+ * - Página /offline para o que não foi guardado (nada de tela do Chrome).
+ * - Arquivos estáticos com hash (/_next/static), ilustrações (/emoji, /icons) e fotos das lojas
  *   em cache para abrir mais rápido.
- * - Páginas e dados NUNCA vão para o cache (podem ter dados da conta).
  */
-const VERSION = "rs-v6";
+const VERSION = "rs-v7";
 const SHELL = `${VERSION}-shell`;
 const ASSETS = `${VERSION}-assets`;
+/** o nome também é usado pela tela /offline (src/app/offline/saved-pages.ts) */
+const PAGES = `${VERSION}-pages`;
+const IMAGES = `${VERSION}-images`;
 const OFFLINE_URL = "/offline";
 /** a página offline é atualizada (com o CSS/JS do deploy atual) no máximo uma vez por dia */
 const OFFLINE_MAX_AGE = 24 * 60 * 60 * 1000;
@@ -66,13 +73,253 @@ async function trim() {
   const cache = await caches.open(ASSETS);
   const keys = await cache.keys();
   if (keys.length <= MAX_ASSETS) return;
-  await Promise.all(keys.slice(0, keys.length - MAX_ASSETS).map((k) => cache.delete(k)));
+  // o CSS e o JS de uma página guardada ficam enquanto ela ficar: sem eles ela abriria quebrada
+  const used = new Set();
+  const pages = await caches.open(PAGES);
+  for (const k of await pages.keys()) {
+    const res = await pages.match(k);
+    for (const u of ((res && res.headers.get(H_FILES)) || "").split(" ")) if (u) used.add(new URL(u, self.location.origin).href);
+  }
+  await Promise.all(keys.slice(0, keys.length - MAX_ASSETS).filter((k) => !used.has(k.url)).map((k) => cache.delete(k)));
+}
+
+/* --------------------------------------------------------------------------
+   Páginas guardadas para abrir sem internet
+   -------------------------------------------------------------------------- */
+
+const H_SAVED = "x-vitraa-salvo"; // quando (ms)
+const H_FILES = "x-vitraa-arquivos"; // CSS e JS que ela usa
+const H_TITLE = "x-vitraa-titulo";
+const H_CITY = "x-vitraa-cidade";
+/** de quem são as páginas guardadas ("" = sem login) */
+const ACCOUNT_AT = "/__conta";
+const MAX_PAGES = 30;
+const PAGE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
+/** rede lenta: com uma cópia no aparelho, não deixa a pessoa olhando para a tela parada */
+const SLOW_MS = 8000;
+const MAX_IMAGES = 250;
+
+const SAVED_PATH = /^\/(?:(?:buscar|cupons|favoritos|pedidos|perfil|ajuda)?|(?:categoria|loja|pedido|orcamento)\/[^/]+)$/;
+const isSavedPath = (path) => SAVED_PATH.test(path);
+/** pedido e orçamento de quem não tem conta só abrem com o código do link (?t=) */
+const NEEDS_TOKEN = /^\/(?:pedido|orcamento)\//;
+const onlyParams = (url, ok) => [...url.searchParams.keys()].every((k) => ok.test(k));
+/** com ?from=… e afins a página pode vir diferente: quem guarda é o pedido da tela, com o endereço limpo */
+const isSavedUrl = (url) => isSavedPath(url.pathname) && onlyParams(url, NEEDS_TOKEN.test(url.pathname) ? /^t$/ : /^$/);
+/**
+ * A cópia é do endereço limpo. Nas listas e no Perfil, filtro ou aba mostram outra coisa: só serve com o que não
+ * muda a tela. Na loja, "pedir de novo" e "avaliar" precisam do servidor: a tela offline guarda o endereço e tenta de novo.
+ */
+const servesQuery = (url) =>
+  /^\/(?:loja|pedido|orcamento)\//.test(url.pathname)
+    ? !["pedido", "avaliar", "mudar", "nota"].some((k) => url.searchParams.has(k))
+    : onlyParams(url, /^(?:app|conta|from|origem|intro|t|utm_\w+|fbclid|gclid)$/);
+/** o que muda rápido é guardado de novo antes */
+const freshFor = (path) => (/^\/(?:pedidos|pedido|orcamento)/.test(path) ? 2 : 30) * 60 * 1000;
+
+/** Uma gravação de cada vez: sair da conta no meio de uma não pode deixar página da conta antiga para trás */
+let queue = Promise.resolve();
+function inOrder(job) {
+  const run = queue.then(job, job);
+  queue = run.catch(() => {});
+  return run;
+}
+
+async function savedAccount() {
+  const hit = await caches.match(ACCOUNT_AT, { cacheName: PAGES });
+  return hit ? hit.text() : null;
+}
+
+/** muda a cada troca de conta: a página pedida antes dela não manda mais no aparelho */
+let accountTurn = 0;
+
+/** Trocou a conta: nada do que era da anterior fica no aparelho */
+async function settleAccount(account) {
+  if ((await savedAccount()) === account) return;
+  accountTurn++;
+  await caches.delete(PAGES);
+  await (await caches.open(PAGES)).put(ACCOUNT_AT, new Response(account));
+}
+
+/**
+ * Guarda a página pronta (HTML inteiro, com a CSP da mesma resposta: o nonce dos scripts tem de bater).
+ * `turn`: a pessoa abriu esta página, então a conta dela é a do aparelho, a menos que ele tenha trocado de conta
+ * depois do pedido (rede lenta: a resposta de antes do "Sair" pode chegar depois). null = buscada por trás: não decide.
+ */
+async function savePage(path, res, turn) {
+  if (!res.ok || res.redirected || !(res.headers.get("content-type") || "").includes("text/html")) return false;
+  const html = await res.text();
+  const mark = /data-vitraa-conta="([^"]*)" data-vitraa-cidade="([^"]*)"/.exec(html);
+  // sem a marca não é página do cliente; e a loja que saiu do ar ou a página que falhou chegam com 200 no meio do envio
+  if (!mark || !html.includes("</html>") || /NEXT_HTTP_ERROR_FALLBACK|NEXT_REDIRECT|data-dgst=/.test(html)) return false;
+  const files = [...new Set([...html.matchAll(/\/_next\/static\/[^"'\\\s?#)<>]+\.(?:css|js|woff2)/g)].map((m) => m[0]))];
+  const art = [...new Set([...html.matchAll(/["'(](\/(?:emoji|brand|icons)\/[\w.-]+\.(?:webp|png|jpg|svg)(?:\?[\w=.-]+)?)/g)].map((m) => m[1]))];
+
+  // de quem é o aparelho primeiro, sem esperar os arquivos: numa rede parada a página da conta que saiu ficaria aqui
+  if (turn !== null) await inOrder(() => (turn === accountTurn ? settleAccount(mark[1]) : undefined));
+  if ((await savedAccount()) !== mark[1]) return false;
+
+  // CSS e JS antes da página: guardada pela metade ela abriria quebrada
+  const assets = await caches.open(ASSETS);
+  await Promise.all(
+    files.map(async (f) => {
+      if (!(await assets.match(f)) && !(await caches.match(f, { cacheName: SHELL }))) await assets.add(f);
+    }),
+  );
+  // desenhos: sem um deles a página ainda serve
+  await Promise.all(art.map(async (f) => (await assets.match(f)) || assets.add(f).catch(() => {})));
+  await cacheImages(ownArt(html));
+
+  return inOrder(async () => {
+    // a conta pode ter saído enquanto os arquivos baixavam
+    if ((await savedAccount()) !== mark[1]) return false;
+    const headers = new Headers({ "Content-Type": "text/html; charset=utf-8", [H_SAVED]: String(Date.now()), [H_FILES]: [...files, ...art].join(" "), [H_CITY]: mark[2] });
+    for (const h of ["content-security-policy", "permissions-policy", "referrer-policy", "x-content-type-options", "x-frame-options", "cross-origin-opener-policy"]) {
+      const v = res.headers.get(h);
+      if (v) headers.set(h, v);
+    }
+    const title = /<title>([^<]*)<\/title>/.exec(html);
+    if (title) headers.set(H_TITLE, encodeURIComponent(title[1]));
+    const pages = await caches.open(PAGES);
+    await pages.delete(path); // regravar vai para o fim da fila de descarte
+    await pages.put(path, new Response(html, { headers }));
+    const keys = (await pages.keys()).filter((k) => new URL(k.url).pathname !== ACCOUNT_AT);
+    await Promise.all(keys.slice(0, Math.max(0, keys.length - MAX_PAGES)).map((k) => pages.delete(k)));
+    return true;
+  });
+}
+
+/** A cópia guardada, marcada com a hora em que foi salva (a página avisa a pessoa: offline-pill.tsx) */
+async function savedPage(url) {
+  if (!isSavedPath(url.pathname) || !servesQuery(url)) return null;
+  const hit = await caches.match(url.pathname, { cacheName: PAGES });
+  if (!hit) return null;
+  const at = Number(hit.headers.get(H_SAVED));
+  if (!(Date.now() - at < PAGE_MAX_AGE)) {
+    await (await caches.open(PAGES)).delete(url.pathname);
+    return null;
+  }
+  const html = (await hit.text()).replace("<html ", `<html data-salvo="${at}" `);
+  return new Response(html, { headers: hit.headers });
+}
+
+/**
+ * Busca por trás as páginas pedidas pela tela aberta, se a cópia já ficou velha ou é de outra cidade (`again`: busca
+ * mesmo assim, o pedido mudou de situação). Devolve se todas estão guardadas.
+ */
+async function refreshPages({ paths, account, city, again }) {
+  // service worker novo: o recado da conta foi para o anterior
+  await inOrder(async () => ((await savedAccount()) === null ? settleAccount(account) : undefined));
+  if ((await savedAccount()) !== account) return false;
+  let all = true;
+  for (const p of paths) {
+    const url = new URL(p, self.location.origin);
+    if (url.origin !== self.location.origin || !isSavedUrl(url)) continue;
+    const path = url.pathname;
+    try {
+      const old = await caches.match(path, { cacheName: PAGES });
+      if (!again && old && Date.now() - Number(old.headers.get(H_SAVED)) < freshFor(path) && old.headers.get(H_CITY) === city) continue;
+      // "purpose: prefetch": não é visita, a loja não conta de novo
+      const res = await fetch(path + url.search, { headers: { Accept: "text/html", Purpose: "prefetch" }, credentials: "same-origin", cache: "no-store" });
+      if (!(await savePage(path, res, null))) all = false;
+    } catch {
+      all = false; // sem rede: fica a cópia que já tinha
+    }
+  }
+  return all;
+}
+
+/** a resposta das fotos varia pelo formato que o navegador aceita, e qualquer um deles serve */
+const ANY_FORMAT = { ignoreVary: true };
+
+async function cacheImages(urls) {
+  const cache = await caches.open(IMAGES);
+  for (const u of urls) {
+    const url = new URL(u, self.location.origin);
+    if (url.origin !== self.location.origin || url.pathname !== "/_next/image" || (await cache.match(url.href, ANY_FORMAT))) continue;
+    try {
+      const res = await fetch(url.href, { headers: { Accept: "image/webp,*/*" } });
+      if (res.ok) await cache.put(url.href, res);
+    } catch {
+      /* sem ela a página ainda serve */
+    }
+  }
+  await trimImages();
+}
+
+/** Os desenhos do próprio app passam pelo otimizador em vários tamanhos: basta um de cada (o menor que ainda fica nítido) */
+function ownArt(html) {
+  const best = new Map();
+  for (const m of html.matchAll(/\/_next\/image\?url=(%2F_next%2Fstatic%2Fmedia%2F[^&"'\\\s]+)&(?:amp;)?w=(\d+)&(?:amp;)?q=(\d+)/g)) {
+    const w = Number(m[2]);
+    const had = best.get(m[1]);
+    if (!had || (had.w < 256 ? w > had.w : w >= 256 && w < had.w)) best.set(m[1], { w, url: `/_next/image?url=${m[1]}&w=${w}&q=${m[3]}` });
+  }
+  return [...best.values()].map((b) => b.url);
+}
+
+/** Sem rede e sem este tamanho guardado: serve a mesma foto em outro tamanho */
+async function sameImage(cache, url) {
+  const src = url.searchParams.get("url");
+  const key = (await cache.keys()).find((k) => new URL(k.url).searchParams.get("url") === src);
+  return key ? cache.match(key, ANY_FORMAT) : undefined;
+}
+
+async function trimImages() {
+  const cache = await caches.open(IMAGES);
+  const keys = await cache.keys();
+  await Promise.all(keys.slice(0, Math.max(0, keys.length - MAX_IMAGES)).map((k) => cache.delete(k)));
+}
+
+self.addEventListener("message", (event) => {
+  const m = event.data;
+  if (!m || typeof m !== "object") return;
+  if (m.type === "vitraa:conta" && typeof m.account === "string") event.waitUntil(inOrder(() => settleAccount(m.account)));
+  if (m.type === "vitraa:guardar" && Array.isArray(m.paths))
+    event.waitUntil(
+      refreshPages({ paths: m.paths.slice(0, 10).map(String), account: String(m.account || ""), city: String(m.city || ""), again: m.again === true }).then((all) => {
+        const [port] = event.ports || [];
+        if (port) port.postMessage(all);
+        return cacheImages((m.images || []).slice(0, 60).map(String));
+      }),
+    );
+});
+
+async function navigate(event, url) {
+  const saves = isSavedPath(url.pathname);
+  const turn = accountTurn;
+  const network = (async () => {
+    const res = (await event.preloadResponse) || (await fetch(event.request));
+    event.waitUntil(refreshOfflineIfOld().catch(() => {}));
+    if (isSavedUrl(url) && res.ok) event.waitUntil(savePage(url.pathname, res.clone(), turn).catch(() => {}));
+    return res;
+  })();
+  // servidor fora do ar conta como sem rede, se houver cópia
+  const settled = network.then(
+    (res) => (res.status >= 502 && res.status <= 504 ? { down: res } : { res }),
+    () => ({ down: null }),
+  );
+  let slow;
+  const first = saves ? await Promise.race([settled, new Promise((r) => (slow = setTimeout(() => r(null), SLOW_MS)))]) : await settled;
+  clearTimeout(slow);
+  if (first && first.res) return first.res;
+  const saved = await savedPage(url).catch(() => null);
+  if (saved) {
+    // a resposta que ainda vem chega a tempo de atualizar a cópia
+    event.waitUntil(settled);
+    return saved;
+  }
+  const last = first || (await settled);
+  if (last.res || last.down) return last.res || last.down;
+  const offline = await caches.match(OFFLINE_URL, { cacheName: SHELL });
+  return offline || new Response("Sem conexão", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
 }
 
 function isCacheableAsset(url) {
   return (
     url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/emoji/") ||
+    url.pathname.startsWith("/brand/") ||
     url.pathname.startsWith("/icons/")
   );
 }
@@ -83,19 +330,26 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // navegação: sempre rede; sem rede, a página offline
+  // navegação: rede primeiro; sem ela, a página guardada; sem página guardada, a tela offline
   if (req.mode === "navigate") {
+    event.respondWith(navigate(event, url));
+    return;
+  }
+
+  // fotos das lojas: o arquivo enviado tem nome único e nunca muda
+  if (url.pathname === "/_next/image") {
     event.respondWith(
       (async () => {
-        try {
-          const preload = await event.preloadResponse;
-          const res = preload || (await fetch(req));
-          event.waitUntil(refreshOfflineIfOld().catch(() => {}));
-          return res;
-        } catch {
-          const cached = await caches.match(OFFLINE_URL, { cacheName: SHELL });
-          return cached || new Response("Sem conexão", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
-        }
+        const cache = await caches.open(IMAGES);
+        const hit = await cache.match(req, ANY_FORMAT);
+        if (hit) return hit;
+        const res = await fetch(req).catch(async (e) => {
+          const other = await sameImage(cache, url);
+          if (other) return other;
+          throw e;
+        });
+        if (res.ok && res.type === "basic") event.waitUntil(cache.put(req, res.clone()).then(trimImages).catch(() => {}));
+        return res;
       })(),
     );
     return;
@@ -109,7 +363,7 @@ self.addEventListener("fetch", (event) => {
         // os arquivos da página offline ficam no SHELL
         const hit = (await cache.match(req)) || (await caches.match(req, { cacheName: SHELL }));
         if (hit) {
-          // /emoji e /icons não têm hash: devolve o do cache e atualiza por trás
+          // /emoji, /brand e /icons não têm hash: devolve o do cache e atualiza por trás
           if (!url.pathname.startsWith("/_next/static/")) {
             event.waitUntil(
               fetch(req)

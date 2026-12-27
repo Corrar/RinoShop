@@ -97,7 +97,7 @@ export default async function PrivacyPage() {
         </li>
         <li>
           <b>No aparelho:</b> um cookie de sessão para manter você conectado e, no próprio navegador, a sacola, seu nome, WhatsApp
-          e endereço para o próximo pedido, as buscas recentes e preferências da tela. Ao sair da conta, a sacola, seus dados e as buscas saem deste aparelho. Não usamos cookies de publicidade.
+          e endereço para o próximo pedido, as buscas recentes e preferências da tela. As últimas páginas que você abriu (inclusive seus pedidos e seu perfil) também ficam guardadas nele, por até 7 dias, para abrir sem internet. Ao sair da conta, as páginas guardadas, a sacola, seus dados e as buscas saem deste aparelho. Não usamos cookies de publicidade.
         </li>
       </ul>
 

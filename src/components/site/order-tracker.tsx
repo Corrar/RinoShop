@@ -30,6 +30,8 @@ import { choicesOf, measureLine, openValueText } from "@/lib/weigh-view";
 import { saveHref } from "@/app/(site)/pedido/[id]/guardar/links";
 import { AccountInvite } from "@/components/site/account-invite";
 import { OrderPixCard } from "@/components/site/order-pix-card";
+import { useSaveOnChange } from "@/components/pwa/offline-copy";
+import { useSavedCopy } from "@/components/pwa/saved-copy-store";
 import { PushButton, PushInvite, usePush } from "@/components/site/push-toggle";
 
 /* ==========================================================================
@@ -144,7 +146,12 @@ export function OrderTracker({
   /** "Indique um amigo": aparece quando o pedido termina */
   invite?: ReferralOffer | null;
 }) {
-  const [snap, setSnap] = useState(initial);
+  const [polled, setSnap] = useState(initial);
+  // a página refeita pode trazer uma situação mais nova que a da última consulta
+  const snap = initial.updatedAt > polled.updatedAt ? initial : polled;
+  useSaveOnChange(snap.updatedAt);
+  // cópia guardada, sem internet: a situação é a da última visita, não dá para dizer que a loja ainda não viu
+  const old = useSavedCopy() !== null;
   const tz = snap.tz;
   const time = (iso: string | null) => (iso ? date(iso, { hour: "2-digit", minute: "2-digit", timeZone: tz }) : null);
   const [pending, start] = useTransition();
@@ -273,7 +280,7 @@ export function OrderTracker({
   // fechada pelo horário, a loja só vê quando abrir, e o servidor também não lembra ela até lá (sem alarme)
   const shop = openState(order.store.openingHours, new Date(now), tz);
   const closed = closedByHours({ open: shop.open, openLabel: shop.label });
-  const stalled = snap.status === "NEW" && waitedMin >= ORDER_WAIT_ALERT_MIN && !lead && !closed && (!scheduled || due);
+  const stalled = !old && snap.status === "NEW" && waitedMin >= ORDER_WAIT_ALERT_MIN && !lead && !closed && (!scheduled || due);
   const order_ = ["NEW", "ACCEPTED", "READY", "COMPLETED"];
   const current = order_.indexOf(snap.status);
 

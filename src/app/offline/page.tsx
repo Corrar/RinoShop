@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { LogoMark } from "@/components/brand/logo";
 import { Emoji } from "@/components/brand/emoji";
 import { RetryButton } from "./retry";
+import { SavedPages } from "./saved-list";
 
 export const metadata: Metadata = {
   title: "Sem conexão",
@@ -28,6 +29,7 @@ export default async function OfflinePage() {
           Confira o Wi-Fi ou os dados móveis. Assim que a conexão voltar, a página recarrega sozinha.
         </p>
         <RetryButton />
+        <SavedPages />
       </div>
     </main>
   );

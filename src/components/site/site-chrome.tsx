@@ -8,6 +8,8 @@ import { HideOn } from "@/components/site/hide-on";
 import { CustomerSeed } from "@/components/site/cart/customer-seed";
 import { CityProvider } from "@/components/site/city-context";
 import { AccountProvider } from "@/components/site/account-context";
+import { OfflineCopy } from "@/components/pwa/offline-copy";
+import { OfflinePill } from "@/components/pwa/offline-pill";
 import { AddressAccountSync } from "@/components/site/address-account-sync";
 import { CartReminderSync } from "@/components/site/cart/cart-reminder-sync";
 import { currentCity } from "@/lib/city";
@@ -41,6 +43,8 @@ export async function SiteChrome({ children }: { children: React.ReactNode }) {
       </div>
       <MobileTabBar user={siteUser} />
       <CustomerSeed name={user?.name ?? ""} phone={user?.phone ?? null} />
+      <OfflineCopy />
+      <OfflinePill />
       <AddressAccountSync />
       <CartReminderSync />
       </AccountProvider>

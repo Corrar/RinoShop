@@ -25,6 +25,7 @@ export function CartBar() {
   const items = `${totals.count} ${totals.count === 1 ? "item" : "itens"}`;
   return (
     <div
+      data-bag-bar
       className={cn(
         "fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg px-3 pt-2.5 md:border-0 md:bg-transparent md:px-4 md:pb-5 xl:hidden",
         "pb-[calc(env(safe-area-inset-bottom)+10px)]",
