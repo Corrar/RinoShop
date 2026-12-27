@@ -456,7 +456,10 @@ describe("rolo sem informação repetida e com respiro", () => {
   const it2 = (name: string, section: string) => ({ productId: name, name, qty: 1, unitPrice: 1000, note: "", options: [], section }) as unknown as TicketOrder["items"][number];
   it("o título da seção não repete o nome do item", () => {
     const t = full({ items: [it2("Monte & Saboreie - Base", "Monte & Saboreie"), it2("Molho extra", "Monte & Saboreie"), it2("Refrigerante lata", "Bebidas"), it2("Combos do dia", "COMBOS"), it2("Pastelão", "Pastel")] });
-    expect(t).not.toMatch(/\* (Monte & Saboreie|COMBOS) \*/);
+    expect(t).not.toContain("* COMBOS *");
+    // o nome seguinte não diz a seção: aí o título faz falta e sai em cima dele, uma vez só
+    expect(t).toContain("1x Monte & Saboreie - Base|10,00\n<gap>\n* Monte & Saboreie *\n1x Molho extra");
+    expect(t.match(/\* Monte & Saboreie \*/g)).toHaveLength(1);
     expect(t).toContain("* Bebidas *\n1x Refrigerante lata");
     // palavra parecida não é a mesma
     expect(t).toContain("* Pastel *\n1x Pastelão");
@@ -474,6 +477,23 @@ describe("rolo sem informação repetida e com respiro", () => {
     expect(full(same)).not.toContain("Total dos itens");
     expect(full(same)).toContain("TOTAL|46,00");
     expect(full({ ...same, discount: 600, total: 4000 })).toContain("Total dos itens|46,00");
+  });
+  it("na etiqueta, as contas não se separam do TOTAL nem a previsão do endereço", () => {
+    let broken = 0;
+    for (const [w, h] of [[40, 30], [50, 30], [60, 40], [80, 50], [100, 50]])
+      for (let n = 1; n <= 9; n++) {
+        const c = withPaper(DEFAULT_CONFIG, "label", w, h);
+        const p = paperDots(c);
+        const o = order({ items: Array.from({ length: n }, (_, i) => it2(`Item ${i + 1}`, "")), acceptedAt: "2026-12-25T22:54:00.000Z", etaMinutes: 40 });
+        const pages = layoutTicket(orderTickets(o, c, store, "full")[0].rows, { width: p.width, height: p.height, mm: p.mm, text: "M", title: "#0042", measure }).map(pageText);
+        for (const t of pages) if (/^(Continua )?(#0042 )?(parte \d+\/\d+ )?(TOTAL|Previsão)/.test(t)) broken++;
+      }
+    expect(broken).toBe(0);
+  });
+  it("na etiqueta apertada, o título escondido não vira linha: ocupa o mesmo que o espaço comum", () => {
+    const rows = (soft: boolean): Row[] => [{ k: "item", q: "1x", t: "a", s: "lg" }, soft ? { k: "rule", soft: true } : { k: "gap" }, { k: "item", q: "1x", t: "b", s: "lg" }];
+    const lay = (r: Row[]) => layoutTicket(r, { width: 384, height: 75, mm: 8, text: "M", title: "", measure });
+    expect(lay(rows(true))).toEqual(lay(rows(false)));
   });
   it("cada linha tracejada tem espaço dos dois lados, e a etiqueta continua compacta", () => {
     const rows: Row[] = [{ k: "text", t: "a", s: "sm" }, { k: "rule" }, { k: "text", t: "b", s: "sm" }, { k: "gap", air: true }, { k: "text", t: "c", s: "sm" }];

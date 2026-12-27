@@ -39,7 +39,8 @@ export type Row =
   | (Base & Tall & { k: "band"; t: string; s: RowSize; fit?: boolean })
   /** observação do cliente: branco no preto, linha por linha, alinhada com o nome do item */
   | (Base & { k: "note"; t: string; s: RowSize })
-  | (Base & { k: "rule" })
+  /** `soft`: na etiqueta apertada vira só um espaço */
+  | (Base & { k: "rule"; soft?: true })
   /** `air`: respiro pequeno, só no rolo (na etiqueta não ocupa nada) */
   | (Base & { k: "gap"; air?: true });
 
@@ -185,11 +186,15 @@ const itemRows = (o: TicketOrder, prices: boolean, s: RowSize, detail: RowSize):
   o.items.flatMap((it, i): Row[] => {
     const section = sectionOf(it);
     const above = i ? sectionOf(o.items[i - 1]) : "";
-    const titled = Boolean(section) && section !== above && !saysSection(it.name, section);
+    // o título sai em cima do primeiro item cujo nome não diz a seção: "Queijo" sozinho não conta que é pastel
+    let first = i;
+    while (section && first > 0 && sectionOf(o.items[first - 1]) === section) first--;
+    const says = (x: Item) => saysSection(x.name, section);
+    const titled = Boolean(section) && !says(it) && o.items.slice(first, i).every(says);
     const base = prices ? itemBase(it) : null;
     return [
       // sem título próprio, a linha tracejada mostra que não é da seção de cima
-      ...(i ? [{ k: above && section !== above && !titled ? "rule" : "gap" } satisfies Row] : []),
+      ...(i ? [(above && section !== above && !titled ? { k: "rule", ...(section ? { soft: true } : {}) } : { k: "gap" }) satisfies Row] : []),
       ...(titled ? [{ k: "text", t: `* ${section} *`, s: detail, extra: true } satisfies Row] : []),
       { k: "item", q: `${it.qty}x`, t: it.name, ...(prices ? { r: plain(base === null ? itemPriceText(it) : money(base * it.qty)) } : {}), s },
       ...itemDetails(it, detail, !prices ? "make" : base === null ? "text" : "split"),

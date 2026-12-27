@@ -113,7 +113,7 @@ function liner(rows: readonly Row[], scale: number, o: LayoutOptions, flat = fal
   };
 
   return (r) => {
-    if (r.k === "gap") return r.air && !airy ? [] : [{ h: Math.round((r.air ? 14 : airy ? 26 : 13) * scale), pieces: [], blank: true }];
+    if (r.k === "gap" || (r.k === "rule" && r.soft && flat)) return [{ h: Math.round((r.k === "gap" && r.air ? 14 : airy ? 26 : 13) * scale), pieces: [], blank: true }];
     if (r.k === "rule") {
       const h = Math.round((airy ? 42 : 18) * scale);
       return [{ h, pieces: [{ k: "dash", y: Math.round(h / 2) }], blank: true }];
@@ -172,7 +172,9 @@ function place(lines: readonly Line[], width: number, height: number | null): Pa
   return { width, height: height ?? Math.max(8, y), pieces };
 }
 
-export function layoutTicket(rows: readonly Row[], o: LayoutOptions): Page[] {
+export function layoutTicket(all: readonly Row[], o: LayoutOptions): Page[] {
+  // o respiro é só do rolo: na etiqueta não ocupa lugar nem deixa o TOTAL ir para outra, longe das contas
+  const rows = o.height === null ? all : all.filter((r) => !(r.k === "gap" && r.air));
   const base = baseScale(o.width, o.mm, o.text);
   if (o.height === null) return [place(toLines(rows, base, o), o.width, null)];
 
