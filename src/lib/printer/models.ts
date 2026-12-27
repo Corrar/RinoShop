@@ -48,14 +48,16 @@ export const imageOf = (m: PrinterModel) => `/impressoras/${m.id}.webp`;
 
 /** Onde o painel está aberto. none: navegador que não conecta em impressora (iPhone, Firefox) */
 export type PrinterHost = "android" | "pc" | "none";
-/** Por onde se imprime: porta serial (com fio ou Bluetooth comum), BLE, cabo USB direto, ou pelo sistema do computador */
-export type PrinterVia = "serial" | "ble" | "usb" | "system";
-/** Os caminhos de um modelo neste aparelho, o melhor primeiro (null = impressora fora da lista). `windows`: lá o driver toma conta do cabo */
+/** Por onde se imprime: porta serial (com fio ou Bluetooth comum), BLE, cabo USB direto, o Vitraa Impressora no Windows, ou a janela de impressão do computador */
+export type PrinterVia = "serial" | "ble" | "usb" | "windows" | "system";
+/** Os caminhos de um modelo neste aparelho, o melhor primeiro (null = impressora fora da lista). `windows`: lá o navegador não fala com o cabo, e quem imprime é o programa */
 export function waysFor(m: Pick<PrinterModel, "link" | "usb"> | null, host: PrinterHost, windows = false): PrinterVia[] {
   if (host === "none" || (m && !m.link)) return [];
-  const cable: PrinterVia = windows ? "system" : "usb";
-  const wired = !m || m.usb || m.link === "usb" ? [cable] : [];
+  const cable: PrinterVia[] = windows ? ["windows", "system"] : ["usb"];
+  const wired = !m || m.usb || m.link === "usb" ? cable : [];
   if (m?.link === "usb") return wired;
+  // fora da lista, no Windows: o programa acha pelo cabo e também o que já está instalado
+  if (!m && windows) return ["windows", "serial", "ble", "system"];
   if (m?.link === "com") return host === "pc" ? ["serial", ...wired] : wired;
   return [...(m?.link === "ble" ? (["ble", "serial"] as const) : (["serial", "ble"] as const)), ...wired];
 }

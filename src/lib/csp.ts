@@ -1,4 +1,5 @@
 import { blobImgSrc } from "./images";
+import { WINDOWS_APP_ORIGINS } from "./printer/windows-app";
 
 /**
  * Política de conteúdo das páginas (montada a cada requisição, com nonce novo).
@@ -9,6 +10,8 @@ import { blobImgSrc } from "./images";
  *   barras de progresso), e nonce não cobre atributos de estilo.
  * - img-src: só o próprio site, o nosso storage e os mapas do OpenStreetMap.
  * - frame-src: só o quadro oficial do Instagram (posts na página da loja).
+ * - connect-src: o Vitraa Impressora, programa que a loja instala no Windows (só dentro do próprio computador). Vale em
+ *   todas as páginas porque quem entra na conta chega ao painel sem carregar a página de novo, com a política da primeira.
  * - meta (só no painel): o SDK do Facebook do Cadastro Incorporado do WhatsApp. O script entra
  *   pelo 'strict-dynamic' (criado por um script nosso); os quadros e chamadas dele precisam
  *   destes endereços.
@@ -24,7 +27,7 @@ export function buildCsp(nonce: string, dev = process.env.NODE_ENV !== "producti
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: ${blobImgSrc()} https://tile.openstreetmap.org${meta ? " https://www.facebook.com" : ""}`,
     "font-src 'self' data:",
-    `connect-src 'self'${meta ? META_CONNECT : ""}${dev ? " ws: wss:" : ""}`,
+    `connect-src 'self' ${WINDOWS_APP_ORIGINS.join(" ")}${meta ? META_CONNECT : ""}${dev ? " ws: wss:" : ""}`,
     `frame-src https://www.instagram.com${meta ? META_FRAMES : ""}`,
     "worker-src 'self'",
     "manifest-src 'self'",

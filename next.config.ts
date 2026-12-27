@@ -70,6 +70,15 @@ const nextConfig: NextConfig = {
       { source: "/:path*", headers: securityHeaders },
       { source: "/api/:path*", headers: [{ key: "Content-Security-Policy", value: API_CSP }] },
       {
+        // instalador do Windows: sempre baixa, nunca abre na página
+        source: "/programas/:path*",
+        headers: [
+          { key: "Content-Type", value: "application/octet-stream" },
+          { key: "Content-Disposition", value: "attachment" },
+          { key: "Cache-Control", value: "no-cache" },
+        ],
+      },
+      {
         // service worker: sempre a versão mais nova, só pode agir no próprio site
         source: "/sw.js",
         headers: [

@@ -1,0 +1,45 @@
+name: Impressora no Windows
+
+on:
+  pull_request:
+    paths: &arquivos
+      - "tools/windows/**"
+      - "public/programas/**"
+      - "src/lib/printer/encode.ts"
+      - ".github/workflows/windows.yml"
+  push:
+    branches: [main]
+    paths: *arquivos
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  programa:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Monta com o compilador que vem no Windows
+        run: |
+          $csc = "FrameworkArm64", "Framework64" | ForEach-Object { "$env:SystemRoot\Microsoft.NET\$_\v4.0.30319\csc.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+          & $csc /nologo /codepage:65001 /main:Vitraa.Teste /out:$env:RUNNER_TEMP\Teste.exe tools\windows\VitraaImpressora.cs tools\windows\teste\Teste.cs
+          "EXE=$env:RUNNER_TEMP\Teste.exe" >> $env:GITHUB_ENV
+      - name: Conversa com o painel
+        run: node --no-warnings --test tools/windows/teste/servidor.test.mjs
+      - name: Instala, imprime e desinstala
+        run: ./tools/windows/teste/instalar.ps1

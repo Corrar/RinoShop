@@ -79,12 +79,12 @@ describe("por onde ela imprime", () => {
   it("só cabo USB: direto no Android, no Mac e no ChromeOS; no Windows, pelo driver", () => {
     expect(waysFor(usb, "android")).toEqual(["usb"]);
     expect(waysFor(usb, "pc")).toEqual(["usb"]);
-    expect(waysFor(usb, "pc", true)).toEqual(["system"]);
+    expect(waysFor(usb, "pc", true)).toEqual(["windows", "system"]);
     expect(waysFor(usb, "none")).toEqual([]);
   });
   it("de mesa com porta serial: no computador a serial vem antes; no Android sobra o cabo", () => {
     const desk = model({ link: "com", ok: "pc", usb: true });
-    expect(waysFor(desk, "pc", true)).toEqual(["serial", "system"]);
+    expect(waysFor(desk, "pc", true)).toEqual(["serial", "windows", "system"]);
     expect(waysFor(desk, "android")).toEqual(["usb"]);
     expect(fitFor(desk, "android")).toBe("yes");
     expect(waysFor(model({ link: "com", ok: "pc" }), "android")).toEqual([]);
@@ -93,7 +93,7 @@ describe("por onde ela imprime", () => {
     expect(waysFor(model({ link: "spp" }), "android")).toEqual(["serial", "ble"]);
     expect(waysFor(model({ link: "ble" }), "android")).toEqual(["ble", "serial"]);
     expect(waysFor(null, "android")).toEqual(["serial", "ble", "usb"]);
-    expect(waysFor(null, "pc", true)).toEqual(["serial", "ble", "system"]);
+    expect(waysFor(null, "pc", true)).toEqual(["windows", "serial", "ble", "system"]);
   });
   it("toda impressora marcada como compatível tem um caminho no aparelho dela", () => {
     for (const m of PRINTER_MODELS)
