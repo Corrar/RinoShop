@@ -198,7 +198,7 @@ describe("Enter num campo de uma linha", () => {
 describe("telas", () => {
   const photo = (over = {}) => createElement(QuotePhotoField, { state: { photos: [], preparing: false, error: null, add: async () => {}, remove: () => {}, ...over }, lost: false });
   const form = (over: Record<string, unknown> = {}, photos: ReactNode = photo()) =>
-    renderToStaticMarkup(createElement(QuoteFieldsForm, { values: good, errors: {}, failure: null, placeholder: "Ex.: pintar", closedText: null, sending: false, preparing: false, photos, onChange: () => {}, onSubmit: () => {}, ...over }));
+    renderToStaticMarkup(createElement(QuoteFieldsForm, { values: good, errors: {}, failure: null, placeholder: "Ex.: pintar", hint: null, wishPlaceholder: "Ex.: sexta", closedText: null, sending: false, preparing: false, photos, onChange: () => {}, onSubmit: () => {}, ...over }));
 
   it("campos com rótulo ligado, e o atalho escolhido marcado", () => {
     const h = form();

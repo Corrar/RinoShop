@@ -2,7 +2,7 @@ import { MAX_FLAVOR_CHOICES, choicePrice, parseOptionGroups, type OptionChoice, 
 import { MAX_MONEY_CENTS, money } from "./format";
 import { UNIT, parseMeasure, type Measure, type MeasureUnit } from "./measure";
 import { cleanPriceType } from "./price-type";
-import { cleanServiceKind, defaultServiceKind, type ServiceKind } from "./service-kinds";
+import { storeServiceKind, type ServiceKind } from "./service-kinds";
 import { storeKindOf } from "./verticals";
 
 /* ==========================================================================
@@ -24,6 +24,9 @@ export const CHARGE_INFO: Record<ChargeMode, { name: string }> = {
   quote: { name: "Sob orçamento" },
 };
 
+/** Nome do jeito neste ramo: quem fotografa não pesa nada, cobra por hora */
+export const chargeName = (mode: ChargeMode, trade: ChargeTrade): string => (mode === "measure" && trade === "photo" ? "Por hora ou diária" : CHARGE_INFO[mode].name);
+
 const roleOf = (options: unknown, role: string) => Array.isArray(options) && options.some((g) => g?.role === role);
 
 /** O jeito de cobrar de um item já salvo (aceita os campos como vêm do banco) */
@@ -40,9 +43,9 @@ export function chargeMode(p: { priceType?: string | null; measure?: unknown; op
 /** Ramo para ordem e exemplos: serviço usa o dele; doces e padaria têm cento e kg */
 export type ChargeTrade = "sweets" | "food" | "fashion" | "retail" | ServiceKind;
 
-export function chargeTrade(s: { categorySlug?: string | null; offersServices?: boolean | null; serviceKind?: string | null }): ChargeTrade {
+export function chargeTrade(s: { offersServices?: boolean | null } & Parameters<typeof storeServiceKind>[0]): ChargeTrade {
   const kind = storeKindOf(s);
-  if (kind === "service") return cleanServiceKind(s.serviceKind) ?? defaultServiceKind(s.categorySlug);
+  if (kind === "service") return storeServiceKind(s);
   if (kind === "food") return s.categorySlug === "acai-e-doces" || s.categorySlug === "padarias" ? "sweets" : "food";
   return kind;
 }
@@ -111,9 +114,14 @@ const TRADES: Record<ChargeTrade, Examples> = {
     ex: { qty: "Pacote de visitas, de horas", measure: "Projeto, regularização", fixed: "Consultoria, visita", from: "Planta baixa, laudo", quote: "Projeto de casa, reforma" },
     packs: [["2 visitas", 30_000], ["4 visitas", 55_000]], measure: ["m2", 4000], fixed: 20_000, from: 50_000,
   },
+  photo: {
+    order: ["qty", "from", "quote", "fixed", "measure"],
+    ex: { qty: "Ensaio, fotos de produto", measure: "Cobertura de evento, filmagem", fixed: "Foto para documento", from: "Ensaio gestante, aniversário", quote: "Casamento, formatura, vídeo" },
+    packs: [["10 fotos", 20_000], ["20 fotos", 32_000]], measure: ["hora", 20_000], fixed: 2500, from: 35_000,
+  },
   other: {
     order: ["fixed", "from", "quote", "measure", "qty"],
-    ex: { qty: "Pacote de aulas, de fotos", measure: "Aula, frete, diária", fixed: "Conserto simples, aula", from: "Ensaio de fotos, costura", quote: "Festa, mudança" },
+    ex: { qty: "Pacote de aulas, de horas", measure: "Aula, frete, diária", fixed: "Conserto simples, aula", from: "Costura, carreto", quote: "Festa, mudança" },
     packs: [["4 aulas", 20_000], ["8 aulas", 36_000]], measure: ["hora", 6000], fixed: 5000, from: 15_000,
   },
 };
@@ -137,12 +145,12 @@ export function chargeOptions(trade: ChargeTrade): ChargeOption[] {
     from: `a partir de ${money(t.from)}`,
     quote: "Pedir orçamento",
   };
-  return t.order.map((mode) => ({ mode, name: CHARGE_INFO[mode].name, examples: t.ex[mode], sample: sample[mode] }));
+  return t.order.map((mode) => ({ mode, name: chargeName(mode, trade), examples: t.ex[mode], sample: sample[mode] }));
 }
 
 const FLAVOR_WORD: Record<ChargeTrade, string> = {
   sweets: "sabor", food: "sabor", fashion: "tamanho", retail: "modelo", beauty: "tamanho", pet: "porte", auto: "tamanho",
-  install: "tipo", health: "tipo", project: "tipo", other: "tipo",
+  install: "tipo", health: "tipo", project: "tipo", photo: "tipo", other: "tipo",
 };
 
 /** O que muda o preço neste ramo, no masculino e minúsculo: "O preço muda pelo sabor?", "Outro tecido" */

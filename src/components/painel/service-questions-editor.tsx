@@ -33,10 +33,13 @@ const toDraft = (q: ServiceQuestion | Omit<ServiceQuestion, "id">): Draft => ({
 export function ServiceQuestionsEditor({
   initial,
   presets,
+  example = "Modelo do carro",
   onChange,
 }: {
   initial: ServiceQuestion[];
   presets: Omit<ServiceQuestion, "id">[];
+  /** exemplo do campo da pergunta */
+  example?: string;
   /** a prévia do formulário acompanha */
   onChange?: (qs: Draft[]) => void;
 }) {
@@ -68,7 +71,7 @@ export function ServiceQuestionsEditor({
                 aria-label={`Pergunta ${i + 1}`}
                 value={q.label}
                 onChange={(e) => update(q.id, (x) => ({ ...x, label: e.target.value }))}
-                placeholder="Ex.: Modelo do carro"
+                placeholder={`Ex.: ${example}`}
                 maxLength={QUESTION_LABEL_MAX}
               />
               <button

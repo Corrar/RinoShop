@@ -2,6 +2,7 @@ import { db } from "./db";
 import { Prisma } from "@prisma/client";
 import { NOISE_SEARCH_SQL } from "./search-noise";
 import { pickPopular } from "./search-popular";
+import { productsOutsidePlan } from "./billing";
 import { currentCity, listingStoreWhere } from "./city";
 import { brokenCombos } from "./combo-server";
 import { flavorTerms, listPrice, packTerms, type PriceExtra } from "./list-price";
@@ -196,7 +197,10 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
   ]);
 
   // combo com item em falta não aparece como item (igual a um produto esgotado)
-  const broken = await brokenCombos(rows.flatMap((s) => s.products.map((p) => ({ id: p.id, comboItems: p.comboItems, store: s }))));
+  const [broken, outside] = await Promise.all([
+    brokenCombos(rows.flatMap((s) => s.products.map((p) => ({ id: p.id, comboItems: p.comboItems, store: s })))),
+    productsOutsidePlan(rows.map((s) => s.id)),
+  ]);
 
   const words = new Map<string, number>();
   const display = new Map<string, string>();
@@ -206,7 +210,7 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
   const stores: StoreDoc[] = rows.map((full) => {
     // separa os campos de card (StoreCardRow) dos campos usados só na indexação
     const { products: allProducts, vehicles: rawVehicles, coupons: rawCoupons, description, tags: rawTags, categoryId, extraCategoryId, categoryOther, ...cardRow } = full;
-    const rawProducts = allProducts.filter((p) => !broken.has(p.id));
+    const rawProducts = allProducts.filter((p) => !broken.has(p.id) && !outside.has(p.id));
     const extraCategory = full.extraCategory;
     const r = { ...full, products: rawProducts, coupons: rawCoupons, description, tags: rawTags };
     const tags = splitTags(r.tags);

@@ -28,7 +28,7 @@ import { notifyAdmins } from "@/lib/push";
 import { verificationEnabled, verifyStore } from "@/lib/store-verification/run";
 import { lookStepOpen, signupVerification } from "@/lib/store-verification/when";
 import { SERVICE_CATEGORY_SLUGS } from "@/lib/verticals";
-import { defaultServiceKind } from "@/lib/service-kinds";
+import { defaultServiceKind, guessServiceKind } from "@/lib/service-kinds";
 
 const accountSchema = z.object({
   ownerName: z.string().trim().min(3, "Informe seu nome completo.").max(80),
@@ -195,8 +195,8 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
             catalogOnRequest: raw.catalogOnRequest === "1",
             // garagem: vende carros, motos ou caminhões
             sellsVehicles: raw.sellsVehicles === "1",
-            // ramo provável pela categoria; a loja troca no painel
-            ...(raw.offersServices === "1" || SERVICE_CATEGORY_SLUGS.has(category.slug) ? { serviceKind: defaultServiceKind(category.slug) } : {}),
+            // ramo provável pela categoria, pelo nome e pela pesquisa da tela (só uma dica); a loja troca no painel
+            ...(raw.offersServices === "1" || SERVICE_CATEGORY_SLUGS.has(category.slug) ? { serviceKind: guessServiceKind({ categorySlug: category.slug, name: biz.storeName, categoryOther: biz.otherOn ? biz.categoryOther : null, hint: raw.serviceKind }) } : {}),
             name: biz.storeName,
             document: biz.document,
             whatsapp: biz.whatsapp,
@@ -282,9 +282,14 @@ export async function saveStoreLook(_prev: ActionState, fd: FormData): Promise<A
   if (!lookStepOpen(store.status)) redirect("/painel/loja");
   const parsed = lookSchema.safeParse(formToObject(fd));
   if (!parsed.success) return { ...invalid(parsed.error), data: { step: 2 } };
+  // a frase, junto do nome, também diz o ramo ("Ensaios fotográficos e festas"). Só na loja recém-criada e ainda intocada, com o
+  // ramo que o cadastro deu sozinho: quem já mexeu na loja pelo painel fica com o ramo que está lá
+  const untouched = store.updatedAt.getTime() - store.createdAt.getTime() < 5000;
+  const auto = store.serviceKind === defaultServiceKind(store.category.slug) && guessServiceKind({ categorySlug: store.category.slug, name: store.name, categoryOther: store.categoryOther, tagline: parsed.data.tagline });
   await db.store.update({
     where: { id: store.id },
     data: {
+      ...(untouched && auto === "photo" ? { serviceKind: auto } : {}),
       tagline: parsed.data.tagline,
       brandColor: parsed.data.brandColor.toUpperCase(),
       logoUrl: parsed.data.logoUrl,

@@ -23,6 +23,20 @@
 # misc
 .DS_Store
 *.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+# chaves e credenciais baixadas de painéis (Google, Apple, OAuth)
+*service-account*.json
+client_secret*.json
+credentials*.json
+# cópias do banco e planilhas exportadas
+*.dump
+/*.sql
+/*.csv
 
 # debug
 npm-debug.log*

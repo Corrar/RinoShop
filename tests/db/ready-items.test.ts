@@ -12,6 +12,8 @@ vi.mock("@/lib/public-cache", () => ({ revalidatePath: () => {} }));
 
 import { addReadyItems } from "@/app/painel/produtos/ready-actions";
 import type { ReadyInput } from "@/app/painel/produtos/ready-input";
+import { chargeMode } from "@/lib/charge-mode";
+import { readyMenus } from "@/lib/ready-items";
 
 let storeId = "";
 let otherId = "";
@@ -30,7 +32,7 @@ const send = (menu: "services" | "items", items: { id: string; prices: number[] 
   addReadyItems({ items: items.map((i) => ({ ...i, menu })), extra: extra.map((x) => ({ ...x, menu })), turnOnServices });
 
 beforeAll(async () => {
-  for (const c of await db.category.findMany({ where: { slug: { in: ["beleza", "pet", "acai-e-doces"] } }, select: { id: true, slug: true } })) cats[c.slug] = c.id;
+  for (const c of await db.category.findMany({ where: { slug: { in: ["beleza", "pet", "acai-e-doces", "servicos"] } }, select: { id: true, slug: true } })) cats[c.slug] = c.id;
   ownerId = (await db.user.create({ data: { name: "Prontos Vitest", email: `prontos-${randomUUID()}@teste.local`, passwordHash: "x", role: "MERCHANT" } })).id;
   const make = async () => (await db.store.create({ data: { slug: `prontos-vitest-${randomUUID().slice(0, 8)}`, ownerId, categoryId: cats.beleza, name: "Prontos Vitest" } })).id;
   storeId = await make();
@@ -110,5 +112,24 @@ describe("addReadyItems", () => {
     expect(table).toMatchObject({ price: 0, priceType: "QUOTE" });
     expect((table.questions as { label: string }[]).map((q) => q.label)).toEqual(["Qual é o tema?", "Quantas unidades?", "Para que dia?"]);
     expect(cake.questions).toEqual([]);
+  });
+
+  it("foto e vídeo: a lista inteira entra, cada item com o jeito de cobrar dele", async () => {
+    await as("servicos", { serviceKind: "photo" });
+    const list = readyMenus({ categorySlug: "servicos", serviceKind: "photo" }).services!.rows;
+    expect((await send("services", list.map((r) => ({ id: r.id, prices: r.slots.map((s) => s.example) })))).added).toBe(9);
+    const all = await rows();
+    expect(all.map((p) => chargeMode(p))).toEqual(["qty", "from", "quote", "from", "from", "fixed", "qty", "measure", "quote"]);
+    expect(all[0]).toMatchObject({ price: 20_000, durationMin: 60, measure: null });
+    expect((all[0].options as { choices: { name: string; price: number }[] }[])[0].choices.map((c) => [c.name, c.price])).toEqual([["10 fotos", 0], ["20 fotos", 12_000], ["40 fotos", 30_000]]);
+    expect(all[7]).toMatchObject({ price: 20_000, measure: { unit: "hora" } });
+    const asks = (i: number) => (all[i].questions as { label: string }[]).map((q) => q.label);
+    expect(asks(2)).toEqual(["Qual é a data do casamento?", "Quantas pessoas?", "Em qual cidade e local vai ser?"]);
+    expect(asks(1)).toEqual(["Qual é a data da festa?", "Em qual cidade e local vai ser?"]);
+    expect(asks(7)).toEqual(["Qual é a ocasião e a data?", "Em qual cidade e local vai ser?"]);
+    expect(asks(5)).toEqual([]);
+    // loja que está em outro ramo não alcança a lista de foto
+    await as("servicos", { serviceKind: "install" });
+    expect(await send("services", [{ id: "ensaio-gestante", prices: [100] }])).toMatchObject({ ok: false });
   });
 });

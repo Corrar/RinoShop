@@ -10,7 +10,7 @@ import { visibleStoreWhere } from "@/lib/billing";
 import { trackEvent } from "@/lib/analytics";
 import { parseSource } from "@/lib/queries/public";
 import { clientIp, giveBackRateLimit, memoryRateLimit, rateLimit, waitText } from "@/lib/rate-limit";
-import { ORDER_TRIES, orderLimits, orderLimitText } from "@/lib/order-limits";
+import { ORDER_TRIES, orderLimits, orderLimitText, PHONE_REFUSAL_WEIGHT } from "@/lib/order-limits";
 import { isStaffOf, recalcStoreRating, reviewableOrder } from "@/lib/ratings";
 import { newVisitBlock, OPEN_REVIEWS_PER_IP, openReviewTarget, reviewCodeOk, visitKey, VISIT_REVIEWS_PER_IP } from "@/lib/visit-review";
 import { openReviewKey } from "@/lib/open-review";
@@ -19,7 +19,7 @@ import { inBackground, syncWalletCard } from "@/lib/google-wallet-sync";
 import { reviewPhotoCheck } from "@/lib/review-photo/server";
 import { deleteUpload, saveImageBytes, UploadError } from "@/lib/storage";
 import { MAX_UPLOAD_BYTES, UPLOAD_TOO_BIG } from "@/lib/upload-limits";
-import { OrderError, checkoutSchema, createAppOrder, placedBefore } from "@/lib/orders";
+import { OrderError, PhoneCouponError, checkoutSchema, createAppOrder, placedBefore } from "@/lib/orders";
 import type { OrderStatus } from "@/lib/constants";
 import { rememberOrderAddress } from "@/lib/saved-addresses";
 import { notifyNewOrder } from "@/lib/push";
@@ -259,6 +259,7 @@ export async function placeOrder(raw: unknown): Promise<PlaceOrderResult> {
   const giveBack = () => Promise.all(limits.map((l) => giveBackRateLimit(l.key)));
   const full = counts.findIndex((c) => !c.ok);
   let created = false;
+  let probe = false;
   try {
     // limite cheio: o pedido que já chegou continua respondendo (a resposta pode ter se perdido no caminho)
     const order = full < 0 ? await createAppOrder(parsed.data, userId) : await placedBefore(parsed.data, userId);
@@ -282,10 +283,12 @@ export async function placeOrder(raw: unknown): Promise<PlaceOrderResult> {
       ...(order.status !== "NEW" ? { status: order.status } : {}),
     };
   } catch (e) {
+    probe = e instanceof PhoneCouponError;
     if (e instanceof OrderError) return { ok: false, message: e.message };
     console.error("placeOrder", e);
     return { ok: false, message: "Não conseguimos enviar o pedido agora. Confira a internet e tente de novo." };
   } finally {
-    if (!created) await giveBack();
+    if (probe) await Promise.all(limits.map((l) => rateLimit(l.key, l.limit, l.windowSec, PHONE_REFUSAL_WEIGHT - 1)));
+    else if (!created) await giveBack();
   }
 }

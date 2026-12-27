@@ -31,7 +31,7 @@ export function QuoteQuestions({ value, seed, onChange, trade }: { value: Servic
     <Block label="O que você precisa saber do cliente?">
       <Title hint="Ele responde antes de enviar. Toque para tirar ou pôr.">O que você precisa saber do cliente?</Title>
       {full ? (
-        <ServiceQuestionsEditor key={seed} initial={value} presets={presets} onChange={onChange} />
+        <ServiceQuestionsEditor key={seed} initial={value} presets={presets} example={trade === "photo" ? "Quantas horas?" : undefined} onChange={onChange} />
       ) : (
         <>
           <input type="hidden" name="questions" value={JSON.stringify(value)} />
@@ -51,7 +51,7 @@ export function QuoteQuestions({ value, seed, onChange, trade }: { value: Servic
                   {q.required && <span className="text-fg-3"> (obrigatória)</span>}
                 </p>
               ) : (
-                <Input aria-label="Pergunta" value={q.label} onChange={(e) => onChange(value.map((x) => (x.id === q.id ? { ...x, label: e.target.value } : x)))} placeholder="Ex.: Qual cor você quer?" maxLength={QUESTION_LABEL_MAX} />
+                <Input aria-label="Pergunta" value={q.label} onChange={(e) => onChange(value.map((x) => (x.id === q.id ? { ...x, label: e.target.value } : x)))} placeholder={trade === "photo" ? "Ex.: Quantas horas?" : "Ex.: Qual cor você quer?"} maxLength={QUESTION_LABEL_MAX} />
               )}
             </div>
           ))}
@@ -94,7 +94,7 @@ const Mark = ({ on, label, onClick, disabled }: { on: boolean; label: string; on
 );
 
 /** "Mostrar um valor de referência?" */
-export function QuoteReference({ form, change, err, wire }: PartProps) {
+export function QuoteReference({ form, change, trade, err, wire }: PartProps) {
   const { on, price } = form.quote;
   return (
     <Block label="Valor de referência">
@@ -102,7 +102,7 @@ export function QuoteReference({ form, change, err, wire }: PartProps) {
       <label className="flex cursor-pointer items-center gap-3">
         <span className="min-w-0 flex-1">
           <span className="block text-[14px] font-semibold text-ink">Mostrar um valor de referência?</span>
-          <span className="mt-0.5 block text-[12.5px] leading-snug text-fg-2">Ex.: “a partir de {money(400)} cada”. O cliente já tem uma ideia.</span>
+          <span className="mt-0.5 block text-[12.5px] leading-snug text-fg-2">Ex.: “a partir de {trade === "photo" ? money(80_000) : `${money(400)} cada`}”. O cliente já tem uma ideia.</span>
         </span>
         <input type="checkbox" role="switch" checked={on} onChange={(e) => change((f) => ({ ...f, quote: { ...f.quote, on: e.target.checked } }))} className="peer sr-only" />
         <span aria-hidden className={cn("flex h-7 w-12 shrink-0 items-center rounded-full px-1 transition-colors peer-focus-visible:ring-4 peer-focus-visible:ring-ink/10", on ? "bg-ink" : "bg-raised")}>

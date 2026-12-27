@@ -35,7 +35,8 @@ describe("ramos de serviço", () => {
   it("todo modelo é válido pelas regras do próprio app", () => {
     for (const { id } of SERVICE_KINDS) {
       const sug = serviceSuggestions(id);
-      expect(sug.length).toBeLessThanOrEqual(6);
+      // foto e vídeo cobra de cinco jeitos: a lista dela é maior
+      expect(sug.length).toBeLessThanOrEqual(id === "photo" ? 9 : 6);
       for (const s of sug) {
         expect(s.name.length).toBeLessThanOrEqual(80);
         if (s.durationMin != null) expect(cleanDuration(s.durationMin)).toBe(s.durationMin);

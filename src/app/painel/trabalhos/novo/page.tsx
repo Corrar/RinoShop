@@ -9,12 +9,12 @@ import { portfolioContext } from "../data";
 export const metadata: Metadata = { title: "Novo trabalho" };
 
 export default async function NewPortfolioItemPage() {
-  const { store, products, health, isService } = await portfolioContext();
+  const { store, products, health, isService, serviceKind } = await portfolioContext();
   if ((await db.portfolioItem.count({ where: { storeId: store.id } })) >= PORTFOLIO_MAX_ITEMS) redirect("/painel/trabalhos");
   return (
     <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-6">
       <BigHeader eyebrow={isService ? "Trabalhos realizados" : "Galeria"} title="Novo trabalho" description="Título e fotos bastam; o resto é opcional." />
-      <PortfolioForm products={products} health={health} isService={isService} storeSlug={store.slug} />
+      <PortfolioForm products={products} health={health} isService={isService} serviceKind={serviceKind} storeSlug={store.slug} />
     </div>
   );
 }

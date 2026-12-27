@@ -11,6 +11,7 @@
  * Roda no navegador (sem servidor): a lista abaixo é a base conhecida.
  */
 import { isNoiseSearch } from "./search-noise";
+import { saysCopies, saysPhoto } from "./service-kinds";
 import { normalize } from "./utils";
 
 export type NicheCategory = { id: string; slug?: string; name: string; keywords?: string };
@@ -46,6 +47,34 @@ const typedCarService = (t: string) => {
   return name === "Lava-jato" || name === "Estética automotiva";
 };
 
+/** palavras que, na pesquisa, só podem ser foto e vídeo (no nome da loja "newborn" também é roupa de bebê) */
+const photoQuery = (t: string) => /^(fotos?|videos?|drones?|newborn( e (gestantes?|familias?))?|ensaios?|books?|(tirar|tiro|fazer|faco) (fotos?|videos?))$/.test(t) || saysPhoto(t);
+
+/** pesquisou "fotografia", "filmagem", "videomaker"…: o ramo de Serviços já entra como Fotografia e vídeo */
+export const isPhotoNiche = (q: string): boolean => {
+  const t = normalize(q);
+  // no meio da digitação ("fotogr") vale o acerto da pesquisa que aparece ao lado
+  return photoQuery(t) || (t.length >= 3 && /^(fot|film|vide|newb)/.test(t) && bestNiche(t)?.niche.name === PHOTO_NICHE);
+};
+const PHOTO_NICHE = "Fotografia";
+
+/** a pesquisa diz foto (true), outro serviço (false) ou nada sobre isso (null) */
+function photoVerdict(q: string): boolean | null {
+  const t = normalize(q);
+  if (isPhotoNiche(t)) return true;
+  const slug = t.length >= 3 ? bestNiche(t)?.niche.slug : undefined;
+  return slug === "servicos" || (!slug && saysCopies(t)) ? false : null;
+}
+
+/** O aviso de foto enquanto a pessoa digita. `base`: o que valia antes desta pesquisa */
+export type PhotoTyping = { q: string; hint: boolean; base: boolean };
+/** Serviços já marcado: a pesquisa nova liga ou desliga o aviso; apagar, ou procurar outra categoria, não mexe */
+export function photoTyping(s: PhotoTyping, q: string): PhotoTyping {
+  if (s.q.startsWith(q)) return { q, hint: s.hint, base: q ? s.base : s.hint };
+  const base = s.q && q.startsWith(s.q) ? s.base : s.hint;
+  return { q, hint: photoVerdict(q) ?? base, base };
+}
+
 export const KNOWN_NICHES: Niche[] = [
   ...N("acai-e-doces", ["Sorveteria|sorvete|gelateria", "Açaiteria|acai", "Confeitaria|bolos|doces finos", "Doceria|doces", "Bomboniere|bombonier", "Paleteria|paleta mexicana", "Casa de bolos"]),
   ...N("lanches", ["Lanchonete|lanche", "Hamburgueria|hamburguer|burger", "Pastelaria|pastel", "Dogueria|cachorro quente|hot dog", "Espetinho|espetaria", "Creperia|crepe", "Tapiocaria|tapioca", "Salgaderia|salgados"]),
@@ -62,7 +91,7 @@ export const KNOWN_NICHES: Niche[] = [
   ...N("casa-e-construcao", ["Material de construção|material de construcao|construcao", "Loja de tintas|tintas", "Ferragens|ferragem|ferramentas", "Madeireira|madeira", "Marmoraria|marmore|granito", "Vidraçaria|vidracaria|vidros", "Loja de móveis|moveis|movelaria", "Colchões|colchoes|colchao", "Decoração|decoracao", "Marcenaria|marceneiro", "Serralheria|serralheiro", "Iluminação|iluminacao", "Elétrica|eletrica|materiais eletricos", "Hidráulica|hidraulica", "Cama, mesa e banho|cama mesa e banho", "Piscinas|piscina"]),
   ...N("eletronicos", ["Assistência técnica|assistencia tecnica|conserto de celular", "Loja de celulares|celular|celulares", "Informática|informatica|computadores", "Eletrodomésticos|eletrodomesticos", "Games|videogame"]),
   ...N("automotivo", ["Oficina mecânica|mecanica|oficina|mecanico", "Auto peças|autopecas|auto pecas", "Borracharia|pneus", "Lava-jato|lava jato|lava rapido|lavagem de carros", "Auto elétrica|auto eletrica", "Funilaria|funilaria e pintura", "Posto de combustível|posto|combustivel", "Moto peças|motopecas|moto pecas", "Estética automotiva|estetica automotiva|polimento", "Som automotivo", "Garagem de veículos|garagem|garagista|garagem de carros|revenda de carros|loja de carros|venda de carros|carros usados|seminovos|venda de motos|loja de motos", "Concessionária|concessionaria"]),
-  ...N("servicos", ["Eletricista", "Encanador|bombeiro hidraulico", "Contabilidade|contador|escritorio contabil", "Gráfica|grafica|impressao", "Chaveiro", "Costureira|costura|ajustes de roupa", "Fretes e mudanças|frete|mudanca|carreto", "Advocacia|advogado|advogada", "Imobiliária|imobiliaria|corretor de imoveis", "Despachante", "Fotografia|fotografo|fotografa", "Lavanderia", "Dedetização|dedetizacao", "Jardinagem|jardineiro|paisagismo", "Limpeza|diarista|faxina", "Seguros|corretora de seguros", "Autoescola|auto escola", "Agência de viagens|agencia de viagens|turismo", "Aulas particulares|reforco escolar", "Escola de idiomas|ingles|curso de ingles", "Cursos|curso profissionalizante", "Buffet|eventos", "Pedreiro|construtor|reformas", "Pintor", "Técnico de ar-condicionado|ar condicionado|refrigeracao", "Conserto de eletrodomésticos"]),
+  ...N("servicos", ["Eletricista", "Encanador|bombeiro hidraulico", "Contabilidade|contador|escritorio contabil", "Gráfica|grafica|impressao", "Chaveiro", "Costureira|costura|ajustes de roupa", "Fretes e mudanças|frete|mudanca|carreto", "Advocacia|advogado|advogada", "Imobiliária|imobiliaria|corretor de imoveis", "Despachante", "Fotografia|fotografo|fotografa|filmagem|videomaker|newborn", "Lavanderia", "Dedetização|dedetizacao", "Jardinagem|jardineiro|paisagismo", "Limpeza|diarista|faxina", "Seguros|corretora de seguros", "Autoescola|auto escola", "Agência de viagens|agencia de viagens|turismo", "Aulas particulares|reforco escolar", "Escola de idiomas|ingles|curso de ingles", "Cursos|curso profissionalizante", "Buffet|eventos", "Pedreiro|construtor|reformas", "Pintor", "Técnico de ar-condicionado|ar condicionado|refrigeracao", "Conserto de eletrodomésticos"]),
   ...N("agro", ["Agropecuária|agropecuaria|casa agropecuaria", "Sementes|adubo|insumos agricolas", "Selaria|selas", "Produtos rurais|produtor rural", "Hortas e mudas|mudas|viveiro de plantas"]),
   ...N("presentes", ["Papelaria", "Bazar", "Loja de presentes|presentes", "Brinquedos|loja de brinquedos", "Artigos para festa|artigos de festa|festas|decoracao de festas", "Variedades|loja de variedades|loja de 1 99", "Utilidades domésticas|utilidades domesticas", "Embalagens|loja de embalagens"]),
   // ramos reais sem categoria própria: viram "Outro"
@@ -156,6 +185,8 @@ function score(q: string, form: string): number {
 
 /** o ramo que mais combina; `exactAlias`: a pessoa digitou um sinônimo certinho */
 function bestNiche(q: string): { niche: Niche; exactAlias: boolean } | null {
+  // "estúdio fotográfico", "fotógrafo de casamento": a frase diz o ramo, mesmo parecendo outro
+  if (photoQuery(q)) return { niche: KNOWN_NICHES.find((n) => n.name === PHOTO_NICHE)!, exactAlias: true };
   let best: Niche | null = null;
   let top = 0;
   let exactAlias = false;

@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { requireMerchant } from "@/lib/auth";
 import { isHealthStore, type PortfolioKind } from "@/lib/portfolio";
+import { storeServiceKind } from "@/lib/service-kinds";
 import { storeKindOf } from "@/lib/verticals";
 import type { PortfolioFormItem } from "@/components/painel/portfolio-form";
 
@@ -12,11 +13,13 @@ export async function portfolioContext() {
     store.extraCategoryId ? db.category.findUnique({ where: { id: store.extraCategoryId }, select: { slug: true } }) : null,
     db.product.findMany({ where: { storeId: store.id }, orderBy: [{ section: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
   ]);
+  const isService = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
   return {
     store,
     products,
     health: isHealthStore({ serviceKind: store.serviceKind, categorySlug: store.category.slug, extraCategorySlug: extra?.slug ?? null }),
-    isService: storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service",
+    isService,
+    serviceKind: isService ? storeServiceKind({ ...store, categorySlug: store.category.slug }) : null,
   };
 }
 

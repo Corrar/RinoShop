@@ -27,6 +27,12 @@ export function orderLimits({ userId, ip, phone, storeId }: OrderSender): OrderL
 }
 
 /**
+ * Pedido recusado porque o WhatsApp digitado já usou o cupom: não volta para a conta e ainda pesa por 5 pedidos.
+ * Quem errou tira o cupom e envia; ninguém fica testando o WhatsApp dos outros.
+ */
+export const PHONE_REFUSAL_WEIGHT = 5;
+
+/**
  * Tentativas por minuto de uma conta ou internet, aceitas ou não: como a recusa não conta acima, é o que segura um
  * robô. Fica na memória do servidor (não grava no banco) e é bem mais do que uma cidade toca no botão de enviar.
  */

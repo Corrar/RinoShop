@@ -65,6 +65,18 @@ describe("updateStore", () => {
     expect(await updateStore(null as never, form({ categoryId: cats.own }))).toMatchObject({ ok: false });
   });
 
+  it("com destaque no topo da categoria, a categoria só muda quando ele acaba; o resto salva", async () => {
+    await db.store.update({ where: { id: storeId }, data: { categoryId: cats.own } });
+    const ad = await db.adProduct.findUniqueOrThrow({ where: { type: "CATEGORY_TOP" }, select: { id: true } });
+    const day = (n: number) => new Date(Date.now() + n * 86_400_000);
+    const promo = await db.promotion.create({ data: { storeId, adProductId: ad.id, title: "Topo", startsAt: day(-1), endsAt: day(2), days: 3, amount: 1, status: "ACTIVE" }, select: { id: true } });
+    const move = () => updateStore(null as never, form({ categoryId: cats.open }));
+    expect(await move()).toMatchObject({ ok: false, errors: { categoryId: expect.any(Array) } });
+    expect(await updateStore(null as never, form({ categoryId: cats.own, tagline: "Oi" }))).toMatchObject({ ok: true });
+    await db.promotion.update({ where: { id: promo.id }, data: { endsAt: day(-0.5) } });
+    expect(await move()).toMatchObject({ ok: true });
+  });
+
   it("formas de pagamento: guarda as marcadas, exige uma e não mexe quando a tela não mostrou", async () => {
     const saved = () => db.store.findUniqueOrThrow({ where: { id: storeId }, select: { payments: true } }).then((s) => s.payments);
     const send = (over: Record<string, string>) => updateStore(null as never, form({ categoryId: cats.open, ...over }));

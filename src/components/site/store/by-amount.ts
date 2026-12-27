@@ -134,7 +134,8 @@ export function packLine(p: Item, c: OptionChoice): string {
   return [named ? "" : units, known ? `${money(Math.round(total / n))} cada` : ""].filter(Boolean).join(" · ");
 }
 
-export const groupTitle = (g: OptionGroup) => (g.role === "flavor" ? flavorAsk(g.name) : g.role === "pack" && g.name === PACK_GROUP ? "Quantos você quer?" : g.name);
+const packAsk = (g: OptionGroup) => (g.choices.length && g.choices.every((c) => /^\d+ fotos?$/i.test(c.name.trim())) ? "Quantas fotos?" : "Quantos você quer?");
+export const groupTitle = (g: OptionGroup) => (g.role === "flavor" ? flavorAsk(g.name) : g.role === "pack" && g.name === PACK_GROUP ? packAsk(g) : g.name);
 
 /** "o cento" → "do cento"; "a dúzia" → "da dúzia"; "por 50 unidades" → "por 50 unidades" */
 const ofPack = (name: string) => packText(name).replace(/^([oa]) /, "d$1 ");

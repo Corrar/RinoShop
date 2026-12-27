@@ -28,7 +28,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/og/produto/[id]">) 
       imageUrl: true,
       section: true,
       tags: true,
-      store: { select: { name: true, logoUrl: true, brandColor: true, category: { select: { slug: true, icon: true } } } },
+      store: { select: { name: true, logoUrl: true, brandColor: true, serviceKind: true, category: { select: { slug: true, icon: true } } } },
     },
   });
   const brand = await brandLogoPng("vermelho");
@@ -43,7 +43,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/og/produto/[id]">) 
   const color = p.store.brandColor || "#EE5641";
   const [photo, art, logo] = await Promise.all([
     remotePng(p.imageUrl, 560, 630),
-    p.imageUrl ? Promise.resolve(null) : emojiPng(productEmoji(p, p.store.category), 280),
+    p.imageUrl ? Promise.resolve(null) : emojiPng(productEmoji(p, p.store.category, p.store.serviceKind), 280),
     remotePng(p.store.logoUrl, 64, 64),
   ]);
   const shown = listPrice({ ...p, promoPrice: p.requiresPrescription ? null : p.promoPrice });

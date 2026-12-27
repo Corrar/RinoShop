@@ -62,7 +62,7 @@ import { BookingEditor } from "./booking-editor";
 import type { Booking } from "@/lib/booking";
 import { CalendarLink } from "./calendar-link";
 import { GoogleCalendarConnect } from "./google-calendar-connect";
-import { SERVICE_KINDS, defaultServiceKind, type ServiceKind } from "@/lib/service-kinds";
+import { SERVICE_KINDS, guessServiceKind, type ServiceKind } from "@/lib/service-kinds";
 import type { Agenda } from "@/lib/service-agenda";
 import { SERVICE_CATEGORY_SLUGS, storeKindOf } from "@/lib/verticals";
 import { keepsGps, nearestServedCity, streetLine } from "@/lib/store-location";
@@ -235,7 +235,7 @@ export function StoreForm({
   const category = categories.find((c) => c.id === categoryId) ?? categories[0];
   // Beleza, Saúde e Serviços já são serviço; as outras ligam a chave "presta serviços"
   const isService = services || SERVICE_CATEGORY_SLUGS.has(category?.slug ?? "");
-  const kind = serviceKind ?? defaultServiceKind(category?.slug);
+  const kind = serviceKind ?? guessServiceKind({ categorySlug: category?.slug, name: store.name, tagline: store.tagline, description: store.description, tags: store.tags, categoryOther: store.categoryOther });
   const suggestions = [
     ...new Set([...splitTags(category?.keywords).slice(0, 6), ...TAG_FALLBACK]),
   ];

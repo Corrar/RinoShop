@@ -1,7 +1,7 @@
 import "server-only";
 import { acceptingNow } from "./order-pause";
 import { db } from "@/lib/db";
-import { getStoreLimits, visibleStoreWhere } from "@/lib/billing";
+import { productsOutsidePlan, visibleStoreWhere } from "@/lib/billing";
 import { priceEstimate, type Estimate } from "@/lib/price-type";
 import { parseComboItems, saleRowSelect, saleView, type SaleRow } from "@/lib/combo";
 import { resolveLines, subtotalOf, type CartProduct, type StoredLine } from "@/lib/cart";
@@ -61,22 +61,9 @@ export async function getCartPreview(storeId: string, lines: PreviewLine[]): Pro
   });
   if (!store) return null;
   const ids = [...new Set(lines.map((l) => l.productId))];
-  // plano rebaixado: só o que o cardápio público mostra (a mesma ordem e o mesmo corte)
-  const limits = await getStoreLimits(storeId);
-  const shown =
-    limits.maxProducts != null
-      ? new Set(
-          (
-            await db.product.findMany({
-              where: { storeId },
-              orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-              take: limits.maxProducts,
-              select: { id: true },
-            })
-          ).map((p) => p.id),
-        )
-      : null;
-  const wanted = shown ? ids.filter((id) => shown.has(id)) : ids;
+  // plano rebaixado: só o que o cardápio público mostra
+  const outside = await productsOutsidePlan([storeId]);
+  const wanted = ids.filter((id) => !outside.has(id));
   const rows = wanted.length
     ? await db.product.findMany({
         where: { id: { in: wanted }, storeId },
@@ -118,7 +105,7 @@ export async function getCartPreview(storeId: string, lines: PreviewLine[]): Pro
       if (seen) seen.qty += l.qty;
       else {
         const p = row.get(l.productId)!;
-        byProduct.set(l.productId, { productId: l.productId, name: l.name, qty: l.qty, imageUrl: p.imageUrl, emoji: productEmoji(p, store.category) });
+        byProduct.set(l.productId, { productId: l.productId, name: l.name, qty: l.qty, imageUrl: p.imageUrl, emoji: productEmoji(p, store.category, store.serviceKind) });
       }
     }
   }

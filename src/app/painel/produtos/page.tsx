@@ -19,8 +19,9 @@ import { toggleProductAvailable } from "./actions";
 import { productSaved } from "./saved";
 import { SuggestedReady } from "@/components/painel/suggested-ready";
 import { SuggestedWorks } from "@/components/painel/suggested-works";
-import { isServiceStore, readyMenus, worksFirst } from "@/lib/ready-items";
+import { isServiceStore, readyKind, readyMenus, worksFirst } from "@/lib/ready-items";
 import { sectionIds } from "@/lib/section-ids";
+import { cleanServiceKind } from "@/lib/service-kinds";
 import { catalogWord, storeKindOf, type StoreKind } from "@/lib/verticals";
 import { parseComboItems, saleView, type SaleView } from "@/lib/combo";
 import { saleText } from "@/lib/sale-hours";
@@ -151,7 +152,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
 
       {empty && !store.catalogOnRequest && !reached &&
         (byWorks ? (
-          <SuggestedWorks works={works} project={store.serviceKind === "project"} nextHref={ready.first ? "/painel/produtos/comecar" : "/painel/produtos/novo"} />
+          <SuggestedWorks works={works} kind={cleanServiceKind(store.serviceKind) ?? readyKind(about)} nextHref={ready.first ? "/painel/produtos/comecar" : "/painel/produtos/novo"} />
         ) : (
           inline && <SuggestedReady menus={[ready.items, ready.services].filter((m) => m != null)} first={inline} serviceStore={isServiceStore(about)} />
         ))}
@@ -267,7 +268,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
                 </h2>
                 <ul className={cn(SURFACE, "divide-y divide-line px-4 sm:px-5")}>
                   {items.map((p) => (
-                    <ProductRow key={p.id} product={p} sale={saleView(p, byId, storeKind)} emoji={productEmoji(p, store.category)} />
+                    <ProductRow key={p.id} product={p} sale={saleView(p, byId, storeKind)} emoji={productEmoji(p, store.category, store.serviceKind)} />
                   ))}
                 </ul>
               </section>

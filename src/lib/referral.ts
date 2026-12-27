@@ -165,11 +165,14 @@ export async function rewardReferral(orderId: string): Promise<{ userId: string 
     // trava o link: dois amigos concluindo juntos não passam do limite do mês
     await tx.$queryRaw`SELECT 1 FROM "ReferralLink" WHERE "id" = ${ref.linkId} FOR UPDATE`;
     const phone = phoneDigits(o.customerPhone);
-    const [month, samePhone] = await Promise.all([
-      tx.referral.count({ where: { linkId: ref.linkId, rewardedAt: { gte: new Date(Date.now() - 30 * DAY) } } }),
+    const since = new Date(Date.now() - 30 * DAY);
+    const [month, prizes, samePhone] = await Promise.all([
+      tx.referral.count({ where: { linkId: ref.linkId, rewardedAt: { gte: since } } }),
+      // a indicação some quando o amigo apaga a conta; o cupom que ela já rendeu continua contando
+      tx.coupon.count({ where: { storeId: o.storeId, userId: ref.link.userId, code: { startsWith: "INDICOU-" }, createdAt: { gte: since } } }),
       phone ? tx.order.count({ where: { storeId: o.storeId, userId: ref.link.userId, customerPhone: phone }, take: 1 }) : 0,
     ]);
-    if (month >= REFERRAL_MONTH_MAX || samePhone || (phone && phone === phoneDigits(ref.link.user.phone))) return null;
+    if (Math.max(month, prizes) >= REFERRAL_MONTH_MAX || samePhone || (phone && phone === phoneDigits(ref.link.user.phone))) return null;
     const claimed = await tx.referral.updateMany({ where: { id: ref.id, rewardedAt: null }, data: { rewardedAt: new Date() } });
     if (!claimed.count) return null;
     const rules: ReferralRules = { discountType: ref.discountType === "FIXED" ? "FIXED" : "PERCENT", discountValue: ref.discountValue, minOrder: ref.minOrder };

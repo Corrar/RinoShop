@@ -89,7 +89,7 @@ export function ModeCard({
         <Icon className="size-4 sm:size-[18px]" />
       </span>
       <span className="grid min-w-0 leading-tight">
-        <b className="text-[13px] sm:text-[14px] font-semibold text-ink min-[440px]:pr-5">{delivery ? deliveryLabel(store.kind) : pickupLabel(store.kind)}</b>
+        <b className="text-[13px] sm:text-[14px] font-semibold text-ink min-[440px]:pr-5">{delivery ? deliveryLabel(store.kind, store.serviceKind) : pickupLabel(store.kind, store.serviceKind)}</b>
         {sub.map((line, i) => (
           <span
             key={i}

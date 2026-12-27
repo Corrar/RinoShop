@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "@/lib/public-cache";
 import { redirect } from "next/navigation";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireMerchant } from "@/lib/auth";
 import { couponActiveOnSave } from "@/lib/plan-rules";
@@ -11,6 +12,7 @@ import { DISCOUNT_TYPES } from "@/lib/constants";
 import { dayEnd, dayStart } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { MAX_MONEY_CENTS, parseMoney } from "@/lib/format";
+import { lockStore } from "@/lib/product-import-save";
 import { adsWithCoupon } from "@/lib/queries/ad-coupons";
 import { storeHasBagItem } from "@/lib/queries/app-orders";
 import { storeZone } from "@/lib/store-zone";
@@ -80,8 +82,8 @@ function revalidate(slug: string) {
 }
 
 /** Cupons que contam no limite do plano: ligados e ainda não vencidos */
-async function countLiveCoupons(storeId: string, exceptId?: string) {
-  return db.coupon.count({
+async function countLiveCoupons(tx: Prisma.TransactionClient, storeId: string, exceptId?: string) {
+  return tx.coupon.count({
     where: {
       storeId,
       // cupom de indicação é pessoal e não ocupa vaga do plano
@@ -118,14 +120,8 @@ export async function saveCoupon(_prev: ActionState, fd: FormData): Promise<Acti
   const stillValid = !endsAt || endsAt >= new Date();
   // limite de cupons ativos do plano cheio: salva pausado em vez de recusar (ver lib/plan-rules.ts)
   const limits = wantActive && stillValid ? await getStoreLimits(store.id) : null;
-  const { active, paused } = couponActiveOnSave({
-    wantActive,
-    stillValid,
-    live: limits?.maxCoupons != null ? await countLiveCoupons(store.id, existing?.id) : 0,
-    max: limits?.maxCoupons ?? null,
-  });
 
-  const data = {
+  const fields = {
     code: v.code,
     title: v.title,
     description: v.description,
@@ -137,11 +133,24 @@ export async function saveCoupon(_prev: ActionState, fd: FormData): Promise<Acti
     maxUses: v.maxUses,
     oncePerCustomer,
     firstOrderOnly,
-    active,
   };
+  let active: boolean;
+  let paused: boolean;
   try {
-    if (existing) await db.coupon.update({ where: { id: existing.id }, data });
-    else await db.coupon.create({ data: { ...data, storeId: store.id } });
+    // contagem e gravação juntas, com a loja travada: dois envios ao mesmo tempo não passam do limite do plano
+    ({ active, paused } = await db.$transaction(async (tx) => {
+      await lockStore(tx, store.id);
+      const state = couponActiveOnSave({
+        wantActive,
+        stillValid,
+        live: limits?.maxCoupons != null ? await countLiveCoupons(tx, store.id, existing?.id) : 0,
+        max: limits?.maxCoupons ?? null,
+      });
+      const data = { ...fields, active: state.active };
+      if (existing) await tx.coupon.update({ where: { id: existing.id }, data });
+      else await tx.coupon.create({ data: { ...data, storeId: store.id } });
+      return state;
+    }));
   } catch (e) {
     // dois envios ao mesmo tempo com o mesmo código: o índice único barra o segundo
     if ((e as { code?: string }).code === "P2002")
@@ -150,7 +159,7 @@ export async function saveCoupon(_prev: ActionState, fd: FormData): Promise<Acti
   }
 
   revalidate(store.slug);
-  const status = couponStatus({ ...data, uses: existing?.uses ?? 0 });
+  const status = couponStatus({ ...fields, active, uses: existing?.uses ?? 0 });
   const usable = status === "ATIVO" || status === "AGENDADO";
   const ads = existing ? await adsWithCoupon(existing.id) : [];
   const key = savedKey({
@@ -170,12 +179,14 @@ export async function toggleCouponActive(id: string, next?: boolean) {
   if (!coupon) return { ok: false, message: "Cupom não encontrado." };
   const active = typeof next === "boolean" ? next : !coupon.active;
   if (active === coupon.active) return { ok: true };
-  if (active) {
-    const limits = await getStoreLimits(store.id);
-    if (limits.maxCoupons != null && (await countLiveCoupons(store.id, coupon.id)) >= limits.maxCoupons)
-      return { ok: false, message: "Limite de cupons ativos do seu plano atingido." };
-  }
-  await db.coupon.update({ where: { id: coupon.id }, data: { active } });
+  const limits = active ? await getStoreLimits(store.id) : null;
+  const fits = await db.$transaction(async (tx) => {
+    await lockStore(tx, store.id);
+    if (limits?.maxCoupons != null && (await countLiveCoupons(tx, store.id, coupon.id)) >= limits.maxCoupons) return false;
+    await tx.coupon.update({ where: { id: coupon.id }, data: { active } });
+    return true;
+  });
+  if (!fits) return { ok: false, message: "Limite de cupons ativos do seu plano atingido." };
   revalidate(store.slug);
   // pausa na hora (o cupom pode estar errado), mas conta que o anúncio pago continua mostrando a oferta
   const ads = active ? [] : await adsWithCoupon(coupon.id);

@@ -51,7 +51,7 @@ describe("cartaz de avaliação", () => {
   it("com logo escura cobrindo o centro, continua legível", async () => {
     const logo = await svg('<rect width="200" height="200" fill="#C2185B"/>');
     vi.stubGlobal("fetch", async () => new Response(new Uint8Array(logo)));
-    const png = await draw({ logoUrl: "https://exemplo.com/logo.png" });
+    const png = await draw({ logoUrl: "/api/uploads/00000000-0000-0000-0000-000000000000.png" });
     expect(await read(png, 1240, 0.5)).toBe(`${BASE}/a/abc23defgh`);
     // a logo está mesmo no centro do código
     const { data } = await sharp(png).extract({ left: 1236, top: 1900, width: 8, height: 8 }).raw().toBuffer({ resolveWithObject: true });

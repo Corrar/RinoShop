@@ -17,6 +17,8 @@ export type CatalogExamples = {
   /** o que só vende em alguns dias ou horários */
   saleHours: string;
   tags: string;
+  /** serviço: o que costuma ser perguntado ao cliente */
+  questions?: string;
   /** linhas da planilha de exemplo: nome, preço, descrição, seção */
   sheet: readonly (readonly [string, string, string, string])[];
 };
@@ -165,6 +167,17 @@ const BY_CATEGORY = new Map<string, CatalogExamples>([
   ],
 ]);
 
+/** Ramos de serviço com exemplos próprios; os outros usam os gerais */
+const BY_SERVICE: Partial<Record<ServiceKind, Partial<CatalogExamples>>> = {
+  photo: {
+    description: "Fotos editadas, entregues pelo celular ou impressas, prazo de entrega. Uma coisa por linha.",
+    options: "Estúdio ou externo, álbum, fotos impressas.",
+    combo: "ensaio, álbum e vídeo curto",
+    tags: "infantil, estúdio, ao ar livre",
+    questions: "a ocasião, a data ou o lugar da foto",
+  },
+};
+
 function service(kind: ServiceKind): CatalogExamples {
   const all = serviceSuggestions(kind);
   return {
@@ -175,8 +188,10 @@ function service(kind: ServiceKind): CatalogExamples {
     presets: [],
     sections: [...new Set(all.map((s) => s.section))].slice(0, 3).join(", "),
     tags: "infantil, a domicílio, com hora marcada",
-    // sob orçamento não tem preço, e a planilha pede um
-    sheet: all.filter((s) => s.price > 0).slice(0, 2).map((s) => [s.name, centsToInput(s.price), "", s.section] as const),
+    questions: "o modelo do carro ou se já tem o suporte instalado",
+    // a planilha pede um preço só: fica de fora o sob orçamento, o por quantidade e o por hora
+    sheet: all.filter((s) => s.price > 0 && !s.packs && !s.unit).slice(0, 2).map((s) => [s.name, centsToInput(s.price), "", s.section] as const),
+    ...BY_SERVICE[kind],
   };
 }
 

@@ -225,6 +225,22 @@ describe("prêmio de quem indicou", () => {
   });
 });
 
+it("amigo premiado que apaga a conta não abre outra vaga no limite do mês", async () => {
+  const code = await referralCode(slug, ana.id);
+  const friends: U[] = [];
+  const bring = async (i: number) => {
+    const f = await user(`Amigo ${i}`);
+    await acceptReferral(code, f);
+    await finish(await buy(f));
+    friends.push(f);
+  };
+  for (let i = 0; i < REFERRAL_MONTH_MAX; i++) await bring(i);
+  expect(await couponsOf(ana)).toHaveLength(REFERRAL_MONTH_MAX);
+  expect((await eraseAccount(friends[0].id)).ok).toBe(true);
+  await bring(REFERRAL_MONTH_MAX);
+  expect(await couponsOf(ana)).toHaveLength(REFERRAL_MONTH_MAX);
+});
+
 it("apagar a conta leva o link e os cupons pessoais, sem abrir o cupom para todos", async () => {
   const leo = await user("Leo");
   await acceptReferral(await referralCode(slug, ana.id), leo);

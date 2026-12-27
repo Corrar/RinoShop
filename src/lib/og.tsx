@@ -7,6 +7,7 @@ import { ImageResponse } from "next/og";
 import sharp from "sharp";
 import { cutText } from "@/lib/cut-text";
 import { emojiAssetKey } from "@/lib/emoji-assets";
+import { isOwnImage } from "@/lib/images";
 import { siteUrl } from "@/lib/site";
 import { oneLine } from "@/lib/multiline";
 
@@ -97,13 +98,13 @@ export async function remotePng(url: string | null | undefined, width: number, h
   return toPngDataUri(await remoteImage(url), { width, height });
 }
 
-/** Arquivo de uma foto externa, como veio; null se falhar */
+/** Arquivo de uma foto da loja ou do produto, como veio; null se falhar. Só as nossas: o servidor não busca outro endereço */
 export async function remoteImage(url: string | null | undefined): Promise<Buffer | null> {
   if (!url) return null;
   try {
+    if (!url.startsWith("/") && !isOwnImage(url)) return null;
     const abs = url.startsWith("/") ? `${siteUrl()}${url}` : url;
-    if (!/^https?:\/\//.test(abs)) return null;
-    const res = await fetch(abs, { signal: AbortSignal.timeout(3500) });
+    const res = await fetch(abs, { signal: AbortSignal.timeout(3500), redirect: "error" });
     if (!res.ok) return null;
     return Buffer.from(await res.arrayBuffer());
   } catch {

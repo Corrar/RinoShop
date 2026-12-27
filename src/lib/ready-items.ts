@@ -12,8 +12,8 @@ import type { OptionGroup } from "./cart";
 import { MAX_MONEY_CENTS } from "./format";
 import { UNIT, defaultMeasure, type Measure, type MeasureUnit } from "./measure";
 import type { PriceType } from "./price-type";
-import { startQuestions } from "./quote-questions";
-import { cleanServiceKind, defaultServiceKind, serviceKindLabel, serviceMenu, type ServiceKind } from "./service-kinds";
+import { startQuestions, withIds } from "./quote-questions";
+import { cleanServiceKind, defaultServiceKind, kindOrPhoto, serviceKindLabel, serviceMenu, type ServiceKind, type ServiceSuggestion } from "./service-kinds";
 import type { ServiceQuestion } from "./service-questions";
 import { normalize, slugify } from "./utils";
 import { storeKindOf } from "./verticals";
@@ -32,12 +32,13 @@ type Def = {
   mode: ChargeMode;
   /** exemplos em centavos, na ordem dos campos: para cada grupo de sabores, cada quantidade */
   prices: readonly number[];
-  /** por quantidade: nome e unidades */
-  packs?: readonly (readonly [string, number])[];
+  /** por quantidade: nome e unidades (sem elas, o nome já diz tudo: "10 fotos") */
+  packs?: readonly (readonly [string, number?])[];
   /** o que o cliente escolhe (sabor, tamanho): cada grupo tem um preço */
   flavor?: { word: string; tiers: readonly Tier[] };
   measure?: { unit: MeasureUnit; serves?: number };
   minutes?: number | null;
+  questions?: ServiceSuggestion["questions"];
 };
 
 const HALF: readonly (readonly [string, number])[] = [["Meio cento", 50], ["Cento", 100]];
@@ -210,6 +211,7 @@ export type ReadyStore = {
   sellsVehicles?: boolean | null;
   name?: string | null;
   tagline?: string | null;
+  description?: string | null;
   tags?: string | null;
   categoryOther?: string | null;
 };
@@ -227,13 +229,21 @@ function kindFor(s: ReadyStore): ServiceKind | null {
   const slug = s.categorySlug ?? "";
   const usual = Object.hasOwn(ALSO_SERVICE, slug) ? ALSO_SERVICE[slug] : null;
   if (!isServiceStore(s) && !usual) return null;
-  return cleanServiceKind(s.serviceKind) ?? usual ?? defaultServiceKind(slug);
+  const base = usual ?? defaultServiceKind(slug);
+  // loja de produto que só cita foto ou vídeo ("Notebooks para edição de vídeos") continua com a lista dela
+  return cleanServiceKind(s.serviceKind) ?? (isServiceStore(s) || slug === "outros" ? kindOrPhoto(base, s) : base);
 }
 
 const serviceDefs = (s: ReadyStore, kind: ServiceKind) => {
   const { title, list } = serviceMenu(kind, { categorySlug: s.categorySlug, text: storeText(s) });
-  return { title, defs: list.map((x): Def => ({ name: x.name, section: x.section, mode: SERVICE_MODE[x.priceType], prices: x.priceType === "QUOTE" ? [] : [x.price], minutes: x.durationMin })) };
+  return { title, defs: list.map(serviceDef) };
 };
+function serviceDef(x: ServiceSuggestion): Def {
+  const d = { name: x.name, section: x.section, minutes: x.durationMin, ...(x.questions ? { questions: x.questions } : {}) };
+  if (x.packs) return { ...d, mode: "qty", packs: x.packs.map(([name]) => [name]), prices: x.packs.map(([, price]) => price) };
+  if (x.unit) return { ...d, mode: "measure", measure: { unit: x.unit }, prices: [x.price] };
+  return { ...d, mode: SERVICE_MODE[x.priceType], prices: x.priceType === "QUOTE" ? [] : [x.price] };
+}
 // garagem vende veículo, não óleo e pneu
 const itemDefs = (s: ReadyStore) => (s.sellsVehicles ? undefined : ITEMS.get(s.categorySlug ?? ""));
 
@@ -277,15 +287,16 @@ export function readyMenus(s: ReadyStore, existing: readonly string[] = []): { s
   return { services, items, first: service ? (services ? "services" : items ? "items" : null) : items ? "items" : services ? "services" : null };
 }
 
-/** Quem vende pelo trabalho pronto (projeto, festa, personalizado) começa pelas fotos */
+/** Quem vende pelo trabalho pronto (projeto, foto e vídeo, festa, personalizado) começa pelas fotos */
 export function worksFirst(s: ReadyStore): boolean {
-  if (cleanServiceKind(s.serviceKind) === "project") return true;
+  const kind = cleanServiceKind(s.serviceKind) ?? kindFor(s);
+  if (kind === "project" || kind === "photo") return true;
   return /\b(arquitet|projet|personaliza|lembrancinha|convite|decoracao|marcenari|planejad|cerimoni|fotograf)/.test(storeText(s));
 }
 
 /* ------------------------------ o que é gravado ------------------------------ */
 
-export type ReadyProduct = { name: string; section: string; durationMin: number | null; price: number; priceType: PriceType; measure: Measure | null; options: OptionGroup[]; /** sob orçamento: o que a loja pergunta ao cliente */ questions?: ServiceQuestion[] };
+export type ReadyProduct = { name: string; section: string; durationMin: number | null; price: number; priceType: PriceType; measure: Measure | null; options: OptionGroup[]; /** o que a loja pergunta ao cliente */ questions?: ServiceQuestion[] };
 
 const okPrice = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v > 0 && v <= MAX_MONEY_CENTS;
 
@@ -338,6 +349,7 @@ export function readyProduct(s: ReadyStore, menu: "services" | "items", id: stri
   if (!def) return "unknown";
   const p = build(def, Array.isArray(prices) ? prices : []);
   if (!p) return "price";
+  if (def.questions) return { ...p, questions: withIds(def.questions) };
   // as mesmas perguntas de quem cadastra à mão: sem elas o orçamento chega sem tema, quantidade nem dia
   return p.priceType === "QUOTE" ? { ...p, questions: startQuestions(menu === "services" && kind ? kind : chargeTrade(s)) } : p;
 }

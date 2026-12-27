@@ -9,7 +9,7 @@ import { useStepBack } from "@/components/ui/use-step-back";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { parseOptionGroups, type OptionGroup } from "@/lib/cart";
 import { catalogExamples } from "@/lib/catalog-examples";
-import { CHARGE_INFO, type ChargeMode, type ChargeTrade } from "@/lib/charge-mode";
+import { chargeName, type ChargeMode, type ChargeTrade } from "@/lib/charge-mode";
 import { choiceAsks } from "@/lib/choice-ask";
 import type { ComboItem } from "@/lib/combo";
 import { focusFirstError } from "@/lib/form-focus";
@@ -17,7 +17,7 @@ import { centsToInput, parseMoney } from "@/lib/format";
 import { UNIT } from "@/lib/measure";
 import { startQuestions } from "@/lib/quote-questions";
 import type { SaleWindow } from "@/lib/sale-hours";
-import { optionPresets, questionPresets, type ServiceKind } from "@/lib/service-kinds";
+import { optionPresetsFor, questionPresets, type ServiceKind } from "@/lib/service-kinds";
 import { durationRangeText, type ServiceQuestion } from "@/lib/service-questions";
 import { availableAfterStock } from "@/lib/stock-return";
 import { splitTags } from "@/lib/utils";
@@ -322,7 +322,7 @@ export function ProductForm({
   const base = basePrice(charge);
   const promoCents = canPromo && !rx && promo ? parseMoney(promo) || 0 : 0;
   const hasPromo = promoCents > 0 && promoCents < base;
-  const emoji = productEmoji({ name, section, tags: tags.join(",") }, category);
+  const emoji = productEmoji({ name, section, tags: tags.join(",") }, category, services ? serviceTrade : null);
   // por hora o tempo é o que o cliente pede
   const byHour = services && mode === "measure" && charge.measure.unit === "hora";
   // orçamento: só vale o prazo que já estava gravado nele (o do último item, ou de outro jeito, não vai escondido)
@@ -427,7 +427,7 @@ export function ProductForm({
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
           <ChosenMode
             mode={mode}
-            name={CHARGE_INFO[mode].name}
+            name={chargeName(mode, trade)}
             onSwap={() => {
               setChoice(mode);
               setSwap(true);
@@ -511,8 +511,8 @@ export function ProductForm({
           {showServes && <Serves value={serves} onChange={setServes} err={err} />}
           {services && mode !== "quote" && (
             <Block label="Perguntas ao cliente">
-              <Title hint="Até 3 perguntas, como o modelo do carro ou se já tem o suporte instalado. Assim você chega sabendo o que fazer.">O que você precisa saber do cliente?</Title>
-              <ServiceQuestionsEditor key={questionsSeed} initial={questions} presets={questionPresets(serviceTrade)} onChange={setQuestions} />
+              <Title hint={`Até 3 perguntas, como ${ex.questions}. Assim você chega sabendo o que fazer.`}>O que você precisa saber do cliente?</Title>
+              <ServiceQuestionsEditor key={questionsSeed} initial={questions} presets={questionPresets(serviceTrade)} example={serviceTrade === "photo" ? "Qual é a ocasião?" : undefined} onChange={setQuestions} />
             </Block>
           )}
           {/* deixou de ser orçamento: as perguntas dele não ficam escondidas no item */}
@@ -527,7 +527,7 @@ export function ProductForm({
                 initial={optionsSeed.value}
                 onChange={setOptions}
                 suggestions={asks.filter((a) => a.choices.length > 0).map((a) => ({ label: a.key, min: 1, max: a.max, choices: a.choices }))}
-                presets={(services ? optionPresets(serviceTrade) : ex.presets).filter((p) => !flavors.length || p.label.toLowerCase() !== title.toLowerCase())}
+                presets={(services ? optionPresetsFor(serviceTrade, mode) : ex.presets).filter((p) => !flavors.length || p.label.toLowerCase() !== title.toLowerCase())}
                 withMinutes={services && duration != null}
               />
               <Wrong>{err("options")}</Wrong>

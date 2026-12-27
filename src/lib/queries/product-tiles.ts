@@ -5,6 +5,7 @@ import { onSaleAt, parseSaleHours, saleWindowText } from "@/lib/sale-hours";
 import { storeKindOf } from "@/lib/verticals";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { productsOutsidePlan } from "@/lib/billing";
 import { listingStoreWhere } from "@/lib/city";
 import { brokenCombos } from "@/lib/combo-server";
 import { openNow, openState } from "@/lib/hours";
@@ -138,9 +139,9 @@ export async function getDailyDeals(take = 12): Promise<DealData[]> {
     select: tileSelect,
     take: 200,
   });
-  const broken = await brokenCombos(rows);
+  const [broken, outside] = await Promise.all([brokenCombos(rows), productsOutsidePlan(rows.map((r) => r.store.id))]);
   const deals = rows
-    .filter((r) => !broken.has(r.id))
+    .filter((r) => !broken.has(r.id) && !outside.has(r.id))
     .map((r) => toTile(r, now))
     .filter((d): d is DealData => d.promoPrice != null)
     .sort((a, b) => Number(openNow(b.store)) - Number(openNow(a.store)) || b.offPct - a.offPct);
@@ -180,9 +181,9 @@ export function getPhotoTiles(city: ServedCity): Promise<PhotoTile[]> {
       _count: { _all: true },
     });
     const orders = new Map(groups.map((g) => [g.refId, g._count._all]));
-    const broken = await brokenCombos(rows);
+    const [broken, outside] = await Promise.all([brokenCombos(rows), productsOutsidePlan(rows.map((r) => r.store.id))]);
     return rows
-      .filter((r) => r.imageUrl && !broken.has(r.id))
+      .filter((r) => r.imageUrl && !broken.has(r.id) && !outside.has(r.id))
       .map((r) => ({ ...toTile(r, now), orders: orders.get(r.id) ?? 0, featured: r.featured, off: offHours(r, now) }));
   });
 }

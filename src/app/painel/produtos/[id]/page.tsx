@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/ui/misc";
 import { ProductForm } from "@/components/painel/product-form";
 import { storeKindOf } from "@/lib/verticals";
 import { chargeTrade } from "@/lib/charge-mode";
-import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
+import { storeServiceKind } from "@/lib/service-kinds";
 import { parseQuestions } from "@/lib/service-questions";
 import { parseOptionGroups } from "@/lib/cart";
 import { parseComboItems } from "@/lib/combo";
@@ -51,9 +51,9 @@ export default async function EditarProdutoPage({ params, searchParams }: PagePr
         sections={sections.map((s) => s.section)}
         category={store.category}
         kind={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices })}
-        trade={chargeTrade({ categorySlug: store.category.slug, offersServices: store.offersServices, serviceKind: store.serviceKind })}
+        trade={chargeTrade({ ...store, categorySlug: store.category.slug })}
         live={store.status === "ACTIVE"}
-        serviceKind={cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category.slug)}
+        serviceKind={storeServiceKind({ ...store, categorySlug: store.category.slug })}
         photoRound={photoRound}
         product={{ ...product, options: parseOptionGroups(product.options), questions: parseQuestions(product.questions), comboItems, saleHours: parseSaleHours(product.saleHours) }}
         comboChoices={comboChoices}

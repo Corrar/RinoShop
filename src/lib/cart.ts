@@ -837,6 +837,8 @@ export type OrderMessageInput = {
   placed?: { number: string; url: string; panelUrl?: string };
   /** tipo da loja: em serviço a "retirada" é o atendimento no local */
   kind?: StoreKind;
+  /** ramo do serviço: em foto e vídeo o local é o combinado */
+  serviceKind?: string | null;
 };
 
 const brlAbout = (cents: number) => aboutText(cents).replace(/\u00a0/g, " ");
@@ -912,7 +914,7 @@ export function buildOrderMessage(input: OrderMessageInput): string {
     if (o.customer.address?.trim() && o.customer.city) out.push(o.customer.city);
     if (o.customer.reference?.trim()) out.push(`Ref.: ${o.customer.reference.trim()}`);
   } else if (o.mode === "PICKUP") {
-    out.push(o.kind === "service" ? "*Atendimento no local*" : "*Retirada no local*");
+    out.push(o.kind !== "service" ? "*Retirada no local*" : o.serviceKind === "photo" ? "*Atendimento no estúdio ou no local combinado*" : "*Atendimento no local*");
   } else {
     out.push("*Recebimento:* combinar com a loja");
   }

@@ -26,7 +26,8 @@ import { HOME_CITY, type City } from "@/lib/city-search";
 import { useStepBack } from "@/components/ui/use-step-back";
 import type { Provider } from "@/lib/oauth";
 import { SocialLinks } from "@/app/(auth)/social-links";
-import { isCarServiceNiche, isGarageNiche } from "@/lib/niche-search";
+import { isCarServiceNiche, isGarageNiche, isPhotoNiche, photoTyping } from "@/lib/niche-search";
+import { saysPhoto } from "@/lib/service-kinds";
 import { NicheSearchInput, NicheSearchStatus, useNicheSearch } from "./niche-search-box";
 import {
   ACCOUNT_FIELDS,
@@ -230,6 +231,10 @@ export function OnboardingWizard({
   // ("lava-jato" → Automotivo já vem ligado). A sugestão só conta com Automotivo escolhido
   const [servicesChoice, setServicesChoice] = useState<boolean | null>(null);
   const [servicesHint, setServicesHint] = useState(false);
+  // achou Serviços pesquisando "fotografia", "filmagem"…: a loja já nasce no ramo Fotografia e vídeo
+  const [photoHint, setPhotoHint] = useState(false);
+  // o que valia antes da pesquisa que está na tela (photoTyping)
+  const [photoBase, setPhotoBase] = useState(false);
   // produtos sob consulta: null = segue a sugestão do ramo (mercado, farmácia…); o lojista pode trocar
   const [onRequestChoice, setOnRequestChoice] = useState<boolean | null>(null);
   // garagem: null = ainda não respondeu; quem pesquisa "garagem" ou "seminovos" já vem com a chave ligada
@@ -378,7 +383,7 @@ export function OnboardingWizard({
   // (a senha nunca entra no rascunho; quem volta digita de novo)
   const draft = useFormDraft(
     "cadastro-empresa",
-    { ownerName, email, ownerPhone, storeName, categoryIds, otherOn, categoryOther, servicesChoice, servicesHint, onRequestChoice, garageChoice, document, sameNumber, whatsappOwn, address, neighborhood, city },
+    { ownerName, email, ownerPhone, storeName, categoryIds, otherOn, categoryOther, servicesChoice, servicesHint, photoHint, onRequestChoice, garageChoice, document, sameNumber, whatsappOwn, address, neighborhood, city },
     {
       ownerName: "",
       email: "",
@@ -389,6 +394,7 @@ export function OnboardingWizard({
       categoryOther: "",
       servicesChoice: null as boolean | null,
       servicesHint: false,
+      photoHint: false,
       onRequestChoice: null as boolean | null,
       garageChoice: null as boolean | null,
       document: "",
@@ -408,6 +414,7 @@ export function OnboardingWizard({
       categoryOther: setCategoryOther,
       servicesChoice: setServicesChoice,
       servicesHint: setServicesHint,
+      photoHint: setPhotoHint,
       onRequestChoice: setOnRequestChoice,
       garageChoice: setGarageChoice,
       document: setDocument,
@@ -432,7 +439,8 @@ export function OnboardingWizard({
   // só o ramo automotivo vê a pergunta
   const automotive = chosen.some((c) => c.slug === "automotivo");
   const garage = automotive && garageChoice === true;
-  const services = servicesChoice ?? (automotive && servicesHint);
+  const services = servicesChoice ?? ((automotive && servicesHint) || (otherOn && saysPhoto(categoryOther)));
+  const inServices = chosen.some((c) => c.slug === "servicos");
   const nicheView = useNicheSearch(nicheQuery, categories);
   const shownCategories = nicheView.ids
     ? nicheView.ids.map((id) => categories.find((c) => c.id === id)).filter((c): c is Category => Boolean(c))
@@ -678,7 +686,17 @@ export function OnboardingWizard({
 
             <section className={show("category")} {...stepProps("category")}>
               <Question id="q-category" title={`O que ${shop === "sua loja" ? "sua loja" : shop} vende?`} text={`Escolha até ${MAX_CATEGORIES}. Não achou? Pesquise o seu ramo.`} />
-              <NicheSearchInput value={nicheQuery} onChange={setNicheQuery} />
+              <NicheSearchInput
+                value={nicheQuery}
+                onChange={(q) => {
+                  setNicheQuery(q);
+                  // Serviços já escolhido: a pesquisa nova ainda diz (ou desdiz) o ramo
+                  if (!inServices) return;
+                  const next = photoTyping({ q: nicheQuery, hint: photoHint, base: photoBase }, q);
+                  setPhotoHint(next.hint);
+                  setPhotoBase(next.base);
+                }}
+              />
               <NicheSearchStatus view={nicheView} onPickOther={pickOtherNiche} blocked={full && !otherOn} />
               <WField
                 group
@@ -708,6 +726,10 @@ export function OnboardingWizard({
                           edit("categories", setCategoryIds)(toggleCategory(categoryIds, c.id, otherOn));
                           if (c.slug === "automotivo" && garageChoice === null && isGarageNiche(nicheQuery)) setGarageChoice(true);
                           if (c.slug === "automotivo" && !on && !off) setServicesHint(isCarServiceNiche(nicheQuery));
+                          if (c.slug === "servicos" && !on && !off) {
+                            setPhotoHint(isPhotoNiche(nicheQuery));
+                            setPhotoBase(isPhotoNiche(nicheQuery));
+                          }
                         }}
                         aria-pressed={on}
                         aria-disabled={off || undefined}
@@ -750,6 +772,7 @@ export function OnboardingWizard({
                 </div>
               </WField>
               <input type="hidden" name="offersServices" value={services && !serviceCategory ? "1" : ""} />
+              <input type="hidden" name="serviceKind" value={inServices && photoHint ? "photo" : ""} />
               {!serviceCategory && (
                 <button
                   type="button"
