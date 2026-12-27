@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Check, Download, EllipsisVertical, MonitorDown, Smartphone } from "lucide-react";
+import { Check, Copy, Download, EllipsisVertical, MonitorDown, Smartphone } from "lucide-react";
+import { useInAppBrowser } from "@/lib/in-app-browser";
 import { cn } from "@/lib/utils";
+import { copyText } from "@/components/site/copy-code-button";
 import { toast } from "@/components/ui/toast";
 import { AddGlyph, ShareGlyph, Step } from "./install-card";
 import { promptInstall, useInstallState, type InstallState } from "./pwa";
@@ -63,6 +65,44 @@ export function InstallButton({ className }: { className?: string }) {
   );
 }
 
+/** Aberta dentro do Instagram ou do Facebook: dali não dá para instalar, só no navegador do aparelho */
+export function InAppInstallNote({ className }: { className?: string }) {
+  const app = useInAppBrowser();
+  const { device } = useInstallState();
+  const [copied, setCopied] = useState(false);
+  if (!app) return null;
+
+  const copy = async () => {
+    const link = `${window.location.origin}/baixar`;
+    if (!(await copyText(link))) {
+      toast.error(`Não deu para copiar. O endereço é ${link}`);
+      return;
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <section aria-labelledby="abrir-no-navegador" className={cn("rounded-[20px] bg-amber-soft p-4 sm:p-5", className)}>
+      <h2 id="abrir-no-navegador" className="text-[16px] font-semibold text-ink">
+        Abra no navegador para instalar
+      </h2>
+      <p className="mt-1 text-[14px] leading-snug text-fg">
+        Você está vendo o Vitraa dentro do {app}, e por aqui não dá para instalar. Toque nos três pontinhos no canto da tela e escolha a opção de abrir no
+        navegador. Se preferir, copie o link e cole no {device === "ios" ? "Safari" : "Chrome"}.
+      </p>
+      <button
+        type="button"
+        onClick={copy}
+        className="press mt-3 inline-flex h-11 items-center justify-center gap-2 rounded-full bg-ink px-5 text-[14.5px] font-semibold text-on-ink"
+      >
+        {copied ? <Check className="size-[18px]" strokeWidth={2.4} /> : <Copy className="size-[18px]" strokeWidth={2} />}
+        <span aria-live="polite">{copied ? "Link copiado" : "Copiar link"}</span>
+      </button>
+    </section>
+  );
+}
+
 /** Abas Android / iPhone / Computador com o passo a passo de cada um */
 export function InstallGuide() {
   const s = useInstallState();
@@ -117,7 +157,14 @@ export function InstallGuide() {
                 Abra <b className="font-semibold">Vitraa</b> no <b className="font-semibold">Chrome</b>.
               </Step>
               <Step n={2}>
-                Toque em <b className="font-semibold">Instalar o app</b> aqui em cima, ou no menu{" "}
+                {/* sem o convite do navegador, o botão de cima só traz até aqui: vale o caminho pelo menu */}
+                {s.canPrompt ? (
+                  <>
+                    Toque em <b className="font-semibold">Instalar o app</b> aqui em cima, ou no menu{" "}
+                  </>
+                ) : (
+                  "No menu "
+                )}
                 <EllipsisVertical className="inline size-[18px] align-[-3px]" aria-label="três pontinhos" /> toque em{" "}
                 <b className="font-semibold">Instalar app</b> (ou &ldquo;Adicionar à tela inicial&rdquo;).
               </Step>
@@ -142,12 +189,16 @@ export function InstallGuide() {
                 <b className="font-semibold">Adicionar</b>.
               </Step>
             </ol>
-            {s.device === "ios" && !s.ios && (
+            {s.device === "ios" && s.ios !== "safari" && (
               <p className="mt-4 rounded-[10px] bg-amber/15 px-3.5 py-2.5 text-[13.5px] text-ink">
                 No Chrome do iPhone também dá: toque em <ShareGlyph /> Compartilhar, na barra de endereço, e em{" "}
                 <b className="font-semibold">Adicionar à Tela de Início</b>. Em outro navegador, abra o Vitraa no Safari.
               </p>
             )}
+            <p className="mt-4 text-[13.5px] leading-snug text-fg-2">
+              No iPhone, os avisos do pedido só chegam com o app instalado, no iOS 16.4 ou mais novo. Depois de instalar, abra o Vitraa pelo ícone, entre
+              na sua conta e ligue os avisos na tela do pedido.
+            </p>
           </>
         )}
         {tab === "desktop" && (

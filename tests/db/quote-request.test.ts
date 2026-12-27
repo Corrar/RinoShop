@@ -158,7 +158,7 @@ describe("sendQuote", () => {
   });
   it("loja que pausou com a página aberta: recusa com o motivo, sem trocar a chave", async () => {
     const s = await newStore("fechou", "servicos", { acceptingOrders: false });
-    expect(await sendQuote(form(s.id))).toEqual({ ok: false, message: "A loja pausou os pedidos pelo app agora. Tente daqui a pouco." });
+    expect(await sendQuote(form(s.id))).toEqual({ ok: false, message: "A loja pausou os pedidos pelo app por enquanto." });
     expect(h.later).toHaveLength(0);
     expect(await sendQuote("x" as unknown as FormData)).toMatchObject({ ok: false });
   });

@@ -263,11 +263,14 @@ export function InfoPills({ className, flat = false }: { className?: string; /**
         </button>
         <button type="button" onClick={openInfo} className={row}>
           <Clock className="size-[18px] shrink-0 text-fg-2 sm:size-5" strokeWidth={2} />
-          <span className="line-clamp-2 min-w-0 flex-1 leading-snug sm:line-clamp-1 sm:leading-normal">
+          {/* pausada: a frase é mais longa e vale as duas linhas também no computador */}
+          <span className={cn("line-clamp-2 min-w-0 flex-1 leading-snug", hoursRow(store) !== "paused" && "sm:line-clamp-1 sm:leading-normal")}>
             {hoursRow(store) === "paused" ? (
               <>
                 <span className="font-medium text-amber-deep">Pedidos pausados</span>
-                <span className="text-fg-2"> • {store.pausedLabel ?? "a loja volta a aceitar em breve"}</span>
+                <span className="text-fg-2">
+                  {store.pausedLabel ? ` • ${store.pausedLabel}` : store.whatsapp ? " por enquanto • fale com a loja pelo WhatsApp" : " por enquanto"}
+                </span>
               </>
             ) : store.open ? (
               <>

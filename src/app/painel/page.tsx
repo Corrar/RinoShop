@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { ArrowRight, Banknote, Bike, CalendarClock, Check, ChevronDown, ChevronRight, ClipboardList, Clock, Gift, ImageOff, Megaphone, PackageX, QrCode, Star, TicketPercent, UsersRound } from "lucide-react";
+import { ArrowRight, Banknote, Bike, CalendarClock, Check, ChevronDown, ChevronRight, ClipboardList, Clock, Gift, ImageOff, Megaphone, PackagePlus, PackageX, QrCode, Star, TicketPercent, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { AcceptingSwitch } from "@/components/painel/accepting-switch";
 import { AlertsCard } from "@/components/painel/alerts-card";
@@ -32,6 +32,7 @@ import { validCouponWhere } from "@/lib/queries/public";
 import { rateLimit } from "@/lib/rate-limit";
 import { getSettings } from "@/lib/settings";
 import { publicStoreHref, welcomeKind } from "@/lib/store-live";
+import { missingItems } from "@/lib/store-readiness";
 import { sectionHref } from "@/lib/store-sections";
 import { needsVerification, verificationEnabled, verifyStore } from "@/lib/store-verification/run";
 import { storeZone } from "@/lib/store-zone";
@@ -119,6 +120,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     pixOrderId: today.pixOrderId,
     newQuotes: quotes.newQuotes,
     quoteId: quotes.newestQuote?.id ?? null,
+    noItems: live ? missingItems(store, productCount) : null,
     unanswered,
     soldOut,
     stuck,
@@ -197,7 +199,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
         status={store.status}
         checking={checking}
         rejectReason={store.rejectReason}
-        supportHref={settings.supportPhone ? whatsappLink(settings.supportPhone, `Oi! Sou da loja ${store.name} e o cadastro foi recusado.`) : null}
+        supportHref={settings.supportPhone ? whatsappLink(settings.supportPhone, `Oi! Sou da loja ${store.name} e ${store.status === "SUSPENDED" ? "ela está suspensa" : "o cadastro foi recusado"}.`) : null}
         billingEnabled={settings.billingEnabled}
         subscription={store.subscription}
       />
@@ -396,6 +398,7 @@ function BestSellers({ items, category, serviceKind }: { items: Awaited<ReturnTy
 const ATTENTION_ICON: Record<AttentionKey, ReactNode> = {
   pix: <Banknote />,
   orcamento: <ClipboardList />,
+  vazia: <PackagePlus />,
   avaliacoes: <Star />,
   parados: <PackageX />,
   esgotados: <PackageX />,

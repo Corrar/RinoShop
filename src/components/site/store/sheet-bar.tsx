@@ -3,13 +3,17 @@
 import type { ReactNode } from "react";
 import { MessageCircle } from "lucide-react";
 import { useStorePage } from "@/components/site/cart/cart-context";
+import { WhatsAppIcon } from "@/components/site/icons";
+import { track } from "@/components/site/track";
+import { ITEM_ASK_REF } from "@/lib/constants";
+import { itemAskText, itemPath } from "@/lib/item-ask";
 import { rxContactText } from "@/lib/rx";
 import { cn, whatsappLink } from "@/lib/utils";
 import { QtyStepper } from "./product-bits";
 import { StockAlertButton } from "./stock-alert-button";
 import type { MenuProduct } from "./types";
 
-/* Barra de baixo da ficha: cartão que flutua sobre a tela, com a quantidade e o botão */
+/* Barra de baixo da ficha: cartão que flutua sobre a tela, com a quantidade e o botão. No fim do conteúdo, a pergunta pelo WhatsApp */
 
 /** botão principal dentro do cartão: os cantos acompanham os dele. O aperto (@max) segue a largura da barra, que no tablet também é estreita */
 const MAIN = "press flex h-12 w-full min-w-0 items-center justify-center gap-2 rounded-[14px] bg-coral px-4 text-[15px] font-semibold text-white transition-[filter,transform] hover:brightness-95";
@@ -74,5 +78,26 @@ export function SheetBar({
         <div className="pointer-events-auto rounded-[24px] bg-card p-2.5 shadow-[var(--shadow-pop),0_3px_12px_rgb(0_0_0/.1)]">{content}</div>
       </div>
     </div>
+  );
+}
+
+/** "Perguntar sobre este item": abre o WhatsApp da loja com o item e o link dele. Vale também quando não dá para pedir */
+export function AskAboutItem({ product: p }: { product: MenuProduct }) {
+  const { store } = useStorePage();
+  // com receita, a barra já tem "Falar com a farmácia"; esgotado, não tem
+  if (p.requiresPrescription && p.available) return null;
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const href = whatsappLink(store.whatsapp, itemAskText(p.name, store.name, `${origin}${itemPath(store.slug, p.id)}`));
+  if (!href) return null;
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={() => track({ storeId: store.id, type: "WHATSAPP_CLICK", source: store.source, refId: ITEM_ASK_REF })}
+      className="press inline-flex h-11 items-center gap-2 justify-self-start rounded-full border-[1.5px] border-line-2 px-4 text-[14px] font-semibold text-ink transition-colors hover:border-ink"
+    >
+      <WhatsAppIcon className="size-[18px] shrink-0 text-[#25D366]" /> Perguntar sobre este item
+    </a>
   );
 }

@@ -410,7 +410,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
       return;
     }
     if (paused) {
-      toast.error("A loja pausou os pedidos pelo app agora. Tente daqui a pouco.");
+      toast.error("A loja pausou os pedidos pelo app por enquanto.");
       blocked("pausada");
       // o lojista pode ter voltado antes da hora (ou a pausa não tem hora): confere, e o próximo toque já envia
       router.refresh();
@@ -492,12 +492,13 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
       });
       const href = trackingHref({ id: res.orderId, token: res.token });
       // sem conta: a tela do pedido enviado convida a criar uma
-      const guest = res.linked || accountId || store.loggedIn ? null : { id: res.orderId, token: res.token };
+      const order = { id: res.orderId, token: res.token };
+      const guest = res.linked || accountId || store.loggedIn ? null : order;
       // o primeiro envio pode ter chegado (a resposta se perdeu), a sacola pode ter mudado depois e a loja pode já
       // ter aceitado ou cancelado: a tela diz o que aconteceu com o pedido que ela recebeu
       const outcome = placedOutcome({ status: res.status, changed: res.changed, storeName: store.name, number: orderNumber(res.number) });
       if (!outcome.openWhatsApp) {
-        confirmPlaced({ number: res.number, href, guest, whatsapp: null, outcome });
+        confirmPlaced({ number: res.number, href, order, guest, whatsapp: null, outcome });
         if (!outcome.keepBag) ctx.clearSent(ctx.cart && { ...ctx.cart, coupon: sentCoupon });
         return;
       }
@@ -517,7 +518,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
         serviceKind: store.serviceKind,
         tz: store.tz,
       });
-      confirmPlaced({ number: res.number, href, guest, whatsapp: whatsappLink(store.whatsapp, message), outcome, autoOpen: true, scheduledWhen: slotText(scheduledSlot, undefined, { tz: store.tz }) || undefined });
+      confirmPlaced({ number: res.number, href, order, guest, whatsapp: whatsappLink(store.whatsapp, message), outcome, autoOpen: true, scheduledWhen: slotText(scheduledSlot, undefined, { tz: store.tz }) || undefined });
       // `ctx` é o do momento do envio: o que a pessoa pôs na sacola depois continua lá
       ctx.clearSent(ctx.cart && { ...ctx.cart, coupon: sentCoupon });
     } catch (e) {

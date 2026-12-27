@@ -19,13 +19,14 @@ const snoozeStore = createLocalStore<number>("rs-install-snooze", 0, (v) =>
 /**
  * Convite para instalar o Vitraa na tela inicial (como o "Baixe o app" do
  * iFood). Android/Chrome: abre o diálogo nativo. iPhone: mostra o passo a
- * passo do Safari. Some quando já está instalado ou não dá para instalar.
+ * passo do Safari ou do Chrome. Some quando já está instalado ou não dá para instalar.
  */
 export function InstallCard({ dismissible = true, className }: { dismissible?: boolean; className?: string }) {
   const s = useInstallState();
   const snoozedUntil = useLocalStore(snoozeStore);
   const [iosOpen, setIosOpen] = useState(false);
   const titleId = useId();
+  const chrome = s.ios === "chrome";
 
   const snoozed = dismissible && snoozedUntil > 0;
   if (s.standalone || snoozed || !(s.canPrompt || s.ios || s.installed)) return null;
@@ -90,12 +91,12 @@ export function InstallCard({ dismissible = true, className }: { dismissible?: b
               <h2 id={titleId} className="text-[18px] font-semibold text-ink">
                 Instalar no iPhone
               </h2>
-              <p className="text-[13px] text-fg-2">Leva 10 segundos, pelo Safari.</p>
+              <p className="text-[13px] text-fg-2">Leva 10 segundos, pelo {chrome ? "Chrome" : "Safari"}.</p>
             </div>
           </div>
           <ol className="mt-5 grid gap-3">
             <Step n={1}>
-              Toque em <ShareGlyph /> <b className="font-semibold">Compartilhar</b> na barra do Safari.
+              Toque em <ShareGlyph /> <b className="font-semibold">Compartilhar</b> {chrome ? "na barra de endereço" : "na barra do Safari"}.
             </Step>
             <Step n={2}>
               Role e toque em <AddGlyph /> <b className="font-semibold">Adicionar à Tela de Início</b>.
@@ -104,6 +105,7 @@ export function InstallCard({ dismissible = true, className }: { dismissible?: b
               Toque em <b className="font-semibold">Adicionar</b>. Pronto: o ícone do Vitraa, a etiqueta branca no vermelho, aparece junto dos seus apps.
             </Step>
           </ol>
+          {chrome && <p className="mt-4 text-[13px] leading-snug text-fg-2">Se a opção não aparecer, abra o Vitraa no Safari.</p>}
           <button
             type="button"
             data-autofocus

@@ -1,5 +1,6 @@
 import { parseHours } from "./hours";
 import { date } from "./format";
+import { storeKindOf } from "./verticals";
 
 /**
  * "Sua loja pronta para vender": os passos que levam a loja ao primeiro pedido. O painel
@@ -22,6 +23,8 @@ export type ReadinessStore = {
 export type ReadinessCounts = {
   /** produtos disponíveis */
   products: number;
+  /** todos os produtos, com os esgotados (sem isto, vale `products`) */
+  registered?: number;
   /** produtos disponíveis com foto */
   withPhoto: number;
   coupons: number;
@@ -34,6 +37,18 @@ export type ReadinessCounts = {
 export const READY_PRODUCTS = 5;
 /** sem pedido há mais que isso: loja parada */
 export const STALLED_DAYS = 14;
+
+/** Garagem (o catálogo são os veículos) e "produtos sob consulta" não precisam cadastrar produtos */
+export const needsProducts = (s: Pick<ReadinessStore, "catalogOnRequest" | "sellsVehicles">) => !s.catalogOnRequest && !s.sellsVehicles;
+
+/** O que cadastrar primeiro na loja que precisa de produtos e não tem nenhum; null = nada falta */
+export function missingItems(
+  store: Pick<ReadinessStore, "catalogOnRequest" | "sellsVehicles"> & { offersServices: boolean; category: { slug: string } },
+  count: number,
+): "produtos" | "serviços" | null {
+  if (count > 0 || !needsProducts(store)) return null;
+  return storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service" ? "serviços" : "produtos";
+}
 
 export function checklistItems(store: ReadinessStore, c: ReadinessCounts) {
   const hours = parseHours(store.openingHours);
@@ -54,7 +69,7 @@ export function checklistItems(store: ReadinessStore, c: ReadinessCounts) {
         ]
       : []),
     // produtos sob consulta: o painel diz que não precisa cadastrar o estoque, então os passos saem da lista
-    ...(store.catalogOnRequest || store.sellsVehicles
+    ...(!needsProducts(store)
       ? []
       : [
           {
@@ -79,6 +94,8 @@ export function checklistItems(store: ReadinessStore, c: ReadinessCounts) {
     ...(store.sellsVehicles || (store.catalogOnRequest && c.products === 0) ? [] : [{ key: "cupom", short: "um cupom", label: "Crie um cupom", hint: "Um cupom de boas-vindas ajuda no primeiro pedido.", done: c.coupons > 0, href: "/painel/cupons/novo" }]),
     { key: "divulgar", short: "divulgar a loja (cartaz, status e link)", label: "Divulgue sua loja", hint: "Baixe o cartaz, poste no status ou mande o link.", done: c.shared, href: "/painel/divulgar" },
   ];
+  // loja sem nada cadastrado: o resto não traz pedido, e esse passo passa na frente
+  if ((c.registered ?? c.products) === 0) items.sort((a, b) => Number(b.key === "produtos") - Number(a.key === "produtos"));
   return { items, done: items.filter((i) => i.done).length, total: items.length };
 }
 

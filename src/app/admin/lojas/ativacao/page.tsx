@@ -20,12 +20,19 @@ export const metadata: Metadata = { title: "Ativação das lojas" };
 export default async function ActivationPage({ searchParams }: PageProps<"/admin/lojas/ativacao">) {
   await requireAdmin();
   const params = await searchParams;
-  const onlyStalled = params.paradas === "1";
+  const onlyEmpty = params.semprodutos === "1";
+  const onlyStalled = !onlyEmpty && params.paradas === "1";
   const all = await activationRows();
-  const rows = onlyStalled ? all.filter((r) => r.stalled) : all;
+  const rows = onlyEmpty ? all.filter((r) => r.noProducts) : onlyStalled ? all.filter((r) => r.stalled) : all;
   const ready = all.filter((r) => r.checklist.done === r.checklist.total).length;
   const withOrders = all.filter((r) => r.orders > 0).length;
   const stalled = all.filter((r) => r.stalled).length;
+  const noProducts = all.filter((r) => r.noProducts).length;
+  const none = onlyEmpty
+    ? { title: "Nenhuma loja sem produtos", description: "Garagem e loja com produtos sob consulta não entram nesta conta." }
+    : onlyStalled
+      ? { title: "Nenhuma loja parada", description: "Todas receberam pedido nos últimos dias." }
+      : { title: "Nenhuma loja ativa", description: "As lojas aparecem aqui depois de aprovadas." };
 
   return (
     <div className="grid grid-cols-1 gap-6">
@@ -50,15 +57,16 @@ export default async function ActivationPage({ searchParams }: PageProps<"/admin
       <UnderlineTabs
         className="-mt-1"
         items={[
-          { label: "Todas", count: all.length, href: "/admin/lojas/ativacao", active: !onlyStalled },
+          { label: "Todas", count: all.length, href: "/admin/lojas/ativacao", active: !onlyStalled && !onlyEmpty },
           { label: "Só paradas", count: stalled, href: "/admin/lojas/ativacao?paradas=1", active: onlyStalled },
+          { label: "Sem produtos", count: noProducts, href: "/admin/lojas/ativacao?semprodutos=1", active: onlyEmpty },
         ]}
       />
 
       {rows.length === 0 ? (
         <Card>
           <CardBody>
-            <EmptyState icon={<Rocket />} title={onlyStalled ? "Nenhuma loja parada" : "Nenhuma loja ativa"} description={onlyStalled ? "Todas receberam pedido nos últimos dias." : "As lojas aparecem aqui depois de aprovadas."} />
+            <EmptyState icon={<Rocket />} {...none} />
           </CardBody>
         </Card>
       ) : (

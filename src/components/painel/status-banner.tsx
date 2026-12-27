@@ -91,23 +91,16 @@ export function StoreStatusBanner({
     banners.push(
       <Banner key="rejected" tone="danger" icon={<Ban />} title="Não conseguimos aprovar o cadastro da sua loja">
         {rejectReason || "Não conseguimos confirmar os dados do cadastro."} Se achar que é engano, fale com o suporte do
-        Vitraa{supportHref ? (
-          <>
-            {" "}
-            pelo{" "}
-            <a href={supportHref} target="_blank" rel="noreferrer" className="font-semibold underline underline-offset-2">
-              WhatsApp
-            </a>
-          </>
-        ) : null}
-        : a gente revê com uma pessoa.
+        Vitraa
+        <SupportLink href={supportHref} />: a gente revê com uma pessoa.
       </Banner>,
     );
   }
   if (status === "SUSPENDED") {
     banners.push(
       <Banner key="suspended" tone="danger" icon={<Ban />} title="Sua loja está suspensa e não aparece no app">
-        Fale com o suporte do Vitraa para entender o motivo e reativar a sua página.
+        Fale com o suporte do Vitraa
+        <SupportLink href={supportHref} /> para entender o motivo e reativar a sua página.
       </Banner>,
     );
   }
@@ -154,6 +147,20 @@ export function StoreStatusBanner({
   }
   if (!banners.length) return null;
   return <div className="grid gap-3">{banners}</div>;
+}
+
+/** " pelo WhatsApp", quando o suporte tem número em Configurações */
+function SupportLink({ href }: { href?: string | null }) {
+  if (!href) return null;
+  return (
+    <>
+      {" "}
+      pelo{" "}
+      <a href={href} target="_blank" rel="noreferrer" className="font-semibold underline underline-offset-2">
+        WhatsApp
+      </a>
+    </>
+  );
 }
 
 function PlanLink({ children }: { children: ReactNode }) {

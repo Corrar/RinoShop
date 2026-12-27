@@ -121,7 +121,7 @@ async function openStore(storeId: string) {
     hasProducts: s._count.products > 0,
   });
   if (!ok) throw new QuoteError("Esta loja não recebe pedido de orçamento pelo app. Atualize a página.");
-  if (!acceptingNow(s)) throw new QuoteError("A loja pausou os pedidos pelo app agora. Tente daqui a pouco.");
+  if (!acceptingNow(s)) throw new QuoteError("A loja pausou os pedidos pelo app por enquanto.");
 }
 
 async function readPhotos(files: File[]) {

@@ -16,6 +16,8 @@ export type AttentionInput = {
   newQuotes: number;
   /** um deles: com um só, o toque já abre esse */
   quoteId: string | null;
+  /** loja no ar sem nenhum item: o que ela cadastra (ver missingItems em store-readiness.ts) */
+  noItems?: "produtos" | "serviços" | null;
   unanswered: number;
   soldOut: number;
   /** à venda, mas acabou tudo numa escolha obrigatória */
@@ -26,13 +28,13 @@ export type AttentionInput = {
   inApp: boolean;
 };
 
-export type AttentionKey = "pix" | "orcamento" | "avaliacoes" | "parados" | "esgotados" | "pagamento" | "fotos";
+export type AttentionKey = "pix" | "orcamento" | "vazia" | "avaliacoes" | "parados" | "esgotados" | "pagamento" | "fotos";
 export type AttentionItem = { key: AttentionKey; label: string; hint: string; href: string; urgent?: boolean };
 
 const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
 
 export function attentionItems(c: AttentionInput): AttentionItem[] {
-  const items: (AttentionItem | false)[] = [
+  const items: (AttentionItem | false | null | undefined)[] = [
     c.pixToCheck > 0 && {
       key: "pix",
       label: many(c.pixToCheck, "Pix para conferir", "Pix para conferir"),
@@ -45,6 +47,13 @@ export function attentionItems(c: AttentionInput): AttentionItem[] {
       label: `Responder ${many(c.newQuotes, "orçamento", "orçamentos")}`,
       hint: "O cliente espera seu preço e o prazo para decidir.",
       href: c.newQuotes === 1 && c.quoteId ? quotePanelUrl(c.quoteId) : "/painel/pedidos/orcamentos",
+      urgent: true,
+    },
+    c.noItems && {
+      key: "vazia",
+      label: `Cadastre seus primeiros ${c.noItems}`,
+      hint: `Sua loja ainda não tem nenhum ${c.noItems === "serviços" ? "serviço" : "produto"} para o cliente ver.`,
+      href: "/painel/produtos",
       urgent: true,
     },
     c.unanswered > 0 && {

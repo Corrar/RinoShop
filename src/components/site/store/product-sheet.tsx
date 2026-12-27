@@ -7,6 +7,7 @@ import { productShareText, shownPrice } from "@/lib/price-type";
 import { cleanAnswers, durationRangeText, durationText } from "@/lib/service-questions";
 import { lineMinutes } from "@/lib/booking";
 import { money } from "@/lib/format";
+import { itemPath } from "@/lib/item-ask";
 import { rxOrderable } from "@/lib/rx";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { closedByHours } from "@/lib/hours";
@@ -20,7 +21,7 @@ import { flyToCart, reducedMotion } from "@/components/site/cart/fly-to-cart";
 import { askLabel, billOf, inBagText, priceRange, usesNewSheet, valueText } from "./by-amount";
 import { AmountPicker, BillBox, ChoiceGroup } from "./by-amount-ui";
 import { AskBlock, NoteField, OptionGroupBlock, QuestionBlock } from "./sheet-fields";
-import { SheetBar } from "./sheet-bar";
+import { AskAboutItem, SheetBar } from "./sheet-bar";
 import { ProductInfo, StoreNotice } from "./sheet-info";
 import { SheetHero, SheetTopBar, useSheetBar, useStuck } from "./sheet-top";
 import { snapAmount } from "@/lib/measure";
@@ -136,7 +137,7 @@ function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titl
       productId: p.id,
       title: `${p.name} — ${store.name}`,
       text: productShareText(p, store.name),
-      path: `/loja/${store.slug}?produto=${p.id}`,
+      path: itemPath(store.slug, p.id),
     });
     if (r === "copied") toast("Link do produto copiado", "info");
     else if (r === "failed") toast("Não deu para compartilhar agora.", "info");
@@ -311,6 +312,7 @@ function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titl
 
             <div className="mt-9 grid grid-cols-[minmax(0,1fr)] gap-7 px-4 sm:px-6">
               {answerable && p.available && <NoteField value={note} onChange={setNote} max={noteMax} placeholder={notePlaceholder(store.kind, false, store.sweets)} inputRef={noteRef} />}
+              <AskAboutItem product={p} />
               <ReportButton target="PRODUCT" id={p.id} label="Denunciar item" className="hit relative justify-self-start text-[14px]! font-semibold! text-coral! [&>svg]:hidden" />
             </div>
           </div>

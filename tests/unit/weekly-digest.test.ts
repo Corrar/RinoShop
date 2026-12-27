@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { digestNumbers, digestWeek, nextStep, weeklyDigestEmail, weeklyDigestPush } from "@/lib/weekly-digest";
-import type { ChecklistItem } from "@/lib/store-readiness";
+import { checklistItems, type ChecklistItem } from "@/lib/store-readiness";
 
 const item = (key: string, label: string, done: boolean, href = `/painel/${key}`): ChecklistItem => ({
   key,
@@ -33,6 +33,17 @@ describe("próximo passo", () => {
       text: "coloque foto em 5 produtos",
       href: "/painel/produtos",
     });
+  });
+  it("loja sem nenhum produto: o lembrete e o e-mail pedem os produtos antes do logo", () => {
+    const { items } = checklistItems(
+      { logoUrl: null, coverUrl: null, description: "", openingHours: "{}", catalogOnRequest: false },
+      { products: 0, withPhoto: 0, coupons: 0, shared: false },
+    );
+    const stats = { views: 10, contacts: 0, orders: 0 };
+    expect(nextStep(items, stats, false)).toEqual({ text: "cadastre 5 produtos ou serviços", href: "/painel/produtos" });
+    const { content } = weeklyDigestEmail({ storeName: "Loja X", stats, items, loyaltyEnabled: false, base: "https://vitraa.com.br", stopUrl: "https://vitraa.com.br/x" });
+    expect(content.list?.items.map((i) => i.text)).toEqual(["Cadastre 5 produtos ou serviços", "Envie o logo", "Coloque uma foto de capa"]);
+    expect(content).toMatchObject({ button: "Cadastre 5 produtos ou serviços", url: "https://vitraa.com.br/painel/produtos" });
   });
   it("checklist completo, com visitas e sem pedido: divulgar o cupom", () => {
     expect(nextStep(complete, { views: 10, contacts: 2, orders: 0 }, false)).toEqual({
