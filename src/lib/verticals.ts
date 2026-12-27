@@ -17,7 +17,9 @@ export function storeKind(categorySlug: string | null | undefined): StoreKind {
 }
 
 /** Exemplo do campo "Alguma observação?" do produto */
-export function notePlaceholder(kind: StoreKind, short = false): string {
+export function notePlaceholder(kind: StoreKind, short = false, sweets = false): string {
+  // doceria e açaí: "sem cebola" não faz sentido
+  if (kind === "food" && sweets) return short ? "Ex.: sem granola" : "Ex.: sem granola, nome no bolo…";
   switch (kind) {
     case "food":
       return short ? "Ex.: sem cebola" : "Ex.: sem cebola, maionese à parte…";

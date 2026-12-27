@@ -7,7 +7,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useRouter } from "next/navigation";
 import { Bell, BellOff, BellRing, Bike, Check, ChefHat, Clock, PackageCheck, Pause, Play, Store as StoreIcon, Volume2, VolumeX } from "lucide-react";
 import { MINUTES_PER_DAY, acceptDayChoices, daysText, etaText, isDaysEta } from "@/lib/made-to-order";
-import { advanceOrderAction, assignCourierAction, cancelOrderAction, deleteOrderAction, savePushSubscription, sendTestPush, setAcceptingOrders, setPixPaidAction } from "@/app/painel/pedidos/actions";
+import { advanceOrderAction, assignCourierAction, cancelOrderAction, deleteOrderAction, savePushSubscription, sendTestPush, setAcceptingOrders, setPixPaidAction, weighOrderAction } from "@/app/painel/pedidos/actions";
+import { changeShort } from "@/lib/change-for";
 import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import type { BoardOrder } from "@/lib/orders";
 import type { StoreZone } from "@/lib/store-zone";
@@ -15,16 +16,18 @@ import { orderSlotText } from "@/lib/preferred-slot";
 import { money } from "@/lib/format";
 import { orderTotalText } from "@/lib/price-type";
 import { GlassTabs } from "@/components/ui/glass";
-import { cn } from "@/lib/utils";
+import { cn, whatsappLink } from "@/lib/utils";
 import { toast } from "@/components/ui/toast";
-import { reportActionFailure, runAction } from "@/lib/safe-action";
+import { reloadIfNewVersion, reportActionFailure, runAction } from "@/lib/safe-action";
+import { needsWeighing } from "@/lib/measure";
+import { byWeight, canReweigh } from "@/lib/weigh-view";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { useLocalStore } from "@/components/site/cart/local-store";
 import type { QuoteDesk } from "@/lib/queries/quote-desk";
 import { useBackToClose } from "@/components/ui/use-back-to-close";
 import { dropOpenParam } from "./back-to-close";
 import { titleOnLeave } from "./board-open";
-import { boardTitle, etaPrompt, keepTitle } from "./order-board-text";
+import { boardTitle, etaPrompt, keepTitle, readyMessage } from "./order-board-text";
 import { raiseSeen } from "./order-seen";
 import { calledStore, dueToCall } from "./prep-call";
 import { pollOutcome } from "./poll-outcome";
@@ -36,6 +39,7 @@ import { iosNeedsInstall, notificationsSupported, notify, playChime, pushSupport
 import { ETAS, PAY, ago, doneSummary, hhmm, pixBadge } from "./order-format";
 import { NotifyHelp } from "./notify-help";
 import { OrderDialog } from "./order-dialog";
+import { OrderWeighDialog, type WeighResult } from "./order-weigh-dialog";
 import { PauseDialog } from "./pause-dialog";
 import { resumeText } from "@/lib/order-pause";
 
@@ -145,6 +149,10 @@ export function OrderBoard({
   // a janela do pedido só entra depois de montar no aparelho
   const mounted = useSyncExternalStore(noSubscribe, () => true, () => false);
   const sel = (mounted && orders.find((o) => o.id === selected)) || null;
+  /** pedido aberto em "Quanto pesou?" (some sozinho se outro aparelho pesou, cancelou ou o cliente pagou) */
+  const [weighing, setWeighing] = useState<{ id: string; status: string } | null>(null);
+  const toWeigh = orders.find((o) => o.id === weighing?.id && o.status === weighing.status && ((o.status === "ACCEPTED" && needsWeighing(o.items)) || canReweigh(o))) ?? null;
+  const closeWeigh = useCallback(() => setWeighing(null), []);
   const closeOrder = useCallback(() => setSelected(null), []);
   const closePause = useCallback(() => setChoosingPause(false), []);
   const isOpen = sel !== null;
@@ -315,6 +323,11 @@ export function OrderBoard({
   // nunca lança erro: falha de rede, erro no servidor ou versão nova depois de um deploy
   // viram aviso (ou recarregam a página) e o botão destrava
   async function advance(o: BoardOrder, eta?: number | null) {
+    // vendido por peso: "Pronto" passa por "Quanto pesou?", e é a pesagem que leva o pedido para Pronto
+    if (o.status === "ACCEPTED" && needsWeighing(o.items)) {
+      setWeighing({ id: o.id, status: o.status });
+      return false;
+    }
     let res: Awaited<ReturnType<typeof advanceOrderAction>>;
     try {
       res = await advanceOrderAction({ orderId: o.id, from: o.status, eta: eta ?? null });
@@ -340,6 +353,32 @@ export function OrderBoard({
     void refresh(); // o que só o servidor sabe (código Pix liberado, previsão) entra no detalhe aberto sem esperar o ciclo
     router.refresh();
     return true;
+  }
+
+  // peso confirmado (ou corrigido): o que a janela não resolve sozinha vira aviso, e o quadro busca de novo
+  async function weigh(o: BoardOrder, weights: { index: number; amount: number }[], confirmed: boolean): Promise<WeighResult> {
+    let res: Awaited<ReturnType<typeof weighOrderAction>>;
+    try {
+      res = await weighOrderAction({ orderId: o.id, weights, confirmed, from: o.status });
+    } catch (e) {
+      if (reloadIfNewVersion(e)) return { ok: false };
+      return { ok: false, message: "Sem conexão agora. O número continua aqui: toque de novo para confirmar." };
+    }
+    if (!res.ok && res.code === "TOO_MUCH") return { ok: false, ask: true };
+    if (!res.ok && res.code === "INVALID") return { ok: false, message: res.message };
+    version.current = null;
+    // espera a lista nova: a janela fecha já com o total certo atrás dela
+    await refresh();
+    if (!res.ok) {
+      toast.error(res.message);
+      closeWeigh();
+      return { ok: false };
+    }
+    // ninguém avisou o cliente: a mensagem pronta fica a um toque
+    const wa = res.told === false && res.totalText ? whatsappLink(o.customerPhone, readyMessage(o, storeName, res.totalText)) : null;
+    toast.success(res.message, wa ? { href: wa, label: "Avisar pelo WhatsApp", newTab: true } : undefined);
+    router.refresh();
+    return { ok: true };
   }
 
   async function cancel(o: BoardOrder, reason: string) {
@@ -676,7 +715,8 @@ export function OrderBoard({
       </p>
 
       {choosingPause && <PauseDialog onClose={closePause} onPick={(m) => applyAccepting(false, m)} />}
-      {sel && <OrderDialog o={sel} now={now} storeCity={storeCity} service={service} onClose={closeOrder} onAdvance={advance} onCancel={cancel} onPixPaid={markPix} onDelete={team ? undefined : remove} couriers={couriers} onCourier={pickCourier} slug={slug} storeName={storeName} printHref={team ? `/equipe/${team}/pedido/${sel.id}/imprimir` : `/painel/pedidos/${sel.id}/imprimir`} />}
+      {sel && <OrderDialog o={sel} now={now} storeCity={storeCity} service={service} onClose={closeOrder} onAdvance={advance} onCancel={cancel} onPixPaid={markPix} onReweigh={(x) => setWeighing({ id: x.id, status: x.status })} onDelete={team ? undefined : remove} couriers={couriers} onCourier={pickCourier} slug={slug} storeName={storeName} printHref={team ? `/equipe/${team}/pedido/${sel.id}/imprimir` : `/painel/pedidos/${sel.id}/imprimir`} />}
+      {toWeigh && <OrderWeighDialog key={`${toWeigh.id}-${toWeigh.status}`} o={toWeigh} onClose={closeWeigh} onConfirm={(w, confirmed) => weigh(toWeigh, w, confirmed)} />}
     </div>
   );
 }
@@ -768,7 +808,7 @@ function OrderCard({
               {it.answers?.[0] && <span className="text-fg-2"> · {it.answers[0].a}</span>}
               {splitChoiceNote(it.note).choices.length > 0 && <span className="font-medium text-ink"> ({splitChoiceNote(it.note).choices.map((c) => c.value).join(", ")})</span>}
               {splitChoiceNote(it.note).rest && <span className="text-fg-3"> · {splitChoiceNote(it.note).rest}</span>}
-              {lead && it.leadDays && <span className="text-fg-3"> · encomendar</span>}
+              {lead && it.leadDays && <span className="text-fg-3"> · sob encomenda</span>}
             </li>
           ))}
           {more > 0 && (
@@ -787,12 +827,13 @@ function OrderCard({
             ) : (
               <>
                 {o.payment ? PAY[o.payment] : "A combinar"}
-                {o.payment === "CASH" && o.changeFor ? ` · troco p/ ${money(o.changeFor)}` : ""}
+                {o.payment === "CASH" && o.changeFor ? (changeShort(o) ? " · troco a combinar" : ` · troco p/ ${money(o.changeFor)}`) : ""}
               </>
             )}
           </span>
           <b className="text-[17px] font-bold tracking-[-0.01em] tabular-nums text-ink">{orderTotalText(o, true)}</b>
         </div>
+        {o.status === "ACCEPTED" && needsWeighing(o.items) && <p className="mt-1 text-[12.5px] text-fg-3">Valor aproximado · falta {byWeight(o.items) ? "pesar" : "medir"}</p>}
         {o.status === "ACCEPTED" && scheduled && (
           <p className={cn("mt-1 text-[12.5px]", due ? "font-semibold text-coral" : "text-fg-3")} role={due ? "status" : undefined}>
             {due ? (late ? "Passou da hora combinada" : "Hora de preparar") : "Avisamos você 45 min antes"}
@@ -801,7 +842,7 @@ function OrderCard({
         {o.status === "ACCEPTED" && o.etaMinutes && withEta && (
           <p className={cn("mt-1 text-[12.5px]", late ? "font-semibold text-coral" : "text-fg-3")}>
             {isDaysEta(o.etaMinutes)
-              ? `Encomendado ${ago(o.acceptedAt ?? o.createdAt, now, o.tz)} · previsão ${etaText(o.acceptedAt, o.etaMinutes, o.tz)}${late ? " (passou do prazo)" : ""}`
+              ? `Aceito ${ago(o.acceptedAt ?? o.createdAt, now, o.tz)} · previsão ${etaText(o.acceptedAt, o.etaMinutes, o.tz)}${late ? " (passou do prazo)" : ""}`
               : `Aceito às ${hhmm(o.acceptedAt, o.tz)} · previsão ${o.etaMinutes} min`}
           </p>
         )}

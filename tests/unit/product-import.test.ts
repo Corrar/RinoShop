@@ -60,7 +60,7 @@ describe("seção das linhas sem seção", () => {
 
   it("a tela já abre com a palavra da loja", () => {
     const html = (kind: "food" | "retail") =>
-      renderToStaticMarkup(createElement(ProductImport, { action: async () => null, existingNames: [], maxProducts: null, storeSlug: "x", kind, examples: catalogExamples({ kind }) }));
+      renderToStaticMarkup(createElement(ProductImport, { action: async () => null, existing: [], maxProducts: null, storeSlug: "x", kind, examples: catalogExamples({ kind }) }));
     expect(html("retail")).toContain('value="Catálogo"');
     expect(html("food")).toContain('value="Cardápio"');
     // e com a planilha de exemplo do ramo

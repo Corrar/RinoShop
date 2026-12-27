@@ -133,6 +133,10 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
         price: prod.price,
         promoPrice: prod.promoPrice,
         priceType: prod.priceType,
+        unit: prod.unit,
+        max: prod.max,
+        pack: prod.pack,
+        about: prod.about,
         vehicle: prod.vehicle,
         emoji: prod.emoji,
         store: {

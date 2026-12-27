@@ -18,6 +18,14 @@ describe("catalogExamples", () => {
     expect(labels(e)).toEqual(["Sabor", "Ponto da carne", "Tamanho", "Adicionais"]);
   });
 
+  it("doces: fala de bolo e de sabor, não de lanche", () => {
+    const e = of("acai-e-doces");
+    expect(e.name).toBe("Bolo de brigadeiro");
+    expect(labels(e)).toEqual(["Sabor", "Tamanho", "Adicionais"]);
+    expect(JSON.stringify(e)).not.toMatch(/salada|burger|carne|bacon|cheddar|batata/i);
+    expect(parseProductSheet(sheetExample(e), "Doces").rows).toHaveLength(2);
+  });
+
   it("roupa: tamanho e cor", () => {
     const e = of("moda");
     expect(labels(e)).toEqual(["Tamanho", "Cor"]);

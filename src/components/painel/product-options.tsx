@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { Input, Select } from "@/components/ui/field";
 import { MoneyInput } from "./fields";
 
-type DraftChoice = { id: string; name: string; price: string; minutes: number };
+type DraftChoice = { id: string; name: string; price: string; minutes: number; per?: boolean };
 type DraftGroup = { id: string; name: string; min: number; max: number; choices: DraftChoice[] };
 
 const newId = () => Math.random().toString(36).slice(2, 10);
@@ -25,7 +25,7 @@ const minuteLabel = (m: number) => (m === 0 ? "+0 min" : m < 60 ? `+${m} min` : 
 function toDraft(groups: OptionGroup[]): DraftGroup[] {
   return groups.map((g) => ({
     ...g,
-    choices: g.choices.map((c) => ({ id: c.id, name: c.name, price: c.price ? centsToInput(c.price) : "", minutes: c.minutes ?? 0 })),
+    choices: g.choices.map((c) => ({ id: c.id, name: c.name, price: c.price ? centsToInput(c.price) : "", minutes: c.minutes ?? 0, ...(c.per ? { per: true } : {}) })),
   }));
 }
 
@@ -42,6 +42,8 @@ function serialize(groups: DraftGroup[]) {
       // o que não dá para ler vai vazio (NaN vira null no JSON) e o servidor recusa; antes virava grátis
       price: c.price.trim() ? parseMoney(c.price) : 0,
       ...(c.minutes > 0 ? { minutes: c.minutes } : {}),
+      // a escolha que já somava por kg continua somando
+      ...(c.per ? { per: true as const } : {}),
     })),
   }));
 }

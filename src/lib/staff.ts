@@ -5,6 +5,7 @@ import type { OrderStatus, StaffRole } from "@prisma/client";
 import { getCurrentUser } from "./auth";
 import { db } from "./db";
 import { OrderError, advanceOrder, readOrderItems } from "./orders";
+import { nameWithAmount } from "./weigh-order";
 
 /**
  * Equipe da loja. O painel (/painel) continua só do dono: quem é da equipe usa /equipe, com a
@@ -188,7 +189,7 @@ export type Delivery = {
   payment: string | null;
   changeFor: number | null;
   total: number;
-  /** valor em aberto (item "a partir de" ou sob orçamento, ou taxa de entrega a combinar): a loja combina o total */
+  /** valor em aberto (item "a partir de", sob orçamento ou sem pesar, ou taxa de entrega a combinar): a loja combina o total */
   openPrice: boolean;
   paid: boolean;
   preferredSlot: string | null;
@@ -226,7 +227,7 @@ export async function courierDeliveries(memberId: string, storeId: string): Prom
   return {
     open: open.map(({ paidAt, items, store, deliveryCharged, ...o }) => {
       const lines = readOrderItems(items);
-      return { ...o, tz: storeZone(store.state), paid: paidAt !== null, openPrice: lines.some((l) => l.priceType) || deliveryCharged === null, items: lines.map((l) => ({ qty: l.qty, name: l.name })) };
+      return { ...o, tz: storeZone(store.state), paid: paidAt !== null, openPrice: lines.some((l) => l.priceType) || deliveryCharged === null, items: lines.map((l) => ({ qty: l.qty, name: nameWithAmount(l) })) };
     }),
     done: done.map(({ store, ...o }) => ({ ...o, tz: storeZone(store.state), completedAt: o.completedAt!.toISOString() })),
   };

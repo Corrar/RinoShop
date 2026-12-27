@@ -28,6 +28,7 @@ import { toast } from "@/components/ui/toast";
 import { Sheet, SheetHeader } from "@/components/site/store/sheet";
 import { useStorePage } from "./cart-context";
 import { CartLineRow, lineMaxQty, TotalsList } from "./cart-ui";
+import { weighVerb } from "@/components/site/store/by-amount";
 import type { DayAvailability } from "@/lib/service-agenda";
 import { rememberOrder, trackingHref } from "./my-orders";
 import { orderNumber } from "@/lib/constants";
@@ -128,13 +129,15 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
   // (porte grande, pelo longo: as opções escolhidas somam tempo)
   // pedido só de orçamento (projeto, laudo…): sem preço, não pergunta forma de pagamento
   const onlyQuote = quoteOnly(lines);
+  // o que a loja ainda faz para fechar o total ("pesar"); null = o total já está certo
+  const weigh = weighVerb(lines);
   // a escolha fica guardada no aparelho e vale para todas as lojas: aqui só conta se esta aceita.
   // Loja com uma forma só já vem marcada
   const payment =
     store.payments.length === 1 ? store.payments[0] : customer.payment && store.payments.includes(customer.payment) ? customer.payment : null;
   // loja com WhatsApp: o mesmo toque cria o pedido e abre o WhatsApp dela com a mensagem pronta
   const viaWhatsApp = Boolean(whatsappLink(store.whatsapp));
-  const bookMinutes = bookingMinutes(lines.map((l) => ({ durationMin: l.durationMin, qty: l.qty, options: l.chosen })));
+  const bookMinutes = bookingMinutes(lines.map((l) => ({ durationMin: l.durationMin, qty: l.qty, options: l.chosen, measure: l.measure })));
   // a página já sabe se a loja marca horário: sem piscar a agenda por período até a rota responder
   const [timeMode, setTimeMode] = useState(Boolean(store.timeBooking));
   const [timePros, setTimePros] = useState<TimePro[]>([]);
@@ -227,6 +230,8 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
   const pending = lines.find((l) => l.needsAnswers);
   // sabor, cor… que a loja não teria como adivinhar
   const undecided = lines.find((l) => l.needsChoice);
+  // a loja trocou "por unidade" por kg (ou o contrário): a quantidade que aparece não foi o cliente que escolheu
+  const unsure = lines.find((l) => l.needsAmount);
   // fora do dia ou horário de venda (agendando, o seletor já só mostra horas em que todos são vendidos)
   const offSale = scheduling ? undefined : lines.find((l) => productsById.get(l.productId)?.offHours);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -341,6 +346,13 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
       blocked("perguntas");
       return;
     }
+    if (unsure) {
+      const items = bodyRef.current?.querySelector<HTMLElement>('[data-field="items"]');
+      (items?.querySelector<HTMLElement>("[data-amount]") ?? items)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      toast.error(`${unsure.name} mudou na loja. Confira a quantidade antes de enviar.`);
+      blocked("perguntas");
+      return;
+    }
     if (undecided) {
       const items = bodyRef.current?.querySelector<HTMLElement>('[data-field="items"]');
       (items?.querySelector<HTMLElement>("[data-choice]") ?? items)?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -424,7 +436,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
       const res = await placeOrder({
         idemKey,
         storeId: store.id,
-        lines: lines.map((l) => ({ productId: l.productId, qty: l.qty, note: l.note, options: l.options ?? [], ...(l.answers ? { answers: l.answers } : {}) })),
+        lines: lines.map((l) => ({ productId: l.productId, qty: l.qty, note: l.note, options: l.options ?? [], ...(l.measure ? { amount: l.measure.asked, unit: l.measure.unit } : {}), ...(l.answers ? { answers: l.answers } : {}) })),
         mode,
         coupon: sentCoupon,
         useReward: rewardApplied,
@@ -608,7 +620,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
             <ul className="divide-y divide-line">
               {lines.map((l) => (
                 <CartLineRow
-                  notePlaceholder={notePlaceholder(store.kind, true)}
+                  notePlaceholder={notePlaceholder(store.kind, true, store.sweets)}
                   single={store.kind === "service"}
                   key={l.key}
                   line={l}
@@ -616,6 +628,8 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
                   maxQty={lineMaxQty(lines, l, productsById.get(l.productId))}
                   color={store.brandColor}
                   onQty={(q) => ctx.setQty(l.key, q)}
+                  onAmount={(a) => ctx.setAmount(l.key, a)}
+                  onEdit={() => ctx.openEdit(l.key)}
                   onNote={(n) => ctx.setNote(l.key, n)}
                   onAnswer={() => {
                     // tira o item sem resposta e abre a ficha para o cliente responder
@@ -905,7 +919,9 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
           </div>
           {payment === "PIX" && store.pixEnabled && (
             <p className="mt-3 rounded-[14px] bg-sunken p-3 sm:p-3.5 text-[12.5px] sm:text-[13px] leading-snug text-fg-2">
-              Você paga aqui no app quando a loja aceitar. O dinheiro vai direto para a loja.
+              {weigh
+                ? `O Pix aparece aqui no app quando a loja ${weigh} e o total ficar certo. O dinheiro vai direto para a loja.`
+                : "Você paga aqui no app quando a loja aceitar. O dinheiro vai direto para a loja."}
             </p>
           )}
           {payment === "CASH" && (
@@ -958,7 +974,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
           <p className="mt-5 sm:mt-6 flex items-start gap-2.5 rounded-[14px] border-[1.5px] border-line-2 p-3 sm:p-3.5 text-[12.5px] sm:text-[13px] leading-snug text-fg-2">
             <PackageCheck className="mt-px size-4 shrink-0 text-ink" strokeWidth={2.2} aria-hidden />
             <span>
-              <b className="font-semibold text-ink">Tem item sob encomenda.</b> A loja providencia depois que confirmar o pedido e ele fica
+              <b className="font-semibold text-ink">Tem item sob encomenda.</b> A loja prepara depois que confirmar o pedido e ele fica
               pronto em até {daysText(leadDays)}. Você acompanha tudo por aqui.
             </span>
           </p>
@@ -967,7 +983,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
 
         {/* TOTAIS */}
         <div className="mt-5 sm:mt-6 rounded-[14px] border border-line-2 bg-card p-3 sm:p-4">
-          <TotalsList totals={totals} mode={mode} kind={store.kind} feeHint={ctx.feeHint} />
+          <TotalsList totals={totals} mode={mode} kind={store.kind} feeHint={ctx.feeHint} weigh={weigh} />
         </div>
         {!closed && (
         <p className="mx-auto mt-3 max-w-[420px] text-center text-[12px] leading-relaxed text-fg-2">

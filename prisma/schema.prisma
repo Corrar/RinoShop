@@ -340,7 +340,7 @@ model Product {
   /// sob encomenda: a loja pede ao fornecedor depois do pedido. Prazo em dias (1–60) depois
   /// que a loja aceita; null = pronta entrega. Produto sob encomenda não usa estoque.
   leadTimeDays         Int?
-  /// FIXED = preço fechado; FROM = "a partir de" (price é o mínimo); QUOTE = sob orçamento (price 0)
+  /// FIXED = preço fechado; FROM = "a partir de" (price é o mínimo); QUOTE = sob orçamento (price 0, ou um valor de referência só informativo)
   priceType            String   @default("FIXED")
   /// serviço: duração aproximada em minutos (15 a 480, de 15 em 15); null = não informada
   durationMin          Int?
@@ -349,7 +349,9 @@ model Product {
   featured             Boolean  @default(false)
   /// medicamento sob prescrição: aparece só no cardápio da loja, nunca em ofertas, rankings ou banners (Anvisa)
   requiresPrescription Boolean  @default(false)
-  /// adicionais e variações: [{ id, name, min, max, choices: [{ id, name, price }] }]
+  /// por kg ou medida: `price` é o valor de 1 unidade da medida { unit, min, step, weigh, serves } (null = por item; lib/measure.ts)
+  measure              Json?
+  /// adicionais e variações: [{ id, name, min, max, choices: [{ id, name, price }] }]; grupos com role = quantidade e sabor (lib/cart.ts)
   options              Json     @default("[]")
   /// combo: produtos da loja que vêm juntos [{ productId, qty }] (vazio = produto comum)
   comboItems           Json     @default("[]")

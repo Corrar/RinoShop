@@ -3,8 +3,8 @@
 import { failureMessage } from "@/lib/safe-action";
 import { toast } from "@/components/ui/toast";
 /* eslint-disable @next/next/no-img-element */
-import { useEffect, useRef, useState } from "react";
-import { ImagePlus, Loader2, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Camera, ImagePlus, Loader2, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ImageCropDialog } from "./image-crop-dialog";
 import { ImageSmartPreview } from "./image-smart-preview";
@@ -46,6 +46,7 @@ export function ImageInput({
   label = "Enviar imagem",
   crop = false,
   className,
+  art,
 }: {
   name: string;
   defaultValue?: string | null;
@@ -54,6 +55,8 @@ export function ImageInput({
   /** ajusta a imagem ao lugar antes de enviar (a original pode ser maior: só o resultado sobe) */
   crop?: boolean;
   className?: string;
+  /** miniatura com o selo de câmera, para ficar ao lado do nome; sem foto mostra esta ilustração */
+  art?: ReactNode;
 }) {
   const [url, setUrl] = useState(defaultValue ?? "");
   const [busy, setBusy] = useState(false);
@@ -251,6 +254,29 @@ export function ImageInput({
           }}
         />
       )}
+      {art !== undefined ? (
+        <button
+          type="button"
+          aria-label={url ? "Trocar foto" : label}
+          onClick={() => ref.current?.click()}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            onFile(e.dataTransfer.files?.[0]);
+          }}
+          className="relative block size-[76px] rounded-[18px]"
+        >
+          {url ? <img src={url} alt="" className="size-full rounded-[18px] bg-sunken object-cover" /> : art}
+          {busy && (
+            <span className="absolute inset-0 grid place-items-center rounded-[18px] bg-black/55 text-white" role="status" aria-label="Enviando foto…">
+              <Loader2 className="size-5 animate-spin" />
+            </span>
+          )}
+          <span className="absolute -bottom-1.5 -right-1.5 grid size-7 place-items-center rounded-full bg-ink text-on-ink ring-2 ring-card">
+            <Camera className="size-3.5" />
+          </span>
+        </button>
+      ) : (
       <div
         className={cn(
           "group relative grid cursor-pointer place-items-center overflow-hidden rounded-2xl border-[.5px] border-dashed border-line-2 bg-sunken text-fg-3 transition-colors hover:border-fg-3 hover:text-fg-2",
@@ -278,6 +304,7 @@ export function ImageInput({
           </span>
         )}
       </div>
+      )}
       <input
         ref={ref}
         type="file"
@@ -286,10 +313,12 @@ export function ImageInput({
         onChange={(e) => onFile(e.target.files?.[0])}
         onInput={(e) => e.stopPropagation()}
       />
-      <div className="flex items-center gap-3 text-xs">
-        <button type="button" className="inline-flex min-h-8 items-center text-fg-2 hover:text-fg" onClick={() => ref.current?.click()}>
-          {url ? "Trocar foto" : "Escolher foto"}
-        </button>
+      {(art === undefined || url || error) && <div className={cn("flex items-center gap-3 text-xs", art !== undefined && "max-w-[92px] flex-wrap gap-y-0! pt-0.5")}>
+        {art === undefined && (
+          <button type="button" className="inline-flex min-h-8 items-center text-fg-2 hover:text-fg" onClick={() => ref.current?.click()}>
+            {url ? "Trocar foto" : "Escolher foto"}
+          </button>
+        )}
         {url && (
           <button
             type="button"
@@ -303,7 +332,7 @@ export function ImageInput({
           </button>
         )}
         {error && <span className="text-danger">{error}</span>}
-      </div>
+      </div>}
     </div>
   );
 }

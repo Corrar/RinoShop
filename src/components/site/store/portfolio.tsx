@@ -8,6 +8,8 @@ import { Rail } from "@/components/site/rail";
 import { PhotoGallery } from "@/components/site/store/photo-gallery";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { Sheet, SheetClose } from "@/components/site/store/sheet";
+import { getQuoteDraft, setQuoteDraft } from "@/components/site/quote/quote-draft";
+import { similarWorkText } from "@/components/site/quote/quote-form";
 import { shareLink } from "@/components/site/share";
 import { toast } from "@/components/ui/toast";
 import { takeUrlParam } from "@/lib/url-param";
@@ -31,7 +33,7 @@ export function StorePortfolio({ items, title, service, storeId, slug }: Props) 
   const current = items.find((i) => i.id === viewId) ?? null;
   const gridTitleId = useId();
   // "Ver serviço": o produto abre por cima do trabalho, e o Voltar fecha um de cada vez
-  const { openProduct } = useStorePage();
+  const { openProduct, openQuote, store } = useStorePage();
 
   function open(id: string) {
     setViewId(id);
@@ -51,6 +53,12 @@ export function StorePortfolio({ items, title, service, storeId, slug }: Props) 
     }, 0);
     return () => window.clearTimeout(t);
   }, [items]);
+
+  /** o formulário abre por cima do trabalho, já dizendo qual é */
+  function askSimilar(item: PublicPortfolioItem) {
+    setQuoteDraft(storeId, { text: similarWorkText(getQuoteDraft(storeId).text, item.title) });
+    openQuote();
+  }
 
   async function share(item: PublicPortfolioItem) {
     const r = await shareLink({ storeId, title: item.title, text: `${item.title} · ${title}`, path: `/loja/${slug}?trabalho=${item.id}` });
@@ -112,6 +120,7 @@ export function StorePortfolio({ items, title, service, storeId, slug }: Props) 
             onClose={() => setViewOpen(false)}
             onProduct={openProduct}
             onShare={() => void share(current)}
+            onQuote={store.quoteRequest ? () => askSimilar(current) : undefined}
           />
         )}
       </Sheet>
@@ -174,12 +183,15 @@ function Viewer({
   onClose,
   onProduct,
   onShare,
+  onQuote,
 }: {
   item: PublicPortfolioItem;
   service: boolean;
   onClose: () => void;
   onProduct: (productId: string) => void;
   onShare: () => void;
+  /** ausente = a loja não recebe pedido de orçamento */
+  onQuote?: () => void;
 }) {
   return (
     <div className="overflow-y-auto overscroll-contain">
@@ -206,11 +218,24 @@ function Viewer({
         <h3 className="text-[16px] sm:text-[19px] font-semibold leading-tight tracking-[-0.01em] text-ink">{item.title}</h3>
         {item.details && <p className="text-[13px] font-medium text-fg-2 sm:text-[14px]">{item.details}</p>}
         {item.description && <p className="mt-1 whitespace-pre-line text-[14px] leading-relaxed text-fg sm:text-[15px]">{item.description}</p>}
+        {onQuote && (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={onQuote}
+            className="mt-2.5 inline-flex min-h-11 items-center justify-center rounded-full bg-ink px-5 py-2 text-center text-[14.5px] font-semibold leading-snug sm:mt-3 sm:min-h-12 sm:px-6 sm:text-[15px] text-on-ink hover:bg-ink/90"
+          >
+            Pedir orçamento parecido
+          </button>
+        )}
         {item.product && (
           <button
             type="button"
             onClick={() => item.product && onProduct(item.product.id)}
-            className="mt-2.5 inline-flex min-h-11 items-center justify-center rounded-full bg-ink px-5 py-2 text-center text-[14.5px] font-semibold leading-snug sm:mt-3 sm:min-h-12 sm:px-6 sm:text-[15px] text-on-ink hover:bg-ink/90"
+            className={cn(
+              "inline-flex min-h-11 items-center justify-center rounded-full px-5 py-2 text-center text-[14.5px] font-semibold leading-snug sm:min-h-12 sm:px-6 sm:text-[15px]",
+              onQuote ? "mt-1 bg-sunken text-ink hover:bg-sunken/70" : "mt-2.5 bg-ink text-on-ink hover:bg-ink/90 sm:mt-3",
+            )}
           >
             {service ? "Ver serviço" : "Ver produto"}: {item.product.name}
           </button>

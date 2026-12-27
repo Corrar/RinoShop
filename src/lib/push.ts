@@ -11,6 +11,8 @@ import { db } from "./db";
 import { ORDER_WAIT_ALERT_MIN, orderNumber } from "./constants";
 import { orderToken, readOrderItems } from "./orders";
 import { orderTotalText } from "./price-type";
+import { orderPixView } from "./order-pix";
+import { weighedText } from "./weigh-order";
 import { siteUrl } from "./site";
 import { loyaltyRules, progressText, rewardLabel } from "./loyalty";
 import { getRewardProduct, loyaltyStoreSelect } from "./loyalty-server";
@@ -203,7 +205,19 @@ export function orderStatusPush(o: {
   cancelReason: string | null;
   /** texto do cartão fidelidade quando este pedido deu selo */
   loyalty?: string | null;
+  /** por kg ou medida, já pesado: "2,15 kg, total R$ 218,50" (vai no aviso de Pronto) */
+  weighed?: string | null;
+  /** o Pix pelo app esperava a pesagem e agora já dá para pagar */
+  pixOpen?: boolean;
+  /** a loja corrigiu o peso de um pedido que já estava pronto */
+  corrected?: boolean;
 }): { title: string; body: string } | null {
+  if (o.status === "READY" && o.weighed) {
+    const pix = o.pixOpen ? " O Pix já pode ser pago na tela do pedido." : "";
+    if (o.corrected) return { title: "A loja corrigiu o valor do seu pedido", body: `${o.weighed}. ${o.storeName} conferiu a quantidade de novo.${pix}` };
+    const msg = orderStatusPush({ ...o, weighed: null });
+    return msg && { title: msg.title === "Seu pedido está pronto" ? "Seu pedido ficou pronto" : msg.title, body: `${o.weighed}. ${msg.body}${pix}` };
+  }
   const delivery = o.mode === "DELIVERY";
   // serviço: as mesmas palavras da página do pedido (ninguém "entrega" nem "retira" um atendimento)
   const service = o.kind === "service";
@@ -213,7 +227,7 @@ export function orderStatusPush(o: {
         const eta = etaText(o.acceptedAt, o.etaMinutes, o.tz);
         return {
           title: `${o.storeName} confirmou sua encomenda`,
-          body: `A loja já está providenciando.${eta ? ` Previsão: ${eta}.` : ""} Avisamos quando ficar pronta.`,
+          body: `A loja já está preparando.${eta ? ` Previsão: ${eta}.` : ""} Avisamos quando ficar pronta.`,
         };
       }
       if (o.scheduledWhen)
@@ -235,7 +249,7 @@ export function orderStatusPush(o: {
       if (o.leadTimeDays)
         return delivery
           ? { title: "Sua encomenda saiu para entrega", body: `${o.storeName} já mandou a sua encomenda. Fique de olho na porta!` }
-          : { title: "Sua encomenda chegou", body: `${o.storeName}: já pode retirar.` };
+          : { title: "Sua encomenda está pronta", body: `${o.storeName}: já pode retirar.` };
       if (service)
         return delivery
           ? { title: "Profissional a caminho", body: `${o.storeName} está indo até você.` }
@@ -260,8 +274,9 @@ export function orderStatusPush(o: {
  * Pedido mudou de status: avisa os aparelhos do cliente que pediram aviso.
  * O link leva o segredo do acompanhamento (refeito a partir da chave do pedido),
  * então funciona mesmo para quem pediu sem conta. Pedido encerrado apaga as inscrições.
+ * `corrected`: o status é o mesmo, a loja só corrigiu o peso.
  */
-export async function notifyOrderStatus(orderId: string) {
+export async function notifyOrderStatus(orderId: string, { corrected = false } = {}) {
   try {
     const o = await db.order.findUnique({
       where: { id: orderId },
@@ -283,8 +298,14 @@ export async function notifyOrderStatus(orderId: string) {
         storeId: true,
         completedAt: true,
         loyaltyStamped: true,
+        items: true,
+        total: true,
+        deliveryCharged: true,
+        pixKey: true,
+        pixClaimedAt: true,
+        paidAt: true,
         store: {
-          select: { name: true, state: true, offersServices: true, category: { select: { slug: true } }, ...loyaltyStoreSelect },
+          select: { name: true, city: true, state: true, offersServices: true, category: { select: { slug: true } }, ...loyaltyStoreSelect },
         },
         watches: { select: { id: true, endpoint: true, p256dh: true, auth: true } },
       },
@@ -305,7 +326,21 @@ export async function notifyOrderStatus(orderId: string) {
     }
     const tz = storeZone(o.store.state);
     const kind = storeKindOf({ categorySlug: o.store.category?.slug, offersServices: o.store.offersServices });
-    const msg = orderStatusPush({ ...o, tz, storeName: o.store.name, kind, loyalty, scheduledWhen: isTimedSlot(o.preferredSlot) ? orderSlotText({ ...o, tz }) : null });
+    const items = readOrderItems(o.items);
+    const weighed = weighedText({ ...o, items });
+    // mudou de novo enquanto o aviso saía (cancelado, concluído): a correção já não interessa
+    if (corrected && (o.status !== "READY" || !weighed)) return;
+    const msg = orderStatusPush({
+      ...o,
+      tz,
+      storeName: o.store.name,
+      kind,
+      loyalty,
+      scheduledWhen: isTimedSlot(o.preferredSlot) ? orderSlotText({ ...o, tz }) : null,
+      weighed,
+      pixOpen: weighed !== null && orderPixView({ ...o, items })?.state === "PAY",
+      corrected,
+    });
     // WhatsApp da loja conectada (só dentro da janela grátis de 24 h; não depende do push)
     if (msg) await sendOrderStatusWhatsApp(o.id, msg);
     if (msg && o.watches.length) {

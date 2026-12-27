@@ -3,6 +3,7 @@ import { catalogWord, type StoreKind } from "@/lib/verticals";
 /** Avisos da lista de produtos (?salvo=…): com a loja fora do ar a página dela não existe, então nada "já aparece" */
 const SAVED: Record<string, (live: boolean, kind: StoreKind) => string> = {
   novo: (live) => `Produto cadastrado! ${live ? "Ele já aparece na sua página." : "Ele aparece na sua página quando a loja estiver no ar."}`,
+  prontos: (live) => `Itens na loja. ${live ? "Eles já aparecem na sua página." : "Eles aparecem na sua página quando a loja estiver no ar."} Toque em cada um para pôr foto e acertar os detalhes.`,
   editado: () => "Produto atualizado.",
   removido: () => "Produto excluído.",
   fotos: () => "Pronto: todos os produtos estão com foto.",

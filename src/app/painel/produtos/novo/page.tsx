@@ -8,6 +8,7 @@ import { Crown } from "lucide-react";
 import { EmptyState, PageHeader } from "@/components/ui/misc";
 import { ProductForm } from "@/components/painel/product-form";
 import { storeKindOf } from "@/lib/verticals";
+import { chargeTrade } from "@/lib/charge-mode";
 import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
 import { importSection } from "@/lib/product-import";
 import { cleanSectionName } from "@/lib/menu-order";
@@ -29,15 +30,16 @@ export default async function NovoProdutoPage({ searchParams }: PageProps<"/pain
   const names = sections.map((s) => s.section);
   if (secao && !names.includes(secao)) names.push(secao);
   const reached = limits.maxProducts != null && count >= limits.maxProducts;
-  // loja que trabalha sob encomenda: o produto novo já vem com o prazo do último cadastrado
-  const last = await db.product.findFirst({ where: { storeId: store.id }, orderBy: { createdAt: "desc" }, select: { leadTimeDays: true } });
+  // o produto novo segue o último cadastrado: a seção e, na loja que trabalha sob encomenda, o prazo
+  const last = await db.product.findFirst({ where: { storeId: store.id }, orderBy: { createdAt: "desc" }, select: { leadTimeDays: true, section: true } });
 
   const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
   const comboChoices = await listComboChoices(store.id);
 
   return (
-    <div className="grid gap-6">
-      <PageHeader eyebrow="Produtos" title="Novo produto" description="Preencha o básico — dá para editar depois." />
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+      {/* sem o limite, o título é o de cada tela do cadastro ("Como você cobra?") */}
+      {reached && <PageHeader eyebrow="Produtos" title="Novo produto" />}
       {reached ? (
         <EmptyState
           icon={<Crown />}
@@ -67,6 +69,8 @@ export default async function NovoProdutoPage({ searchParams }: PageProps<"/pain
           category={store.category}
           comboChoices={comboChoices}
           kind={kind}
+          trade={chargeTrade({ categorySlug: store.category.slug, offersServices: store.offersServices, serviceKind: store.serviceKind })}
+          live={store.status === "ACTIVE"}
           serviceKind={cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category.slug)}
           product={{
             name: "",
@@ -74,7 +78,7 @@ export default async function NovoProdutoPage({ searchParams }: PageProps<"/pain
             price: null,
             promoPrice: null,
             imageUrl: null,
-            section: secao ?? sections[0]?.section ?? importSection(kind),
+            section: secao ?? last?.section ?? importSection(kind),
             tags: "",
             available: true,
             stock: null,

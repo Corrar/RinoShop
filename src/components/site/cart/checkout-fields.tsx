@@ -9,6 +9,7 @@ import { StampRow } from "@/components/site/loyalty/stamp-card";
 import { couponHeadline, deliveryQuote, hoodKey, type FulfillmentMode } from "@/lib/cart";
 import { continueCartHref } from "@/lib/cart-reminder-rules";
 import { money } from "@/lib/format";
+import { needsWeighing } from "@/lib/measure";
 import { cn } from "@/lib/utils";
 import { track } from "@/components/site/track";
 import { useStorePage } from "./cart-context";
@@ -113,8 +114,11 @@ export function ModeCard({
   );
 }
 
+/** Desconto em % com item para pesar: muda junto com o total */
+const savedText = (lines: Parameters<typeof needsWeighing>[0], cents: number, percent: boolean) => `${percent && needsWeighing(lines) ? "cerca de " : ""}${money(cents)}`;
+
 export function CouponBlock() {
-  const { coupons, coupon, totals, applyCoupon, removeCoupon, store, reward } = useStorePage();
+  const { coupons, coupon, totals, applyCoupon, removeCoupon, store, reward, lines } = useStorePage();
   const [code, setCode] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const r = totals.coupon;
@@ -148,7 +152,7 @@ export function CouponBlock() {
             <p className={cn("mt-0.5 text-[12px]", r?.valid ? "text-mint" : "text-amber-deep")}>
               {r?.valid
                 ? r.discount > 0
-                  ? `Você economiza ${money(r.discount)} no pedido`
+                  ? `Você economiza ${savedText(lines, r.discount, coupon.discountType === "PERCENT")} no pedido`
                   : r.deliveryDiscount > 0
                     ? `${freeDeliveryName(store.kind)} aplicad${store.kind === "service" ? "o" : "a"}`
                     : r.gift
@@ -382,7 +386,7 @@ export function NeighborhoodField({ value, onChange, error }: { value: string; o
  * sem prêmio, quanto falta e se este pedido vale selo.
  */
 export function LoyaltyBlock() {
-  const { store, reward, totals, coupon, add, openProduct, productsById } = useStorePage();
+  const { store, reward, totals, coupon, add, openProduct, productsById, lines } = useStorePage();
   const loyalty = store.loyalty;
   if (!loyalty || loyalty.isOwner) return null;
   const { rules, card, rewardProduct: prize, label } = loyalty;
@@ -429,7 +433,7 @@ export function LoyaltyBlock() {
   }
 
   if (reward.available) {
-    const saves = reward.saves;
+    const saved = savedText(lines, reward.saves, rules.rewardType === "PERCENT");
     return (
       <section className="mt-5 sm:mt-6">
         <button
@@ -448,7 +452,7 @@ export function LoyaltyBlock() {
           <span className="min-w-0 flex-1 leading-tight">
             <span className="block text-[14px] sm:text-[14.5px] font-semibold">Usar prêmio do cartão: {label}</span>
             <span className={cn("mt-0.5 block text-[12px] sm:text-[12.5px]", reward.on ? "text-on-ink/70" : "text-fg-2")}>
-              {reward.on ? `Você economiza ${money(saves)} nos itens` : `Economize ${money(saves)} neste pedido`}
+              {reward.on ? `Você economiza ${saved} nos itens` : `Economize ${saved} neste pedido`}
               {coupon ? " · não soma com cupom" : ""}
             </span>
           </span>

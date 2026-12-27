@@ -8,7 +8,7 @@ import { buildPixPayload } from "./pix-code";
 import { normalizePixKey } from "./pix-key";
 
 /**
- * WAITING: pedido ainda não aceito (o código só aparece depois do aceite)
+ * WAITING: pedido ainda não aceito, ou falta pesar (o código só aparece com o valor fechado)
  * PAY: mostra o código · CLAIMED: o cliente avisou que pagou (o código continua à mão)
  * PAID: a loja confirmou · CANCELLED: cancelado depois que o código apareceu (se pagou, a loja devolve)
  */
@@ -21,13 +21,18 @@ export type OrderPixView = {
   /** centavos; null = valor a combinar (o app do banco pede o valor) */
   amount: number | null;
   storeName: string;
+  /** o código também espera a loja pesar (ou medir) o pedido: o valor ainda vai mudar */
+  weighing?: true;
 };
 
 type PricedLines = { total: number; mode: string | null; deliveryCharged: number | null; items: readonly { priceType?: string | null }[] };
 
-/** Valor exato do Pix, ou null quando algo ainda está a combinar (taxa de entrega, "a partir de", orçamento). */
+/** item por kg ou medida que a loja ainda não pesou */
+const toWeigh = (o: PricedLines) => o.items.some((i) => i.priceType === "ABOUT");
+
+/** Valor exato do Pix, ou null quando algo ainda está a combinar (taxa de entrega, "a partir de", orçamento, pesagem). */
 export function orderPixAmount(o: PricedLines): number | null {
-  if (o.items.some((i) => i.priceType === "FROM" || i.priceType === "QUOTE")) return null;
+  if (o.items.some((i) => i.priceType === "FROM" || i.priceType === "QUOTE") || toWeigh(o)) return null;
   if (o.mode === "DELIVERY" && o.deliveryCharged === null) return null;
   return o.total;
 }
@@ -48,10 +53,12 @@ export function orderPixView(
   const amount = orderPixAmount(o);
   // preço fechado e nada a pagar (prêmio ou brinde cobriu tudo)
   if (amount !== null && amount <= 0) return null;
-  const view = (state: OrderPixState, payload: string | null = null): OrderPixView => ({ state, payload, amount, storeName: o.store.name });
-  if (o.status === "CANCELLED") return o.pixClaimedAt || o.paidAt || o.acceptedAt ? view("CANCELLED") : null;
+  const weighing = toWeigh(o);
+  const view = (state: OrderPixState, payload: string | null = null): OrderPixView => ({ state, payload, amount, storeName: o.store.name, ...(weighing && state === "WAITING" ? { weighing } : {}) });
+  // sem pesar, o código nunca apareceu: aceito não quer dizer que pode ter pago
+  if (o.status === "CANCELLED") return o.pixClaimedAt || o.paidAt || (o.acceptedAt && !weighing) ? view("CANCELLED") : null;
   if (o.paidAt) return view("PAID");
-  if (o.status === "NEW") return view("WAITING");
+  if (o.status === "NEW" || weighing) return view("WAITING");
   const payload = buildPixPayload({
     key: o.pixKey,
     amount,

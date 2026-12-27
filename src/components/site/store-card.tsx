@@ -6,6 +6,7 @@ import { StoreLogo } from "@/components/brand/store-visuals";
 import type { EventSource } from "@/lib/constants";
 import type { StoreCardData } from "@/lib/queries/public";
 import type { HighlightPart, StoreHit } from "@/lib/search";
+import { promoLabel, promoOf } from "@/lib/price-type";
 import { productEmoji } from "@/lib/visuals";
 import { VerifiedBadge } from "@/components/brand/verified-badge";
 import { closedByHours, unknownHours } from "@/lib/hours";
@@ -337,7 +338,7 @@ export function StoreRow({ hit, from = "SEARCH", favorite }: { hit: StoreHit; fr
       {hit.matchedProducts.length > 0 && (
         <div className="no-scrollbar -mr-4 flex gap-2.5 overflow-x-auto pb-3 pl-16 pr-4 pt-0.5 sm:mr-0 sm:gap-3 sm:pb-4 sm:pl-20 sm:pr-0">
           {hit.matchedProducts.map((p) => {
-            const off = p.promoPrice != null && p.promoPrice < p.price ? Math.round((1 - p.promoPrice / p.price) * 100) : 0;
+            const off = promoLabel(promoOf(p));
             return (
               <Link
                 key={p.id}
@@ -353,14 +354,14 @@ export function StoreRow({ hit, from = "SEARCH", favorite }: { hit: StoreHit; fr
                   scale={0.58}
                   dim={closedByHours(hit)}
                 >
-                  {off > 0 && (
+                  {off && (
                     <span className="absolute left-1.5 top-1.5 rounded-full bg-card/95 px-1.5 py-px text-[11px] font-semibold leading-[1.35] text-mint shadow-float">
-                      -{off}%
+                      {off}
                     </span>
                   )}
                 </ItemArt>
                 <Highlight parts={p.parts} className="mt-0.5 line-clamp-2 text-[12.5px] leading-[1.3] text-fg sm:mt-1 sm:text-[13px]" />
-                <Price price={p.price} promoPrice={p.promoPrice} priceType={p.priceType} className="text-[13px]" />
+                <Price price={p.price} promoPrice={p.promoPrice} priceType={p.priceType} unit={p.unit} max={p.max} pack={p.pack} about={p.about} className="text-[13px]" />
               </Link>
             );
           })}

@@ -18,6 +18,7 @@ import {
   removedLinesText,
   removeSent,
   resolveLines,
+  setLineAmount,
   setLineNote,
   setLineQty,
   subtotalOf,
@@ -42,6 +43,8 @@ import { useNow } from "./use-now";
 import { onSaleAt } from "@/lib/sale-hours";
 import { takeUrlParam } from "@/lib/url-param";
 import { addressStore, checkoutAddressParts } from "../address-store";
+import { amountText, snapAmount } from "@/lib/measure";
+import { replaceLine, type LineInput } from "./edit-line";
 import { track } from "@/components/site/track";
 import { QUOTE_OPEN_PARAM } from "@/components/site/quote/quote-form";
 
@@ -50,7 +53,7 @@ import { QUOTE_OPEN_PARAM } from "@/components/site/quote/quote-form";
    e quais sheets estão abertos (produto, sacola, informações).
    ========================================================================== */
 
-type ItemInput = { productId: string; qty: number; note: string; options?: string[]; answers?: Record<string, string> };
+type ItemInput = LineInput;
 type Conflict = {
   items: ItemInput[];
   /** "Pedir de novo": a sacola desta loja é trocada pelos itens do pedido */
@@ -103,8 +106,17 @@ type Ctx = {
     options?: string[],
     answers?: Record<string, string>,
     quiet?: boolean,
+    /** item por medida: em milésimos (2 kg = 2000) */
+    amount?: number,
   ) => boolean;
   setQty: (key: string, qty: number) => void;
+  /** item por medida: muda a quantidade; abaixo do mínimo, sai da sacola */
+  setAmount: (key: string, amount: number) => void;
+  /** linha da sacola aberta na ficha para mudar as escolhas (null = item novo) */
+  editKey: string | null;
+  openEdit: (key: string) => void;
+  /** "Salvar" da ficha: a linha dá lugar às escolhas novas */
+  saveEdit: (key: string, item: LineInput) => void;
   setNote: (key: string, note: string) => void;
   /** o pedido chegou: tira da sacola o que foi nele (itens e cupom de quando foi enviado) */
   clearSent: (sent: StoredCart | null) => void;
@@ -300,13 +312,17 @@ export function StorePageProvider({
   const [bump, setBump] = useState(0);
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const [productId, setProductId] = useState<string | null>(null);
+  const [editKey, setEditKey] = useState<string | null>(null);
 
   const doAdd = useCallback(
-    (productId: string, qty: number, note = "", options: string[] = [], answers?: Record<string, string>, quiet = false) => {
-      write((c) => ({ ...c, lines: addLine(c.lines, productId, qty, note, options, answers) }));
-      setBump((b) => b + 1);
+    (productId: string, qty: number, note = "", options: string[] = [], answers?: Record<string, string>, quiet = false, amount?: number) => {
       const p = productsById.get(productId);
-      toast(p ? `${qty}× ${p.name} na sacola` : "Item adicionado à sacola", "ok", quiet);
+      // atalho sem a ficha: entra o mínimo
+      const milli = p?.measure ? snapAmount(p.measure, amount) : undefined;
+      write((c) => ({ ...c, lines: addLine(c.lines, productId, qty, note, options, answers, milli, p?.measure?.unit) }));
+      setBump((b) => b + 1);
+      const much = p?.measure ? `${amountText(p.measure.unit, milli!)} de` : `${qty}×`;
+      toast(p ? `${much} ${p.name} na sacola` : "Item adicionado à sacola", "ok", quiet);
       // sem item voando: a sacola atualiza na hora
       if (!quiet) cartLanded();
       // funil do primeiro pedido (admin): a rota conta 1 por pessoa e loja a cada 30 min
@@ -322,7 +338,7 @@ export function StorePageProvider({
     (items: ItemInput[]) => {
       write((c) => ({
         ...c,
-        lines: items.reduce<StoredLine[]>((acc, it) => addLine(acc, it.productId, it.qty, it.note, it.options, it.answers), []),
+        lines: items.reduce<StoredLine[]>((acc, it) => addLine(acc, it.productId, it.qty, it.note, it.options, it.answers, it.amount, it.unit), []),
         coupon: null,
       }));
       setBump((b) => b + 1);
@@ -344,14 +360,14 @@ export function StorePageProvider({
   }, [store.id]);
 
   const add = useCallback(
-    (productId: string, qty: number, note = "", options: string[] = [], answers?: Record<string, string>, quiet = false) => {
+    (productId: string, qty: number, note = "", options: string[] = [], answers?: Record<string, string>, quiet = false, amount?: number) => {
       if (!enabled) return false;
       const other = otherCart();
       if (other) {
-        setConflict({ items: [{ productId, qty, note, options, answers }], reorder: false, ...other });
+        setConflict({ items: [{ productId, qty, note, options, answers, amount }], reorder: false, ...other });
         return false;
       }
-      doAdd(productId, qty, note, options, answers, quiet);
+      doAdd(productId, qty, note, options, answers, quiet, amount);
       return true;
     },
     [enabled, otherCart, doAdd],
@@ -367,7 +383,7 @@ export function StorePageProvider({
       cartStore(c.otherStoreId).remove();
       activeCartStore.remove();
       if (c.reorder) doReorder(c.items);
-      else for (const it of c.items) doAdd(it.productId, it.qty, it.note, it.options, it.answers);
+      else for (const it of c.items) doAdd(it.productId, it.qty, it.note, it.options, it.answers, false, it.amount);
     },
     [conflict, doAdd, doReorder],
   );
@@ -437,6 +453,34 @@ export function StorePageProvider({
     (key: string, qty: number) => write((c) => ({ ...c, lines: setLineQty(c.lines, key, qty) })),
     [write],
   );
+  const setAmount = useCallback(
+    (key: string, amount: number) =>
+      write((c) => {
+        const m = productsById.get(c.lines.find((l) => l.key === key)?.productId ?? "")?.measure;
+        return m ? { ...c, lines: setLineAmount(c.lines, key, m, amount) } : c;
+      }),
+    [write, productsById],
+  );
+  const openProduct = useCallback((id: string) => {
+    setEditKey(null);
+    setProductId(id);
+  }, []);
+  const openEdit = useCallback(
+    (key: string) => {
+      const line = lines.find((l) => l.key === key);
+      if (!line) return;
+      setEditKey(key);
+      setProductId(line.productId);
+    },
+    [lines],
+  );
+  const saveEdit = useCallback(
+    (key: string, item: LineInput) => {
+      write((c) => ({ ...c, lines: replaceLine(c.lines, key, item) }));
+      toast("Item atualizado");
+    },
+    [write, toast],
+  );
   const setNote = useCallback(
     (key: string, note: string) => write((c) => ({ ...c, lines: setLineNote(c.lines, key, note) })),
     [write],
@@ -501,6 +545,10 @@ export function StorePageProvider({
     setCustomer,
     add,
     setQty,
+    setAmount,
+    editKey,
+    openEdit,
+    saveEdit,
     setNote,
     clearSent,
     setMode,
@@ -510,7 +558,7 @@ export function StorePageProvider({
     resolveConflict,
     closeConflict,
     productId,
-    openProduct: setProductId,
+    openProduct,
     closeProduct: () => setProductId(null),
     cartOpen,
     openCart: () => setCartOpen(true),

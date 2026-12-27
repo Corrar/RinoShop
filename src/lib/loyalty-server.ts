@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { localDayKey } from "@/lib/dates";
 import { storeZone } from "@/lib/store-zone";
+import { soldByAmount } from "@/lib/combo";
 import { isStaffOf } from "@/lib/store-team";
 import { addStamp, LOYALTY_MAX_REWARDS, loyaltyRules, reviewStampOk, stampCheck, type LoyaltyRules, type RewardProduct } from "@/lib/loyalty";
 
@@ -36,7 +37,7 @@ export const loyaltyLookSelect = {
   loyaltyCardName: true,
 } satisfies Prisma.StoreSelect;
 
-/** Produtos que podem ser prêmio: da loja, disponíveis, preço fechado e com estoque (ou sem controle) */
+/** Produtos que podem ser prêmio: da loja, disponíveis, preço fechado e com estoque (ou sem controle). Os vendidos por medida ou por quantidade saem em `usable` */
 export function rewardProductWhere(storeId: string) {
   return {
     storeId,
@@ -57,6 +58,8 @@ const rewardProductSelect = {
   imageUrl: true,
   available: true,
   priceType: true,
+  measure: true,
+  options: true,
   stock: true,
   requiresPrescription: true,
 } satisfies Prisma.ProductSelect;
@@ -69,7 +72,8 @@ function toRewardProduct(p: RewardProductRow): RewardProduct & { imageUrl: strin
     name: p.name,
     // preço unitário de agora: o promocional quando é menor
     price: p.promoPrice != null && p.promoPrice > 0 && p.promoPrice < p.price ? p.promoPrice : p.price,
-    usable: p.available && p.priceType === "FIXED" && !p.requiresPrescription && (p.stock == null || p.stock > 0),
+    // "1 Bolo" de graça não diz quanto quando ele é vendido por kg ou por cento
+    usable: p.available && p.priceType === "FIXED" && !soldByAmount(p) && !p.requiresPrescription && (p.stock == null || p.stock > 0),
     imageUrl: p.imageUrl,
   };
 }
@@ -90,7 +94,7 @@ export async function listRewardProducts(storeId: string) {
     take: 500,
     select: rewardProductSelect,
   });
-  return rows.map(toRewardProduct);
+  return rows.map(toRewardProduct).filter((p) => p.usable);
 }
 
 const DAY_MS = 86_400_000;

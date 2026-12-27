@@ -28,6 +28,16 @@ describe("productEmoji", () => {
     expect(productEmoji({ name: "Suco de laranja", section: "Bebidas" }, lanches)).toBe("🧃");
   });
 
+  it("decoração não é ração", () => {
+    for (const name of ["Decoração de mesa", "Decoração", "Decorações para festa"]) expect(productEmoji({ name }, { slug: "presentes" }), name).toBe("🎉");
+    expect(productEmoji({ name: "Bolo com decoração" })).toBe("🎂");
+    // seção de loja de móveis e presentes: fica o desenho da loja
+    expect(productEmoji({ name: "Vaso grande", section: "Decoração" }, { slug: "casa-e-construcao" })).toBe("🔨");
+    expect(productEmoji({ name: "Ração para cães 10 kg" })).toBe("🦴");
+    expect(productEmoji({ name: "Rações premium" })).toBe("🦴");
+    expect(productEmoji({ name: "Ração gado leiteiro" })).toBe("🐄");
+  });
+
   it("água que não é de beber e cocada não viram copo", () => {
     expect(productEmoji({ name: "Água oxigenada 10 volumes" }, { slug: "farmacias" })).toBe("💊");
     expect(productEmoji({ name: "Água sanitária 1L" }, { slug: "mercados" })).toBe("🛒");

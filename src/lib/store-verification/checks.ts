@@ -2,6 +2,8 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { documentKind, formatDocument, validCnpj, validCpf } from "@/lib/document";
+import { listPrice } from "@/lib/list-price";
+import { priceText } from "@/lib/price-type";
 import { onlyDigits } from "@/lib/utils";
 import { cleanKind, KIND_LABEL, vehicleImages, vehiclePriceText, vehicleTitle } from "@/lib/vehicles";
 import { KEY_FIELDS, type KeyFields } from "./when";
@@ -222,7 +224,6 @@ function phoneCheck(raw: string, state: string): Check | null {
   return null;
 }
 
-const money = (cents: number) => `R$ ${(cents / 100).toFixed(2).replace(".", ",")}`;
 const instagramUrl = (h: string) => (/^https?:\/\//.test(h) ? h : `https://www.instagram.com/${h.replace(/^@/, "")}/`);
 
 export async function gatherFacts(storeId: string): Promise<StoreFacts | null> {
@@ -240,7 +241,7 @@ export async function gatherFacts(storeId: string): Promise<StoreFacts | null> {
         },
       },
       products: {
-        select: { name: true, price: true, promoPrice: true, section: true, imageUrl: true },
+        select: { name: true, price: true, promoPrice: true, priceType: true, options: true, measure: true, section: true, imageUrl: true },
         orderBy: [{ featured: "desc" }, { createdAt: "asc" }],
         take: 12,
       },
@@ -426,7 +427,7 @@ export async function gatherFacts(storeId: string): Promise<StoreFacts | null> {
         ...s.vehicles.map((v) => ({ name: vehicleTitle(v), price: vehiclePriceText(v.price), section: KIND_LABEL[cleanKind(v.kind)], imageUrl: vehicleImages(v.images)[0] ?? null })),
         ...s.products.map((p) => ({
           name: p.name,
-          price: money(p.promoPrice ?? p.price),
+          price: priceText(listPrice(p)),
           section: p.section,
           imageUrl: p.imageUrl,
         })),

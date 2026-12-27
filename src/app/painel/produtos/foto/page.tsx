@@ -7,6 +7,8 @@ import { db } from "@/lib/db";
 import { PageHeader } from "@/components/ui/misc";
 import { ProductPhoto } from "@/components/painel/product-photo";
 import { importPhotoProducts } from "../actions";
+import { keepsOwnPrice, listPrice } from "@/lib/list-price";
+import { priceText } from "@/lib/price-type";
 import { productPhotoEnabled } from "@/lib/product-photo/enabled";
 import { redirect } from "next/navigation";
 import { photoListWord, storeKindOf } from "@/lib/verticals";
@@ -22,7 +24,7 @@ export default async function CadastrarPorFotoPage() {
     db.product.findMany({
       where: { storeId: store.id },
       orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
-      select: { id: true, name: true, section: true, price: true, priceType: true },
+      select: { id: true, name: true, section: true, price: true, promoPrice: true, priceType: true, options: true, measure: true },
     }),
   ]);
   const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
@@ -36,7 +38,7 @@ export default async function CadastrarPorFotoPage() {
         title={`Ler ${photoListWord(kind)}`}
         description={`Fotografe ${kind === "food" ? "seu cardápio, tabela de preços ou prateleira" : "sua tabela de preços ou prateleira"}. A gente monta a lista de produtos e você confere antes de salvar. A foto de cada produto você coloca depois, dentro do produto.`}
       />
-      <ProductPhoto action={importPhotoProducts} existing={products} maxProducts={limits.maxProducts} storeSlug={store.slug} kind={kind} />
+      <ProductPhoto action={importPhotoProducts} existing={products.map((p) => ({ id: p.id, name: p.name, section: p.section, price: p.price, priceType: p.priceType, shown: priceText(listPrice(p)), keeps: keepsOwnPrice(p) }))} maxProducts={limits.maxProducts} storeSlug={store.slug} kind={kind} />
     </div>
   );
 }

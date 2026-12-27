@@ -10,7 +10,12 @@ import { z } from "zod";
 import { requireMerchant, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ORDER_STATUS } from "@/lib/constants";
-import { OrderError, advanceOrder, cancelOrderByStore, deleteOrderByStore, setOrderPixPaid } from "@/lib/orders";
+import { MAX_LINES } from "@/lib/cart";
+import { money } from "@/lib/format";
+import { orderTotalText } from "@/lib/price-type";
+import { WEIGHT_MAX } from "@/lib/weigh-order";
+import { totalLabel } from "@/lib/weigh-view";
+import { OrderError, advanceOrder, cancelOrderByStore, deleteOrderByStore, getBoardOrder, setOrderPixPaid, weighOrder } from "@/lib/orders";
 import { after } from "next/server";
 import { cleanPauseMinutes, pauseUntil, resumeText } from "@/lib/order-pause";
 import { notifyCourier, notifyOrderStatus, sendPushToUser } from "@/lib/push";
@@ -64,6 +69,45 @@ export async function advanceOrderAction(raw: unknown): Promise<Result> {
     if (e instanceof OrderError) return { ok: false, message: e.message };
     throw e;
   }
+}
+
+const weighSchema = z.object({
+  orderId: z.string().min(8).max(40),
+  /** `index` = posição do item no pedido; `amount` em milésimos da unidade (2,15 kg = 2150) */
+  weights: z.array(z.object({ index: z.number().int().min(0).max(MAX_LINES), amount: z.number().int().min(1).max(WEIGHT_MAX) })).min(1).max(MAX_LINES),
+  /** segundo toque: já combinou com o cliente que passou de 15% do pedido */
+  confirmed: z.boolean().optional(),
+  /** a etapa que a tela mostrava (ACCEPTED = pesar e marcar Pronto; READY = corrigir) */
+  from: z.enum(["ACCEPTED", "READY"]).optional(),
+});
+export type WeighActionResult = Result & { code?: "TOO_MUCH" | "PAID" | "CHANGED" | "INVALID"; total?: number; /** ficou pronto (ou mudou o valor): saiu aviso para o cliente? */ told?: boolean; /** "total R$ 218,50" */ totalText?: string };
+
+/** Confirma quanto pesou (ou mediu): fecha o valor, marca Pronto e avisa o cliente; no Pronto, corrige */
+export async function weighOrderAction(raw: unknown): Promise<WeighActionResult> {
+  const p = weighSchema.safeParse(raw);
+  if (!p.success) return { ok: false, code: "INVALID", message: "Confira a quantidade e tente de novo." };
+  const { orderId, weights, confirmed, from } = p.data;
+  const desk = await deskOfOrder(orderId);
+  if (!desk) return NO_ACCESS;
+  const res = await weighOrder(desk.storeId, orderId, weights, { confirmed, from });
+  if (!res.ok) return res;
+  const news = res.changed && res.status === "READY";
+  // antes de avisar: concluir ou cancelar encerra as inscrições
+  const now = await getBoardOrder(desk.storeId, orderId);
+  const told = Boolean(now?.reach);
+  if (news) after(() => notifyOrderStatus(orderId, { corrected: res.corrected }));
+  if (res.changed) after(() => syncOrderToGoogle(orderId).then(() => undefined));
+  revalidatePath("/painel", "layout");
+  const change = res.changeShort === null ? "" : ` O troco para ${money(res.changeShort)} não cobre mais o total: combine de novo com o cliente.`;
+  // com item a combinar (ou a entrega) o total ainda não fechou
+  const totalText = now ? `${totalLabel(now).replace(" final", "").replace(/^T/, "t")} ${orderTotalText({ ...now, total: res.total })}` : `total ${money(res.total)}`;
+  return {
+    ok: true,
+    status: res.status,
+    total: res.total,
+    ...(news ? { told, totalText } : {}),
+    message: res.status === "READY" ? `${res.corrected ? "Valor corrigido" : "Pedido pronto"}: ${totalText}.${news ? (told ? " O cliente foi avisado." : " Avise o cliente pelo WhatsApp.") : ""}${change}` : `Quantidade gravada. Falta pesar o resto do pedido.${change}`,
+  };
 }
 
 const cancelSchema = z.object({

@@ -152,6 +152,23 @@ describe("a resposta vai na observação", () => {
   });
 });
 
+describe("grupos com papel", () => {
+  const ask = (role: "pack" | "flavor", name: string, description = "Consultar sabores", product = "Docinho") =>
+    choiceAsks({ name: product, description, options: [{ name, role }] }, "food").map((a) => a.key);
+  it("sabor cadastrado: não pergunta de novo, com qualquer nome", () => {
+    expect(ask("flavor", "Sabor")).toEqual([]);
+    expect(ask("flavor", "Escolha o recheio")).toEqual([]);
+    expect(ask("flavor", "Tipo", "Sabores: ninho, uva")).toEqual([]);
+  });
+  it("tamanho com preço não diz o sabor: continua perguntando", () => {
+    expect(ask("flavor", "Tamanho", "Sabores: ninho, uva")).toEqual(["Sabor"]);
+  });
+  it("só a quantidade não responde nada", () => {
+    expect(ask("pack", "Quantidade")).toEqual(["Sabor"]);
+    expect(ask("pack", "Quantidade", "", "Coxinha de frango ou queijo")).toEqual(["Opção"]);
+  });
+});
+
 describe("sacola", () => {
   it("item sem a escolha fica marcado até o cliente escolher", () => {
     const p = { id: "p", name: "Refrigerante lata", price: 600, promoPrice: null, available: true, asks: asks({ name: "Refrigerante lata", description: "Coca\nFanta" }) };

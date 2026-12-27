@@ -183,7 +183,7 @@ function TopProducts({ data }: { data: OrderInsights }) {
                   </span>
                   <Progress value={main / max} className="col-start-2" color={i < 3 ? "var(--color-ink)" : "var(--color-fg-3)"} />
                   <span className="text-right text-[11.5px] tabular-nums text-fg-3">
-                    {t.qty ? `${number(t.qty)} un.${t.revenue ? ` · ${money(t.revenue)}` : ""}` : " "}
+                    {t.qty ? `${t.amount ?? `${number(t.qty)} un.`}${t.revenue ? ` · ${money(t.revenue)}` : ""}` : " "}
                   </span>
                 </li>
               );

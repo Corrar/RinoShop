@@ -1,7 +1,8 @@
 /** Modelos prontos para o anúncio do destaque: o lojista toca e o anúncio se monta. */
 
 import { money } from "@/lib/format";
-import { shownPrice } from "@/lib/price-type";
+import { listPrice, priceUnit } from "@/lib/list-price";
+import { priceText, promoOf } from "@/lib/price-type";
 
 export type TemplateProduct = {
   id: string;
@@ -10,8 +11,9 @@ export type TemplateProduct = {
   promoPrice: number | null;
   imageUrl: string | null;
   priceType: string;
-  /** grupos de opções: preço zero com o valor no tamanho não é de graça (shownPrice) */
-  options?: Parameters<typeof shownPrice>[0]["options"];
+  /** opções e medida como vêm do banco: o preço pode ser do tamanho, da quantidade ou do kg (listPrice) */
+  options?: unknown;
+  measure?: unknown;
 };
 export type TemplateCoupon = { id: string; code: string; title: string };
 
@@ -42,17 +44,21 @@ const about = (store: { tagline: string }) => cut(store.tagline.trim() || "Peça
 const fit = (n: number, ...opts: string[]) => opts.find((o) => o.length <= n) ?? cut(opts[opts.length - 1], n);
 
 function productTemplate(store: { tagline: string }, product: TemplateProduct): AdTemplate {
-  const p = { ...product, ...shownPrice({ ...product, options: product.options ?? [] }) };
+  const p = { ...product, ...listPrice(product) };
+  const per = priceUnit(p);
   const promo = p.promoPrice != null && p.promoPrice < p.price ? p.promoPrice : null;
   const now = promo ?? p.price;
   const quote = p.priceType === "QUOTE";
-  const priced = quote ? p.name : p.priceType === "FROM" ? `${p.name} a partir de ${money(now)}` : now === 0 ? `${p.name} grátis` : `${p.name} por ${money(now)}`;
+  const text = priceText(p);
+  const priced = quote ? p.name : p.priceType === "FROM" ? `${p.name} ${text}` : now === 0 ? `${p.name} grátis` : p.pack?.startsWith("por ") || p.max ? `${p.name} ${text}` : `${p.name} por ${text}`;
+  // sem lugar para "o meio cento", o preço ainda é verdade; "R$ 60,00" sem "o kg" pareceria o do item inteiro
+  const short = p.pack ? `${p.name} ${p.priceType === "FROM" ? "a partir de" : "por"} ${money(now)}` : p.name;
   return {
     id: `p:${p.id}`,
     kind: "product",
     label: p.name,
-    title: fit(TITLE_MAX, priced, p.name),
-    subtitle: promo ? `De ${money(p.price)} por ${money(promo)}` : about(store),
+    title: fit(TITLE_MAX, priced, short, p.name),
+    subtitle: promo && promoOf(p)?.pct === null ? fit(SUB_MAX, `Em promoção: antes ${promoOf(p)!.was}${per ? ` ${per}` : ""}`, "Em promoção") : promo ? `De ${money(p.price)} por ${money(promo)}${per ? ` ${per}` : ""}` : about(store),
     ctaLabel: quote ? "Ver loja" : "Pedir agora",
     couponId: null,
     imageUrl: p.imageUrl,
@@ -66,7 +72,7 @@ export function adTemplates(
 ): AdTemplate[] {
   // em promoção rende o melhor anúncio; com foto, melhor que sem
   const picks = products
-    .map((p, i) => ({ p, i, score: (p.promoPrice != null && p.promoPrice < p.price ? 2 : 0) + (p.imageUrl ? 1 : 0) }))
+    .map((p, i) => ({ p, i, score: (p.priceType !== "QUOTE" && p.promoPrice != null && p.promoPrice < p.price ? 2 : 0) + (p.imageUrl ? 1 : 0) }))
     .sort((a, b) => b.score - a.score || a.i - b.i)
     .slice(0, MAX_PRODUCTS)
     .map(({ p }) => productTemplate(store, p));

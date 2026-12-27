@@ -36,7 +36,7 @@ describe("sob encomenda", () => {
   });
 
   it("status e aviso falam em encomenda", () => {
-    expect(orderStatusLabel("ACCEPTED", "PICKUP", false, true)).toBe("Encomendado");
+    expect(orderStatusLabel("ACCEPTED", "PICKUP", false, true)).toBe("Em preparo");
     expect(orderStatusLabel("ACCEPTED", "PICKUP")).toBe("Em preparo");
     const push = orderStatusPush({
       status: "ACCEPTED",
@@ -50,8 +50,10 @@ describe("sob encomenda", () => {
     });
     expect(push?.title).toBe("Loja X confirmou sua encomenda");
     expect(push?.body).toContain("até 18/12");
+    // quem faz o próprio bolo não "providencia" com ninguém
+    expect(push?.body).toMatch(/^A loja já está preparando\./);
     expect(orderStatusPush({ status: "READY", mode: "PICKUP", storeName: "Loja X", etaMinutes: null, leadTimeDays: 3, cancelledBy: null, cancelReason: null })?.title).toBe(
-      "Sua encomenda chegou",
+      "Sua encomenda está pronta",
     );
   });
 

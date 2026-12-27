@@ -7,17 +7,21 @@ import { z } from "zod";
 import { requireMerchant } from "@/lib/auth";
 import { getStoreLimits } from "@/lib/billing";
 import { db } from "@/lib/db";
-import { checked, formToObject, invalid, type ActionState } from "@/components/painel/action-state";
+import { checked, formToObject, invalid, zodErrors, type ActionState } from "@/components/painel/action-state";
 import { imageUrl, moneyField, multilineText, requiredMoney } from "@/components/painel/schemas";
 import { importSection, parseProductSheet } from "@/lib/product-import";
 import { parseOptionGroups, type OptionGroup } from "@/lib/cart";
 import { optionPriceError } from "@/lib/option-check";
 import { cleanPriceType, requiredExtra } from "@/lib/price-type";
 import { Prisma } from "@prisma/client";
-import { comboEligible, comboUnits, parseComboItems, saleRowSelect, type ComboItem } from "@/lib/combo";
+import { comboEligible, comboUnits, parseComboItems, saleRowSelect, soldByAmount, type ComboItem } from "@/lib/combo";
+import { parseMeasure } from "@/lib/measure";
+import { centsToInput } from "@/lib/format";
+import { noStock, resolveCharge } from "@/components/painel/charge/form";
+import { readWire } from "@/components/painel/charge/wire-schema";
+import { publicStoreHref } from "@/lib/store-live";
 import { parseSaleHours, saleHoursError, type SaleWindow } from "@/lib/sale-hours";
-import { pickSuggestions, readServiceFields } from "@/lib/service-product";
-import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
+import { readServiceFields } from "@/lib/service-product";
 import { storeKindOf } from "@/lib/verticals";
 import { saveMenuOrderFor, type MenuEdits } from "@/lib/menu-order-server";
 import { sectionOf } from "@/lib/menu-order";
@@ -87,6 +91,16 @@ async function inOtherCombo(storeId: string, productId: string) {
   return combos.some((c) => parseComboItems(c.comboItems).some((i) => i.productId === productId));
 }
 
+/** Este produto é o prêmio do cartão fidelidade? */
+const isReward = (s: { loyaltyEnabled: boolean; loyaltyRewardType: string; loyaltyRewardProductId: string | null }, productId: string) =>
+  s.loyaltyEnabled && s.loyaltyRewardType === "PRODUCT" && s.loyaltyRewardProductId === productId;
+
+/** Vários campos com erro: a mensagem diz o primeiro e avisa que há outros */
+function wrongFields(errors: Record<string, string[]>): ActionState {
+  const all = [...new Set(Object.values(errors).flat())];
+  return { ok: false, message: all.length > 1 ? `${all[0]} Confira também os outros campos destacados.` : all[0], errors };
+}
+
 /** Garante que o produto pertence à loja do usuário logado */
 async function ownedProduct(id: string) {
   const { store } = await requireMerchant();
@@ -103,10 +117,27 @@ function revalidate(slug: string) {
 export async function saveProduct(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const { store } = await requireMerchant();
   const id = String(fd.get("id") ?? "");
-  // sob orçamento não tem preço: grava 0 e sem promoção (a loja manda o valor depois)
-  const priceType = cleanPriceType(fd.get("priceType"));
-  const raw = formToObject(fd);
-  const parsed = schema.safeParse(priceType === "QUOTE" ? { ...raw, price: "0", promoPrice: "" } : raw);
+  const { options: sentOptions, error: optionsError } = readOptions(fd.get("options"));
+  // "Como você cobra?": o servidor refaz a conta com o que foi digitado. Sem o campo é uma aba antiga (ou outro
+  // envio), que só conhece preço, tipo e opções
+  const wire = fd.has("charge") ? readWire(fd.get("charge")) : null;
+  if (fd.has("charge") && !wire) return { ok: false, message: "Não deu para ler os preços. Recarregue a página e tente de novo." };
+  const charge = wire && resolveCharge(wire, sentOptions);
+  // sob orçamento não tem promoção, e o preço é 0 ou o valor de referência (a loja manda o valor depois)
+  const priceType = charge ? (charge.ok ? charge.priceType : "FIXED") : cleanPriceType(fd.get("priceType"));
+  // quantidade tem um preço em cada uma: não há "o preço normal" para riscar
+  const noPromo = priceType === "QUOTE" || wire?.mode === "qty";
+  const raw = {
+    ...formToObject(fd),
+    ...(charge ? { price: charge.ok ? centsToInput(charge.price) : "0" } : priceType === "QUOTE" ? { price: "0" } : {}),
+    // com o preço errado não dá para conferir a promoção: ela é vista no próximo envio
+    ...(noPromo || (charge && !charge.ok) ? { promoPrice: "" } : {}),
+  };
+  const parsed = schema.safeParse(raw);
+  if (charge && !charge.ok) {
+    const wrong = Object.fromEntries(Object.entries(charge.errors).map(([k, m]) => [k, [m]]));
+    return wrongFields({ ...(parsed.success ? {} : zodErrors(parsed.error)), ...wrong });
+  }
   if (!parsed.success) return invalid(parsed.error);
   const v = parsed.data;
   const kind = storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices });
@@ -116,15 +147,26 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     v.stock = null;
     v.leadTimeDays = null;
   }
+  // por kg, medida ou quantidade não há controle de estoque
+  const byAmount = wire != null && noStock(wire.mode);
+  if (byAmount) v.stock = null;
   // "a partir de R$ 0,00" não diz nada ao cliente
   if (priceType === "FROM" && v.price <= 0) {
     const message = "Informe o valor mínimo. Sem valor nenhum, escolha Sob orçamento.";
     return { ok: false, message, errors: { price: [message] } };
   }
-  const { options, error } = readOptions(fd.get("options"));
-  if (error) return { ok: false, message: error, errors: { options: [error] } };
+  if (optionsError) return { ok: false, message: optionsError, errors: { options: [optionsError] } };
+  const options = charge?.options ?? sentOptions;
   const { product: before } = id ? await ownedProduct(id) : { product: null };
   if (id && !before) return { ok: false, message: "Produto não encontrado." };
+  // aba aberta antes de o item virar "por kg" ou "por sabor": salvar por ela apagaria os preços novos
+  if (before && !charge && (parseMeasure(before.measure) || parseOptionGroups(before.options).some((g) => g.role)))
+    return { ok: false, message: "Este item mudou de jeito de cobrar. Recarregue a página e tente de novo." };
+  // "1 Bolo" de graça não diz quanto: o prêmio pararia de valer sem a loja perceber
+  if (before && byAmount && !soldByAmount(before) && isReward(store, id))
+    return { ok: false, message: "Este produto é o prêmio do cartão fidelidade. Escolha outro prêmio antes de vender por kg ou por quantidade." };
+  if (before && byAmount && !soldByAmount(before) && (await inOtherCombo(store.id, id)))
+    return { ok: false, message: "Este produto faz parte de um combo. Tire ele do combo antes de vender por kg ou por quantidade." };
   // zero com o valor nas opções: a vitrine e a busca não teriam um preço para mostrar. O que já estava
   // gravado assim passa, senão trocar só a foto obrigaria a refazer os preços
   const wasZero = before?.priceType === "FIXED" && before.price === 0 && requiredExtra(parseOptionGroups(before.options)) > 0;
@@ -139,7 +181,7 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     price: v.price,
     priceType,
     // remédio de receita não pode ter promoção (Anvisa)
-    promoPrice: checked(fd, "requiresPrescription") || priceType === "QUOTE" ? null : v.promoPrice,
+    promoPrice: checked(fd, "requiresPrescription") || noPromo ? null : v.promoPrice,
     imageUrl: v.imageUrl,
     section: v.section || importSection(kind),
     tags: v.tags
@@ -150,7 +192,8 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
       .join(","),
     sortOrder: v.sortOrder,
     options,
-    // sob encomenda não tem estoque: a loja pede ao fornecedor quando o pedido chega
+    ...(charge ? { measure: charge.measure ?? Prisma.DbNull } : {}),
+    // sob encomenda não tem estoque: a loja faz (ou vai buscar) quando o pedido chega
     leadTimeDays: v.leadTimeDays,
     stock: v.leadTimeDays ? null : v.stock,
     // estoque zerado não vende, mesmo com "À venda" marcado
@@ -181,20 +224,21 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
       if (id && (await inOtherCombo(store.id, id)))
         return { ok: false, message: "Este produto já faz parte de outro combo. Cadastre o combo novo como outro produto." };
       // encomenda, "a partir de" e receita não combinam com itens de pronta entrega a preço fechado
-      if (v.leadTimeDays || priceType !== "FIXED" || data.requiresPrescription)
+      if (v.leadTimeDays || priceType !== "FIXED" || byAmount || data.requiresPrescription)
         return { ok: false, message: "Combo precisa ter preço fixo e pronta entrega." };
     }
     extra.comboItems = items;
   }
   Object.assign(data, extra);
 
+  let saved = id;
   if (before) {
     // de novo: entre a primeira leitura e aqui um pedido pode ter baixado o estoque
     const { product } = await ownedProduct(id);
     if (!product) return { ok: false, message: "Produto não encontrado." };
     // estoque igual ao de quando abriu o formulário: não regrava (pedidos que baixaram o
     // estoque nesse meio-tempo não voltam). Só o número digitado de novo substitui.
-    const untouched = !svc.clearStock && !v.leadTimeDays && String(fd.get("stockBefore") ?? "") === String(v.stock ?? "");
+    const untouched = !svc.clearStock && !byAmount && !v.leadTimeDays && String(fd.get("stockBefore") ?? "") === String(v.stock ?? "");
     // a ordem é arrumada em "Organizar cardápio": editar o produto não mexe nela. Só quando ele
     // troca de seção vai para o fim (senão cairia num ponto qualquer da seção nova)
     if (sectionOf(product) === sectionOf(data)) data.sortOrder = product.sortOrder;
@@ -215,14 +259,14 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     const created = await db.$transaction(async (tx) => {
       await lockStore(tx, store.id);
       if (limits.maxProducts != null && (await tx.product.count({ where: { storeId: store.id } })) >= limits.maxProducts)
-        return false;
+        return null;
       // produto novo entra no fim do cardápio (a loja está travada: dois cadastros não pegam o mesmo número)
       const max = await tx.product.aggregate({ where: { storeId: store.id }, _max: { sortOrder: true } });
-      await tx.product.create({ data: { ...data, sortOrder: (max._max.sortOrder ?? -1) + 1, storeId: store.id } });
-      return true;
+      return tx.product.create({ data: { ...data, sortOrder: (max._max.sortOrder ?? -1) + 1, storeId: store.id }, select: { id: true } });
     });
     if (!created)
       return { ok: false, message: productLimitMessage(limits.maxProducts, await isAndroidApp()) };
+    saved = created.id;
   }
   revalidate(store.slug);
   // voltou à venda (estoque novo ou "À venda" marcado): avisa quem pediu "Avise-me"
@@ -236,10 +280,12 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     });
     const next = nextWithoutPhoto(list, id);
     // "Foto salva" só quando salvou com foto (pular um produto também segue para o próximo)
-    const saved = v.imageUrl ? "&salvo=foto" : "";
-    redirect(next ? `/painel/produtos/${next}?proximo=semfoto${saved}` : `/painel/produtos?salvo=${v.imageUrl ? "fotos" : "editado"}`);
+    const note = v.imageUrl ? "&salvo=foto" : "";
+    redirect(next ? `/painel/produtos/${next}?proximo=semfoto${note}` : `/painel/produtos?salvo=${v.imageUrl ? "fotos" : "editado"}`);
   }
-  redirect(`/painel/produtos?salvo=${id ? "editado" : "novo"}`);
+  // "Salvar e ver na loja": abre o item como o cliente vê (loja fora do ar não tem página)
+  const shop = fd.get("ver") === "loja" && saved ? publicStoreHref(store) : null;
+  redirect(shop ? `${shop}?produto=${saved}` : `/painel/produtos?salvo=${id ? "editado" : "novo"}`);
 }
 
 /** `next` = estado desejado (vindo do botão); sem ele, inverte */
@@ -265,46 +311,11 @@ export async function deleteProduct(id: string): Promise<{ ok: false; message: s
   const { store, product } = await ownedProduct(id);
   if (!product) return;
   // sem o prêmio, quem está juntando selos completaria o cartão e não ganharia nada
-  if (store.loyaltyEnabled && store.loyaltyRewardType === "PRODUCT" && store.loyaltyRewardProductId === product.id)
+  if (isReward(store, product.id))
     return { ok: false, message: "Este produto é o prêmio do cartão fidelidade. Escolha outro prêmio antes." };
   await db.product.delete({ where: { id: product.id } });
   revalidate(store.slug);
   redirect("/painel/produtos?salvo=removido");
-}
-
-/**
- * Cria os serviços sugeridos do ramo que a loja escolheu (só nomes da lista do ramo,
- * sem repetir e dentro do limite do plano). A loja ajusta preço e detalhes depois.
- */
-export async function addSuggestedServices(names: string[]): Promise<{ ok: boolean; message: string }> {
-  const { store } = await requireMerchant();
-  if (storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices }) !== "service")
-    return { ok: false, message: "Disponível para lojas que prestam serviços." };
-  if (!Array.isArray(names)) return { ok: false, message: "Escolha pelo menos um serviço." };
-  const kind = cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category?.slug);
-  const wanted = names.filter((n): n is string => typeof n === "string").slice(0, 12);
-  const limits = await getStoreLimits(store.id);
-  const created = await db.$transaction(async (tx) => {
-    await lockStore(tx, store.id);
-    const existing = await tx.product.findMany({ where: { storeId: store.id }, select: { name: true } });
-    const picked = pickSuggestions(kind, wanted, { count: existing.length, max: limits.maxProducts, existing: existing.map((p) => p.name) });
-    if (picked.length)
-      await tx.product.createMany({
-        data: picked.map((s, i) => ({
-          storeId: store.id,
-          name: s.name,
-          section: s.section,
-          price: s.price,
-          priceType: s.priceType,
-          durationMin: s.durationMin,
-          sortOrder: i,
-        })),
-      });
-    return picked.length;
-  });
-  if (!created) return { ok: false, message: "Nenhum serviço novo para adicionar (já existem ou o plano chegou ao limite)." };
-  revalidate(store.slug);
-  return { ok: true, message: created === 1 ? "1 serviço adicionado. Confira o preço." : `${created} serviços adicionados. Confira os preços.` };
 }
 
 export type ImportState = { ok: boolean; message: string; created?: number; updated?: number } | null;
@@ -322,18 +333,19 @@ export async function importProducts(text: string, defaultSection: string): Prom
   if (!rows.length) return { ok: false, message: "Nenhum produto válido encontrado. Confira o nome e o preço de cada linha." };
 
   const limits = await getStoreLimits(store.id);
-  const { created, updated, cut } = await saveImportRows(store.id, rows, limits.maxProducts);
+  const saved = await saveImportRows(store.id, rows, limits.maxProducts);
   revalidate(store.slug);
-  return importMessage(created, updated, cut, limits.maxProducts);
+  return importMessage(saved, limits.maxProducts);
 }
 
-function importMessage(created: number, updated: number, cut: number, max: number | null): ImportState {
+function importMessage({ created, updated, cut, kept = 0 }: Awaited<ReturnType<typeof saveImportRows>>, max: number | null): ImportState {
   const parts = [created && `${created} produto(s) novo(s)`, updated && `${updated} atualizado(s)`].filter(Boolean);
   return {
     ok: true,
     created,
     updated,
-    message: `Pronto: ${parts.join(" e ") || "nada mudou"}.` + (cut ? ` ${cut} ficaram de fora pelo limite do seu plano (${max} produtos).` : ""),
+    message: `Pronto: ${parts.join(" e ") || "nada mudou"}.` + (cut ? ` ${cut} ficaram de fora pelo limite do seu plano (${max} produtos).` : "") +
+      (kept ? ` ${kept} com preço por quantidade, medida ou sabor ${kept === 1 ? "ficou" : "ficaram"} com o preço de antes: mude dentro do item.` : ""),
   };
 }
 
@@ -343,7 +355,7 @@ export async function importPhotoProducts(rows: unknown): Promise<ImportState> {
   const checked = validatePhotoRows(rows, importSection(storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices })));
   if (!checked.ok) return { ok: false, message: checked.message };
   const limits = await getStoreLimits(store.id);
-  const { created, updated, cut } = await saveImportRows(store.id, checked.rows, limits.maxProducts, { bySection: true });
+  const saved = await saveImportRows(store.id, checked.rows, limits.maxProducts, { bySection: true });
   revalidate(store.slug);
-  return importMessage(created, updated, cut, limits.maxProducts);
+  return importMessage(saved, limits.maxProducts);
 }

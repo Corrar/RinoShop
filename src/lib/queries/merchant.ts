@@ -9,7 +9,9 @@ import { zonedClock } from "@/lib/hours";
 import { DEFAULT_ZONE, type StoreZone } from "@/lib/store-zone";
 import { adPlaces, adPlaceWhere, remainingSlots, type AdStore } from "@/lib/ad-slots";
 import { donePixToCheck, readOrderItems } from "@/lib/orders";
-import { orderTotalText, priceEstimate } from "@/lib/price-type";
+import { orderTotalText, priceEstimate, type Estimate } from "@/lib/price-type";
+import { amountText, type MeasureUnit } from "@/lib/measure";
+import { nameWithAmount } from "@/lib/weigh-order";
 
 export { localDayKey };
 
@@ -76,7 +78,7 @@ export type WaitingOrder = {
   number: number | null;
   /** primeiro nome do cliente */
   name: string;
-  /** "2× Bolo de pote, 1× Torta" */
+  /** "2× Bolo de pote, 1× Torta (2 kg)" */
   items: string;
   imageUrl: string | null;
   mode: string | null;
@@ -105,13 +107,12 @@ export async function getWaitingOrders(storeId: string, now = new Date(), take =
   });
   return rows.map((o) => {
     const items = readOrderItems(o.items);
-    const lines = o.lines.length ? o.lines : items.map((i) => ({ name: i.name, qty: i.qty, product: null }));
     return {
       id: o.id,
       number: o.number,
       name: o.customerName.trim().split(/\s+/)[0] || "Cliente",
-      items: lines.map((l) => `${l.qty}× ${l.name}`).join(", "),
-      imageUrl: lines.find((l) => l.product?.imageUrl)?.product?.imageUrl ?? null,
+      items: (items.length ? items : o.lines).map((i) => `${i.qty}× ${nameWithAmount(i)}`).join(", "),
+      imageUrl: o.lines.find((l) => l.product?.imageUrl)?.product?.imageUrl ?? null,
       mode: o.mode,
       total: orderTotalText({ total: o.total, items }, true),
       minutes: Math.max(0, Math.floor((now.getTime() - o.createdAt.getTime()) / 60_000)),
@@ -368,13 +369,22 @@ export type OrderInsights = {
   coupons: { code: string; count: number }[];
   byHour: number[];
   byWeekday: number[];
-  top: { productId: string; name: string; orders: number; qty: number; revenue: number; exists: boolean }[];
+  top: {
+    productId: string;
+    name: string;
+    orders: number;
+    qty: number;
+    /** por kg ou medida: o que saiu somado ("12,5 kg"), no lugar das unidades; null = vendido por item (ou dos dois jeitos no período) */
+    amount: string | null;
+    revenue: number;
+    exists: boolean;
+  }[];
   recent: {
     id: string;
     createdAt: Date;
     items: { name: string; qty: number }[];
-    /** valor em aberto: tem item "a partir de" (FROM) ou sob orçamento (QUOTE) */
-    estimate: "QUOTE" | "FROM" | null;
+    /** valor em aberto: tem item "a partir de" (FROM), sob orçamento (QUOTE) ou que falta pesar (ABOUT) */
+    estimate: Estimate;
     itemCount: number;
     total: number;
     mode: string | null;
@@ -441,7 +451,7 @@ export async function getOrderInsights(storeId: string, days: number | null, tz:
   }
 
   // itens e valores (pedidos de quem tem conta)
-  const perProduct = new Map<string, { name: string; qty: number; revenue: number; orders: number }>();
+  const perProduct = new Map<string, { name: string; qty: number; revenue: number; orders: number; unit: MeasureUnit | null; amount: number }>();
   const couponCount = new Map<string, number>();
   let revenue = 0;
   let items = 0;
@@ -460,9 +470,12 @@ export async function getOrderInsights(storeId: string, days: number | null, tz:
     }
     const seen = new Set<string>();
     for (const it of list) {
-      const p = perProduct.get(it.productId) ?? { name: it.name, qty: 0, revenue: 0, orders: 0 };
+      const p = perProduct.get(it.productId) ?? { name: it.name, qty: 0, revenue: 0, orders: 0, unit: it.measure?.unit ?? null, amount: 0 };
       p.qty += it.qty;
       p.revenue += it.qty * it.unitPrice;
+      // mudou de jeito no meio do período: não dá para somar kg com unidades
+      if (p.unit !== (it.measure?.unit ?? null)) p.unit = null;
+      p.amount += it.measure?.amount ?? 0;
       if (!seen.has(it.productId)) p.orders++;
       seen.add(it.productId);
       perProduct.set(it.productId, p);
@@ -488,6 +501,7 @@ export async function getOrderInsights(storeId: string, days: number | null, tz:
       // pedidos salvos (sem os cancelados) quando há; senão os envios antigos pelo WhatsApp (eventos)
       orders: agg ? agg.orders : appOrders.length ? 0 : (eventCount.get(id) ?? 0),
       qty: agg?.qty ?? 0,
+      amount: agg?.unit ? amountText(agg.unit, agg.amount) : null,
       revenue: agg?.revenue ?? 0,
       exists: nameOf.has(id),
     };
@@ -518,7 +532,7 @@ export async function getOrderInsights(storeId: string, days: number | null, tz:
     recent: parsed.slice(0, 20).map(({ o, list }) => ({
       id: o.id,
       createdAt: o.createdAt,
-      items: list.map((i) => ({ name: i.name, qty: i.qty })),
+      items: list.map((i) => ({ name: nameWithAmount(i), qty: i.qty })),
       estimate: priceEstimate(list.map((i) => i.priceType)),
       itemCount: o.itemCount,
       total: o.total,

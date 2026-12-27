@@ -5,6 +5,8 @@
 import { OPEN_ORDER_STATUS } from "@/lib/constants";
 import { isScheduled, scheduleDue, slotInstant } from "@/lib/scheduled-order";
 import type { StoreZone } from "@/lib/store-zone";
+import type { ItemMeasure } from "@/lib/measure";
+import { nameWithAmount } from "@/lib/weigh-order";
 
 /** Pedido em andamento só ocupa o topo nas primeiras 24 h (encomenda ou pedido esquecido não) */
 export const LIVE_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -71,7 +73,7 @@ export function orderStepIndex(status: string): number {
   return status === "NEW" ? 0 : status === "ACCEPTED" ? 1 : 2;
 }
 
-/** `waiting`: encomenda, ou agendado antes da hora — a loja confirmou e ainda não está preparando */
+/** `waiting`: agendado antes da hora — a loja confirmou e ainda não está preparando */
 export function orderStepLabels(mode: string | null, service = false, waiting = false): string[] {
   const delivery = mode === "DELIVERY";
   // serviço não tem preparo, entrega nem retirada
@@ -79,7 +81,7 @@ export function orderStepLabels(mode: string | null, service = false, waiting = 
   return ["Enviado", waiting ? "Confirmado" : "Em preparo", delivery ? "A caminho" : "Pronto", delivery ? "Entregue" : "Retirado"];
 }
 
-/** "2× X-Burguer, 1× Coca" */
-export function itemsSummary(items: readonly { qty: number; name: string }[]): string {
-  return items.map((it) => `${it.qty}× ${it.name}`).join(", ");
+/** "2× X-Burguer, 1× Coca", "1× Bolo (2 kg)" */
+export function itemsSummary(items: readonly { qty: number; name: string; measure?: ItemMeasure }[]): string {
+  return items.map((it) => `${it.qty}× ${nameWithAmount(it)}`).join(", ");
 }

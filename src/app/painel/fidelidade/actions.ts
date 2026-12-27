@@ -26,7 +26,7 @@ export async function saveLoyalty(_: ActionState, fd: FormData): Promise<ActionS
     if (!product?.usable)
       return {
         ok: false,
-        errors: { rewardProductId: ["Esse produto não pode ser prêmio: precisa estar disponível e ter preço fechado."] },
+        errors: { rewardProductId: ["Esse produto não pode ser prêmio: precisa estar disponível, ter preço fechado e não ser vendido por kg ou por quantidade."] },
       };
   }
 

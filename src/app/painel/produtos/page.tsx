@@ -2,24 +2,24 @@ import type { Metadata } from "next";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { daysText } from "@/lib/made-to-order";
 import Link from "next/link";
-import { ArrowDownUp, Camera, ChevronRight, ScanText, ClipboardList, FileSpreadsheet, Plus, Search, X } from "lucide-react";
+import { ArrowDownUp, Camera, ChevronRight, ScanText, ClipboardList, FileSpreadsheet, Images, ListChecks, Plus, Search, X } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { getStoreLimits } from "@/lib/billing";
 import { productPhotoEnabled } from "@/lib/product-photo/enabled";
 import { db } from "@/lib/db";
-import { money } from "@/lib/format";
 import { parseOptionGroups } from "@/lib/cart";
-import { priceText, shownPrice } from "@/lib/price-type";
+import { priceText, promoLabel, promoOf, referenceText, shownPrice } from "@/lib/price-type";
 import { cn, normalize } from "@/lib/utils";
 import { productEmoji } from "@/lib/visuals";
 import { ItemArt } from "@/components/site/item-art";
 import { AvailabilityToggle } from "@/components/painel/availability-toggle";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { LimitMeter, SavedToast } from "@/components/painel/limit-meter";
-import { addSuggestedServices, toggleProductAvailable } from "./actions";
+import { toggleProductAvailable } from "./actions";
 import { productSaved } from "./saved";
-import { SuggestedServices } from "@/components/painel/suggested-services";
-import { cleanServiceKind, defaultServiceKind, serviceKindLabel, serviceSuggestions } from "@/lib/service-kinds";
+import { SuggestedReady } from "@/components/painel/suggested-ready";
+import { SuggestedWorks } from "@/components/painel/suggested-works";
+import { isServiceStore, readyMenus, worksFirst } from "@/lib/ready-items";
 import { sectionIds } from "@/lib/section-ids";
 import { catalogWord, storeKindOf, type StoreKind } from "@/lib/verticals";
 import { parseComboItems, saleView, type SaleView } from "@/lib/combo";
@@ -56,9 +56,15 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
   ]);
   const reached = limits.maxProducts != null && products.length >= limits.maxProducts;
   const storeKind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
-  const service = storeKind === "service";
   const byId = new Map(products.map((p) => [p.id, p]));
-  const kind = cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category.slug);
+  const empty = products.length === 0;
+  const about = { ...store, categorySlug: store.category.slug };
+  const ready = readyMenus(about, products.map((p) => p.name));
+  // loja que não diz o que vende (Outros) ou garagem: a lista de serviços não abre sozinha, fica num botão
+  const inline = ready.items != null || isServiceStore(about) ? ready.first : null;
+  // quem vende pelo trabalho pronto começa pelas fotos; sob consulta não precisa cadastrar nada
+  const byWorks = empty && !store.catalogOnRequest && worksFirst(about);
+  const works = byWorks ? await db.portfolioItem.count({ where: { storeId: store.id } }) : 0;
 
   const filterKey = FILTERS.some((f) => f.key === sp.filtro) ? String(sp.filtro) : "todos";
   const filter = FILTERS.find((f) => f.key === filterKey)!;
@@ -104,7 +110,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
               </Link>
             )}
           </div>
-        ) : (
+        ) : empty && !store.catalogOnRequest ? null : ( // loja vazia: os caminhos ficam embaixo do começo
           <div className="flex flex-wrap gap-2.5 sm:shrink-0">
             {products.length > 1 && (
               <Link href="/painel/produtos/organizar" className={btn("line")}>
@@ -143,14 +149,17 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
 
       <LimitMeter used={products.length} max={limits.maxProducts} noun="produtos" inApp={inApp} />
 
-      {products.length === 0 && service && !reached && (
-        <SuggestedServices kindLabel={serviceKindLabel(kind)} suggestions={serviceSuggestions(kind)} action={addSuggestedServices} />
-      )}
+      {empty && !store.catalogOnRequest && !reached &&
+        (byWorks ? (
+          <SuggestedWorks works={works} project={store.serviceKind === "project"} nextHref={ready.first ? "/painel/produtos/comecar" : "/painel/produtos/novo"} />
+        ) : (
+          inline && <SuggestedReady menus={[ready.items, ready.services].filter((m) => m != null)} first={inline} serviceStore={isServiceStore(about)} />
+        ))}
 
       {store.catalogOnRequest && products.length > 0 && <OnRequestNote withOffers />}
 
       {products.length === 0 ? (
-        store.catalogOnRequest ? <OnRequestNote withOffers={false} /> : <EmptyCatalog photoOn={productPhotoEnabled()} kind={storeKind} />
+        store.catalogOnRequest ? <OnRequestNote withOffers={false} /> : <EmptyCatalog photoOn={productPhotoEnabled()} kind={storeKind} start={byWorks || inline ? { works: !byWorks && storeKind !== "food" } : null} list={ready.first && (byWorks || !inline) ? (byWorks ? "Escolher numa lista pronta" : "Presto serviços: ver lista pronta") : null} />
       ) : (
         <>
           {/* busca + filtros com contagem */}
@@ -264,6 +273,13 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
               </section>
             ))
           )}
+
+          {/* loja começando: a lista pronta continua à mão, sem o que já entrou */}
+          {products.length < 10 && !reached && !store.catalogOnRequest && ready.first && filterKey === "todos" && !q && (
+            <Link href="/painel/produtos/comecar" className={cn(btn("line"), "justify-self-start")}>
+              <ListChecks /> Ver mais itens da lista pronta
+            </Link>
+          )}
         </>
       )}
     </div>
@@ -303,10 +319,10 @@ function Stat({ label, value, alert, href }: { label: string; value: number; ale
 
 function ProductRow({ product: p, sale, emoji }: { product: Product; sale: SaleView; emoji: string }) {
   const combo = parseComboItems(p.comboItems).length > 0;
-  // o mesmo preço que o cliente lê: zero com o tamanho pago mostra o tamanho mais barato
+  // o mesmo preço que o cliente lê, em todos os jeitos de cobrar (p já traz a medida)
   const price = shownPrice({ ...p, options: parseOptionGroups(p.options) });
-  const promo = price.promoPrice != null && price.promoPrice < price.price;
-  const off = promo ? Math.round((1 - price.promoPrice! / price.price) * 100) : 0;
+  const promo = promoOf(price);
+  const reference = referenceText(p);
   return (
     <li className="flex items-center gap-2 py-3.5">
       <Link href={`/painel/produtos/${p.id}`} className="group flex min-w-0 flex-1 items-center gap-3.5">
@@ -323,15 +339,15 @@ function ProductRow({ product: p, sale, emoji }: { product: Product; sale: SaleV
             {p.name}
           </span>
           <span className="flex flex-wrap items-baseline gap-x-1.5 text-[14px]">
-            {promo ? (
+            {/* o texto da medida e da quantidade vem junto ("o kg", "o cento"), também na promoção */}
+            <b className="font-semibold text-ink">{priceText(price)}</b>
+            {promo && (
               <>
-                <b className="font-semibold text-ink">{money(price.promoPrice!)}</b>
-                <s className="text-[12.5px] text-fg-3">{money(price.price)}</s>
-                <span className="text-[12.5px] font-semibold text-mint-deep">-{off}%</span>
+                <s className="text-[12.5px] text-fg-3">{promo.was}</s>
+                <span className="text-[12.5px] font-semibold text-mint-deep">{promoLabel(promo)}</span>
               </>
-            ) : (
-              <b className="font-semibold text-ink">{priceText(price)}</b>
             )}
+            {reference && <span className="text-[12.5px] text-fg-2">{reference}</span>}
           </span>
           {(p.featured || !p.available || p.stock != null || p.leadTimeDays != null || combo || sale.windows.length > 0) && (
             <span className="mt-1 flex flex-wrap gap-1.5">
@@ -396,7 +412,42 @@ function OnRequestNote({ withOffers }: { withOffers: boolean }) {
   );
 }
 
-function EmptyCatalog({ photoOn, kind }: { photoOn: boolean; kind: StoreKind }) {
+/** `start`: a tela já mostra um começo (lista pronta ou trabalhos), e aqui ficam os outros caminhos. `list`: botão que abre a lista pronta */
+function EmptyCatalog({ photoOn, kind, start, list }: { photoOn: boolean; kind: StoreKind; start: { works: boolean } | null; list: string | null }) {
+  const links = (
+    <>
+      <Link href="/painel/produtos/novo" className={btn(start ? "line" : "dark")}>
+        <Plus /> {start ? "Cadastrar um por um" : "Cadastrar o primeiro"}
+      </Link>
+      {list && (
+        <Link href="/painel/produtos/comecar" className={btn("line")}>
+          <ListChecks /> {list}
+        </Link>
+      )}
+      {photoOn && (
+        <Link href="/painel/produtos/foto" className={btn("line")}>
+          <ScanText /> {kind === "food" ? "Ler cardápio por foto" : "Ler tabela por foto"}
+        </Link>
+      )}
+      <Link href="/painel/produtos/importar" className={btn("line")}>
+        <FileSpreadsheet /> Importar planilha
+      </Link>
+    </>
+  );
+  if (start)
+    return (
+      <section className="grid grid-cols-[minmax(0,1fr)] gap-3">
+        <h2 className="px-1 text-[16px] font-semibold tracking-[-0.01em] text-ink">Outros jeitos de começar</h2>
+        <div className="grid gap-2.5 sm:flex sm:flex-wrap">
+          {start.works && (
+            <Link href="/painel/produtos/comecar?por=trabalhos" className={btn("line")}>
+              <Images /> Começar por fotos do meu trabalho
+            </Link>
+          )}
+          {links}
+        </div>
+      </section>
+    );
   return (
     <section className={cn(SURFACE, "grid justify-items-center gap-1.5 px-6 py-12 text-center")}>
       <span className="grid size-14 place-items-center rounded-full border-[1.5px] border-ink text-ink">
@@ -406,19 +457,7 @@ function EmptyCatalog({ photoOn, kind }: { photoOn: boolean; kind: StoreKind }) 
       <p className="max-w-sm text-[14.5px] leading-relaxed text-fg-2">
         Cadastre seus produtos mais vendidos com foto e preço. Lojas com produtos recebem bem mais contatos.
       </p>
-      <div className="mt-4 grid w-full max-w-sm gap-2.5 sm:flex sm:w-auto sm:max-w-none">
-        <Link href="/painel/produtos/novo" className={btn("dark")}>
-          <Plus /> Cadastrar o primeiro
-        </Link>
-        {photoOn && (
-          <Link href="/painel/produtos/foto" className={btn("line")}>
-            <ScanText /> {kind === "food" ? "Ler cardápio por foto" : "Ler tabela por foto"}
-          </Link>
-        )}
-        <Link href="/painel/produtos/importar" className={btn("line")}>
-          <FileSpreadsheet /> Importar planilha
-        </Link>
-      </div>
+      <div className="mt-4 grid w-full max-w-sm gap-2.5 sm:flex sm:w-auto sm:max-w-none">{links}</div>
     </section>
   );
 }

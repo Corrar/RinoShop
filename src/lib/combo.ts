@@ -1,5 +1,6 @@
 import { OPTION_ID_MAX, parseOptionGroups, unitPrice, type OptionChoice, type OptionGroup } from "./cart";
 import { choiceAsks, type ChoiceAsk } from "./choice-ask";
+import { brokenMeasure, parseMeasure, type Measure } from "./measure";
 import { cleanPriceType } from "./price-type";
 import { parseSaleHours, type SaleWindow } from "./sale-hours";
 import { parseQuestions } from "./service-questions";
@@ -47,6 +48,8 @@ export type SaleRow = {
   stock: number | null;
   leadTimeDays: number | null;
   requiresPrescription: boolean;
+  /** por kg ou medida (null/ausente = por item) */
+  measure?: unknown;
   options: unknown;
   questions: unknown;
   comboItems: unknown;
@@ -65,15 +68,21 @@ export const saleRowSelect = {
   stock: true,
   leadTimeDays: true,
   requiresPrescription: true,
+  measure: true,
   options: true,
   questions: true,
   comboItems: true,
   saleHours: true,
 } as const;
 
-/** Produto que pode entrar num combo: preço fechado, pronta entrega, sem receita e que não é outro combo */
-export const comboEligible = (p: Pick<SaleRow, "priceType" | "leadTimeDays" | "requiresPrescription" | "questions" | "comboItems">) =>
+/** Vendido por kg, medida ou quantidade: não entra em combo e não pode ser um */
+export const soldByAmount = (p: { measure?: unknown; options: unknown }) =>
+  p.measure != null || (Array.isArray(p.options) && p.options.some((g) => g?.role === "pack"));
+
+/** Produto que pode entrar num combo: preço fechado, pronta entrega, sem receita, vendido por item e que não é outro combo */
+export const comboEligible = (p: Pick<SaleRow, "priceType" | "leadTimeDays" | "requiresPrescription" | "measure" | "options" | "questions" | "comboItems">) =>
   cleanPriceType(p.priceType) === "FIXED" &&
+  !soldByAmount(p) &&
   !p.leadTimeDays &&
   !p.requiresPrescription &&
   parseQuestions(p.questions).length === 0 &&
@@ -82,6 +91,8 @@ export const comboEligible = (p: Pick<SaleRow, "priceType" | "leadTimeDays" | "r
 export type ComboPart = { productId: string; name: string; qty: number };
 
 export type SaleView = {
+  /** por kg ou medida; sob orçamento não tem (o valor vem depois) */
+  measure: Measure | null;
   options: OptionGroup[];
   asks: ChoiceAsk[];
   /** combo: também depende de cada item estar à venda e ter estoque */
@@ -117,6 +128,19 @@ function askGroup(a: ChoiceAsk, prefix: string, title: string): OptionGroup {
   return { id: prefix, name: `${title}: ${a.key.toLowerCase()}`, min: 1, max: Math.min(a.max, choices.length), choices };
 }
 
+/** produtos com a medida estragada já anotados no log (a página chama isto a cada visita) */
+const reported = new Set<string>();
+
+/** Medida que não dá para ler: o item sai de venda até a loja salvar de novo, em vez de ir por unidade a preço de 1 kg */
+function unsellable(p: SaleRow): boolean {
+  if (cleanPriceType(p.priceType) === "QUOTE" || !brokenMeasure(p.measure)) return false;
+  if (!reported.has(p.id)) {
+    reported.add(p.id);
+    console.error(`Medida estragada no produto ${p.id}: fora de venda até salvar de novo no painel`);
+  }
+  return true;
+}
+
 /** O que a venda deste produto precisa: opções, perguntas, disponibilidade e estoque (abre o combo) */
 export function saleView(p: SaleRow, byId: ReadonlyMap<string, SaleRow>, kind: StoreKind): SaleView {
   const options = parseOptionGroups(p.options);
@@ -124,8 +148,10 @@ export function saleView(p: SaleRow, byId: ReadonlyMap<string, SaleRow>, kind: S
   // serviço tem a agenda dele, e encomenda tem prazo: o horário de venda não se aplica
   const own = kind === "service" || p.leadTimeDays ? null : parseSaleHours(p.saleHours);
   const windows = own ? [own] : [];
-  const items = kind === "service" ? [] : parseComboItems(p.comboItems);
-  if (!items.length) return { options, asks, available: p.available, stock: p.stock, windows, parts: [], apart: 0 };
+  const measure = cleanPriceType(p.priceType) === "QUOTE" ? null : parseMeasure(p.measure);
+  const items = kind === "service" || soldByAmount(p) ? [] : parseComboItems(p.comboItems);
+  // por medida não há controle de estoque
+  if (!items.length) return { measure, options, asks, available: p.available && !unsellable(p), stock: measure ? null : p.stock, windows, parts: [], apart: 0 };
 
   let available = p.available;
   let stock = p.stock;
@@ -157,7 +183,8 @@ export function saleView(p: SaleRow, byId: ReadonlyMap<string, SaleRow>, kind: S
       const title = units > 1 ? `${c.name} ${u + 1}` : c.name;
       const pre = `c${i}u${u}`;
       for (const g of own)
-        groups.push({ ...g, id: `${pre}-${g.id}`, name: `${title}: ${g.name}`, choices: g.choices.map((x) => ({ ...x, id: `${pre}-${x.id}` })) });
+        // o papel (sabor) é do item vendido sozinho: no combo cada um é uma escolha comum
+        groups.push({ ...g, role: undefined, id: `${pre}-${g.id}`, name: `${title}: ${g.name}`, choices: g.choices.map((x) => ({ ...x, id: `${pre}-${x.id}` })) });
       listed.forEach((a, k) => groups.push(askGroup(a, `${pre}a${k}`, title)));
     }
     for (const a of partAsks)
@@ -168,6 +195,7 @@ export function saleView(p: SaleRow, byId: ReadonlyMap<string, SaleRow>, kind: S
       }
   });
   return {
+    measure: null,
     options: [...groups, ...options],
     asks: [...written.values()].map(({ ask, names }) => (names.length ? { ...ask, label: `${ask.label} (${names.join(" e ")})` } : ask)),
     available,

@@ -3,7 +3,11 @@ import { money } from "./format";
 import { normalize, phoneDigits } from "./utils";
 import { rewardFor, type LoyaltyRules, type RewardProduct, type RewardStatus } from "@/lib/loyalty";
 import { freeDeliveryName, type StoreKind } from "./verticals";
-import { cleanPriceType, priceEstimate, showsSubtotal, type PriceType } from "./price-type";
+import { aboutText, choicePrice, cleanPriceType, priceEstimate, showsSubtotal, type Estimate, type LineType } from "./price-type";
+import {
+  AMOUNT_MAX, brokenMeasure, convertAmount, isMeasurePart, measureOption, measuredPrice, parseMeasure, snapAmount,
+  type ItemMeasure, type Measure, type MeasureUnit,
+} from "./measure";
 import { parseSlot, slotText } from "./preferred-slot";
 import type { StoreZone } from "@/lib/store-zone";
 import { missingChoice, type ChoiceAsk } from "./choice-ask";
@@ -54,6 +58,14 @@ export type OptionChoice = {
   price: number;
   /** serviço: minutos a mais na duração (porte grande, pelo longo); ausente = 0 */
   minutes?: number;
+  /** item por medida: soma por unidade dela (por kg); ausente = soma uma vez só */
+  per?: true;
+  /** sabor: nome do grupo dos que têm o mesmo preço ("Tradicional") */
+  tier?: string;
+  /** sabor com quantidade: a diferença de preço em cada uma, por id da quantidade (vale no lugar de `price`) */
+  by?: Record<string, number>;
+  /** quantidade: quantas unidades vêm ("Cento" = 100) */
+  units?: number;
 };
 /**
  * Grupo de opções: escolha entre `min` e `max` itens.
@@ -67,9 +79,13 @@ export type OptionGroup = {
   choices: OptionChoice[];
   /** item que vem no combo: não é escolha, entra sempre (montado em lib/combo.ts) */
   fixed?: boolean;
+  /** pack: a quantidade vendida (meio cento, cento); flavor: o sabor, tamanho… que muda o preço. Escolha de 1, sempre na frente */
+  role?: OptionRole;
 };
-/** O que foi escolhido, como fica gravado no pedido */
-export type ChosenOption = { id: string; group: string; name: string; price: number; minutes?: number };
+export type OptionRole = "pack" | "flavor";
+/** O que foi escolhido, como fica gravado no pedido (`price` já é o da quantidade escolhida; `role` diz que ele é o preço do item, não um adicional) */
+export type ChosenOption = { id: string; group: string; name: string; price: number; minutes?: number; per?: true; role?: OptionRole };
+export { choicePrice };
 
 /** maior id de opção que a sacola e o servidor aceitam (as do combo levam o item na frente) */
 export const OPTION_ID_MAX = 40;
@@ -78,6 +94,10 @@ export const isComboPart = (optionId: string) => optionId.startsWith("vem_");
 
 export const MAX_OPTION_GROUPS = 8;
 export const MAX_OPTION_CHOICES = 20;
+/** sabores (ou tamanhos, materiais) com preço próprio */
+export const MAX_FLAVOR_CHOICES = 40;
+export const MAX_TIER_NAME = 40;
+export const MAX_PACK_UNITS = 10_000;
 /** o mesmo máximo do preço do produto (MAX_MONEY_CENTS) */
 export const MAX_OPTION_PRICE = 1_000_000_00;
 /** tempo extra de uma opção de serviço: até 4 h, de 15 em 15 */
@@ -89,13 +109,33 @@ export function cleanOptionMinutes(v: unknown): number | undefined {
 }
 const OPTION_ID = /^[A-Za-z0-9_-]{1,24}$/;
 
-/** Grupos de opções vindos do banco/formulário: limpos e com limites coerentes */
+const okPrice = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= MAX_OPTION_PRICE;
+
+/** Preço do sabor em cada quantidade que existe; null = tem preço que não dá para ler */
+function parseBy(raw: unknown, packs: readonly OptionChoice[]): Record<string, number> | null | undefined {
+  if (raw == null || !packs.length) return undefined;
+  if (typeof raw !== "object") return null;
+  const out: Record<string, number> = {};
+  for (const { id } of packs) {
+    const v = (raw as Record<string, unknown>)[id];
+    if (v === undefined) continue;
+    if (!okPrice(v)) return null;
+    out[id] = v;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** Grupos de opções vindos do banco/formulário: limpos e com limites coerentes. Quantidade e sabor vêm primeiro, um de cada */
 export function parseOptionGroups(v: unknown): OptionGroup[] {
   if (!Array.isArray(v)) return [];
   const ids = new Set<string>();
   const out: OptionGroup[] = [];
-  for (const g of v) {
+  const withRole = (role: OptionRole) => v.find((g) => (g as Record<string, unknown> | null)?.role === role);
+  const [pack, flavor] = [withRole("pack"), withRole("flavor")];
+  for (const g of [pack, flavor, ...v.filter((x) => x !== pack && x !== flavor)]) {
     if (!g || typeof g !== "object") continue;
+    const role: OptionRole | undefined = g === pack ? "pack" : g === flavor ? "flavor" : undefined;
+    const packs = out[0]?.role === "pack" ? out[0].choices : [];
     const o = g as Record<string, unknown>;
     const id = typeof o.id === "string" && OPTION_ID.test(o.id) && !ids.has(o.id) ? o.id : null;
     const name = typeof o.name === "string" ? o.name.replace(/\s+/g, " ").trim().slice(0, 40) : "";
@@ -108,13 +148,30 @@ export function parseOptionGroups(v: unknown): OptionGroup[] {
       const cname = typeof co.name === "string" ? co.name.replace(/\s+/g, " ").trim().slice(0, 60) : "";
       const price = Number(co.price ?? 0);
       if (!cid || !cname || !Number.isInteger(price) || price < 0 || price > MAX_OPTION_PRICE) continue;
+      const by = role === "flavor" ? parseBy(co.by, packs) : undefined;
+      if (by === null) continue;
       ids.add(cid);
       const minutes = cleanOptionMinutes(co.minutes);
-      choices.push(minutes ? { id: cid, name: cname, price, minutes } : { id: cid, name: cname, price });
-      if (choices.length >= MAX_OPTION_CHOICES) break;
+      const tier = role === "flavor" && typeof co.tier === "string" ? co.tier.replace(/\s+/g, " ").trim().slice(0, MAX_TIER_NAME) : "";
+      const units = role === "pack" && Number.isInteger(co.units) && (co.units as number) > 0 && (co.units as number) <= MAX_PACK_UNITS ? (co.units as number) : 0;
+      choices.push({
+        id: cid,
+        name: cname,
+        price,
+        ...(minutes ? { minutes } : {}),
+        ...(role !== "pack" && co.per === true ? { per: true } : {}),
+        ...(tier ? { tier } : {}),
+        ...(by ? { by } : {}),
+        ...(units ? { units } : {}),
+      });
+      if (choices.length >= (role === "flavor" ? MAX_FLAVOR_CHOICES : MAX_OPTION_CHOICES)) break;
     }
     if (!choices.length) continue;
     ids.add(id);
+    if (role) {
+      out.push({ id, name, min: 1, max: 1, choices, role });
+      continue;
+    }
     const max = Math.max(1, Math.min(choices.length, Math.floor(Number(o.max) || 1)));
     const min = Math.max(0, Math.min(max, Math.floor(Number(o.min) || 0)));
     out.push({ id, name, min, max, choices });
@@ -125,22 +182,24 @@ export function parseOptionGroups(v: unknown): OptionGroup[] {
 
 /**
  * Confere as opções escolhidas contra os grupos do produto. `ok` falso quando falta
- * escolha obrigatória, passa do máximo ou tem opção que não existe mais.
+ * escolha obrigatória, passa do máximo ou tem opção que não existe mais. `extra` é o que soma uma
+ * vez só: o que é por unidade da medida (`per`) fica de fora (measuredPrice faz a conta toda).
  */
 export function resolveOptions(groups: OptionGroup[], picked: readonly string[] = []) {
   const want = new Set(picked);
   const chosen: ChosenOption[] = [];
+  const packId = groups.find((g) => g.role === "pack")?.choices.find((c) => want.has(c.id))?.id;
   let ok = true;
   for (const g of groups) {
     const sel = g.fixed ? g.choices : g.choices.filter((c) => want.has(c.id));
     if (sel.length < g.min || sel.length > g.max) ok = false;
     for (const c of sel) {
-      chosen.push({ id: c.id, group: g.name, name: c.name, price: c.price, ...(c.minutes ? { minutes: c.minutes } : {}) });
+      chosen.push({ id: c.id, group: g.name, name: c.name, price: choicePrice(c, packId), ...(c.minutes ? { minutes: c.minutes } : {}), ...(c.per ? { per: true } : {}), ...(g.role ? { role: g.role } : {}) });
       want.delete(c.id);
     }
   }
   if (want.size) ok = false;
-  return { ok, chosen, extra: chosen.reduce((s, c) => s + c.price, 0), ids: chosen.map((c) => c.id) };
+  return { ok, chosen, extra: chosen.reduce((s, c) => s + (c.per ? 0 : c.price), 0), ids: chosen.map((c) => c.id) };
 }
 
 /** "Ao ponto, Bacon, Cheddar" */
@@ -157,6 +216,8 @@ export type CartProduct = {
   options?: OptionGroup[];
   /** FIXED | FROM ("a partir de") | QUOTE (sob orçamento); ausente = FIXED */
   priceType?: string | null;
+  /** por kg ou medida: `price` é o de 1 unidade dela (null/ausente = por item) */
+  measure?: Measure | null;
   /** serviço: perguntas ao cliente (vazio/ausente = sem perguntas) */
   questions?: ServiceQuestion[];
   /** escolhas que a loja descreveu mas não cadastrou (sabor, cor…): a resposta vai na observação */
@@ -178,6 +239,10 @@ export type StoredLine = {
   options?: string[];
   /** serviço: respostas às perguntas, por id da pergunta */
   answers?: Record<string, string>;
+  /** por kg ou medida: quanto, em milésimos da unidade (a `qty` fica em 1); sem ela vale o mínimo */
+  amount?: number;
+  /** a medida em que o `amount` foi escolhido (sacola antiga não tem): a loja pode trocar 100 g por kg depois */
+  unit?: MeasureUnit;
 };
 
 /** Linha resolvida contra o catálogo atual */
@@ -188,14 +253,18 @@ export type CartLine = StoredLine & {
   lineTotal: number;
   /** opções escolhidas (com nome e preço atuais) */
   chosen: ChosenOption[];
-  /** FROM/QUOTE: o valor final a loja combina (ausente = preço fechado) */
-  priceType?: PriceType;
+  /** FROM/QUOTE: o valor final a loja combina; ABOUT: sai quando a loja pesar (ausente = preço fechado) */
+  priceType?: LineType;
+  /** por kg ou medida, como vai gravada no pedido (só existe junto de `amount`) */
+  measure?: ItemMeasure;
   /** serviço: perguntas e respostas já resolvidas */
   answered?: Answered[];
   /** serviço: falta responder (pergunta nova ou obrigatória): a sacola pede antes de enviar */
   needsAnswers?: boolean;
   /** falta dizer o sabor, a cor…: a sacola pede antes de enviar (ex.: "Qual sabor?") */
   needsChoice?: string;
+  /** a loja mudou o jeito de vender (por unidade, por kg): a quantidade mostrada não foi o cliente que escolheu, a sacola pede para conferir */
+  needsAmount?: boolean;
   durationMin?: number | null;
   /** só vende em alguns dias ou horários */
   windows?: SaleWindow[];
@@ -268,7 +337,19 @@ export function lineKey(productId: string, note: string, options: readonly strin
 
 export const clampQty = (q: number) => Math.max(0, Math.min(MAX_QTY, Math.floor(Number.isFinite(q) ? q : 0)));
 
-/** Adiciona (ou soma) uma linha. Retorna NOVA lista. */
+/** Duas quantidades por medida juntas; a conta final acerta o passo e o teto do item (resolveLines) */
+const sumAmount = (a: number | undefined, b: number | undefined) => (a == null && b == null ? undefined : Math.min(AMOUNT_MAX, (a ?? 0) + (b ?? 0)));
+
+/** A linha com a mesma chave recebe mais: por medida soma o `amount` e continua 1; senão soma a `qty` */
+function growLine(l: StoredLine, qty: number, amount: number | undefined, unit: MeasureUnit | undefined): StoredLine {
+  const { amount: kept, unit: keptUnit, ...line } = l;
+  const now = unit ?? keptUnit;
+  const had = kept != null && now ? (convertAmount(kept, keptUnit, now) ?? undefined) : kept;
+  const sum = sumAmount(amount == null ? undefined : had, amount);
+  return sum == null ? { ...line, qty: clampQty(l.qty + qty) } : { ...line, qty: 1, amount: sum, ...(now ? { unit: now } : {}) };
+}
+
+/** Adiciona (ou soma) uma linha; `amount` (e a medida dele, `unit`) só no item por medida. Retorna NOVA lista. */
 export function addLine(
   lines: StoredLine[],
   productId: string,
@@ -276,18 +357,24 @@ export function addLine(
   note = "",
   options: readonly string[] = [],
   answers?: Record<string, string>,
+  amount?: number | null,
+  unit?: MeasureUnit,
 ): StoredLine[] {
   const n = cleanNote(note);
-  // "pedir de novo" traz os itens do combo gravados no pedido: eles entram sozinhos
-  const opts = options.filter((o) => !isComboPart(o)).slice(0, MAX_OPTION_GROUPS * MAX_OPTION_CHOICES);
+  // "pedir de novo" traz os itens do combo e a medida gravados no pedido: eles entram sozinhos
+  const opts = options.filter((o) => !isComboPart(o) && !isMeasurePart(o)).slice(0, MAX_OPTION_GROUPS * MAX_OPTION_CHOICES);
   const ans = cleanLineAnswers(answers);
   const key = lineKey(productId, n, opts, answersKey(ans));
   const q = clampQty(qty);
   if (q <= 0) return lines;
+  const milli = amount != null && amount > 0 ? Math.min(AMOUNT_MAX, Math.round(amount)) : undefined;
   const i = lines.findIndex((l) => l.key === key);
   if (i === -1)
-    return [...lines, { key, productId, qty: q, note: n, ...(opts.length ? { options: [...opts] } : {}), ...(ans ? { answers: ans } : {}) }];
-  return lines.map((l, k) => (k === i ? { ...l, qty: clampQty(l.qty + q) } : l));
+    return [
+      ...lines,
+      { key, productId, qty: milli ? 1 : q, note: n, ...(opts.length ? { options: [...opts] } : {}), ...(ans ? { answers: ans } : {}), ...(milli ? { amount: milli, ...(unit ? { unit } : {}) } : {}) },
+    ];
+  return lines.map((l, k) => (k === i ? growLine(l, q, milli, unit) : l));
 }
 
 /**
@@ -305,14 +392,33 @@ export function serviceInCart(
   return lines.some((l) => l.key === key);
 }
 
+/** Muda a quantidade de um item por unidade (o peso de quando ele era por kg sai: quem mandou agora foi o cliente) */
 export function setLineQty(lines: StoredLine[], key: string, qty: number): StoredLine[] {
   const q = clampQty(qty);
-  return q <= 0 ? lines.filter((l) => l.key !== key) : lines.map((l) => (l.key === key ? { ...l, qty: q } : l));
+  if (q <= 0) return lines.filter((l) => l.key !== key);
+  return lines.map((l) => {
+    if (l.key !== key) return l;
+    const line = { ...l, qty: q };
+    delete line.amount;
+    delete line.unit;
+    return line;
+  });
+}
+
+/** Muda a quantidade de um item por medida; abaixo do mínimo ele sai (o "−" no mínimo tira da sacola) */
+export function setLineAmount(lines: StoredLine[], key: string, measure: Pick<Measure, "min" | "step" | "unit">, amount: number): StoredLine[] {
+  if (!(amount >= measure.min)) return lines.filter((l) => l.key !== key);
+  return lines.map((l) => (l.key === key ? { ...l, qty: 1, amount: snapAmount(measure, amount), unit: measure.unit } : l));
 }
 
 /** Pedido enviado: tira só o que foi nele. O que entrou na sacola durante um envio lento fica. */
 export function removeSent(lines: StoredLine[], sent: readonly StoredLine[]): StoredLine[] {
-  return sent.reduce((acc, s) => setLineQty(acc, s.key, (acc.find((l) => l.key === s.key)?.qty ?? 0) - s.qty), lines);
+  return sent.reduce((acc, s) => {
+    const now = acc.find((l) => l.key === s.key);
+    if (s.amount == null) return setLineQty(acc, s.key, (now?.qty ?? 0) - s.qty);
+    const left = (now?.amount ?? 0) - s.amount;
+    return left > 0 ? acc.map((l) => (l.key === s.key ? { ...l, amount: left } : l)) : acc.filter((l) => l.key !== s.key);
+  }, lines);
 }
 
 /** Troca a observação de uma linha (mesclando se já existir outra igual) */
@@ -324,7 +430,7 @@ export function setLineNote(lines: StoredLine[], key: string, note: string): Sto
   const newKey = lineKey(line.productId, n, line.options, answersKey(line.answers));
   const at = lines.findIndex((l) => l.key === key);
   const dup = rest.findIndex((l) => l.key === newKey);
-  if (dup !== -1) return rest.map((l, k) => (k === dup ? { ...l, qty: clampQty(l.qty + line.qty) } : l));
+  if (dup !== -1) return rest.map((l, k) => (k === dup ? growLine(l, line.qty, line.amount ?? (l.amount == null ? undefined : 0), line.unit) : l));
   const next = [...rest];
   next.splice(at, 0, { ...line, key: newKey, note: n });
   return next;
@@ -370,23 +476,41 @@ export function resolveLines(stored: StoredLine[], products: Map<string, CartPro
     if (!opt.ok) continue;
     // sob orçamento: o item entra sem preço (só os adicionais, se houver)
     const priceType = cleanPriceType(p.priceType);
-    const base = priceType === "QUOTE" ? 0 : unitPrice(p);
-    const u = base + opt.extra;
+    const quote = priceType === "QUOTE";
+    // medida estragada: `price` é o de 1 kg, e vender por unidade cobraria errado
+    if (!quote && brokenMeasure(p.measure)) continue;
+    const rate = quote ? 0 : unitPrice(p);
+    const full = quote ? 0 : p.price;
+    const m = quote ? null : parseMeasure(p.measure);
+    const { amount: kept, unit: keptUnit, ...line } = l;
+    const same = m && kept != null ? convertAmount(kept, keptUnit, m.unit) : null;
+    // fora da medida nada é "por kg": o adicional soma uma vez, nunca fica de graça
+    const picked = m ? opt.chosen : opt.chosen.map((c) => (c.per ? { ...c, per: undefined } : c));
+    const amount = m ? snapAmount(m, same) : null;
+    // "3 un." não é "1 kg": se a loja trocou o jeito de vender, o cliente confere antes de enviar
+    const changed = m ? same == null || (keptUnit !== undefined && keptUnit !== m.unit && amount !== same) : kept != null;
+    const measure: ItemMeasure | null = m && amount != null ? { unit: m.unit, asked: amount, amount, rate, weigh: m.weigh } : null;
+    const at = (base: number) => (amount == null ? base + picked.reduce((s, c) => s + c.price, 0) : measuredPrice(base, picked, amount));
+    const u = at(rate);
+    const count = measure ? 1 : qty;
+    const lineType: LineType = measure?.weigh ? "ABOUT" : priceType;
     // perguntas do serviço: se mudaram e falta resposta, a linha fica e a sacola pede a resposta
     const ans = cleanAnswers(p.questions ?? [], l.answers);
     const choice = missingChoice(p.asks, l.note);
     out.push({
-      ...l,
-      qty,
+      ...line,
+      qty: count,
+      ...(measure ? { amount: measure.amount, unit: measure.unit, measure } : {}),
       name: p.name,
       unitPrice: u,
-      listPrice: (priceType === "QUOTE" ? 0 : p.price) + opt.extra,
-      lineTotal: u * qty,
-      chosen: opt.chosen,
-      ...(priceType === "FIXED" ? {} : { priceType }),
+      listPrice: at(full),
+      lineTotal: u * count,
+      chosen: measure ? [measureOption(measure), ...picked] : picked,
+      ...(lineType === "FIXED" ? {} : { priceType: lineType }),
       answered: ans.ok ? ans.answers : [],
       ...(ans.ok ? {} : { needsAnswers: true }),
       ...(choice ? { needsChoice: choice.label } : {}),
+      ...(changed ? { needsAmount: true } : {}),
       ...(p.durationMin ? { durationMin: p.durationMin } : {}),
       ...(p.windows?.length ? { windows: p.windows } : {}),
     });
@@ -554,8 +678,8 @@ export type CartTotals = {
   deliveryCharged: number | null;
   total: number;
   coupon: CouponResult | null;
-  /** QUOTE: tem item sob orçamento; FROM: tem item "a partir de"; null: valor fechado */
-  estimate: "QUOTE" | "FROM" | null;
+  /** QUOTE: tem item sob orçamento; FROM: tem item "a partir de"; ABOUT: falta pesar; null: valor fechado */
+  estimate: Estimate;
 };
 
 /* ------------------------------ taxa por bairro ------------------------------ */
@@ -715,15 +839,19 @@ export type OrderMessageInput = {
   kind?: StoreKind;
 };
 
-/** "R$ 50,00", "a partir de R$ 50,00", "sob orçamento" ou "R$ 5,00 + orçamento" (adicionais) */
+const brlAbout = (cents: number) => aboutText(cents).replace(/\u00a0/g, " ");
+
+/** "R$ 50,00", "a partir de R$ 50,00", "≈ R$ 205,00", "sob orçamento" ou "R$ 5,00 + orçamento" (adicionais) */
 export function linePriceText(l: Pick<CartLine, "lineTotal" | "priceType">): string {
   if (l.priceType === "QUOTE") return l.lineTotal > 0 ? `${brl(l.lineTotal)} + orçamento` : "sob orçamento";
+  if (l.priceType === "ABOUT") return brlAbout(l.lineTotal);
   return l.priceType === "FROM" ? `a partir de ${brl(l.lineTotal)}` : brl(l.lineTotal);
 }
 
 /** Total como o cliente lê: com item "a partir de" ou sob orçamento o valor ainda não é final */
 export function totalText(t: Pick<CartTotals, "total" | "estimate">): string {
   if (t.estimate === "QUOTE") return t.total > 0 ? `${brl(t.total)} + orçamento` : "a combinar (orçamento)";
+  if (t.estimate === "ABOUT") return brlAbout(t.total);
   return t.estimate === "FROM" ? `a partir de ${brl(t.total)}` : brl(t.total);
 }
 
@@ -775,7 +903,7 @@ export function buildOrderMessage(input: OrderMessageInput): string {
   if (t.coupon?.valid && t.discount === 0 && t.deliveryDiscount === 0 && !t.coupon.gift)
     out.push(`Cupom: ${t.coupon.code}`);
   out.push(`*Total: ${totalText(t)}*${o.mode === "DELIVERY" && t.deliveryFee == null ? (o.kind === "service" ? " + deslocamento" : " + entrega") : ""}`);
-  if (t.estimate) out.push("_O valor final a loja confirma com você._");
+  if (t.estimate) out.push(t.estimate === "ABOUT" ? "_Valor aproximado: o total certo sai quando a loja pesar ou medir._" : "_O valor final a loja confirma com você._");
   out.push("");
 
   if (o.mode === "DELIVERY") {

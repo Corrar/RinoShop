@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import { ArrowDown, ArrowUp, Images, Pencil, Plus, Trash2 } from "lucide-react";
 import { db } from "@/lib/db";
 import { PORTFOLIO_MAX_ITEMS } from "@/lib/portfolio";
+import { readyMenus, worksFirst } from "@/lib/ready-items";
 import { BigHeader, SURFACE } from "@/components/painel/surface";
 import { ActionButton } from "@/components/painel/confirm-button";
+import { WorksNext } from "@/components/painel/suggested-works";
 import { PortfolioShareButton } from "@/components/painel/portfolio-share-button";
 import { ButtonLink } from "@/components/ui/button";
 import { UploadedImage } from "@/components/ui/uploaded-image";
@@ -14,7 +16,7 @@ import { portfolioContext, toFormItem } from "./data";
 export const metadata: Metadata = { title: "Trabalhos realizados" };
 
 export default async function PortfolioPage() {
-  const { store, health, isService } = await portfolioContext();
+  const { store, products, health, isService } = await portfolioContext();
   const rows = await db.portfolioItem.findMany({
     where: { storeId: store.id },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
@@ -22,6 +24,9 @@ export default async function PortfolioPage() {
   });
   const items = rows.map((r) => ({ ...toFormItem(r), productName: r.product?.name ?? null }));
   const full = items.length >= PORTFOLIO_MAX_ITEMS;
+  // veio do começo da loja (Produtos): salvar um trabalho cai aqui, e o próximo passo vem junto
+  const about = { ...store, categorySlug: store.category.slug };
+  const starting = products.length === 0 && items.length > 0 && !store.catalogOnRequest && worksFirst(about);
   const name = isService ? "Trabalhos realizados" : "Galeria";
 
   return (
@@ -42,6 +47,8 @@ export default async function PortfolioPage() {
           </ButtonLink>
         )}
       </BigHeader>
+
+      {starting && <WorksNext works={items.length} nextHref={readyMenus(about).first ? "/painel/produtos/comecar" : "/painel/produtos/novo"} />}
 
       {items.length === 0 ? (
         <section className={cn(SURFACE, "grid justify-items-center gap-3 px-6 py-12 text-center")}>

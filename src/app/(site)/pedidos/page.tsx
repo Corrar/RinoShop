@@ -14,6 +14,7 @@ import { date, money } from "@/lib/format";
 import { scheduledAhead } from "@/lib/home-personal-rules";
 import { isTimedSlot, orderSlotText, slotDay } from "@/lib/preferred-slot";
 import { orderTotalText } from "@/lib/price-type";
+import { itemLineText } from "@/lib/weigh-view";
 import { cn } from "@/lib/utils";
 import { storeZone } from "@/lib/store-zone";
 import { deliveryLabel, pickupLabel, storeKindOf } from "@/lib/verticals";
@@ -49,7 +50,7 @@ const hhmm = (d: Date, tz: StoreZone) => date(d, { hour: "2-digit", minute: "2-d
 const kindOf = (o: Order) => storeKindOf({ categorySlug: o.store.category?.slug, offersServices: o.store.offersServices });
 /** onde o pedido é atendido; em loja de serviço não é entrega nem retirada */
 const modeText = (o: Order) => (o.mode === "DELIVERY" ? deliveryLabel(kindOf(o)) : pickupLabel(kindOf(o)));
-const itemsLine = (o: Order) => o.items.map((it) => `${it.qty}× ${it.name}`).join(", ");
+const itemsLine = (o: Order) => o.items.map(itemLineText).join(", ");
 
 /* ---------------------------------- página --------------------------------- */
 
@@ -139,7 +140,7 @@ export default async function OrdersPage() {
               {live.map((o, i) => (
                 <LiveCard key={o.id} order={o} d={i} />
               ))}
-              <LiveRefresh orders={live.map((o) => ({ id: o.id, status: o.status, scheduledAhead: scheduledAhead(o) }))} />
+              <LiveRefresh orders={live.map((o) => ({ id: o.id, status: o.status, scheduledAhead: scheduledAhead(o), total: o.total }))} />
             </section>
           )}
 
@@ -280,7 +281,7 @@ function LiveCard({ order: o, d }: { order: Order; d: number }) {
         {orderStatusLabel(o.status, o.mode, service, madeToOrder, ahead)}
       </p>
 
-      <OrderSteps status={o.status} mode={o.mode} service={service} waiting={madeToOrder || ahead} className="mt-3" />
+      <OrderSteps status={o.status} mode={o.mode} service={service} waiting={ahead && !madeToOrder} className="mt-3" />
 
       <div className="mt-3.5 sm:mt-5 flex items-baseline justify-between gap-4 border-t border-line pt-3 sm:pt-4">
         <p className="min-w-0 truncate text-[13px] sm:text-[14px] text-fg-2">{itemsLine(o)}</p>

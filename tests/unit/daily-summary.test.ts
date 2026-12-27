@@ -25,6 +25,20 @@ describe("resumo de ontem para o lojista", () => {
     expect(topItem([])).toBeNull();
   });
 
+  it("por kg: conta os pedidos em que apareceu, e diz quantos quilos", () => {
+    const bolo = (amount: number, unit = "kg") => ({ productId: "bolo", name: "Bolo de festa", qty: 1, unitPrice: 6000 * (amount / 1000), measure: { unit, amount } }) as Parameters<typeof topItem>[0][number][number];
+    const top = topItem([[bolo(2000)], [bolo(1500), { productId: "v", name: "Vela", qty: 1, unitPrice: 800 }], [{ productId: "s", name: "Salgado", qty: 30, unitPrice: 100 }]]);
+    expect(top).toMatchObject({ name: "Bolo de festa", amount: "3,5 kg" });
+    const body = (t: typeof top) => dailySummaryPush({ storeId: "s", storeName: "L", orders: 3, total: 0, top: t }).body;
+    expect(body(top)).toBe("3 pedidos. Mais pedido: Bolo de festa (3,5 kg).");
+    // empate em pedidos: o que vendeu mais valor
+    expect(topItem([[{ productId: "s", name: "Salgado", qty: 30, unitPrice: 100 }, bolo(1000)]])?.name).toBe("Bolo de festa");
+    // trocou de medida no dia: não soma kg com litro
+    expect(body(topItem([[bolo(1000)], [bolo(1000, "l")]]))).toBe("3 pedidos. Mais pedido: Bolo de festa.");
+    // o mais pedido é por unidade, mesmo com outro por kg
+    expect(topItem([[bolo(1000)], [{ productId: "s", name: "Salgado", qty: 2 }], [{ productId: "s", name: "Salgado", qty: 3 }]])).toEqual({ name: "Salgado", qty: 5 });
+  });
+
   it("aviso: pedidos, valor e o mais pedido, abrindo o histórico", () => {
     const p = dailySummaryPush({ storeId: "s1", storeName: "Burguer do Zé", orders: 12, total: 54_000, top: { name: "X-Burguer", qty: 5 } });
     expect(p.title).toBe("Ontem · Burguer do Zé");

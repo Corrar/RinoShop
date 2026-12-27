@@ -64,6 +64,22 @@ describe("saveImportRows", () => {
     expect(await db.product.findFirstOrThrow({ where: { storeId, name: "Escova" } })).toMatchObject({ price: 4500, priceType: "FROM" });
   });
 
+  it("item por kg, por quantidade ou com preço por sabor: muda só a descrição, nada do preço", async () => {
+    const measure = { unit: "kg", min: 1000, step: 500, weigh: true };
+    const group = (role: string) => [{ id: "g", name: "Grupo", role, min: 1, max: 1, choices: [{ id: "a", name: "A", price: 0 }, { id: "b", name: "B", price: 5500 }] }];
+    const make = (name: string, data: object) => db.product.create({ data: { storeId, name, section: "Doces", description: "antes", price: 7500, promoPrice: 7000, ...data } });
+    const before = [await make("Bolo kg", { measure }), await make("Brigadeiro cento", { options: group("pack") }), await make("Torta sabor", { options: group("flavor"), priceType: "FROM" })];
+    for (const bySection of [false, true]) {
+      const description = bySection ? "da foto" : "da planilha";
+      const rows = before.map((p) => row(p.name, 350, { promoGiven: true, description, section: "Doces" }));
+      expect(await saveImportRows(storeId, rows, null, { bySection })).toEqual({ created: 0, updated: 0, cut: 0, kept: 3 });
+      for (const p of before) {
+        const now = await db.product.findUniqueOrThrow({ where: { id: p.id } });
+        expect(now).toEqual({ ...p, description, updatedAt: now.updatedAt });
+      }
+    }
+  });
+
   it("foto: mesmo nome em outra seção vira outro produto, sem mexer no preço do primeiro", async () => {
     const foto = (over: Partial<ImportRow>) => row("Calabresa", 600, { priceType: "FIXED", section: "Esfihas", description: "Massa aberta", ...over });
     await saveImportRows(storeId, [row("Calabresa", 4500, { priceType: "FIXED", section: "Pizzas", description: "Com cebola" })], null, { bySection: true });

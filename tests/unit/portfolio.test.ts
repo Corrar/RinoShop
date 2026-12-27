@@ -107,7 +107,7 @@ describe("janelas da vitrine que abrem outra janela", () => {
   it("\"Ver serviço\" abre o produto pela página da loja: escrever o # criava um Voltar que não faz nada", () => {
     const source = readFileSync("src/components/site/store/portfolio.tsx", "utf8");
     expect(source).toContain("onProduct={openProduct}");
-    expect(source).toMatch(/\{ openProduct \} = useStorePage\(\)/);
+    expect(source).toMatch(/\{ openProduct, openQuote, store \} = useStorePage\(\)/);
     expect(source).not.toMatch(/location\.hash\s*=[^=]/);
   });
   it("\"Ver contatos\" abre por cima do produto, sem fechar o produto no mesmo toque", () => {

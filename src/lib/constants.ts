@@ -164,10 +164,8 @@ export function orderStatusLabel(status: string, mode?: string | null, service =
     case "NEW":
       return "Aguardando a loja";
     case "ACCEPTED":
-      // encomenda: a loja já pediu ao fornecedor (ou está produzindo)
-      if (madeToOrder) return "Encomendado";
-      // agendado: aceito agora, preparado só na hora combinada
-      if (scheduled) return "Agendado";
+      // agendado: aceito agora, preparado só na hora combinada. Encomenda já conta como em preparo
+      if (scheduled && !madeToOrder) return "Agendado";
       return service ? "Confirmado" : "Em preparo";
     case "READY":
       if (mode === "DELIVERY") return service ? "Profissional a caminho" : "Saiu para entrega";

@@ -1,0 +1,34 @@
+import type { ChargeMode } from "@/lib/charge-mode";
+
+/* "Não sei, me ajude a escolher": até 3 perguntas simples, uma por vez, que levam a um jeito de cobrar. */
+
+export type HelpAnswer = { label: string; text?: string; go: ChargeMode | "next" };
+export type HelpStep = { ask: string; hint: string; answers: readonly HelpAnswer[] };
+
+export const HELP: readonly HelpStep[] = [
+  {
+    ask: "Você sabe o preço antes de falar com o cliente?",
+    hint: "Pense no pedido mais comum deste item.",
+    answers: [
+      { label: "Sim, o preço é certo", go: "next" },
+      { label: "Só o valor mínimo", text: "O final depende do que o cliente quer", go: "from" },
+      { label: "Não, depende de cada pedido", text: "Eu vejo o que ele precisa e mando o valor", go: "quote" },
+    ],
+  },
+  {
+    ask: "Você cobra pelo peso, pela medida ou pelo tempo?",
+    hint: "Como o quilo do bolo, o metro do tecido ou a hora do trabalho.",
+    answers: [
+      { label: "Sim", text: "Quanto mais o cliente leva, mais paga", go: "measure" },
+      { label: "Não", go: "next" },
+    ],
+  },
+  {
+    ask: "Você vende em quantidades prontas?",
+    hint: "Como meio cento, cento, kit com 3 ou pacote de sessões.",
+    answers: [
+      { label: "Sim", text: "Cada quantidade tem um preço", go: "qty" },
+      { label: "Não, é um preço só", go: "fixed" },
+    ],
+  },
+];

@@ -5,6 +5,13 @@ import { Check } from "lucide-react";
 import { choiceTextMax, type ChoiceAsk } from "@/lib/choice-ask";
 import { cn } from "@/lib/utils";
 
+/** Resposta guardada ("Carne, Queijo") de volta em botões marcados; o que não é botão foi escrito pelo cliente */
+export function readChoice(ask: Pick<ChoiceAsk, "choices" | "max">, value: string): { picked: string[]; text: string } {
+  const parts = value.split(", ").filter(Boolean);
+  const picked = parts.filter((p) => ask.choices.includes(p)).slice(0, ask.max);
+  return { picked, text: parts.filter((p) => !ask.choices.includes(p)).join(", ") };
+}
+
 /**
  * Sabor, cor… que a loja descreveu sem cadastrar: botões com o que deu para ler no texto dela
  * e "Outro" para escrever (a leitura é uma sugestão); sem lista, só o campo.
@@ -12,6 +19,7 @@ import { cn } from "@/lib/utils";
 export function ChoiceField({
   ask,
   asks = 1,
+  initial = "",
   onChange,
   labelledBy,
   describedBy,
@@ -20,15 +28,18 @@ export function ChoiceField({
   ask: ChoiceAsk;
   /** quantas perguntas o produto tem (com mais de uma, cada resposta é mais curta) */
   asks?: number;
+  /** resposta de antes, para mudar ("Coca zero") */
+  initial?: string;
   /** resposta pronta ("Coca zero", "Carne, Queijo"); vazia = falta escolher */
   onChange: (value: string) => void;
   labelledBy: string;
   describedBy?: string;
   error?: boolean;
 }) {
-  const [picked, setPicked] = useState<string[]>([]);
-  const [writing, setWriting] = useState(ask.choices.length === 0);
-  const [text, setText] = useState("");
+  const [start] = useState(() => readChoice(ask, initial));
+  const [picked, setPicked] = useState<string[]>(start.picked);
+  const [writing, setWriting] = useState(ask.choices.length === 0 || Boolean(start.text));
+  const [text, setText] = useState(start.text);
   const inputId = useId();
   const single = ask.max === 1;
   const limit = choiceTextMax(asks);
@@ -72,7 +83,7 @@ export function ChoiceField({
         <input
           id={inputId}
           data-choice-input
-          autoFocus={ask.choices.length > 0}
+          autoFocus={ask.choices.length > 0 && !start.text}
           value={text}
           onChange={(e) => push(picked, true, e.target.value.slice(0, limit))}
           maxLength={limit}

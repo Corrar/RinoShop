@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SendQuoteResult } from "@/app/(site)/loja/[slug]/quote-actions";
 import { deliverQuote, getQuoteDraft, setQuoteDraft } from "@/components/site/quote/quote-draft";
 import { enterKey, QuoteFieldsForm } from "@/components/site/quote/quote-fields";
-import { firstQuoteError, quoteClosedText, quoteErrors, quoteFormData, quotePhotoProblem, quotePlaceholder } from "@/components/site/quote/quote-form";
+import { firstQuoteError, quoteClosedText, quoteErrors, quoteFormData, quotePhotoProblem, quotePlaceholder, similarWorkText } from "@/components/site/quote/quote-form";
 import { QuotePhotoField } from "@/components/site/quote/quote-photo-field";
 import { QuoteSent } from "@/components/site/quote/quote-sent";
 import { quoteInputSchema } from "@/lib/quotes";
@@ -20,6 +20,20 @@ beforeEach(() => {
     getItem: (k: string) => tab.get(k) ?? null,
     setItem: (k: string, v: string) => void tab.set(k, v),
     removeItem: (k: string) => void tab.delete(k),
+  });
+});
+
+describe("Pedir orçamento parecido", () => {
+  const casa = "Quero um orçamento parecido com este trabalho: Casa térrea.";
+  it("diz qual trabalho é, sem repetir nem apagar o que a pessoa escreveu", () => {
+    expect(similarWorkText("", "Casa térrea")).toBe(`${casa}\n`);
+    expect(similarWorkText(`${casa}\ncom garagem`, "Casa térrea")).toBe(`${casa}\ncom garagem`);
+    expect(similarWorkText("com garagem", "Casa térrea")).toBe(`${casa}\ncom garagem`);
+    // abriu outro trabalho depois: a frase troca, o resto fica
+    expect(similarWorkText(`${casa}\ncom garagem`, "Sobrado")).toBe("Quero um orçamento parecido com este trabalho: Sobrado.\ncom garagem");
+    // não cabe: o texto da pessoa vale mais
+    const long = "a".repeat(1190);
+    expect(similarWorkText(long, "Casa térrea")).toBe(long);
   });
 });
 

@@ -4,8 +4,7 @@ import { NOISE_SEARCH_SQL } from "./search-noise";
 import { pickPopular } from "./search-popular";
 import { currentCity, listingStoreWhere } from "./city";
 import { brokenCombos } from "./combo-server";
-import { parseOptionGroups } from "./cart";
-import { shownPrice } from "./price-type";
+import { flavorTerms, listPrice, packTerms, type PriceExtra } from "./list-price";
 import { DEFAULT_CITY, type ServedCity } from "./served-cities";
 import { normalize, splitTags } from "./utils";
 import { onPublicCacheClear } from "./public-cache";
@@ -31,7 +30,7 @@ export const W: Record<FieldLabel, number> = {
   desc: 1.5,
 };
 
-export type ProductDoc = {
+export type ProductDoc = PriceExtra & {
   id: string;
   name: string;
   section: string;
@@ -144,7 +143,7 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
         offersServices: true,
         products: {
           where: { available: true },
-          select: { id: true, name: true, section: true, tags: true, description: true, price: true, promoPrice: true, priceType: true, options: true, requiresPrescription: true, comboItems: true, imageUrl: true },
+          select: { id: true, name: true, section: true, tags: true, description: true, price: true, promoPrice: true, priceType: true, options: true, measure: true, requiresPrescription: true, comboItems: true, imageUrl: true },
           orderBy: { sortOrder: "asc" },
           // teto por loja: o índice fica pequeno mesmo com catálogo enorme (mercado, farmácia)
           take: MAX_INDEXED_PRODUCTS,
@@ -214,16 +213,22 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
     // segunda categoria e o "Outro" do cadastro também encontram a loja
     const keywords = [...splitTags(r.category.keywords), ...splitTags(extraCategory?.keywords ?? ""), ...(categoryOther ? [categoryOther] : []), ...(cardRow.sellsVehicles ? GARAGE_KEYWORDS : [])];
     const coupons = r.coupons.filter(couponHasUses);
+    const soldBy = new Set<string>();
     const products: ProductDoc[] = r.products.map((p) => {
+      const flavors = flavorTerms(p.options);
+      const packs = packTerms(p.options, p.measure);
       const fields = [
         mkField("name", p.name),
-        mkField("tags", splitTags(p.tags)),
+        // o sabor escolhido na ficha acha o item como uma tag: "bolo de ninho"
+        mkField("tags", [...splitTags(p.tags), ...flavors]),
         mkField("productMeta", p.section, 4),
         mkField("desc", p.description, 1.2),
+        ...(packs.length ? [mkField("productMeta", packs, 4)] : []),
       ];
+      packs.forEach((t) => soldBy.add(t));
       addVocab(fields);
-      collectWords(`${p.name} ${p.section} ${p.tags}`, words, display);
-      return { id: p.id, name: p.name, section: p.section, ...shownPrice({ ...p, options: parseOptionGroups(p.options) }), rx: p.requiresPrescription, imageUrl: p.imageUrl, fields };
+      collectWords([p.name, p.section, p.tags, ...flavors].join(" "), words, display);
+      return { id: p.id, name: p.name, section: p.section, ...listPrice(p), rx: p.requiresPrescription, imageUrl: p.imageUrl, fields };
     });
     for (const v of rawVehicles) {
       const name = vehicleTitle(v);
@@ -261,6 +266,8 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
         label: "productMeta",
         tokens: [...new Set(products.flatMap((p) => [...p.fields[1].tokens, ...p.fields[2].tokens]))],
       },
+      // "cento de brigadeiro"; peso baixo para "centro" (o bairro) não achar quem vende por cento
+      mkField("productMeta", [...soldBy], 2),
       mkField("tagline", r.tagline),
       mkField("coupon", coupons.map((c) => c.title)),
       mkField("hood", r.neighborhood),
@@ -277,7 +284,7 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
       tagTokens: tags.map((t) => fieldTokens(t)),
       nameNorm: normalize(r.name),
       tagsNorm: normalize(tags.join(" | ")),
-      hasPromo: r.products.some((p) => !p.requiresPrescription && p.promoPrice != null && p.promoPrice < p.price),
+      hasPromo: products.some((p) => !p.rx && p.promoPrice != null && p.promoPrice < p.price),
       fields,
       kind: new Set(
         fieldTokens([

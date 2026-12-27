@@ -6,9 +6,10 @@ import { catalogWord } from "@/lib/verticals";
 import { toast } from "@/components/ui/toast";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bell, ChevronRight, Clock, FileText, Menu, PackageCheck, Plus, Search, SearchX, X } from "lucide-react";
-import { discountPercent, unitPrice } from "@/lib/cart";
+import { unitPrice } from "@/lib/cart";
 import { money } from "@/lib/format";
-import { shownPrice } from "@/lib/price-type";
+import { UNIT } from "@/lib/measure";
+import { promoLabel, promoOf, shownPrice } from "@/lib/price-type";
 import { sectionIds } from "@/lib/section-ids";
 import { cn, normalize } from "@/lib/utils";
 import { groupBySection } from "@/lib/menu-order";
@@ -572,7 +573,7 @@ function ProductRow({
               Com receita · consulte a farmácia
             </p>
           )}
-          {p.available && p.durationMin && (
+          {p.available && p.durationMin && p.measure?.unit !== "hora" && (
             <p className="mt-1 inline-flex items-center gap-1 text-[12px] font-medium sm:text-[12.5px] text-fg-2">
               <Clock className="size-3.5 shrink-0" strokeWidth={2.2} aria-hidden />
               {durationRangeText(p.durationMin, p.options)}
@@ -630,7 +631,7 @@ function FeaturedCard({
   fluid?: boolean;
 }) {
   const price = shownPrice(p);
-  const off = discountPercent(price);
+  const promo = promoOf(price);
   const free = price.priceType === "FIXED" && unitPrice(price) === 0;
   return (
     <button
@@ -654,11 +655,13 @@ function FeaturedCard({
         )}
       </ItemArt>
       <span className="mt-1.5 flex flex-wrap items-center gap-x-1.5 sm:mt-2">
-        {price.priceType === "FROM" && <span className="text-[11.5px] text-fg-2 sm:text-[12px]">a partir de</span>}
-        <b className={cn("text-[14px] font-semibold tabular-nums sm:text-[15px]", off || free ? "text-mint" : "text-ink")}>
+        {/* coluna estreita: com preço por sabor vai só o menor ("a partir de R$ 60,00 o kg") */}
+        {(price.priceType === "FROM" || price.max) && <span className="text-[11.5px] text-fg-2 sm:text-[12px]">a partir de</span>}
+        <b className={cn("text-[14px] font-semibold tabular-nums sm:text-[15px]", promo || free ? "text-mint" : "text-ink")}>
           {price.priceType === "QUOTE" ? "Sob orçamento" : free ? "Grátis" : money(unitPrice(price))}
         </b>
-        {off > 0 && <OffBadge percent={off} />}
+        {(price.unit || price.pack) && <span className="text-[11.5px] text-fg-2 sm:text-[12px]">{price.unit ? UNIT[price.unit].price : price.pack}</span>}
+        <OffBadge label={promoLabel(promo)} />
       </span>
       <span className="mt-0.5 line-clamp-2 text-[13px] leading-snug sm:text-[14px] text-ink">{p.name}</span>
     </button>

@@ -1,7 +1,9 @@
 /* eslint-disable @next/next/no-img-element */
 import { Minus, Plus, Trash2 } from "lucide-react";
-import { discountPercent, unitPrice } from "@/lib/cart";
+import { unitPrice } from "@/lib/cart";
 import { money } from "@/lib/format";
+import { UNIT, type MeasureUnit } from "@/lib/measure";
+import { promoLabel, promoOf, referenceText } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
 import { Emoji } from "@/components/brand/emoji";
 import { UploadedImage } from "@/components/ui/uploaded-image";
@@ -59,8 +61,8 @@ export function ProductArt({
   );
 }
 
-export function OffBadge({ percent, className }: { percent: number; className?: string }) {
-  if (percent <= 0) return null;
+export function OffBadge({ label, className }: { label: string; className?: string }) {
+  if (!label) return null;
   return (
     <span
       className={cn(
@@ -68,16 +70,19 @@ export function OffBadge({ percent, className }: { percent: number; className?: 
         className,
       )}
     >
-      -{percent}%
+      {label}
     </span>
   );
 }
 
-/** Preço do cardápio: promoção em verde + preço cheio riscado + %OFF */
+/** Preço do cardápio (o que shownPrice devolve): promoção em verde + preço cheio riscado + %OFF; por medida e por quantidade, "o kg" e "o meio cento" */
 export function PriceTag({
   price,
   promoPrice,
   priceType,
+  unit,
+  max,
+  pack,
   size = "md",
   className,
   badge = true,
@@ -86,22 +91,40 @@ export function PriceTag({
   promoPrice: number | null;
   /** FROM ("a partir de") ou QUOTE (sob orçamento); ausente = preço fechado */
   priceType?: string | null;
+  /** por medida: o preço é de 1 unidade dela */
+  unit?: MeasureUnit;
+  /** por medida com preço por sabor: o mais caro */
+  max?: number;
+  /** por quantidade: "o meio cento" */
+  pack?: string;
   size?: "sm" | "md" | "lg";
   className?: string;
   badge?: boolean;
 }) {
   const u = unitPrice({ price, promoPrice });
-  const off = discountPercent({ price, promoPrice });
+  const promo = promoOf({ price, promoPrice, priceType, max });
   const minor = size === "lg" ? "text-[13px] sm:text-[14px]" : "text-[12px] sm:text-[13px]";
   const main = size === "lg" ? "text-[18px] sm:text-[20px]" : size === "sm" ? "text-[14px]" : "text-[14px] sm:text-[15px]";
-  if (priceType === "QUOTE") return <span className={cn("font-semibold text-ink", main, className)}>Sob orçamento</span>;
+  if (priceType === "QUOTE") {
+    const about = referenceText({ price, priceType });
+    return (
+      <span className={cn("font-semibold text-ink", main, className)}>
+        Sob orçamento{about && <span className={cn("font-normal text-fg-2", minor)}> · {about}</span>}
+      </span>
+    );
+  }
+  const of = unit ? UNIT[unit].price : pack;
   if (u === 0) return <span className={cn("font-semibold text-mint", main, className)}>Grátis</span>;
   return (
     <span className={cn("inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5", className)}>
       {priceType === "FROM" && <span className={cn("text-fg-2", minor)}>a partir de</span>}
-      <b className={cn("font-semibold tabular-nums", off ? "text-mint" : "text-ink", main)}>{money(u)}</b>
-      {off > 0 && <s className={cn("tabular-nums text-fg-3", minor)}>{money(price)}</s>}
-      {badge && <OffBadge percent={off} />}
+      <b className={cn("font-semibold tabular-nums", promo ? "text-mint" : "text-ink", main)}>
+        {money(u)}
+        {priceType !== "FROM" && max && max > u ? ` a ${money(max)}` : ""}
+      </b>
+      {of && <span className={cn("text-fg-2", minor)}>{of}</span>}
+      {promo && <s className={cn("tabular-nums text-fg-3", minor)}>{promo.was}</s>}
+      {badge && <OffBadge label={promoLabel(promo)} />}
     </span>
   );
 }
@@ -114,6 +137,8 @@ export function QtyStepper({
   max = 99,
   size = "md",
   removable = false,
+  step = 1,
+  text,
   label = "Quantidade",
   className,
 }: {
@@ -122,8 +147,12 @@ export function QtyStepper({
   min?: number;
   max?: number;
   size?: "sm" | "md";
-  /** em 1, o botão de menos remove (min passa a ser 0) */
+  /** no mínimo, o botão de menos remove */
   removable?: boolean;
+  /** de quanto em quanto muda (item por medida: em milésimos) */
+  step?: number;
+  /** o que aparece no lugar do número ("2,5 kg") */
+  text?: string;
   label?: string;
   className?: string;
 }) {
@@ -132,7 +161,7 @@ export function QtyStepper({
     // no tamanho pequeno (sacola) o toque ainda pega 44px: ver .hit em globals.css
     size === "sm" ? "hit relative size-8" : "size-11",
   );
-  const atMin = value <= (removable ? 1 : min);
+  const atMin = value <= min;
   const icon = size === "sm" ? "size-4" : "size-[18px]";
   return (
     <div
@@ -143,23 +172,27 @@ export function QtyStepper({
       <button
         type="button"
         className={cn(btn, "hover:bg-hover")}
-        onClick={() => onChange(value - 1)}
-        disabled={!removable && value <= min}
+        onClick={() => onChange(value - step)}
+        disabled={!removable && atMin}
         aria-label={atMin && removable ? "Remover item" : "Diminuir"}
       >
         {atMin && removable ? <Trash2 className={icon} /> : <Minus className={icon} strokeWidth={2.4} />}
       </button>
       <output
         aria-live="polite"
-        className={cn("text-center font-medium tabular-nums text-ink", size === "sm" ? "w-6 text-[14px]" : "w-8 text-[15px] sm:text-[16px]")}
+        className={cn(
+          "text-center font-medium tabular-nums text-ink",
+          size === "sm" ? "text-[14px]" : "text-[15px] sm:text-[16px]",
+          text ? "min-w-14 whitespace-nowrap px-0.5" : size === "sm" ? "w-6" : "w-8",
+        )}
       >
-        {value}
+        {text ?? value}
       </output>
       <button
         type="button"
         className={cn(btn, "hover:bg-hover")}
-        onClick={() => onChange(value + 1)}
-        disabled={value >= max}
+        onClick={() => onChange(value + step)}
+        disabled={value + step > max}
         aria-label="Aumentar"
       >
         <Plus className={icon} strokeWidth={2.4} />

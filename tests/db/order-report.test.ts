@@ -15,7 +15,7 @@ const TAG = `relatorio-${randomUUID().slice(0, 8)}`;
 let ownerId = "";
 let storeId = "";
 let n = 0;
-type Item = { name: string; unitPrice: number; priceType?: "QUOTE" };
+type Item = { name: string; unitPrice: number; priceType?: "QUOTE"; measure?: object };
 const cut: Item = { name: "Corte feminino", unitPrice: 6000 };
 const bride: Item = { name: "Dia da noiva", unitPrice: 0, priceType: "QUOTE" };
 const order = (items: Item[], over: { total?: number; deliveryCharged?: number; discount?: number } = {}) => {
@@ -76,4 +76,12 @@ it("só orçamento no período: traço no lugar de R$ 0,00", async () => {
   const page = await html();
   expect(page).toContain("Sem valores ainda");
   expect(page).not.toContain("R$ 0,00");
+});
+
+it("item por kg soma o peso, não as unidades", async () => {
+  const cake: Item = { name: "Bolo por kg", unitPrice: 12000, measure: { unit: "kg", asked: 2000, amount: 2000, rate: 6000, weigh: true, done: true } };
+  for (let i = 0; i < 3; i++) await order([cake]);
+  const page = await html();
+  expect(page).toContain("6 kg");
+  expect(page).not.toContain("3 un.");
 });

@@ -1,5 +1,5 @@
 import { storeZone } from "@/lib/store-zone";
-import { parseBooking, timeBookingOn } from "@/lib/booking";
+import { parseBooking, serviceMinutes, timeBookingOn } from "@/lib/booking";
 import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
@@ -16,10 +16,11 @@ import { closedByHours, neverOpens, openState, parseHours, zonedClock } from "@/
 import { db } from "@/lib/db";
 import { cityCenterOf } from "@/lib/geo";
 import { readOrderItems } from "@/lib/orders";
-import { cleanPriceType, priceText, shownPrice } from "@/lib/price-type";
+import { listPrice } from "@/lib/list-price";
+import { cleanPriceType, priceText } from "@/lib/price-type";
 import { acceptsQuotes } from "@/lib/quote";
 import { takesAppOrders } from "@/lib/app-orders";
-import { hoodKey, parseOptionGroups, parsePayments, parseZones } from "@/lib/cart";
+import { hoodKey, parsePayments, parseZones } from "@/lib/cart";
 import { cutText } from "@/lib/cut-text";
 import { oneLine } from "@/lib/multiline";
 import { saleView } from "@/lib/combo";
@@ -84,7 +85,7 @@ export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promis
   const pid = typeof sp.produto === "string" ? sp.produto : null;
   const product = pid ? store.products.find((p) => p.id === pid) : undefined;
   if (product) {
-    const price = priceText(shownPrice({ ...product, promoPrice: product.requiresPrescription ? null : product.promoPrice, options: parseOptionGroups(product.options) }));
+    const price = priceText(listPrice({ ...product, promoPrice: product.requiresPrescription ? null : product.promoPrice }));
     const title = `${product.name} · ${price} — ${store.name}`;
     const text = cutText(oneLine(product.description) || `${product.name} · ${store.name}, em ${store.city}.`, 160);
     // a versão muda com o preço, a foto e o estoque: a imagem guardada na rede não fica velha
@@ -243,8 +244,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   const quickAddable = (id: string) => {
     const p = menu.find((m) => m.id === id);
     if (!p) return false;
-    const { options, asks } = views.get(id)!;
-    return !options.some((g) => g.min > 0 && !g.fixed) && !parseQuestions(p.questions).some((q) => q.required) && !asks.length;
+    const { options, asks, measure } = views.get(id)!;
+    return !measure && !options.some((g) => g.min > 0 && !g.fixed) && !parseQuestions(p.questions).some((q) => q.required) && !asks.length;
   };
   // sem pedido pelo app ninguém junta selo (o prêmio já ganho segue valendo)
   const canOrder = takesAppOrders(menu);
@@ -277,6 +278,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
           qty: i.qty,
           note: i.note,
           options: i.options.map((o) => o.id).filter(Boolean),
+          // por medida: volta o que o cliente pediu, não o peso que deu
+          ...(i.measure ? { amount: i.measure.asked, unit: i.measure.unit } : {}),
         })),
       }
     : null;
@@ -344,6 +347,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     deliveryTimeMin: store.deliveryTimeMin,
     deliveryTimeMax: store.deliveryTimeMax,
     kind: storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }),
+    sweets: store.category.slug === "acai-e-doces",
     garage,
     quoteRequest,
     serviceKind: store.serviceKind,
@@ -404,6 +408,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
       price: p.price,
       promoPrice: p.requiresPrescription ? null : p.promoPrice,
       priceType: cleanPriceType(p.priceType),
+      measure: sale.measure,
       imageUrl: p.imageUrl,
       section: p.section,
       available: sale.available,
@@ -417,7 +422,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
       apart: sale.apart,
       windows: sale.windows,
       offHours: !onSaleAt(sale.windows, now, tz),
-      durationMin: cleanDuration(p.durationMin),
+      durationMin: isServiceStore ? serviceMinutes(p) : cleanDuration(p.durationMin),
       questions: parseQuestions(p.questions),
       asks: sale.asks,
       requiresPrescription: p.requiresPrescription,

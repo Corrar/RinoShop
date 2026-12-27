@@ -23,6 +23,6 @@ describe("cartão do pedido em andamento: o título e a barra dizem a mesma cois
   });
   it("sem saber se já é hora, vale o horário combinado", () =>
     expect(words({ scheduledWhen: "amanhã, às 18:30" })).toEqual(["Agendado", "Agendado", "Confirmado"]));
-  it("encomenda", () => expect(words({ leadTimeDays: 3 })).toEqual(["Encomendado", "Encomendado", "Confirmado"]));
+  it("encomenda", () => expect(words({ leadTimeDays: 3 })).toEqual(["Em preparo", "Em preparo", "Em preparo"]));
   it("serviço", () => expect(words({ service: true })).toEqual(["Confirmado", "Confirmado", "Confirmado"]));
 });

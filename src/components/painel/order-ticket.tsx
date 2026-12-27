@@ -3,11 +3,14 @@ import { splitChoiceNote } from "@/lib/choice-ask";
 import { answerLabel } from "@/lib/service-questions";
 import type { BoardOrder } from "@/lib/orders";
 import { isTimedSlot, orderSlotDateText } from "@/lib/preferred-slot";
+import { changePair } from "@/lib/change-for";
 import { orderNumber, orderStatusLabel } from "@/lib/constants";
 import { date, money } from "@/lib/format";
 import { itemPriceText, orderTotalText, priceEstimate, showsSubtotal } from "@/lib/price-type";
 import { leadBadge } from "@/lib/made-to-order";
 import { optionText } from "@/lib/printer/ticket";
+import { isMeasurePart, needsWeighing } from "@/lib/measure";
+import { byWeight } from "@/lib/weigh-view";
 import { PrintButton } from "./print-button";
 import { orderDeliveryText, orderDiscounts } from "@/lib/cart";
 
@@ -16,6 +19,7 @@ const PAY: Record<string, string> = { PIX: "Pix", CARD: "Cartão", CASH: "Dinhei
 /** Comanda para impressora térmica (58/80 mm) ou A4: painel do dono e página da equipe */
 export function OrderTicket({ o, storeName, service }: { o: BoardOrder; storeName: string; service: boolean }) {
   const off = orderDiscounts(o);
+  const change = changePair(o);
   const phone = o.customerPhone.replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3");
 
   return (
@@ -48,8 +52,10 @@ export function OrderTicket({ o, storeName, service }: { o: BoardOrder; storeNam
               </div>
               {it.leadDays ? <p className="pl-4 font-bold">{leadBadge(it.leadDays)}</p> : null}
               {it.options.map((o) => (
-                <p key={o.id || o.name} className="pl-4">
-                  + {optionText(o)}
+                // quanto é (por kg ou medida) não é adicional: sai em destaque, sem o "+"
+                <p key={o.id || o.name} className={isMeasurePart(o.id) ? "pl-4 font-bold" : "pl-4"}>
+                  {isMeasurePart(o.id) ? "" : "+ "}
+                  {optionText(o)}
                 </p>
               ))}
               {it.answers?.map((a) => (
@@ -66,7 +72,8 @@ export function OrderTicket({ o, storeName, service }: { o: BoardOrder; storeNam
             </li>
           ))}
         </ul>
-        <dl className="grid gap-0.5 border-b border-dashed border-black py-2">
+        <div className="border-b border-dashed border-black py-2">
+        <dl className="grid gap-0.5">
           {showsSubtotal(o.subtotal, priceEstimate(o.items.map((i) => i.priceType))) && (
             <div className="flex justify-between"><dt>Subtotal</dt><dd>{money(o.subtotal)}</dd></div>
           )}
@@ -89,8 +96,10 @@ export function OrderTicket({ o, storeName, service }: { o: BoardOrder; storeNam
             <dt>Pagamento</dt>
             <dd>{o.payment ? PAY[o.payment] : "A combinar"}</dd>
           </div>
-          {o.payment === "CASH" && <div className="flex justify-between"><dt>Troco para</dt><dd>{o.changeFor ? money(o.changeFor) : "sem troco"}</dd></div>}
+          {o.payment === "CASH" && <div className="flex justify-between gap-2"><dt>{change[0]}</dt><dd className="text-right">{change[1]}</dd></div>}
         </dl>
+        {needsWeighing(o.items) && <p className="mt-0.5">Valor aproximado: falta {byWeight(o.items) ? "pesar" : "medir"}</p>}
+        </div>
         <div className="py-2">
           <p className="font-bold">{o.customerName}</p>
           <p>{phone}</p>

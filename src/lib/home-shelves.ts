@@ -1,4 +1,5 @@
 import { openNow } from "./hours";
+import { priceUnit, type PriceExtra } from "./list-price";
 import { normalize } from "./utils";
 
 /*
@@ -7,7 +8,7 @@ import { normalize } from "./utils";
  */
 
 /** O mínimo que a vitrine precisa saber de um produto */
-export type PhotoItem = {
+export type PhotoItem = PriceExtra & {
   id: string;
   name: string;
   section: string;
@@ -143,6 +144,15 @@ export function splitUnit(name: string): { title: string; unit: string | null } 
   return { title: name.slice(0, m.index).trim(), unit: unit === "unidade" ? "cada" : unit };
 }
 
+/** Nome e quantidade do cartão. O preço por kg ou por quantidade do cadastro vale mais que o que está escrito no nome. */
+export function photoName(p: Named & PriceExtra): { title: string; unit: string | null } {
+  const label = photoLabel(p);
+  const named = splitUnit(label);
+  const own = priceUnit(p);
+  if (!own) return named;
+  return { title: named.unit && own.endsWith(named.unit) ? named.title : label, unit: own };
+}
+
 /** Chave do mesmo produto em outro tamanho: "Batata frita grande" e "Batata frita (média)" são um só; pizza e esfiha de calabresa, não */
 export function sameThing(p: Named & { store: { id: string } }): string {
   const base = normalize(splitUnit(p.name).title)
@@ -264,7 +274,8 @@ export function rankPhotos<T extends PhotoItem>(list: readonly T[]): T[] {
       const fresh = { item: p };
       spots.set(k, [...same, fresh]);
       kept.push(fresh);
-    } else if (p.orders === spot.item.orders && ready(p) === ready(spot.item) && p.price > 0 && p.price < spot.item.price) spot.item = p;
+      // o quilo não se compara com o item inteiro: R$ 60,00 o kg não é mais em conta que o bolo de R$ 80,00
+    } else if (p.orders === spot.item.orders && ready(p) === ready(spot.item) && p.unit === spot.item.unit && p.price > 0 && p.price < spot.item.price) spot.item = p;
   }
   const unique = kept.map((s) => s.item);
   // abertas primeiro também depois de intercalar

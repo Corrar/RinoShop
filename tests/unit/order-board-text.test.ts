@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardTitle, etaPrompt, keepTitle } from "@/components/painel/order-board-text";
+import { boardTitle, etaPrompt, keepTitle, readyMessage } from "@/components/painel/order-board-text";
 
 describe("título da aba do quadro", () => {
   it("conta os pedidos novos; sem nenhum, é o título da página", () => {
@@ -17,6 +17,10 @@ describe("título da aba do quadro", () => {
   });
 });
 
+it("mensagem pronta quando o app não tem por onde avisar o cliente", () => {
+  expect(readyMessage({ customerName: "Ana Souza", number: 7 }, "Doceria", "total R$ 218,50")).toBe("Olá, Ana! Aqui é Doceria. O seu pedido #0007 está pronto: total R$ 218,50.");
+});
+
 describe("pergunta da previsão ao aceitar", () => {
   it("só fala em entrega quando é entrega", () => {
     expect(etaPrompt({ lead: false, mode: "DELIVERY", service: false })).toBe("Previsão de entrega (opcional)");
@@ -26,7 +30,7 @@ describe("pergunta da previsão ao aceitar", () => {
   it("serviço não é entrega nem fica pronto; encomenda pede o prazo", () => {
     for (const mode of ["DELIVERY", "PICKUP"]) {
       expect(etaPrompt({ lead: false, mode, service: true })).toBe("Previsão de atendimento (opcional)");
-      expect(etaPrompt({ lead: true, mode, service: false })).toBe("Prazo para chegar do fornecedor");
+      expect(etaPrompt({ lead: true, mode, service: false })).toBe("Prazo para ficar pronto");
     }
   });
 });

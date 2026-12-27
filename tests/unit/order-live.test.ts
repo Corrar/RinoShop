@@ -170,7 +170,17 @@ describe("o cartão mudou?", () => {
     const o = snap({ status: "ACCEPTED", scheduledSlot: slot });
     expect(orderNowText(o, at("20:44"))).toBe("Agendado");
     expect(orderNowText(o, at("20:45"))).toBe("Em preparo");
-    expect(orderNowText(snap({ status: "ACCEPTED", leadTimeDays: 3 }))).toBe("Encomendado");
+    expect(orderNowText(snap({ status: "ACCEPTED", leadTimeDays: 3 }))).toBe("Em preparo");
     expect(orderNowText(snap({ status: "ACCEPTED", service: true }))).toBe("Confirmado");
+  });
+});
+
+describe("peso corrigido depois de pronto", () => {
+  it("o status é o mesmo, mas o total mudou: o cartão pede a página nova", () => {
+    const shown = [{ id: "a", status: "READY", scheduledAhead: false, total: 21850 }];
+    expect(cardMoved(shown, { a: snap({ status: "READY", total: 21400 }) })).toBe(true);
+    expect(cardMoved(shown, { a: snap({ status: "READY", total: 21850 }) })).toBe(false);
+    // resposta de antes desta versão, sem o total
+    expect(cardMoved(shown, { a: snap({ status: "READY" }) })).toBe(false);
   });
 });
