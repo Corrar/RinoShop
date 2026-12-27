@@ -209,7 +209,7 @@ describe("o que sai em cada via", () => {
     const t = words(orderTickets({ ...o, subtotal: 18_900, total: 19_600 }, cfg(), store)[0].rows);
     expect(t).toContain("1x Bolo por kg|189,00");
     expect(t).toContain("TOTAL|196,00");
-    expect(t).toContain("Cobrar: 196,00");
+    expect(t).toContain("COBRAR NA ENTREGA");
   });
   it("falta pesar e falta combinar a entrega: vale o aviso de combinar", () => {
     expect(words(orderTickets(cake({}, { deliveryCharged: null }), cfg(), store)[0].rows)).toContain("VALOR A CONFIRMAR\nCombine o valor com o cliente.");
@@ -298,7 +298,8 @@ describe("o que sai em cada via", () => {
   });
   it("a cobrança diz a situação certa em cada caso", () => {
     const t = (o: Partial<TicketOrder>, s = store, k: "full" | "delivery" = "full") => words(orderTickets(order(o), cfg(), s, k)[0].rows);
-    expect(t({})).toContain("COBRAR NA ENTREGA\nCobrar: 48,00");
+    expect(t({}, store, "delivery")).toContain("COBRAR NA ENTREGA\nCobrar: 48,00");
+    expect(t({})).toContain("COBRAR NA ENTREGA");
     expect(t({ mode: "PICKUP" })).toContain("COBRAR NA RETIRADA");
     expect(t({}, { ...store, service: true })).toContain("COBRAR NO ATENDIMENTO");
     const pix = { state: "PAID", payload: null, amount: 4800, storeName: "" } as const;
@@ -326,9 +327,10 @@ describe("o que sai em cada via", () => {
   });
   it("quem entrega e quando imprimiu", () => {
     const t = words(orderTickets(order({ courier: { name: "Entregador Teste" } }), cfg(), store, "full", new Date("2026-12-25T22:54:06.000Z"))[0].rows);
-    expect(t).toContain("Entrega feita pela loja\nEntregador: Entregador Teste");
+    expect(t).toContain("Entregador: Entregador Teste");
+    // "ENTREGA" já está no alto
+    expect(t).not.toContain("Entrega feita");
     expect(t).toContain("Impresso em: 25/12/2026 19:54:06\nVitraa · vitraa.com.br");
-    expect(words(orderTickets(order({ mode: "PICKUP" }), cfg(), store, "full")[0].rows)).not.toContain("Entrega feita");
   });
   it("logo e CNPJ entram ligados, também para quem já tinha escolhas salvas", () => {
     expect(cleanConfig({ show: { store: false } }).show).toMatchObject({ store: false, logo: true, cnpj: true });
@@ -449,6 +451,63 @@ describe("ajuste ao papel", () => {
   });
 });
 
+describe("rolo sem informação repetida e com respiro", () => {
+  const full = (o: Partial<TicketOrder>, c: Partial<PrinterConfig> = {}) => words(orderTickets(order(o), cfg(c), store, "full")[0].rows);
+  const it2 = (name: string, section: string) => ({ productId: name, name, qty: 1, unitPrice: 1000, note: "", options: [], section }) as unknown as TicketOrder["items"][number];
+  it("o título da seção não repete o nome do item", () => {
+    const t = full({ items: [it2("Monte & Saboreie - Base", "Monte & Saboreie"), it2("Molho extra", "Monte & Saboreie"), it2("Refrigerante lata", "Bebidas"), it2("Combos do dia", "COMBOS"), it2("Pastelão", "Pastel")] });
+    expect(t).not.toContain("* COMBOS *");
+    // o nome seguinte não diz a seção: aí o título faz falta e sai em cima dele, uma vez só
+    expect(t).toContain("1x Monte & Saboreie - Base|10,00\n<gap>\n* Monte & Saboreie *\n1x Molho extra");
+    expect(t.match(/\* Monte & Saboreie \*/g)).toHaveLength(1);
+    expect(t).toContain("* Bebidas *\n1x Refrigerante lata");
+    // palavra parecida não é a mesma
+    expect(t).toContain("* Pastel *\n1x Pastelão");
+    // sem título, uma linha separa da seção de cima
+    expect(t).toContain("<rule>\n1x Combos do dia");
+  });
+  it("o total aparece uma vez só; na etiqueta a cobrança pode sair em outra folha e leva o valor", () => {
+    expect(full({}).match(/48,00/g)).toHaveLength(1);
+    expect(full({})).toContain("COBRAR NA ENTREGA");
+    expect(full({}, { kind: "label", width: 100, height: 150 })).toContain("Cobrar: 48,00");
+    expect(words(orderTickets(order(), cfg(), store, "delivery")[0].rows)).toContain("Cobrar: 48,00");
+  });
+  it("sem taxa nem desconto, os itens já são o total", () => {
+    const same = { mode: "PICKUP", deliveryCharged: 0, discount: 0, couponCode: null, total: 4600 } as const;
+    expect(full(same)).not.toContain("Total dos itens");
+    expect(full(same)).toContain("TOTAL|46,00");
+    expect(full({ ...same, discount: 600, total: 4000 })).toContain("Total dos itens|46,00");
+  });
+  it("na etiqueta, as contas não se separam do TOTAL nem a previsão do endereço", () => {
+    let broken = 0;
+    for (const [w, h] of [[40, 30], [50, 30], [60, 40], [80, 50], [100, 50]])
+      for (let n = 1; n <= 9; n++) {
+        const c = withPaper(DEFAULT_CONFIG, "label", w, h);
+        const p = paperDots(c);
+        const o = order({ items: Array.from({ length: n }, (_, i) => it2(`Item ${i + 1}`, "")), acceptedAt: "2026-12-25T22:54:00.000Z", etaMinutes: 40 });
+        const pages = layoutTicket(orderTickets(o, c, store, "full")[0].rows, { width: p.width, height: p.height, mm: p.mm, text: "M", title: "#0042", measure }).map(pageText);
+        for (const t of pages) if (/^(Continua )?(#0042 )?(parte \d+\/\d+ )?(TOTAL|Previsão)/.test(t)) broken++;
+      }
+    expect(broken).toBe(0);
+  });
+  it("na etiqueta apertada, o título escondido não vira linha: ocupa o mesmo que o espaço comum", () => {
+    const rows = (soft: boolean): Row[] => [{ k: "item", q: "1x", t: "a", s: "lg" }, soft ? { k: "rule", soft: true } : { k: "gap" }, { k: "item", q: "1x", t: "b", s: "lg" }];
+    const lay = (r: Row[]) => layoutTicket(r, { width: 384, height: 75, mm: 8, text: "M", title: "", measure });
+    expect(lay(rows(true))).toEqual(lay(rows(false)));
+  });
+  it("cada linha tracejada tem espaço dos dois lados, e a etiqueta continua compacta", () => {
+    const rows: Row[] = [{ k: "text", t: "a", s: "sm" }, { k: "rule" }, { k: "text", t: "b", s: "sm" }, { k: "gap", air: true }, { k: "text", t: "c", s: "sm" }];
+    const at = (height: number | null) => layoutTicket(rows, { width: 384, height, mm: 8, text: "M", title: "", measure })[0].pieces.map((x) => x.y);
+    const [a, dash, b, c] = at(null);
+    expect(dash - (a + 30)).toBeGreaterThanOrEqual(16);
+    expect(b - dash).toBeGreaterThanOrEqual(16);
+    expect(c - b).toBeGreaterThan(40);
+    // na etiqueta o respiro extra não ocupa nada: a letra c vem logo depois da b
+    const small = layoutTicket(rows, { width: 384, height: 111, mm: 8, text: "M", title: "", measure })[0].pieces.map((x) => x.y);
+    expect(small[3] - small[2]).toBe(30);
+  });
+});
+
 describe("comandos da impressora", () => {
   const bmp: Bitmap = { bytesPerRow: 2, height: 200, data: new Uint8Array(400).fill(0b10100000) };
   it("imagem vira 1 bit por ponto, preto = 1, transparente = papel", () => {
@@ -463,7 +522,8 @@ describe("comandos da impressora", () => {
     expect([...out.slice(5, 13)]).toEqual([0x1d, 0x76, 0x30, 0, 2, 0, 128, 0]);
     expect([...out.slice(13 + 256, 13 + 256 + 8)]).toEqual([0x1d, 0x76, 0x30, 0, 2, 0, 72, 0]);
     expect([...out.slice(-4)]).toEqual([0x1d, 0x56, 0x42, 0]);
-    expect([...escpos([bmp], { kind: "roll", cut: false, feed: 10, gap: 2 }, p).slice(-3)]).toEqual([0x1b, 0x4a, 80]);
+    // 10 mm de papel em branco no fim: 80 linhas de imagem vazia
+    expect([...escpos([bmp], { kind: "roll", cut: false, feed: 10, gap: 2 }, p).slice(-168)]).toEqual([0x1d, 0x76, 0x30, 0, 2, 0, 80, 0, ...new Array(160).fill(0)]);
   });
   it("TSPL: tamanho e espaço da etiqueta, imagem invertida e uma impressão por página", () => {
     const out = tspl([bmp, bmp], { kind: "label", width: 60, height: 40, gap: 2, feed: 0, cut: false }, { mm: 8, left: 16, top: 12 });

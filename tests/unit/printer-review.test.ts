@@ -228,29 +228,28 @@ it("logo em fundo claro colorido: a letra escura é tinta e o miolo branco é pa
   expect(Math.max(...logoInk(px, 60, 60)!.data)).toBeGreaterThan(0.5);
 });
 
-it("ESC/POS: trecho em branco vira avanço de papel, sem mudar a altura nem a tinta", () => {
+it("ESC/POS: o branco vai desenhado, porque há impressora que ignora o comando de avançar o papel", () => {
   const data = new Uint8Array(48 * 300);
   data.fill(255, 0, 48 * 20);
-  data.fill(255, 48 * 24, 48 * 30);
   data.fill(255, 48 * 200, 48 * 260);
   const b: Bitmap = { bytesPerRow: 48, height: 300, data };
-  const out = escpos([b], { kind: "roll", cut: false, feed: 0, gap: 2 }, { mm: 8, top: 0 });
-  let [at, rows, black] = [5, 0, 0];
-  while (at < out.length) {
-    if (out[at] === 0x1b && out[at + 1] === 0x4a) {
-      rows += out[at + 2];
-      at += 3;
-      continue;
-    }
+  const out = escpos([b], { kind: "roll", cut: false, feed: 12, gap: 2 }, { mm: 8, top: 0 });
+  const paper: number[] = [];
+  // só existe imagem depois da abertura: nenhum outro comando mexe no papel
+  for (let at = 5; at < out.length; ) {
     expect([...out.slice(at, at + 4)]).toEqual([0x1d, 0x76, 0x30, 0]);
+    const w = out[at + 4] + out[at + 5] * 256;
     const h = out[at + 6] + out[at + 7] * 256;
     expect(h).toBeLessThanOrEqual(128);
-    rows += h;
-    black += out.slice(at + 8, at + 8 + h * 48).filter((v) => v === 255).length;
-    at += 8 + h * 48;
+    const image = out.slice(at + 8, at + 8 + h * w);
+    // imagem estreita só para o branco: o Bluetooth é lento
+    if (w !== 48) expect([w, image.every((v) => v === 0)]).toEqual([8, true]);
+    for (let y = 0; y < h; y++) paper.push(...image.slice(y * w, (y + 1) * w), ...new Array(48 - w).fill(0));
+    at += 8 + h * w;
   }
-  expect([rows, black]).toEqual([300, 48 * 86]);
-  expect(out.length).toBeLessThan(48 * 100);
+  expect(out.length).toBeLessThan(48 * 82 + 8 * 320);
+  // a folha inteira e, no fim, 12 mm para rasgar sem levar a última linha
+  expect(paper).toEqual([...data, ...new Array(48 * 96).fill(0)]);
 });
 
 describe("comanda impressa pelo sistema", () => {
@@ -275,7 +274,8 @@ describe("comanda impressa pelo sistema", () => {
     expect(one).toContain("sem cebola");
     expect(one).not.toContain("Suco");
     const charge = blocks.find((b) => b.includes("COBRAR NA ENTREGA"))!;
-    expect(charge.replace(/<[^>]+>/g, "")).toContain("Cobrar: 25,00");
+    // o valor já está no TOTAL, logo acima
+    expect(charge).not.toContain("Cobrar:");
   });
   it("emoji na faixa preta ganha fundo branco", async () => {
     expect(await html({ items: [item({ note: "❌ cebola" })] })).toMatch(/<span class="[^"]*bg-white[^"]*">❌<\/span>/);
