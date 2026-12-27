@@ -2,9 +2,10 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { documentKind, formatDocument, validCnpj, validCpf } from "@/lib/document";
+import { hasMark, storeWho, type Who } from "@/lib/erased-marks";
 import { listPrice } from "@/lib/list-price";
 import { priceText } from "@/lib/price-type";
-import { onlyDigits } from "@/lib/utils";
+import { mobileForms, onlyDigits, phoneDigits } from "@/lib/utils";
 import { cleanKind, KIND_LABEL, vehicleImages, vehiclePriceText, vehicleTitle } from "@/lib/vehicles";
 import { KEY_FIELDS, type KeyFields } from "./when";
 
@@ -86,6 +87,8 @@ export type StoreFacts = {
   cnpj: CnpjInfo | null;
   checks: Check[];
   hardFlags: string[];
+  /** tem marca de loja suspensa ou recusada que saiu: uma pessoa decide, o agente não aprova nem recusa */
+  marked: boolean;
 };
 
 const UA = "Vitraa/1.0 (marketplace local)";
@@ -226,6 +229,25 @@ function phoneCheck(raw: string, state: string): Check | null {
 
 const instagramUrl = (h: string) => (/^https?:\/\//.test(h) ? h : `https://www.instagram.com/${h.replace(/^@/, "")}/`);
 
+/** Outra loja com o mesmo documento ou WhatsApp (com ou sem o nono dígito) */
+function sameData(doc: string | null, whatsapp: string): Prisma.StoreWhereInput[] {
+  return [
+    ...(doc ? [{ document: doc }] : []),
+    ...(whatsapp.length >= 10 ? [{ whatsapp: { endsWith: whatsapp.slice(-9) } }, { whatsapp: { in: mobileForms(phoneDigits(whatsapp)) } }] : []),
+  ];
+}
+
+/**
+ * O cadastro novo tem dados de loja suspensa ou recusada, no app ou que já saiu (marca)? Então ele espera uma pessoa,
+ * mesmo sem o agente e sem aprovação obrigatória. Primeiro as lojas e depois a marca: a loja que sai entre uma busca e
+ * outra aparece em uma das duas.
+ */
+export async function sameAsBannedStore(who: Pick<Who, "phones" | "emails"> & { document: string | null; whatsapp: string | null }): Promise<boolean> {
+  const OR = sameData(who.document, onlyDigits(who.whatsapp ?? ""));
+  if (OR.length && (await db.store.count({ where: { OR, status: { in: ["SUSPENDED", "REJECTED"] }, isTest: false } }))) return true;
+  return hasMark(db, "BANNED", "", { documents: [who.document], phones: [who.whatsapp, ...(who.phones ?? [])], emails: who.emails });
+}
+
 export async function gatherFacts(storeId: string): Promise<StoreFacts | null> {
   const s = await db.store.findUnique({
     where: { id: storeId },
@@ -235,6 +257,7 @@ export async function gatherFacts(storeId: string): Promise<StoreFacts | null> {
         select: {
           name: true,
           email: true,
+          phone: true,
           createdAt: true,
           oauthAccounts: { select: { provider: true } },
           _count: { select: { stores: true } },
@@ -329,21 +352,30 @@ export async function gatherFacts(storeId: string): Promise<StoreFacts | null> {
   }
 
   // loja repetida (mesmo documento ou WhatsApp em outra loja)
-  const same: Prisma.StoreWhereInput = {
-    id: { not: s.id },
-    OR: [...(doc ? [{ document: doc }] : []), ...(wa.length >= 10 ? [{ whatsapp: { endsWith: wa.slice(-9) } }] : [])],
-  };
+  const same = sameData(doc, wa);
   const pick = { name: true, status: true, document: true, ownerId: true } as const;
   // as barradas vêm numa busca à parte: com muitas lojas repetidas, elas não podem ficar de fora do limite
   // a mesma conta com loja excluída pelo admin também conta (excluir libera um cadastro novo)
   const [others, banned] = await Promise.all([
-    (same.OR as unknown[]).length ? db.store.findMany({ where: same, select: pick, take: 10 }) : [],
+    same.length ? db.store.findMany({ where: { id: { not: s.id }, OR: same }, select: pick, take: 10 }) : [],
     db.store.findMany({
-      where: { id: { not: s.id }, OR: [...(same.OR as Prisma.StoreWhereInput[]), { ownerId: s.ownerId, deletedAt: { not: null } }], status: { in: ["SUSPENDED", "DELETED", "REJECTED"] } },
+      where: { id: { not: s.id }, OR: [...same, { ownerId: s.ownerId, deletedAt: { not: null } }], status: { in: ["SUSPENDED", "DELETED", "REJECTED"] } },
       select: pick,
       take: 5,
     }),
   ]);
+  const marked = await hasMark(db, "BANNED", "", storeWho({ ...s, document: doc }));
+  // a marca não diz de qual loja era: com a barrada na lista, vale o aviso dela, que diz
+  if (marked && !banned.length) {
+    // loja no ar: a marca aparece, mas não vira bloqueio
+    const live = s.status === "ACTIVE";
+    checks.push({
+      label: "Cadastro repetido",
+      state: live ? "atencao" : "problema",
+      detail: `Mesmo documento, telefone ou e-mail de uma loja que saiu do Vitraa suspensa ou recusada nos últimos 12 meses.${live ? " A loja já está no ar." : " Só uma pessoa pode aprovar ou recusar."}`,
+    });
+    if (!live) hardFlags.push("Dados iguais aos de uma loja que saiu suspensa ou recusada.");
+  }
   if (banned.length) {
     checks.push({
       label: "Cadastro repetido",
@@ -359,7 +391,7 @@ export async function gatherFacts(storeId: string): Promise<StoreFacts | null> {
       detail: `${sameOwner ? "Mesmo dono de" : "Mesmo documento ou WhatsApp de"}: ${others.map((o) => o.name).join(", ")}.`,
     });
     if (!sameOwner) hardFlags.push("Documento ou WhatsApp já usado por outra conta.");
-  } else checks.push({ label: "Cadastro repetido", state: "ok", detail: "Nenhuma outra loja com o mesmo documento ou WhatsApp." });
+  } else if (!marked) checks.push({ label: "Cadastro repetido", state: "ok", detail: "Nenhuma outra loja com o mesmo documento ou WhatsApp." });
 
   // nome de teste
   if (TEST_NAME.test(s.name.trim())) {
@@ -437,5 +469,6 @@ export async function gatherFacts(storeId: string): Promise<StoreFacts | null> {
     cnpj,
     checks,
     hardFlags,
+    marked,
   };
 }

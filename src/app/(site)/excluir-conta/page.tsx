@@ -8,7 +8,7 @@ import { getSettings } from "@/lib/settings";
 import { SUPPORT_INBOX } from "@/lib/support-inbox/resend";
 
 /** Atualize quando o texto desta página mudar */
-const UPDATED = "26 de dezembro de 2026";
+const UPDATED = "27 de dezembro de 2026";
 /** prazo para atender o pedido feito por e-mail (o mesmo da LGPD para responder ao titular) */
 const DEADLINE_DAYS = 15;
 
@@ -81,7 +81,7 @@ export default async function DeleteAccountPage() {
         </li>
       </ul>
 
-      <h2>O que fica, sem os seus dados</h2>
+      <h2 id="fica" className="scroll-mt-24">O que fica guardado</h2>
       <ul>
         <li>
           Os pedidos continuam no histórico e no caixa da loja (obrigação fiscal e financeira), mas sem o seu nome, telefone,
@@ -89,8 +89,23 @@ export default async function DeleteAccountPage() {
           removido&rdquo;.
         </li>
         <li>
-          <b>Lojista:</b> o nome da loja, os produtos e os pedidos recebidos ficam guardados para o histórico financeiro, sem
-          os seus dados pessoais e fora do app. A conta fica desativada, sem nome e sem e-mail.
+          <b>Lojista:</b> o nome da loja, os produtos e os pedidos recebidos ficam guardados para o histórico financeiro, fora do
+          app e sem CPF ou CNPJ, contatos e endereço. A conta fica desativada, sem nome e sem e-mail.
+        </li>
+        <li>
+          <b>Se você já comprou pelo app:</b> um código do seu e-mail, do seu WhatsApp e do WhatsApp usado nos pedidos, por 12 meses,
+          para evitar uso repetido de cupom.
+        </li>
+        <li>
+          <b>Se a sua loja estava suspensa ou recusada:</b> um código do CPF ou CNPJ, do WhatsApp, do telefone e do e-mail, da loja
+          e seus, por 12 meses, para evitar que um golpe volte com outro cadastro.
+        </li>
+        <li>
+          Esses códigos não mostram os dados, não servem para propaganda e são apagados sozinhos no fim do prazo.{" "}
+          <Link href="/privacidade#codigo" className="font-medium text-coral hover:underline">
+            Saiba mais e veja como pedir revisão
+          </Link>
+          .
         </li>
       </ul>
 

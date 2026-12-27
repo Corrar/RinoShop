@@ -5,12 +5,13 @@ import { hashPassword } from "./auth";
 import { OPEN_ORDER_STATUS } from "./constants";
 import { announce } from "./courier/notify";
 import { eraseCourier } from "./courier/purge";
-import { deactivateWalletCards } from "./google-wallet-sync";
+import { markHashes, saveMarks } from "./erased-marks";
+import { deactivateWalletCards, inBackground } from "./google-wallet-sync";
 import { retryLockConflict } from "./lock-retry";
 import { recalcStoreRating } from "./ratings";
 import { deleteUpload } from "./storage";
 import { notifyCourier } from "./push";
-import { cancelOpenOrders, closeStore, leaveCourierNetwork } from "./store-removal";
+import { cancelOpenOrders, closeStore, finishStoreRemoval, leaveCourierNetwork } from "./store-removal";
 
 /** nome que fica no histórico da loja depois que o cliente apaga a conta */
 export const REMOVED_CUSTOMER = "Cliente removido";
@@ -42,12 +43,29 @@ export type EraseResult =
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`);
 
+type Bought = { storeId: string; status: string; customerPhone: string; couponId: string | null; coupon: { oncePerCustomer: boolean; userId: string | null } | null };
+
+/** Marcas de quem comprou: de cada loja e de cada cupom de uma vez por cliente, com o que orders.ts confere. Cancelado não conta */
+function buyerMarks(user: { email: string; phone: string | null }, orders: readonly Bought[]): string[] {
+  const phones = { CUSTOMER: new Map<string, Set<string | null>>(), COUPON: new Map<string, Set<string | null>>() };
+  const add = (kind: keyof typeof phones, id: string, phone: string) => phones[kind].set(id, (phones[kind].get(id) ?? new Set([user.phone])).add(phone));
+  for (const o of orders) {
+    if (o.status === "CANCELLED") continue;
+    add("CUSTOMER", o.storeId, o.customerPhone);
+    // cupom pessoal (indicação) some com a conta: não há o que repetir
+    if (o.couponId && o.coupon?.oncePerCustomer && !o.coupon.userId) add("COUPON", o.couponId, o.customerPhone);
+  }
+  return (["CUSTOMER", "COUPON"] as const).flatMap((kind) => [...phones[kind]].flatMap(([id, set]) => markHashes(kind, id, { emails: [user.email], phones: [...set] })));
+}
+
 /**
  * LGPD e Play Store: apaga a conta. Serve ao próprio cliente, ao lojista e ao admin.
  *
  * - Pedidos feitos como cliente continuam no histórico da loja (relatórios, financeiro), mas
  *   sem nome, telefone, endereço, observações, respostas às perguntas do serviço nem link de
  *   acompanhamento. As respostas também saem do link da agenda (.ics), que lê o mesmo JSON.
+ * - Fica por 12 meses um código embaralhado (lib/erased-marks.ts) do e-mail e do WhatsApp, por loja em que a pessoa
+ *   comprou e por cupom de uma vez que usou: refazer a conta não repete o cupom. Ele não mostra o dado.
  * - Favoritas, avaliações, cartões fidelidade, aparelhos de aviso, logins com Google/Apple
  *   e links de senha vão embora.
  * - Motoboy da rede: dias futuros desmarcados (a loja é avisada), cadastro, foto e CPF apagados. Contrato fechado
@@ -66,6 +84,8 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
     where: { id: userId },
     select: {
       role: true,
+      email: true,
+      phone: true,
       stores: { select: { id: true, slug: true, status: true } },
       oauthAccounts: { where: { provider: "APPLE", refreshToken: { not: null } }, select: { refreshToken: true } },
     },
@@ -73,13 +93,13 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
   if (!row) return { ok: false, message: "Conta não encontrada." };
   if (row.role === "ADMIN") return { ok: false, message: "Conta de administrador não pode ser excluída. Mude o papel dela antes." };
 
-  const open = await db.order.count({ where: { userId, channel: "APP", status: { in: OPEN_ORDER_STATUS } } });
-  if (open > 0) {
-    return {
-      ok: false,
-      message: `Há ${plural(open, "um pedido", "pedidos")} em andamento feito${open === 1 ? "" : "s"} por esta conta. A loja ainda precisa do endereço e do telefone: espere concluir e tente de novo.`,
-    };
-  }
+  const mineOpen = { where: { userId, channel: "APP", status: { in: OPEN_ORDER_STATUS } } } as const;
+  const stillOpen = (open: number) => ({
+    ok: false as const,
+    message: `Há ${plural(open, "um pedido", "pedidos")} em andamento feito${open === 1 ? "" : "s"} por esta conta. A loja ainda precisa do endereço e do telefone: espere concluir e tente de novo.`,
+  });
+  const open = await db.order.count(mineOpen);
+  if (open > 0) return stillOpen(open);
   const live = row.stores.filter((s) => s.status !== "DELETED");
   if (live.length && !opts.cancelStoreOrders) {
     const storeOpen = await db.order.count({ where: { storeId: { in: live.map((s) => s.id) }, channel: "APP", status: { in: OPEN_ORDER_STATUS } } });
@@ -110,11 +130,20 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
 
   // cartões na Carteira do Google ficam inativos antes de os cartões sumirem do banco (nunca lança)
   await deactivateWalletCards({ userId });
-  const { ids: anonymizedOrders, dayIds } = await retryLockConflict(() => db.$transaction(async (tx) => {
-    // primeiro a rede de motoboys: a ordem das travas dela vem antes da equipe e dos pedidos
+  const erased = await retryLockConflict(() => db.$transaction(async (tx) => {
+    // a conta primeiro: um pedido que está entrando agora termina antes e é contado aqui, e nenhum outro entra depois
+    await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+    const late = await tx.order.count(mineOpen);
+    if (late > 0) return { late };
+    // depois a rede de motoboys: a ordem das travas dela vem antes da equipe e dos pedidos
     const { dayIds } = await eraseCourier(tx, userId, new Date());
-    const orders = await tx.order.findMany({ where: { userId }, select: { id: true } });
+    const orders = await tx.order.findMany({
+      where: { userId },
+      select: { id: true, storeId: true, status: true, customerPhone: true, couponId: true, coupon: { select: { oncePerCustomer: true, userId: true } } },
+    });
     const ids = orders.map((o) => o.id);
+    // antes de os pedidos perderem a conta e o WhatsApp
+    await saveMarks(tx, buyerMarks(row, orders));
 
     // "avise-me quando voltar" e o lembrete da sacola não guardam a conta, só o aparelho: saem os dos aparelhos que
     // esta conta já usou para algum aviso. Antes de apagar as linhas que dizem quais são
@@ -226,8 +255,14 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
       });
     }
     for (const storeId of new Set(reviewed.map((r) => r.storeId))) await recalcStoreRating(tx, storeId);
-    return { ids, dayIds };
+    return { late: 0, ids, dayIds };
   }));
+  if (erased.late) {
+    // a loja dela já saiu do ar: quem depende dela é avisado mesmo com a conta esperando o pedido
+    if (storeIds.length) inBackground(() => finishStoreRemoval(storeIds, cancelledOrders));
+    return stillOpen(erased.late);
+  }
+  const { ids: anonymizedOrders = [], dayIds = [] } = erased;
   // a loja fica sabendo que o motoboy combinado saiu
   for (const dayId of dayIds) announce({ kind: "DAY_CANCELLED", dayId });
   // fotos das avaliações: os arquivos saem junto com elas

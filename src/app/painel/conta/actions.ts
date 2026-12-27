@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { WEAK_PASSWORD_MESSAGE, weakPassword } from "@/lib/password-strength";
 import { createSession, destroySession, PASSWORD_MAX, PASSWORD_MIN, requireMerchant, setPasswordAndRotateSession, verifyPassword } from "@/lib/auth";
+import { phoneChangeRefusal } from "@/lib/account-phone";
 import { rateLimit, waitText } from "@/lib/rate-limit";
 import { db } from "@/lib/db";
 import { formToObject, invalid, type ActionState } from "@/components/painel/action-state";
@@ -19,6 +20,8 @@ export async function updateProfile(_prev: ActionState, fd: FormData): Promise<A
   const { user } = await requireMerchant();
   const parsed = profileSchema.safeParse(formToObject(fd));
   if (!parsed.success) return invalid(parsed.error);
+  const refused = await phoneChangeRefusal(user, parsed.data.phone);
+  if (refused) return { ok: false, message: refused, errors: { phone: [refused] } };
   const updated = await db.user.update({
     where: { id: user.id },
     data: { name: parsed.data.name, phone: parsed.data.phone },

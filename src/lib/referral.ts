@@ -7,6 +7,8 @@ import { dayEnd, localDayKey } from "./dates";
 import { storeZone, type StoreZone } from "./store-zone";
 import { couponHeadline } from "./cart";
 import { visibleStoreWhere } from "./billing";
+import { buyerOf, erasedPast } from "./coupon-past";
+import { hasMark } from "./erased-marks";
 import { sendPushToUser } from "./push";
 import { isStaffOf } from "./store-team";
 import { FRIEND_DAYS, REFERRAL_MONTH_MAX, REWARD_DAYS, referralCodeOf, type ReferralRules } from "./referral-rules";
@@ -91,19 +93,25 @@ export const linkRules = (l: FoundLink) => rulesOf(l.store);
 
 export type FriendCheck = "OK" | "SELF" | "TEAM" | "TAKEN" | "CUSTOMER";
 
-/** Este amigo pode aceitar? A indicação é só para quem nunca pediu nesta loja. */
-export async function friendCheck(link: FoundLink, friend: { id: string; phone?: string | null }): Promise<FriendCheck> {
+type Friend = { id: string; phone?: string | null };
+
+/**
+ * Este amigo pode aceitar? A indicação é só para quem nunca pediu nesta loja, nem com uma conta que apagou.
+ * Responde só pelos dados da própria conta, e trocar o WhatsApp dela tem limite (account-phone.ts).
+ */
+export async function friendCheck(link: FoundLink, friend: Friend): Promise<FriendCheck> {
   const phone = phoneDigits(friend.phone);
   if (link.userId === friend.id || (phone && phone === phoneDigits(link.user.phone))) return "SELF";
   if (await worksThere(friend.id, link.store)) return "TEAM";
-  const [taken, before] = await Promise.all([
+  const [taken, before, past] = await Promise.all([
     db.referral.count({ where: { storeId: link.store.id, friendId: friend.id } }),
     db.order.count({
       where: { storeId: link.store.id, status: { not: "CANCELLED" }, OR: [{ userId: friend.id }, ...(phone ? [{ customerPhone: phone }] : [])] },
       take: 1,
     }),
+    buyerOf(db, friend.id).then((who) => erasedPast(db, who, { stores: [link.store.id] })),
   ]);
-  return taken ? "TAKEN" : before ? "CUSTOMER" : "OK";
+  return taken ? "TAKEN" : before || past.stores.size ? "CUSTOMER" : "OK";
 }
 
 const REFUSED: Record<Exclude<FriendCheck, "OK">, string> = {
@@ -127,7 +135,7 @@ const personalCoupon = (storeId: string, tz: StoreZone, userId: string, r: Refer
 });
 
 /** O amigo aceita (num toque, nunca ao abrir o link): ganha o cupom do primeiro pedido */
-export async function acceptReferral(code: string, friend: { id: string; phone?: string | null }) {
+export async function acceptReferral(code: string, friend: Friend) {
   const link = await findReferralLink(code);
   if (!link) throw new ReferralError("Este convite não vale mais. A loja pode ter desligado a indicação.");
   const check = await friendCheck(link, friend);
@@ -148,7 +156,8 @@ export async function acceptReferral(code: string, friend: { id: string; phone?:
 
 /**
  * Pedido concluído: se é o primeiro de um amigo indicado, quem indicou ganha o cupom, uma vez só.
- * Não vale para o mesmo WhatsApp de quem indicou, abaixo do pedido mínimo, nem passando do limite do mês.
+ * Não vale para quem já foi cliente com uma conta que apagou, para o mesmo WhatsApp de quem indicou, abaixo do
+ * pedido mínimo, nem passando do limite do mês.
  */
 export async function rewardReferral(orderId: string): Promise<{ userId: string } | null> {
   const won = await db.$transaction(async (tx) => {
@@ -162,6 +171,8 @@ export async function rewardReferral(orderId: string): Promise<{ userId: string 
       select: { id: true, linkId: true, rewardedAt: true, createdAt: true, discountType: true, discountValue: true, minOrder: true, link: { select: { userId: true, user: { select: { phone: true } } } }, friend: { select: { name: true } }, store: { select: { name: true, slug: true, state: true } } },
     });
     if (!ref || ref.rewardedAt || ref.createdAt > o.createdAt || o.subtotal < (ref.minOrder ?? 0)) return null;
+    const who = await buyerOf(tx, o.userId);
+    if (await hasMark(tx, "CUSTOMER", o.storeId, { ...who, phones: [...(who.phones ?? []), o.customerPhone] })) return null;
     // trava o link: dois amigos concluindo juntos não passam do limite do mês
     await tx.$queryRaw`SELECT 1 FROM "ReferralLink" WHERE "id" = ${ref.linkId} FOR UPDATE`;
     const phone = phoneDigits(o.customerPhone);
@@ -203,17 +214,20 @@ export async function myCoupons(userId: string) {
     visibleStoreWhere(),
   ]);
   if (!rows.length) return [];
-  const [stores, bought] = await Promise.all([
+  const welcome = [...new Set(rows.filter((r) => r.firstOrderOnly).map((r) => r.store.id))];
+  const [stores, bought, past] = await Promise.all([
     db.store.findMany({ where: { AND: [visible, { id: { in: rows.map((r) => r.store.id) } }] }, select: { id: true } }),
     // cupom do primeiro pedido: quem já tem pedido (não cancelado) na loja não consegue mais usar, como em orders.ts
     db.order.findMany({
-      where: { userId, status: { not: "CANCELLED" }, storeId: { in: rows.filter((r) => r.firstOrderOnly).map((r) => r.store.id) } },
+      where: { userId, status: { not: "CANCELLED" }, storeId: { in: welcome } },
       distinct: ["storeId"],
       select: { storeId: true },
     }),
+    // e quem já foi cliente com uma conta que apagou
+    welcome.length ? buyerOf(db, userId).then((who) => erasedPast(db, who, { stores: welcome })) : null,
   ]);
   const up = new Set(stores.map((s) => s.id));
-  const customerOf = new Set(bought.map((o) => o.storeId));
+  const customerOf = new Set([...bought.map((o) => o.storeId), ...(past?.stores ?? [])]);
   return rows.filter((r) => up.has(r.store.id) && !(r.firstOrderOnly && customerOf.has(r.store.id)));
 }
 

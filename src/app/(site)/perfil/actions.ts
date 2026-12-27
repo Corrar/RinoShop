@@ -8,6 +8,7 @@ import { eraseAccount } from "@/lib/account-deletion";
 import { afterErase } from "@/lib/account-deletion-after";
 import { WEAK_PASSWORD_MESSAGE, weakPassword } from "@/lib/password-strength";
 import { createSession, destroySession, getCurrentUser, PASSWORD_MAX, PASSWORD_MIN, setPasswordAndRotateSession, verifyPassword } from "@/lib/auth";
+import { phoneChangeRefusal } from "@/lib/account-phone";
 import { rateLimit, waitText } from "@/lib/rate-limit";
 import { phoneDigits } from "@/lib/utils";
 
@@ -30,6 +31,8 @@ export async function updateAccount(_prev: ProfileState, formData: FormData): Pr
   if (!parsed.success) {
     return { ok: false, message: "Confira os campos destacados.", errors: z.flattenError(parsed.error).fieldErrors };
   }
+  const refused = await phoneChangeRefusal(user, parsed.data.phone);
+  if (refused) return { ok: false, message: refused, errors: { phone: [refused] } };
   const updated = await db.user.update({
     where: { id: user.id },
     data: { name: parsed.data.name, phone: parsed.data.phone || null },

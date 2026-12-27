@@ -39,6 +39,7 @@ import { myCoupons } from "@/lib/referral";
 import { expiresLabel } from "@/components/site/coupon-stub";
 import { listSavedAddresses, type SavedAddressView } from "@/lib/saved-addresses";
 import { ThemePicker } from "@/components/theme/theme-picker";
+import { ERASED_BUYER_TEXT, ERASED_STORE_TEXT } from "@/lib/legal";
 
 export const metadata: Metadata = { title: "Perfil" };
 
@@ -627,7 +628,7 @@ function SecurityTab({ user, courier, shop }: { user: CurrentUser; courier: { bo
         </div>
         <EverywhereForm />
       </Card>
-      <Card id="excluir" className="rise" title="Excluir conta" caption="Seus dados saem do Vitraa. Não dá para desfazer.">
+      <Card id="excluir" className="rise" title="Excluir conta" caption="Veja o que sai e o que fica. Não dá para desfazer.">
         {user.role === "ADMIN" ? (
           <p className="text-[12.5px] sm:text-[13.5px] leading-relaxed text-fg-2">
             Conta de administrador não se exclui por aqui: peça a outro admin para desativá-la em Usuários.
@@ -638,8 +639,15 @@ function SecurityTab({ user, courier, shop }: { user: CurrentUser; courier: { bo
               <li>· Apagamos seu cadastro, favoritas, avaliações, pedidos de orçamento e os avisos no celular.</li>
               <li>· Os pedidos ficam no histórico das lojas, mas sem seu nome, telefone, endereço, observações e respostas.</li>
               {user.role === "MERCHANT" && (
-                <li>· Sua loja sai do Vitraa junto e perde CNPJ/CPF, contatos e endereço. Os pedidos dela ficam no caixa, sem seus dados.</li>
+                <li>· Sua loja sai do Vitraa junto e perde CNPJ/CPF, contatos e endereço. Os pedidos dela ficam no caixa.</li>
               )}
+              <li>
+                · {ERASED_BUYER_TEXT}{" "}
+                <Link href="/privacidade#codigo" className="font-medium text-ink underline underline-offset-2">
+                  Saiba mais
+                </Link>
+              </li>
+              {user.role === "MERCHANT" && <li>· {ERASED_STORE_TEXT}</li>}
               <li>· Pedidos em andamento{user.role === "MERCHANT" ? ", seus ou da loja," : ""} precisam terminar antes.</li>
               {shop.map((line) => (
                 <li key={line} className="font-medium text-ink">· {line}</li>

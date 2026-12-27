@@ -116,7 +116,13 @@ export default async function PrivacyPage() {
         <li>
           Verificar lojas novas antes de aparecerem no app, para proteger os clientes de cadastros falsos (legítimo interesse).
         </li>
-        <li>Prevenir fraudes e abusos (limite de tentativas, bloqueio de contas) e corrigir erros do app.</li>
+        <li>
+          Prevenir fraudes e abusos (limite de tentativas, bloqueio de contas e o{" "}
+          <a href="#codigo" className="font-medium text-coral hover:underline">
+            código de conta excluída
+          </a>
+          ) e corrigir erros do app.
+        </li>
       </ul>
 
       <h2>Com quem compartilhamos</h2>
@@ -269,6 +275,40 @@ export default async function PrivacyPage() {
         Enquanto sua conta estiver ativa e pelo tempo necessário para obrigações legais. Pedidos feitos sem conta ficam
         acessíveis só por quem tem o link do pedido. Pedidos de orçamento são apagados com as fotos depois de 90 dias sem
         mudança; os aceitos, depois de 1 ano. Os prazos menores (IP, erros, localização) e os da rede de motoboys estão descritos acima.
+        Depois que a conta é excluída, em alguns casos fica por 12 meses um{" "}
+        <a href="#codigo" className="font-medium text-coral hover:underline">
+          código que não mostra os seus dados
+        </a>
+        .
+      </p>
+
+      <h2 id="codigo" className="scroll-mt-24">Código de conta excluída</h2>
+      <p>
+        Quando uma conta é excluída ou uma loja barrada sai do app, guardamos por 12 meses um código embaralhado de alguns dados,
+        só nos casos abaixo. O código não mostra os dados, não aparece para as lojas e não serve para propaganda. Ele só é
+        comparado com os dados de quem usa o app com conta, faz um pedido ou tem loja, para evitar golpe e uso repetido de cupom
+        e de indicação (legítimo interesse).
+      </p>
+      <ul>
+        <li>
+          <b>Quem já comprou pelo app:</b> código do WhatsApp e do e-mail da conta e do WhatsApp usado nos pedidos, para cada
+          loja em que comprou e cada cupom de uso único que usou. Quem volta com uma conta nova não repete cupom de primeira
+          compra ou de uso único, nem conta como amigo novo em &ldquo;Indique um amigo&rdquo;. O cupom é recusado na hora, e o
+          pedido pode ser feito sem ele.
+        </li>
+        <li>
+          <b>Loja suspensa ou recusada:</b> código do CPF ou CNPJ, do WhatsApp, do telefone e do e-mail, da loja e do dono. Se um
+          cadastro novo bater com o código, ele não é aprovado nem recusado pelo sistema: uma pessoa da equipe analisa e decide.
+        </li>
+        <li>
+          <b>Loja que sai em situação normal:</b> não guardamos código da loja. Se o dono também comprava pelo app, vale o
+          primeiro caso.
+        </li>
+      </ul>
+      <p>
+        Depois de 12 meses, o código é apagado sozinho. Acha que houve engano, por exemplo porque o seu número já foi de outra
+        pessoa? Peça a revisão: <LegalContact s={s} />. No cadastro de loja, uma pessoa revê e decide. No cupom, ajudamos você a
+        combinar outro desconto com a loja.
       </p>
 
       <h2>Seus direitos</h2>
@@ -277,7 +317,11 @@ export default async function PrivacyPage() {
         mesmo em Perfil › Segurança (lojista também em Minha conta, no painel). Ao excluir, apagamos cadastro, favoritas,
         avaliações, cartões fidelidade, pedidos de orçamento (com as fotos) e avisos no celular; os pedidos ficam no histórico da loja (obrigação fiscal e
         financeira), mas sem seu nome, telefone, endereço, observações e respostas. O perfil de motoboy também é
-        apagado; os contratos fechados ficam cifrados até o prazo deles. Se não conseguir entrar, veja{" "}
+        apagado; os contratos fechados ficam cifrados até o prazo deles. Em alguns casos fica, por 12 meses, um{" "}
+        <a href="#codigo" className="font-medium text-coral hover:underline">
+          código que não mostra os seus dados
+        </a>
+        . Se não conseguir entrar, veja{" "}
         <Link href="/excluir-conta" className="font-medium text-coral hover:underline">
           como excluir sua conta
         </Link>{" "}

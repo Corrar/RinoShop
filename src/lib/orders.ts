@@ -40,6 +40,7 @@ import {
 import { busyBlocks } from "@/lib/booking-server";
 import { alertBackInStockLater } from "@/lib/stock-alert";
 import { acceptingNow } from "@/lib/order-pause";
+import { buyerOf, erasedCouponUse } from "@/lib/coupon-past";
 import { rewardReferral } from "@/lib/referral";
 import { awardStamp, getRewardProduct, loyaltyStoreSelect, refundReward, spendReward } from "@/lib/loyalty-server";
 import { inBackground, syncWalletCard, syncWalletCardOf } from "@/lib/google-wallet-sync";
@@ -330,8 +331,8 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     });
     coupon = findCoupon(coupons, input.coupon);
   }
-  // cupom de boas-vindas: o cliente já tem pedido (não cancelado) nesta loja?
-  const returning = coupon?.firstOrderOnly && userId ? (await db.order.count({ where: { storeId: store.id, userId, status: { not: "CANCELLED" } } })) > 0 : false;
+  // cupom de boas-vindas: o cliente já tem pedido (não cancelado) nesta loja, também com uma conta que apagou?
+  const returning = coupon?.firstOrderOnly && userId ? await couponUsedBy(db, { ...coupon, oncePerCustomer: false, firstOrderOnly: true }, store.id, { userId }) : false;
   const neighborhood = mode === "DELIVERY" ? (input.neighborhood ?? "").replace(/\s+/g, " ").trim().slice(0, 60) : "";
   const quote = deliveryQuote(
     { deliveryFee: store.deliveryFee, deliveryZones: parseZones(store.deliveryZones), deliveryZonesOnly: store.deliveryZonesOnly },
@@ -931,6 +932,11 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
     // "Organizar cardápio" e a importação também travam a loja antes dos produtos. Com ordens
     // diferentes, dois envios juntos se esperavam para sempre e o banco derrubava um (deadlock).
     // Também garante que dois envios juntos não pegam a mesma última vaga da agenda.
+    // Antes de todas, a conta: quem está apagando a dele (eraseAccount) espera este pedido entrar, ou este não entra.
+    if (userId) {
+      const [account] = await tx.$queryRaw<{ active: boolean }[]>`SELECT "active" FROM "User" WHERE "id" = ${userId} FOR KEY SHARE`;
+      if (!account?.active) throw new OrderError("Esta conta não está mais ativa. Atualize a página e envie de novo.");
+    }
     await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${priced.storeId} FOR UPDATE`;
     // reenvio que esperou a trava enquanto o primeiro gravava: sai antes de gastar cupom, prêmio, vaga ou estoque
     if (await tx.order.findUnique({ where: { idemKey: input.idemKey }, select: { id: true } })) return null;
@@ -1068,7 +1074,10 @@ async function consumeCoupon(tx: Prisma.TransactionClient, couponId: string, sto
 const couponUsedText = (c: { firstOrderOnly: boolean }) =>
   c.firstOrderOnly ? `${FIRST_ORDER_ONLY_MESSAGE} Tire o cupom e envie de novo.` : "Você já usou este cupom. Tire o cupom e envie de novo.";
 
-/** Este cliente (conta ou WhatsApp) já gastou a vez dele neste cupom? Pedido cancelado não conta */
+/**
+ * Este cliente (conta ou WhatsApp) já gastou a vez dele neste cupom? Pedido cancelado não conta. Vale também o que ele
+ * usou com uma conta que apagou: pela conta, os dados dela (buyerOf); pelo pedido, o WhatsApp digitado.
+ */
 async function couponUsedBy(
   tx: Prisma.TransactionClient,
   coupon: { id: string; oncePerCustomer: boolean; firstOrderOnly: boolean },
@@ -1077,7 +1086,10 @@ async function couponUsedBy(
 ) {
   const status = { not: "CANCELLED" } as const;
   if (coupon.firstOrderOnly && (await tx.order.count({ where: { storeId, status, ...who } }))) return true;
-  return coupon.oncePerCustomer && (await tx.order.count({ where: { couponId: coupon.id, status, ...who } })) > 0;
+  if (coupon.oncePerCustomer && (await tx.order.count({ where: { couponId: coupon.id, status, ...who } }))) return true;
+  if (!coupon.firstOrderOnly && !coupon.oncePerCustomer) return false;
+  if ("customerPhone" in who) return erasedCouponUse(tx, coupon, storeId, { phones: [who.customerPhone] });
+  return erasedCouponUse(tx, coupon, storeId, await buyerOf(tx, who.userId));
 }
 
 /** O WhatsApp do pedido já usou o cupom (com outra conta ou sem conta)? A trava do cupom é a de consumeCoupon */

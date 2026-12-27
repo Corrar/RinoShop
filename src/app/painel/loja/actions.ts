@@ -20,6 +20,10 @@ import { storeSavedMessage } from "@/lib/store-live";
 import { parseSocial, type SocialKey } from "@/lib/socials";
 import { storePixKeyInput } from "@/lib/order-pix";
 import { rateLimit } from "@/lib/rate-limit";
+import { SUSPENDED_CONTACT } from "@/lib/account-phone";
+import { notifyAdmins } from "@/lib/push";
+import { phoneDigits } from "@/lib/utils";
+import { sameAsBannedStore } from "@/lib/store-verification/checks";
 import { verificationEnabled, verificationRunning, verifyStore } from "@/lib/store-verification/run";
 import { keyFieldsChanged, liveRecheckNeeded } from "@/lib/store-verification/when";
 import { deliveryFieldsOnSave } from "@/lib/store-delivery";
@@ -207,6 +211,12 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
   // a loja como vai ficar: daqui para baixo se compara com ela, não com os valores antigos que a tela mandou
   const next = { ...store, ...data };
 
+  const newPhones = (["whatsapp", "phone"] as const).filter((k) => phoneDigits(store[k]) !== phoneDigits(next[k]));
+  if (store.status === "SUSPENDED") {
+    const stuck = [...newPhones, ...((store.email ?? "") !== (next.email ?? "") ? (["email"] as const) : [])];
+    if (stuck.length) return { ok: false, message: SUSPENDED_CONTACT, errors: Object.fromEntries(stuck.map((k) => [k, [SUSPENDED_CONTACT]])) };
+  }
+
   const moved = store.address !== next.address || store.neighborhood !== next.neighborhood;
   // "Usar a localização atual" na loja: o GPS vira o pino (mais certo que achar o endereço no mapa).
   // Só vale perto da cidade da loja; fora disso o formulário é ignorado e o endereço é procurado como sempre.
@@ -252,6 +262,17 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
       after(() => verifyStore(storeId, { trigger: "edit" }).then(() => undefined));
     }
   }
+
+  // loja no ar passou a usar o contato de uma loja barrada: ela segue no ar e o admin é avisado
+  if (store.status === "ACTIVE" && newPhones.length && (await sameAsBannedStore({ document: null, whatsapp: newPhones.includes("whatsapp") ? next.whatsapp : null, phones: newPhones.map((k) => next[k]) })))
+    after(() =>
+      notifyAdmins({
+        title: `Loja no ar para revisar · ${next.name}`,
+        body: "Ela trocou o contato por um que era de loja suspensa ou recusada. Continua no ar: confira se está tudo certo.",
+        url: `/admin/lojas/${store.id}`,
+        tag: `vitraa-loja-${store.id}`,
+      }),
+    );
 
   // nome, logo, capa ou cor mudaram: os cartões na Carteira do Google mudam junto
   const lookChanged = (["name", "logoUrl", "coverUrl"] as const).some((k) => (store[k] ?? null) !== (next[k] ?? null));

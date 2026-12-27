@@ -1,6 +1,7 @@
 import "server-only";
 import { purgeCourier } from "./courier/purge";
 import { db } from "./db";
+import { purgeMarks } from "./erased-marks";
 import { ERROR_KEEP_DAYS } from "./monitoring";
 import { purgeQuotes } from "./quotes";
 import { sweepClosedStores } from "./store-removal";
@@ -17,6 +18,7 @@ import { pruneContacts } from "./whatsapp/store";
  * - pedidos de orçamento (com as fotos): parado ou encerrado sai em QUOTE_KEEP_DAYS; aceito, em
  *   QUOTE_ACCEPTED_KEEP_DAYS, contados da última mudança;
  * - limite de tentativas: janelas vencidas saem;
+ * - marca de conta apagada (lib/erased-marks.ts): sai no fim dos 12 meses. Também roda em /api/cron/agendados;
  * - denúncia sem conta: o código derivado do IP sai depois de um dia (a denúncia fica na fila);
  * - erros do app: saem ERROR_KEEP_DAYS dias depois da última vez;
  * - WhatsApp da loja: contato (número e nome) sem mensagem há 90 dias sai;
@@ -52,6 +54,7 @@ export async function purgeOldData(now = new Date()) {
   const errorsDeleted = await db.errorLog.deleteMany({ where: { lastAt: { lt: new Date(t - ERROR_KEEP_DAYS * DAY_MS) } } });
   const quotes = await purgeQuotes(now);
   const windows = await db.rateLimit.deleteMany({ where: { resetAt: { lt: now } } });
+  const erasedMarks = await purgeMarks(now);
   const whatsappContacts = await pruneContacts(now);
   const closedStores = await sweepClosedStores(now);
   return {
@@ -63,6 +66,7 @@ export async function purgeOldData(now = new Date()) {
     errorsDeleted: errorsDeleted.count,
     quotes,
     rateWindows: windows.count,
+    erasedMarks,
     whatsappContacts,
     closedStores,
     courier,

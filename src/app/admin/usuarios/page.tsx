@@ -37,8 +37,8 @@ function EraseButton({ id, role, courierDays, compact }: { id: string; role: str
       confirmLabel="Excluir conta"
       confirm={
         role === "MERCHANT"
-          ? `Excluir a conta e fechar a loja? Pedidos em andamento são cancelados, os dados pessoais e o CNPJ/CPF saem e não dá para desfazer.${days}`
-          : `Excluir a conta? Os pedidos ficam sem nome, telefone e endereço, e não dá para desfazer.${days}`
+          ? `Excluir a conta e fechar a loja? Pedidos em andamento são cancelados, os dados pessoais e o CNPJ/CPF saem e não dá para desfazer. Se a pessoa já comprou, ou se a loja está suspensa ou recusada, fica um código por 12 meses que não mostra os dados.${days}`
+          : `Excluir a conta? Os pedidos ficam sem nome, telefone e endereço, e não dá para desfazer. Se a pessoa já comprou, fica um código por 12 meses que não mostra os dados.${days}`
       }
     >
       {compact ? "Excluir" : "Excluir conta"}
