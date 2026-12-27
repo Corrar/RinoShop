@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ProductImport } from "@/components/painel/product-import";
 import { catalogExamples } from "@/lib/catalog-examples";
-import { decodeSheet, importSection, parseProductSheet } from "@/lib/product-import";
+import { decodeSheet, importSection, importText, parseProductSheet } from "@/lib/product-import";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
 
@@ -49,6 +49,30 @@ describe("decodeSheet: arquivo salvo pelo Excel", () => {
   it("“Texto Unicode” do Excel (UTF-16)", () => {
     const { rows } = read(Buffer.from("\ufeffNome\tPreço\nPão de queijo\t5,00", "utf16le"));
     expect(rows[0]).toMatchObject({ name: "Pão de queijo", price: 500 });
+  });
+});
+
+describe("importText: a mensagem depois de salvar", () => {
+  const text = (created: number, updated: number, over: { cut?: number; kept?: number; groups?: string[] } = {}, max: number | null = null) => importText({ created, updated, cut: 0, ...over }, max);
+
+  it("itens novos, atualizados e adicionais numa frase só, no singular e no plural", () => {
+    expect(text(25, 1)).toBe("Pronto: 25 itens novos e 1 atualizado.");
+    expect(text(1, 3)).toBe("Pronto: 1 item novo e 3 atualizados.");
+    expect(text(0, 1)).toBe("Pronto: 1 item atualizado.");
+    expect(text(0, 2)).toBe("Pronto: 2 itens atualizados.");
+    expect(text(25, 1, { groups: ["Carnes", "Molhos"] })).toBe("Pronto: 25 itens novos, 1 atualizado e 2 grupos de adicionais.");
+    expect(text(5, 0, { groups: ["Molhos"] })).toBe("Pronto: 5 itens novos e o grupo “Molhos”.");
+  });
+
+  it("só adicionais, ou nada", () => {
+    expect(text(0, 0, { groups: ["Molhos"] })).toBe("Pronto: o grupo “Molhos” foi salvo.");
+    expect(text(0, 0, { groups: ["Molhos", "Carnes"] })).toBe("Pronto: 2 grupos de adicionais salvos.");
+    expect(text(0, 0)).toBe("Pronto: nada mudou.");
+  });
+
+  it("o que ficou de fora do plano e o que ficou com o preço de antes", () => {
+    expect(text(3, 0, { cut: 1, kept: 1 }, 3)).toBe("Pronto: 3 itens novos. 1 ficou de fora pelo limite do seu plano (3 produtos). 1 com preço por quantidade, medida ou sabor ficou com o preço de antes: mude dentro do item.");
+    expect(text(3, 0, { cut: 2 }, 3)).toContain("2 ficaram de fora");
   });
 });
 

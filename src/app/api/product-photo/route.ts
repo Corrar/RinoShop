@@ -1,19 +1,16 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { ownerStoreKind, ownerStoreStatus, storeCanUseAi, takeAiBudget } from "@/lib/ai-budget-server";
+import { ownerStoreKind, ownerStoreStatus, storeCanUseAi } from "@/lib/ai-budget-server";
 import { importSection } from "@/lib/product-import";
 import { readProducts } from "@/lib/product-photo/agent";
 import { handlePhotoRequest } from "@/lib/product-photo/handle";
 import { productPhotoEnabled } from "@/lib/product-photo/enabled";
+import { backPhotoReads, photoTries, takePhotoReads } from "@/lib/product-photo/tries";
+import { makeTicket } from "@/lib/product-photo/ticket";
 
-export const maxDuration = 90;
-
-const enabled = () => productPhotoEnabled();
-/** teto de gasto: leituras por dia no total (PRODUCT_PHOTO_DAILY_LIMIT; padrão 100) */
-const dailyLimit = () => {
-  const n = Number(process.env.PRODUCT_PHOTO_DAILY_LIMIT);
-  return Number.isFinite(n) && n >= 0 ? n : 100;
-};
+// igual nas três rotas de IA com cancelamento (vercel.json): assim elas dividem uma função só na Vercel, que limita o total
+// (a leitura tem prazo próprio de 75 s)
+export const maxDuration = 120;
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
@@ -27,13 +24,16 @@ export async function POST(request: Request) {
       signal: request.signal,
     },
     {
-      enabled,
-      // uma unidade por foto: cada foto vira uma chamada ao modelo
-      limit: (userId, photos) => takeAiBudget("product-photo", userId, { perHour: 10, perDay: dailyLimit() }, photos),
+      enabled: () => productPhotoEnabled(),
+      // uma unidade por chamada ao modelo: cada foto, ou cada 2 páginas do PDF. A conferência não gasta outra (bilhete)
+      limit: takePhotoReads,
+      back: backPhotoReads,
+      tries: photoTries,
       // mesma regra do envio de fotos: loja recusada, suspensa ou excluída não usa
       active: async (userId) => storeCanUseAi(await ownerStoreStatus(userId)),
       // sem seção na foto, vale o mesmo nome da planilha e do formulário
-      ask: async (images, signal) => readProducts(images, undefined, signal, importSection(await ownerStoreKind(user!.id))),
+      ask: async (sources, signal) => readProducts(sources, undefined, signal, importSection(await ownerStoreKind(user!.id))),
+      ticket: (userId, sources) => makeTicket(userId, sources),
     },
   );
   return NextResponse.json(r.json, { status: r.status });

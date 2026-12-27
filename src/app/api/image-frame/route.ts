@@ -4,7 +4,9 @@ import { ownerStoreStatus, storeCanUseAi, takeAiBudget } from "@/lib/ai-budget-s
 import { askFrame } from "@/lib/image-frame/agent";
 import { handleFrameRequest } from "@/lib/image-frame/handle";
 
-export const maxDuration = 30;
+// igual nas três rotas de IA com cancelamento (vercel.json): assim elas dividem uma função só na Vercel, que limita o total
+// (o pedido ao modelo tem prazo próprio de 11 s)
+export const maxDuration = 120;
 
 /** liga com a chave da Anthropic; IMAGE_FRAME_AI=0 desliga só o enquadramento */
 const enabled = () => Boolean(process.env.ANTHROPIC_API_KEY?.trim()) && process.env.IMAGE_FRAME_AI !== "0";

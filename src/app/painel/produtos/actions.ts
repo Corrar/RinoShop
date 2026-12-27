@@ -9,7 +9,7 @@ import { getStoreLimits } from "@/lib/billing";
 import { db } from "@/lib/db";
 import { checked, formToObject, invalid, zodErrors, type ActionState } from "@/components/painel/action-state";
 import { imageUrl, moneyField, multilineText, requiredMoney } from "@/components/painel/schemas";
-import { importSection, parseProductSheet } from "@/lib/product-import";
+import { importSection, importText, parseProductSheet } from "@/lib/product-import";
 import { parseOptionGroups } from "@/lib/cart";
 import { AddonError, STORE_BUSY, STORE_TX, finalItemOptions, readItemOptions } from "@/lib/addons-server";
 import { isTooBusy } from "@/lib/lock-retry";
@@ -23,11 +23,14 @@ import { readWire } from "@/components/painel/charge/wire-schema";
 import { publicStoreHref } from "@/lib/store-live";
 import { parseSaleHours, saleHoursError, type SaleWindow } from "@/lib/sale-hours";
 import { readServiceFields } from "@/lib/service-product";
-import { storeKindOf } from "@/lib/verticals";
+import { servesPeople, storeKindOf } from "@/lib/verticals";
 import { saveMenuOrderFor, type MenuEdits } from "@/lib/menu-order-server";
 import { sectionOf } from "@/lib/menu-order";
 import { lockStore, saveImportRows } from "@/lib/product-import-save";
-import { validatePhotoRows } from "@/lib/product-photo/rows";
+import { AskGroups, photoNotes, savePhotoImport, type GroupQuestion } from "@/lib/addon-import-server";
+import { addonsChanged } from "@/lib/addons-refresh";
+import { validatePhotoAddons, type PhotoAddons } from "@/lib/product-photo/groups";
+import { validatePhotoRows, type PhotoRow } from "@/lib/product-photo/rows";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { productLimitMessage } from "@/lib/plan-rules";
 import { setProductAvailable } from "@/lib/product-availability";
@@ -311,7 +314,7 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
   if (id && fd.get("proximo") === "semfoto") {
     const list = await db.product.findMany({
       where: { storeId: store.id },
-      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
       select: { id: true, imageUrl: true },
     });
     const next = nextWithoutPhoto(list, id);
@@ -354,7 +357,15 @@ export async function deleteProduct(id: string): Promise<{ ok: false; message: s
   redirect("/painel/produtos?salvo=removido");
 }
 
-export type ImportState = { ok: boolean; message: string; created?: number; updated?: number } | null;
+export type ImportState = {
+  ok: boolean;
+  message: string;
+  created?: number;
+  updated?: number;
+  /** só do cadastro por foto. ASK: responda cada grupo de `ask` (into) e mande de novo; CONFIRM: a mensagem é uma pergunta, mande de novo com `sure`; CHANGED: recarregue os grupos da loja */
+  code?: "ASK" | "CONFIRM" | "CHANGED";
+  ask?: GroupQuestion[];
+} | null;
 
 /**
  * Importa produtos de uma planilha colada/CSV. Produtos com o mesmo nome são
@@ -371,27 +382,32 @@ export async function importProducts(text: string, defaultSection: string): Prom
   const limits = await getStoreLimits(store.id);
   const saved = await saveImportRows(store.id, rows, limits.maxProducts);
   revalidate(store.slug);
-  return importMessage(saved, limits.maxProducts);
+  return { ok: true, created: saved.created, updated: saved.updated, message: importText(saved, limits.maxProducts) };
 }
 
-function importMessage({ created, updated, cut, kept = 0 }: Awaited<ReturnType<typeof saveImportRows>>, max: number | null): ImportState {
-  const parts = [created && `${created} produto(s) novo(s)`, updated && `${updated} atualizado(s)`].filter(Boolean);
-  return {
-    ok: true,
-    created,
-    updated,
-    message: `Pronto: ${parts.join(" e ") || "nada mudou"}.` + (cut ? ` ${cut} ficaram de fora pelo limite do seu plano (${max} produtos).` : "") +
-      (kept ? ` ${kept} com preço por quantidade, medida ou sabor ${kept === 1 ? "ficou" : "ficaram"} com o preço de antes: mude dentro do item.` : ""),
-  };
-}
-
-/** Salva a lista que o lojista conferiu no cadastro por foto (o servidor confere tudo de novo). */
-export async function importPhotoProducts(rows: unknown): Promise<ImportState> {
+/**
+ * Salva a lista que o lojista conferiu no cadastro por foto: produtos, grupos de adicionais e ligações juntos, ou nada.
+ * O servidor confere tudo de novo. `addons` vem de photoAddons (product-photo/client.ts).
+ */
+export async function importPhotoProducts(rows: PhotoRow[], addons?: PhotoAddons): Promise<ImportState> {
   const { store } = await requireMerchant();
-  const checked = validatePhotoRows(rows, importSection(storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices })));
+  const groups = validatePhotoAddons(addons);
+  if (!groups.ok) return { ok: false, message: groups.message };
+  const kind = storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices });
+  // foto só com a lista de adicionais: não há produto para salvar, e tudo bem
+  const only = groups.value.groups.length > 0 && Array.isArray(rows) && !rows.length;
+  const checked = only ? { ok: true as const, rows: [] } : validatePhotoRows(rows, importSection(kind), { serves: servesPeople(store.category?.slug ?? ""), lead: kind !== "service" });
   if (!checked.ok) return { ok: false, message: checked.message };
   const limits = await getStoreLimits(store.id);
-  const saved = await saveImportRows(store.id, checked.rows, limits.maxProducts, { bySection: true });
-  revalidate(store.slug);
-  return importMessage(saved, limits.maxProducts);
+  try {
+    const saved = await savePhotoImport(store.id, checked.rows, groups.value, limits.maxProducts);
+    revalidate(store.slug);
+    addonsChanged(store.slug, saved.back);
+    const { created, updated } = saved;
+    return { ok: true, created, updated, message: [importText({ ...saved, groups: saved.groups.map((g) => g.name) }, limits.maxProducts), photoNotes(saved)].filter(Boolean).join(" ") };
+  } catch (e) {
+    if (e instanceof AskGroups) return { ok: false, code: "ASK", message: e.message, ask: e.ask };
+    if (e instanceof AddonError) return { ok: false, message: e.message, ...(e.extra.code ? { code: e.extra.code } : {}) };
+    throw e;
+  }
 }

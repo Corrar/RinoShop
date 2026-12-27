@@ -110,3 +110,16 @@ describe("a partir de", () => {
     expect(keepsFrom("FIXED", undefined)).toBe(false);
   });
 });
+
+describe("nome completo na foto, só o sabor na loja", () => {
+  const loja = [p("carne", "Carne", "Pastéis"), p("doce", "Doce de leite", "Pizzas doces"), p("pizza", "Calabresa", "Pizzas")];
+  it.each([
+    ["Pastel de carne", "Pastéis", "carne"], ["Pizza doce de leite", "Pizzas doces", "doce"], ["Pizza Calabresa", "Pizzas", "pizza"],
+    ["Pastel de carne especial", "Pastéis", null], ["Pastel de carne", "Salgados", null], ["Esfiha de carne", "Pastéis", null],
+  ])("%s em %s", (name, section, id) => expect(place(loja, name, section)).toEqual([name, id]));
+  it("vale ao contrário; com os dois na loja, cada um é o seu", () => {
+    expect(place([p("x", "Pastel de Carne", "Pastéis")], "Carne", "Pastéis")).toEqual(["Carne", "x"]);
+    expect(place([...loja, p("x", "Pastel de carne", "Pastéis")], "Pastel de carne", "Pastéis")).toEqual(["Pastel de carne", "x"]);
+    expect(place([p("a", "Carne", "Pastéis"), p("b", "Pastel carne", "Pastéis")], "Pastel de carne", "Pastéis")).toEqual(["Pastel de carne", null]);
+  });
+});

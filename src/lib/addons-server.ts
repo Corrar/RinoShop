@@ -1,4 +1,5 @@
 import "server-only";
+import { isDeepStrictEqual } from "node:util";
 import { Prisma } from "@prisma/client";
 import {
   MAX_ADDON_GROUPS, adoptCopy, applyLinks, canShare, checkAddonGroup, copyOf, dropCopy, findRepeats, linkCopy, looseCopy, newAddonId, ownGroups, ownTwin, placeOf, readAddonGroup, readPlaces, rewriteCopy, saleChange, sameKey, shortGroups, unlinkCopy,
@@ -64,9 +65,9 @@ async function inStore<T>(storeId: string, fn: (tx: Tx) => Promise<T>): Promise<
 }
 
 const rowSelect = { id: true, name: true, min: true, max: true, choices: true, rev: true } as const;
-type Row = AddonGroupData & { rev: number };
+export type Row = AddonGroupData & { rev: number };
 
-async function readRows(tx: Tx, storeId: string): Promise<Row[]> {
+export async function readRows(tx: Tx, storeId: string): Promise<Row[]> {
   const rows = await tx.addonGroup.findMany({ where: { storeId }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }], select: rowSelect });
   return rows.flatMap((r) => {
     const g = readAddonGroup(r);
@@ -125,12 +126,13 @@ async function apply(tx: Tx, storeId: string, g: Pick<AddonGroupData, "name" | "
     ];
     if (ask.length) throw new AddonError(ask.join(" "), { code: "CONFIRM" });
   }
-  await writeOptions(tx, storeId, changes.map((c) => ({ id: c.item.id, options: c.next })));
+  // o que já está igual não é regravado: importar a mesma lista de novo passa por todos os itens
+  await writeOptions(tx, storeId, changes.filter((c) => !isDeepStrictEqual(c.item.options, c.next)).map((c) => ({ id: c.item.id, options: c.next })));
   return seen.filter((c) => c.back).map((c) => c.item.id);
 }
 
 /** Grava o grupo e reescreve a cópia de cada item ligado; devolve como a página mostra */
-async function commit(tx: Tx, storeId: string, g: AddonGroupData, { bump = true, sure = false, blockedText }: { bump?: boolean; sure?: boolean; blockedText?: (n: number) => string } = {}): Promise<AddonView> {
+export async function commit(tx: Tx, storeId: string, g: AddonGroupData, { bump = true, sure = false, blockedText }: { bump?: boolean; sure?: boolean; blockedText?: (n: number) => string } = {}): Promise<AddonView> {
   const items = await linkedItems(tx, storeId, g.id);
   const back = await apply(tx, storeId, g, items.map((item) => ({ item, next: rewriteCopy(item.options, g) })), sure, blockedText);
   const row = await tx.addonGroup.update({
@@ -143,7 +145,7 @@ async function commit(tx: Tx, storeId: string, g: AddonGroupData, { bump = true,
 
 const view = (g: Row, productIds: string[]): AddonView => ({ ...g, productIds, short: shortGroups([copyOf(g)]).length > 0 });
 
-async function insert(tx: Tx, storeId: string, g: Omit<AddonGroupData, "id">, old?: { id: string; sortOrder: number }): Promise<AddonGroupData> {
+export async function insert(tx: Tx, storeId: string, g: Omit<AddonGroupData, "id">, old?: { id: string; sortOrder: number }): Promise<AddonGroupData> {
   const all = await tx.addonGroup.aggregate({ where: { storeId }, _count: { _all: true }, _max: { sortOrder: true } });
   if (all._count._all >= MAX_ADDON_GROUPS) throw new AddonError(`São até ${MAX_ADDON_GROUPS} grupos de adicionais por loja. Apague um que não usa mais.`);
   const id = old?.id ?? newAddonId();
@@ -297,7 +299,7 @@ const ids = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((
 
 type LinkOptions = { sure?: boolean; /** itens em que o grupo só deles, de mesmo nome, dá lugar ao da loja */ swap?: string[]; /** de um "Desfazer": volta para o mesmo lugar */ places?: Map<string, ItemPlace> };
 
-async function link(tx: Tx, storeId: string, g: Row, add: string[], remove: string[], { sure = false, swap = [], places = new Map() }: LinkOptions = {}): Promise<LinkResult> {
+export async function link(tx: Tx, storeId: string, g: Row, add: string[], remove: string[], { sure = false, swap = [], places = new Map() }: LinkOptions = {}): Promise<LinkResult> {
   const out = new Set(remove);
   const change = new Set(swap);
   const all = add.length + remove.length ? await tx.product.findMany({ where: { storeId, id: { in: [...add, ...remove] } }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }], select: itemSelect }) : [];

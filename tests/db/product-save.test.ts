@@ -57,6 +57,16 @@ afterAll(async () => {
   await db.$disconnect();
 });
 
+describe("saveProduct: colocando fotos", () => {
+  it("itens criados no mesmo instante: o próximo sem foto é sempre o mesmo, na ordem fixa", async () => {
+    // gravados do último id para o primeiro: sem o desempate, viriam nessa ordem
+    const others = ["c", "b", "a"].map((x) => `zz-${x}-${randomUUID()}`);
+    const createdAt = new Date(Date.now() + 1000);
+    await db.product.createMany({ data: others.map((x) => ({ id: x, storeId, name: x, price: 1000, section: "Doces", createdAt })) });
+    await expect(saveProduct(null, form({ proximo: "semfoto" }))).rejects.toMatchObject({ to: `/painel/produtos/${others[2]}?proximo=semfoto` });
+  });
+});
+
 describe("saveProduct: estoque e venda", () => {
   it("estoque novo com À venda ligado volta à venda e avisa quem esperava", async () => {
     expect((await save({ stock: "20", stockBefore: "0", available: "on", availableBefore: "0" })).ok).toBe(true);

@@ -27,7 +27,7 @@ export function DraftNotice({
       <button
         type="button"
         onClick={onDiscard}
-        className="inline-flex h-9 shrink-0 items-center rounded-full bg-sunken px-3.5 text-[13px] font-semibold text-ink transition-[transform,background-color] duration-200 ease-spring hover:bg-hover active:scale-[.96]"
+        className="inline-flex h-11 shrink-0 items-center rounded-full bg-sunken px-3.5 text-[13px] font-semibold text-ink transition-[transform,background-color] duration-200 ease-spring hover:bg-hover active:scale-[.96]"
       >
         Descartar
       </button>

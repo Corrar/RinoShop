@@ -54,6 +54,13 @@ describe("alterações não salvas", () => {
     expect(confirm).not.toHaveBeenCalled();
   });
 
+  it("a tela pode dizer com as palavras dela o que se perde", () => {
+    confirm.mockReturnValue(true);
+    askBeforeLeaving(click("https://vitraa.teste/painel/pedidos"), false, "Ainda estou lendo.");
+    askBeforeLeaving(click("https://vitraa.teste/painel/pedidos"), false);
+    expect(confirm.mock.calls.map(([text]) => text)).toEqual(["Ainda estou lendo.", expect.stringContaining("alterações não salvas")]);
+  });
+
   it("samePage: outro assunto da mesma tela não pergunta", () => {
     askBeforeLeaving(click("https://vitraa.teste/painel/produtos/novo?secao=fotos"), true);
     expect(confirm).not.toHaveBeenCalled();

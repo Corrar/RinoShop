@@ -89,16 +89,23 @@ const FOR_PET = /\bpara (caes|cao|cachorros?|gatos?|pets?)\b|\bracao\b/;
 
 const DRINK_WORD = "agua(?! (micelar|de colonia|termal|sanitaria|oxigenada|perfumada))|refrigerantes?|refri|cervejas?|sucos?|coca|guarana|fanta|sprite|pepsi|energeticos?|h2oh|kuat|tonica|skol|brahma|heineken|chopp?|vinhos?|bebidas?";
 const DRINK = new RegExp(`\\b(${DRINK_WORD})\\b`);
-const DRINK_FIRST = new RegExp(`^(${DRINK_WORD})\\b`);
+/** só dizem bebida no começo do nome: "Bolo de café" e "Trufa de caipirinha" são doce */
+const DRINK_START = "cafes?(?! (da|de) (manha|tarde)| colonial|.*(\\d ?k?g\\b|\\bmoido|\\bem (po|graos)\\b|\\bsoluvel))|cafezinho|cappuccino|capuccino|expresso|cha(?! (de (dentro|fora|bebe|panela|cozinha|lingerie)|da tarde|bar|revelacao|.*\\d ?k?g\\b))|limonadas?|sodas?(?! caustica)|caipi(rinhas?|roskas?|vodkas?|frutas?)|vitaminas? de|detox(?! (capilar|facial|corporal))|long neck";
+const DRINK_FIRST = new RegExp(`^(${DRINK_WORD}|${DRINK_START})\\b`);
+/** seção que só tem bebida: "Sucos detox", mas não "Vinhos e queijos" */
+const DRINK_SECTION = /^(bebidas?|sucos?|refrigerantes?|cervejas?|chopps?|drinks?|aguas?|vinhos?|chas|coqueteis|caipirinhas?|limonadas?|energeticos?|detox)\b(?!.*\bcombos?\b)(?!.* e (?!bebida|suco|refri|cerveja|chopp|drink|agua|vinho|chas?\b|cafes?\b|caipi|limonada|soda|energetico|vitamina|quente|gelad|natura))/;
 const VOLUME = /\blata\b|\d ?(ml|l|litros?)\b/;
 
 /** Bebida avulsa? "X-bacon + refri" é lanche, "Copo 300ml" de açaí é açaí e "Creme 300ml" é creme */
-export function isDrink(p: Named): boolean {
+export const isDrink = (p: Named): boolean => drinkName(p) || (sells(p, "food") && !p.name.includes("+") && !/\bcombo\b/.test(normalize(p.name)) && DRINK_SECTION.test(normalize(p.section)));
+
+/** o nome já diz que é bebida */
+function drinkName(p: Named): boolean {
   if (!sells(p, "food")) return false;
   const name = normalize(p.name);
   if (DRINK_FIRST.test(name)) return true;
   if (p.name.includes("+") || /\bcombo\b|\bcom\b|\be\b/.test(name)) return false;
-  return DRINK.test(name) || (VOLUME.test(name) && /bebida|cerveja|refri/.test(normalize(p.section)));
+  return DRINK.test(name) || /\blong neck\b/.test(name) || (VOLUME.test(name) && /bebida|cerveja|refri/.test(normalize(p.section)));
 }
 
 /** Tipo pelo nome; sem pista no nome (ou quando ele é só o sabor), pela seção do cardápio */
@@ -119,11 +126,11 @@ export function typeOf(p: Named): ProductType | null {
   }
   const bySection = allowed.find((t) => t.test.test(section)) ?? null;
   if (byName) {
-    const flavor = bySection && FLAVORED.has(bySection.slug) && !bySection.test.test(name) && !byName.test.test(section) && !isDrink(p);
+    const flavor = bySection && FLAVORED.has(bySection.slug) && !bySection.test.test(name) && !byName.test.test(section) && !drinkName(p);
     return flavor ? bySection : byName;
   }
   // "Refrigerante" em "Pizzas e bebidas" não é uma pizza
-  return isDrink(p) ? null : bySection;
+  return drinkName(p) ? null : bySection;
 }
 
 /** "Carne" sozinho não diz o que é: vira "Pastel · Carne". O nome que já diz fica como a loja escreveu. */
