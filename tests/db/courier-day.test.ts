@@ -490,7 +490,8 @@ describe("chegou, e a loja não conferiu na porta", () => {
 
   it("a loja calada: depois do prazo, ele toca em 'ainda não recebi', e a loja precisa responder", async () => {
     const x = await over();
-    expect(await d.markUnpaid(x.id, x.r, NOW)).toMatchObject(no); // o prazo combinado ainda não passou
+    // o trabalho acabou há 1 h e o prazo é o fim daquele dia: logo depois da meia-noite, NOW já é o dia seguinte
+    expect(await d.markUnpaid(x.id, x.r, inMs(-HOUR))).toMatchObject(no);
     const at = inMs(3 * DAY);
     expect((await viewOf(x.id, "COURIER", at)).can.unpaid).toBe(true);
     expect(await d.markUnpaid(x.id, x.r, at)).toMatchObject({ ok: true });

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type RefObject } from "react";
 import { ChevronLeft, Share, Star, X } from "lucide-react";
 import { Emoji } from "@/components/brand/emoji";
 import { StoreLogo } from "@/components/brand/store-visuals";
+import { VerifiedBadge } from "@/components/brand/verified-badge";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { systemBar } from "@/components/theme/bar-color";
 import { UploadedImage } from "@/components/ui/uploaded-image";
@@ -112,7 +113,10 @@ function StorePill({ className, pillRef }: { className?: string; pillRef: RefObj
         <StoreLogo name={store.name} logoUrl={store.logoUrl} color={store.brandColor} size={40} />
       </span>
       <span className="min-w-0">
-        <span className="block truncate text-[13px] font-semibold leading-[1.3] text-ink">{store.name}</span>
+        <span className="flex items-center gap-1 text-[13px] font-semibold leading-[1.3] text-ink">
+          <span className="truncate">{store.name}</span>
+          {store.verified && <VerifiedBadge className="size-3.5!" />}
+        </span>
         {/* não coube numa linha: desce para a de baixo, e a taxa nunca é cortada. O ponto do começo de cada linha fica escondido */}
         <span className="block overflow-hidden">
           <span className="-ml-3 flex flex-wrap text-[12px] leading-[1.35] text-fg max-[380px]:text-[11.5px]">
