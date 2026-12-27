@@ -40,6 +40,8 @@ export type PrinterConfig = {
   feed: number;
   /** imprime quando o pedido chega ou só quando a loja aceita */
   when: "new" | "accepted";
+  /** impressora da lista para a qual este papel foi acertado (id em models.ts) */
+  model: string | null;
 };
 
 /** medidas que mais aparecem nas lojas; "Outra medida" aceita o resto */
@@ -73,6 +75,7 @@ export const DEFAULT_CONFIG: PrinterConfig = {
   cut: false,
   feed: 12,
   when: "new",
+  model: null,
 };
 
 /** Troca de papel: acerta sozinho margem, comandos, corte e vias do novo tipo */
@@ -120,6 +123,7 @@ export function cleanConfig(raw: unknown): PrinterConfig {
     cut: typeof r.cut === "boolean" ? r.cut : d.cut,
     feed: num(r.feed, LIMITS.feed, d.feed),
     when: oneOf(r.when, ["new", "accepted"] as const, d.when),
+    model: typeof r.model === "string" && r.model ? r.model.slice(0, 60) : null,
   };
 }
 

@@ -5,7 +5,7 @@ import { AUTO_OFF, addPrinted, cleanAuto, cleanPrinted, type AutoState } from "@
 import { DEFAULT_CONFIG, cleanConfig, type PrinterConfig } from "@/lib/printer/config";
 import type { BoardOrder } from "@/lib/orders";
 import type { TicketStore } from "@/lib/printer/ticket";
-import { PrinterError, sendToPrinter } from "./device";
+import { PrinterError, printerSettled, printerTurn, sendToPrinter } from "./device";
 import { orderBytes } from "./render";
 
 /* Escolhas da impressora guardadas neste aparelho, por loja */
@@ -47,13 +47,14 @@ export async function printOrder(slug: string, o: BoardOrder, store: TicketStore
   }
 }
 
-async function print(slug: string, o: BoardOrder, store: TicketStore, auto: boolean): Promise<boolean> {
+async function print(slug: string, o: BoardOrder, store: TicketStore, auto: boolean, again = false): Promise<boolean> {
   const { config, printed, half } = printerStores(slug);
   const unmark = () => half.set((list) => list.filter((id) => id !== o.id));
   const settle = () => {
     printed.set((list) => addPrinted(list, o.id));
     if (half.get().includes(o.id)) unmark();
   };
+  const turn = printerTurn();
   const bytes = await orderBytes(o, config.get(), store);
   if (!bytes) {
     // automática: retirada numa loja que só imprime a via do entregador, por exemplo. Não há o que esperar
@@ -68,10 +69,15 @@ async function print(slug: string, o: BoardOrder, store: TicketStore, auto: bool
     half.set((list) => addPrinted(list, o.id));
   };
   try {
-    await sendToPrinter(bytes, { skip: auto ? () => printed.get().includes(o.id) || half.get().includes(o.id) : undefined, begin, done: settle });
+    await sendToPrinter(bytes, { turn, skip: auto ? () => printed.get().includes(o.id) || half.get().includes(o.id) : undefined, begin, done: settle });
   } catch (e) {
     // nada saiu: volta para a fila sem perguntar (a pergunta que já existia continua)
     if (marked && !(e instanceof PrinterError && e.partial)) unmark();
+    // trocaram a impressora antes de sair: monta de novo, no papel da nova
+    if (e instanceof PrinterError && e.swapped && !again) {
+      await printerSettled();
+      return print(slug, o, store, auto, true);
+    }
     throw e;
   }
   return true;
