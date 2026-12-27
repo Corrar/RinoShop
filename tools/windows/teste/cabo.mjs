@@ -9,15 +9,18 @@ import { receipt } from "./comanda.mjs";
 
 const file = join(mkdtempSync(join(tmpdir(), "vitraa-")), "comanda.bin");
 writeFileSync(file, receipt);
-const run = (path, times) =>
+// maior que a memória do cano: o que trava é a leitura, como na impressora sem papel
+const long = file + ".longa";
+writeFileSync(long, Buffer.concat(Array(6).fill(receipt)));
+const run = (path, files) =>
   new Promise((ok) => {
     let t = "";
-    spawn(process.env.EXE, ["--cabo", path, ...Array(times).fill(file)], { stdio: ["ignore", "pipe", "inherit"] })
+    spawn(process.env.EXE, ["--cabo", path, ...files], { stdio: ["ignore", "pipe", "inherit"] })
       .on("close", () => ok(t.trim().split(/\r?\n/)))
       .stdout.on("data", (d) => (t += d));
   });
 /** `limits`: quantos bytes cada conexão lê antes de travar */
-async function cable(name, limits, times) {
+async function cable(name, limits, files) {
   const path = `\\\\.\\pipe\\vitraa-${process.pid}-${name}`;
   const papers = [];
   const server = net.createServer((s) => {
@@ -32,13 +35,13 @@ async function cable(name, limits, times) {
     }).on("error", () => {});
   });
   await new Promise((ok) => server.listen(path, ok));
-  const said = await run(path, times);
+  const said = await run(path, files);
   server.close();
   return { said, papers: papers.map((p) => Buffer.concat(p)) };
 }
 
-assert.deepEqual(await run("\\\\.\\pipe\\vitraa-nao-existe", 1), ["desligada False"]);
-const [good, stuck] = await Promise.all([cable("bom", [], 2), cable("trava", [30000], 2)]);
+assert.deepEqual(await run("\\\\.\\pipe\\vitraa-nao-existe", [file]), ["desligada False"]);
+const [good, stuck] = await Promise.all([cable("bom", [], [file, file]), cable("trava", [30000], [long, file])]);
 assert.deepEqual(good.said, ["ok False", "ok False"]);
 assert.ok(good.papers.every((p) => p.equals(receipt)), "chegou tudo, igual");
 assert.deepEqual(stuck.said, ["parada True", "ok False"]);

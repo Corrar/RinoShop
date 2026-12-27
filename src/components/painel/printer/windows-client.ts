@@ -20,15 +20,15 @@ export async function appPermission(): Promise<Permission> {
   return "unknown";
 }
 
-/** Dá para procurar o programa sem ninguém ter tocado em nada? Só quando o navegador não vai perguntar */
-export const askQuietly = async () => ["granted", "unknown"].includes(await appPermission());
-
 const base = (port: number) => `http://127.0.0.1:${port}`;
 const ask = (port: number, path: string, init: RequestInit = {}, ms = 20_000) =>
   fetch(base(port) + path, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", ...init, signal: AbortSignal.timeout(ms), targetAddressSpace: "loopback" } as RequestInit);
 
 let port: number | null = null;
 let run = "";
+
+/** Dá para procurar o programa sem ninguém ter tocado em nada? Só quando o navegador não vai perguntar */
+export const askQuietly = async () => port !== null || ["granted", "unknown"].includes(await appPermission());
 
 export type Found = { ok: true; app: WindowsAppState } | { ok: false; why: "off" | "denied" };
 
