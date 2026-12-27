@@ -7,7 +7,7 @@ import { NotOpenYet } from "@/components/site/legal/network-off";
 import { getSettings } from "@/lib/settings";
 import { APPEAL_DAYS } from "@/lib/courier/cases";
 import { ANSWER_BY } from "@/lib/courier/rules";
-import { AI_CHECK_TEXT, DOCS_DELETE_TEXT, TERMS_UPDATED } from "@/lib/legal";
+import { AI_CHECK_TEXT, DB_HISTORY_TEXT, DOCS_DELETE_TEXT, TERMS_UPDATED } from "@/lib/legal";
 
 export const metadata: Metadata = { title: "Política de privacidade", alternates: { canonical: "/privacidade" } };
 
@@ -219,7 +219,7 @@ export default async function PrivacyPage() {
         </li>
         <li>
           <b>Documentos:</b> CNH, selfie e, se mandar, o certificado do curso e o documento da moto. Ficam cifrados. Só o
-          sistema de conferência e, quando precisa, uma pessoa do {s.platformName} abrem, e cada abertura por uma pessoa fica registrada. {DOCS_DELETE_TEXT} A loja nunca recebe esses arquivos, e não
+          sistema de conferência e, quando precisa, uma pessoa do {s.platformName} abrem, e cada abertura por uma pessoa fica registrada. {DOCS_DELETE_TEXT} {DB_HISTORY_TEXT} A loja nunca recebe esses arquivos, e não
           guardamos o número da CNH.
         </li>
         <li>

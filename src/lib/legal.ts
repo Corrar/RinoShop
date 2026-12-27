@@ -3,14 +3,14 @@
  * /termos ou /privacidade, troque as duas constantes: os aceites novos passam a gravar
  * a versão nova e as páginas mostram a data certa. Segunda mudança no mesmo dia: letra no fim ("b").
  */
-export const TERMS_VERSION = "2026-12-27";
+export const TERMS_VERSION = "2026-12-27b";
 export const TERMS_UPDATED = "27 de dezembro de 2026";
 
 /**
  * Versão dos termos da rede de motoboys, gravada no aceite do motoboy e da loja. Anda separada da de cima:
  * só muda quando mudar o texto da rede.
  */
-export const COURIER_TERMS_VERSION = "2026-12-26b";
+export const COURIER_TERMS_VERSION = "2026-12-27";
 
 /** Consentimento do motoboy, lido antes de mandar qualquer documento. Mudou aqui, suba COURIER_TERMS_VERSION */
 export const AI_CHECK_TEXT = "Um sistema de inteligência artificial (Claude, da Anthropic) lê seus documentos para conferir os dados. Se discordar do resultado, peça revisão por uma pessoa.";
@@ -18,13 +18,13 @@ export const AI_CHECK_TEXT = "Um sistema de inteligência artificial (Claude, da
 export const PERSON_CHECK_TEXT = "Uma pessoa do Vitraa vai conferir o que você mandar agora. O sistema de inteligência artificial não lê este envio.";
 
 /**
- * Já dá para prometer por escrito que os documentos somem em até 5 dias? O app apaga nesse prazo
- * (lib/courier/purge.ts), mas o banco (Neon) pode guardar versões antigas por mais tempo: só vire `true` depois de
- * conferir o prazo do histórico dele e escrevê-lo em /privacidade.
+ * Quanto tempo os documentos ficam: no cadastro do motoboy, em /privacidade (com o histórico do banco) e em /ajuda. O app apaga em até 5 dias
+ * (lib/courier/purge.ts). O banco guarda o histórico por mais DB_HISTORY_DAYS (Neon › Settings › History retention,
+ * conferido em 27/12/2026): mudou lá, mude aqui.
  */
-export const DOCS_PROMISE_READY = false as boolean;
-/** Para onde houver a promessa: cadastro do motoboy, /privacidade e /ajuda */
-export const DOCS_DELETE_TEXT = DOCS_PROMISE_READY ? "Apagamos na decisão e, no máximo, em 5 dias." : "Apagamos na decisão.";
+export const DB_HISTORY_DAYS = 1;
+export const DB_HISTORY_TEXT = "O histórico do banco de dados guarda uma cópia cifrada por mais 1 dia, e depois ela some.";
+export const DOCS_DELETE_TEXT = "Apagamos na decisão e, no máximo, em 5 dias.";
 
 /**
  * O que fica depois que a conta é excluída (lib/erased-marks.ts), lido antes de confirmar: Perfil › Segurança e

@@ -114,11 +114,11 @@ describe("textos legais", () => {
     expect(terms).toContain(`${DEFENSE_DAYS} dias`);
   });
 
-  it("a promessa dos 5 dias espera a conferência do histórico do banco", () => {
-    expect(legal.DOCS_PROMISE_READY).toBe(false);
-    expect(legal.DOCS_DELETE_TEXT).toBe("Apagamos na decisão.");
-    expect(privacy).toContain(legal.DOCS_DELETE_TEXT);
-    for (const h of Object.values(pages)) expect(plain(h)).not.toMatch(/em 5 dias/);
+  it("documentos: 5 dias no app e o histórico do banco, escritos na privacidade", () => {
+    expect(FILE_KEEP_MS).toBeLessThanOrEqual(5 * 86_400_000);
+    expect(legal.DOCS_DELETE_TEXT).toContain("no máximo, em 5 dias");
+    expect(legal.DB_HISTORY_TEXT).toContain(`por mais ${legal.DB_HISTORY_DAYS} dia`);
+    expect(privacy).toContain(`${legal.DOCS_DELETE_TEXT} ${legal.DB_HISTORY_TEXT}`);
   });
 
   it("resposta do cadastro: o mesmo prazo em toda parte, e ele cabe na vida dos documentos", async () => {
