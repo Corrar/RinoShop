@@ -20,8 +20,11 @@ import { Avatar } from "@/components/site/user-menu";
 import { InstallCard } from "@/components/pwa/install-card";
 import { Segmented } from "@/components/ui/segmented";
 import { getUserLoyaltyCards } from "@/lib/loyalty-server";
-import { toWalletCard, walletCaption } from "@/lib/loyalty-wallet";
+import { cityCardsText, STAMP_RULE, toWalletCard, walletCaption, type CardOffer } from "@/lib/loyalty-wallet";
+import { CardOffers } from "@/components/site/loyalty/card-offers";
 import { CardWallet } from "@/components/site/loyalty/card-wallet";
+import { currentCity } from "@/lib/city";
+import { getCardOffers } from "@/lib/queries/card-offers";
 import { walletOpenTo } from "@/lib/google-wallet";
 import { AccountForm, CreatePasswordForm, DeleteAccountForm, PasswordForm } from "./profile-forms";
 import { Card, Insight, Meter, NavItem, Peek, RowLink, TagPill, UsageRow } from "./parts";
@@ -79,13 +82,14 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
   const sp = await props.searchParams;
   const tab: Tab = pick(sp.aba, ["voce", "atividade", "seguranca", "app"] as const) ?? LEGACY[String(sp.secao)] ?? "voce";
 
-  const visible = await visibleStoreWhere();
-  const [favorites, reviewCount, orderCount, cards, addresses, teams, gifts] = await Promise.all([
+  const [visible, city] = await Promise.all([visibleStoreWhere(), currentCity()]);
+  const [favorites, reviewCount, orderCount, cards, offers, addresses, teams, gifts] = await Promise.all([
     // só as que /favoritos mostra: loja que saiu do app não conta
     db.favorite.count({ where: { userId: user.id, store: visible } }),
     db.review.count({ where: { userId: user.id } }),
     db.order.count({ where: { userId: user.id, hiddenAt: null } }),
     tab === "voce" ? getUserLoyaltyCards(user.id) : Promise.resolve([]),
+    tab === "voce" ? getCardOffers(user.id, city) : Promise.resolve([]),
     tab === "voce" ? listSavedAddresses(user.id) : Promise.resolve([]),
     tab === "voce" || tab === "app" ? membershipsOf(user.id) : Promise.resolve([]),
     tab === "voce" ? myCoupons(user.id) : Promise.resolve([]),
@@ -143,7 +147,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
           )}
 
           <div key={tab} className="mt-4 sm:mt-5 grid gap-3 sm:gap-4 md:mt-6">
-            {tab === "voce" && <YouTab user={user} counts={counts} cards={cards} addresses={addresses} teams={teams} gifts={gifts} />}
+            {tab === "voce" && <YouTab user={user} counts={counts} cards={cards} offers={{ list: offers, city: city.name }} addresses={addresses} teams={teams} gifts={gifts} />}
             {tab === "atividade" && <ActivityTab user={user} counts={counts} sp={sp} />}
             {tab === "seguranca" && <SecurityTab user={user} courier={leaving} shop={shopLeaving} />}
             {tab === "app" && <AppTab user={user} storeLink={storeLink} teamLink={teams.length > 0} courierLink={courier ? "MINE" : net?.mode !== "OFF" ? "JOIN" : null} />}
@@ -164,7 +168,9 @@ type Gifts = Awaited<ReturnType<typeof myCoupons>>;
 type Teams = Awaited<ReturnType<typeof membershipsOf>>;
 type LoyaltyCards = Awaited<ReturnType<typeof getUserLoyaltyCards>>;
 
-function YouTab({ user, counts, cards, addresses, teams, gifts }: { user: CurrentUser; counts: Counts; cards: LoyaltyCards; addresses: SavedAddressView[]; teams: Teams; gifts: Gifts }) {
+type Offers = { list: CardOffer[]; city: string };
+
+function YouTab({ user, counts, cards, offers, addresses, teams, gifts }: { user: CurrentUser; counts: Counts; cards: LoyaltyCards; offers: Offers; addresses: SavedAddressView[]; teams: Teams; gifts: Gifts }) {
   const role = ROLE[user.role];
   const stats = [
     { n: counts.favorites, label: counts.favorites === 1 ? "favorita" : "favoritas", href: "/favoritos" },
@@ -258,10 +264,16 @@ function YouTab({ user, counts, cards, addresses, teams, gifts }: { user: Curren
         </Card>
       )}
 
-      {cards.length > 0 && (
+      {(cards.length > 0 || offers.list.length > 0) && (
         <div>
           <ScrollToHash id="selos" />
-          <LoyaltyCardsCard cards={cards} userId={user.id} wallet={walletOpenTo(user.role)} />
+          {cards.length > 0 ? (
+            <LoyaltyCardsCard cards={cards} offers={offers} userId={user.id} wallet={walletOpenTo(user.role)} />
+          ) : (
+            <Card id="selos" className="rise" title="Cartões fidelidade" caption={`${cityCardsText(offers.list.length, offers.city)} ${STAMP_RULE}`}>
+              <CardOffers offers={offers.list} city={offers.city} />
+            </Card>
+          )}
         </div>
       )}
 
@@ -291,11 +303,11 @@ function YouTab({ user, counts, cards, addresses, teams, gifts }: { user: Curren
 }
 
 /** Cartões fidelidade da pessoa, empilhados: prêmios prontos na frente. O toque abre a carteira com todos */
-function LoyaltyCardsCard({ cards, userId, wallet }: { cards: LoyaltyCards; userId: string; wallet: boolean }) {
+function LoyaltyCardsCard({ cards, offers, userId, wallet }: { cards: LoyaltyCards; offers: Offers; userId: string; wallet: boolean }) {
   const list = cards.map((c) => toWalletCard(c, userId, wallet));
   return (
     <Card id="selos" className="rise" title={list.length > 1 ? `Cartões fidelidade (${list.length})` : "Cartão fidelidade"} caption={walletCaption(list)}>
-      <CardWallet cards={list} google={wallet} />
+      <CardWallet cards={list} google={wallet} offers={offers} />
     </Card>
   );
 }

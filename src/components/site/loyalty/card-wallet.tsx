@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
 import { ChevronLeft, ChevronRight, Gift, X } from "lucide-react";
 import { StoreLogo } from "@/components/brand/store-visuals";
+import { MoreOffers, OfferRows } from "@/components/site/loyalty/card-offers";
 import { GoogleWalletButton } from "@/components/site/loyalty/google-wallet-button";
 import { NearbyHint } from "@/components/site/loyalty/nearby-hint";
 import { LoyaltyCardFace } from "@/components/site/loyalty/stamp-card";
 import { Sheet } from "@/components/site/store/sheet";
 import { buttonClass } from "@/components/ui/button";
 import { accentOnLight } from "@/lib/loyalty-look";
-import { cardPile, type WalletCard } from "@/lib/loyalty-wallet";
+import { cardPile, STAMP_RULE, type CardOffer, type WalletCard } from "@/lib/loyalty-wallet";
 import { cn } from "@/lib/utils";
 
 /* Carteira de cartões fidelidade: no Perfil os cartões ficam empilhados (só o da frente inteiro) e o toque
@@ -20,7 +21,9 @@ const Face = ({ card, animate, className }: { card: WalletCard; animate?: boolea
   <LoyaltyCardFace look={card.look} storeName={card.name} logoUrl={card.logoUrl} coverUrl={card.coverUrl} goal={card.goal} stamps={card.stamps} rewardReady={card.ready} rewardLabel={card.label} animate={animate} className={className} />
 );
 
-export function CardWallet({ cards, google }: { cards: WalletCard[]; /** a pessoa pode usar a Carteira do Google */ google: boolean }) {
+type Offers = { list: CardOffer[]; city: string };
+
+export function CardWallet({ cards, google, offers }: { cards: WalletCard[]; /** a pessoa pode usar a Carteira do Google */ google: boolean; /** lojas da cidade com cartão que ela ainda não tem */ offers: Offers }) {
   const [open, setOpen] = useState(false);
   const { pile, hidden } = cardPile(cards);
   const front = cards[0];
@@ -63,14 +66,15 @@ export function CardWallet({ cards, google }: { cards: WalletCard[]; /** a pesso
           </div>
         </div>
       </div>
+      {offers.list.length > 0 && <MoreOffers offers={offers.list} city={offers.city} />}
       <Sheet open={open} onClose={() => setOpen(false)} full label={cards.length > 1 ? "Cartões fidelidade" : "Cartão fidelidade"} className="!bg-bg sm:!rounded-[28px]">
-        <Wallet cards={cards} start={start} google={google} onClose={() => setOpen(false)} />
+        <Wallet cards={cards} start={start} google={google} offers={offers} onClose={() => setOpen(false)} />
       </Sheet>
     </>
   );
 }
 
-function Wallet({ cards, start, google, onClose }: { cards: WalletCard[]; /** o que abre no meio */ start: number; google: boolean; onClose: () => void }) {
+function Wallet({ cards, start, google, offers, onClose }: { cards: WalletCard[]; /** o que abre no meio */ start: number; google: boolean; offers: Offers; onClose: () => void }) {
   const [picked, setAt] = useState(start);
   // a lista pode encolher com a janela aberta (a página se atualiza sozinha)
   const at = Math.min(picked, cards.length - 1);
@@ -229,6 +233,15 @@ function Wallet({ cards, start, google, onClose }: { cards: WalletCard[]; /** o 
           </section>
         )}
         {google && <NearbyHint />}
+        {offers.list.length > 0 && (
+          <section aria-labelledby={`${id}-mais`}>
+            <h3 id={`${id}-mais`} className="px-1 text-[15px] font-bold tracking-[-0.01em] text-ink">
+              Mais cartões em {offers.city}
+            </h3>
+            <p className="mb-2.5 mt-0.5 px-1 text-[13px] leading-snug text-fg-2">{STAMP_RULE}</p>
+            <OfferRows offers={offers.list} />
+          </section>
+        )}
       </div>
     </div>
   );
