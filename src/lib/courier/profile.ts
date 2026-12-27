@@ -331,7 +331,8 @@ export async function confirmEmailCode(userId: string, code: string): Promise<Re
   const digits = onlyDigits(typeof code === "string" ? code : "");
   if (digits.length !== 6) return fieldsFail({ code: ["Digite os 6 números do código."] });
   const token = await db.authToken.findFirst({ where: { userId, type: "EMAIL_CODE", usedAt: null, expiresAt: { gt: new Date() } } });
-  if (!token) return no("Este código venceu. Peça outro.", "EXPIRED");
+  // o outro toque pode ter confirmado entre a primeira conferência e esta
+  if (!token) return (await confirmedBy(userId)) ? done : no("Este código venceu. Peça outro.", "EXPIRED");
   // conta antes de olhar: acertar na sexta tentativa não vale
   if (!(await rateLimit(`courier-code-try:${token.id}`, CODE_TRIES, CODE_MINUTES * 60)).ok) return no("Muitas tentativas. Peça outro código.", "LIMIT");
   if (token.tokenHash !== emailCodeHash(userId, digits)) return fieldsFail({ code: ["Código errado. Confira o e-mail mais novo."] });

@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
 import { whatsappEnabled } from "@/lib/whatsapp/config";
 import { processEvents } from "@/lib/whatsapp/inbound";
@@ -7,13 +8,15 @@ import { describeIgnored, parseWebhook } from "@/lib/whatsapp/webhook";
 /* Avisos da Meta do WhatsApp das lojas conectadas (mensagens, respostas do lojista, desconexão). */
 
 export const dynamic = "force-dynamic";
+const digest = (s: string) => createHash("sha256").update(s).digest();
 const MAX_BODY = 3 * 1024 * 1024;
 
 /** Verificação do endereço, feita pela Meta ao cadastrar o webhook */
 export async function GET(request: Request) {
   if (!whatsappEnabled()) return new Response("Not found", { status: 404 });
   const q = new URL(request.url).searchParams;
-  const ok = q.get("hub.mode") === "subscribe" && q.get("hub.verify_token") === process.env.WHATSAPP_VERIFY_TOKEN?.trim();
+  const token = process.env.WHATSAPP_VERIFY_TOKEN?.trim();
+  const ok = q.get("hub.mode") === "subscribe" && Boolean(token) && timingSafeEqual(digest(q.get("hub.verify_token") ?? ""), digest(token!));
   if (!ok) return new Response("Forbidden", { status: 403 });
   return new Response(q.get("hub.challenge") ?? "", { status: 200, headers: { "Content-Type": "text/plain" } });
 }

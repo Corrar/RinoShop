@@ -413,6 +413,19 @@ describe("taxa por bairro", () => {
         neighborhood: "Vila Nova",
         deliveryCharged: 300,
       });
+      // a taxa é de um bairro e o endereço diz outro: a loja entregaria longe pelo preço de perto
+      await db.store.update({ where: { id: store.id }, data: { deliveryZonesOnly: false } });
+      const to = (neighborhood: string, address: string) =>
+        createAppOrder(
+          { idemKey: randomUUID(), storeId: store.id, lines, mode: "DELIVERY", coupon: null, neighborhood, customer: { name: NAME, phone: "18990000080", address, reference: "" }, payment: "PIX", changeFor: null },
+          null,
+        );
+      await expect(to("Vila Nova", "Rua Longe, 9 — Jardim Distante")).rejects.toThrow(/Confira o bairro/);
+      await expect(to("", "Rua Longe, 9 — Jardim Distante")).rejects.toThrow(/Confira o bairro/);
+      await expect(to("Vila Nova", "Rua Longe, 9 — Parque Vila Nova")).rejects.toThrow(/Confira o bairro/);
+      const plain = await to("Vila Nova", "Rua Longe, 9");
+      expect((await db.order.findUniqueOrThrow({ where: { id: plain.id }, select: { address: true } })).address).toBe("Rua Longe, 9 — Vila Nova");
+      await to("VILA  NOVA", "Rua A — fundos, 2 — Vila Nova");
     } finally {
       await db.store.update({ where: { id: store.id }, data: { ...before, deliveryZones: before.deliveryZones ?? [] } });
     }

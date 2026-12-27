@@ -12,7 +12,7 @@ import { money } from "@/lib/format";
 import { onlyDigits, phoneDigits } from "@/lib/utils";
 import { STAFF_GRACE_H } from "@/lib/store-team";
 import { containsPlain } from "@/lib/accents";
-import { visibleStoreWhere } from "@/lib/billing";
+import { productsOutsidePlan, visibleStoreWhere } from "@/lib/billing";
 import { activeCouponWhere } from "@/lib/queries/public";
 import { neverOpens, openState, parseHours } from "@/lib/hours";
 import { canSchedule, isScheduled, isScheduleTime, slotInstant, takesEta } from "@/lib/scheduled-order";
@@ -54,6 +54,7 @@ import {
   parseZones,
   findCoupon,
   FIRST_ORDER_ONLY_MESSAGE,
+  hoodKey,
   answersKey,
   cleanLineAnswers,
   lineKey,
@@ -156,6 +157,8 @@ export type OrderItem = {
 };
 
 export class OrderError extends Error {}
+/** Cupom recusado pelo WhatsApp digitado (e não pela conta): conta mais no limite de pedidos, ver PHONE_REFUSAL_WEIGHT */
+export class PhoneCouponError extends OrderError {}
 
 /**
  * Sem conta (nome e WhatsApp digitados, fáceis de inventar), um pedido baixa no máximo isto de
@@ -208,10 +211,12 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
   const rewardProduct = hasReward && rules.rewardType === "PRODUCT" ? await getRewardProduct(store.id, rules.rewardProductId) : null;
 
   const ids = [...new Set(input.lines.map((l) => l.productId))];
-  const products = await db.product.findMany({
-    where: { storeId: store.id, id: { in: ids } },
-    select: { ...saleRowSelect, durationMin: true, section: true },
-  });
+  const [found, outside] = await Promise.all([
+    db.product.findMany({ where: { storeId: store.id, id: { in: ids } }, select: { ...saleRowSelect, durationMin: true, section: true } }),
+    productsOutsidePlan([store.id]),
+  ]);
+  // além do limite do plano: a página da loja não mostra, então também não vende
+  const products = found.filter((p) => !outside.has(p.id));
   // combo: os itens dele também contam (escolhas, estoque e horário vêm de cada um)
   const rows = new Map<string, SaleRow>(products.map((p) => [p.id, p]));
   const partIds = products.flatMap((p) => parseComboItems(p.comboItems).map((i) => i.productId)).filter((id) => !rows.has(id));
@@ -409,6 +414,8 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     rewardProductName: rewardProduct?.name ?? null,
     /** sem conta, passou do limite de um produto com estoque (nome do produto) */
     guestTooMany,
+    /** a loja cobra por bairro: o endereço tem de dizer o mesmo bairro da taxa */
+    hasZones: parseZones(store.deliveryZones).length > 0,
   };
 }
 
@@ -858,6 +865,8 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
         ? `A loja não entrega no bairro ${priced.neighborhood}. Escolha retirada ou outro endereço.`
         : "Escolha o bairro da entrega.",
     );
+  const address = priced.mode === "DELIVERY" ? deliveryAddress(input.customer.address, priced.neighborhood, priced.hasZones) : "";
+  if (address === null) throw new OrderError("O bairro escolhido não é o mesmo do endereço. Confira o bairro da entrega e envie de novo.");
   const changeFor =
     input.payment === "CASH" && input.changeFor && input.changeFor > 0
       ? input.changeFor < priced.total
@@ -867,7 +876,7 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
         : input.changeFor
       : null;
 
-  const { acceptingOrders: _a, openingHours: _h, tz: _tz, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, rewardStatus: _rs, rewardProductName: _rn, agenda, booking: _bk, schedulable: _sc, isService: _is, windows: _w, accepted: _ac, off: agreed, ...data } = priced;
+  const { acceptingOrders: _a, openingHours: _h, tz: _tz, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, hasZones: _hz, rewardStatus: _rs, rewardProductName: _rn, agenda, booking: _bk, schedulable: _sc, isService: _is, windows: _w, accepted: _ac, off: agreed, ...data } = priced;
   void _ac;
   void _w;
   void _tz;
@@ -877,6 +886,7 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
   void _rs;
   void _rn;
   void _gt;
+  void _hz;
   void _f;
   void _lr;
   void _mg;
@@ -899,7 +909,7 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
     await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${priced.storeId} FOR UPDATE`;
     // reenvio que esperou a trava enquanto o primeiro gravava: sai antes de gastar cupom, prêmio, vaga ou estoque
     if (await tx.order.findUnique({ where: { idemKey: input.idemKey }, select: { id: true } })) return null;
-    if (data.couponId) await consumeCoupon(tx, data.couponId, priced.storeId, userId, input.customer.phone);
+    if (data.couponId) await consumeCoupon(tx, data.couponId, priced.storeId, userId);
     if (data.loyaltyDiscount > 0 && !(userId && (await spendReward(tx, priced.storeId, userId))))
       throw new OrderError("O prêmio do cartão fidelidade acabou de ser usado em outro pedido. Confira a sacola e envie de novo.");
     // agenda do prestador: o período pode ter lotado enquanto a sacola estava aberta
@@ -922,6 +932,8 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
       ...data.items.filter((i) => !i.measure),
       ...data.items.flatMap((i) => (i.parts ?? []).map((p) => ({ productId: p.productId, qty: p.qty * i.qty, name: `${p.name} (${i.name})` }))),
     ]);
+    // por último, com tudo o mais certo: assim a resposta sobre o WhatsApp só sai para um pedido que entraria
+    if (data.couponId) await checkCouponPhone(tx, data.couponId, priced.storeId, input.customer.phone);
     const toWeigh = data.items.findIndex((i) => needsWeighing([i]));
     const items = data.items.map((i, n) => ({
       ...i,
@@ -948,7 +960,7 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
         idemKey: input.idemKey,
         customerName: input.customer.name,
         customerPhone: input.customer.phone,
-        address: priced.mode === "DELIVERY" ? input.customer.address : "",
+        address,
         reference: priced.mode === "DELIVERY" ? input.customer.reference : "",
         payment: input.payment,
         changeFor,
@@ -1022,10 +1034,10 @@ export function storeClosedMessage(openingHours: string, at = new Date(), tz: St
 
 /**
  * Gasta uma unidade do cupom dentro da transação do pedido. Recusa se esgotou no meio do
- * caminho, se o cupom é de uso único e o cliente está sem conta, ou se este cliente
- * (conta ou WhatsApp) já usou o cupom.
+ * caminho, se o cupom é de uso único e o cliente está sem conta, ou se esta conta já usou o
+ * cupom. O WhatsApp é conferido no fim da transação (checkCouponPhone).
  */
-async function consumeCoupon(tx: Prisma.TransactionClient, couponId: string, storeId: string, userId: string | null, phone: string) {
+async function consumeCoupon(tx: Prisma.TransactionClient, couponId: string, storeId: string, userId: string | null) {
   // A loja já chega travada (createAppOrder): ela pode ter dois cupons de boas-vindas, e só a trava
   // de cada cupom deixaria dois "primeiros pedidos" (um com cada) passarem juntos.
   // Trava a linha do cupom: dois pedidos ao mesmo tempo com cupom de uso único não passam juntos.
@@ -1038,29 +1050,48 @@ async function consumeCoupon(tx: Prisma.TransactionClient, couponId: string, sto
     throw new OrderError("Este cupom é para o primeiro pedido na loja. Entre na sua conta para usar.");
   if (coupon.oncePerCustomer && !userId)
     throw new OrderError("Este cupom vale uma vez por cliente. Entre na sua conta para usar.");
-  // boas-vindas: nenhum pedido anterior (não cancelado) nesta loja, pela conta ou pelo WhatsApp.
+  // boas-vindas: nenhum pedido anterior (não cancelado) desta conta nesta loja.
   // Conferido aqui, com o cupom travado, para dois "primeiros pedidos" juntos não passarem.
-  if (coupon.firstOrderOnly) {
-    const before = await tx.order.count({
-      where: { storeId, status: { not: "CANCELLED" }, OR: [{ customerPhone: phone }, ...(userId ? [{ userId }] : [])] },
-    });
-    if (before > 0) throw new OrderError(`${FIRST_ORDER_ONLY_MESSAGE} Tire o cupom e envie de novo.`);
-  }
-  if (coupon.oncePerCustomer) {
-    const used = await tx.order.count({
-      where: {
-        couponId,
-        status: { not: "CANCELLED" },
-        OR: [{ customerPhone: phone }, ...(userId ? [{ userId }] : [])],
-      },
-    });
-    if (used > 0) throw new OrderError("Você já usou este cupom. Tire o cupom e envie de novo.");
-  }
+  if (userId && (await couponUsedBy(tx, { id: couponId, ...coupon }, storeId, { userId }))) throw new OrderError(couponUsedText(coupon));
   const res = await tx.coupon.updateMany({
     where: { id: couponId, OR: [{ maxUses: null }, { uses: { lt: tx.coupon.fields.maxUses } }] },
     data: { uses: { increment: 1 } },
   });
   if (res.count === 0) throw new OrderError("Este cupom acabou de esgotar. Tire o cupom e envie de novo.");
+}
+
+const couponUsedText = (c: { firstOrderOnly: boolean }) =>
+  c.firstOrderOnly ? `${FIRST_ORDER_ONLY_MESSAGE} Tire o cupom e envie de novo.` : "Você já usou este cupom. Tire o cupom e envie de novo.";
+
+/** Este cliente (conta ou WhatsApp) já gastou a vez dele neste cupom? Pedido cancelado não conta */
+async function couponUsedBy(
+  tx: Prisma.TransactionClient,
+  coupon: { id: string; oncePerCustomer: boolean; firstOrderOnly: boolean },
+  storeId: string,
+  who: { userId: string } | { customerPhone: string },
+) {
+  const status = { not: "CANCELLED" } as const;
+  if (coupon.firstOrderOnly && (await tx.order.count({ where: { storeId, status, ...who } }))) return true;
+  return coupon.oncePerCustomer && (await tx.order.count({ where: { couponId: coupon.id, status, ...who } })) > 0;
+}
+
+/** O WhatsApp do pedido já usou o cupom (com outra conta ou sem conta)? A trava do cupom é a de consumeCoupon */
+async function checkCouponPhone(tx: Prisma.TransactionClient, couponId: string, storeId: string, phone: string) {
+  const coupon = await tx.coupon.findUniqueOrThrow({ where: { id: couponId }, select: { id: true, oncePerCustomer: true, firstOrderOnly: true } });
+  if (await couponUsedBy(tx, coupon, storeId, { customerPhone: phone })) throw new PhoneCouponError(couponUsedText(coupon));
+}
+
+/**
+ * Endereço que vai para a loja, sempre com o bairro da taxa cobrada no fim ("Rua A, 10 — Centro").
+ * null = o endereço diz um bairro e a taxa foi calculada com outro. Loja sem taxa por bairro: fica como veio.
+ */
+export function deliveryAddress(address: string, neighborhood: string, hasZones: boolean): string | null {
+  if (!hasZones) return address;
+  const hood = hoodKey(neighborhood);
+  if (hood && hoodKey(address).endsWith(` — ${hood}`)) return address;
+  // outro bairro no fim do endereço
+  if (address.includes(" — ")) return null;
+  return hood ? `${address} — ${neighborhood}` : address;
 }
 
 /**

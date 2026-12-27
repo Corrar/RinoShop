@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { helloName } from "@/lib/first-name";
 import { WEAK_PASSWORD_MESSAGE, weakPassword } from "@/lib/password-strength";
 import { PASSWORD_MAX, PASSWORD_MIN, setPasswordAndRotateSession } from "@/lib/auth";
 import { buttonEmail, emailEnabled, sendEmail } from "@/lib/email";
@@ -78,7 +79,7 @@ async function sendResetLink(email: string) {
   const s = await getSettings();
   const mail = buttonEmail({
     title: "Trocar sua senha",
-    intro: `Oi, ${user.name.split(" ")[0]}! Recebemos um pedido para trocar a senha da sua conta no ${s.platformName}.`,
+    intro: `${helloName(user.name)} Recebemos um pedido para trocar a senha da sua conta no ${s.platformName}.`,
     button: "Criar nova senha",
     url,
     outro: "O link vale por 2 horas e só pode ser usado uma vez. Se não foi você, ignore este e-mail: sua senha continua a mesma.",

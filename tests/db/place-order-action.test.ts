@@ -18,7 +18,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("next/server", async (orig) => ({ ...(await orig<typeof import("next/server")>()), after: () => undefined }));
 let ip = "";
 const visitors: string[] = [];
-const phones = ["18990001000", "18990002000"];
+const phones = ["18990001000", "18990002000", "18990003000"];
 vi.mock("@/lib/rate-limit", async (orig) => ({ ...(await orig<typeof import("@/lib/rate-limit")>()), clientIp: async () => ip }));
 
 const { placeOrder } = await import("@/app/(site)/loja/[slug]/actions");
@@ -103,6 +103,33 @@ describe("o que o envio devolve", () => {
       message: "Esse dia já passou. Escolha outro dia ou horário.",
     });
     expect(await db.order.count({ where: { storeId, customerName: "Ana", itemCount: { gt: 1 } } })).toBe(0);
+  });
+});
+
+describe("cupom já usado pelo WhatsApp digitado", () => {
+  it("a resposta só sai para um pedido que entraria, e testar números gasta o limite da conta", async () => {
+    const c = await db.coupon.create({ data: { storeId, code: "PRIMEIRO", title: "x", discountType: "FIXED", discountValue: 100, oncePerCustomer: true, firstOrderOnly: true } });
+    const few = await db.product.create({ data: { storeId, name: "Torta", price: 1000, stock: 1 }, select: { id: true } });
+    const lia = await db.user.create({ data: { name: "Lia", email: `${TAG}-lia@teste.local`, passwordHash: "x" }, select: { id: true } });
+    const key = rateLimitStoreKey(orderLimits({ userId: lia.id, ip: "", phone: "", storeId })[0].key);
+    try {
+      const old = "18990003000", never = "18990004000";
+      const with_ = (phone: string, over: Record<string, unknown> = {}) => bag({ coupon: c.code, customer: { name: "Lia", phone, address: "", reference: "" }, ...over });
+      expect(await placeOrder(bag({ customer: { name: "Rui", phone: old, address: "", reference: "" } }))).toMatchObject({ ok: true });
+      current = { id: lia.id, role: "CUSTOMER" };
+      const short = { lines: [{ productId: few.id, qty: 5, note: "" }] };
+      expect(await placeOrder(with_(old, short))).toEqual(await placeOrder(with_(never, short)));
+      expect((await db.rateLimit.findUnique({ where: { key } }))?.count ?? 0).toBe(0);
+      expect(await placeOrder(with_(old))).toMatchObject({ ok: false, message: expect.stringMatching(/primeiro pedido/) });
+      expect((await db.rateLimit.findUniqueOrThrow({ where: { key } })).count).toBe(5);
+      for (let i = 0; i < 5; i++) await placeOrder(with_(old));
+      expect(await placeOrder(with_(old))).toMatchObject({ ok: false, message: expect.stringMatching(/Muitos pedidos/) });
+      expect((await db.coupon.findUniqueOrThrow({ where: { id: c.id } })).uses).toBe(0);
+    } finally {
+      await db.rateLimit.deleteMany({ where: { key } });
+      await db.coupon.delete({ where: { id: c.id } });
+      await db.user.delete({ where: { id: lia.id } });
+    }
   });
 });
 

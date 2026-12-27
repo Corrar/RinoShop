@@ -14,6 +14,7 @@ import { bookingSaveError, parseBooking } from "@/lib/booking";
 import { newCalendarToken } from "@/lib/calendar-feed-server";
 import { disconnectStore } from "@/lib/google-calendar-sync";
 import { inBackground, syncWalletPlace, syncWalletStore } from "@/lib/google-wallet-sync";
+import { SLOT_STATUSES } from "@/lib/queries/merchant";
 import { siteUrl } from "@/lib/site";
 import { storeSavedMessage } from "@/lib/store-live";
 import { parseSocial, type SocialKey } from "@/lib/socials";
@@ -116,6 +117,16 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
   const categoryId = touched("categoryId") ? v.categoryId : store.categoryId;
   const category = await db.category.findFirst({ where: { id: categoryId, OR: [{ active: true }, { id: store.categoryId }] } });
   if (!category) return { ok: false, message: "Categoria inválida.", errors: { categoryId: ["Escolha uma categoria."] } };
+  // o topo da categoria foi vendido (e as vagas contadas) na categoria de agora: trocar no meio tomaria a vaga de outra loja
+  if (
+    category.id !== store.categoryId &&
+    (await db.promotion.count({
+      where: { storeId: store.id, adProduct: { type: "CATEGORY_TOP" }, status: { in: SLOT_STATUSES }, endsAt: { gt: new Date() } },
+    }))
+  ) {
+    const message = "Sua loja tem um destaque no topo da categoria. Você pode trocar de categoria quando ele acabar.";
+    return { ok: false, message, errors: { categoryId: [message] } };
+  }
   // segunda categoria: diferente da principal e ativa (ou a que a loja já tinha)
   const extra = touched("extraCategoryId") ? v.extraCategoryId : store.extraCategoryId;
   const extraCategoryId = extra && extra !== category.id ? extra : null;

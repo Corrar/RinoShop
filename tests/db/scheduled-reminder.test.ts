@@ -30,7 +30,7 @@ vi.mock("@/lib/email", async (original) => ({
   },
 }));
 
-const { handleReminder } = await import("@/lib/scheduled-queue");
+const { handleReminder, readReminder, signReminder } = await import("@/lib/scheduled-queue");
 const { remindDueScheduled, remindStoreIfWaiting } = await import("@/lib/push");
 
 const TAG = `hora-${randomUUID().slice(0, 8)}`;
@@ -174,6 +174,11 @@ describe("lembrete de pedido agendado", () => {
       vi.useRealTimers();
     }
   });
+});
+
+it("mensagem da fila só vale assinada por nós, para aquele pedido", () => {
+  expect(readReminder({ orderId: "p1", sig: signReminder("p1") })).toBe("p1");
+  for (const m of [null, "p1", {}, { orderId: "p1" }, { orderId: "p1", sig: "" }, { orderId: "p1", sig: signReminder("p2") }, { orderId: 1, sig: signReminder("1") }]) expect(readReminder(m)).toBeNull();
 });
 
 describe("pedido parado sem aceite", () => {

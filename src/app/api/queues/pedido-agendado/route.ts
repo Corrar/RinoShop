@@ -1,14 +1,14 @@
-import { handleReminder, reminderQueue, type ReminderMessage } from "@/lib/scheduled-queue";
+import { handleReminder, readReminder, reminderQueue, type ReminderMessage } from "@/lib/scheduled-queue";
 
 export const maxDuration = 60;
 
 /**
  * Chamada só pela fila da Vercel (gatilho em vercel.json; a Vercel não abre esta rota para a internet).
- * A mensagem leva só o número interno do pedido: tudo o mais é conferido no banco na hora.
+ * A mensagem leva só o número interno do pedido, assinado por nós: tudo o mais é conferido no banco na hora.
  */
 export const POST = reminderQueue.handleCallback<ReminderMessage>(
   async (message, { deliveryCount }) => {
-    const orderId = typeof message?.orderId === "string" ? message.orderId.slice(0, 40) : "";
+    const orderId = readReminder(message) ?? "";
     const result = orderId ? await handleReminder(orderId) : "skipped";
     console.info(JSON.stringify({ level: "info", event: "scheduled_reminder", orderId, result, deliveryCount }));
   },

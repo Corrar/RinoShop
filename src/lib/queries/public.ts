@@ -4,7 +4,7 @@ import { publicStoreGeo, type Point } from "@/lib/distance";
 import { cache } from "react";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { visibleStoreWhere } from "@/lib/billing";
+import { productsOutsidePlan, visibleStoreWhere } from "@/lib/billing";
 import { currentCity, listingStoreWhere } from "@/lib/city";
 import { servedCityByName, type ServedCity } from "@/lib/served-cities";
 import { memo } from "@/lib/public-cache";
@@ -619,8 +619,8 @@ export const getStorePage = cache(async (slug: string) => {
   });
   if (!store) return null;
   // combo com item em falta sai junto com os esgotados (prévia do link e dados do Google)
-  const broken = await brokenCombos(store.products.map((p) => ({ id: p.id, comboItems: p.comboItems, store })));
-  return { ...store, products: store.products.filter((p) => !broken.has(p.id)), coupons: store.coupons.filter(couponHasUses) };
+  const [broken, outside] = await Promise.all([brokenCombos(store.products.map((p) => ({ id: p.id, comboItems: p.comboItems, store }))), productsOutsidePlan([store.id])]);
+  return { ...store, products: store.products.filter((p) => !broken.has(p.id) && !outside.has(p.id)), coupons: store.coupons.filter(couponHasUses) };
 });
 
 export type StorePageData = NonNullable<Awaited<ReturnType<typeof getStorePage>>>;

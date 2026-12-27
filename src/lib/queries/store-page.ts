@@ -13,7 +13,8 @@ export const getStoreMenu = cache(async (storeId: string) => {
     // plano rebaixado: o cardápio público mostra só o que o plano atual permite
     ...(limits.maxProducts != null ? { take: limits.maxProducts } : {}),
     where: { storeId },
-    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    // a mesma ordem de productsOutsidePlan (lib/billing.ts), com o id no desempate
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
     select: {
       id: true,
       name: true,
