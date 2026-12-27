@@ -1,5 +1,6 @@
 "use client";
 
+import { steadyTimeout } from "@/lib/steady";
 import { isScheduled, orderLate, scheduleDue, slotLead, takesEta } from "@/lib/scheduled-order";
 import { splitChoiceNote } from "@/lib/choice-ask";
 import Link from "next/link";
@@ -237,7 +238,8 @@ export function OrderBoard({
   useEffect(() => feedOrders(slug, orders), [slug, orders]);
 
   useEffect(() => {
-    let timer: number | undefined;
+    // com a janela escondida também: o pedido precisa aparecer e sair na impressora
+    let cancel = () => {};
     let stop = false;
     // voltar para a aba começa um ciclo novo e aposenta o anterior, mesmo com a busca dele no meio
     let gen = 0;
@@ -245,19 +247,19 @@ export function OrderBoard({
       const run = ++gen;
       await refresh();
       const hidden = document.visibilityState !== "visible";
-      if (!stop && run === gen) timer = window.setTimeout(loop, !hidden ? POLL_VISIBLE : pushOn.current ? POLL_HIDDEN_PUSH : POLL_HIDDEN);
+      if (!stop && run === gen) cancel = steadyTimeout(loop, !hidden ? POLL_VISIBLE : pushOn.current ? POLL_HIDDEN_PUSH : POLL_HIDDEN);
     };
-    timer = window.setTimeout(loop, POLL_VISIBLE);
+    cancel = steadyTimeout(loop, POLL_VISIBLE);
     const onVis = () => {
       if (document.visibilityState === "visible") {
-        window.clearTimeout(timer);
+        cancel();
         void loop();
       }
     };
     document.addEventListener("visibilitychange", onVis);
     return () => {
       stop = true;
-      window.clearTimeout(timer);
+      cancel();
       document.removeEventListener("visibilitychange", onVis);
     };
   }, [refresh]);

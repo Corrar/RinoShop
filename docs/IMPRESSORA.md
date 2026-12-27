@@ -17,12 +17,12 @@ Tela: **Painel › Loja › Impressora** (o atendente tem a mesma em `/equipe/<l
 
 - **Android**: adaptador OTG no celular e, nele, o cabo USB da impressora. O pedido sai sozinho. Para ficar ligado o dia todo, use
   um adaptador que também tenha entrada para o carregador: o comum deixa o celular sem carregar.
-- **Windows**: o driver da impressora toma conta do cabo, e o navegador não fala com ela. O painel usa a impressão do Windows:
-  instalar o driver, deixar a impressora como padrão e conectar. Sem mais nada, cada pedido abre a janela de impressão, e por isso
-  a automática não liga. Para sair sem janela, o painel é aberto por um **atalho** (o teste mostra o texto para copiar), que usa
-  `--kiosk-printing` do Chrome ou do Edge.
-- O atalho usa um perfil separado do navegador, senão a opção é ignorada quando o navegador já está aberto. Por isso a loja
-  entra na conta de novo e conecta a impressora outra vez dentro dessa janela, só na primeira vez.
+- **Windows**: tocar em **Instalar no Windows**, abrir o arquivo que baixou, confirmar **Executar** no aviso do Windows e, de volta
+  ao painel, **Permitir** na pergunta do navegador. O teste sai e o resto é igual. Não precisa do driver da marca.
+- **Windows, jeito manual** (se o Windows bloquear o arquivo): instalar o driver, deixar a impressora como padrão e conectar pela
+  impressão do Windows. Cada pedido abriria a janela de impressão, por isso a automática não liga; para sair sem janela, o painel
+  é aberto por um **atalho** (o teste mostra o texto para copiar), que usa `--kiosk-printing` do Chrome ou do Edge. O atalho tem um
+  perfil separado do navegador: a loja entra na conta e conecta a impressora de novo lá dentro, só na primeira vez.
 
 ## Onde funciona
 
@@ -31,7 +31,7 @@ Tela: **Painel › Loja › Impressora** (o atendente tem a mesma em `/equipe/<l
 | Android, Chrome 138 ou mais novo | Sim, impressora Bluetooth comum (SPP) |
 | Android com impressora só BLE | Sim, em "Ela não aparece na lista" |
 | Android com impressora só de cabo USB | Sim, com adaptador OTG |
-| Windows com Chrome ou Edge | Sim: porta serial, ou cabo USB pelo driver dela (sem janela, só pelo atalho) |
+| Windows 10 ou 11 com Chrome ou Edge | Sim: cabo USB ou impressora já instalada, pelo Vitraa Impressora; ou porta serial |
 | Mac e ChromeOS | Sim: porta serial ou cabo USB |
 | iPhone e iPad | Não: o navegador do iPhone não conecta em impressora. O botão Imprimir abre a comanda pelo sistema |
 
@@ -85,6 +85,15 @@ Perguntar o modelo a ela pode sair como letras no papel de quem não conhece o c
 - **USB** (`openUsb`): WebUSB, na interface de classe impressora (7). As mais baratas se apresentam com a classe do fabricante
   (255), e no Android a lista mostra as duas. Impressora sem número de série perde a permissão quando desliga ou sai do cabo:
   o navegador não deixa voltar sozinho, e o painel pede **Reconectar**. Precisa de `usb=(self)` no `Permissions-Policy`.
+- **Vitraa Impressora** (`tools/windows`): programa que recebe o pedido do painel em `127.0.0.1` e manda para a impressora. O arquivo
+  em `public/programas` é gerado por `node tools/windows/gerar.mjs` a partir do `cabecalho.cmd` e do `VitraaImpressora.cs`: o teste falha se
+  ficar diferente. Para lançar uma versão nova, suba `Version` no `.cs` e `version` em `src/lib/printer/windows-app.ts` juntos. O
+  `windows.yml` do GitHub instala, imprime byte a byte e desinstala num Windows x64 e num ARM. O ARM não traz o driver de
+  texto: lá só vale o caminho direto pelo cabo ou o driver da marca. Só os comandos da comanda passam, e só do site do Vitraa. Um
+  pedido que perdeu a resposta não se repete sozinho. Impressora parada no meio de uma imagem recebe o resto dela em branco antes
+  do próximo pedido. Com a automática ligada, abrir os pedidos ao ligar o computador já vem ligado, até a loja mexer.
+- **Janela escondida** (`src/lib/steady.ts`): o navegador atrasa os relógios de janela coberta para até um minuto. A busca de pedidos e
+  a impressão usam o relógio de um worker, que não atrasa.
 - **Impressão do Windows** (`system-print.ts`): o pedido vai em imagem num quadro escondido, cortado no branco entre as linhas para
   a folha do driver não partir uma letra. O navegador não conta se saiu: vale como impresso quando o Windows recebe.
 - **BLE**: usa o canal de impressão conhecido. Muitas têm outro que aceita os dados e não imprime nada.
@@ -153,7 +162,13 @@ Na etiqueta pequena, logo, CNPJ, data e rodapé são os primeiros a sair.
 | Sintoma | O que fazer |
 | --- | --- |
 | O Android não deu permissão | Tentar de novo e tocar em **Permitir** na pergunta que aparece |
-| Abre uma janela a cada pedido (Windows) | Abrir o painel pelo atalho do Vitraa e refazer o teste lá dentro |
+| "Ainda não achei o programa" (Windows) | Abrir **Vitraa Impressora** no menu Iniciar, ou instalar de novo: a escolha continua guardada |
+| "O navegador não deixou" (Windows) | Liberar no ícone ao lado do endereço, como a tela mostra |
+| Janela azul "O Windows protegeu o computador" | O Windows barrou o programa, que ainda não é assinado. Fechar e usar o jeito manual. Não peça para a loja desligar proteção |
+| "Tem pedido parado na impressora" (Windows) | Está na fila do Windows e sai quando ela voltar. Conferir se está ligada, papel e tampa |
+| Duas impressoras iguais, e uma diz que não apareceu | O programa não troca uma pela outra. Se mudou o cabo de entrada, **Trocar** e escolher de novo |
+| Tirar o programa do Windows | Configurações › Aplicativos instalados › Vitraa Impressora › Desinstalar |
+| Abre uma janela a cada pedido (Windows) | **Trocar** › **Instalar no Windows**, ou abrir o painel pelo atalho e refazer o teste lá dentro |
 | Pelo atalho, sai na impressora errada | No Windows, deixar a de cupom como padrão e desligar "Permitir que o Windows gerencie minha impressora padrão" |
 | Cabo USB no Android e a lista vazia | O adaptador precisa ser OTG; conferir se a impressora está ligada |
 | "Outro programa ou outra aba está usando a impressora" | Fechar a outra aba, tirar o cabo e ligar de novo |

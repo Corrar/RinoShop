@@ -5,13 +5,16 @@ import { createLocalStore } from "@/components/site/cart/local-store";
 import type { Sheets } from "@/lib/printer/encode";
 import type { PrinterHost, PrinterVia } from "@/lib/printer/models";
 import { ASK_TSPL, PROBLEM_TEXT, askEscpos, readEscpos, readTspl, type Status } from "@/lib/printer/status";
+import { APP_ERRORS, isPrinterWarning } from "@/lib/printer/windows-app";
 import { printSheets } from "./system-print";
+import { checkWindows, printOnWindows } from "./windows-client";
 
 /**
  * Conexão com a impressora, uma por aparelho.
  * - Bluetooth comum (quase toda impressora térmica): Web Serial, no Chrome do Android 138+ e no computador;
  * - Bluetooth de baixa energia (BLE): Web Bluetooth;
- * - cabo USB: WebUSB, no Android (com adaptador OTG), no Mac e no ChromeOS. No Windows o driver da impressora não deixa;
+ * - cabo USB: WebUSB, no Android (com adaptador OTG), no Mac e no ChromeOS. No Windows ele não deixa;
+ * - Vitraa Impressora (windows-client.ts): no Windows, o nosso programa recebe os comandos e fala com o cabo;
  * - impressora do computador: a janela de impressão do sistema, que não aparece quando o painel abre pelo atalho.
  * A primeira escolha precisa de um toque do lojista; depois o navegador lembra a permissão.
  * A porta abre para imprimir e fecha sozinha: muita impressora barata derruba conexão parada.
@@ -69,10 +72,10 @@ const BLE_SERVICES = [0x18f0, 0xff00, 0xffe0, 0xfee7, 0xffb0, "e7810a71-73ae-499
 const USB_PRINTER = 0x07;
 const USB_VENDOR = 0xff;
 export type { PrinterVia };
-const VIAS: readonly unknown[] = ["serial", "ble", "usb", "system"] satisfies PrinterVia[];
-const NAMELESS: Record<PrinterVia, string> = { serial: "Impressora Bluetooth", ble: "Impressora Bluetooth", usb: "Impressora USB", system: "Impressora do computador" };
+const VIAS: readonly unknown[] = ["serial", "ble", "usb", "windows", "system"] satisfies PrinterVia[];
+const NAMELESS: Record<PrinterVia, string> = { serial: "Impressora Bluetooth", ble: "Impressora Bluetooth", usb: "Impressora USB", windows: "Impressora do computador", system: "Impressora do computador" };
 /** O navegador não abriu a lista dele */
-export const noList = (via: PrinterVia | null) => (via === "system" ? "Não deu para conectar. Tente de novo." : `Não deu para abrir a lista de impressoras. ${via === "usb" ? "Confira o cabo USB" : "Ligue o Bluetooth do aparelho"} e tente de novo.`);
+export const noList = (via: PrinterVia | null) => (via === "system" || via === "windows" ? "Não deu para conectar. Tente de novo." : `Não deu para abrir a lista de impressoras. ${via === "usb" ? "Confira o cabo USB" : "Ligue o Bluetooth do aparelho"} e tente de novo.`);
 /** Só importa no cabo serial de verdade: Bluetooth e porta virtual aceitam qualquer uma */
 export const BAUDS = [9600, 19200, 38400, 57600, 115200] as const;
 const BAUD = 9600;
@@ -81,11 +84,12 @@ const SPP = "00001101-0000-1000-8000-00805f9b34fb";
 const SPP_ONLY = { filters: [{ bluetoothServiceClassId: SPP }], allowedBluetoothServiceClassIds: [SPP] };
 
 /** `name`: como o navegador chama o aparelho (é por ele que o BLE volta) · `model`: o que a loja escolheu na lista */
-type Saved = { via: PrinterVia; name: string; model?: string; /** velocidade da porta serial, quando não é a comum */ baud?: number; /** muda a cada troca: é o que avisa as outras abas quando a nova é igual à antiga */ mark?: number } | null;
+type Saved = { via: PrinterVia; name: string; model?: string; /** no Windows: qual das impressoras do computador */ target?: string; /** velocidade da porta serial, quando não é a comum */ baud?: number; /** muda a cada troca: é o que avisa as outras abas quando a nova é igual à antiga */ mark?: number } | null;
 
 const savedStore = createLocalStore<Saved>("vitraa:impressora:aparelho", null, (v) => {
-  const r = v as { via?: unknown; name?: unknown; model?: unknown; baud?: unknown } | null;
-  return r && VIAS.includes(r.via) ? { via: r.via as PrinterVia, name: typeof r.name === "string" && r.name ? r.name.slice(0, 60) : NAMELESS[r.via as PrinterVia], ...(typeof r.model === "string" && r.model ? { model: r.model.slice(0, 60) } : {}), ...((BAUDS as readonly unknown[]).includes(r.baud) && r.baud !== BAUD ? { baud: r.baud as number } : {}) } : null;
+  const r = v as { via?: unknown; name?: unknown; model?: unknown; target?: unknown; baud?: unknown } | null;
+  if (r?.via === "windows" && !(typeof r.target === "string" && r.target)) return null;
+  return r && VIAS.includes(r.via) ? { via: r.via as PrinterVia, name: typeof r.name === "string" && r.name ? r.name.slice(0, 60) : NAMELESS[r.via as PrinterVia], ...(typeof r.model === "string" && r.model ? { model: r.model.slice(0, 60) } : {}), ...(typeof r.target === "string" && r.target ? { target: r.target.slice(0, 300) } : {}), ...((BAUDS as readonly unknown[]).includes(r.baud) && r.baud !== BAUD ? { baud: r.baud as number } : {}) } : null;
 });
 
 /**
@@ -119,31 +123,39 @@ export type PrinterStatus = {
   blocked: boolean;
   /** o papel está acabando */
   low: boolean;
+  /** o último ficou na fila do Windows: sai quando a impressora voltar, sem mandar de novo */
+  queued: boolean;
+  /** o que o Vitraa Impressora respondeu (palavra de APP_ERRORS) */
+  code: string | null;
+  /** no Windows: qual das impressoras do computador */
+  target: string | null;
 };
-const NONE: PrinterStatus = { state: "none", name: null, error: null, via: null, model: null, baud: BAUD, cable: false, ok: false, alone: true, blocked: false, low: false };
+const NONE: PrinterStatus = { state: "none", name: null, error: null, via: null, model: null, baud: BAUD, cable: false, ok: false, alone: true, blocked: false, low: false, queued: false, code: null, target: null };
 let status: PrinterStatus = NONE;
 let port: SerialPortLike | null = null;
 let device: BleDevice | null = null;
 let usb: UsbDevice | null = null;
 /** tem por onde imprimir agora */
-const linked = () => Boolean(port || device || usb) || savedStore.get()?.via === "system";
+const linked = () => Boolean(port || device || usb) || ["system", "windows"].includes(savedStore.get()?.via ?? "");
 let low = false;
+let queued = false;
 let restoring: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
-function set(state: PrinterStatus["state"], error: string | null = null, blocked = false) {
+function set(state: PrinterStatus["state"], error: string | null = null, blocked = false, code: string | null = null) {
   const saved = savedStore.get();
-  status = saved ? { state, name: saved.name, error, via: saved.via, model: saved.model ?? null, baud: saved.baud ?? BAUD, cable: Boolean(port?.getInfo) && !port?.getInfo?.().bluetoothServiceClassId, ok: knownStore.get().ok === true, alone: saved.via !== "system" || knownStore.get().silent === true, blocked, low } : { ...NONE, error };
+  status = saved ? { state, name: saved.name, error, via: saved.via, model: saved.model ?? null, baud: saved.baud ?? BAUD, cable: Boolean(port?.getInfo) && !port?.getInfo?.().bluetoothServiceClassId, ok: knownStore.get().ok === true, alone: saved.via !== "system" || knownStore.get().silent === true, blocked, low, queued, code, target: saved.target ?? null } : { ...NONE, error };
   listeners.forEach((l) => l());
 }
 
 /** tablet com "site para computador" ligado não diz Android no nome do navegador, mas o processador entrega */
 const onAndroid = () => /android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 0 && /linux (arm|aarch)/i.test(navigator.platform));
-export type PrinterSupport = { serial: boolean; ble: boolean; usb: boolean; /** Windows: o cabo USB imprime pelo driver, na janela do sistema */ system: boolean; host: PrinterHost };
+export type PrinterSupport = { serial: boolean; ble: boolean; usb: boolean; /** Windows: pelo Vitraa Impressora, que a loja instala daqui */ windows: boolean; /** Windows: pelo driver, na janela do sistema */ system: boolean; host: PrinterHost };
 export const printerSupport = (): PrinterSupport => {
   const has = { serial: Boolean(serial()), ble: Boolean(bluetooth()), usb: Boolean(usbApi()) };
   const none = !has.serial && !has.ble && !has.usb;
-  return { ...has, system: !none && /windows/i.test(navigator.userAgent), host: none ? "none" : onAndroid() ? "android" : "pc" };
+  const windows = !none && /windows/i.test(navigator.userAgent);
+  return { ...has, windows, system: windows, host: none ? "none" : onAndroid() ? "android" : "pc" };
 };
 
 /**
@@ -177,6 +189,7 @@ function changedElsewhere() {
   turn++;
   dropOpening?.();
   port = device = usb = null;
+  low = queued = false;
   status = NONE;
   void closeNow().then(() => {
     if (savedStore.get()) return restorePrinter();
@@ -243,9 +256,10 @@ function quiet(f: () => Promise<void>): Promise<void> {
 /**
  * Abre a lista de aparelhos do navegador. Precisa vir de um toque. false = a pessoa fechou a lista.
  * `pick`: o modelo escolhido (null = um que não está na lista). Sem ele é só reconectar: o modelo continua o mesmo.
+ * `target`: no Windows, a impressora escolhida entre as que o programa achou (não há lista do navegador).
  * `apply` acerta o papel da impressora nova; roda junto da troca, para nenhum pedido sair com o papel da antiga.
  */
-export async function choosePrinter(via: PrinterVia, pick?: string | null, apply?: () => void): Promise<boolean> {
+export async function choosePrinter(via: PrinterVia, pick?: string | null, apply?: () => void, target?: { id: string; name: string }): Promise<boolean> {
   let nextPort: SerialPortLike | null = null;
   let nextDevice: BleDevice | null = null;
   let nextUsb: UsbDevice | null = null;
@@ -257,7 +271,8 @@ export async function choosePrinter(via: PrinterVia, pick?: string | null, apply
     if (e instanceof DOMException && (e.name === "NotFoundError" || e.name === "AbortError")) return false;
     throw e;
   }
-  const changed = port !== nextPort || device !== nextDevice || usb !== nextUsb || savedStore.get()?.via !== via;
+  if (via === "windows" && !target) return true;
+  const changed = port !== nextPort || device !== nextDevice || usb !== nextUsb || savedStore.get()?.via !== via || savedStore.get()?.target !== target?.id;
   // quem esperava a antiga voltar desiste já; quem está com papel saindo termina antes
   turn++;
   if (changed) dropOpening?.();
@@ -274,14 +289,14 @@ export async function choosePrinter(via: PrinterVia, pick?: string | null, apply
     port = nextPort;
     device = nextDevice;
     usb = nextUsb;
-    if (changed) low = false;
+    if (changed) low = queued = false;
     apply?.();
     const old = savedStore.get();
     const model = pick === undefined ? old?.model : pick;
     const baud = pick === undefined ? old?.baud : undefined;
     // só reconectou: o que se sabe dela continua valendo
     if (pick !== undefined) knownStore.set({});
-    savedStore.set({ via, name: nextDevice?.name || nextUsb?.productName || NAMELESS[via], ...(model ? { model } : {}), ...(baud ? { baud } : {}), mark: Math.random() });
+    savedStore.set({ via, name: target?.name || nextDevice?.name || nextUsb?.productName || NAMELESS[via], ...(target ? { target: target.id } : {}), ...(model ? { model } : {}), ...(baud ? { baud } : {}), mark: Math.random() });
     turn++;
     set("ready");
   });
@@ -343,6 +358,8 @@ export class PrinterError extends Error {
     readonly blocked = false,
     /** depende da pessoa: tentar de novo em seguida não muda nada */
     readonly final = false,
+    /** o que o Vitraa Impressora respondeu */
+    readonly code: string | null = null,
   ) {
     super(message);
   }
@@ -353,7 +370,7 @@ const OFFLINE_USB = "A impressora não respondeu. Veja se ela está ligada, com 
 const USB_TAKEN = "Outro programa ou outra aba está usando a impressora. Feche, tire o cabo USB e ligue de novo.";
 const USB_PERMIT = "O Android não deu permissão para usar a impressora. Tente de novo e toque em Permitir.";
 const OFFLINE_SYSTEM = "O navegador não conseguiu imprimir. No Windows, veja se a impressora está ligada e como padrão, e tente de novo.";
-const offline = () => ({ usb: OFFLINE_USB, system: OFFLINE_SYSTEM, serial: OFFLINE, ble: OFFLINE })[savedStore.get()?.via ?? "serial"];
+const offline = () => ({ usb: OFFLINE_USB, windows: APP_ERRORS.interno, system: OFFLINE_SYSTEM, serial: OFFLINE, ble: OFFLINE })[savedStore.get()?.via ?? "serial"];
 const BUSY = "A impressora ainda está presa na impressão anterior. Veja se tem papel. Se ela não voltar, desligue e ligue.";
 
 const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
@@ -728,6 +745,23 @@ async function send(bytes: Uint8Array, at: number, { begin, probe, force, baud =
   }
 }
 
+/** No Windows: o programa recebe tudo de uma vez, imprime e responde como foi */
+async function sendWindows(bytes: Uint8Array, { begin, probe, force }: Pick<SendOptions, "begin" | "probe" | "force">) {
+  begin?.();
+  const r = await printOnWindows(savedStore.get()?.target ?? "", bytes, !force && (probe ?? knownStore.get().talks === true));
+  queued = r.queued;
+  if (r.error !== null) throw new PrinterError(APP_ERRORS[r.error] ?? APP_ERRORS.interno, r.partial, false, isPrinterWarning(r.error), false, r.error);
+  if (r.talks && !knownStore.get().talks) knownStore.set((k) => ({ ...k, talks: true }));
+}
+
+/** A fila do Windows andou ou parou: o aviso acompanha. `awake` segura o computador acordado */
+export async function refreshWindows(awake: boolean) {
+  const n = await checkWindows(awake);
+  if (n === null || savedStore.get()?.via !== "windows" || queued === n > 0) return;
+  queued = n > 0;
+  set(status.state, status.error, status.blocked, status.code);
+}
+
 async function write(o: Open, bytes: Uint8Array, onSent?: (n: number) => void) {
   for (let at = 0; at < bytes.length; at += o.size) {
     await within(o.write(bytes.slice(at, at + o.size)), 15_000);
@@ -776,7 +810,8 @@ export function sendToPrinter(what: Job, { skip, begin, done, probe, force, baud
       const system = savedStore.get()?.via === "system";
       // montado para o outro tipo de impressora: quem chamou monta de novo
       if (system === what instanceof Uint8Array) throw new PrinterError(SWAPPED, false, true);
-      if (what instanceof Uint8Array) await send(what, at, { begin, probe, force, baud });
+      if (what instanceof Uint8Array && savedStore.get()?.via === "windows") await sendWindows(what, { begin, probe, force });
+      else if (what instanceof Uint8Array) await send(what, at, { begin, probe, force, baud });
       else {
         begin?.();
         await printSheets(what);
@@ -792,7 +827,7 @@ export function sendToPrinter(what: Job, { skip, begin, done, probe, force, baud
       const error = e instanceof PrinterError ? e : new PrinterError(offline());
       // o recado é da impressora que saiu: a nova está pronta
       if (at !== turn || !linked()) set(linked() ? "ready" : savedStore.get() ? "lost" : "none");
-      else set("error", error.message, error.blocked);
+      else set("error", error.message, error.blocked, error.code);
       throw error;
     }
   });

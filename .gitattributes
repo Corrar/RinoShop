@@ -1,0 +1,2 @@
+# O instalador do Windows vai para o ar byte a byte como foi gerado: o cmd do Windows precisa das linhas terminadas em CRLF
+public/programas/*.cmd -text

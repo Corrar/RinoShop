@@ -15,6 +15,10 @@ describe("CSP", () => {
     expect(csp).toContain("frame-ancestors 'none'");
   });
 
+  it("a página só chama o próprio site e o programa de impressão deste computador", () => {
+    expect(buildCsp("abc123", false).split("; ").find((d) => d.startsWith("connect-src"))).toBe("connect-src 'self' http://127.0.0.1:28371 http://127.0.0.1:28372 http://127.0.0.1:28373");
+  });
+
   it("quadros (iframe) só do Instagram, para os posts da loja", () => {
     const frame = buildCsp("abc123", false).split("; ").find((d) => d.startsWith("frame-src"));
     expect(frame).toBe("frame-src https://www.instagram.com");

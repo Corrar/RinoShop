@@ -8,16 +8,21 @@ import type { BoardOrder } from "@/lib/orders";
 import { orderNumber } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { waitingToPrint } from "@/lib/printer/auto";
+import { steadyTimeout } from "@/lib/steady";
 import { useLocalStore } from "@/components/site/cart/local-store";
 import { hasCopies } from "@/lib/printer/ticket";
 import { toast } from "@/components/ui/toast";
-import { choosePrinter, noList, printerNow, usePrinter, whenFree } from "./device";
+import { choosePrinter, noList, printerNow, refreshWindows, usePrinter, whenFree } from "./device";
 import { openHere } from "./open-here";
 import { NEEDS_SHORTCUT, autoLock, markPrinted, onOrders, printOrder, printerStores } from "./state";
 
 const POLL_MS = 10_000;
 /** impressora sem responder: tenta de novo sozinho, sem martelar */
 const RETRY_MS = 20_000;
+/** o programa do Windows segura o computador acordado por 4 minutos a cada aviso */
+const AWAKE_MS = 120_000;
+/** com pedido parado na fila do Windows, confere mais vezes: o aviso some quando ela anda */
+const QUEUE_MS = 10_000;
 
 type WakeLock = { release(): Promise<void> };
 
@@ -96,7 +101,7 @@ export function AutoPrint({ slug, storeName, service, logoUrl, cnpj, team }: { s
 
   useEffect(() => {
     if (!auto.on || onBoard) return;
-    let timer: number | undefined;
+    let cancel = () => {};
     let stop = false;
     let version = "";
     const tick = async () => {
@@ -115,29 +120,51 @@ export function AutoPrint({ slug, storeName, service, logoUrl, cnpj, team }: { s
       } catch {
         /* sem rede: tenta no próximo ciclo */
       }
-      if (!stop) timer = window.setTimeout(tick, POLL_MS);
+      if (!stop) cancel = steadyTimeout(tick, POLL_MS);
     };
     void tick();
     return () => {
       stop = true;
-      window.clearTimeout(timer);
+      cancel();
     };
   }, [auto.on, onBoard, team, run]);
 
   const left = waiting.length > 0;
   useEffect(() => {
     if (!auto.on || !left) return;
-    const id = window.setInterval(() => void run(), RETRY_MS);
-    return () => window.clearInterval(id);
+    let cancel = () => {};
+    const again = () => {
+      cancel = steadyTimeout(() => {
+        void run();
+        again();
+      }, RETRY_MS);
+    };
+    again();
+    return () => cancel();
   }, [auto.on, left, run]);
 
   // vale também com a automática desligada: o botão Imprimir usa a mesma impressora
   useEffect(() => ("serviceWorker" in navigator ? openHere((path) => router.push(path)) : undefined), [router]);
 
+  // no Windows quem segura o computador acordado é o programa: vale também com a janela do painel escondida
+  const windows = printer.via === "windows";
+  const queued = windows && printer.queued;
+  useEffect(() => {
+    // o teste também pode ficar na fila, antes de a automática ser ligada
+    if (!windows || !(auto.on || queued)) return;
+    let cancel = () => {};
+    const again = () => {
+      void refreshWindows(auto.on && auto.awake);
+      cancel = steadyTimeout(again, queued ? QUEUE_MS : AWAKE_MS);
+    };
+    again();
+    return () => cancel();
+  }, [auto.on, auto.awake, windows, queued]);
+
   // tela apagada = o Android para o painel e nada imprime
   useEffect(() => {
     const wake = (navigator as Navigator & { wakeLock?: { request(t: "screen"): Promise<WakeLock> } }).wakeLock;
-    if (!auto.on || !auto.awake || !wake) return;
+    if (!auto.on || !auto.awake || !wake || windows) return;
     let lock: WakeLock | null = null;
     let stop = false;
     const hold = async () => {
@@ -157,7 +184,7 @@ export function AutoPrint({ slug, storeName, service, logoUrl, cnpj, team }: { s
       document.removeEventListener("visibilitychange", hold);
       void lock?.release().catch(() => {});
     };
-  }, [auto.on, auto.awake]);
+  }, [auto.on, auto.awake, windows]);
 
   if (!auto.on) return null;
   const settings = team ? `/equipe/${team}/impressora` : "/painel/impressora";
@@ -194,6 +221,13 @@ export function AutoPrint({ slug, storeName, service, logoUrl, cnpj, team }: { s
           </button>
         </Notice>
       ))}
+      {queued && !(left && (failed || lost)) && (
+        <Notice title="Tem pedido parado na impressora" text="Ele já está na fila do Windows e sai sozinho quando ela voltar. Veja se está ligada, com papel e com a tampa fechada.">
+          <Link href={settings} className={cn(SOFT, "inline-flex items-center")}>
+            Ver impressora
+          </Link>
+        </Notice>
+      )}
       {left && (failed || lost) && (
         <Notice
           title={waiting.length === 1 ? `O pedido ${waiting[0]} ainda não foi impresso` : `${waiting.length} pedidos esperando a impressora`}

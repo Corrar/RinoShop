@@ -32,6 +32,8 @@ import { PrinterPhoto, PrinterPicker, type Fit } from "./printer-picker";
 import { PrinterTest } from "./printer-test";
 import { drawPage, orderPages, type Page } from "./render";
 import { orderJob, printerStores } from "./state";
+import { AppFix, needsFix } from "./windows-setup";
+import { askQuietly, findWindowsApp, setWindowsStartup } from "./windows-client";
 
 const KINDS: { key: CopyKind; label: string; short: string; hint: string }[] = [
   { key: "full", label: "Pedido completo", short: "Completo", hint: "Itens, valores, cliente e endereço" },
@@ -206,11 +208,12 @@ function Connection({ slug, board, phone, config, onFit, onTest, auto, onAuto }:
                 ? "O aparelho pediu para escolher de novo."
                 : printer.state === "printing"
                   ? "Imprimindo…"
-                  : (printer.error ?? (printer.low ? "O papel está acabando." : !printer.alone && printer.ok ? "Conectada, mas ainda abre uma janela a cada pedido." : printer.ok ? "Pronta neste aparelho." : "Conectada. Falta conferir o teste no papel."))}
+                  : (printer.error ?? (printer.queued ? "O último pedido está na fila do Windows e sai quando a impressora voltar. Veja o papel e a tampa." : printer.low ? "O papel está acabando." : !printer.alone && printer.ok ? "Conectada, mas ainda abre uma janela a cada pedido." : printer.ok ? "Pronta neste aparelho." : "Conectada. Falta conferir o teste no papel."))}
           </p>
         </div>
       </div>
 
+      {printer.state === "error" && needsFix(printer.code) && <AppFix code={printer.code} inset />}
       {model && config.model !== model.id && (
         <div className="grid justify-items-start gap-2.5 rounded-[18px] bg-amber-soft p-4 text-[13.5px] leading-snug text-amber-deep">
           <p>O papel desta loja ainda não está ajustado para esta impressora.</p>
@@ -301,7 +304,7 @@ function Auto({ slug, team, config, on, awake, onWhen }: { slug: string; team?: 
       <Switch
         className="[&>span:first-child>span:first-child]:text-[18px] [&>span:first-child>span:first-child]:font-semibold [&>span:first-child>span:first-child]:tracking-[-0.01em] [&>span:first-child>span:last-child]:text-[13.5px] [&>span:first-child>span:last-child]:leading-snug [&>span:first-child>span:last-child]:text-fg-2"
         label="Imprimir sozinho"
-        description={printer.state === "none" ? (on ? "Ligado. Volta a imprimir quando você conectar uma impressora." : "Conecte a impressora para ligar.") : !printer.alone ? "Falta abrir o painel pelo atalho do Vitraa no Windows. Faça o teste da impressora para ver como." : !on && !printer.ok ? "Faça antes o teste da impressora, para nenhum pedido sair errado." : "Cada pedido novo sai uma vez, sem tocar em nada."}
+        description={printer.state === "none" ? (on ? "Ligado. Volta a imprimir quando você conectar uma impressora." : "Conecte a impressora para ligar.") : !printer.alone ? "Deste jeito, cada pedido abre uma janela. Toque em Trocar e escolha Instalar no Windows: aí sai sozinho." : !on && !printer.ok ? "Faça antes o teste da impressora, para nenhum pedido sair errado." : "Cada pedido novo sai uma vez, sem tocar em nada."}
         checked={on}
         disabled={busy || (!on && (printer.state === "none" || !printer.alone))}
         onChange={() => void toggle()}
@@ -319,7 +322,8 @@ function Auto({ slug, team, config, on, awake, onWhen }: { slug: string; team?: 
               { key: "accepted", label: "Quando eu aceito" },
             ]}
           />
-          <Switch label="Manter a tela acesa" description="Com a tela apagada, o Android para o painel e nada imprime." checked={awake} onChange={() => store.set((a) => ({ ...a, awake: !awake }))} />
+          {printer.via === "windows" && <Startup board={team ? `/equipe/${team}` : "/painel/pedidos"} />}
+          <Switch label={printer.via === "windows" ? "Não deixar o computador dormir" : "Manter a tela acesa"} description={printer.via === "windows" ? "Enquanto o painel estiver aberto. A tela pode apagar." : "Com a tela apagada, o Android para o painel e nada imprime."} checked={awake} onChange={() => store.set((a) => ({ ...a, awake: !awake }))} />
           <p className="rounded-[18px] bg-bg p-4 text-[13.5px] leading-snug text-fg-2">
             <b className="font-semibold text-ink">Deixe o painel aberto neste aparelho</b>, de preferência na tomada. {printer.via === "system" ? "Se a impressora estiver desligada, o pedido fica na fila do Windows e sai quando ela ligar: não precisa mandar de novo." : printer.via === "usb" ? "Se a impressora desligar ou o cabo sair, o pedido espera. Quando ela voltar, pode ser preciso tocar em Reconectar." : "Se a impressora desligar, o pedido espera e sai quando ela voltar."}
           </p>
@@ -328,6 +332,33 @@ function Auto({ slug, team, config, on, awake, onWhen }: { slug: string; team?: 
       )}
     </Card>
   );
+}
+
+/** Fica guardado no Vitraa Impressora, neste computador */
+function Startup({ board }: { board: string }) {
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    let stop = false;
+    // só pergunta ao programa o que o navegador já deixou: abrir a tela não pode disparar a pergunta dele
+    void askQuietly()
+      .then((ok) => (ok ? findWindowsApp() : null))
+      .then(async (r) => {
+        if (stop || !r?.ok) return;
+        // a automática está ligada e a loja nunca mexeu nisto: já fica ligado, para o dia seguinte começar sozinho
+        setOn(r.app.startup || (!r.app.chosen && (await setWindowsStartup(true, board))));
+      });
+    return () => {
+      stop = true;
+    };
+  }, [board]);
+  if (on === null) return null;
+  const change = async () => {
+    setOn(!on);
+    if (await setWindowsStartup(!on, board)) return;
+    setOn(on);
+    toast.error("Não deu para guardar. Veja se o Vitraa Impressora está aberto neste computador.");
+  };
+  return <Switch label="Abrir os pedidos ao ligar o computador" description="O painel abre sozinho, já pronto para imprimir." checked={on} onChange={() => void change()} />;
 }
 
 /* ---------------------------------- papel ---------------------------------- */

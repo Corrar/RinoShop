@@ -54,7 +54,7 @@ export async function printOrder(slug: string, o: BoardOrder, store: TicketStore
   }
 }
 
-export const NEEDS_SHORTCUT = "Para sair sozinho, abra o painel pelo atalho do Vitraa no Windows.";
+export const NEEDS_SHORTCUT = "Para sair sozinho, abra o painel pelo atalho do Vitraa, ou instale o Vitraa Impressora na tela Impressora.";
 
 async function print(slug: string, o: BoardOrder, store: TicketStore, auto: boolean, force: boolean, again = false): Promise<boolean> {
   const { config, printed, half } = printerStores(slug);

@@ -79,13 +79,20 @@ describe("por onde ela imprime", () => {
   it("só cabo USB: direto no Android, no Mac e no ChromeOS; no Windows, pelo driver", () => {
     expect(waysFor(usb, "android")).toEqual(["usb"]);
     expect(waysFor(usb, "pc")).toEqual(["usb"]);
-    expect(waysFor(usb, "pc", true)).toEqual(["system"]);
+    expect(waysFor(usb, "pc", true)).toEqual(["windows", "system"]);
     expect(waysFor(usb, "none")).toEqual([]);
   });
-  it("de mesa com porta serial: no computador a serial vem antes; no Android sobra o cabo", () => {
+  it("de mesa com cabo USB e porta serial: no Windows, o programa que instala tudo vem antes; no Android sobra o cabo", () => {
     const desk = model({ link: "com", ok: "pc", usb: true });
-    expect(waysFor(desk, "pc", true)).toEqual(["serial", "system"]);
+    expect(waysFor(desk, "pc", true)).toEqual(["windows", "serial", "system"]);
+    expect(waysFor(desk, "pc")).toEqual(["serial", "usb"]);
+    // toda impressora de mesa compatível tem USB: a mais comum do balcão não pode ficar sem "Instalar no Windows"
+    for (const m of PRINTER_MODELS) if (m.ok !== "no" && (m.usb || m.link === "usb")) expect(waysFor(m, "pc", true).includes("windows"), m.id).toBe(true);
+    for (const m of PRINTER_MODELS) if (m.ok === "pc" && m.usb) expect(waysFor(m, "pc", true)[0], m.id).toBe("windows");
     expect(waysFor(desk, "android")).toEqual(["usb"]);
+    expect(waysFor(model({ link: "com", ok: "pc", kind: "label" }), "pc", true)[0]).toBe("windows");
+    // esta só fala por uma porta serial que o driver dela cria
+    expect(waysFor(modelById("bematech-mp-4200-th")!, "pc", true)).toEqual(["serial"]);
     expect(fitFor(desk, "android")).toBe("yes");
     expect(waysFor(model({ link: "com", ok: "pc" }), "android")).toEqual([]);
   });
@@ -93,7 +100,7 @@ describe("por onde ela imprime", () => {
     expect(waysFor(model({ link: "spp" }), "android")).toEqual(["serial", "ble"]);
     expect(waysFor(model({ link: "ble" }), "android")).toEqual(["ble", "serial"]);
     expect(waysFor(null, "android")).toEqual(["serial", "ble", "usb"]);
-    expect(waysFor(null, "pc", true)).toEqual(["serial", "ble", "system"]);
+    expect(waysFor(null, "pc", true)).toEqual(["windows", "serial", "ble", "system"]);
   });
   it("toda impressora marcada como compatível tem um caminho no aparelho dela", () => {
     for (const m of PRINTER_MODELS)

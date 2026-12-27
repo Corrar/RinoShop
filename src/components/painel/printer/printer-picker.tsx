@@ -11,6 +11,7 @@ import type { PrinterConfig } from "@/lib/printer/config";
 import { OTHER_PAPERS, configFor, configForOther, devMessage, fitFor, fullName, imageOf, labelSizes, searchModels, waysFor, type PrinterModel, type PrinterVia } from "@/lib/printer/models";
 import { cn, whatsappLink } from "@/lib/utils";
 import { choosePrinter, noList, type PrinterSupport } from "./device";
+import { WindowsSetup } from "./windows-setup";
 
 /** Foto da impressora em cima de um fundo claro, igual no tema escuro */
 export function PrinterPhoto({ model, className, dim }: { model: PrinterModel; className?: string; dim?: boolean }) {
@@ -45,11 +46,11 @@ export function PrinterPicker({ support, phone, config, onFit, onDone, onClose }
   /** fechou a lista do navegador sem escolher: o mais comum é ela não ter aparecido */
   const [closed, setClosed] = useState(false);
 
-  const connect = async (m: PrinterModel | null, via: PrinterVia, fit: Fit) => {
+  const connect = async (m: PrinterModel | null, via: PrinterVia, fit: Fit, target?: { id: string; name: string }) => {
     setBusy(true);
     setClosed(false);
     try {
-      if (!(await choosePrinter(via, m?.id ?? null, () => onFit(fit)))) return setClosed(true);
+      if (!(await choosePrinter(via, m?.id ?? null, () => onFit(fit), target))) return setClosed(true);
       onDone();
       onClose();
     } catch {
@@ -126,7 +127,7 @@ function Where({ model, support }: { model: PrinterModel; support: PrinterSuppor
       </Tag>
     );
   const way = waysFor(model, support.host, support.system)[0];
-  return <Tag tone="mint">{way === "usb" || way === "system" ? <><Usb aria-hidden /> Cabo USB</> : model.link === "com" ? "Pela porta serial" : <><Bluetooth aria-hidden /> Bluetooth</>}</Tag>;
+  return <Tag tone="mint">{way === "usb" || way === "windows" || way === "system" ? <><Usb aria-hidden /> Cabo USB</> : model.link === "com" ? "Pela porta serial" : <><Bluetooth aria-hidden /> Bluetooth</>}</Tag>;
 }
 
 function Row({ model: m, support, onClick }: { model: PrinterModel; support: PrinterSupport; onClick: () => void }) {
@@ -197,20 +198,20 @@ function Missing({ q, phone, onTry }: { q: string; phone: string; onTry?: () => 
 }
 
 /** Passo a passo do modelo escolhido (null = um que não está na lista) e o botão que abre a lista do navegador */
-function Connect({ model: m, support, phone, config, busy, closed, onConnect, onSwap, onBack }: { model: PrinterModel | null; support: PrinterSupport; phone: string; config: PrinterConfig; busy: boolean; closed: boolean; onConnect: (m: PrinterModel | null, via: PrinterVia, fit: Fit) => void; /** trocou de caminho: o aviso do outro não vale mais */ onSwap: () => void; onBack: () => void }) {
+function Connect({ model: m, support, phone, config, busy, closed, onConnect, onSwap, onBack }: { model: PrinterModel | null; support: PrinterSupport; phone: string; config: PrinterConfig; busy: boolean; closed: boolean; onConnect: (m: PrinterModel | null, via: PrinterVia, fit: Fit, target?: { id: string; name: string }) => void; /** trocou de caminho: o aviso do outro não vale mais */ onSwap: () => void; onBack: () => void }) {
   const away = m ? fitFor(m, support.host) === "elsewhere" : support.host === "none";
   const ways = waysFor(m, support.host, support.system);
   const [picked, setPicked] = useState<PrinterVia | null>(null);
   // a que está fora da lista começa pelo que este navegador tem
   const main: PrinterVia = picked ?? (m ? ways[0] : ways.find((w) => support[w])) ?? "serial";
   const ble = main === "ble";
-  const cable = main === "usb" || main === "system";
+  const cable = main === "usb" || main === "system" || main === "windows";
   const wired = cable || m?.link === "com";
   // Chrome antigo no Android: ainda não conecta no Bluetooth comum
   const old = !away && !support[main];
   const rest = away ? [] : ways.filter((w) => w !== main && support[w]);
-  // do cabo se volta para um caminho só: o outro Bluetooth aparece lá
-  const others = cable ? rest.slice(0, 1) : rest;
+  // do cabo se volta para um caminho só: o outro Bluetooth aparece lá. O jeito manual do Windows só aparece na tela de instalar
+  const others = (cable ? rest.slice(0, 1) : rest).filter((w) => w !== "system");
   const pair = support.host === "android" ? "No celular, abra Configurações › Bluetooth e pareie com ela. Se pedir senha, tente 0000 ou 1234." : m?.link === "com" ? "Ligue o cabo dela no computador." : "No computador, abra as configurações de Bluetooth e pareie com ela. Se pedir senha, tente 0000 ou 1234.";
   const steps = main === "system" ? [
     "Ligue o cabo USB dela no computador e coloque o papel.",
@@ -236,7 +237,35 @@ function Connect({ model: m, support, phone, config, busy, closed, onConnect, on
   const papers = m ? sizes.map(([w, h]) => `${w} × ${h}`) : OTHER_PAPERS.map((p) => p.label);
   const fit: Fit = (c) => (m ? configFor(c, m, sizes[paper]) : configForOther(c, OTHER_PAPERS[paper] ?? OTHER_PAPERS[0]));
   const go = (via: PrinterVia) => (papers.length && paper < 0 ? toast.error(m ? "Escolha o tamanho da etiqueta." : "Escolha o que ela imprime.") : onConnect(m, via, fit));
+  const paperField = !away && (!old || others.length > 0) && papers.length > 0 && (
+    <fieldset className="grid gap-2.5 rounded-[18px] bg-card p-4">
+      <legend className="float-left text-[14px] font-semibold text-ink">{m ? "Tamanho da etiqueta (mm)" : "O que ela imprime?"}</legend>
+      <div className="flex flex-wrap gap-2">
+        {papers.map((t, i) => (
+          <button key={t} type="button" aria-pressed={paper === i} onClick={() => setPaper(i)} className={cn("inline-flex h-11 items-center rounded-full px-4 text-[14px] font-semibold tabular-nums transition-colors", paper === i ? "bg-ink text-on-ink" : "bg-sunken text-ink hover:bg-hover")}>
+            {t}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
   const help = whatsappLink(phone, m ? `Olá! Estou tentando conectar a impressora ${fullName(m)} no Vitraa e preciso de ajuda.` : devMessage(""));
+  if (main === "windows" && !away) {
+    const other = ways.find((w) => (w === "serial" || w === "ble") && support[w]);
+    return (
+      <WindowsSetup
+        model={m}
+        paper={paperField}
+        ready={() => papers.length === 0 || paper >= 0 || (toast.error(m ? "Escolha o tamanho da etiqueta." : "Escolha o que ela imprime."), false)}
+        help={help}
+        busy={busy}
+        onPick={(p) => onConnect(m, "windows", fit, p)}
+        onManual={() => setPicked("system")}
+        onOther={other && { label: m?.link === "com" ? "Ligar pela porta serial" : "Ligar pelo Bluetooth", go: () => setPicked(other) }}
+        onBack={onBack}
+      />
+    );
+  }
   return (
     <Window
       title={m ? fullName(m) : "Outra impressora"}
@@ -278,18 +307,7 @@ function Connect({ model: m, support, phone, config, busy, closed, onConnect, on
         </div>
       )}
       {m?.only && <p className="rounded-[18px] bg-amber-soft p-4 text-[13.5px] font-medium leading-snug text-amber-deep">{m.only}.{!["com", "usb"].includes(m.link ?? "") && " Confira na etiqueta embaixo dela ou na nota fiscal."}</p>}
-      {!away && (!old || others.length > 0) && papers.length > 0 && (
-        <fieldset className="grid gap-2.5 rounded-[18px] bg-card p-4">
-          <legend className="float-left text-[14px] font-semibold text-ink">{m ? "Tamanho da etiqueta (mm)" : "O que ela imprime?"}</legend>
-          <div className="flex flex-wrap gap-2">
-            {papers.map((t, i) => (
-              <button key={t} type="button" aria-pressed={paper === i} onClick={() => setPaper(i)} className={cn("inline-flex h-11 items-center rounded-full px-4 text-[14px] font-semibold tabular-nums transition-colors", paper === i ? "bg-ink text-on-ink" : "bg-sunken text-ink hover:bg-hover")}>
-                {t}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-      )}
+      {paperField}
       {away ? (
         <p className="rounded-[18px] bg-card p-4 text-[14px] leading-snug text-fg-2">
           <b className="font-semibold text-ink">{m?.ok === "pc" && !m.usb ? "Esta conecta só pelo computador." : "Este navegador não conecta em impressora."}</b> {m?.ok === "pc" && !m.usb ? "Abra o painel no Chrome ou no Edge do computador, em Loja › Impressora." : "Abra o painel no Chrome de um celular ou tablet Android, ou de um computador. No iPhone não é possível."}
@@ -316,16 +334,21 @@ function Connect({ model: m, support, phone, config, busy, closed, onConnect, on
               <b className="font-semibold text-ink">Vai ficar ligado o dia todo?</b> Use um adaptador OTG com entrada para o carregador, senão a bateria do celular acaba.
             </p>
           )}
+          {main === "usb" && support.host === "android" && (
+            <p className="rounded-[18px] bg-card p-4 text-[13.5px] leading-snug text-fg-2">
+              <b className="font-semibold text-ink">Vai ligar num computador com Windows?</b> Abra esta mesma tela nele, pelo Chrome ou pelo Edge: lá tem um botão que instala tudo.
+            </p>
+          )}
           <p className="px-1 text-[13px] leading-snug text-fg-2">Ao conectar, sai um teste pequeno. Você diz como ficou e o app se ajusta sozinho.{main === "system" && " Depois ele mostra como fazer os pedidos saírem sem abrir janela."}</p>
           {m?.untested && <p className="rounded-[18px] bg-card p-4 text-[13.5px] leading-snug text-fg-2">Pela ficha do fabricante ela conecta, mas ninguém testou com o Vitraa ainda.{help && " Se não sair certo, fale com o dev."}</p>}
         </>
       )}
       {others.map((w) => {
         // pelo cabo os passos são outros: mostra antes de abrir a lista
-        const swap = w === "usb" || w === "system" || cable || m?.link === "com";
+        const swap = w === "usb" || w === "windows" || cable || m?.link === "com";
         return (
           <button key={w} type="button" onClick={() => (swap ? change(w) : go(w))} disabled={busy} className="min-h-11 rounded-full px-1 text-left text-[14px] font-semibold text-ink underline decoration-line-2 underline-offset-4 disabled:opacity-40">
-            {w === "usb" || w === "system" ? "Ligar pelo cabo USB" : m?.link === "com" ? "Ligar pela porta serial" : cable ? "Ligar pelo Bluetooth" : old ? "Procurar de outro jeito" : "Ela não aparece na lista: procurar de outro jeito"}
+            {main === "system" && w === "windows" ? "Instalar no Windows, sem driver" : w === "usb" || w === "windows" ? "Ligar pelo cabo USB" : m?.link === "com" ? "Ligar pela porta serial" : cable ? "Ligar pelo Bluetooth" : old ? "Procurar de outro jeito" : "Ela não aparece na lista: procurar de outro jeito"}
           </button>
         );
       })}
