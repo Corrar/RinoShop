@@ -855,6 +855,11 @@ model Order {
   reference        String      @default("")
   payment          String? // PIX | CARD | CASH
   changeFor        Int? // troco para (centavos)
+  /// o cliente mudou a forma na entrega: a que valia antes da última troca, quando, e quem mudou (StoreStaff.id,
+  /// sem ligação: o nome sai da equipe da loja). `payment` é sempre a forma atual
+  payFrom          String?
+  payChangedAt     DateTime?
+  payChangedById   String?
   /// Pix pelo app: chave da loja congelada no pedido (só com payment PIX e loja com chave)
   pixKey           String?
   /// cliente tocou "Já paguei" (só avisa a loja; não confirma nada)
@@ -903,6 +908,7 @@ model Order {
   handoff OrderHandoff?
   track   OrderTrack?
   offer   DeliveryOffer?
+  routes  OrderRoute[]
 
   @@unique([storeId, number])
   @@index([courierId, status])
@@ -917,7 +923,7 @@ model Order {
 /// esta linha (retirada, serviço, ou já a caminho quando o código passou a existir) não pede código.
 model OrderHandoff {
   orderId       String    @id
-  /// 4 números sorteados no servidor; apagado quando a entrega é confirmada
+  /// 6 números sorteados no servidor; apagado quando a entrega é confirmada
   code          String?
   /// códigos errados digitados; no limite, só a loja confirma
   misses        Int       @default(0)
@@ -1773,6 +1779,28 @@ model DeliveryOffer {
   order      Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@index([staffId])
+}
+
+/// Quantas rotas foram pedidas ao Google para um pedido, por lado (RIDER ou CUSTOMER). Só a conta: nem trajeto, nem posição.
+/// A faxina apaga depois que o pedido termina
+model OrderRoute {
+  orderId String
+  side    String
+  count   Int      @default(1)
+  lastAt  DateTime
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@id([orderId, side])
+  @@index([lastAt])
+}
+
+/// Uso do Google Maps no mês (ROUTE ou MAP), para não passar da faixa grátis. month: "2027-02", no horário do Pacífico
+model MapUse {
+  month String
+  kind  String
+  count Int    @default(1)
+
+  @@id([month, kind])
 }
 
 /// Acompanhamento da entrega em curso. A posição só existe com permissão, enquanto o pedido está a caminho:

@@ -7,6 +7,8 @@ import { createHash, randomBytes } from "node:crypto";
 import type { OrderStatus, Prisma, StaffRole } from "@prisma/client";
 import { getCurrentUser } from "./auth";
 import { db } from "./db";
+import { doorPays } from "./door-payment";
+import type { PayWay } from "./door-payment-text";
 import { checkCode, deliveryHandoff, deliverySelect } from "./handoff";
 import { LEFT_WITH_MAX, LOCKED_TEXT, wrongCodeText, type AskReason, type DeliveryHandoff } from "./handoff-text";
 import { OrderError, advanceOrder, readOrderItems } from "./orders";
@@ -257,6 +259,8 @@ export type Delivery = {
   reference: string;
   payment: string | null;
   changeFor: number | null;
+  /** formas que a loja aceita, para o cliente que muda na porta; null = não dá para mudar */
+  pays: PayWay[] | null;
   total: number;
   /** valor em aberto (item "a partir de", sob orçamento ou sem pesar, ou taxa de entrega a combinar): a loja combina o total */
   openPrice: boolean;
@@ -290,7 +294,7 @@ export async function courierDeliveries(memberId: string, storeId: string): Prom
       take: 50,
       select: {
         id: true, number: true, status: true, customerName: true, customerPhone: true, address: true, neighborhood: true, reference: true, payment: true,
-        changeFor: true, total: true, deliveryCharged: true, paidAt: true, preferredSlot: true, slotMinutes: true, itemCount: true, items: true, store: { select: { state: true, latitude: true, longitude: true } },
+        changeFor: true, total: true, deliveryCharged: true, paidAt: true, pixClaimedAt: true, preferredSlot: true, slotMinutes: true, itemCount: true, items: true, store: { select: { state: true, latitude: true, longitude: true, payments: true } },
         handoff: { select: deliverySelect }, track: { select: deliveryTrackSelect }, offer: { select: offerSelect },
       },
     }),
@@ -302,9 +306,9 @@ export async function courierDeliveries(memberId: string, storeId: string): Prom
     }),
   ]);
   return {
-    open: await Promise.all(open.map(async ({ paidAt, items, store, deliveryCharged, handoff, track, offer, ...o }) => {
+    open: await Promise.all(open.map(async ({ paidAt, pixClaimedAt, items, store, deliveryCharged, handoff, track, offer, ...o }) => {
       const lines = readOrderItems(items);
-      return { ...o, ask: await deliveryAsk(o.status, memberId, offer, store), handoff: deliveryHandoff(handoff), track: deliveryTrack(o.status, memberId, track), tz: storeZone(store.state), paid: paidAt !== null, openPrice: lines.some((l) => l.priceType) || deliveryCharged === null, items: lines.map((l) => ({ qty: l.qty, name: nameWithAmount(l) })) };
+      return { ...o, pays: doorPays({ ...o, paidAt, pixClaimedAt }, store.payments), ask: await deliveryAsk(o.status, memberId, offer, store), handoff: deliveryHandoff(handoff), track: deliveryTrack(o.status, memberId, track), tz: storeZone(store.state), paid: paidAt !== null, openPrice: lines.some((l) => l.priceType) || deliveryCharged === null, items: lines.map((l) => ({ qty: l.qty, name: nameWithAmount(l) })) };
     })),
     done: done.map(({ store, ...o }) => ({ ...o, tz: storeZone(store.state), completedAt: o.completedAt!.toISOString() })),
   };
@@ -335,7 +339,7 @@ export async function advanceDelivery(userId: string, orderId: string, from: Ord
   if (!o || (from !== "ACCEPTED" && from !== "READY")) throw new OrderError(NOT_YOURS);
   if (from === "READY") {
     const c = await checkCode(orderId, code);
-    if (c.result === "format") throw new CodeError("Digite os 4 números do código que o cliente recebeu.", c.triesLeft);
+    if (c.result === "format") throw new CodeError("Digite os 6 números do código que o cliente recebeu.", c.triesLeft);
     if (c.result === "wrong") throw new CodeError(wrongCodeText(c.triesLeft), c.triesLeft);
     if (c.result === "locked") throw new CodeError(LOCKED_TEXT, 0);
   }

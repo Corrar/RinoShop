@@ -21,6 +21,13 @@ export function flatten(b: RiderBoard): Row<Delivery>[] {
   return [...all.filter((x) => x.d.status === "READY"), ...all.filter((x) => x.d.status !== "READY")];
 }
 
+export type Focus = Row<Delivery> & { offer: boolean };
+/** O pedido que está no mapa: o que a pessoa escolheu, ou o do alto da lista */
+export function focusOf(b: RiderBoard, pick: string | null): Focus | null {
+  const all = [...offersOf(b).map((x) => ({ ...x, offer: true })), ...flatten(b).map((x) => ({ ...x, offer: false }))];
+  return all.find((x) => x.d.id === pick) ?? all[0] ?? null;
+}
+
 /** "2 a caminho, 1 na loja"; null = nenhuma */
 export function summary(b: RiderBoard): string | null {
   const all = flatten(b);
@@ -45,13 +52,13 @@ export function payText(ask: DeliveryAsk, hired: boolean): { lead: string | null
   return hired ? { lead: null, cents: null, text: "Na sua diária" } : null;
 }
 
-/** O mapa segue o primeiro pedido novo; sem ele, todas as entregas; sem nenhuma, as lojas de hoje */
-export function pinsOf(b: RiderBoard): RiderPin[] {
+/** O pedido escolhido; sem escolha, o primeiro pedido novo; sem ele, todas as entregas; sem nenhuma, as lojas de hoje */
+export function pinsOf(b: RiderBoard, pick: string | null = null): RiderPin[] {
   const shop = (s: RiderStore, at: DeliveryAsk["store"], label: string): RiderPin[] => (at ? [{ id: `loja-${s.slug}`, kind: "store", label, ...at }] : []);
-  const [offer] = offersOf(b);
-  if (offer) {
-    const { d, store } = offer;
-    return [...shop(store, d.ask.store ?? store.point, "Coleta"), ...(d.ask.door ? [{ id: d.id, kind: "door" as const, label: "Entrega", ...d.ask.door }] : [])];
+  const one = focusOf(b, pick);
+  if (one && (one.offer || one.d.id === pick)) {
+    const { d, store } = one;
+    return [...shop(store, d.ask?.store ?? store.point, "Coleta"), ...(d.ask?.door ? [{ id: d.id, kind: "door" as const, label: "Entrega", ...d.ask.door }] : [])];
   }
   const open = flatten(b);
   if (open.length) {

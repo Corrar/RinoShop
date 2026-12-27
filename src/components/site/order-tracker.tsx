@@ -15,6 +15,7 @@ import { daysText, etaText } from "@/lib/made-to-order";
 import { cancelMyOrder } from "@/app/(site)/pedido/[id]/actions";
 import { ORDER_PUSH } from "@/app/(site)/pedido/[id]/push-actions";
 import { changeText } from "@/lib/change-for";
+import { isPayWay, payChangeText, type PayChange } from "@/lib/door-payment-text";
 import { ORDER_WAIT_ALERT_MIN, orderStatusLabel } from "@/lib/constants";
 import { date, elapsedText, money } from "@/lib/format";
 import { closedByHours, openState } from "@/lib/hours";
@@ -58,12 +59,17 @@ type Snapshot = {
   storeReminded?: boolean;
   /** Pix da loja pelo app (null = este pedido não tem) */
   pix?: OrderPixView | null;
-  /** 4 números que o cliente diz a quem entrega (null = este pedido não tem, ou já terminou) */
+  /** 6 números que o cliente diz a quem entrega (null = este pedido não tem, ou já terminou) */
   code?: string | null;
   /** entregue a outra pessoa: com quem ficou */
   leftWith?: string | null;
   /** a caminho: aviso de "chegando" e última posição (null = nada a mostrar) */
   track?: OrderTrackView | null;
+  /** forma de pagamento de agora: pode mudar na entrega, com a tela aberta */
+  payment?: string | null;
+  changeFor?: number | null;
+  /** mudou na entrega: qual era antes */
+  payChange?: PayChange | null;
   updatedAt: string;
 };
 
@@ -265,6 +271,9 @@ export function OrderTracker({
   const when = scheduled ? slotText(scheduled, new Date(now), { tz }) : timed ? slotWhen : null;
   const onTheWay = snap.status === "READY" && delivery;
   const track = onTheWay ? (snap.track ?? null) : null;
+  // a consulta traz a forma de agora; a página só sabe a de quando abriu
+  const pay = snap.payment === undefined ? { payment: order.payment, changeFor: order.changeFor } : { payment: snap.payment, changeFor: snap.changeFor ?? null };
+  const paidOtherWay = snap.status !== "CANCELLED" && snap.payChange && isPayWay(pay.payment) && snap.payChange.from !== pay.payment ? `O pagamento mudou ${payChangeText(snap.payChange.from, pay.payment)}.` : null;
   const codeCard = open && snap.code ? <CodeCard code={snap.code} strong={onTheWay} /> : null;
   const steps: { key: string; label: string; at: string | null; icon: typeof Bike; hint?: string; note?: string }[] = [
     { key: "NEW", label: lead ? "Encomenda enviada" : scheduled ? "Pedido agendado enviado" : "Pedido enviado", at: order.createdAt, icon: ReceiptText },
@@ -322,6 +331,16 @@ export function OrderTracker({
 
       {/* a caminho, é a primeira coisa que a pessoa procura; antes disso, o Pix e os avisos vêm primeiro */}
       {onTheWay && codeCard}
+
+      {/* antes do Pix: é o que explica um código Pix que aparece de repente */}
+      {paidOtherWay && (
+        <p role="status" className="flex items-start gap-2.5 rounded-[20px] sm:rounded-[22px] bg-card p-3.5 sm:p-5 text-[13.5px] sm:text-[14px] leading-snug text-fg-2 shadow-float">
+          <ReceiptText aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-3" />
+          <span>
+            <b className="font-semibold text-ink">{paidOtherWay}</b> Se não foi você, fale com a loja.
+          </span>
+        </p>
+      )}
 
       {/* status */}
       {snap.pix && pixPending && (
@@ -415,7 +434,7 @@ export function OrderTracker({
               })}
             </ol>
             {/* o "chegando" já está no passo acima: aqui, só a posição */}
-            {track && <OrderTrack track={{ ...track, arrivingAt: null }} tz={tz} className="mt-4 sm:mt-5" />}
+            {track && <OrderTrack track={{ ...track, arrivingAt: null }} tz={tz} order={{ orderId: order.id, token }} className="mt-4 sm:mt-5" />}
             {stampOffer && <StampOffer href={saveHref(order.id, token)} offer={stampOffer} />}
             {snap.status === "COMPLETED" && askReview && <RateCard orderId={order.id} token={token} storeName={order.store.name} needsLogin={reviewNeedsLogin} />}
             {!stampOffer && accountInvite && <AccountInvite orderId={order.id} token={token} loggedIn={accountInvite === "logged"} className="mt-4 sm:mt-5" />}
@@ -548,12 +567,12 @@ export function OrderTracker({
               </span>
             </p>
           )}
-          {order.payment ? (
+          {pay.payment ? (
             <p className="flex items-start gap-2">
               <ReceiptText className="mt-0.5 size-4 shrink-0 text-fg-3" />
               <span>
-                Pagamento: <b className="font-medium">{PAY[order.payment] ?? order.payment}</b>, direto para a loja
-                {order.payment === "CASH" && ` · ${changeText(order)}`}
+                Pagamento: <b className="font-medium">{PAY[pay.payment] ?? pay.payment}</b>, direto para a loja
+                {pay.payment === "CASH" && ` · ${changeText({ ...pay, total: order.total })}`}
               </span>
             </p>
           ) : (
@@ -630,12 +649,15 @@ function RateCard({ orderId, token, storeName, needsLogin }: { orderId: string; 
   );
 }
 
-/** Os 4 números que o cliente diz na entrega. `strong`: a caminho, quando ele vai precisar */
+/** Os 6 números, em 3 + 3, que o cliente diz na entrega. `strong`: a caminho, quando ele vai precisar */
 function CodeCard({ code, strong }: { code: string; strong: boolean }) {
   const digits = (
     <>
-      <span aria-hidden>{code}</span>
-      {/* número a número: "0427" lido como quatrocentos e vinte e sete não serve */}
+      <span aria-hidden className="inline-flex gap-[.34em]">
+        <span>{code.slice(0, 3)}</span>
+        <span>{code.slice(3)}</span>
+      </span>
+      {/* número a número: "042" lido como quarenta e dois não serve */}
       <span className="sr-only">{code.split("").join(", ")}</span>
     </>
   );
@@ -643,19 +665,19 @@ function CodeCard({ code, strong }: { code: string; strong: boolean }) {
     return (
       <section aria-labelledby="codigo-entrega" className="rounded-[20px] sm:rounded-[22px] bg-ink p-4 sm:p-5 text-center text-on-ink shadow-float">
         <h2 id="codigo-entrega" className="text-[15px] font-semibold">Código de entrega</h2>
-        <p className="my-3 pl-[.18em] text-[60px] sm:text-[68px] font-semibold leading-none tracking-[.18em] tabular-nums">{digits}</p>
+        <p className="my-3 pl-[.05em] text-[clamp(40px,14vw,68px)] font-semibold leading-none tracking-[.05em] tabular-nums whitespace-nowrap">{digits}</p>
         <p className="text-[15px] font-medium leading-snug text-balance">Diga só quando o pedido estiver na sua mão.</p>
         <p className="mt-1 text-[13px] leading-snug opacity-80">Se quem entregar não pedir, está tudo certo.</p>
       </section>
     );
   return (
-    <section aria-labelledby="codigo-entrega" className="flex items-center gap-4 rounded-[20px] sm:rounded-[22px] bg-card p-3.5 sm:p-5 shadow-float">
-      <div className="min-w-0 flex-1">
+    <section aria-labelledby="codigo-entrega" className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-[20px] sm:rounded-[22px] bg-card p-3.5 sm:p-5 shadow-float">
+      <div className="min-w-0 flex-[1_1_170px]">
         <h2 id="codigo-entrega" className="text-[15px] sm:text-[16px] font-semibold text-ink">Código de entrega</h2>
         <p className="mt-0.5 text-[13px] leading-snug text-balance text-fg-2">Diga só quando o pedido estiver na sua mão.</p>
         <p className="mt-0.5 text-[12.5px] leading-snug text-fg-3">Se quem entregar não pedir, está tudo certo.</p>
       </div>
-      <p className="shrink-0 text-[32px] font-semibold leading-none tracking-[.08em] tabular-nums text-ink">{digits}</p>
+      <p className="shrink-0 whitespace-nowrap text-[30px] font-semibold leading-none tracking-[.05em] tabular-nums text-ink">{digits}</p>
     </section>
   );
 }

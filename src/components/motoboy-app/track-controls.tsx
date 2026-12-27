@@ -31,7 +31,7 @@ const agreed = new Set<string>();
 export function ShareAsk({ onYes, onNo }: { onYes: () => void; onNo: () => void }) {
   return (
     <div className="grid gap-2.5">
-      <p>Só o cliente deste pedido e a loja veem, só até a entrega e só com esta tela aberta. É opcional e dá para desligar quando quiser. O celular vai pedir a sua permissão.</p>
+      <p>Só o cliente deste pedido e a loja veem, só até a entrega e só com esta tela aberta. Para traçar o caminho, sua posição também pode ir ao Google, sem o seu nome. É opcional e dá para desligar quando quiser. O celular vai pedir a sua permissão.</p>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" onClick={onYes} className={inkButton}>Mostrar</button>
         <button type="button" onClick={onNo} className={softButton}>Agora não</button>

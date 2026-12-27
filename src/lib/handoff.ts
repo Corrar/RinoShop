@@ -2,7 +2,7 @@ import "server-only";
 import { randomInt } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { db } from "./db";
-import type { AskReason, BoardHandoff, DeliveryHandoff } from "./handoff-text";
+import { CODE_LENGTH, type AskReason, type BoardHandoff, type DeliveryHandoff } from "./handoff-text";
 import { storeKindOf } from "./verticals";
 
 /**
@@ -18,7 +18,7 @@ export const HANDOFF_KEEP_DAYS = 90;
 /** Quem confirmou a entrega e como */
 export type ConfirmedBy = { via: "CODE" | "STORE"; userId: string };
 
-const newCode = () => String(randomInt(10_000)).padStart(4, "0");
+const newCode = () => String(randomInt(10 ** CODE_LENGTH)).padStart(CODE_LENGTH, "0");
 
 /** Cria o código do pedido, se for entrega de produto e ele ainda não tiver. Dentro da mudança de status */
 export async function openHandoff(tx: Prisma.TransactionClient, orderId: string) {
@@ -45,7 +45,7 @@ export async function checkCode(orderId: string, typed: string | null | undefine
   const row = await db.orderHandoff.findUnique({ where: { orderId }, select: { misses: true, via: true } });
   if (!row || row.via) return { result: "none" };
   if (row.misses >= CODE_TRIES) return { result: "locked", triesLeft: 0 };
-  if (!/^\d{4}$/.test(code)) return { result: "format", triesLeft: CODE_TRIES - row.misses };
+  if (code.length !== CODE_LENGTH || /\D/.test(code)) return { result: "format", triesLeft: CODE_TRIES - row.misses };
   const [hit] = await db.$queryRaw<{ misses: number; correct: boolean }[]>`
     UPDATE "OrderHandoff" SET "misses" = "misses" + CASE WHEN "code" = ${code} THEN 0 ELSE 1 END
     WHERE "orderId" = ${orderId} AND "code" IS NOT NULL AND "misses" < ${CODE_TRIES}

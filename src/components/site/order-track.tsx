@@ -1,10 +1,13 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ExternalLink, Motorbike } from "lucide-react";
+import { GoogleMap, useGoogle } from "@/components/site/google-map";
 import { MapCredit, mapTiles, place, useBox, useTiles, viewOf, type Size } from "@/components/site/map-tiles";
 import type { Point } from "@/lib/distance";
 import { date, elapsedText } from "@/lib/format";
+import type { GMaps } from "@/lib/google-maps";
+import type { RouteAnswer, RouteMiss, RoutePath } from "@/lib/route-text";
 import type { StoreZone } from "@/lib/store-zone";
 import type { OrderTrackView, TrackSpot } from "@/lib/track-text";
 import { cn } from "@/lib/utils";
@@ -51,8 +54,64 @@ function everyTick(cb: () => void) {
 }
 const useNow = () => useSyncExternalStore<number | null>(everyTick, () => Math.ceil(Date.now() / TICK) * TICK, () => null);
 
+/** entre dois pedidos de trajeto, o servidor exige este tempo */
+const ROUTE_EVERY_MS = 20_000;
+/** Sem trajeto agora: em quantos ms vale tentar de novo (null = nunca) */
+export const retryIn = (why: RouteMiss): number | null => (why === "wait" ? ROUTE_EVERY_MS : why === "error" ? 60_000 : null);
+/** por abertura da tela; o servidor também limita, somando as abas */
+const MAX_ASKS = 8;
+
+/** O pedido que o cliente está vendo, para o mapa com o trajeto. Sem isto (na loja), o mapa simples */
+export type TrackedOrderRef = { orderId: string; token: string | null };
+
+/** Pede o trajeto ao servidor, no ritmo que ele aceita */
+export function routeAsker({ orderId, token }: TrackedOrderRef, onRoute: (r: RoutePath) => void) {
+  let asked = 0;
+  let last = 0;
+  let gone = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const later = (ms: number) => {
+    clearTimeout(timer);
+    timer = setTimeout(ask, ms);
+  };
+  async function ask() {
+    if (gone || asked >= MAX_ASKS) return;
+    const early = last ? last + ROUTE_EVERY_MS - Date.now() : 0;
+    if (early > 0) return later(early);
+    asked++;
+    last = Date.now();
+    const a = await fetch(`/api/pedido/${orderId}/rota${token ? `?t=${encodeURIComponent(token)}` : ""}`, { cache: "no-store" })
+      .then(async (r): Promise<RouteAnswer> => (r.ok ? await r.json() : { route: null, why: "off" }))
+      .catch((): RouteAnswer => ({ route: null, why: "error" }));
+    if (gone) return;
+    if (a.route) return onRoute(a.route);
+    const wait = retryIn(a.why);
+    if (wait !== null) later(wait);
+  }
+  return {
+    ask: () => later(0),
+    stop: () => {
+      gone = true;
+      clearTimeout(timer);
+    },
+  };
+}
+
+/** O trajeto que falta, da última posição até o endereço. Fica só na memória da tela, como pedem as regras do Google */
+function useRoute({ orderId, token }: TrackedOrderRef) {
+  const [route, setRoute] = useState<RoutePath | null>(null);
+  const asker = useRef<ReturnType<typeof routeAsker> | null>(null);
+  useEffect(() => {
+    const a = routeAsker({ orderId, token }, setRoute);
+    asker.current = a;
+    a.ask();
+    return a.stop;
+  }, [orderId, token]);
+  return [route, useCallback(() => asker.current?.ask(), [])] as const;
+}
+
 /** Onde está a entrega, na tela do cliente e no pedido da loja */
-export function OrderTrack({ track, tz, className }: { track: OrderTrackView; tz: StoreZone; className?: string }) {
+export function OrderTrack({ track, tz, order = null, className }: { track: OrderTrackView; tz: StoreZone; order?: TrackedOrderRef | null; className?: string }) {
   if (!track.arrivingAt && !track.spot) return null;
   return (
     <div className={cn("grid gap-2.5", className)}>
@@ -62,17 +121,19 @@ export function OrderTrack({ track, tz, className }: { track: OrderTrackView; tz
           {arrivingText(track.arrivingAt, tz)}
         </p>
       )}
-      {track.spot && <Spot spot={track.spot} tz={tz} />}
+      {track.spot && <Spot spot={track.spot} tz={tz} order={order} />}
     </div>
   );
 }
 
-function Spot({ spot, tz }: { spot: TrackSpot; tz: StoreZone }) {
+function Spot({ spot, tz, order }: { spot: TrackSpot; tz: StoreZone; order: TrackedOrderRef | null }) {
   const now = useNow();
+  const google = useGoogle(order);
+  const maps = google === "wait" ? null : google;
   return (
     // a tela em volta pode ler as mudanças em voz alta; a posição muda toda hora e não deve ser lida
     <div aria-live="off" className="overflow-hidden rounded-[18px] bg-sunken/70">
-      <SpotMap spot={spot} label={`Mapa com a posição de quem entrega ${clock(spot.at, tz, "à", "às")}`} />
+      {order && maps ? <RoadMap maps={maps} spot={spot} order={order} /> : google === "wait" ? <div className="h-[180px] bg-sunken" /> : <SpotMap spot={spot} label={`Mapa com a posição de quem entrega ${clock(spot.at, tz, "à", "às")}`} />}
       <div className="px-3.5 pb-1 pt-3">
         <p className="text-[14px] font-medium leading-snug text-ink">
           {spotTime(spot.at, tz)}
@@ -84,11 +145,17 @@ function Spot({ spot, tz }: { spot: TrackSpot; tz: StoreZone }) {
             Abrir no mapa
             <ExternalLink aria-hidden className="size-3.5" />
           </a>
-          <MapCredit className="inline-flex min-h-11 items-center text-[11.5px] text-fg-2 hover:underline" />
+          {!maps && <MapCredit className="inline-flex min-h-11 items-center text-[11.5px] text-fg-2 hover:underline" />}
         </div>
       </div>
     </div>
   );
+}
+
+/** O mapa do Google com a moto, a casa e o trajeto que falta */
+function RoadMap({ maps, spot, order }: { maps: GMaps; spot: TrackSpot; order: TrackedOrderRef }) {
+  const [route, ask] = useRoute(order);
+  return <GoogleMap maps={maps} pins={route ? [{ id: "casa", kind: "door", label: "Entrega", ...route.to }] : []} me={spot} route={route} follow="all" onOffRoute={ask} className="h-[240px]" />;
 }
 
 function SpotMap({ spot, label }: { spot: TrackSpot; label: string }) {

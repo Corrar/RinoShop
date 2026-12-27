@@ -15,7 +15,7 @@ vi.mock("@/components/motoboy-app/shell/install", () => ({ InstallRider: () => n
 vi.mock("@/components/motoboy-app/track-controls", () => ({ TrackControls: () => null }));
 vi.mock("@/components/motoboy/day-card", () => ({ DayCard: ({ day }: { day: { id: string } }) => createElement("p", null, `dia ${day.id}`) }));
 const { RiderDeliveries } = await import("@/components/motoboy-app/deliveries/rider-deliveries");
-const { emptyOf, flatten, offersOf, payText, pinsOf, summary } = await import("@/components/motoboy-app/deliveries/board");
+const { emptyOf, flatten, focusOf, offersOf, payText, pinsOf, summary } = await import("@/components/motoboy-app/deliveries/board");
 const { readBoard } = await import("@/components/motoboy-app/deliveries/live");
 
 beforeAll(() => void vi.stubGlobal("document", { body: {} }));
@@ -154,6 +154,26 @@ describe("pedido novo", () => {
   });
 });
 
+describe("qual pedido está no mapa", () => {
+  const fresh = (id: string, n: number, more: object = {}) => ({ ...delivery(id, n, "ACCEPTED"), ask: ask(more) }) as Shop["open"][number];
+  const b = board([shop("a", [delivery("a2", 2, "READY"), fresh("n1", 5), fresh("n2", 6)])]);
+  it("o do alto da lista; tocar em outro troca, até ele sair da lista", () => {
+    expect(focusOf(b, null)?.d.id).toBe("n1");
+    expect(focusOf(b, "a2")?.d.id).toBe("a2");
+    expect(focusOf(b, "ja-foi")?.d.id).toBe("n1");
+    expect(focusOf(two, null)?.d.id).toBe("a2");
+    expect(focusOf(board([shop("a")]), null)).toBeNull();
+  });
+  it("com um escolhido, o mapa mostra só ele", () => {
+    expect(pinsOf(b, "n2").map((p) => p.id)).toEqual(["loja-a", "n2"]);
+    expect(pinsOf(b, "ja-foi").map((p) => p.id)).toEqual(["loja-a", "n1"]);
+  });
+  it("com mais de um pedido, os outros têm Ver no mapa", () => {
+    expect(html(b).match(/Ver no mapa/g)).toHaveLength(2);
+    expect(html(board([shop("a", [fresh("n1", 5)])]))).not.toContain("Ver no mapa");
+  });
+});
+
 describe("por cima do mapa", () => {
   it("Disponível só para quem pode ligar; o ganho leva para Ganhos; o valor espera o aparelho dizer se é para esconder", () => {
     expect(html(board([shop("a")]))).not.toContain('role="switch"');
@@ -163,6 +183,7 @@ describe("por cima do mapa", () => {
     expect(out).toContain('href="/motoboy/ganhos?p=dia"');
     expect(out).not.toContain("97,30");
     expect(out).toContain('aria-label="Avisos');
+    expect(out).toContain('aria-label="Botão de posição: desligado"');
   });
 });
 

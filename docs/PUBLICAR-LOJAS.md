@@ -76,6 +76,55 @@ como *Sensitive*:
 Depois, **Redeploy** a última produção. Os botões aparecem em `/entrar` e
 `/cadastro`.
 
+### Mapa do Google com a rota (opcional)
+
+Sem estas chaves o mapa continua funcionando com o OpenStreetMap, sem a linha do
+caminho. Siga a ordem: **a cota e o alerta vêm antes de ligar**.
+
+O Vitraa para sozinho em 300 rotas e 300 mapas por dia (9.000 por mês), mas esse
+limite só conta o que passa pelo Vitraa. A chave do navegador é pública por
+natureza (todo site com mapa do Google entrega a sua), então quem segura o total é
+a cota no console do Google.
+
+Os nomes abaixo são os da documentação em inglês; no seu console podem aparecer
+traduzidos.
+
+1. **Projeto:** no [Google Cloud](https://console.cloud.google.com/projectselector2/home/dashboard),
+   **Create Project**. Use um só para o mapa, separado do login.
+2. **Faturamento:** ligue uma conta de cobrança ao projeto em
+   [Billing](https://console.cloud.google.com/project/_/billing).
+3. **APIs:** na [lista de APIs de mapas](https://console.cloud.google.com/project/_/google/maps-apis/api-list),
+   abra **Maps JavaScript API** e clique em **Enable**. Repita com **Routes API**.
+4. **Cota:** em [Google Maps Platform → Quotas](https://console.cloud.google.com/project/_/google/maps-apis/quotas),
+   escolha a API, marque a cota **por dia** (não a por minuto), **Edit**, valor
+   **300**, **Submit request**. Faça nas duas APIs e confira se o valor mudou.
+   Se não houver cota por dia na lista, pare aqui e não ligue as chaves.
+5. **Alerta de gasto:** em [Billing → Budgets & alerts](https://console.cloud.google.com/billing/budgets),
+   **Create budget**, do tipo só alerta, mensal, neste projeto, com avisos por
+   e-mail em 50%, 90% e 100%. O alerta avisa, mas **não corta** o gasto.
+6. **Chave do navegador:** em [Keys & Credentials](https://console.cloud.google.com/projectselector/google/maps-apis/credentials),
+   **Create credentials → API key**. Em **API restrictions**, só **Maps JavaScript
+   API**. Em **application restriction**, **Websites**: `https://vitraa.com.br` e
+   `https://*.vitraa.com.br`.
+7. **Chave do servidor:** crie outra, só com **Routes API**. Ela é secreta: nunca vai
+   ao navegador, a uma conversa nem ao repositório. A restrição **Websites** não serve
+   para ela, porque quem chama é o servidor.
+8. **Vercel:** só agora crie as duas variáveis em **Production** e faça **Redeploy**.
+   O mapa só liga com as duas.
+
+| Variável | Valor | Tipo na Vercel |
+|---|---|---|
+| `GOOGLE_MAPS_BROWSER_KEY` | chave do passo 6 | *Config* |
+| `GOOGLE_ROUTES_KEY` | chave do passo 7 | *Secret* (o antigo *Sensitive*) |
+
+**Custo:** o Google dá 10.000 usos grátis por mês em cada um dos dois serviços. Com
+300 por dia o mês fica dentro da parte grátis; dá para aumentar depois, sabendo que
+passa a poder custar. O dia do Google vira à meia-noite do Pacífico, não à de
+Brasília. Quando a cota acaba, o mapa volta ao OpenStreetMap ou fica sem a linha até
+o dia seguinte.
+
+**Desligar:** apague as duas variáveis e faça **Redeploy**.
+
 ## 4. Play Store (Android) — conta de desenvolvedor US$ 25, uma vez
 
 O Vitraa já é um PWA completo (ícones, tela de abertura, offline), então o app
@@ -208,17 +257,17 @@ usado para publicidade nem rastreamento entre apps; nenhum vendido)
 
 | Categoria da Play | O que é | Finalidade | Obrigatório? |
 |---|---|---|---|
-| Local › **Local exato** | GPS do "Usar minha localização" no endereço de entrega, enviado ao servidor e ao OpenStreetMap (Nominatim) e descartado. **Posição de quem entrega**: só se a pessoa permitir e ligar, em um pedido por vez, a caminho e com o app aberto (nunca em segundo plano). Fica guardada só a última, com a hora, até ela parar de compartilhar ou a entrega acabar; a que sobrar sai em até 2 dias. Quem vê é o cliente do pedido (ou quem tiver o link dele) e a loja | Funcionalidade do app | Opcional |
+| Local › **Local exato** | GPS do "Usar minha localização" no endereço de entrega, enviado ao servidor e ao OpenStreetMap (Nominatim) e descartado. **Posição de quem entrega**: só se a pessoa permitir e ligar, em um pedido por vez, a caminho e com o app aberto (nunca em segundo plano). Fica guardada só a última, com a hora, até ela parar de compartilhar ou a entrega acabar; a que sobrar sai em até 2 dias. Quem vê é o cliente do pedido (ou quem tiver o link dele) e a loja. **Rota no mapa** (só com as chaves do Google ligadas): a posição de quem entrega, com permissão, vai ao Google Maps (Routes API) para calcular o trajeto; a posição usada só para isso e o trajeto não são guardados | Funcionalidade do app | Opcional |
 | Informações pessoais › Nome | conta e pedidos | Funcionalidade, gerenciamento da conta, comunicação | Sim |
 | Informações pessoais › E-mail, Telefone | conta e pedidos; depois da exclusão, só um código por 12 meses | Funcionalidade, gerenciamento da conta, comunicação, **prevenção de fraude, segurança e conformidade** | Sim (telefone no pedido) |
-| Informações pessoais › Endereço | endereço de entrega (rua, número, cidade e UF vão ao OpenStreetMap/Nominatim, sem o bairro e sem os campos de nome, telefone, complemento e referência, para mostrar a entrega no mapa de quem entrega); endereço da loja (lojista) | Funcionalidade | Só na entrega / lojista |
+| Informações pessoais › Endereço | endereço de entrega (rua, número, cidade e UF vão ao OpenStreetMap/Nominatim, sem o bairro e sem os campos de nome, telefone, complemento e referência, para mostrar a entrega no mapa de quem entrega; com as chaves do Google ligadas, os mesmos campos da entrega vão ao Google Maps para traçar a rota); endereço da loja (lojista) | Funcionalidade | Só na entrega / lojista |
 | Informações pessoais › Outras informações | CPF/CNPJ e razão social do lojista (de loja suspensa ou recusada, um código por 12 meses depois da exclusão) | Prevenção de fraude, segurança | Só lojista |
 | Fotos e vídeos › Fotos | fotos de produtos, logo, capa, banner e de cardápio (lojista); foto na avaliação e no pedido de orçamento (cliente) | Funcionalidade | Opcional |
 | Mensagens › Outras mensagens no app | mensagens ao atendimento por e-mail | Suporte | Opcional |
 | Atividade no app › Interações no app | cliques em WhatsApp, cupons, favoritas, destaques; páginas vistas (Vercel Analytics) | Análise, funcionalidade | Sim |
 | Atividade no app › Histórico de pesquisa no app | buscas (ligadas à conta quando logado) | Funcionalidade, análise | Sim |
 | Atividade no app › Outros conteúdos gerados pelo usuário | avaliações com comentário, observações e respostas do pedido, texto do pedido de orçamento | Funcionalidade | Opcional |
-| Informações financeiras › Histórico de compras | pedidos (itens, valores, forma de pagamento) | Funcionalidade | Sim |
+| Informações financeiras › Histórico de compras | pedidos (itens, valores, forma de pagamento e, se ela mudar na entrega, a de antes, quando e quem mudou) | Funcionalidade | Sim |
 | Informações financeiras › Outras informações financeiras | anotações de gastos e ganhos de quem entrega (tipo, valor, dia e observação). Não é compartilhado: só a própria pessoa vê. Sai quando ela apaga a anotação ou a conta | Funcionalidade | Opcional |
 | Informações e desempenho do app › Registros de falhas e Diagnóstico | erros do app (30 dias), Speed Insights | Análise | Sim |
 | IDs do dispositivo ou outros IDs | endereço das notificações (push) do navegador | Funcionalidade (avisos) | Opcional |
@@ -239,6 +288,18 @@ que tratam os dados em nome do Vitraa, mas deixe isso claro na política):
   OpenStreetMap/Nominatim (localização, endereços e mapas), Anthropic (IA: atendimento
   por e-mail, verificação de lojas, fotos de cardápio, enquadramento de imagens,
   conferência do ramo no cadastro), BrasilAPI/Minha Receita (CNPJ).
+
+- **Google Maps** (só com as chaves ligadas): recebe o endereço da entrega, o
+  ponto (ou endereço) da loja, a posição exata de quem entrega e, direto do aparelho de quem abre o mapa (quem entrega
+  e o cliente), o endereço IP, dados do navegador e a região mostrada. Pelos termos
+  dele (cláusula 4.4), o Google pode guardar e usar esses dados nos próprios produtos,
+  então não é só um prestador: declare Local exato e Endereço também como
+  **compartilhados**, finalidade **Funcionalidade do app**.
+- Os termos do Google Maps Platform (cláusula 3.2.2) exigem que os termos de uso do
+  app avisem que há conteúdo do Google Maps e apontem os
+  [Termos Adicionais](https://maps.google.com/help/terms_maps/) e a
+  [Política de Privacidade](https://policies.google.com/privacy) dele. Está em
+  `/termos`, item 2: não tire de lá enquanto o mapa do Google existir no app.
 
 **Anúncios:** o app **contém anúncios** (os "Destaques" pagos pelas lojas; veja
 a resposta do questionário em `docs/play-store/README.md`). Não há redes de

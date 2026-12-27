@@ -11,7 +11,7 @@ vi.mock("@/app/motoboy/offer-actions", () => ({ acceptDeliveryAction: null, refu
 vi.mock("@/app/painel/pedidos/actions", () => ({ savePushSubscription: null }));
 vi.mock("@/app/(site)/pedido/[id]/actions", () => ({ amIWatching: null, cancelMyOrder: null, unwatchMyOrder: null, watchMyOrder: null }));
 const { DeliveryCard, DeliveryList } = await import("@/components/equipe/delivery-list");
-const { AskStore } = await import("@/components/equipe/code-entry");
+const { AskStore, codeDigits } = await import("@/components/equipe/code-entry");
 const { OrderTracker, sameSnapshot } = await import("@/components/site/order-tracker");
 const { OrderDialog } = await import("@/components/painel/order-dialog");
 const { OrderBoard, asksBeforeDone } = await import("@/components/painel/order-board");
@@ -43,13 +43,25 @@ describe("entregador", () => {
     expect(plain(card({ address: "Rua B, Centro" }))).toContain("Endereço sem número. Confirme com o cliente antes de sair.");
   });
 
-  it("a caminho: pede os 4 números, com o teclado de números e sem o aparelho completar", () => {
+  it("a caminho: pede os 6 números, com o teclado de números e sem o aparelho completar", () => {
     const html = card();
     expect(html).toMatch(/<input[^>]*inputMode="numeric"/i);
     expect(html).toMatch(/<input[^>]*autoComplete="off"/i);
     expect(plain(html)).toContain("Código do cliente");
     expect(plain(html)).toContain("Cliente sem o código?");
     expect(plain(html)).not.toContain("tentativa");
+  });
+
+  it("o código: um campo só para o leitor de tela, com 6 quadradinhos desenhados", () => {
+    const html = card();
+    expect(html.match(/<input/g)).toHaveLength(1);
+    expect(html.match(/data-quadradinho/g)).toHaveLength(6);
+    expect(html).toMatch(/aria-hidden="true"[^>]*>(?:(?!<\/div>).)*data-quadradinho/);
+    expect(plain(html)).toContain("São 6 números");
+  });
+
+  it("o código: só números e no máximo 6, mesmo colado com espaço ou texto junto", () => {
+    expect([codeDigits("123 456"), codeDigits("Código: 123-456."), codeDigits("12a"), codeDigits("1234567"), codeDigits("")]).toEqual(["123456", "123456", "12", "123456", ""]);
   });
 
   it("errou: mostra quantas restam; acabou: só a loja", () => {
@@ -163,9 +175,9 @@ describe("cliente", () => {
     );
 
   it("vê o código grande e quando dizer", () => {
-    const t = screen({ code: "0427" });
+    const t = screen({ code: "042719" });
     expect(t).toContain("Código de entrega");
-    expect(t).toContain("0427");
+    expect(t).toContain("|042|719|");
     expect(t).toContain("Diga só quando o pedido estiver na sua mão.");
     expect(screen({ code: null })).not.toContain("Código de entrega");
   });
@@ -175,14 +187,14 @@ describe("cliente", () => {
   });
 
   it("o leitor de tela lê número a número, e quem não for perguntado sabe que está tudo certo", () => {
-    const t = screen({ code: "0427" });
-    expect(t).toContain("|0, 4, 2, 7|");
+    const t = screen({ code: "042719" });
+    expect(t).toContain("|0, 4, 2, 7, 1, 9|");
     expect(t).toContain("Se quem entregar não pedir, está tudo certo.");
   });
 
   it("o código vale do aceite à entrega, e some no fim mesmo que ainda viesse", () => {
-    expect(screen({ status: "ACCEPTED", readyAt: null, code: "0427" })).toContain("0427");
-    for (const end of [{ status: "COMPLETED", completedAt: at }, { status: "CANCELLED", cancelledAt: at }]) expect(screen({ ...end, code: "0427" })).not.toContain("0427");
+    expect(screen({ status: "ACCEPTED", readyAt: null, code: "042719" })).toContain("|042|719|");
+    for (const end of [{ status: "COMPLETED", completedAt: at }, { status: "CANCELLED", cancelledAt: at }]) expect(screen({ ...end, code: "042719" })).not.toMatch(/042|0, 4/);
   });
 
   it("chegando: o passo muda, com a hora do aviso; entregue, volta ao de sempre", () => {
@@ -201,6 +213,27 @@ describe("cliente", () => {
     expect(sameSnapshot(snap({ arrivingAt: null, spot }), snap({ arrivingAt: null, spot: { ...spot, lat: -21.6 } }))).toBe(false);
     expect(sameSnapshot(snap({ arrivingAt: null, spot }), snap({ arrivingAt: at, spot }))).toBe(false);
     expect(sameSnapshot(snap(null), snap(null, "2026-12-17T20:04:00-03:00"))).toBe(false);
+  });
+
+  it("pagamento mudou na entrega: a linha e a forma de agora, sem recarregar a página", () => {
+    const payChange = { from: "CASH" as const, at };
+    const t = screen({ payment: "PIX", changeFor: null, payChange });
+    expect(t).toContain("O pagamento mudou de dinheiro para Pix.");
+    expect(t).toContain("Se não foi você, fale com a loja.");
+    // a página dizia Pix; a consulta trouxe dinheiro, com troco
+    const cash = screen({ payment: "CASH", changeFor: 5000, payChange: { ...payChange, from: "PIX" } }).replace(/\u00a0/g, " ");
+    expect(cash).toContain("O pagamento mudou de Pix para dinheiro.");
+    expect(cash).toContain("Pagamento: |Dinheiro|, direto para a loja · troco para R$ 50,00");
+    expect(screen({ payment: "CARD", payChange })).toContain("O pagamento mudou de dinheiro para cartão.");
+    // o aviso vem antes do Pix que ele explica
+    const pix = screen({ payment: "PIX", payChange, pix: { state: "PAY", payload: "x", amount: 1000, storeName: "Loja" } });
+    expect(pix.indexOf("O pagamento mudou")).toBeLessThan(pix.indexOf("Pague com Pix"));
+    expect(pix).toContain("Pague com Pix");
+  });
+
+  it("não mudou, voltou à forma de antes ou foi cancelado: sem a linha", () => {
+    const payChange = { from: "PIX" as const, at };
+    for (const snap of [{}, { payment: "PIX", payChange: null }, { payment: "PIX", payChange }, { status: "CANCELLED", cancelledAt: at, payment: "CASH", payChange }]) expect(screen(snap)).not.toContain("O pagamento mudou");
   });
 });
 
@@ -287,5 +320,23 @@ describe("loja", () => {
       expect(board({ ...o, ...more } as typeof o)).not.toContain("não pode levar");
       expect(text({ ...o, ...more } as typeof o, people)).not.toContain("não pode levar");
     }
+  });
+
+  it("o cliente mudou o pagamento na porta: a loja vê de que forma para qual, quem anotou e a hora", () => {
+    const change = { from: "CASH", by: "João", at: "2027-01-08T21:20:00.000Z" };
+    const pix = { state: "PAY", payload: null, amount: 3000, storeName: "X" };
+    const o = order({ payment: "PIX", payChange: change, pix });
+    for (const t of [board(o), text(o)]) expect(t).toContain("Mudou de dinheiro para Pix, por João às 18:20");
+    expect(text(o)).toContain("Confirmar Pix recebido");
+    // já entregue, o Pix que ninguém confirmou continua à mão
+    expect(text(order({ status: "COMPLETED", payment: "PIX", payChange: change, pix }))).toContain("Confirmar Pix recebido");
+    expect(board(order({ status: "COMPLETED", payment: "PIX", payChange: change, pix }))).toContain("1 Pix para conferir");
+    // loja sem chave Pix no app: não há o que confirmar aqui, só lembrar de conferir
+    expect(text(order({ payment: "PIX", payChange: change, pix: null }))).toContain("Confira no app do banco se o Pix caiu.");
+    // para cartão, e em outro dia
+    expect(text(order({ payment: "CARD", payChange: { ...change, from: "PIX", at: "2027-01-07T21:20:00.000Z" } }))).toContain("Mudou de Pix para cartão, por João em 07/01 às 18:20");
+    // linha da equipe apagada: sem o nome
+    expect(text(order({ payment: "CARD", payChange: { ...change, by: "o entregador" } }))).toContain("para cartão, pelo entregador às 18:20");
+    for (const none of [null, undefined]) expect(board(order({ payChange: none }))).not.toContain("Mudou de");
   });
 });

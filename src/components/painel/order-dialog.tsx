@@ -27,7 +27,7 @@ import { OrderTrack } from "@/components/site/order-track";
 import type { OrderTrackView } from "@/lib/track-text";
 import { useBackToClose } from "@/components/ui/use-back-to-close";
 import { useModal } from "@/components/ui/use-modal";
-import { PAY, ago, hhmm, pixBadge } from "./order-format";
+import { PAY, ago, hhmm, payChangedText, pixBadge } from "./order-format";
 import { DELETE_ORDER_TEXT } from "@/lib/order-delete";
 import { PrintOrderButton } from "./printer/print-order-button";
 
@@ -129,6 +129,7 @@ export function OrderDialog({
   const off = orderDiscounts(o);
   const help = askedHelp(o);
   const waiting = waitingFor(o);
+  const changed = payChangedText(o, now);
   const refused = refusedText(o);
   const canPick = Boolean(onCourier && open && (couriers.length > 0 || o.courier || callCourier));
   const confirmed = o.status === "COMPLETED" && o.handoff ? confirmedText(o.handoff) : null;
@@ -359,6 +360,11 @@ export function OrderDialog({
                 value={`${o.payment ? PAY[o.payment] : "A combinar"}${o.payment === "CASH" ? ` · ${changeText(o)}` : ""}`}
               />
             </dl>
+            {changed && (
+              <p className="mt-2 text-[13px] font-medium leading-snug text-amber-deep">
+                {changed}.{o.payment === "PIX" && !o.pix && o.status !== "CANCELLED" && " Confira no app do banco se o Pix caiu."}
+              </p>
+            )}
             {openValue && <p className="mt-2 text-[12.5px] font-medium leading-snug text-amber-deep">{openValue.store}</p>}
             {onReweigh && canReweigh(o) && (
               <button

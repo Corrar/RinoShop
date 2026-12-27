@@ -9,6 +9,7 @@ import webpush, { WebPushError } from "web-push";
 import { after } from "next/server";
 import { db } from "./db";
 import { ORDER_WAIT_ALERT_MIN, orderNumber } from "./constants";
+import { isPayWay, payChangeText } from "./door-payment-text";
 import { orderToken, readOrderItems } from "./orders";
 import { orderTotalText } from "./price-type";
 import { orderPixView } from "./order-pix";
@@ -207,6 +208,22 @@ export async function notifyDeskToConfirm(orderId: string) {
     });
   } catch (e) {
     console.error("push: confirmar entrega", e);
+  }
+}
+
+/** O cliente mudou a forma na porta: a loja sabe na hora. Sem nome nem telefone dele. Nunca lança */
+export async function notifyPaymentChanged(orderId: string) {
+  try {
+    const o = await db.order.findUnique({ where: { id: orderId }, select: { number: true, storeId: true, payment: true, payFrom: true } });
+    if (!o || !isPayWay(o.payment) || !isPayWay(o.payFrom)) return;
+    await sendPushToDesk(o.storeId, {
+      title: "Pagamento mudou",
+      body: `${orderNumber(o.number)}: ${payChangeText(o.payFrom, o.payment)}.${o.payment === "PIX" ? " Confira se caiu." : ""}`,
+      url: `/painel/pedidos?pedido=${orderId}`,
+      tag: `rinoshop-pagamento-${orderId}`,
+    });
+  } catch (e) {
+    console.error("push: pagamento mudou", e);
   }
 }
 

@@ -22,6 +22,7 @@ import { WhatsAppIcon } from "@/components/site/icons";
 import { startLive } from "@/components/site/quote/quote-live";
 import { iosNeedsInstall, notificationsSupported, pushSupported, subscribePush } from "@/components/painel/order-sound";
 import { CodeEntry } from "./code-entry";
+import { PayWindow, canChangePay } from "./door-pay";
 import { readDeliveries, type Deliveries } from "./delivery-live";
 
 /* Entregas do entregador: em que etapa está, aonde ir agora, contato, o que cobrar e o botão do próximo passo */
@@ -165,6 +166,7 @@ const contact = "grid size-11 shrink-0 place-items-center rounded-full border-[1
 /** `highlight`: a entrega que a pessoa abriu pelo aviso */
 export function DeliveryCard({ d, storeCity, onChanged, store, highlight = false }: { d: Delivery; storeCity: string; onChanged: () => Promise<void>; store?: CardStore; highlight?: boolean }) {
   const [busy, start] = useTransition();
+  const [paying, setPaying] = useState(false);
   const pay = charge(d);
   const slot = orderSlotText(d);
   const wa = whatsappLink(d.customerPhone, `Olá, ${d.customerName.split(" ")[0]}! Estou com a entrega do seu pedido ${orderNumber(d.number)} feito pelo Vitraa.`);
@@ -221,7 +223,13 @@ export function DeliveryCard({ d, storeCity, onChanged, store, highlight = false
       <div className={cn("mt-2 rounded-[16px] px-3 py-2.5", pay.done ? "bg-mint-soft" : "bg-sunken")}>
         <p className={cn("text-[15.5px] font-semibold", pay.done ? "text-mint" : "text-ink")}>{pay.text}</p>
         {pay.hint && <p className="text-[13.5px] leading-snug text-fg-2">{pay.hint}</p>}
+        {canChangePay(d) && (
+          <button type="button" onClick={() => setPaying(true)} className="-mb-1.5 flex min-h-11 items-center text-left text-[14px] font-semibold text-ink underline underline-offset-4">
+            Cliente vai pagar de outro jeito
+          </button>
+        )}
       </div>
+      {paying && <PayWindow d={d} onClose={() => setPaying(false)} onChanged={onChanged} />}
       <details>
         <summary className="flex h-11 cursor-pointer items-center text-[13.5px] font-semibold text-fg-2">
           Conferir {d.itemCount} {d.itemCount === 1 ? "item" : "itens"}

@@ -44,7 +44,7 @@ const place = async (mode: "DELIVERY" | "PICKUP" = "DELIVERY", userId: string | 
   return { id: o.id, token: orderToken(idemKey) };
 };
 const codeOf = async (orderId: string) => (await db.orderHandoff.findUnique({ where: { orderId } }))?.code ?? null;
-const wrong = (code: string) => String((Number(code) + 1) % 10_000).padStart(4, "0");
+const wrong = (code: string) => String((Number(code) + 1) % 1_000_000).padStart(6, "0");
 const status = async (id: string) => (await db.order.findUniqueOrThrow({ where: { id } })).status;
 /** pedido na rua com o João */
 const onTheRoad = async (userId: string | null = null) => {
@@ -92,12 +92,12 @@ afterAll(async () => {
 });
 
 describe("o código nasce no aceite", () => {
-  it("4 números, um por pedido, e não muda quando o pedido anda", async () => {
+  it("6 números, um por pedido, e não muda quando o pedido anda", async () => {
     const o = await place();
     expect(await codeOf(o.id)).toBeNull();
     await advanceOrder(storeId, o.id, "NEW", 30);
     const code = await codeOf(o.id);
-    expect(code).toMatch(/^\d{4}$/);
+    expect(code).toMatch(/^\d{6}$/);
     await advanceOrder(storeId, o.id, "ACCEPTED");
     expect(await codeOf(o.id)).toBe(code);
   });
@@ -118,7 +118,7 @@ describe("o código nasce no aceite", () => {
     await db.order.update({ where: { id: b.id }, data: { status: "READY", acceptedAt: new Date(), readyAt: new Date() } });
     as(joao);
     await team.advanceDeliveryAction({ orderId: a.id, from: "ACCEPTED" });
-    expect(await codeOf(a.id)).toMatch(/^\d{4}$/);
+    expect(await codeOf(a.id)).toMatch(/^\d{6}$/);
     expect((await staff.courierDeliveries(joaoId, storeId)).open.find((d) => d.id === b.id)!.handoff).toBeNull();
     expect((await deliver(b.id)).ok).toBe(true);
     expect(await status(b.id)).toBe("COMPLETED");
@@ -147,7 +147,7 @@ describe("quem vê o código", () => {
     const o = await onTheRoad(client.id);
     const { code } = o;
     // um código que não aparece por acaso em outro campo (preço, telefone, número)
-    const rare = "9407";
+    const rare = "940718";
     await db.orderHandoff.update({ where: { orderId: o.id }, data: { code: rare } });
     const list = await getDeliveries(new Request("http://x"), { params: Promise.resolve({ slug: TAG }) });
     const answers = [await list.text(), JSON.stringify(await deliver(o.id, wrong(rare))), JSON.stringify(await team.askStoreAction({ orderId: o.id, reason: "NO_CODE" }))];
@@ -157,7 +157,7 @@ describe("quem vê o código", () => {
     answers.push(JSON.stringify(pushes.filter((p) => p.to === joao.id || p.to === owner.id)));
     for (const a of answers) expect(a).not.toContain(rare);
     expect(answers[0]).toContain(o.id);
-    expect(code).toMatch(/^\d{4}$/);
+    expect(code).toMatch(/^\d{6}$/);
   });
   it("vai no aviso ao aparelho do cliente quando o pedido sai (serve sem internet)", async () => {
     const o = await place();
@@ -174,13 +174,13 @@ describe("quem vê o código", () => {
 describe("o entregador marca entregue", () => {
   it("com o código certo, com espaço no meio; fica registrado", async () => {
     const o = await onTheRoad();
-    expect(await deliver(o.id, `${o.code.slice(0, 2)} ${o.code.slice(2)}`)).toMatchObject({ ok: true });
+    expect(await deliver(o.id, `${o.code.slice(0, 3)} ${o.code.slice(3)}`)).toMatchObject({ ok: true });
     expect(await status(o.id)).toBe("COMPLETED");
     expect(await db.orderHandoff.findUniqueOrThrow({ where: { orderId: o.id } })).toMatchObject({ via: "CODE", confirmedById: joao.id, code: null, misses: 0 });
   });
   it("sem código ou com o formato errado não conclui e não gasta tentativa", async () => {
     const o = await onTheRoad();
-    for (const c of [undefined, "", "12", "abcd", "12345"]) expect((await deliver(o.id, c)).ok).toBe(false);
+    for (const c of [undefined, "", "12", "abcdef", "1234", "12345", "1234567"]) expect((await deliver(o.id, c)).ok).toBe(false);
     expect(await status(o.id)).toBe("READY");
     expect((await db.orderHandoff.findUniqueOrThrow({ where: { orderId: o.id } })).misses).toBe(0);
   });

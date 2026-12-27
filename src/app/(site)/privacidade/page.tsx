@@ -32,10 +32,11 @@ export default async function PrivacyPage() {
         <li>
           <b>Pedidos:</b> itens, valores, forma de pagamento, nome, WhatsApp e, na entrega, endereço e referência. Em serviços,
           também o dia e o horário preferidos e as suas respostas às perguntas da loja (ex.: modelo do carro). Com conta, também
-          os cupons usados e os selos do cartão fidelidade.
+          os cupons usados e os selos do cartão fidelidade. Se a forma de pagamento mudar na entrega, fica no pedido a forma de antes,
+          quando mudou e quem mudou. A loja vê quem foi; você vê a troca, sem o nome.
         </li>
         <li>
-          <b>Código de entrega:</b> quando a loja aceita uma entrega, você recebe um código de 4 números para dizer a quem entrega.
+          <b>Código de entrega:</b> quando a loja aceita uma entrega, você recebe um código de 6 números para dizer a quem entrega.
           Ele não aparece no painel da loja nem para quem entrega e é apagado quando o pedido é entregue. Se o pedido fica com outra pessoa, quem entrega
           anota com quem ficou: aparece para você e a loja e sai em {HANDOFF_KEEP_DAYS} dias, junto com o código de pedido que não foi
           entregue. Fica gravado quem confirmou a entrega e quando.
@@ -58,6 +59,8 @@ export default async function PrivacyPage() {
           enquanto ele está a caminho, com o app aberto. Só o cliente daquele pedido (ou quem tiver o link dele) e a loja veem, sempre com
           a hora. Guardamos apenas a última posição, não o trajeto. Ela é apagada quando a pessoa para de compartilhar e quando
           o pedido é entregue, é cancelado ou troca de entregador. O que sobrar por alguma falha sai em até 2 dias.
+          Ver a própria posição no mapa é outra coisa: só com permissão, e não mostra nada ao cliente nem à loja. Ela pode ir ao Google para
+          traçar o trajeto (veja &ldquo;Rota no mapa da entrega&rdquo;, abaixo), e dá para tirar a permissão no navegador quando quiser.
         </li>
         <li>
           <b>Pedido oferecido a quem entrega:</b> quando a loja escolhe quem vai entregar, guardamos se a pessoa aceitou ou disse que não pode, a
@@ -99,7 +102,9 @@ export default async function PrivacyPage() {
           <a href="#motoboys" className="font-medium text-coral hover:underline">
             rede de motoboys
           </a>
-          , em que o IP fica cifrado, como prova. Erros
+          , em que o IP fica cifrado, como prova. O limite diário do mapa do Google e da rota não usa o IP:
+          guarda códigos derivados da sua conta, do pedido e da loja, com a quantidade de usos, apagados em até 2 dias.
+          Erros
           do app são registrados (página e mensagem do erro) e apagados em 30 dias.
         </li>
         <li>
@@ -182,13 +187,24 @@ export default async function PrivacyPage() {
           Mapas e endereços: a posição do &ldquo;Usar minha localização&rdquo; e o endereço das lojas são enviados ao serviço
           de mapas do OpenStreetMap (Nominatim) para achar a rua ou o ponto no mapa; os mapas das lojas são carregados do
           OpenStreetMap; a busca de bairro consulta os Correios pelo ViaCEP (só cidade e nome do bairro). Os mapas da
-          entrega (na tela do cliente, da loja e de quem entrega) também vêm do OpenStreetMap, que recebe do aparelho de quem olha o endereço IP e a região mostrada, sem a posição exata, o nome ou o
+          entrega (na tela do cliente, da loja e de quem entrega) também podem vir do OpenStreetMap, que recebe do aparelho de quem olha o endereço IP e a região mostrada, sem a posição exata, o nome ou o
           pedido. Para mostrar a entrega no mapa de quem entrega, o nosso servidor manda ao OpenStreetMap a rua, o número, a cidade e o
           estado da entrega. O bairro e os campos de nome, telefone, complemento e referência não vão.
         </li>
         <li>
           Google Maps: quando quem entrega toca na rota, o Google Maps abre com o endereço da entrega. Quando o cliente ou a
-          loja toca em &ldquo;Abrir no mapa&rdquo;, ele abre com a última posição de quem entrega. Sem o toque, nada vai para lá.
+          loja toca em &ldquo;Abrir no mapa&rdquo;, ele abre com a última posição de quem entrega. Sem o toque, esses links não mandam nada.
+        </li>
+        <li>
+          <b>Rota no mapa da entrega:</b> na tela de quem entrega e na do cliente, o mapa pode vir do Google, com o trajeto pelas ruas. Para isso, o
+          nosso servidor manda ao Google a rua, o número, a cidade e o estado da entrega, o ponto da loja no mapa (ou o endereço dela) e, se a pessoa permitiu, a posição exata de quem entrega,
+          só para calcular o trajeto. Não vão os campos de nome, telefone, bairro, complemento e referência. Não guardamos o trajeto nem a
+          posição usada só para ele: de cada pedido fica quantas vezes a rota foi pedida e a hora da última, por no máximo 30 dias. O mapa é carregado no aparelho de quem entrega ou do cliente direto do Google, que recebe o endereço IP, dados do navegador
+          e a região mostrada, e trata tudo isso conforme a{" "}
+          <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className="font-medium text-coral hover:underline">
+            Política de Privacidade do Google
+          </a>
+          . Quando não vem do Google, o mapa é o do OpenStreetMap, sem o trajeto.
         </li>
         <li>
           Inteligência artificial da Anthropic (Claude), que não usa esses dados para treinar seus modelos, nestes casos:

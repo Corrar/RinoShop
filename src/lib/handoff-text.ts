@@ -1,5 +1,8 @@
 /* Código de entrega: tipos e frases que as telas e o servidor usam (sem nada de servidor aqui) */
 
+/** Quantos números tem o código */
+export const CODE_LENGTH = 6;
+
 export const ASK_REASONS = ["NO_CODE", "LEFT_WITH"] as const;
 /** Por que o entregador pede para a loja confirmar */
 export type AskReason = (typeof ASK_REASONS)[number];

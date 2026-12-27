@@ -1,9 +1,9 @@
 /** Onde está a entrega: frases com a hora da loja, contas dos blocos do mapa e o que a tela mostra. */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { mapTiles, project, viewOf } from "@/components/site/map-tiles";
-import { arrivingText, keepCenter, mapLink, OrderTrack, spotAge, spotNote, spotTime } from "@/components/site/order-track";
+import { arrivingText, keepCenter, mapLink, OrderTrack, retryIn, routeAsker, spotAge, spotNote, spotTime } from "@/components/site/order-track";
 import type { OrderTrackView } from "@/lib/track-text";
 
 const SP = "America/Sao_Paulo";
@@ -112,5 +112,57 @@ describe("tela", () => {
 
   it("a posição não é lida a cada atualização", () => {
     expect(html({ arrivingAt: null, spot })).toContain('aria-live="off"');
+  });
+});
+
+describe("trajeto do cliente", () => {
+  it("quando pedir: já, depois de esperar, ou nunca mais", () => {
+    expect(retryIn("wait")).toBe(20_000);
+    expect(retryIn("error")).toBe(60_000);
+    for (const why of ["off", "unfound", "limit"] as const) expect(retryIn(why)).toBeNull();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+  const route = { path: "x", meters: 10, to: { lat: 1, lng: 1 }, exact: true };
+  function setup(answers: unknown[]) {
+    vi.useFakeTimers();
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      urls.push(url);
+      return { ok: true, json: async () => answers.shift() };
+    });
+    return urls;
+  }
+
+  it("pede uma vez, com o token; saiu do trajeto: espera os 20 s", async () => {
+    const urls = setup([{ route }, { route }]);
+    const got = vi.fn();
+    const a = routeAsker({ orderId: "p1", token: "a b" }, got);
+    a.ask();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(urls).toEqual(["/api/pedido/p1/rota?t=a%20b"]);
+    expect(got).toHaveBeenCalledWith(route);
+    a.ask();
+    await vi.advanceTimersByTimeAsync(19_000);
+    expect(urls).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(urls).toHaveLength(2);
+  });
+
+  it("no limite para de pedir; tela fechada também", async () => {
+    let urls = setup([{ route: null, why: "limit" }]);
+    routeAsker({ orderId: "p1", token: null }, vi.fn()).ask();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(urls).toHaveLength(1);
+    urls = setup([{ route: null, why: "wait" }]);
+    const a = routeAsker({ orderId: "p1", token: null }, vi.fn());
+    a.ask();
+    await vi.advanceTimersByTimeAsync(0);
+    a.stop();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(urls).toHaveLength(1);
   });
 });

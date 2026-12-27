@@ -1,26 +1,26 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { Loader2 } from "lucide-react";
+import { useState, useTransition, type ReactNode } from "react";
+import { House, Loader2, Store } from "lucide-react";
 import { acceptDeliveryAction, refuseDeliveryAction } from "@/app/motoboy/offer-actions";
 import { ActSheet, MainButton } from "@/components/motoboy/sheets";
 import { softButton, Tag } from "@/components/motoboy/ui";
 import { orderNumber } from "@/lib/constants";
-import { distanceText } from "@/lib/distance";
 import { money } from "@/lib/format";
 import { runAction } from "@/lib/safe-action";
 import { cn } from "@/lib/utils";
 import { payText, type Offer } from "./board";
+import { wayText } from "./route";
 
 /**
  * Pedido novo: o que é, quanto vale pelo combinado, e aceitar ou não. Sem contagem regressiva nem tempo estimado:
  * a lei 12.436/2011 proíbe apressar quem entrega de moto, e recusar não tem consequência.
  */
-export function OfferCard({ d, store, hired = false, highlight = false, onChanged }: { d: Offer; store: { name: string; address?: string; neighborhood?: string }; hired?: boolean; highlight?: boolean; onChanged: () => Promise<void> }) {
+export function OfferCard({ d, store, hired = false, highlight = false, way, onChanged }: { d: Offer; store: { name: string; address?: string; neighborhood?: string }; hired?: boolean; highlight?: boolean; /** distância pela rua, na tela que tem o mapa; sem isto, em linha reta */ way?: ReactNode; onChanged: () => Promise<void> }) {
   const [busy, start] = useTransition();
   const [asking, setAsking] = useState(false);
   const pay = payText(d.ask, hired);
-  const km = d.ask.km === null ? null : distanceText(d.ask.km);
+  const line = wayText(null, d.ask.km);
   const act = (fn: typeof acceptDeliveryAction) =>
     start(async () => {
       await runAction(() => fn(d.id));
@@ -41,9 +41,9 @@ export function OfferCard({ d, store, hired = false, highlight = false, onChange
           <span className={pay.cents === null ? "text-[22px] font-bold tracking-[-0.02em] text-ink" : "whitespace-nowrap text-[14px] text-fg-2"}>{pay.text}</span>
         </p>
       )}
-      {km && <p className="mt-1 text-[14px] text-fg-2">Cerca de {km} em linha reta</p>}
+      {way ?? (line && <p className="mt-1 text-[14px] text-fg-2">{line}</p>)}
 
-      <ol className="mt-3 grid gap-3">
+      <ol className="mt-3 grid gap-4">
         <Stop kind="store" label="Coleta" title={store.name} line={[store.address, store.neighborhood].filter(Boolean).join(", ")} />
         <Stop kind="door" label="Entrega" title={d.address} />
       </ol>
@@ -84,9 +84,11 @@ export function OfferCard({ d, store, hired = false, highlight = false, onChange
 /** Uma parada da rota, com a linha que liga a loja ao endereço */
 function Stop({ kind, label, title, line }: { kind: "store" | "door"; label: string; title: string; line?: string }) {
   return (
-    <li className="relative pl-7">
-      <span aria-hidden className={cn("absolute left-0.5 top-[3px] size-3.5 border-[3.5px]", kind === "store" ? "rounded-[4px] border-ink" : "rounded-full border-coral")} />
-      {kind === "store" && <span aria-hidden className="absolute -bottom-3.5 left-2 top-[21px] w-[2px] bg-line-2" />}
+    <li className="relative min-h-10 pl-[52px]">
+      <span aria-hidden className={cn("absolute left-0 top-0 grid size-10 place-items-center rounded-full [&_svg]:size-5", kind === "store" ? "bg-ink text-on-ink" : "bg-coral text-white")}>
+        {kind === "store" ? <Store /> : <House />}
+      </span>
+      {kind === "store" && <span aria-hidden className="absolute -bottom-3 left-[19px] top-11 w-[2px] rounded-full bg-line-2" />}
       <span className="block text-[12px] leading-tight text-fg-2">{label} </span>
       <span className="line-clamp-2 text-[15.5px] font-semibold leading-snug text-ink [overflow-wrap:anywhere]">{title} </span>
       {line && <span className="line-clamp-2 text-[13.5px] leading-snug text-fg-2 [overflow-wrap:anywhere]">{line}</span>}

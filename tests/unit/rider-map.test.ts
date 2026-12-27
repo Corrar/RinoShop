@@ -2,8 +2,9 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { mapTiles, place } from "@/components/site/map-tiles";
-import { frame, keepView, mapLabel, placeLabels, RiderMap, type RiderPin } from "@/components/motoboy-app/rider-map";
+import { mapTiles, place, unproject, viewOf } from "@/components/site/map-tiles";
+import { frame, inView, keepView, mapLabel, placeLabels, type RiderPin } from "@/components/site/map-pins";
+import { RiderMap } from "@/components/motoboy-app/rider-map";
 
 const store: RiderPin = { id: "l", kind: "store", label: "Coleta", lat: -21.7253, lng: -50.7225 };
 const door: RiderPin = { id: "e", kind: "door", label: "Entrega", lat: -21.7312, lng: -50.7168 };
@@ -71,6 +72,23 @@ describe("enquadrar", () => {
     expect(xs[0]).toBeLessThanOrEqual(0);
     expect(xs.at(-1)! + side).toBeGreaterThanOrEqual(size.w);
     expect(xs[1] - xs[0]).toBeCloseTo(side, 6);
+  });
+
+  it("botão à direita: o pino do trajeto mais largo que alto não fica embaixo dele", () => {
+    const [s, c] = [{ w: 360, h: 200 }, { top: 68, bottom: 28, right: 56 }];
+    const wide = { ...store, lat: store.lat + 0.001, lng: store.lng + 0.02 };
+    const v = frame([store, wide], s, c);
+    const xs = [store, wide].map((p) => s.w / 2 + place(v, p).x);
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(18);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(360 - 56 - 18);
+    expect(inView(frame([store, wide], s, { ...c, right: 0 }), [store, wide], s, c)).toBe(false);
+    expect(keepView(keepView(null, [store], s, { ...c, right: 0 }), [store], s, c).key).not.toBe(keepView(null, [store], s, { ...c, right: 0 }).key);
+  });
+
+  it("do pixel de volta para o ponto (o centro que vai para o mapa do Google)", () => {
+    const p = unproject(viewOf(store, 15.25));
+    expect(p.lat).toBeCloseTo(store.lat, 8);
+    expect(p.lng).toBeCloseTo(store.lng, 8);
   });
 
   it("painel cobrindo quase tudo não quebra a conta", () => {
@@ -183,6 +201,10 @@ describe("tela", () => {
     expect(mapLabel([{ ...store, label: undefined }, { ...door, label: undefined }])).toBe("Mapa com loja e endereço da entrega");
     expect(mapLabel([])).toBe("Mapa da região");
     expect(html([store])).toContain('aria-label="Mapa com Coleta"');
+  });
+
+  it("sem linha entre a loja e o endereço: linha é só trajeto de verdade", () => {
+    expect(html([store, door])).not.toMatch(/<line|dasharray/);
   });
 
   it("sem pinos mostra o centro da cidade, se ele vier", () => {

@@ -5,6 +5,7 @@ import { db } from "./db";
 import { purgeHandoffs } from "./handoff";
 import { purgeMarks } from "./erased-marks";
 import { ERROR_KEEP_DAYS } from "./monitoring";
+import { purgeRoutes } from "./map-use";
 import { purgeQuotes } from "./quotes";
 import { sweepClosedStores } from "./store-removal";
 import { purgeTracks } from "./track";
@@ -62,6 +63,7 @@ export async function purgeOldData(now = new Date()) {
   const handoffs = await purgeHandoffs(now);
   const tracks = await purgeTracks(now);
   const offers = await purgeOffers(now);
+  const routes = await purgeRoutes(now);
   const windows = await db.rateLimit.deleteMany({ where: { resetAt: { lt: now } } });
   const erasedMarks = await purgeMarks(now);
   const whatsappContacts = await pruneContacts(now);
@@ -77,6 +79,7 @@ export async function purgeOldData(now = new Date()) {
     handoffs,
     tracks,
     offers,
+    routes,
     rateWindows: windows.count,
     erasedMarks,
     whatsappContacts,

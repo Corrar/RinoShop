@@ -37,7 +37,7 @@ import { onOpenOrder } from "./printer/open-here";
 import { PrinterPill } from "./printer/printer-pill";
 import { announceQuote, seedQuotes } from "./quotes-alert";
 import { iosNeedsInstall, notificationsSupported, notify, playChime, pushSupported, soundBlocked, soundStore, subscribePush, unlockSound } from "./order-sound";
-import { ETAS, PAY, ago, doneSummary, hhmm, pixBadge } from "./order-format";
+import { ETAS, PAY, ago, doneSummary, hhmm, payChangedText, pixBadge, pixToCheck } from "./order-format";
 import { NotifyHelp } from "./notify-help";
 import { AskWindow } from "./addons/window";
 import { HelpStrip, OrderDialog, askedHelp, refusedText, waitingFor } from "./order-dialog";
@@ -744,7 +744,7 @@ export function OrderBoard({
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[14.5px] font-medium text-ink">{o.customerName}</span>
                       {/* o Pix a conferir segura o pedido aqui por dias: a linha diz por quê */}
-                      {o.pix?.state === "CLAIMED" && <span className="block truncate text-[12.5px] font-semibold text-amber-deep">{pixBadge(o.pix)}</span>}
+                      {(o.pix?.state === "CLAIMED" || pixToCheck(o)) && <span className="block truncate text-[12.5px] font-semibold text-amber-deep">{o.pix?.state === "CLAIMED" ? pixBadge(o.pix) : "Confira se o Pix caiu"}</span>}
                     </span>
                     <TagPill size="sm" muted={o.status === "CANCELLED"} className="max-sm:hidden">
                       {orderStatusLabel(o.status, o.mode, service, Boolean(o.leadTimeDays), isScheduled(o))}
@@ -830,6 +830,7 @@ function OrderCard({
   const help = askedHelp(o);
   const waiting = waitingFor(o);
   const refused = refusedText(o);
+  const changed = payChangedText(o, now);
   const arriving = o.status === "READY" && !help && Boolean(o.track?.arrivingAt);
 
   async function run(eta?: number) {
@@ -911,6 +912,7 @@ function OrderCard({
           </span>
           <b className="text-[17px] font-bold tracking-[-0.01em] tabular-nums text-ink">{orderTotalText(o, true)}</b>
         </div>
+        {changed && <p className="mt-1 text-[12.5px] font-medium leading-snug text-amber-deep">{changed}</p>}
         {o.status === "ACCEPTED" && needsWeighing(o.items) && <p className="mt-1 text-[12.5px] text-fg-3">Valor aproximado · falta {byWeight(o.items) ? "pesar" : "medir"}</p>}
         {o.status === "ACCEPTED" && scheduled && (
           <p className={cn("mt-1 text-[12.5px]", due ? "font-semibold text-coral" : "text-fg-3")} role={due ? "status" : undefined}>

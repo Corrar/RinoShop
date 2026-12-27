@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { Bell, Eye, EyeOff } from "lucide-react";
 import { availableAction } from "@/app/(site)/motoboys/actions";
@@ -11,21 +11,26 @@ import { createLocalStore, useLocalStore } from "@/components/site/cart/local-st
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/* O que flutua sobre o mapa: ganho de hoje, Disponível e avisos */
+/* O que flutua sobre o mapa: ganho de hoje, Disponível, avisos e o botão de posição */
 
-const pill = "pointer-events-auto inline-flex h-11 items-center rounded-full bg-card text-ink shadow-float ring-1 ring-line";
+export const pill = "pointer-events-auto inline-flex h-11 items-center rounded-full bg-card text-ink shadow-float ring-1 ring-line";
 const hiddenStore = createLocalStore<boolean>("vt-entrega-esconde-ganho", false, (v) => (typeof v === "boolean" ? v : null));
 const never = () => () => {};
 /** false no servidor e no primeiro desenho */
 const useOnDevice = () => useSyncExternalStore(never, () => true, () => false);
 
-export function MapTop({ earnedCents, available, pushKey }: { earnedCents: number; available: boolean | null; pushKey: string | null }) {
+export function MapTop({ earnedCents, available, pushKey, position }: { earnedCents: number; available: boolean | null; pushKey: string | null; position: ReactNode }) {
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-[calc(12px+env(safe-area-inset-top))] z-10 flex flex-wrap items-center gap-2 px-3">
-      <Earned cents={earnedCents} />
-      {/* o servidor mudou (outra aba, outro aparelho): começa de novo do que ele diz */}
-      {available !== null && <AvailablePill key={String(available)} on={available} />}
-      <AlertBell pushKey={pushKey} />
+    <div className="pointer-events-none absolute inset-x-0 top-[calc(12px+env(safe-area-inset-top))] z-10 flex items-start gap-2 px-3">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+        <Earned cents={earnedCents} />
+        {/* o servidor mudou (outra aba, outro aparelho): começa de novo do que ele diz */}
+        {available !== null && <AvailablePill key={String(available)} on={available} />}
+      </div>
+      <div className="grid shrink-0 gap-2">
+        <AlertBell pushKey={pushKey} />
+        {position}
+      </div>
     </div>
   );
 }
@@ -81,7 +86,7 @@ function AlertBell({ pushKey }: { pushKey: string | null }) {
   const close = () => setOpen(false);
   return (
     <>
-      <button type="button" aria-label={ready && !granted ? "Avisos: desligados neste aparelho" : "Avisos"} onClick={() => setOpen(true)} className={cn(pill, "relative ml-auto w-11 shrink-0 justify-center")}>
+      <button type="button" aria-label={ready && !granted ? "Avisos: desligados neste aparelho" : "Avisos"} onClick={() => setOpen(true)} className={cn(pill, "relative w-11 justify-center")}>
         <Bell className="size-[19px]" />
         {ready && !granted && <span aria-hidden className="absolute right-2.5 top-2.5 size-2.5 rounded-full border-2 border-card bg-coral" />}
       </button>

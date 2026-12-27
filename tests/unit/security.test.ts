@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
+import { describe, expect, it, vi } from "vitest";
 import { buildCsp } from "@/lib/csp";
+import { mapsPage } from "@/lib/maps-policy";
+import { proxy } from "@/proxy";
 import { isOwnImage, ourBlobHost } from "@/lib/images";
 import { imageUrl } from "@/components/painel/schemas";
 
@@ -31,6 +34,39 @@ describe("CSP", () => {
     expect(painel.find((d) => d.startsWith("frame-src"))).toBe("frame-src https://www.instagram.com https://www.facebook.com https://web.facebook.com https://staticxx.facebook.com");
     expect(painel.find((d) => d.startsWith("connect-src"))).toContain("https://graph.facebook.com");
     expect(painel.find((d) => d.startsWith("script-src"))).not.toContain("unsafe-inline");
+  });
+});
+
+describe("mapa do Google na CSP", () => {
+  const google = /google|gstatic|unsafe-eval|worker-src[^;]*blob/;
+  it("só com a opção ligada; o resto do site não muda", () => {
+    expect(buildCsp("abc123", false)).not.toMatch(google);
+    const part = (name: string) => buildCsp("abc123", false, { maps: true }).split("; ").find((d) => d.startsWith(name))!;
+    expect(part("script-src")).toBe("script-src 'self' 'nonce-abc123' 'strict-dynamic' 'unsafe-eval'");
+    expect(part("style-src")).toContain("https://fonts.googleapis.com");
+    expect(part("font-src")).toContain("https://fonts.gstatic.com");
+    expect(part("img-src")).toContain("https://tile.openstreetmap.org");
+    for (const d of ["img-src", "connect-src"]) for (const h of ["https://*.googleapis.com", "https://*.gstatic.com", "https://*.google.com"]) expect(part(d)).toContain(h);
+    expect(part("frame-src")).toBe("frame-src https://www.instagram.com https://*.google.com");
+    expect(part("worker-src")).toBe("worker-src 'self' blob:");
+  });
+  it("só no app do motoboy e na tela do pedido", () => {
+    for (const p of ["/motoboy", "/motoboy/entregas", "/pedido/abc", "/pedido/abc/avaliar"]) expect([p, mapsPage(p)]).toEqual([p, true]);
+    for (const p of ["/", "/motoboys", "/motoboys/meu", "/pedidos", "/pedido", "/painel/pedidos", "/loja/motoboy"]) expect([p, mapsPage(p)]).toEqual([p, false]);
+  });
+  it("no proxy, só com as duas chaves", async () => {
+    const csp = async (path: string) => (await proxy(new NextRequest(`http://x.teste${path}`))).headers.get("content-security-policy")!;
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("AUTH_SECRET", "segredo-inventado-so-para-este-teste-1234567890");
+    vi.stubEnv("GOOGLE_ROUTES_KEY", "x");
+    vi.stubEnv("GOOGLE_MAPS_BROWSER_KEY", "");
+    expect(await csp("/motoboy/entregas")).not.toMatch(google);
+    vi.stubEnv("GOOGLE_MAPS_BROWSER_KEY", "y");
+    expect(await csp("/motoboy/entregas")).toMatch(google);
+    expect(await csp("/pedido/abc?t=1")).toMatch(google);
+    expect(await csp("/motoboys")).not.toMatch(google);
+    expect(await csp("/")).not.toMatch(google);
+    vi.unstubAllEnvs();
   });
 });
 

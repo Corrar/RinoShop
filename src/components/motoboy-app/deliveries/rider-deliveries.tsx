@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bike, ChevronDown, DoorOpen, Store } from "lucide-react";
@@ -15,11 +15,12 @@ import { orderNumber } from "@/lib/constants";
 import type { RiderBoard, RiderDay } from "@/lib/courier/app-deliveries";
 import { takeUrlParam } from "@/lib/url-param";
 import { cn, mapsLink, whatsappLink } from "@/lib/utils";
-import { RiderMap } from "../rider-map";
-import { doneOf, emptyOf, flatten, offersOf, pinsOf, summary } from "./board";
+import { doneOf, emptyOf, flatten, focusOf, offersOf, pinsOf, summary } from "./board";
 import { readBoard } from "./live";
+import { CardWay, LiveMap, OfferWay } from "./live-map";
 import { MapTop } from "./map-top";
 import { OfferCard } from "./offer-card";
+import { browserRouter } from "./route";
 
 /** quanto o painel sobe por cima do mapa, e a faixa do alto coberta pelos botões */
 const OVER = 28;
@@ -61,7 +62,21 @@ export function RiderDeliveries({ board: base, pushKey, openId }: { board: Rider
 
   const offers = offersOf(board);
   const open = flatten(board);
-  const pins = pinsOf(board);
+  const [routes] = useState(browserRouter);
+  const [pick, setPick] = useState<string | null>(null);
+  const focus = focusOf(board, pick);
+  const pins = pinsOf(board, pick);
+  const ids = [...offers, ...open].map((x) => x.d.id).join();
+  useEffect(() => routes.keep(ids.split(",")), [routes, ids]);
+  // tocar no cartão, fora dos botões dele, traz o pedido para o mapa; a janela aberta pelo cartão não conta
+  const tap = (id: string) => (e: MouseEvent<HTMLElement>) => {
+    const at = e.target as Element;
+    if (id !== focus?.d.id && e.currentTarget.contains(at) && !at.closest("a,button,input,summary,label")) setPick(id);
+  };
+  const show = (id: string) => {
+    setPick(id);
+    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  };
   const done = doneOf(board);
   // chegou pedido com a pessoa lá embaixo na lista: avisa, sem tirar a tela do lugar (pode estar digitando o código)
   const offerIds = offers.map((x) => x.d.id).join();
@@ -107,8 +122,9 @@ export function RiderDeliveries({ board: base, pushKey, openId }: { board: Rider
       <h1 className="sr-only">Início</h1>
       {/* o mapa fica parado e o painel sobe por cima; com pedido novo ele encolhe, para o "Aceitar pedido" caber em celular baixo */}
       <div className={cn("sticky top-0 isolate overflow-hidden bg-sunken", offers.length ? "h-[clamp(200px,calc(100dvh-450px),340px)]" : "h-[clamp(220px,40dvh,380px)]")}>
-        <RiderMap pins={pins} center={board.center} top={TOP} bottom={OVER} className="size-full" />
-        <MapTop earnedCents={board.earnedCents} available={board.available} pushKey={pushKey} />
+        <LiveMap router={routes} focus={focus} pins={pins} center={board.center} top={TOP} bottom={OVER}>
+          {(position) => <MapTop earnedCents={board.earnedCents} available={board.available} pushKey={pushKey} position={position} />}
+        </LiveMap>
       </div>
       <div style={{ marginTop: -OVER }} className="relative z-10 grid min-h-[60dvh] grid-cols-[minmax(0,1fr)] content-start gap-4 rounded-t-[28px] bg-bg px-4 pt-4">
         <p role="status" className={cn("px-1 text-[13.5px] font-medium text-danger", !offline && "hidden")}>
@@ -116,7 +132,11 @@ export function RiderDeliveries({ board: base, pushKey, openId }: { board: Rider
         </p>
 
         {offers.map(({ d, store }) => (
-          <OfferCard key={d.id} d={d} store={store} hired={inDay.has(store.slug)} highlight={d.id === openId} onChanged={reload} />
+          <div key={d.id} onClick={tap(d.id)}>
+            <OfferCard d={d} store={store} hired={inDay.has(store.slug)} highlight={d.id === openId} way={<OfferWay router={routes} d={d} />} onChanged={reload} />
+            {/* embaixo, para não empurrar o "Aceitar pedido" */}
+            <CardWay router={routes} d={d} offer active={d.id === focus?.d.id} onShow={() => show(d.id)} />
+          </div>
         ))}
 
         {gone && <Note tone="plain">{gone}</Note>}
@@ -144,7 +164,10 @@ export function RiderDeliveries({ board: base, pushKey, openId }: { board: Rider
 
         {sum && <h2 className="px-1 text-[20px] font-bold leading-tight tracking-[-0.02em] text-ink">{sum}</h2>}
         {open.map(({ d, store }) => (
-          <DeliveryCard key={d.id} d={d} storeCity={`${store.city} - ${store.state}`} onChanged={reload} store={store} highlight={d.id === openId} />
+          <div key={d.id} onClick={tap(d.id)}>
+            <CardWay router={routes} d={d} offer={false} active={d.id === focus?.d.id} onShow={() => show(d.id)} />
+            <DeliveryCard d={d} storeCity={`${store.city} - ${store.state}`} onChanged={reload} store={store} highlight={d.id === openId} />
+          </div>
         ))}
 
         {below.map(dayCard)}

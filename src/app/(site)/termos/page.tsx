@@ -39,8 +39,23 @@ export default async function TermsPage() {
         <li>A loja pode recusar ou cancelar um pedido (por exemplo, item em falta) e informa o motivo na tela do pedido.</li>
         <li>Você pode cancelar enquanto a loja ainda não aceitou. Depois disso, combine direto com a loja.</li>
         <li>
-          Na entrega, você recebe um código de 4 números na tela do pedido. Diga a quem entrega só com o pedido na mão: ele
+          Na entrega, você recebe um código de 6 números na tela do pedido. Diga a quem entrega só com o pedido na mão: ele
           confirma que você recebeu. Sem o código, quem confirma a entrega é a loja.
+        </li>
+        <li>
+          Dá para mudar a forma de pagamento na entrega, entre as formas que a loja aceita: quem entrega anota a troca no app. O valor do pedido
+          não muda, e no Pix é a loja que confirma se caiu.
+        </li>
+        <li>
+          O mapa da entrega pode ter recursos e conteúdo do Google Maps. O uso deles segue os{" "}
+          <a href="https://maps.google.com/help/terms_maps/" target="_blank" rel="noopener noreferrer" className="font-medium text-coral hover:underline">
+            Termos de Serviço Adicionais para Usuários Finais do Google Maps
+          </a>{" "}
+          e a{" "}
+          <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className="font-medium text-coral hover:underline">
+            Política de Privacidade do Google
+          </a>
+          , sempre na versão em vigor. O trajeto é uma sugestão: quem dirige segue a sinalização e as condições da rua.
         </li>
         <li>Preços, taxas de entrega e cupons são definidos pela loja e conferidos no momento do pedido.</li>
       </ul>

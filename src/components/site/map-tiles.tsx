@@ -18,6 +18,12 @@ export function project(lat: number, lng: number, z: number) {
 }
 export const viewOf = ({ lat, lng }: Point, z: number): MapView => ({ z, ...project(lat, lng, z) });
 
+/** O contrário de project */
+export function unproject({ z, x, y }: MapView): Point {
+  const size = TILE * 2 ** z;
+  return { lat: (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / size))) * 180) / Math.PI, lng: (x / size) * 360 - 180 };
+}
+
 /** Distância do ponto ao meio da caixa, em pixels */
 export function place(view: MapView, { lat, lng }: Point) {
   const p = project(lat, lng, view.z);

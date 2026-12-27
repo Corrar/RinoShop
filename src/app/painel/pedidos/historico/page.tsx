@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { storeKindOf } from "@/lib/verticals";
 import { SURFACE } from "@/components/painel/surface";
 import { OrdersHeader } from "@/components/painel/orders-tabs";
-import { HISTORY_LIMIT, historyLimitNote } from "@/components/painel/order-format";
+import { HISTORY_LIMIT, historyLimitNote, payChangedText } from "@/components/painel/order-format";
 import { ActionButton } from "@/components/painel/confirm-button";
 import { deleteOrderAction } from "@/app/painel/pedidos/actions";
 import { DELETE_ORDER_TEXT } from "@/lib/order-delete";
@@ -32,6 +32,7 @@ export default async function OrderHistoryPage({ searchParams }: PageProps<"/pai
   // loja de serviço: as mesmas palavras do quadro e da tela do cliente
   const service = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
   const modes = service ? SERVICE_MODE : MODE;
+  const now = new Date().getTime();
   const cut = historyLimitNote(orders.length, q);
 
   return (
@@ -102,6 +103,7 @@ export default async function OrderHistoryPage({ searchParams }: PageProps<"/pai
                     {" · "}
                     {o.payment ? PAY[o.payment] : "A combinar"}
                   </p>
+                  {o.payChange && <p className="text-[13px] leading-snug text-fg-3">{payChangedText(o, now)}</p>}
                   {o.status === "COMPLETED" && o.handoff?.via && <p className="text-[13px] leading-snug text-fg-3">{confirmedText(o.handoff)}</p>}
                   <span className="mt-1 sm:hidden">
                     <StatusPill status={o.status} label={orderStatusLabel(o.status, o.mode, service, Boolean(o.leadTimeDays), isScheduled(o))} />
