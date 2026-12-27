@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { ScrollToHash } from "@/components/site/scroll-to-hash";
-import { BarChart3, FileText, Lock, LogOut, Shield, ShieldCheck, Smartphone, Star, Store, UserRound, UsersRound } from "lucide-react";
+import { BarChart3, Bike, FileText, Lock, LogOut, Shield, ShieldCheck, Smartphone, Star, Store, UserRound, UsersRound } from "lucide-react";
 import { getCurrentUser, type CurrentUser } from "@/lib/auth";
 import { showsStoreLink } from "@/lib/account-links";
 import { ownsActiveStore } from "@/lib/stores";
@@ -30,6 +30,9 @@ import { AccountForm, CreatePasswordForm, DeleteAccountForm, PasswordForm } from
 import { Card, Insight, Meter, NavItem, Peek, RowLink, TagPill, UsageRow } from "./parts";
 import { SavedAddressesList } from "./saved-addresses-card";
 import { membershipsOf } from "@/lib/staff";
+import { network } from "@/lib/courier/gate";
+import { storePending } from "@/lib/courier/queries-store";
+import { leavingLines } from "@/components/painel/courier/leaving";
 import { couponHeadline } from "@/lib/cart";
 import { savingsInsight } from "@/lib/order-history";
 import { myCoupons } from "@/lib/referral";
@@ -91,6 +94,13 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
   ]);
   // admin dono de loja (ex.: a loja de teste) também ganha o atalho para o painel do lojista
   const storeLink = showsStoreLink(user.role, user.role === "ADMIN" && tab === "app" ? await ownsActiveStore(user.id) : user.role === "MERCHANT");
+  // rede de motoboys: a entrada some com a rede desligada, menos para quem já tem cadastro
+  const [courier, net] = await Promise.all([
+    tab === "app" || tab === "seguranca" ? db.courierProfile.findUnique({ where: { userId: user.id }, select: { id: true } }) : null,
+    tab === "app" ? network() : null,
+  ]);
+  const leaving = tab === "seguranca" && courier ? await courierPending(courier.id, new Date()) : null;
+  const shopLeaving = tab === "seguranca" && user.role === "MERCHANT" ? leavingLines(await storePending(user.id, new Date())) : [];
   const counts = { favorites, reviewCount, orderCount };
   const current = TABS.find((t) => t.key === tab)!;
 
@@ -137,8 +147,8 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
           <div key={tab} className="mt-4 sm:mt-5 grid gap-3 sm:gap-4 md:mt-6">
             {tab === "voce" && <YouTab user={user} counts={counts} cards={cards} addresses={addresses} teams={teams} gifts={gifts} />}
             {tab === "atividade" && <ActivityTab user={user} counts={counts} sp={sp} />}
-            {tab === "seguranca" && <SecurityTab user={user} />}
-            {tab === "app" && <AppTab user={user} storeLink={storeLink} teamLink={teams.length > 0} />}
+            {tab === "seguranca" && <SecurityTab user={user} courier={leaving} shop={shopLeaving} />}
+            {tab === "app" && <AppTab user={user} storeLink={storeLink} teamLink={teams.length > 0} courierLink={courier ? "MINE" : net?.mode !== "OFF" ? "JOIN" : null} />}
           </div>
 
           <Footer logout={tab !== "seguranca"} />
@@ -582,7 +592,16 @@ async function ActivityTab({
 
 /* --------------------------------- segurança -------------------------------- */
 
-function SecurityTab({ user }: { user: CurrentUser }) {
+/** O que o motoboy ainda tem com as lojas. Só avisa: excluir a conta nunca fica preso a isso */
+async function courierPending(profileId: string, now: Date): Promise<{ booked: number; open: number }> {
+  const [booked, open] = await Promise.all([
+    db.courierDay.count({ where: { profileId, cancelledAt: null, noShowAt: null, endedAt: null, endsAt: { gt: now } } }),
+    db.courierDay.count({ where: { profileId, noShowAt: null, receivedAt: null, OR: [{ cancelledAt: null, endedAt: { not: null } }, { lateFeeCents: { gt: 0 } }] } }),
+  ]);
+  return { booked, open };
+}
+
+function SecurityTab({ user, courier, shop }: { user: CurrentUser; courier: { booked: number; open: number } | null; /** o que a loja dele ainda tem com motoboys */ shop: string[] }) {
   return (
     <>
       {user.passwordSet ? (
@@ -622,6 +641,27 @@ function SecurityTab({ user }: { user: CurrentUser }) {
                 <li>· Sua loja sai do Vitraa junto e perde CNPJ/CPF, contatos e endereço. Os pedidos dela ficam no caixa, sem seus dados.</li>
               )}
               <li>· Pedidos em andamento{user.role === "MERCHANT" ? ", seus ou da loja," : ""} precisam terminar antes.</li>
+              {shop.map((line) => (
+                <li key={line} className="font-medium text-ink">· {line}</li>
+              ))}
+              {courier && (
+                <li>
+                  · Seu cadastro de motoboy sai junto. Contratos fechados ficam guardados, cifrados, até o prazo deles.{" "}
+                  <Link href="/excluir-conta#motoboys" className="font-medium text-ink underline underline-offset-2">
+                    Veja o que sai e o que fica
+                  </Link>
+                </li>
+              )}
+              {courier && courier.booked > 0 && (
+                <li className="font-medium text-ink">
+                  · Você tem {plural(courier.booked, "dia marcado", "dias marcados")} como motoboy. {courier.booked === 1 ? "Ele será desmarcado" : "Eles serão desmarcados"}, e a loja recebe um aviso.
+                </li>
+              )}
+              {courier && courier.open > 0 && (
+                <li className="font-medium text-ink">
+                  · Falta confirmar o pagamento de {plural(courier.open, "dia", "dias")} de trabalho. Depois de excluir, você não vê mais esses acertos aqui.
+                </li>
+              )}
             </ul>
             <DeleteAccountForm hasPassword={user.passwordSet} withStore={user.role === "MERCHANT"} />
             <p className="text-[12px] sm:text-[12.5px] text-fg-3">
@@ -640,7 +680,7 @@ function SecurityTab({ user }: { user: CurrentUser }) {
 
 /* ------------------------------------ app ----------------------------------- */
 
-function AppTab({ user, storeLink, teamLink }: { user: CurrentUser; storeLink: boolean; teamLink: boolean }) {
+function AppTab({ user, storeLink, teamLink, courierLink }: { user: CurrentUser; storeLink: boolean; teamLink: boolean; courierLink: "MINE" | "JOIN" | null }) {
   return (
     <>
       <InstallCard dismissible={false} />
@@ -650,6 +690,8 @@ function AppTab({ user, storeLink, teamLink }: { user: CurrentUser; storeLink: b
           <RowLink href="/baixar" icon={<Smartphone />} title="Baixe o app" hint="Instale no celular ou no computador" />
           {storeLink && <RowLink href="/painel" icon={<Store />} title="Minha loja" hint="Vitrine, cupons, destaques e resultados" />}
           {teamLink && <RowLink href="/equipe" icon={<UsersRound />} title="Meu trabalho" hint="Pedidos e entregas da loja em que você trabalha" />}
+          {courierLink === "MINE" && <RowLink href="/motoboys/meu" icon={<Bike />} title="Meus trabalhos de motoboy" hint="Vagas, combinados e perfil" />}
+          {courierLink === "JOIN" && <RowLink href="/motoboys" icon={<Bike />} title="Motoboys" hint="Entregue para lojas da Região" />}
           {user.role === "ADMIN" && <RowLink href="/admin" icon={<Shield />} title="Painel admin" hint="Caixa, lojas, planos e destaques" />}
           {user.role === "CUSTOMER" && (
             <RowLink href="/cadastro/empresa" icon={<Store />} title="Tem uma loja ou empresa?" hint="Cadastre e apareça pra toda a Região" />

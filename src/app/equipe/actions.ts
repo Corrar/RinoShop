@@ -11,7 +11,8 @@ import { setProductAvailable } from "@/lib/product-availability";
 import { revalidatePath } from "@/lib/public-cache";
 import { notifyOrderStatus } from "@/lib/push";
 import { rateLimit, waitText } from "@/lib/rate-limit";
-import { StaffError, acceptInvite, advanceDelivery, memberOf, removeStaff } from "@/lib/staff";
+import { StaffError, acceptInvite, advanceDelivery, memberOf } from "@/lib/staff";
+import { removeMember } from "./remove-member";
 
 /* Página da equipe. Cada ação confere no banco quem está logado e o papel da pessoa na loja. */
 
@@ -34,15 +35,15 @@ export async function acceptInviteAction(token: string): Promise<Result> {
   redirect(`/equipe/${slug}`);
 }
 
-/** A própria pessoa sai da equipe */
+/** A própria pessoa sai da equipe; motoboy com o dia aberto passa antes pelo cancelamento do combinado */
 export async function leaveTeamAction(slug: string): Promise<Result> {
   const user = await getCurrentUser();
   const m = user && (await memberOf(user.id, String(slug)));
   if (!m) return NO_ACCESS;
-  await removeStaff(m.store.id, m.id);
+  const { toSettle } = await removeMember(m.store.id, m.id, { userId: user.id, side: "COURIER" });
   revalidatePath("/painel/equipe");
   revalidatePath("/equipe", "layout");
-  return { ok: true, message: `Você saiu da equipe de ${m.store.name}.` };
+  return { ok: true, message: `Você saiu da equipe de ${m.store.name}.${toSettle ? " Falta o acerto do que você já fez: ele continua no seu combinado." : ""}` };
 }
 
 /** Atendente: "acabou" e "voltou" */

@@ -52,7 +52,7 @@ const desk = await import("@/app/painel/pedidos/actions");
 const team = await import("@/app/equipe/actions");
 const ownerActions = await import("@/app/painel/equipe/actions");
 const { toggleProductAvailable } = await import("@/app/painel/produtos/actions");
-const { createAppOrder } = await import("@/lib/orders");
+const { createAppOrder, getOrderBoard } = await import("@/lib/orders");
 const { GET } = await import("@/app/api/painel/pedidos/route");
 const { GET: getDeliveries } = await import("@/app/equipe/[slug]/entregas/route");
 const { notifyNewOrder } = await import("@/lib/push");
@@ -397,6 +397,27 @@ describe("entregador", () => {
     expect((await staff.listCouriers(storeId)).map((c) => c.id).sort()).toEqual([joaoId, zeId].sort());
   });
 
+  it("o quadro diz como está o acesso de quem leva: na equipe, terminando a entrega ou fora", async () => {
+    const u = await user(`Prazo${randomUUID().slice(0, 4)}`);
+    const id = await join(u, "COURIER");
+    const [mine, waiting] = [await order(), await order()];
+    for (const o of [mine, waiting]) await staff.assignCourier(storeId, o, id);
+    await db.order.update({ where: { id: mine }, data: { status: "READY" } });
+    const access = async () => {
+      const rows = await getOrderBoard(storeId);
+      return [mine, waiting].map((o) => rows.find((r) => r.id === o)?.courier);
+    };
+    const until = (h: number) => db.storeStaff.update({ where: { id }, data: { endsAt: new Date(Date.now() + h * 3_600_000) } });
+    expect(await access()).toEqual([{ name: u.name }, { name: u.name }]);
+    await until(1);
+    expect(await access()).toEqual([{ name: u.name }, { name: u.name }]);
+    // acabou o prazo: o que está na rua ele ainda termina; o que a loja nem aceitou precisa de outra pessoa
+    await until(-1);
+    expect(await access()).toEqual([{ name: u.name, access: "ending" }, { name: u.name, access: "gone" }]);
+    await until(-13);
+    expect(await access()).toEqual([{ name: u.name, access: "gone" }, { name: u.name, access: "gone" }]);
+  });
+
   it("sai da equipe: entrega aberta fica sem entregador; a feita guarda o histórico", async () => {
     const [a, b] = [await order(), await order()];
     await staff.assignCourier(storeId, a, joaoId);
@@ -441,6 +462,27 @@ describe("entregador", () => {
     const { number } = await db.order.findUniqueOrThrow({ where: { id: seen }, select: { number: true } });
     expect(pushes.filter((p) => p.userId === joao.id).map((p) => p.title)).toEqual([`Entrega ${orderNumber(number)} cancelada · Loja ${TAG}`]);
   });
+});
+
+it("banco novo: dois avisos ao mesmo tempo criam uma chave de push só, e nenhum se perde", async () => {
+  // era a falha solta deste arquivo: o primeiro aviso de um banco vazio sai para o dono e o atendente juntos
+  const kept = await db.appSecret.findUnique({ where: { id: "vapid" } });
+  vi.stubEnv("VAPID_PUBLIC_KEY", "");
+  vi.stubEnv("VAPID_PRIVATE_KEY", "");
+  try {
+    for (let round = 0; round < 5; round++) {
+      await db.appSecret.deleteMany({ where: { id: "vapid" } });
+      vi.resetModules();
+      const { pushPublicKey } = await import("@/lib/push");
+      const keys = await Promise.all([1, 2, 3, 4].map(() => pushPublicKey()));
+      expect(keys[0]).toBeTruthy();
+      expect(new Set(keys).size).toBe(1);
+    }
+  } finally {
+    vi.unstubAllEnvs();
+    await db.appSecret.deleteMany({ where: { id: "vapid" } });
+    if (kept) await db.appSecret.create({ data: { id: kept.id, value: kept.value } });
+  }
 });
 
 it("quem não é da equipe não alcança nada nem se inscreve nos avisos", async () => {

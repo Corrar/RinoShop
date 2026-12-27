@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { visibleStoreWhere } from "@/lib/billing";
 import { listingStoreWhere } from "@/lib/city";
+import { network } from "@/lib/courier/gate";
 import { db } from "@/lib/db";
 import { DEFAULT_CITY } from "@/lib/served-cities";
 import { siteUrl } from "@/lib/site";
@@ -23,15 +24,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // robôs não têm o cookie da cidade: a página da categoria mostra a cidade padrão para eles.
     // Categoria só com lojas de outra cidade sairia vazia; essas lojas entram pelo link /loja/...
     const [where, listed] = await Promise.all([visibleStoreWhere(), listingStoreWhere(DEFAULT_CITY)]);
-    const [stores, categories] = await Promise.all([
+    const [stores, categories, courier] = await Promise.all([
       db.store.findMany({ where: { AND: [where, { isTest: false }] }, select: { slug: true, updatedAt: true }, orderBy: { updatedAt: "desc" }, take: 5000 }),
       db.category.findMany({
         where: { active: true, OR: [{ stores: { some: listed } }, { extraStores: { some: listed } }] },
         select: { slug: true },
       }),
+      network(),
     ]);
     return [
       ...fixed,
+      // rede de motoboys desligada: a página não existe
+      ...(courier.mode === "OFF" ? [] : [{ url: `${base}/motoboys`, changeFrequency: "monthly" as const, priority: 0.5 }]),
       ...categories.map((c) => ({ url: `${base}/categoria/${c.slug}`, changeFrequency: "weekly" as const, priority: 0.7 })),
       ...stores.map((s) => ({ url: `${base}/loja/${s.slug}`, lastModified: s.updatedAt, changeFrequency: "weekly" as const, priority: 0.8 })),
     ];

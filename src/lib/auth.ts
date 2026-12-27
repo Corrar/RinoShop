@@ -49,7 +49,7 @@ export const getCurrentUser = cache(async () => {
   if (!session) return null;
   const user = await db.user.findUnique({
     where: { id: session.uid },
-    select: { id: true, name: true, email: true, phone: true, role: true, active: true, createdAt: true, sessionVersion: true, passwordSet: true },
+    select: { id: true, name: true, email: true, phone: true, role: true, active: true, createdAt: true, sessionVersion: true, passwordSet: true, emailConfirmedAt: true },
   });
   if (!user || !user.active) return null;
   // sessão emitida antes de troca de senha / desativação / rebaixamento não vale mais

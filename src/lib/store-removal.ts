@@ -1,12 +1,14 @@
 import "server-only";
 import { db } from "./db";
 import { OPEN_ORDER_STATUS } from "./constants";
+import { cancelFutureDays } from "./courier/day";
+import { deliver } from "./courier/notify";
 import { pacedMailer } from "./email-pace";
 import { money } from "./format";
 import { disconnectStore as disconnectGoogleCalendar, syncOrderToGoogle } from "./google-calendar-sync";
 import { deactivateWalletCards, inBackground } from "./google-wallet-sync";
 import { disconnectInstagram } from "./instagram/sync";
-import { cancelOrderWhere } from "./orders";
+import { cancelOrderWhere, retryLockConflict } from "./orders";
 import { notifyAdmins, notifyCourier, notifyOrderStatus } from "./push";
 import { notifyQuoteCustomer } from "./quote-notify";
 import { closeOpenQuotes } from "./quotes";
@@ -18,8 +20,8 @@ const LEFT = "A loja saiu do Vitraa.";
 /**
  * Exclusão lógica da loja: ela some do app, do painel e das listas, mas pedidos, avaliações
  * e o livro-caixa continuam inteiros. O endereço (slug) fica livre para outra loja.
- * Primeiro a loja sai (não entra pedido novo) e os destaques dela acabam, depois cada pedido
- * aberto é cancelado devolvendo cupom, prêmio do cartão e estoque. Devolve os pedidos
+ * Primeiro a loja sai (não entra pedido novo) e os destaques dela acabam, depois os dias marcados com motoboy
+ * são desmarcados e cada pedido aberto é cancelado devolvendo cupom, prêmio do cartão e estoque. Devolve os pedidos
  * cancelados: quem chama passa para finishStoreRemoval depois da resposta.
  */
 export async function closeStore(store: { id: string; slug: string }, cancelReason = LEFT): Promise<string[]> {
@@ -69,7 +71,38 @@ export async function closeStore(store: { id: string; slug: string }, cancelReas
     );
   // cartões da loja na Carteira do Google ficam inativos (em segundo plano)
   inBackground(() => deactivateWalletCards({ storeId: store.id }));
+  await leaveCourierNetwork(store.id);
   return cancelOpenOrders(store.id, cancelReason);
+}
+
+/**
+ * A loja sai da rede de motoboys: dias futuros desmarcados, acessos cortados, vaga e proposta encerradas, e sai a
+ * ficha de entrada, que guarda o CPF de quem assinava. Contratos fechados e acertos continuam (os dois lados ainda
+ * precisam deles). Nunca lança: o que falhar, a faxina diária repete. O aviso sai em finishStoreRemoval.
+ */
+export async function leaveCourierNetwork(storeId: string): Promise<void> {
+  try {
+    const mine = { where: { storeId } };
+    // quase nenhuma loja usa a rede: sem travas à toa
+    if (!(await db.courierDeal.count(mine)) && !(await db.courierStore.count(mine)) && !(await db.courierJob.count(mine))) return;
+    await retryLockConflict(() =>
+      db.$transaction(async (tx) => {
+        const now = new Date();
+        // a ordem das travas da rede: loja, vagas, cadastros (por id), combinados
+        await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${storeId} FOR NO KEY UPDATE`;
+        await tx.courierJob.updateMany({ where: { storeId, closedAt: null }, data: { closedAt: now } });
+        await tx.$queryRaw`
+          SELECT 1 FROM "CourierProfile" WHERE "id" IN (SELECT "profileId" FROM "CourierDeal" WHERE "storeId" = ${storeId} AND "status" IN ('PROPOSED', 'ACCEPTED', 'DONE'))
+          ORDER BY "id" FOR NO KEY UPDATE`;
+        await cancelFutureDays(tx, { storeId }, "STORE", now);
+        await tx.courierDeal.updateMany({ where: { storeId, status: "PROPOSED" }, data: { status: "NOT_CHOSEN", cancelledBy: "STORE" } });
+        await tx.courierStore.deleteMany({ where: { storeId } });
+      }),
+    );
+  } catch (e) {
+    // sem a mensagem: a do banco pode repetir a linha
+    console.error("loja fechada: rede de motoboys", storeId, (e as { code?: string })?.code ?? (e instanceof Error ? e.name : "erro"));
+  }
 }
 
 /**
@@ -98,7 +131,7 @@ export async function cancelOpenOrders(storeId: string, cancelReason = LEFT): Pr
 
 /**
  * O que vai para fora do banco quando a loja sai (depois da resposta, ou na faxina diária): cliente
- * e entregador ficam sabendo do cancelamento, os orçamentos abertos são encerrados com aviso, o atendimento sai do Google Agenda e, por último, as
+ * e entregador ficam sabendo do cancelamento, o motoboy sabe que o dia caiu, os orçamentos abertos são encerrados com aviso, o atendimento sai do Google Agenda e, por último, as
  * contas ligadas (Google, WhatsApp e Instagram) são desconectadas: não fica acesso guardado de
  * ex-lojista, o robô para de responder e o número serve para outra loja. A ordem importa: o aviso
  * pelo WhatsApp usa a conexão da loja. Nunca lança.
@@ -106,6 +139,7 @@ export async function cancelOpenOrders(storeId: string, cancelReason = LEFT): Pr
 export async function finishStoreRemoval(storeIds: string[], cancelledOrders: string[]): Promise<void> {
   await Promise.all(cancelledOrders.flatMap((id) => [notifyOrderStatus(id), notifyCourier(id, "CANCELLED")]));
   for (const id of cancelledOrders) await syncOrderToGoogle(id);
+  for (const id of await daysLost(storeIds)) await deliver({ kind: "DAY_CANCELLED", dayId: id }).catch((e) => console.error("loja fechada: avisar motoboy", id, e instanceof Error ? e.name : "erro"));
   // um cliente por vez. O orçamento já fica encerrado e nenhuma rotina volta nele: o e-mail recusado vai de novo aqui
   const mailer = pacedMailer(2);
   for (const storeId of storeIds) {
@@ -120,11 +154,27 @@ export async function finishStoreRemoval(storeIds: string[], cancelledOrders: st
       await disconnect(id).catch((e) => console.error("loja fechada: desconectar", id, e));
 }
 
+/** Dias desmarcados pela saída da loja. Cada motoboy é avisado uma vez, mesmo que isto rode de novo (notify.ts) */
+async function daysLost(storeIds: string[]): Promise<string[]> {
+  try {
+    const stores = await db.store.findMany({ where: { id: { in: storeIds }, deletedAt: { not: null }, courierDeals: { some: {} } }, select: { id: true, deletedAt: true } });
+    if (!stores.length) return [];
+    const days = await db.courierDay.findMany({
+      where: { cancelledBy: "STORE", OR: stores.map((s) => ({ deal: { storeId: s.id }, cancelledAt: { gte: s.deletedAt! } })) },
+      select: { id: true },
+    });
+    return days.map((d) => d.id);
+  } catch (e) {
+    console.error("loja fechada: dias de motoboy", e instanceof Error ? e.name : "erro");
+    return [];
+  }
+}
+
 /** a loja que acabou de sair ainda está mandando os avisos dela: a faxina espera */
 const SWEEP_AFTER_MS = 60 * 60 * 1000;
 
 /**
- * Faxina diária: loja excluída que ainda tem pedido ou orçamento aberto, ou conta conectada (o passo depois da
+ * Faxina diária: loja excluída que ainda tem pedido ou orçamento aberto, dia marcado com motoboy ou conta conectada (o passo depois da
  * resposta não rodou, ou um cancelamento falhou). Devolve quantas lojas precisaram.
  */
 export async function sweepClosedStores(now = new Date()): Promise<number> {
@@ -134,6 +184,8 @@ export async function sweepClosedStores(now = new Date()): Promise<number> {
       OR: [
         { orders: { some: { status: { in: OPEN_ORDER_STATUS } } } },
         { quotes: { some: { status: { in: OPEN_QUOTE_STATUS } } } },
+        { courierEntry: { isNot: null } },
+        { courierDeals: { some: { days: { some: { cancelledAt: null, doorOkAt: null, noShowAt: null, endsAt: { gt: now } } } } } },
         { googleCalendar: { isNot: null } },
         { whatsappApi: { isNot: null } },
         { instagramConnection: { isNot: null } },
@@ -141,6 +193,9 @@ export async function sweepClosedStores(now = new Date()): Promise<number> {
     },
     select: { id: true },
   });
-  for (const s of stores) await finishStoreRemoval([s.id], await cancelOpenOrders(s.id));
+  for (const s of stores) {
+    await leaveCourierNetwork(s.id);
+    await finishStoreRemoval([s.id], await cancelOpenOrders(s.id));
+  }
   return stores.length;
 }

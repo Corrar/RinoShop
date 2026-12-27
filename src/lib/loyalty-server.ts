@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { localDayKey } from "@/lib/dates";
 import { storeZone } from "@/lib/store-zone";
 import { soldByAmount } from "@/lib/combo";
-import { isStaffOf } from "@/lib/store-team";
+import { activeStaff, isStaffOf } from "@/lib/store-team";
 import { addStamp, LOYALTY_MAX_REWARDS, loyaltyRules, reviewStampOk, stampCheck, type LoyaltyRules, type RewardProduct } from "@/lib/loyalty";
 
 /* ==========================================================================
@@ -293,7 +293,7 @@ export async function getUserLoyaltyCards(userId: string) {
       OR: [{ stamps: { gt: 0 } }, { rewards: { gt: 0 } }, { walletGoogleAt: { not: null } }],
       store: { status: "ACTIVE" },
       // onde a pessoa trabalha ela não junta selo: o cartão só aparece se tiver prêmio para usar
-      AND: { OR: [{ rewards: { gt: 0 } }, { store: { staff: { none: { userId, removedAt: null } } } }] },
+      AND: { OR: [{ rewards: { gt: 0 } }, { store: { staff: { none: { userId, ...activeStaff() } } } }] },
     },
     orderBy: [{ rewards: "desc" }, { updatedAt: "desc" }],
     take: 30,

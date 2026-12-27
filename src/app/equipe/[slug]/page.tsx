@@ -1,7 +1,9 @@
 import { storeZone } from "@/lib/store-zone";
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
+import { requireDayDesk } from "@/lib/courier/gate";
+import { deskDays, doorView } from "@/lib/courier/queries-store";
 import { getBoardOrder, getOrderBoard } from "@/lib/orders";
 import { getQuoteDesk } from "@/lib/queries/quote-desk";
 import { acceptingNow } from "@/lib/order-pause";
@@ -10,6 +12,8 @@ import { courierDeliveries, listCouriers, memberOf } from "@/lib/staff";
 import { printStore } from "@/lib/printer/store";
 import { OpenNotice, openNotice } from "@/components/painel/board-open";
 import { OrderBoard } from "@/components/painel/order-board";
+import { DoorCheck } from "@/components/painel/courier/door-check";
+import { DoorStrip } from "@/components/painel/courier/door-strip";
 import { DeliveryList } from "@/components/equipe/delivery-list";
 import { LeaveButton } from "@/components/equipe/leave-button";
 import { AutoPrint } from "@/components/painel/printer/auto-print";
@@ -21,7 +25,7 @@ export const metadata: Metadata = { title: "Pedidos" };
 /** Atendente: o quadro de pedidos da loja. Entregador: só as entregas dele. */
 export default async function TeamStorePage(props: PageProps<"/equipe/[slug]">) {
   const { slug } = await props.params;
-  const { pedido } = await props.searchParams;
+  const { pedido, porta } = await props.searchParams;
   const openId = typeof pedido === "string" ? pedido.slice(0, 40) : null;
   // o aviso no celular abre direto no pedido: entrar na conta não pode perder qual era
   const user = await requireUser(undefined, `/equipe/${slug}${openId ? `?pedido=${encodeURIComponent(openId)}` : ""}`);
@@ -29,6 +33,7 @@ export default async function TeamStorePage(props: PageProps<"/equipe/[slug]">) 
   if (!m) redirect("/equipe");
   const { store } = m;
   const city = `${store.city} - ${store.state}`;
+  const tz = storeZone(store.state);
 
   if (m.role === "COURIER") {
     const [list, pushKey] = await Promise.all([courierDeliveries(m.id, store.id), pushPublicKey()]);
@@ -41,7 +46,22 @@ export default async function TeamStorePage(props: PageProps<"/equipe/[slug]">) 
     );
   }
 
-  const [orders, pushKey, couriers, quotes] = await Promise.all([getOrderBoard(store.id), pushPublicKey(), listCouriers(store.id), getQuoteDesk(store.id)]);
+  // conferir na porta: o atendente faz o mesmo que o dono, sem ver valor, contrato, CPF ou Pix
+  if (typeof porta === "string") {
+    const { day } = await requireDayDesk(porta.slice(0, 40), `/equipe/${slug}`);
+    if (day.deal.store?.id !== store.id) notFound();
+    return (
+      <div className="mx-auto grid max-w-[520px] grid-cols-[minmax(0,1fr)] gap-4">
+        <TeamHeader store={store} subtitle="Conferir na porta" />
+        <DoorCheck door={await doorView(day.id, new Date())} back={`/equipe/${store.slug}`} />
+      </div>
+    );
+  }
+
+  const now = new Date();
+  const [orders, pushKey, couriers, quotes, desk] = await Promise.all([
+    getOrderBoard(store.id), pushPublicKey(), listCouriers(store.id, now), getQuoteDesk(store.id), deskDays(store.id, now),
+  ]);
   const openInList = !openId || orders.some((o) => o.id === openId);
   const found = openInList ? null : await getBoardOrder(store.id, openId);
   const notice = openNotice({ inList: openInList, found });
@@ -51,6 +71,7 @@ export default async function TeamStorePage(props: PageProps<"/equipe/[slug]">) 
       <TeamHeader store={store} subtitle={`${m.name} · Atendente`} />
       <TeamTabs slug={store.slug} active="pedidos" newCount={orders.filter((o) => o.status === "NEW").length} newQuotes={quotes.newQuotes} />
       <AutoPrint slug={store.slug} {...print} team={store.slug} />
+      <DoorStrip days={desk} slug={store.slug} className="mb-5" />
       {notice && (
         <div className="mb-5">
           <OpenNotice kind={notice} number={found?.number ?? null} history={false} />
@@ -60,17 +81,18 @@ export default async function TeamStorePage(props: PageProps<"/equipe/[slug]">) 
         team={store.slug}
         slug={store.slug}
         initial={orders}
-        tz={storeZone(store.state)}
+        tz={tz}
         acceptingOrders={acceptingNow(store)}
         pausedUntil={acceptingNow(store) ? null : (store.pausedUntil?.toISOString() ?? null)}
         storeCity={city}
         {...print}
         storeOpen={store.status === "ACTIVE"}
         pushKey={pushKey}
-        renderedAt={new Date().getTime()}
+        renderedAt={now.getTime()}
         openId={openId}
         couriers={couriers}
         quotes={quotes}
+        doors={desk.filter((d) => d.arrived && !d.ok).length}
       />
       <LeaveButton slug={store.slug} />
     </>

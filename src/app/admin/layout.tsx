@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowUpRight,
+  Bike,
   Bug,
   CreditCard,
   Flag,
@@ -85,6 +86,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
       items: [
         { href: "/admin/lojas", label: "Lojas", icon: <Store />, badge: badges.pendingStores || undefined },
         { href: "/admin/destaques", label: "Destaques", icon: <Megaphone />, badge: badges.pendingPromos || undefined },
+        { href: "/admin/motoboys", label: "Motoboys", icon: <Bike />, badge: badges.couriers || undefined },
         { href: "/admin/denuncias", label: "Denúncias", icon: <Flag />, badge: badges.openReports || undefined },
         { href: "/admin/categorias", label: "Categorias", icon: <LayoutGrid /> },
         { href: "/admin/usuarios", label: "Usuários", icon: <Users /> },

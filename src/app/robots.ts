@@ -7,7 +7,11 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: ["/painel", "/equipe", "/admin", "/api/", "/entrar", "/cadastro", "/perfil", "/favoritos", "/pedidos", "/offline"],
+      // a vaga (/m/...) fica de fora desta lista: bloqueada, o buscador nunca leria o noindex dela
+      disallow: [
+        "/painel", "/equipe", "/admin", "/api/", "/entrar", "/cadastro", "/perfil", "/favoritos", "/pedidos", "/offline",
+        "/motoboys/meu", "/motoboys/cadastro", "/motoboys/combinado",
+      ],
     },
     sitemap: `${base}/sitemap.xml`,
   };

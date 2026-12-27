@@ -4,12 +4,16 @@ import Link from "next/link";
 import { LegalPage } from "@/components/site/legal/legal-page";
 import { LegalContact, LegalIdentity } from "@/components/site/legal/legal-info";
 import { getSettings } from "@/lib/settings";
-import { TERMS_UPDATED } from "@/lib/legal";
+import { DEFENSE_DAYS } from "@/lib/courier/cases";
+import { network } from "@/lib/courier/gate";
+import { NotOpenYet } from "@/components/site/legal/network-off";
+import { PERSON_TEXT, SEAL_TEXT } from "@/lib/courier/rules";
+import { AI_CHECK_TEXT, TERMS_UPDATED } from "@/lib/legal";
 
 export const metadata: Metadata = { title: "Termos de uso", alternates: { canonical: "/termos" } };
 
 export default async function TermsPage() {
-  const s = await getSettings();
+  const [s, net] = await Promise.all([getSettings(), network()]);
   return (
     <LegalPage title="Termos de uso" updated={TERMS_UPDATED}>
       <p>
@@ -26,6 +30,7 @@ export default async function TermsPage() {
           Não vende produtos nem faz entregas: a venda, o preparo, a entrega, o pagamento, a nota fiscal, trocas e garantias
           são de responsabilidade da loja, que responde por eles perante o cliente.
         </li>
+        <li>Na rede de motoboys, quando ela estiver aberta, só aproxima lojas e motoboys: quem contrata e paga é a loja.</li>
       </ul>
 
       <h2>2. Pedidos e pagamentos</h2>
@@ -69,25 +74,71 @@ export default async function TermsPage() {
         <li>Lojas com dados falsos, reclamações graves ou que descumpram estes termos podem ser suspensas.</li>
       </ul>
 
-      <h2>6. Disponibilidade</h2>
+      <h2 id="motoboys" className="scroll-mt-24">6. Rede de motoboys</h2>
+      <NotOpenYet mode={net.mode} />
+      <ul>
+        <li>
+          O {s.platformName} aproxima lojas e motoboys. Não é empregador, não define preço, não escolhe por vocês, não recebe nem
+          repassa dinheiro e não participa da entrega. O uso da rede é gratuito.
+        </li>
+        <li>
+          Loja e motoboy combinam o trabalho entre si e aceitam o mesmo contrato pelo app. A loja paga direto ao motoboy e
+          responde por cumprir a lei ao contratar, inclusive a trabalhista.
+        </li>
+        <li>
+          O {s.platformName} responde pelo que ele mesmo faz: manter o app, conferir os documentos do jeito explicado, cuidar dos
+          dados e agir quando recebe denúncia.
+        </li>
+        <li>
+          Para entrar, o motoboy precisa ter 21 anos ou mais e CNH categoria A há pelo menos 2 anos, com EAR (exerce atividade
+          remunerada). Curso de motofrete, placa vermelha e vistoria não impedem o cadastro: a loja vê a situação de cada um antes
+          de contratar.
+        </li>
+        <li>
+          {AI_CHECK_TEXT} Quem não concorda com um pedido de correção pode pedir isso na hora, na tela do cadastro. Recusar alguém é
+          sempre decisão de uma pessoa.
+        </li>
+        <li>
+          &ldquo;Documentos conferidos&rdquo; vale para aquela data. {SEAL_TEXT} {PERSON_TEXT} O sistema não compara rostos nem
+          atesta que a CNH é autêntica: no primeiro dia, a loja confere o rosto e a CNH original. Não é garantia de conduta.
+        </li>
+        <li>
+          É proibido usar documento de outra pessoa, emprestar a conta, pedir documento ou dinheiro por fora, oferecer prêmio por
+          número de entregas e usar dados de clientes para outro fim.
+        </li>
+        <li>
+          Em caso grave podemos pausar um perfil ou uma loja, dizendo o motivo e dando {DEFENSE_DAYS} dias para defesa. Tirar alguém
+          da rede é sempre decisão de uma pessoa, e dá para{" "}
+          <Link href="/privacidade#motoboys" className="font-medium text-coral hover:underline">
+            pedir nova análise
+          </Link>
+          .
+        </li>
+        <li>
+          O que já foi trabalhado continua valendo entre as partes, mesmo que um perfil ou uma loja saia. Quem sai tem os próximos
+          dias desmarcados. Se a rede for desligada, os contratos fechados seguem até o fim.
+        </li>
+      </ul>
+
+      <h2>7. Disponibilidade</h2>
       <p>
         Trabalhamos para manter o app no ar, mas ele pode ficar indisponível por manutenção ou falhas de terceiros (internet,
         hospedagem). Nesses casos, combine o pedido direto com a loja pelo WhatsApp dela.
       </p>
 
-      <h2>7. Mudanças nestes termos</h2>
+      <h2>8. Mudanças nestes termos</h2>
       <p>
         Podemos atualizar estes termos quando o app mudar. A data no topo desta página mostra quando foi a última
         mudança. Continuar usando o {s.platformName} depois disso significa concordar com a nova versão.
       </p>
 
-      <h2>8. Lei e foro</h2>
+      <h2>9. Lei e foro</h2>
       <p>
         Estes termos seguem as leis do Brasil, incluindo o Código de Defesa do Consumidor. Para o consumidor, vale o foro do
         seu domicílio. Para lojistas, fica eleito o foro da comarca do responsável pela plataforma.
       </p>
 
-      <h2>9. Contato</h2>
+      <h2>10. Contato</h2>
       <p>
         Dúvidas sobre estes termos: <LegalContact s={s} />. Veja também a{" "}
         <Link href="/privacidade" className="font-medium text-coral hover:underline">

@@ -33,6 +33,16 @@ describe("impressão", () => {
     for (const rule of ["overflow: visible !important", "min-height: 0 !important", "padding: 0 !important", "transform: none !important"]) expect(around?.body).toContain(rule);
   });
 
+  it("o contrato usa a folha inteira, com o texto dele: o que está dentro também não some", () => {
+    const hiding = rules.find((r) => /\*/.test(r.selector) && /display: none/.test(r.body));
+    expect(hiding?.selector).toContain(".print-area *");
+    expect(hiding?.selector).toContain(".print-poster *");
+    // a comanda é estreita: a folha do contrato não pode levar a classe dela
+    const sheet = readFileSync("src/components/motoboy/contract-view.tsx", "utf8");
+    expect(sheet).toContain('"print-poster ');
+    expect(sheet).not.toContain("print-area");
+  });
+
   it("a comanda cabe na largura do papel de 58 mm", () => {
     const ticket = body(".print-area");
     expect(ticket).toContain("width: 100%");

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowUpRight,
+  Bike,
   Car,
   ChartNoAxesColumn,
   ChevronRight,
@@ -41,6 +42,7 @@ import { AutoPrint } from "@/components/painel/printer/auto-print";
 import { countNewOrders } from "@/lib/orders";
 import { printStore } from "@/lib/printer/store";
 import { getQuoteDesk } from "@/lib/queries/quote-desk";
+import { arrivedCount, courierMenu } from "@/lib/courier/queries-store";
 import { acceptingNow, pauseKey } from "@/lib/order-pause";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { growthLinks, painelCreateActions } from "@/lib/painel-app-mode";
@@ -53,13 +55,15 @@ export const metadata: Metadata = {
 
 export default async function PainelLayout({ children }: LayoutProps<"/painel">) {
   const { user, store } = await requireMerchant();
-  const [unanswered, pendingPayments, newOrders, quotes, settings, takesOrders] = await Promise.all([
+  const [unanswered, pendingPayments, newOrders, quotes, settings, takesOrders, [couriers, doors]] = await Promise.all([
     db.review.count({ where: { storeId: store.id, reply: null, comment: { not: "" }, hiddenAt: null } }),
     db.promotion.count({ where: { storeId: store.id, status: "PENDING_PAYMENT" } }),
     countNewOrders(store.id),
     getQuoteDesk(store.id),
     getSettings(),
     store.sellsVehicles ? db.product.findFirst({ where: { storeId: store.id }, select: { id: true } }).then(Boolean) : true,
+    // sem a rede e sem contrato, ninguém está na porta
+    courierMenu(store.id, store).then(async (on) => [on, on ? await arrivedCount(store.id, new Date()) : 0] as const),
   ]);
   // o selo de Pedidos soma os orçamentos sem resposta, que ficam numa aba dele
   const ordersBadge = newOrders + quotes.newQuotes || undefined;
@@ -101,6 +105,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
         },
         { href: "/painel/impressora", label: "Impressora", icon: <Printer />, hint: "Pedido impresso sozinho, do seu jeito" },
         { href: "/painel/equipe", label: "Equipe", icon: <UsersRound />, hint: "Acesso para atendente e entregador" },
+        ...(couriers ? [{ href: "/painel/motoboys", label: "Motoboys", icon: <Bike />, badge: doors || undefined, hint: doors ? `${doors} esperando na porta` : "Chamar, combinar e acertar" }] : []),
         ...(whatsappOpenFor(store.slug) ? [{ href: "/painel/whatsapp", label: "WhatsApp", icon: <WhatsAppIcon />, hint: "Respostas e avisos automáticos" }] : []),
       ],
     },
@@ -276,7 +281,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
       logoSuffix="empresas"
       logoHref="/painel"
     >
-      <OrderAlert initialCount={newOrders} slug={store.slug} lastNumber={store.orderSeq} quotes={quotes} pause={pauseKey(acceptingNow(store), store.pausedUntil?.toISOString() ?? null)} />
+      <OrderAlert initialCount={newOrders} slug={store.slug} lastNumber={store.orderSeq} quotes={quotes} pause={pauseKey(acceptingNow(store), store.pausedUntil?.toISOString() ?? null)} doors={doors} />
       <DeviceAccount user={{ id: user.id, name: user.name, phone: user.phone }} />
       <AutoPrint slug={store.slug} {...printStore(store)} />
       {children}

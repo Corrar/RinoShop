@@ -22,6 +22,7 @@ import { notifyCourier, notifyOrderStatus, sendPushToUser } from "@/lib/push";
 import { queueReminder } from "@/lib/scheduled-queue";
 import { assignCourier, deskOfOrder, memberOf, membershipsOf } from "@/lib/staff";
 import { rateLimit, waitText } from "@/lib/rate-limit";
+import { activeStaff } from "@/lib/store-team";
 
 type Result = { ok: boolean; message: string; status?: string };
 
@@ -39,6 +40,10 @@ async function deskStore(team?: string) {
   return m && { user, store: m.store };
 }
 
+/** Entregador escolhido antes do aceite e com o prazo já acabado: a entrega nunca apareceu para ele, e não aparece agora */
+const dropEndedCourier = async (orderId: string) =>
+  (await db.order.updateMany({ where: { id: orderId, courierId: { not: null }, courier: { NOT: activeStaff() } }, data: { courierId: null } })).count > 0;
+
 const advanceSchema = z.object({
   orderId: z.string().min(8).max(40),
   from: z.enum(ORDER_STATUS),
@@ -55,7 +60,9 @@ export async function advanceOrderAction(raw: unknown): Promise<Result> {
   try {
     const status = await advanceOrder(desk.storeId, p.data.orderId, p.data.from, p.data.eta ?? null);
     after(() => notifyOrderStatus(p.data.orderId));
+    let message = "Pedido atualizado.";
     if (status === "ACCEPTED") {
+      if (await dropEndedCourier(p.data.orderId)) message = "Pedido aceito. O acesso do entregador escolhido já acabou: escolha outro.";
       // pedido agendado: deixa marcado o lembrete de preparar, que chega mesmo com o painel fechado
       after(() => queueReminder(p.data.orderId).then(() => undefined));
       // entregador escolhido antes do aceite: a entrega aparece para ele agora
@@ -64,7 +71,7 @@ export async function advanceOrderAction(raw: unknown): Promise<Result> {
     // Google Agenda conectado: o atendimento aceito aparece lá na hora
     after(() => syncOrderToGoogle(p.data.orderId).then(() => undefined));
     revalidatePath("/painel", "layout");
-    return { ok: true, message: "Pedido atualizado.", status };
+    return { ok: true, message, status };
   } catch (e) {
     if (e instanceof OrderError) return { ok: false, message: e.message };
     throw e;
@@ -234,9 +241,10 @@ const subSchema = pushSubscriptionSchema;
 
 /** Guarda a inscrição de push deste aparelho (pedido novo avisa mesmo com a tela bloqueada) */
 export async function savePushSubscription(raw: unknown, userAgent = ""): Promise<Result> {
-  // dono ou alguém da equipe (atendente recebe pedido novo; entregador, as entregas dele)
+  // dono, alguém da equipe (atendente recebe pedido novo; entregador, as entregas dele) ou quem tem cadastro
+  // de motoboy: entre um dia e outro ele não é de loja nenhuma, e é aí que chegam os convites
   const user = await requireUser(undefined, "/equipe");
-  if (user.role === "CUSTOMER" && !(await membershipsOf(user.id)).length) return { ok: false, message: "Os avisos de pedido são para a loja e a equipe dela." };
+  if (user.role === "CUSTOMER" && !(await membershipsOf(user.id)).length && !(await db.courierProfile.count({ where: { userId: user.id } }))) return { ok: false, message: "Os avisos de pedido são para a loja e a equipe dela." };
   const p = subSchema.safeParse(raw);
   if (!p.success) return { ok: false, message: "Não deu para ativar os avisos neste aparelho." };
   const { endpoint, keys } = p.data;

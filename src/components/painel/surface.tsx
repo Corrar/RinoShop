@@ -54,7 +54,7 @@ export function Segmented({
       fill={fill}
       className={className}
       value={items.find((it) => it.active)?.href ?? null}
-      items={items.map((it) => ({ key: it.href, label: it.label, href: it.href, count: it.count, alert: it.alert }))}
+      items={items.map((it) => ({ key: it.href, label: it.label, href: it.href, count: it.count ?? 0, alert: it.alert }))}
     />
   );
 }

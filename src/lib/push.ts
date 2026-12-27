@@ -14,6 +14,7 @@ import { orderTotalText } from "./price-type";
 import { orderPixView } from "./order-pix";
 import { weighedText } from "./weigh-order";
 import { siteUrl } from "./site";
+import { STAFF_GRACE_H, activeStaff } from "./store-team";
 import { loyaltyRules, progressText, rewardLabel } from "./loyalty";
 import { getRewardProduct, loyaltyStoreSelect } from "./loyalty-server";
 import { elapsedText, money } from "./format";
@@ -41,12 +42,10 @@ async function vapidKeys(): Promise<Keys> {
   const found = await db.appSecret.findUnique({ where: { id: "vapid" } });
   if (found) return (cached = JSON.parse(found.value) as Keys);
   const fresh = webpush.generateVAPIDKeys();
-  // corrida entre duas instâncias: quem gravar primeiro vence, a outra lê a gravada
-  const saved = await db.appSecret.upsert({
-    where: { id: "vapid" },
-    update: {},
-    create: { id: "vapid", value: JSON.stringify(fresh) },
-  });
+  // corrida entre duas instâncias, ou dois avisos juntos: quem gravar primeiro vence, os outros leem a gravada.
+  // Não é upsert: o do Prisma lê antes de gravar e, na corrida, um dos dois caía com P2002 e o aviso se perdia
+  await db.appSecret.createMany({ data: [{ id: "vapid", value: JSON.stringify(fresh) }], skipDuplicates: true });
+  const saved = await db.appSecret.findUniqueOrThrow({ where: { id: "vapid" } });
   return (cached = JSON.parse(saved.value) as Keys);
 }
 
@@ -151,7 +150,7 @@ export async function sendPushToUser(userId: string, payload: PushPayload, opts?
 export async function sendPushToDesk(storeId: string, payload: PushPayload, opts?: DeliveryOptions) {
   const s = await db.store.findUnique({
     where: { id: storeId },
-    select: { ownerId: true, slug: true, staff: { where: { role: "ATTENDANT", removedAt: null, userId: { not: null } }, select: { userId: true } } },
+    select: { ownerId: true, slug: true, staff: { where: { role: "ATTENDANT", userId: { not: null }, ...activeStaff() }, select: { userId: true } } },
   });
   if (!s) return { sent: 0, errors: 0 };
   const url = payload.url?.replace(/^\/painel\/pedidos/, `/equipe/${s.slug}`);
@@ -164,16 +163,21 @@ export async function sendPushToDesk(storeId: string, payload: PushPayload, opts
 
 /**
  * Avisa o entregador: entrega nova para ele, ou a que estava com ele foi cancelada. Antes de a loja
- * aceitar, o pedido não aparece para ele, e nada é avisado. Nunca lança.
+ * aceitar, o pedido não aparece para ele, e nada é avisado. Com o acesso já acabado, não recebe entrega
+ * nova; o cancelamento da que ficou na mão ele ainda recebe, por STAFF_GRACE_H. Nunca lança.
  */
 export async function notifyCourier(orderId: string, kind: "ASSIGNED" | "CANCELLED") {
   try {
     const o = await db.order.findUnique({
       where: { id: orderId },
-      select: { number: true, address: true, status: true, acceptedAt: true, store: { select: { name: true, slug: true, deletedAt: true } }, courier: { select: { userId: true, removedAt: true } } },
+      select: { number: true, address: true, status: true, acceptedAt: true, store: { select: { name: true, slug: true, deletedAt: true } }, courier: { select: { userId: true, removedAt: true, endsAt: true } } },
     });
-    if (!o?.courier?.userId || o.courier.removedAt || !o.acceptedAt || (kind === "CANCELLED") !== (o.status === "CANCELLED")) return;
-    await sendPushToUser(o.courier.userId, {
+    const c = o?.courier;
+    if (!c?.userId || c.removedAt || !o?.acceptedAt || (kind === "CANCELLED") !== (o.status === "CANCELLED")) return;
+    // aqui não serve workingStaff: ele pede um pedido aberto, e este acabou de ser cancelado
+    const grace = kind === "CANCELLED" ? STAFF_GRACE_H * 3_600_000 : 0;
+    if (c.endsAt && c.endsAt.getTime() + grace <= Date.now()) return;
+    await sendPushToUser(c.userId, {
       title: kind === "ASSIGNED" ? `Entrega para você ${orderNumber(o.number)} · ${o.store.name}` : `Entrega ${orderNumber(o.number)} cancelada · ${o.store.name}`,
       body: kind === "ASSIGNED" ? `${o.address}\nToque para ver.` : "Não precisa mais entregar este pedido.",
       // loja que saiu do Vitraa: a página da equipe não abre mais

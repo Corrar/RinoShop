@@ -3,11 +3,14 @@ import { randomUUID } from "node:crypto";
 import { db } from "./db";
 import { hashPassword } from "./auth";
 import { OPEN_ORDER_STATUS } from "./constants";
+import { announce } from "./courier/notify";
+import { eraseCourier } from "./courier/purge";
 import { deactivateWalletCards } from "./google-wallet-sync";
+import { retryLockConflict } from "./orders";
 import { recalcStoreRating } from "./ratings";
 import { deleteUpload } from "./storage";
 import { notifyCourier } from "./push";
-import { cancelOpenOrders, closeStore } from "./store-removal";
+import { cancelOpenOrders, closeStore, leaveCourierNetwork } from "./store-removal";
 
 /** nome que fica no histórico da loja depois que o cliente apaga a conta */
 export const REMOVED_CUSTOMER = "Cliente removido";
@@ -47,6 +50,8 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : `${n} 
  *   acompanhamento. As respostas também saem do link da agenda (.ics), que lê o mesmo JSON.
  * - Favoritas, avaliações, cartões fidelidade, aparelhos de aviso, logins com Google/Apple
  *   e links de senha vão embora.
+ * - Motoboy da rede: dias futuros desmarcados (a loja é avisada), cadastro, foto e CPF apagados. Contrato fechado
+ *   fica cifrado até o prazo dele, para o outro lado (lib/courier/purge.ts).
  * - Quem tem (ou teve) loja: a loja é fechada (exclusão lógica, como faz o admin), perde
  *   CNPJ/CPF, razão social, chave Pix, contatos e endereço, e a conta fica anonimizada e desativada.
  *   A linha não é apagada porque os pedidos da loja apontam para ela (caixa e histórico).
@@ -90,7 +95,11 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
   const cancelledOrders: string[] = [];
   for (const s of live) cancelledOrders.push(...(await closeStore(s)));
   // loja que já tinha saído pode ter ficado com pedido aberto (o cancelamento falhou na hora)
-  for (const s of row.stores) if (s.status === "DELETED") cancelledOrders.push(...(await cancelOpenOrders(s.id)));
+  for (const s of row.stores)
+    if (s.status === "DELETED") {
+      await leaveCourierNetwork(s.id);
+      cancelledOrders.push(...(await cancelOpenOrders(s.id)));
+    }
   // o entregador fica sabendo já: abaixo a equipe é apagada e o pedido perde quem o levava
   await Promise.all(cancelledOrders.map((id) => notifyCourier(id, "CANCELLED")));
 
@@ -101,7 +110,9 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
 
   // cartões na Carteira do Google ficam inativos antes de os cartões sumirem do banco (nunca lança)
   await deactivateWalletCards({ userId });
-  const anonymizedOrders = await db.$transaction(async (tx) => {
+  const { ids: anonymizedOrders, dayIds } = await retryLockConflict(() => db.$transaction(async (tx) => {
+    // primeiro a rede de motoboys: a ordem das travas dela vem antes da equipe e dos pedidos
+    const { dayIds } = await eraseCourier(tx, userId, new Date());
     const orders = await tx.order.findMany({ where: { userId }, select: { id: true } });
     const ids = orders.map((o) => o.id);
 
@@ -150,7 +161,9 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
     // pedidos de orçamento: saem inteiros, com as fotos (não são venda, não há o que guardar)
     await tx.quote.deleteMany({ where: { userId } });
 
-    // equipe de loja: perde o acesso e o nome sai do histórico das entregas
+    // equipe de loja: perde o acesso e o nome sai do histórico das entregas.
+    // a pessoa é travada antes dos pedidos, na ordem de quem entrega um pedido a ela (assignCourier)
+    await tx.$queryRaw`SELECT 1 FROM "StoreStaff" WHERE "userId" = ${userId} ORDER BY "id" FOR UPDATE`;
     await tx.order.updateMany({ where: { courier: { userId }, status: { in: ["NEW", "ACCEPTED", "READY"] } }, data: { courierId: null } });
     await tx.storeStaff.updateMany({ where: { userId }, data: { userId: null, name: "Pessoa da equipe", removedAt: new Date() } });
 
@@ -212,8 +225,10 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
       });
     }
     for (const storeId of new Set(reviewed.map((r) => r.storeId))) await recalcStoreRating(tx, storeId);
-    return ids;
-  });
+    return { ids, dayIds };
+  }));
+  // a loja fica sabendo que o motoboy combinado saiu
+  for (const dayId of dayIds) announce({ kind: "DAY_CANCELLED", dayId });
   // fotos das avaliações: os arquivos saem junto com elas
   for (const r of reviewed) if (r.photoUrl) await deleteUpload(r.photoUrl);
 

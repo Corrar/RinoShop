@@ -274,6 +274,11 @@ export function GlassTabs({
             {it.count}
           </span>
         )}
+        {it.alert && it.count === undefined && (
+          <span className="size-2 rounded-full bg-coral">
+            <span className="sr-only">precisa de resposta</span>
+          </span>
+        )}
       </>
     );
     if (!onSelect)

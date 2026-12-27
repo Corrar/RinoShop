@@ -81,15 +81,17 @@ export async function getAdminSettings() {
 
 /** O layout e o Caixa usam os dois no mesmo carregamento: o cache evita contar duas vezes. */
 export const getAdminBadges = cache(async () => {
-  const [pendingStores, pendingPromos, recentErrors, reports, photos] = await Promise.all([
+  const [pendingStores, pendingPromos, recentErrors, reports, photos, couriers] = await Promise.all([
     db.store.count({ where: { status: "PENDING" } }),
     db.promotion.count({ where: { status: "PENDING_REVIEW" } }),
     db.errorLog.count({ where: { lastAt: { gte: new Date(Date.now() - 86_400_000) } } }),
     db.report.count({ where: { status: "OPEN" } }),
     // fotos de avaliação para conferir ficam na mesma tela
     db.review.count({ where: { photoStatus: "PENDING", hiddenAt: null } }),
+    // rede de motoboys. Só na hora: ela usa "server-only", e este arquivo também roda em script (topo do arquivo)
+    import("@/lib/courier/queries-admin").then((m) => m.courierBadge()),
   ]);
-  return { pendingStores, pendingPromos, recentErrors, openReports: reports + photos };
+  return { pendingStores, pendingPromos, recentErrors, openReports: reports + photos, couriers };
 });
 
 // ---------------------------------------------------------------------------
@@ -610,7 +612,15 @@ export async function listUsers(f: { q?: string; papel?: string; status?: string
     // como nas lojas: a aba leva a busca junto, então conta só o que ela abre
     db.user.groupBy({ by: ["role"], where: { AND: and }, _count: true }),
   ]);
-  return { users, roles: Object.fromEntries(roles.map((r) => [r.role, r._count])) as Record<string, number> };
+  // dias de motoboy que caem se a conta for excluída (mesma regra de cancelFutureDays, em lib/courier/day.ts)
+  const ids = users.map((u) => u.id);
+  const now = new Date();
+  const days = await db.courierDay.findMany({
+    where: { cancelledAt: null, doorOkAt: null, noShowAt: null, endsAt: { gt: now }, deal: { OR: [{ profile: { userId: { in: ids } } }, { store: { ownerId: { in: ids } } }] } },
+    select: { deal: { select: { profile: { select: { userId: true } }, store: { select: { ownerId: true } } } } },
+  });
+  const daysOf = (id: string) => days.filter((d) => d.deal.profile?.userId === id || d.deal.store?.ownerId === id).length;
+  return { users: users.map((u) => ({ ...u, courierDays: daysOf(u.id) })), roles: Object.fromEntries(roles.map((r) => [r.role, r._count])) as Record<string, number> };
 }
 
 export async function getSearchInsights(days = 30, now: Date = new Date()) {
@@ -736,4 +746,10 @@ export async function getErrorLog() {
   const server = sumOf("SERVER");
   const occurrences = bySource.reduce((n, g) => n + (g._sum.count ?? 0), 0);
   return { rows, last24, occurrences, server, browser: occurrences - server };
+}
+
+/** Rede de motoboys: quais destes casos já foram encerrados (a linha do caso não diz) */
+export async function closedCases(ids: string[]): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  return new Set((await db.courierCase.findMany({ where: { id: { in: ids }, status: "CLOSED" }, select: { id: true } })).map((c) => c.id));
 }

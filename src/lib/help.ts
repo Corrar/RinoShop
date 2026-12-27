@@ -1,3 +1,5 @@
+import { ANSWER_BY, DOOR_TEXT, PERSON_TEXT, SEAL_TEXT } from "./courier/rules";
+import { AI_CHECK_TEXT, DOCS_DELETE_TEXT } from "./legal";
 import { SERVED_CITIES_UF_TEXT } from "./served-cities";
 
 /**
@@ -14,12 +16,14 @@ export type HelpOptions = {
   walletEnabled: boolean;
   /** "Esqueci minha senha" manda link por e-mail; desligado, o suporte manda pelo WhatsApp */
   emailEnabled: boolean;
+  /** rede de motoboys fora do OFF: a seção dela aparece */
+  courierNetwork?: boolean;
 };
 
 export type HelpItem = { q: string; a: string; link?: { href: string; label: string } };
 export type HelpSection = { id: string; title: string; items: HelpItem[] };
 
-export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailEnabled }: HelpOptions): HelpSection[] {
+export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailEnabled, courierNetwork = false }: HelpOptions): HelpSection[] {
   return [
     {
       id: "pedidos",
@@ -161,8 +165,52 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
         },
       ],
     },
+    ...(courierNetwork ? [courierHelp(p)] : []),
   ];
 }
+
+/** Rede de motoboys: primeiro o lado de quem entrega, depois o da loja */
+const courierHelp = (p: string): HelpSection => ({
+  id: "motoboys",
+  title: "Rede de motoboys",
+  items: [
+    {
+      q: "O que é a rede de motoboys?",
+      a: `Um lugar para loja e motoboy se acharem para trabalhos por dia. O ${p} só aproxima os dois: não emprega, não define preço e não recebe nem repassa dinheiro. O uso é gratuito.`,
+    },
+    {
+      q: "Sou motoboy. O que preciso para entrar?",
+      a: `Ter 21 anos ou mais e CNH categoria A há pelo menos 2 anos, com EAR. Você faz o cadastro pelo celular. A resposta costuma sair em poucos minutos ou, se precisar de uma pessoa, ${ANSWER_BY}. Curso de motofrete, placa vermelha e vistoria não impedem: a loja vê a sua situação antes de contratar.`,
+      link: { href: "/motoboys", label: "Ver a rede de motoboys" },
+    },
+    {
+      q: "O que acontece com a minha CNH e a minha selfie?",
+      a: `Só servem para conferir o cadastro. ${DOCS_DELETE_TEXT} A loja nunca recebe esses arquivos. O ${p} nunca pede senha do gov.br, foto de cartão, reconhecimento facial por link nem pagamento. Se alguém pedir, não mande e avise a gente.`,
+      link: { href: "/privacidade#motoboys", label: "Ver na política de privacidade" },
+    },
+    {
+      q: "Quem confere o cadastro do motoboy?",
+      a: `${AI_CHECK_TEXT} O pedido fica na tela do seu cadastro, no botão “Quero que uma pessoa confira”. O sistema nunca recusa ninguém: isso só uma pessoa faz.`,
+    },
+    {
+      q: "Como o motoboy recebe?",
+      a: `A loja paga direto a ele, por Pix ou dinheiro, no prazo do contrato. No fim do dia a loja manda o acerto com a conta, e o motoboy confere pelo app. O dinheiro nunca passa pelo ${p}.`,
+    },
+    {
+      q: "Tenho loja. Como chamo um motoboy?",
+      a: `Quando a rede abrir na sua cidade, o dono da loja encontra Motoboys no painel e pede entrada. Loja no ar, com documento e e-mail confirmados e sem pendência, entra na hora. Aí é só publicar uma vaga ou convidar alguém. Os dois aceitam o mesmo contrato pelo app.`,
+      link: { href: "/painel/motoboys", label: "Abrir Motoboys no painel" },
+    },
+    {
+      q: "O que quer dizer “Documentos conferidos”?",
+      a: `${SEAL_TEXT} ${PERSON_TEXT} Isso não garante como o motoboy vai trabalhar. ${DOOR_TEXT} As entregas só aparecem para ele depois disso.`,
+    },
+    {
+      q: "Dá para desmarcar um dia combinado?",
+      a: "Dá. Com 24 horas ou mais, ou até 15 minutos depois de fechar se o motoboy ainda não chegou, ninguém paga nada. Fora disso, avise o quanto antes e veja no contrato o que vocês combinaram.",
+    },
+  ],
+});
 
 /** Dados estruturados FAQPage (Google) com as mesmas perguntas da página */
 export function helpFaqJsonLd(sections: HelpSection[]) {

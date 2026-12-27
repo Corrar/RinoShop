@@ -14,23 +14,26 @@ datasource db {
 }
 
 model User {
-  id              String    @id @default(cuid())
-  name            String
-  email           String    @unique
-  passwordHash    String
-  phone           String?
-  role            Role      @default(CUSTOMER)
-  active          Boolean   @default(true)
+  id               String    @id @default(cuid())
+  name             String
+  email            String    @unique
+  passwordHash     String
+  phone            String?
+  role             Role      @default(CUSTOMER)
+  active           Boolean   @default(true)
   // muda quando a senha é trocada, o papel é rebaixado ou a conta é desativada: derruba sessões antigas
-  sessionVersion  Int       @default(0)
+  sessionVersion   Int       @default(0)
   /// false = conta criada com Google/Apple, sem senha escolhida (pode criar uma pelo "Esqueci a senha")
-  passwordSet     Boolean   @default(true)
+  passwordSet      Boolean   @default(true)
+  /// a pessoa provou que o e-mail é dela (código de 6 números). Quem um dia trocar o e-mail da conta precisa
+  /// apagar esta data junto; hoje só a exclusão da conta mexe no e-mail
+  emailConfirmedAt DateTime?
   /// aceite dos termos de uso e da política de privacidade (prova em caso de reclamação)
-  termsAcceptedAt DateTime?
+  termsAcceptedAt  DateTime?
   /// versão aceita (data da versão, ex.: "2026-12-15"); null = conta anterior ao registro
-  termsVersion    String?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  termsVersion     String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   stores            Store[]
   oauthAccounts     OAuthAccount[]
@@ -48,6 +51,7 @@ model User {
   referralLinks     ReferralLink[]
   referredBy        Referral[]
   staffOf           StoreStaff[]
+  courierProfile    CourierProfile?
 }
 
 /// Entrar com Google / Apple: uma linha por conta externa ligada ao usuário
@@ -245,6 +249,10 @@ model Store {
   cartReminders        CartReminder[]
   instagramPosts       InstagramPost[]
   instagramConnection  InstagramConnection?
+  courierEntry         CourierStore?
+  courierJobs          CourierJob[]
+  courierDeals         CourierDeal[]
+  courierMutes         CourierMute[]
 
   @@index([categoryId])
   @@index([extraCategoryId])
@@ -681,24 +689,29 @@ model StoreVerification {
 }
 
 model Settings {
-  id              String   @id @default("global")
-  platformName    String   @default("Vitraa")
-  billingEnabled  Boolean  @default(false) // false = lojas cadastram grátis
-  trialDays       Int      @default(30)
-  defaultPlanId   String?
-  pixKey          String   @default("")
-  supportEmail    String   @default("")
-  supportPhone    String   @default("")
+  id                  String   @id @default("global")
+  platformName        String   @default("Vitraa")
+  billingEnabled      Boolean  @default(false) // false = lojas cadastram grátis
+  trialDays           Int      @default(30)
+  defaultPlanId       String?
+  pixKey              String   @default("")
+  supportEmail        String   @default("")
+  supportPhone        String   @default("")
   /// responsável legal pela plataforma (termos e privacidade): nome ou razão social
-  legalName       String   @default("")
+  legalName           String   @default("")
   /// CPF ou CNPJ do responsável, só dígitos
-  legalDocument   String   @default("")
+  legalDocument       String   @default("")
   /// cidade/UF do responsável (ex.: "Rinópolis/SP")
-  legalCity       String   @default("")
-  requireApproval Boolean  @default(false) // novas lojas entram como PENDING?
+  legalCity           String   @default("")
+  requireApproval     Boolean  @default(false) // novas lojas entram como PENDING?
   /// bairros da cidade, um por linha (vazio = usa os bairros das lojas)
-  neighborhoods   String   @default("")
-  updatedAt       DateTime @updatedAt
+  neighborhoods       String   @default("")
+  /// rede de motoboys: OFF (desligada) | SIGNUP (só cadastro) | ON (ligada)
+  courierNetwork      String   @default("OFF")
+  /// cidades em que a rede está aberta (slug de lib/served-cities.ts)
+  courierCities       String[] @default([])
+  courierSignupPaused Boolean  @default(false)
+  updatedAt           DateTime @updatedAt
 }
 
 model SearchLog {
@@ -917,7 +930,7 @@ model OrderItem {
 model AuthToken {
   id        String    @id @default(cuid())
   userId    String
-  type      String // INVITE | RESET
+  type      String // INVITE | RESET | EMAIL_CODE
   tokenHash String    @unique
   expiresAt DateTime
   usedAt    DateTime?
@@ -1051,11 +1064,15 @@ model StoreStaff {
   joinedAt        DateTime?
   /// retirada da equipe: perde o acesso na hora; a linha fica para o histórico das entregas
   removedAt       DateTime?
+  /// até quando a pessoa tem acesso (contratada por dia, convite com data); null = equipe fixa.
+  /// Quem procura gente da equipe usa activeStaff ou workingStaff (lib/store-team.ts), nunca só removedAt
+  endsAt          DateTime?
   createdAt       DateTime  @default(now())
 
-  store  Store   @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
-  orders Order[]
+  store       Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user        User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  orders      Order[]
+  courierDays CourierDay[]
 
   @@unique([storeId, userId])
   @@index([userId])
@@ -1319,4 +1336,336 @@ model CoverTone {
   key       String   @id
   color     String
   createdAt DateTime @default(now())
+}
+
+// ---------- Rede de motoboys ----------
+// Travas que existem só no SQL, porque o Prisma não sabe escrevê-las (migrations courier_network, courier_no_overlap e courier_overlap_ended):
+// - CourierDay_no_overlap: o mesmo motoboy nunca fica com dois horários que se cruzam (dia desmarcado ou já encerrado não conta);
+// - CourierDeal_live_key: uma proposta viva por vaga e motoboy;
+// - CourierDay_time, CourierDay_money e CourierDeal_signed: horário, dinheiro e contrato sem texto.
+
+enum CourierStatus {
+  DRAFT
+  PENDING
+  FIX
+  APPROVED
+  REJECTED
+  PAUSED
+  REMOVED
+}
+
+enum CourierFileKind {
+  CNH
+  CNH_BACK
+  SELFIE
+  COURSE
+  BIKE_DOC
+  PHOTO
+  PHOTO_NEW
+}
+
+enum CourierJobKind {
+  OPEN
+  INVITE
+  URGENT
+}
+
+enum DealStatus {
+  PROPOSED
+  ACCEPTED
+  DECLINED
+  WITHDRAWN
+  NOT_CHOSEN
+  CANCELLED
+  DONE
+}
+
+enum DealSide {
+  STORE
+  COURIER
+}
+
+/// Cadastro do motoboy, ligado a uma conta comum (não é um papel em Role).
+/// Campos "Sealed" são cifrados por lib/courier/secret.ts; o número da CNH nunca é guardado
+model CourierProfile {
+  id              String        @id @default(cuid())
+  userId          String        @unique
+  status          CourierStatus @default(DRAFT)
+  statusReason    String        @default("")
+  statusUntil     DateTime? // fim da pausa automática ou da defesa
+  submittedAt     DateTime? // com data = na fila do dono (cadastro, CNH ou foto nova)
+  publicName      String        @default("")
+  legalName       String        @default("")
+  birthDate       DateTime?     @db.Date
+  cpfHash         String?       @unique // HMAC; gravado só no envio
+  cpfSealed       String?
+  meiCnpj         String?
+  phone           String?
+  phoneCode       String?
+  phoneOkAt       DateTime?
+  citySlug        String
+  alsoCities      String[]      @default([])
+  available       Boolean       @default(true)
+  hasBike         Boolean       @default(false)
+  bikeModel       String        @default("")
+  bikeColor       String        @default("")
+  bikeYear        Int?
+  plate           String?
+  hasBag          Boolean       @default(false)
+  cnhExpires      DateTime?     @db.Date
+  /// por item: CHECKED | DECLARED | NO | UNKNOWN (cpf, cnh, face, phone, catA, ear, plate, course, redPlate, inspection)
+  items           Json          @default("{}")
+  checkedAt       DateTime?
+  refSealed       String?
+  invitedById     String? // loja que convidou (só referência)
+  pixSealed       String?
+  pixChangedAt    DateTime?
+  emergencySealed String?
+  insurance       String?
+  inss            String?
+  dailyFrom       Int?
+  deliveryFrom    Int?
+  termsVersion    String?
+  termsAt         DateTime?
+  isTest          Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  files           CourierFile[]
+  deals           CourierDeal[]
+  days            CourierDay[]
+  mutes           CourierMute[]
+
+  @@index([status, available, citySlug])
+  @@index([submittedAt])
+}
+
+/// Bytes cifrados. Documentos: só admin, até 5 dias. PHOTO: a pessoa e lojas liberadas.
+model CourierFile {
+  id        String          @id @default(cuid())
+  profileId String
+  kind      CourierFileKind
+  type      String
+  size      Int
+  data      Bytes
+  createdAt DateTime        @default(now())
+  profile   CourierProfile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, kind])
+  @@index([createdAt])
+}
+
+/// Entrada da loja na rede
+model CourierStore {
+  storeId         String    @id
+  signerName      String
+  signerCpfSealed String
+  termsVersion    String
+  askedAt         DateTime  @default(now())
+  allowedAt       DateTime?
+  pausedAt        DateTime?
+  pausedUntil     DateTime?
+  pauseReason     String    @default("")
+  unpaidLiftedAt  DateTime? // o dono liberou a trava de pagamento
+  store           Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+}
+
+model CourierJob {
+  id        String         @id @default(cuid())
+  code      String         @unique // link /m/; INVITE nunca abre por ele
+  idemKey   String         @unique
+  storeId   String
+  kind      CourierJobKind
+  terms     Json // zod: dias, forma, valores, moto, gasolina, dinheiro, prazo
+  slots     Int            @default(1) // por dia
+  firstAt   DateTime
+  lastAt    DateTime
+  closedAt  DateTime?
+  createdAt DateTime       @default(now())
+  store     Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  deals     CourierDeal[]
+
+  @@index([storeId, createdAt])
+  @@index([kind, closedAt, firstAt])
+}
+
+/// Proposta que vira contrato quando os dois aceitam a mesma versão
+model CourierDeal {
+  id             String             @id @default(cuid())
+  number         Int                @unique @default(autoincrement())
+  idemKey        String             @unique
+  jobId          String?
+  storeId        String?
+  profileId      String?
+  replacesId     String? // contrato que este substitui
+  status         DealStatus         @default(PROPOSED)
+  waitingFor     DealSide
+  version        Int                @default(1)
+  countered      Boolean            @default(false) // só uma contraproposta
+  terms          Json // já com COURIER ou STORE na moto e os dias desta pessoa
+  termsHash      String
+  expiresAt      DateTime // vencimento comparado na leitura
+  missingAck     String[]           @default([])
+  modelVersion   String
+  contractSealed String?            @db.Text
+  contractHash   String?
+  storeName      String
+  courierName    String // nome público
+  acceptedAt     DateTime?
+  cancelledBy    DealSide?
+  lastDayAt      DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  job            CourierJob?        @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  store          Store?             @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  profile        CourierProfile?    @relation(fields: [profileId], references: [id], onDelete: SetNull)
+  signatures     CourierSignature[]
+  days           CourierDay[]
+  reviews        CourierReview[]
+
+  /// uma proposta viva (PROPOSED, ACCEPTED ou DONE) por vaga e motoboy: índice CourierDeal_live_key, só no SQL.
+  /// Quem retirou ou foi recusado pode se candidatar de novo; a linha antiga fica como histórico
+  @@index([jobId])
+  @@index([storeId, status, createdAt])
+  @@index([profileId, status, createdAt])
+  @@index([lastDayAt])
+}
+
+/// Só acrescenta: um aceite por lado e versão
+model CourierSignature {
+  id             String      @id @default(cuid())
+  dealId         String
+  side           DealSide
+  version        Int
+  termsHash      String
+  userId         String? // sem relação: sobrevive à conta
+  confirmedBy    String // EMAIL_CODE | GOOGLE | APPLE
+  readAt         DateTime
+  acceptedAt     DateTime
+  tz             String
+  evidenceSealed String // nome, CPF, IP e navegador
+  deal           CourierDeal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+
+  @@unique([dealId, side, version])
+}
+
+/// Um dia. Só nasce com o contrato fechado.
+model CourierDay {
+  id            String          @id @default(cuid())
+  dealId        String
+  profileId     String?
+  staffId       String? // gravado na conferência da porta
+  startsAt      DateTime // instante absoluto, calculado no fuso da loja
+  endsAt        DateTime
+  goingAt       DateTime?
+  arrivedAt     DateTime?
+  doorOkAt      DateTime?
+  doorOkBy      String?
+  vioRead       Boolean         @default(false)
+  bikeOut       Json? // km, gasolina, danos, quem escreveu, quem conferiu
+  bikeBack      Json?
+  endedAt       DateTime?
+  closeVersion  Int             @default(0)
+  closedBy      DealSide?
+  appCount      Int? // contagem do app congelada
+  deliveries    Int?
+  farDeliveries Int?
+  extraCents    Int?
+  extraNote     String          @default("")
+  agreedAt      DateTime?
+  totalCents    Int?
+  inssCents     Int?
+  /// valor devido porque a loja desmarcou em cima da hora (cláusula 12d); segue os mesmos passos de pagamento
+  lateFeeCents  Int?
+  dueAt         DateTime?
+  paidAt        DateTime?
+  receivedAt    DateTime?
+  unpaidAt      DateTime?
+  unpaidReply   String? // PAID | DISAGREE
+  noShowAt      DateTime?
+  noShowReply   String? // CAME | PROBLEM
+  cancelledAt   DateTime?
+  cancelledBy   DealSide?
+  cancelKind    String? // FREE | LATE | REPLACED | NOT_SAME_PERSON | ADMIN
+  cancelReason  String          @default("")
+  remindedAt    DateTime?
+  nudgedAt      DateTime?
+  deal          CourierDeal     @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  profile       CourierProfile? @relation(fields: [profileId], references: [id], onDelete: SetNull)
+  staff         StoreStaff?     @relation(fields: [staffId], references: [id], onDelete: SetNull)
+
+  @@unique([dealId, startsAt])
+  @@index([profileId, startsAt])
+  @@index([staffId])
+  @@index([startsAt])
+}
+
+model CourierReview {
+  id        String      @id @default(cuid())
+  dealId    String
+  by        DealSide
+  asAgreed  Boolean
+  goodWork  Boolean // cuidou dos pedidos / pagou o combinado
+  again     Boolean
+  createdAt DateTime    @default(now())
+  deal      CourierDeal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+
+  @@unique([dealId, by])
+}
+
+model CourierMute {
+  storeId   String
+  profileId String
+  by        DealSide
+  createdAt DateTime       @default(now())
+  store     Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  profile   CourierProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@id([storeId, profileId, by])
+  @@index([profileId])
+}
+
+/// Denúncia, defesa e nova análise. Ids sem relação: sobrevivem à exclusão.
+model CourierCase {
+  id         String    @id @default(cuid())
+  kind       String // REPORT | APPEAL | IDENTITY
+  target     String // COURIER | STORE | JOB
+  profileId  String?
+  storeId    String?
+  dayId      String?
+  openedById String?
+  reason     String
+  details    String    @default("")
+  autoPaused Boolean   @default(false)
+  defense    String    @default("")
+  defenseDue DateTime?
+  status     String    @default("OPEN") // OPEN | WAITING_DEFENSE | CLOSED
+  resolution String    @default("")
+  closedAt   DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([status, createdAt])
+  @@index([openedById, createdAt])
+}
+
+model CourierBan {
+  cpfHash   String   @id
+  reason    String
+  until     DateTime
+  createdAt DateTime @default(now())
+}
+
+/// Só acrescenta: decisões, itens conferidos, aberturas de documento. Sem CPF.
+model CourierEvent {
+  id        String   @id @default(cuid())
+  profileId String?
+  storeId   String?
+  dealId    String?
+  actorId   String?
+  kind      String
+  data      Json     @default("{}")
+  createdAt DateTime @default(now())
+
+  @@index([profileId, createdAt])
+  @@index([createdAt])
 }

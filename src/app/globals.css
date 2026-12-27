@@ -1019,7 +1019,7 @@
     display: none;
   }
   /* display, e não visibility: escondido ainda ocupa lugar, e o vazio vira uma segunda folha */
-  body:has(.print-area, .print-poster) *:not(:has(.print-area, .print-poster), .print-area, .print-area *, .print-poster) {
+  body:has(.print-area, .print-poster) *:not(:has(.print-area, .print-poster), .print-area, .print-area *, .print-poster, .print-poster *) {
     display: none !important;
   }
   /* as caixas em volta não cortam, não empurram e não seguram altura */

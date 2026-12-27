@@ -25,6 +25,7 @@ export function OrderAlert({
   lastNumber,
   quotes,
   pause,
+  doors,
   team,
 }: {
   initialCount: number;
@@ -36,6 +37,8 @@ export function OrderAlert({
   quotes: QuoteDesk;
   /** "recebendo|volta às" de quando a página foi montada: mudou (a pausa venceu ou foi mexida em outro aparelho), a página atualiza */
   pause?: string;
+  /** motoboys esperando na porta quando a página foi montada: mudou, a página atualiza (só no painel do dono) */
+  doors?: number;
   /** página da equipe: endereço da loja */
   team?: string;
 }) {
@@ -43,6 +46,7 @@ export function OrderAlert({
   const router = useRouter();
   const last = useRef(initialCount);
   const lastPause = useRef(pause);
+  const lastDoors = useRef(doors);
   const lastQuotes = useRef(quotes.quotesVersion);
   const home = team ? `/equipe/${team}` : "/painel/pedidos";
   const onBoard = pathname === home;
@@ -77,7 +81,7 @@ export function OrderAlert({
         if (outcome === "signed-out") toastSignedOut("receber os pedidos", window.location.pathname + window.location.search);
         else if (outcome === "no-access") router.refresh();
         else if (outcome === "ok") {
-          const data = (await r.json()) as QuoteDesk & { newCount: number; newest: { id: string; number: number | null } | null; acceptingOrders: boolean; pausedUntil: string | null };
+          const data = (await r.json()) as QuoteDesk & { newCount: number; doors: number; newest: { id: string; number: number | null } | null; acceptingOrders: boolean; pausedUntil: string | null };
           if ((data.newest?.number ?? 0) > seenNumber(slug)) {
             raiseSeen(slug, [data.newest?.number]);
             playChime();
@@ -89,7 +93,9 @@ export function OrderAlert({
           const pauseNow = pauseKey(data.acceptingOrders, data.pausedUntil);
           const quotesMoved = data.quotesVersion !== lastQuotes.current;
           lastQuotes.current = data.quotesVersion;
-          if (data.newCount !== last.current || quotesMoved || (lastPause.current !== undefined && pauseNow !== lastPause.current)) router.refresh();
+          const doorsMoved = lastDoors.current !== undefined && data.doors !== lastDoors.current;
+          if (lastDoors.current !== undefined) lastDoors.current = data.doors;
+          if (data.newCount !== last.current || quotesMoved || doorsMoved || (lastPause.current !== undefined && pauseNow !== lastPause.current)) router.refresh();
           if (lastPause.current !== undefined) lastPause.current = pauseNow;
           last.current = data.newCount;
         }

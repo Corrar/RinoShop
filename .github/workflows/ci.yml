@@ -23,6 +23,8 @@ jobs:
       DIRECT_URL: postgresql://rino:rino@localhost:5432/rinoshop
       # segredo só do CI (sessões de teste), não é o de produção
       AUTH_SECRET: ci-only-secret-not-used-anywhere-else-0123456789
+      # o mesmo para a rede de motoboys (cifra CPF e contrato inventados dos testes)
+      COURIER_SECRET: ci-only-courier-not-used-anywhere-else-0123456789
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - name: Banco de testes (Postgres da própria máquina)
