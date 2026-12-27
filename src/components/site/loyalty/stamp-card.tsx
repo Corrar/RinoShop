@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { CakeSlice, Check, Coffee, Gift, Heart, PawPrint, Pizza, Scissors, Sparkles, Star, type LucideIcon } from "lucide-react";
 import { money } from "@/lib/format";
 import { progressText, rulesText, type LoyaltyRules } from "@/lib/loyalty";
-import { accentOnLight, darkGlow, stampGrid, type CardLook, type StampIcon } from "@/lib/loyalty-look";
+import { CIRCLE, accentOnLight, darkGlow, iconOn, initialOnWhite, isPale, stampBox, trayLook, type CardLook, type StampIcon } from "@/lib/loyalty-look";
 import { cn, initials } from "@/lib/utils";
 import { UploadedImage } from "@/components/ui/uploaded-image";
 
@@ -54,6 +54,8 @@ function Backdrop({ look, coverUrl }: { look: CardLook; coverUrl: string | null 
           <UploadedImage src={coverUrl} alt="" sizes="(max-width: 640px) 60vw, 320px" className="object-cover object-[96%_50%]" />
         </span>
         <span aria-hidden className="absolute inset-0" style={{ background: `linear-gradient(90deg, ${c} 48%, ${c}cc 60%, ${c}00 84%)` }} />
+        {/* nome da loja e marca: a leitura não pode depender da foto enviada */}
+        <span aria-hidden className="absolute inset-x-0 top-0 h-[34%]" style={{ background: `linear-gradient(180deg, ${c}f2 35%, ${c}00)` }} />
         <span aria-hidden className="absolute inset-x-0 bottom-0 h-[42%]" style={{ background: `linear-gradient(0deg, ${c}f2 10%, ${c}00)` }} />
       </>
     );
@@ -79,7 +81,7 @@ function Backdrop({ look, coverUrl }: { look: CardLook; coverUrl: string | null 
         })}
       </>
     );
-  const tint = look.text === "#FFFFFF" ? "rgb(255 255 255 / .13)" : "rgb(255 255 255 / .32)";
+  const tint = look.text === "#FFFFFF" ? `rgb(255 255 255 / ${CIRCLE})` : "rgb(255 255 255 / .32)";
   return (
     <>
       {circle({ width: u(560), height: u(560), right: u(-200), bottom: u(-330), background: tint })}
@@ -118,15 +120,11 @@ export function LoyaltyCardFace({
   className?: string;
 }) {
   const filled = rewardReady ? goal : Math.max(0, Math.min(stamps, goal));
-  const { perRow } = stampGrid(goal, look.style);
-  const gap = 10;
-  const full = 560 - 56;
-  const avail = look.style === "photo" ? full * 0.6 : full;
-  const size = Math.min(46, (avail - gap * (perRow - 1)) / perRow);
-  const rowWidth = perRow * size + (perRow - 1) * gap;
+  const { perRow, size, rowGap, pad, width } = stampBox(goal, look.style);
   const soft = look.style === "color" || look.style === "photo";
-  // texto pequeno em cima da cor: um pouco mais leve, menos quando o contraste já é justo
-  const subOpacity = soft && !look.lowContrast ? 0.85 : 1;
+  const pale = isPale(look);
+  const tray = trayLook(look);
+  const mark = soft ? look.stampGlyph : iconOn(look.stampFill);
 
   return (
     <div className={cn("[container-type:inline-size]", className)}>
@@ -135,7 +133,6 @@ export function LoyaltyCardFace({
         style={{
           borderRadius: u(30),
           background: look.background,
-          boxShadow: look.style === "light" ? "inset 0 0 0 1px #e3e3e3" : undefined,
         }}
       >
         <Backdrop look={look} coverUrl={coverUrl} />
@@ -147,9 +144,9 @@ export function LoyaltyCardFace({
               style={{
                 width: `max(28px, ${u(44)})`,
                 height: `max(28px, ${u(44)})`,
-                color: look.color,
+                color: initialOnWhite(look.color),
                 fontSize: t(18, 13),
-                boxShadow: look.style === "light" ? "0 0 0 1px #e3e3e3" : undefined,
+                boxShadow: pale ? "0 0 0 1px #e3e3e3" : undefined,
               }}
             >
               {logoUrl ? (
@@ -159,10 +156,11 @@ export function LoyaltyCardFace({
               )}
             </span>
             <span className="min-w-0 flex-1 leading-[1.1]">
-              <span className="block truncate font-medium tracking-[-0.005em]" style={{ color: look.text, fontSize: t(19, 14) }}>
+              {/* a folga embaixo é da perna do g, q, p e ç: o truncate corta o que passa da linha */}
+              <span className="-mb-[.2em] block truncate pb-[.2em] font-medium tracking-[-0.005em]" style={{ color: look.text, fontSize: t(19, 14) }}>
                 {storeName}
               </span>
-              <span className="mt-[3px] block truncate" style={{ color: look.subtext, opacity: subOpacity, fontSize: t(13.5, 11.5) }}>
+              <span className="-mb-[.2em] mt-[3px] block truncate pb-[.2em]" style={{ color: look.subtext, fontSize: t(13.5, 11.5) }}>
                 {look.title}
               </span>
             </span>
@@ -184,27 +182,41 @@ export function LoyaltyCardFace({
             )}
           </div>
 
-          {/* selos: cheios na cor do visual, vazios em anel com o número, o último é o presente */}
-          <ol className="flex flex-wrap" style={{ gap: u(gap), width: u(rowWidth + 1) }} aria-label={`${filled} de ${goal} selos`}>
+          {/* selos numa bandeja de vidro: cheios na cor do visual, vazios em anel com o número, o próximo mais forte, o último é o presente */}
+          <ol
+            className="grid"
+            style={{
+              width: u(width),
+              padding: u(pad),
+              rowGap: u(rowGap),
+              gridTemplateColumns: `repeat(${perRow}, ${u(size)})`,
+              justifyContent: perRow <= 5 && size === 56 ? "space-evenly" : "space-between",
+              borderRadius: u(24),
+              background: tray.tint,
+              boxShadow: `inset 0 0 0 1px ${pale ? "rgb(18 18 17 / .05)" : "rgb(255 255 255 / .14)"}, inset 0 1px 0 rgb(255 255 255 / .28)`,
+            }}
+            aria-label={`${filled} de ${goal} selos`}
+          >
             {Array.from({ length: goal }, (_, i) => {
               const on = i < filled;
               const last = i === goal - 1;
+              const next = i === filled;
               const box: CSSProperties = { width: u(size), height: u(size), borderRadius: last ? u(size * 0.3) : "9999px" };
               return (
-                <li key={i} aria-hidden className="grid shrink-0 place-items-center">
+                <li key={i} aria-hidden className="grid place-items-center">
                   {on ? (
                     <span
                       className={cn("grid place-items-center", animate && "stamp-in")}
-                      style={{ ...box, background: look.stampFill, color: look.stampGlyph, "--d": `${120 + i * 55}ms` } as CSSProperties}
+                      style={{ ...box, background: look.stampFill, color: mark, boxShadow: `0 ${u(2)} ${u(6)} rgb(0 0 0 / .16)`, "--d": `${120 + i * 55}ms` } as CSSProperties}
                     >
                       {last ? <Gift className="size-1/2" strokeWidth={2.2} /> : <Glyph icon={look.icon} logoUrl={logoUrl} />}
                     </span>
                   ) : (
                     <span
-                      className="grid place-items-center font-medium tabular-nums"
-                      style={{ ...box, boxShadow: `inset 0 0 0 ${u(1.6)} ${look.stampEmpty}88`, color: look.stampEmpty, fontSize: t(12, 8) }}
+                      className={cn("grid place-items-center tabular-nums", next ? "font-bold" : "font-medium")}
+                      style={{ ...box, boxShadow: `inset 0 0 0 ${u(next ? 3 : 1.6)} ${next ? tray.ink : `${soft ? tray.ink : look.stampEmpty}88`}`, color: tray.ink, fontSize: t(size * 0.32, 9) }}
                     >
-                      {last ? <Gift className="size-1/2" strokeWidth={2} /> : i + 1}
+                      {last ? <Gift className="size-1/2" strokeWidth={2} /> : size < 30 ? null : i + 1}
                     </span>
                   )}
                 </li>
@@ -215,8 +227,8 @@ export function LoyaltyCardFace({
           {/* rodapé: o prêmio e o contador */}
           <div className="flex items-end justify-between" style={{ gap: u(16) }}>
             <span className="min-w-0">
-              <span className="block font-medium tracking-[.02em]" style={{ color: look.subtext, opacity: subOpacity, fontSize: t(12.5, 10.5) }}>
-                {rewardReady ? "Prêmio liberado" : "Prêmio"}
+              <span className="block font-medium tracking-[.02em]" style={{ color: look.subtext, fontSize: t(12.5, 10.5) }}>
+                Prêmio
               </span>
               <span className="mt-[3px] block truncate font-medium" style={{ color: look.text, fontSize: t(18, 13.5) }}>
                 {rewardLabel}
@@ -228,12 +240,14 @@ export function LoyaltyCardFace({
               aria-hidden
             >
               {filled}
-              <span className="tracking-normal opacity-75" style={{ fontSize: u(20) }}>
+              <span className={cn("tracking-normal", !soft && "opacity-75")} style={{ color: soft ? look.subtext : look.text, fontSize: u(20) }}>
                 /{goal}
               </span>
             </span>
           </div>
         </div>
+        {/* luz na borda, como um cartão de verdade */}
+        <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[inherit]" style={{ boxShadow: `inset 0 0 0 1px ${pale ? "#e3e3e3" : "rgb(255 255 255 / .16)"}, inset 0 1.5px 0 rgb(255 255 255 / .35)` }} />
       </div>
     </div>
   );
