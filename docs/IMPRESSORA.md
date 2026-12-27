@@ -40,8 +40,10 @@ lista dos aparelhos pareados é do próprio Chrome, depois do toque.
 - O modelo fica no aparelho e o papel fica por loja. Quem cuida de duas lojas no mesmo aparelho vê, na segunda, o botão
   "Ajustar agora".
 - Trocar de impressora espera o papel que está saindo. Pedido já montado para a antiga não vai para a nova: é montado de novo.
-- Imagens: `public/impressoras/<id>.webp`, 384 × 384, fundo transparente. São desenhos 3D nossos: foto de fabricante só com
-  autorização.
+- Imagens: `public/impressoras/<id>.webp`, 384 × 384, fundo transparente, um desenho 3D nosso por modelo, sem marca. Foto de
+  fabricante só com autorização. O desenho segue a ficha; cor e botões que ela não diz são genéricos.
+- Para desenhar um modelo novo (Blender 4 e a fonte Inter instalados), descreva-o em `scripts/arte/impressoras/modelos.json` e
+  rode `python3 kit.py modelos.json --so <id>` nessa pasta. A imagem sai em `saida/`.
 
 Para incluir um modelo, confira na ficha do fabricante a ligação (Bluetooth SPP, BLE ou serial) e os comandos, acrescente a
 linha e a imagem e rode `npx vitest run tests/unit/printer-models.test.ts`.
