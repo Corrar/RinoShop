@@ -116,6 +116,19 @@ colada em conversa:** elas vão direto nas variáveis da Vercel.
       "Conectado"; (b) uma mensagem chegando no número e a resposta automática, e um aviso de status do pedido.
 13. Aprovado, coloque o app em modo **Ao vivo**. Pronto: qualquer loja com WhatsApp Business conecta sozinha.
 
+## O robô recebe, mas a Meta não entrega (erro 131031)
+
+A Meta aceita a resposta e depois avisa que a conta está impedida de enviar. Conectar de novo não resolve.
+Em **Painel > WhatsApp**, toque em **Verificar com a Meta**: o Vitraa lê o `health_status` e mostra onde está a trava.
+
+- **Portfólio da empresa:** complete os dados do portfólio na Meta (nome, endereço, telefone e site) e peça a
+  análise no Suporte para Empresas. Trocar de número não adianta.
+- **Só o número ou a conta de teste:** dá para usar um chip só do Vitraa em outra conta do WhatsApp do mesmo portfólio.
+- **App:** o aviso e o pedido de análise ficam no painel do app.
+
+A resposta também vai para os registros da Vercel (`wa_health`), sem chave e sem dado de cliente. Há relatos de o
+diagnóstico dizer "liberado" com o envio ainda barrado: o teste que vale é mandar "Oi" e receber a resposta.
+
 ## Sem CNPJ: testar com o número de teste da Meta
 
 O botão **Conectar WhatsApp** (Cadastro Incorporado) só funciona para app de **Provedor de Tecnologia**, e isso
