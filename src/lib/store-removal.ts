@@ -8,7 +8,8 @@ import { money } from "./format";
 import { disconnectStore as disconnectGoogleCalendar, syncOrderToGoogle } from "./google-calendar-sync";
 import { deactivateWalletCards, inBackground } from "./google-wallet-sync";
 import { disconnectInstagram } from "./instagram/sync";
-import { cancelOrderWhere, retryLockConflict } from "./orders";
+import { retryLockConflict } from "./lock-retry";
+import { cancelOrderWhere } from "./orders";
 import { notifyAdmins, notifyCourier, notifyOrderStatus } from "./push";
 import { notifyQuoteCustomer } from "./quote-notify";
 import { closeOpenQuotes } from "./quotes";
@@ -54,6 +55,8 @@ export async function closeStore(store: { id: string; slug: string }, cancelReas
       where: { storeId: store.id, OR: [{ status: "ACTIVE", startsAt: { gt: now } }, { status: "PENDING_PAYMENT" }] },
       data: { status: "CANCELLED" },
     }),
+    // a página de adicionais não existe mais; o cardápio guardado já tem a cópia de cada grupo
+    db.addonGroup.deleteMany({ where: { storeId: store.id } }),
   ]);
   // o estorno só acerta o caixa: o Pix é devolvido à mão, e a loja pode ter saído sem o admin (conta excluída pelo dono)
   const due = refunded.reduce((sum, t) => sum + t.amount, 0);

@@ -222,6 +222,7 @@ model Store {
   extraCategory        Category?            @relation("StoreExtraCategory", fields: [extraCategoryId], references: [id], onDelete: SetNull)
   loyaltyRewardProduct Product?             @relation("LoyaltyRewardProduct", fields: [loyaltyRewardProductId], references: [id], onDelete: SetNull)
   products             Product[]
+  addonGroups          AddonGroup[]
   coupons              Coupon[]
   googleCalendar       StoreGoogleCalendar?
   whatsappApi          StoreWhatsApp?
@@ -361,7 +362,7 @@ model Product {
   measure              Json?
   /// "Serve até N pessoas" (1 a 100; null = não informado). Por kg ou medida usa `measure.serves`
   serves               Int?
-  /// adicionais e variações: [{ id, name, min, max, choices: [{ id, name, price }] }]; grupos com role = quantidade e sabor (lib/cart.ts)
+  /// adicionais e variações: [{ id, name, min, max, choices: [{ id, name, price }] }]; grupos com role = quantidade e sabor; com lib = cópia de um AddonGroup (lib/cart.ts)
   options              Json     @default("[]")
   /// combo: produtos da loja que vêm juntos [{ productId, qty }] (vazio = produto comum)
   comboItems           Json     @default("[]")
@@ -380,6 +381,28 @@ model Product {
   /// "Avise-me quando voltar": aparelhos esperando o produto voltar à venda
   stockAlerts    StockAlert[]
   reports        Report[]
+
+  @@index([storeId])
+}
+
+/// grupo de adicionais da loja, usado em vários itens. Cada item ligado guarda uma cópia em Product.options, com
+/// lib = id daqui; salvar o grupo reescreve as cópias (lib/addons-server.ts)
+model AddonGroup {
+  id        String   @id
+  storeId   String
+  name      String
+  min       Int      @default(0)
+  /// o que a loja escolheu: na cópia ele se ajusta a quantas escolhas existem
+  max       Int      @default(1)
+  /// [{ id, name, price, minutes?, off? }] (off = acabou)
+  choices   Json     @default("[]")
+  /// sobe a cada mudança de nome, preço ou regra: salvar por cima do que mudou em outro aparelho é recusado
+  rev       Int      @default(1)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@index([storeId])
 }

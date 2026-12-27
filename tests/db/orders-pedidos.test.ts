@@ -5,7 +5,8 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
-import { cancelOrderByStore, createAppOrder, deleteOrderByStore, getBoardOrder, getOrderBoard, getUserOrders, GUEST_STOCK_MAX, isLockConflict, OrderError, type CheckoutInput } from "@/lib/orders";
+import { cancelOrderByStore, createAppOrder, deleteOrderByStore, getBoardOrder, getOrderBoard, getUserOrders, GUEST_STOCK_MAX, OrderError, type CheckoutInput } from "@/lib/orders";
+import { isLockConflict } from "@/lib/lock-retry";
 import { slotDay } from "@/lib/preferred-slot";
 
 const TAG = `pedidos-vt-${randomUUID().slice(0, 8)}`;

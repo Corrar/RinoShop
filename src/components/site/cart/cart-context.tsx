@@ -14,10 +14,9 @@ import {
   deliveryQuote,
   findCoupon,
   isUsedCoupon,
-  lineStillSold,
-  removedLinesText,
   removeSent,
   resolveLines,
+  settleBag,
   setLineAmount,
   setLineNote,
   setLineQty,
@@ -292,20 +291,23 @@ export function StorePageProvider({
   }, []);
 
   /* ---------- itens/cupom que saíram do cardápio: limpa e avisa ---------- */
+  // "escolha de novo" fica na linha até a pessoa escolher: o aviso solto aparece uma vez
+  const waited = useRef("");
   useEffect(() => {
     if (!cart) return;
-    const valid = (l: StoredLine) => lineStillSold(l, productsById.get(l.productId));
-    const stale = cart.lines.filter((l) => !valid(l));
+    const fixed = settleBag(cart.lines, productsById);
     const couponGone = Boolean(cart.coupon) && !findCoupon(coupons, cart.coupon);
-    if (!stale.length && !couponGone) return;
-    write((c) => ({
-      ...c,
-      lines: c.lines.filter(valid),
-      coupon: couponGone ? null : c.coupon,
-    }));
-    const msgs = stale.length ? [removedLinesText(stale, productsById)] : [];
+    if (!fixed && !couponGone) return;
+    if (!fixed?.waiting || couponGone)
+      write((c) => ({
+        ...c,
+        lines: settleBag(c.lines, productsById)?.lines ?? c.lines,
+        coupon: couponGone ? null : c.coupon,
+      }));
+    const msgs = fixed && fixed.text !== waited.current ? [fixed.text] : [];
+    waited.current = fixed ? (settleBag(fixed.lines, productsById)?.text ?? "") : "";
     if (couponGone) msgs.push(`O cupom ${cart.coupon} não vale mais e foi removido.`);
-    toastAll(msgs.join(" "));
+    if (msgs.length) toastAll(msgs.join(" "));
   }, [cart, coupons, productsById, write]);
 
   /* -------------------------------- sacola ------------------------------- */

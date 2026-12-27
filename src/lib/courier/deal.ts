@@ -6,7 +6,7 @@ import { dayStart, localDayKey } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { phone as phoneText } from "@/lib/format";
 import { inBackground } from "@/lib/google-wallet-sync";
-import { retryLockConflict } from "@/lib/orders";
+import { retryLockConflict } from "@/lib/lock-retry";
 import { lockStore } from "@/lib/product-import-save";
 import { phoneDigits } from "@/lib/utils";
 import { buildContract, MODEL_VERSION, termsHash } from "./contract";

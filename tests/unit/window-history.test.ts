@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { holdWindow, orphanEntry, pushSheetEntry, sheetEntryDepth, sweepOrphans } from "@/lib/sheet-history";
+import { afterWindows, holdWindow, orphanEntry, pushSheetEntry, sheetEntryDepth, sweepOrphans } from "@/lib/sheet-history";
 
 /** navegador de mentira: o histórico anda depois do código e avisa quem escuta (popstate) */
 function browser(...urls: string[]) {
@@ -108,6 +108,21 @@ describe("uma janela", () => {
       b.settle();
       expect(b.url()).toBe("/termos");
     }
+  });
+
+  it("salvar logo depois de fechar espera a entrada sair: o Voltar no meio cancelaria a ida para a página seguinte", () => {
+    const b = browser("/", "/painel/produtos/x");
+    const w = open(b);
+    const sent = vi.fn(() => expect([b.at(), b.depth()]).toEqual([1, 0]));
+    w.release();
+    afterWindows(sent, b.win);
+    expect(sent).not.toHaveBeenCalled();
+    b.settle();
+    expect(sent).toHaveBeenCalledTimes(1);
+    // sem janela nenhuma, segue na hora
+    afterWindows(sent, b.win);
+    b.settle();
+    expect(sent).toHaveBeenCalledTimes(2);
   });
 
   it("link tocado dentro dela: não volta (cancelaria a ida) e a página nova fica no lugar da janela", () => {

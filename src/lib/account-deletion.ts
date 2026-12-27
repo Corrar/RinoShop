@@ -6,7 +6,7 @@ import { OPEN_ORDER_STATUS } from "./constants";
 import { announce } from "./courier/notify";
 import { eraseCourier } from "./courier/purge";
 import { deactivateWalletCards } from "./google-wallet-sync";
-import { retryLockConflict } from "./orders";
+import { retryLockConflict } from "./lock-retry";
 import { recalcStoreRating } from "./ratings";
 import { deleteUpload } from "./storage";
 import { notifyCourier } from "./push";
@@ -201,6 +201,7 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
       await tx.storeVerification.deleteMany({ where: { storeId: { in: storeIds } } });
       // garagem: cada veículo guarda o nome e o WhatsApp de quem negocia
       await tx.vehicle.deleteMany({ where: { storeId: { in: storeIds } } });
+      await tx.addonGroup.deleteMany({ where: { storeId: { in: storeIds } } });
       // a equipe da loja (nomes e convites) sai junto
       await tx.storeStaff.deleteMany({ where: { storeId: { in: storeIds } } });
       await tx.favorite.deleteMany({ where: { userId } });

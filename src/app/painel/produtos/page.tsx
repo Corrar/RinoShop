@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { daysText } from "@/lib/made-to-order";
 import Link from "next/link";
-import { ArrowDownUp, Camera, ChevronRight, ScanText, ClipboardList, FileSpreadsheet, Images, ListChecks, Plus, Search, X } from "lucide-react";
+import { ArrowDownUp, Camera, ChevronRight, ListPlus, ScanText, ClipboardList, FileSpreadsheet, Images, ListChecks, Plus, Search, X } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
+import { itemsText, priceOptions } from "@/lib/addons";
+import { addonExamples, type AddonExample } from "@/lib/addon-examples";
 import { getStoreLimits } from "@/lib/billing";
 import { productPhotoEnabled } from "@/lib/product-photo/enabled";
 import { db } from "@/lib/db";
-import { parseOptionGroups } from "@/lib/cart";
+import { money } from "@/lib/format";
 import { priceText, promoLabel, promoOf, referenceText, shownPrice } from "@/lib/price-type";
 import { cn, normalize } from "@/lib/utils";
 import { productEmoji } from "@/lib/visuals";
@@ -21,7 +23,7 @@ import { SuggestedReady } from "@/components/painel/suggested-ready";
 import { SuggestedWorks } from "@/components/painel/suggested-works";
 import { isServiceStore, readyKind, readyMenus, worksFirst } from "@/lib/ready-items";
 import { sectionIds } from "@/lib/section-ids";
-import { cleanServiceKind } from "@/lib/service-kinds";
+import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
 import { catalogWord, storeKindOf, type StoreKind } from "@/lib/verticals";
 import { parseComboItems, saleView, type SaleView } from "@/lib/combo";
 import { saleText } from "@/lib/sale-hours";
@@ -31,9 +33,12 @@ export const metadata: Metadata = { title: "Produtos" };
 
 type Product = Awaited<ReturnType<typeof db.product.findMany>>[number] & { stockAlerts: { id: string }[] };
 
+/** "À venda" ligado, mas acabou tudo numa escolha obrigatória: o cliente vê esgotado */
+const isStuck = (p: Product, s: SaleView) => p.available && s.short.length > 0;
 const FILTERS = [
   { key: "todos", label: "Todos", test: () => true },
-  { key: "venda", label: "À venda", test: (p: Product) => p.available },
+  { key: "venda", label: "À venda", test: (p: Product, s: SaleView) => p.available && !isStuck(p, s) },
+  { key: "parados", label: "Não dá para pedir", test: isStuck },
   { key: "esgotados", label: "Esgotados", test: (p: Product) => !p.available },
   // acabou o estoque ou tem cliente esperando voltar: é o que o Início conta (o que a loja só tirou do ar fica fora)
   { key: "repor", label: "Para repor", test: (p: Product) => !p.available && ((p.stock != null && p.stock <= 0) || p.stockAlerts.length > 0) },
@@ -46,7 +51,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
   const sp = await searchParams;
   const { store } = await requireMerchant();
   const inApp = await isAndroidApp();
-  const [products, limits] = await Promise.all([
+  const [products, limits, addons] = await Promise.all([
     db.product.findMany({
       where: { storeId: store.id },
       // a mesma ordem da vitrine: o lojista vê aqui o que o cliente vê lá
@@ -54,6 +59,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
       include: { stockAlerts: { select: { id: true }, take: 1 } },
     }),
     getStoreLimits(store.id),
+    db.addonGroup.findMany({ where: { storeId: store.id }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { name: true, choices: true } }),
   ]);
   const reached = limits.maxProducts != null && products.length >= limits.maxProducts;
   const storeKind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
@@ -67,12 +73,16 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
   const byWorks = empty && !store.catalogOnRequest && worksFirst(about);
   const works = byWorks ? await db.portfolioItem.count({ where: { storeId: store.id } }) : 0;
 
+  const sales = new Map(products.map((p) => [p.id, saleView(p, byId, storeKind)]));
+  const stuck = products.filter((p) => isStuck(p, sales.get(p.id)!));
+  const stuckIn = [...new Set(stuck.flatMap((p) => sales.get(p.id)!.short))];
+
   const filterKey = FILTERS.some((f) => f.key === sp.filtro) ? String(sp.filtro) : "todos";
   const filter = FILTERS.find((f) => f.key === filterKey)!;
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 60) : "";
   const nq = normalize(q);
   const shown = products.filter(
-    (p) => filter.test(p) && (!nq || normalize(`${p.name} ${p.section} ${p.tags}`).includes(nq)),
+    (p) => filter.test(p, sales.get(p.id)!) && (!nq || normalize(`${p.name} ${p.section} ${p.tags}`).includes(nq)),
   );
 
   const sections = new Map<string, Product[]>(groupBySection(shown).map((g) => [g.section, g.items]));
@@ -87,7 +97,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
     return s ? `/painel/produtos?${s}` : "/painel/produtos";
   };
 
-  const forSale = products.filter((p) => p.available).length;
+  const forSale = products.filter((p) => p.available).length - stuck.length;
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
@@ -148,6 +158,8 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
         </div>
       )}
 
+      {(products.length > 0 || addons.length > 0) && <AddonsLink groups={addons} stuck={stuck.length} stuckIn={stuckIn} example={addonExamples({ kind: storeKind, categorySlug: store.category.slug, serviceKind: cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category.slug) })[0]} />}
+
       <LimitMeter used={products.length} max={limits.maxProducts} noun="produtos" inApp={inApp} />
 
       {empty && !store.catalogOnRequest && !reached &&
@@ -167,7 +179,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-center">
             <nav aria-label="Filtrar produtos" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-1 lg:order-1 lg:mx-0 lg:px-0">
               {FILTERS.map((f, i) => {
-                const count = products.filter(f.test).length;
+                const count = products.filter((p) => f.test(p, sales.get(p.id)!)).length;
                 const active = f.key === filterKey;
                 if (count === 0 && i > 0 && !active) return null;
                 return (
@@ -268,7 +280,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
                 </h2>
                 <ul className={cn(SURFACE, "divide-y divide-line px-4 sm:px-5")}>
                   {items.map((p) => (
-                    <ProductRow key={p.id} product={p} sale={saleView(p, byId, storeKind)} emoji={productEmoji(p, store.category, store.serviceKind)} />
+                    <ProductRow key={p.id} product={p} sale={sales.get(p.id)!} emoji={productEmoji(p, store.category, store.serviceKind)} />
                   ))}
                 </ul>
               </section>
@@ -318,10 +330,44 @@ function Stat({ label, value, alert, href }: { label: string; value: number; ale
   );
 }
 
+/** Entrada dos adicionais da loja: o que já existe e o que está em falta */
+function AddonsLink({ groups, stuck, stuckIn, example }: { groups: { name: string; choices: unknown }[]; /** itens que ninguém consegue pedir, e em que escolha acabou tudo */ stuck: number; stuckIn: string[]; example: AddonExample }) {
+  const off = groups.flatMap((g) => (Array.isArray(g.choices) ? (g.choices as { name?: string; off?: boolean }[]) : [])).filter((c) => c?.off === true);
+  const names = (list: string[]) => (list.length > 3 ? `${list.slice(0, 3).join(", ")} e mais ${list.length - 3}` : list.join(", "));
+  return (
+    <Link href="/painel/produtos/adicionais" className={cn(SURFACE, "group flex items-center gap-4 p-4 pr-5 transition-transform active:scale-[.99] sm:p-5")}>
+      <span className="grid size-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink text-ink">
+        <ListPlus className="size-[18px]" />
+      </span>
+      <span className="grid min-w-0 flex-1 gap-0.5 leading-snug">
+        <b className="text-[15px] font-semibold text-ink">
+          Adicionais{groups.length > 0 && <span className="font-medium text-fg-3 tabular-nums"> {groups.length}</span>}
+        </b>
+        <span className="text-[13px] text-fg-2">
+          {stuck > 0 ? (
+            <span className="font-semibold text-coral">
+              {itemsText(stuck)} {stuck === 1 ? "não pode ser pedido" : "não podem ser pedidos"}: acabou tudo em {names(stuckIn)}
+            </span>
+          ) : off.length > 0 ? (
+            <span className="font-semibold text-amber-deep">
+              {off.length === 1 ? "Acabou" : `${off.length} acabaram`}: {names(off.map((c) => String(c.name ?? "")))}
+            </span>
+          ) : groups.length ? (
+            names(groups.map((g) => g.name))
+          ) : (
+            `${names(example.choices.slice(0, 3).map((c) => c.name))}… Cadastre uma vez e use em vários itens.`
+          )}
+        </span>
+      </span>
+      <ChevronRight className="size-[18px] shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5 group-hover:text-ink" />
+    </Link>
+  );
+}
+
 function ProductRow({ product: p, sale, emoji }: { product: Product; sale: SaleView; emoji: string }) {
   const combo = parseComboItems(p.comboItems).length > 0;
   // o mesmo preço que o cliente lê, em todos os jeitos de cobrar (p já traz a medida)
-  const price = shownPrice({ ...p, options: parseOptionGroups(p.options) });
+  const price = shownPrice({ ...p, options: priceOptions(p.options) });
   const promo = promoOf(price);
   const reference = referenceText(p);
   return (
@@ -350,13 +396,16 @@ function ProductRow({ product: p, sale, emoji }: { product: Product; sale: SaleV
             )}
             {reference && <span className="text-[12.5px] text-fg-2">{reference}</span>}
           </span>
-          {(p.featured || !p.available || p.stock != null || p.leadTimeDays != null || combo || sale.windows.length > 0) && (
+          {(p.featured || !p.available || p.stock != null || p.leadTimeDays != null || combo || sale.short.length > 0 || sale.windows.length > 0) && (
             <span className="mt-1 flex flex-wrap gap-1.5">
               {p.featured && <TagPill size="sm">Destaque</TagPill>}
               {combo && <TagPill size="sm">Combo</TagPill>}
               {!p.available && <TagPill size="sm" muted>Esgotado</TagPill>}
               {/* à venda aqui, mas o cliente vê esgotado: um dos itens acabou ou não pode mais entrar */}
               {combo && p.available && !sale.available && <TagPill size="sm" muted>Falta item do combo</TagPill>}
+              {!combo && isStuck(p, sale) && (
+                <span className="inline-flex max-w-full items-center rounded-[12px] bg-coral-soft px-2.5 py-[3px] text-[12px] font-semibold leading-[16px] text-coral">Não dá para pedir: acabou tudo em {sale.short[0]}</span>
+              )}
               {sale.windows.length > 0 && (
                 // texto comprido quebra dentro do cartão: a TagPill é de uma linha só
                 <span className="inline-flex max-w-full items-center rounded-[12px] border-[1.5px] border-line-2 px-2.5 py-[3px] text-[11.5px] font-semibold leading-[15px] text-fg-2">

@@ -13,6 +13,8 @@ import { storeServiceKind } from "@/lib/service-kinds";
 import { importSection } from "@/lib/product-import";
 import { cleanSectionName } from "@/lib/menu-order";
 import { listComboChoices } from "@/lib/combo-server";
+import { listAddonGroups } from "@/lib/addons-server";
+import { saveGroup } from "../adicionais/actions";
 import { saveProduct } from "../actions";
 
 export const metadata: Metadata = { title: "Novo produto" };
@@ -34,7 +36,7 @@ export default async function NovoProdutoPage({ searchParams }: PageProps<"/pain
   const last = await db.product.findFirst({ where: { storeId: store.id }, orderBy: { createdAt: "desc" }, select: { leadTimeDays: true, section: true } });
 
   const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
-  const comboChoices = await listComboChoices(store.id);
+  const [comboChoices, addons] = await Promise.all([listComboChoices(store.id), listAddonGroups(store.id)]);
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
@@ -68,6 +70,8 @@ export default async function NovoProdutoPage({ searchParams }: PageProps<"/pain
           sections={names}
           category={store.category}
           comboChoices={comboChoices}
+          addons={addons}
+          saveAddon={saveGroup}
           kind={kind}
           trade={chargeTrade({ ...store, categorySlug: store.category.slug })}
           live={store.status === "ACTIVE"}

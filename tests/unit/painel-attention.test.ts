@@ -19,6 +19,7 @@ describe("Para resolver (início do painel)", () => {
     expect(attentionItems({ ...calm, pixToCheck: 1, pixOrderId: "abc" })[0]).toMatchObject({ label: "1 Pix para conferir", href: "/painel/pedidos?pedido=abc", urgent: true });
     expect(attentionItems({ ...calm, unanswered: 1 })[0].label).toBe("1 avaliação sem resposta");
     expect(attentionItems({ ...calm, unanswered: 3 })[0].label).toBe("3 avaliações sem resposta");
+    expect(attentionItems({ ...calm, stuck: 16 })[0]).toMatchObject({ label: "16 itens não podem ser pedidos", href: "/painel/produtos?filtro=parados", urgent: true });
     expect(attentionItems({ ...calm, soldOut: 2 })[0]).toMatchObject({ label: "2 itens esgotados", href: "/painel/produtos?filtro=repor" });
   });
 

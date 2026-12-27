@@ -10,6 +10,7 @@ import { OPEN_ORDER_STATUS, ORDER_NEXT, type OrderStatus } from "@/lib/constants
 import { orderPixAmount, orderPixView, type OrderPixView } from "@/lib/order-pix";
 import { money } from "@/lib/format";
 import { onlyDigits, phoneDigits } from "@/lib/utils";
+import { retryLockConflict } from "@/lib/lock-retry";
 import { STAFF_GRACE_H } from "@/lib/store-team";
 import { containsPlain } from "@/lib/accents";
 import { productsOutsidePlan, visibleStoreWhere } from "@/lib/billing";
@@ -18,6 +19,7 @@ import { neverOpens, openState, parseHours } from "@/lib/hours";
 import { canSchedule, isScheduled, isScheduleTime, slotInstant, takesEta } from "@/lib/scheduled-order";
 import { parseComboItems, saleRowSelect, saleView, type ComboPart, type SaleRow } from "@/lib/combo";
 import { onSaleAt, saleText } from "@/lib/sale-hours";
+import { orderTotalText } from "@/lib/price-type";
 import { loyaltyRules, type LoyaltyRules, type RewardProduct } from "@/lib/loyalty";
 import { cleanSlot, isTimedSlot, parseSlot, slotDay, slotPassed } from "@/lib/preferred-slot";
 import { catalogWord, storeKindOf } from "@/lib/verticals";
@@ -64,6 +66,9 @@ import {
   resolveLines,
   resolveOptions,
   cleanOptionMinutes,
+  currentIds,
+  goneNames,
+  settleBag,
   quoteOnly,
   PAYMENT_MISSING,
   parsePayments,
@@ -243,29 +248,30 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
         leadTimeDays: p.leadTimeDays,
         durationMin: isService ? serviceMinutes(p) : p.durationMin,
         options: views.get(p.id)!.options,
+        gone: views.get(p.id)!.gone,
         questions: parseQuestions(p.questions),
         asks: views.get(p.id)!.asks,
         windows: views.get(p.id)!.windows,
       },
     ]),
   );
-  const lines = resolveLines(
-    input.lines.map((l) => {
-      const note = cleanNote(l.note);
-      const options = l.options ?? [];
-      const answers = cleanLineAnswers(l.answers);
-      return {
-        key: lineKey(l.productId, note, options, answersKey(answers)),
-        productId: l.productId,
-        qty: l.qty,
-        note,
-        options,
-        ...(answers ? { answers } : {}),
-        ...(l.amount ? { amount: l.amount, ...(l.unit ? { unit: l.unit } : {}) } : {}),
-      };
-    }),
-    byId,
-  );
+  const bag = input.lines.map((l) => {
+    const note = cleanNote(l.note);
+    const options = l.options ?? [];
+    const answers = cleanLineAnswers(l.answers);
+    return {
+      key: lineKey(l.productId, note, options, answersKey(answers)),
+      productId: l.productId,
+      qty: l.qty,
+      note,
+      options,
+      ...(answers ? { answers } : {}),
+      ...(l.amount ? { amount: l.amount, ...(l.unit ? { unit: l.unit } : {}) } : {}),
+    };
+  });
+  const lines = resolveLines(bag, byId);
+  // adicional que acabou: o mesmo texto que a sacola mostra ao se acertar sozinha
+  if (bag.some((l) => goneNames(byId.get(l.productId), l.options).length)) throw new OrderError(settleBag(bag, byId)!.text);
   // opções que não batem mais com o cardápio: melhor avisar do que cobrar diferente
   for (const l of input.lines) {
     const p = byId.get(l.productId);
@@ -674,6 +680,21 @@ function sameSlot(saved: SavedSubmission, items: OrderItem[], raw: CheckoutInput
   return service && parseSlot(raw)?.time !== undefined && bookingMinutes(items) === 0;
 }
 
+/** Traduz as escolhas de uma linha para os ids de agora: o grupo pode ter virado da loja entre um envio e o outro */
+async function choiceIdsNow(saved: Pick<SavedSubmission, "storeId" | "store">, productIds: string[]): Promise<<T extends SentLine>(l: T) => T> {
+  const load = (ids: string[]) => (ids.length ? db.product.findMany({ where: { storeId: saved.storeId, id: { in: [...new Set(ids)] } }, select: saleRowSelect }) : []);
+  const products = await load(productIds);
+  const rows = new Map<string, SaleRow>([...(await load(products.flatMap((p) => parseComboItems(p.comboItems).map((i) => i.productId)))), ...products].map((p) => [p.id, p]));
+  const kind = storeKindOf({ categorySlug: saved.store.category?.slug, offersServices: saved.store.offersServices });
+  const groups = new Map(
+    products.map((p) => {
+      const v = saleView(p, rows, kind);
+      return [p.id, [...v.options, { choices: v.gone }]] as const;
+    }),
+  );
+  return (l) => ({ ...l, options: currentIds(groups.get(l.productId) ?? [], l.options) });
+}
+
 /** O reenvio é o mesmo pedido que já está gravado? (itens, respostas, horário, entrega, contato, pagamento, total e cupom) */
 async function sameSubmission(saved: SavedSubmission, input: CheckoutInput) {
   const items = readOrderItems(saved.items);
@@ -703,8 +724,12 @@ async function sameSubmission(saved: SavedSubmission, input: CheckoutInput) {
     return own ? { ...line, answers: own.answers } : line;
   });
   const professional = input.professionalId?.trim();
+  const same = (a: SentLine[], b: SentLine[]) => linesKey(a) === linesKey(b);
+  if (!same(savedLines, sentLines)) {
+    const now = await choiceIdsNow(saved, input.lines.map((l) => l.productId));
+    if (!same(savedLines.map(now), sentLines.map(now))) return false;
+  }
   return (
-    linesKey(savedLines) === linesKey(sentLines) &&
     saved.mode === input.mode &&
     (input.mode !== "DELIVERY" || (saved.address === input.customer.address && saved.reference === input.customer.reference)) &&
     saved.customerPhone === input.customer.phone &&
@@ -851,7 +876,7 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
     throw new OrderError("O prêmio desta loja está indisponível no momento. Envie o pedido sem o prêmio.");
   // preço, taxa ou cupom mudaram entre a sacola e o envio: avisa em vez de cobrar outro valor
   if (input.expectedTotal != null && input.expectedTotal !== priced.total)
-    throw new OrderError("Os preços da loja mudaram desde que você abriu a sacola. Atualize a página para ver o valor certo.");
+    throw new OrderError(`Os preços da loja mudaram: agora o total é ${orderTotalText(priced)}. Confira a sacola e envie de novo.`);
   // sem forma de pagamento só quando nada tem preço (pedido só de orçamento). Depois da conferência
   // de preço: serviço que deixou de ser "a combinar" avisa da mudança, não pede um pagamento escondido
   if (!input.payment && !quoteOnly(priced.items)) throw new OrderError(PAYMENT_MISSING);
@@ -998,26 +1023,6 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
     inBackground(() => syncWalletCardOf(priced.storeId, uid));
   }
   return created;
-}
-
-/** O banco derrubou a transação por trava (deadlock) ou conflito de serialização: dá para tentar de novo */
-export function isLockConflict(e: unknown): boolean {
-  if (!e || typeof e !== "object") return false;
-  const err = e as { code?: unknown; meta?: { code?: unknown }; message?: unknown };
-  if (err.code === "P2034") return true;
-  if (err.meta?.code === "40P01" || err.meta?.code === "40001") return true;
-  return typeof err.message === "string" && /\b(40P01|40001)\b|deadlock detected/.test(err.message);
-}
-
-/** Uma segunda tentativa quando o pedido cai por trava do banco (a transação inteira foi desfeita) */
-export async function retryLockConflict<T>(run: () => Promise<T>): Promise<T> {
-  try {
-    return await run();
-  } catch (e) {
-    if (!isLockConflict(e)) throw e;
-    await new Promise((r) => setTimeout(r, 50 + Math.random() * 100));
-    return run();
-  }
 }
 
 /**

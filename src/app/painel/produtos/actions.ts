@@ -10,8 +10,9 @@ import { db } from "@/lib/db";
 import { checked, formToObject, invalid, zodErrors, type ActionState } from "@/components/painel/action-state";
 import { imageUrl, moneyField, multilineText, requiredMoney } from "@/components/painel/schemas";
 import { importSection, parseProductSheet } from "@/lib/product-import";
-import { parseOptionGroups, type OptionGroup } from "@/lib/cart";
-import { optionPriceError } from "@/lib/option-check";
+import { parseOptionGroups } from "@/lib/cart";
+import { AddonError, STORE_BUSY, STORE_TX, finalItemOptions, readItemOptions } from "@/lib/addons-server";
+import { isTooBusy } from "@/lib/lock-retry";
 import { cleanPriceType, requiredExtra } from "@/lib/price-type";
 import { Prisma } from "@prisma/client";
 import { comboEligible, comboUnits, parseComboItems, saleRowSelect, soldByAmount, type ComboItem } from "@/lib/combo";
@@ -72,13 +73,14 @@ const schema = z
       ctx.addIssue({ code: "custom", path: ["promoPrice"], message: "O preço promocional precisa ser menor que o preço normal." });
   });
 
-/** Grupos de opções (JSON do editor). O servidor limpa e limita tudo de novo; o que não dá para salvar vira erro. */
-function readOptions(v: FormDataEntryValue | null): { options: OptionGroup[]; error: string | null } {
-  if (typeof v !== "string" || !v) return { options: [], error: null };
+const wrongOptions = (message: string): ActionState => ({ ok: false, message, errors: { options: [message] } });
+
+/** Grupos de opções (JSON do editor). O servidor limpa e limita tudo de novo; grupo da loja (lib) vem sempre da tabela */
+async function readOptions(v: FormDataEntryValue | null, storeId: string, current: unknown): ReturnType<typeof readItemOptions> {
   // a lista mais cheia que a tela monta passa um pouco de 20 mil letras
-  const sent = readJson(v, 40_000);
-  if (!Array.isArray(sent)) return { options: [], error: "Não deu para ler as opções. Recarregue a página e tente de novo." };
-  return { options: parseOptionGroups(sent), error: optionPriceError(sent) };
+  const sent = typeof v === "string" && v ? readJson(v, 40_000) : [];
+  if (!Array.isArray(sent)) return { options: [], share: [], any: [], error: "Não deu para ler as opções. Recarregue a página e tente de novo." };
+  return readItemOptions(db, storeId, sent, current);
 }
 
 function readJson(v: FormDataEntryValue | null, max = 5_000): unknown {
@@ -115,6 +117,8 @@ async function ownedProduct(id: string) {
 
 function revalidate(slug: string) {
   revalidatePath("/painel/produtos");
+  // "Em 12 itens" e as listas dela contam os produtos
+  revalidatePath("/painel/produtos/adicionais");
   revalidatePath("/painel");
   revalidatePath(`/loja/${slug}`);
 }
@@ -122,7 +126,9 @@ function revalidate(slug: string) {
 export async function saveProduct(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const { store } = await requireMerchant();
   const id = String(fd.get("id") ?? "");
-  const { options: sentOptions, error: optionsError } = readOptions(fd.get("options"));
+  const { product: before } = id ? await ownedProduct(id) : { product: null };
+  if (id && !before) return { ok: false, message: "Produto não encontrado." };
+  const { options: sentOptions, share, any, error: optionsError } = await readOptions(fd.get("options"), store.id, before?.options);
   // "Como você cobra?": o servidor refaz a conta com o que foi digitado. Sem o campo é uma aba antiga (ou outro
   // envio), que só conhece preço, tipo e opções
   const wire = fd.has("charge") ? readWire(fd.get("charge")) : null;
@@ -160,10 +166,8 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     const message = "Informe o valor mínimo. Sem valor nenhum, escolha Sob orçamento.";
     return { ok: false, message, errors: { price: [message] } };
   }
-  if (optionsError) return { ok: false, message: optionsError, errors: { options: [optionsError] } };
+  if (optionsError) return wrongOptions(optionsError);
   const options = charge?.options ?? sentOptions;
-  const { product: before } = id ? await ownedProduct(id) : { product: null };
-  if (id && !before) return { ok: false, message: "Produto não encontrado." };
   // aba aberta antes de o item virar "por kg" ou "por sabor": salvar por ela apagaria os preços novos
   if (before && !charge && (parseMeasure(before.measure) || parseOptionGroups(before.options).some((g) => g.role)))
     return { ok: false, message: "Este item mudou de jeito de cobrar. Recarregue a página e tente de novo." };
@@ -239,41 +243,66 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
   Object.assign(data, extra);
 
   let saved = id;
-  if (before) {
-    // de novo: entre a primeira leitura e aqui um pedido pode ter baixado o estoque
-    const { product } = await ownedProduct(id);
-    if (!product) return { ok: false, message: "Produto não encontrado." };
-    // estoque igual ao de quando abriu o formulário: não regrava (pedidos que baixaram o
-    // estoque nesse meio-tempo não voltam). Só o número digitado de novo substitui.
-    const untouched = !svc.clearStock && !byAmount && !v.leadTimeDays && String(fd.get("stockBefore") ?? "") === String(v.stock ?? "");
-    // a ordem é arrumada em "Organizar cardápio": editar o produto não mexe nela. Só quando ele
-    // troca de seção vai para o fim (senão cairia num ponto qualquer da seção nova)
-    if (sectionOf(product) === sectionOf(data)) data.sortOrder = product.sortOrder;
-    else {
-      const max = await db.product.aggregate({ where: { storeId: store.id }, _max: { sortOrder: true } });
-      data.sortOrder = (max._max.sortOrder ?? -1) + 1;
+  // o grupo da loja pode mudar enquanto este item é salvo: a loja fica travada e o conteúdo dele é lido de novo aqui
+  const opened = readJson(fd.get("linksBefore"));
+  const readAgain = async (tx: Prisma.TransactionClient, current: unknown) => {
+    // ligado em outro aparelho com esta tela aberta: ela não mostrava o grupo, então ninguém pediu para tirar
+    const now = parseOptionGroups(current);
+    const later = Array.isArray(opened) ? now.filter((g) => g.lib && !opened.includes(g.lib) && !options.some((o) => o.lib === g.lib || o.id === g.id)) : [];
+    // e o contrário: tirado deste item em outro aparelho, a tela ainda manda o que tinha quando abriu
+    const kept = Array.isArray(opened) ? options.filter((o) => !o.lib || !opened.includes(o.lib) || now.some((g) => g.lib === o.lib || g.id === o.lib)) : options;
+    const read = await finalItemOptions(tx, store.id, [...kept, ...later], share, current, any);
+    if (read.error) throw new AddonError(read.error);
+    data.options = read.options;
+  };
+  try {
+    if (before) {
+      const found = await db.$transaction(async (tx) => {
+        await lockStore(tx, store.id);
+        // de novo: entre a primeira leitura e aqui um pedido pode ter baixado o estoque
+        const product = await tx.product.findFirst({ where: { id, storeId: store.id } });
+        if (!product) return false;
+        await readAgain(tx, product.options);
+        // estoque igual ao de quando abriu o formulário: não regrava (pedidos que baixaram o
+        // estoque nesse meio-tempo não voltam). Só o número digitado de novo substitui.
+        const untouched = !svc.clearStock && !byAmount && !v.leadTimeDays && String(fd.get("stockBefore") ?? "") === String(v.stock ?? "");
+        // a ordem é arrumada em "Organizar cardápio": editar o produto não mexe nela. Só quando ele
+        // troca de seção vai para o fim (senão cairia num ponto qualquer da seção nova)
+        if (sectionOf(product) === sectionOf(data)) data.sortOrder = product.sortOrder;
+        else {
+          const max = await tx.product.aggregate({ where: { storeId: store.id }, _max: { sortOrder: true } });
+          data.sortOrder = (max._max.sortOrder ?? -1) + 1;
+        }
+        const choice = { chosen: checked(fd, "available"), opened: fd.has("availableBefore") ? checked(fd, "availableBefore") : null };
+        if (untouched) {
+          const { stock: _stock, ...rest } = data;
+          void _stock;
+          await tx.product.update({ where: { id: product.id }, data: { ...rest, available: availableNow(choice, product) } });
+        } else await tx.product.update({ where: { id: product.id }, data: { ...data, available: availableNow(choice, product, data) } });
+        return true;
+      }, STORE_TX);
+      if (!found) return { ok: false, message: "Produto não encontrado." };
+    } else {
+      const limits = await getStoreLimits(store.id);
+      // contagem e criação na mesma transação, com a loja travada: dois envios ao mesmo
+      // tempo (ou duas abas) não passam do limite do plano
+      const created = await db.$transaction(async (tx) => {
+        await lockStore(tx, store.id);
+        if (limits.maxProducts != null && (await tx.product.count({ where: { storeId: store.id } })) >= limits.maxProducts)
+          return null;
+        await readAgain(tx, null);
+        // produto novo entra no fim do cardápio (a loja está travada: dois cadastros não pegam o mesmo número)
+        const max = await tx.product.aggregate({ where: { storeId: store.id }, _max: { sortOrder: true } });
+        return tx.product.create({ data: { ...data, sortOrder: (max._max.sortOrder ?? -1) + 1, storeId: store.id }, select: { id: true } });
+      }, STORE_TX);
+      if (!created)
+        return { ok: false, message: productLimitMessage(limits.maxProducts, await isAndroidApp()) };
+      saved = created.id;
     }
-    const choice = { chosen: checked(fd, "available"), opened: fd.has("availableBefore") ? checked(fd, "availableBefore") : null };
-    if (untouched) {
-      const { stock: _stock, ...rest } = data;
-      void _stock;
-      await db.product.update({ where: { id: product.id }, data: { ...rest, available: availableNow(choice, product) } });
-    } else await db.product.update({ where: { id: product.id }, data: { ...data, available: availableNow(choice, product, data) } });
-  } else {
-    const limits = await getStoreLimits(store.id);
-    // contagem e criação na mesma transação, com a loja travada: dois envios ao mesmo
-    // tempo (ou duas abas) não passam do limite do plano
-    const created = await db.$transaction(async (tx) => {
-      await lockStore(tx, store.id);
-      if (limits.maxProducts != null && (await tx.product.count({ where: { storeId: store.id } })) >= limits.maxProducts)
-        return null;
-      // produto novo entra no fim do cardápio (a loja está travada: dois cadastros não pegam o mesmo número)
-      const max = await tx.product.aggregate({ where: { storeId: store.id }, _max: { sortOrder: true } });
-      return tx.product.create({ data: { ...data, sortOrder: (max._max.sortOrder ?? -1) + 1, storeId: store.id }, select: { id: true } });
-    });
-    if (!created)
-      return { ok: false, message: productLimitMessage(limits.maxProducts, await isAndroidApp()) };
-    saved = created.id;
+  } catch (e) {
+    if (e instanceof AddonError) return wrongOptions(e.message);
+    if (isTooBusy(e)) return { ok: false, message: STORE_BUSY };
+    throw e;
   }
   revalidate(store.slug);
   // voltou à venda (estoque novo ou "À venda" marcado): avisa quem pediu "Avise-me"

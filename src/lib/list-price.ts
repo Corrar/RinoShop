@@ -1,3 +1,4 @@
+import { customerOptions, priceOptions } from "./addons";
 import { parseOptionGroups } from "./cart";
 import { UNIT, parseMeasure } from "./measure";
 import { shownPrice, type ShownPrice } from "./price-type";
@@ -14,7 +15,7 @@ export type PriceExtra = Pick<ShownPrice, "unit" | "max" | "pack" | "about">;
 
 /** Preço para mostrar. O valor de referência do sob orçamento vai à parte (`about`): em `price` pareceria preço de venda (e o mais barato). */
 export function listPrice(p: Row): ShownPrice {
-  const shown = shownPrice({ ...p, options: parseOptionGroups(p.options) });
+  const shown = shownPrice({ ...p, options: priceOptions(p.options) });
   return shown.priceType === "QUOTE" ? { price: 0, promoPrice: null, priceType: "QUOTE", ...(p.price > 0 ? { about: p.price } : {}) } : shown;
 }
 
@@ -36,7 +37,7 @@ const SIZES = /\b(tamanhos?|portes?|medidas?|numero|numeracao)\b/;
 
 /** Sabores, tecidos e modelos à venda dentro do item: "bolo de ninho" acha o Bolo que tem Ninho */
 export function flavorTerms(options: unknown): string[] {
-  return parseOptionGroups(options)
+  return customerOptions(options)
     .filter((g) => (g.role === "flavor" ? !SIZES.test(fold(g.name)) : !g.role && /\bsabor(es)?\b/.test(fold(g.name))))
     .flatMap((g) => g.choices.map((c) => c.name));
 }

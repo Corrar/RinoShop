@@ -3,11 +3,13 @@
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { AddonError, setAddonOff } from "@/lib/addons-server";
 import { getCurrentUser, requireUser } from "@/lib/auth";
 import { ORDER_STATUS } from "@/lib/constants";
 import { syncOrderToGoogle } from "@/lib/google-calendar-sync";
 import { OrderError } from "@/lib/orders";
 import { setProductAvailable } from "@/lib/product-availability";
+import { addonsChanged } from "@/lib/addons-refresh";
 import { revalidatePath } from "@/lib/public-cache";
 import { notifyOrderStatus } from "@/lib/push";
 import { rateLimit, waitText } from "@/lib/rate-limit";
@@ -54,6 +56,21 @@ export async function toggleStaffProduct(slug: string, productId: string, next: 
   const res = await setProductAvailable(m.store, productId, next === true);
   // quantidade é só com o dono: a página da equipe não tem a tela do produto
   return res.code === "NO_STOCK" ? { ok: false, message: "O estoque está zerado. Peça ao dono da loja para informar a quantidade." } : res;
+}
+
+/** Atendente: adicional que acabou ou voltou (o preço é só com o dono). `code: "CONFIRM"` = perguntar e mandar de novo com `sure` */
+export async function toggleStaffAddon(slug: string, groupId: string, choiceId: string, off: boolean, sure = false): Promise<Result & { code?: "CHANGED" | "CONFIRM" }> {
+  const user = await getCurrentUser();
+  const m = user && (await memberOf(user.id, String(slug), "ATTENDANT"));
+  if (!m) return NO_ACCESS;
+  try {
+    const { back } = await setAddonOff(m.store.id, groupId, choiceId, off === true, sure === true);
+    addonsChanged(m.store.slug, back);
+    return { ok: true, message: "" };
+  } catch (e) {
+    if (e instanceof AddonError) return { ok: false, message: e.message, ...(e.extra.code ? { code: e.extra.code } : {}) };
+    throw e;
+  }
 }
 
 const deliverySchema = z.object({ orderId: z.string().min(8).max(40), from: z.enum(ORDER_STATUS) });

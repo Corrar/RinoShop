@@ -1,6 +1,8 @@
 import "server-only";
 import { after } from "next/server";
 import { db } from "./db";
+import { shortGroups } from "./addons";
+import { parseOptionGroups } from "./cart";
 import { deliverPush } from "./push";
 import { isDiscreetStore } from "./cart-reminder-rules";
 import { STOCK_ALERT_MAX_AGE_MS, STOCK_ALERTS_PER_DEVICE, stockAlertPush } from "./stock-alert-rules";
@@ -8,6 +10,9 @@ import { STOCK_ALERT_MAX_AGE_MS, STOCK_ALERTS_PER_DEVICE, stockAlertPush } from 
 /** aviso de rotina: vale até o fim do dia, sem acordar ninguém */
 const DELIVERY = { ttl: 12 * 3600, urgency: "normal" as const };
 const activeStore = { status: "ACTIVE" as const, deletedAt: null };
+
+/** escolha obrigatória em que tudo acabou: o item aparece esgotado mesmo com "À venda" ligado */
+const lacksChoice = (p: { options: unknown }) => shortGroups(parseOptionGroups(p.options)).length > 0;
 
 type Sub = { endpoint: string; p256dh: string; auth: string };
 export type WatchResult = "watching" | "available" | "missing";
@@ -19,10 +24,10 @@ export type WatchResult = "watching" | "available" | "missing";
 export async function watchProduct(sub: Sub, productId: string): Promise<WatchResult> {
   const product = await db.product.findFirst({
     where: { id: productId, store: activeStore },
-    select: { id: true, available: true },
+    select: { id: true, available: true, options: true },
   });
   if (!product) return "missing";
-  if (product.available) return "available";
+  if (product.available && !lacksChoice(product)) return "available";
   await db.stockAlert.upsert({
     where: { productId_endpoint: { productId, endpoint: sub.endpoint } },
     update: { p256dh: sub.p256dh, auth: sub.auth },
@@ -81,6 +86,7 @@ export async function sendBackInStockAlerts({
       product: {
         select: {
           name: true,
+          options: true,
           store: {
             select: {
               name: true,
@@ -101,6 +107,7 @@ export async function sendBackInStockAlerts({
       result.remaining = rows.length - i;
       break;
     }
+    if (lacksChoice(r.product)) continue;
     const claimed = await db.stockAlert.deleteMany({ where: { id: r.id } });
     if (!claimed.count) continue;
     const store = r.product.store;

@@ -144,6 +144,8 @@ const ofPack = (name: string) => packText(name).replace(/^([oa]) /, "d$1 ");
 export function ruleText(min: number, max: number, total: number): string {
   const top = Math.max(1, min, Math.min(max, total || max));
   const n = `${top} ${top === 1 ? "opção" : "opções"}`;
+  // o máximo não limita nada: a regra do grupo é "quantos quiser"
+  if (min <= 0 && total > 1 && max >= total) return "Escolha quantos quiser";
   return min <= 0 ? `Escolha até ${n}` : min === top ? `Escolha ${n}` : `Escolha de ${min} a ${n}`;
 }
 

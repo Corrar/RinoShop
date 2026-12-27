@@ -132,11 +132,11 @@ describe("sob orçamento e o prazo", () => {
   });
   it("resumo de Mais opções: começa com maiúscula, sem estoque, e diz a seção", () => {
     const quote = render({ id: "p1", name: "Mesa de festa", price: 0, priceType: "QUOTE", section: "Festas" });
-    expect(quote).toContain("Adicionais, horários · Seção: Festas");
+    expect(quote).toContain("Horários · Seção: Festas");
     expect(quote).not.toContain('name="stock"');
     // estoque que já estava gravado no orçamento não some sem a loja ver
     expect(render({ id: "p1", name: "Mesa", price: 0, priceType: "QUOTE", stock: 3 })).toContain('name="stock"');
-    expect(render({ id: "p1", name: "Fatia", price: 1200, section: "Bolos" })).toContain("Descrição, promoção, quantas pessoas serve, adicionais, estoque, horários · Seção: Bolos");
+    expect(render({ id: "p1", name: "Fatia", price: 1200, section: "Bolos" })).toContain("Descrição, promoção, quantas pessoas serve, estoque, horários · Seção: Bolos");
     expect(render({ id: "p1", name: "Fatia", price: 1200, section: "" })).toContain("horários, seção");
   });
 });

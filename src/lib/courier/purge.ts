@@ -1,7 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { retryLockConflict } from "@/lib/orders";
+import { retryLockConflict } from "@/lib/lock-retry";
 import { underSuspicion } from "./auto-check/state";
 import { CASE_BAN } from "./cases";
 import { cancelFutureDays, REPLACE_EVENT, SETTLE_EVENT } from "./day";

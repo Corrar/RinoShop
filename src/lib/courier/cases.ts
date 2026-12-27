@@ -2,7 +2,7 @@ import "server-only";
 import type { CourierCase, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { localDayKey } from "@/lib/dates";
-import { retryLockConflict } from "@/lib/orders";
+import { retryLockConflict } from "@/lib/lock-retry";
 import { cancelFutureDays, cutRunningDays } from "./day";
 import { announce } from "./notify";
 import { CASE_REASONS, dayText } from "./rules";

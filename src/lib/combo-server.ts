@@ -1,7 +1,8 @@
 import "server-only";
 import { db } from "./db";
+import { shortGroups } from "./addons";
 import { comboEligible, parseComboItems, saleRowSelect, saleView, type SaleRow } from "./combo";
-import { unitPrice } from "./cart";
+import { parseOptionGroups, unitPrice } from "./cart";
 import { storeKindOf } from "./verticals";
 
 /** Produtos da loja que podem entrar num combo (para o formulário do produto) */
@@ -15,14 +16,15 @@ export async function listComboChoices(storeId: string, exceptId?: string) {
 }
 
 /** O que uma lista pública precisa trazer de cada produto para `brokenCombos` */
-export type ComboRow = { id: string; comboItems: unknown; store: { offersServices: boolean; category: { slug: string } } };
+export type ComboRow = { id: string; options: unknown; comboItems: unknown; store: { offersServices: boolean; category: { slug: string } } };
 
 /**
- * Combos que não dá para comprar agora (um item esgotou, saiu do cardápio…). O `available` do
- * combo não muda quando um item acaba: a conta é a mesma da página da loja e do pedido (saleView).
+ * Itens à venda que não dá para comprar agora: combo em que um item esgotou ou saiu do cardápio, e item com uma escolha
+ * obrigatória em que tudo acabou. O `available` não muda nesses casos: a conta é a mesma da página da loja e do pedido (saleView).
  * Uma consulta só, e nenhuma quando a lista não tem combo.
  */
 export async function brokenCombos(rows: readonly ComboRow[]): Promise<Set<string>> {
+  const broken = new Set(rows.filter((r) => shortGroups(parseOptionGroups(r.options)).length).map((r) => r.id));
   const combos = new Map<string, ComboRow>();
   const ids = new Set<string>();
   for (const r of rows) {
@@ -34,7 +36,7 @@ export async function brokenCombos(rows: readonly ComboRow[]): Promise<Set<strin
     ids.add(r.id);
     for (const i of items) ids.add(i.productId);
   }
-  if (!combos.size) return new Set();
+  if (!combos.size) return broken;
   const found = await db.product.findMany({ where: { id: { in: [...ids] } }, select: { ...saleRowSelect, storeId: true } });
   // o item só vale na própria loja, como no pedido
   const byStore = new Map<string, Map<string, SaleRow>>();
@@ -44,7 +46,6 @@ export async function brokenCombos(rows: readonly ComboRow[]): Promise<Set<strin
     if (!byStore.has(p.storeId)) byStore.set(p.storeId, new Map());
     byStore.get(p.storeId)!.set(p.id, p);
   }
-  const broken = new Set<string>();
   for (const [id, r] of combos) {
     const menu = byStore.get(storeOf.get(id) ?? "");
     const combo = menu?.get(id);
