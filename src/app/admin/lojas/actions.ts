@@ -8,6 +8,7 @@ import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { SUBSCRIPTION_STATUS } from "@/lib/constants";
 import { multilineText } from "@/components/painel/schemas";
+import { clearBannedMarks } from "@/lib/erased-marks";
 import { closeStore, finishStoreRemoval } from "@/lib/store-removal";
 import type { ActionState } from "@/components/admin/action-state";
 import { fail, formObject, idSchema, invalid, ok } from "../_lib/action-utils";
@@ -24,6 +25,8 @@ function revalidateStore(id?: string) {
   if (id) revalidatePath(`/admin/lojas/${id}`);
 }
 
+const CHANGED = "A loja mudou de situação agora. Atualize a página e confira.";
+
 export async function approveStore(_prev: ActionState, fd: FormData): Promise<ActionState> {
   await requireAdmin();
   const p = idSchema.safeParse(formObject(fd));
@@ -31,12 +34,18 @@ export async function approveStore(_prev: ActionState, fd: FormData): Promise<Ac
   // loja excluída não volta (o slug já foi liberado para outra loja)
   const store = await db.store.findFirst({
     where: { id: p.data.id, deletedAt: null, status: { not: "DELETED" } },
-    include: { owner: { select: { email: true } } },
+    include: { owner: { select: { email: true, phone: true } } },
   });
   if (!store) return fail("Loja não encontrada.");
   // recusada (pelo agente ou pelo admin) também pode ser aprovada: o admin tem a palavra final
   if (store.status !== "PENDING" && store.status !== "REJECTED") return fail("Esta loja não está aguardando aprovação.");
-  await db.store.update({ where: { id: store.id }, data: { status: "ACTIVE", rejectReason: null } });
+  // a loja pode ter saído entre a leitura e aqui: aí nada muda
+  const saved = await db.$transaction(async (tx) => {
+    const { count } = await tx.store.updateMany({ where: { id: store.id, deletedAt: null, status: store.status }, data: { status: "ACTIVE", rejectReason: null } });
+    if (count) await clearBannedMarks(tx, store);
+    return count;
+  });
+  if (!saved) return fail(CHANGED);
   // o lojista estava esperando "em análise": avisa no celular e por e-mail
   after(() => notifyOwnerApproved(store));
   revalidateStore(store.id);
@@ -61,7 +70,8 @@ export async function rejectStore(_prev: ActionState, fd: FormData): Promise<Act
   });
   if (!store) return fail("Esta loja não está aguardando aprovação.");
   const reason = p.data.reason || "Não conseguimos confirmar os dados do cadastro.";
-  await db.store.update({ where: { id: store.id }, data: { status: "REJECTED", rejectReason: reason } });
+  const saved = await db.store.updateMany({ where: { id: store.id, deletedAt: null, status: "PENDING" }, data: { status: "REJECTED", rejectReason: reason } });
+  if (!saved.count) return fail(CHANGED);
   // o lojista recebe o motivo no celular e por e-mail, com o caminho para pedir revisão
   after(() => notifyOwnerRejected(store, reason));
   revalidateStore(store.id);
@@ -75,7 +85,8 @@ export async function setStoreStatus(_prev: ActionState, fd: FormData): Promise<
   // loja excluída não volta (o slug já foi liberado para outra loja)
   const store = await db.store.findFirst({ where: { id: p.data.id, deletedAt: null, status: { not: "DELETED" } } });
   if (!store) return fail("Loja não encontrada.");
-  await db.store.update({ where: { id: store.id }, data: { status: p.data.status } });
+  const saved = await db.store.updateMany({ where: { id: store.id, deletedAt: null, status: { not: "DELETED" } }, data: { status: p.data.status } });
+  if (!saved.count) return fail(CHANGED);
   revalidateStore(store.id);
   return ok(p.data.status === "SUSPENDED" ? "Loja suspensa — saiu do app." : "Loja reativada.");
 }

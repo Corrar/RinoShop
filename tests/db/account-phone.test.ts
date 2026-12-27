@@ -18,6 +18,7 @@ vi.mock("@/lib/auth", async (orig) => ({ ...(await orig<typeof import("@/lib/aut
 const { signup } = await import("@/app/(auth)/actions");
 const { updateAccount } = await import("@/app/(site)/perfil/actions");
 const { rateLimitStoreKey } = await import("@/lib/rate-limit");
+const { PHONE_CHANGES, phoneChangeKey } = await import("@/lib/account-phone");
 
 const TAG = `fone-${randomUUID().slice(0, 8)}`;
 const form = (o: Record<string, string>) => {
@@ -29,7 +30,8 @@ const phoneOf = async () => (await db.user.findFirstOrThrow({ where: { email: `$
 
 afterAll(async () => {
   await db.user.deleteMany({ where: { email: { startsWith: TAG } } });
-  await db.rateLimit.deleteMany({ where: { key: rateLimitStoreKey(`signup:ip:${IP}`) } });
+  const keys = [`signup:ip:${IP}`, ...(me ? [phoneChangeKey(me.id)] : [])];
+  await db.rateLimit.deleteMany({ where: { key: { in: keys.map(rateLimitStoreKey) } } });
   await db.$disconnect();
 });
 
@@ -49,5 +51,19 @@ describe("WhatsApp com o zero antes do DDD", () => {
     // tirar o número continua valendo
     expect((await updateAccount(null, form({ name: "Ana Souza", phone: "" })))?.ok).toBe(true);
     expect(await phoneOf()).toBeNull();
+  });
+  it("trocas de WhatsApp têm limite por dia; salvar o resto e tirar o número não gastam", async () => {
+    const save = async (name: string, phone: string) => {
+      me = await db.user.findFirstOrThrow({ where: { email: `${TAG}@teste.vitraa` } });
+      return updateAccount(null, form({ name, phone }));
+    };
+    await db.rateLimit.deleteMany({ where: { key: rateLimitStoreKey(phoneChangeKey(me!.id)) } });
+    for (let i = 0; i < PHONE_CHANGES; i++) expect((await save("Ana Souza", `1899111000${i}`))?.ok).toBe(true);
+    const last = await phoneOf();
+    const no = await save("Ana Souza", "18991119999");
+    expect(no).toMatchObject({ ok: false, message: expect.stringMatching(/trocou o WhatsApp muitas vezes/) });
+    expect(await phoneOf()).toBe(last);
+    expect((await save("Ana Lima", last!))?.ok).toBe(true);
+    expect((await save("Ana Lima", ""))?.ok).toBe(true);
   });
 });

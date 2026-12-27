@@ -6,10 +6,11 @@ import { rateLimit, rateLimitStoreKey, resetRateLimit } from "@/lib/rate-limit";
 import { purgeOldData, SEARCH_ACCOUNT_DAYS, SEARCH_KEEP_DAYS } from "@/lib/retention";
 import { courierWorld } from "./courier-fixtures";
 
-const queue = vi.hoisted(() => ({ down: false }));
+const queue = vi.hoisted(() => ({ down: false, before: async () => {} }));
 vi.mock("@/lib/scheduled-queue", async (orig) => {
   const real = await orig<typeof import("@/lib/scheduled-queue")>();
   const queueDueReminders: typeof real.queueDueReminders = async (...a) => {
+    await queue.before();
     if (queue.down) throw new Error("fila fora do ar");
     return real.queueDueReminders(...a);
   };
@@ -170,6 +171,13 @@ describe("documentos de motoboy saem mesmo com o resto da faxina parado", () => 
     expect(await files()).toBe(0);
   });
 
+  it("marca vencida sai também na faxina geral", async () => {
+    const hash = `${TAG}-geral`;
+    await db.erasedMark.create({ data: { hash, expiresAt: new Date(Date.now() - 60_000) } });
+    expect((await purgeOldData()).erasedMarks).toBeGreaterThanOrEqual(1);
+    expect(await db.erasedMark.count({ where: { hash } })).toBe(0);
+  });
+
   it("a fila está fora do ar: a passada da madrugada responde erro, mas já apagou", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.stubEnv("CRON_SECRET", "segredo-de-teste");
@@ -183,6 +191,33 @@ describe("documentos de motoboy saem mesmo com o resto da faxina parado", () => 
     queue.down = false;
     expect((await call()).status).toBe(200);
     expect((await nightly(new Request("http://localhost/api/cron/agendados"))).status).toBe(401);
+    log.mockRestore();
+  });
+
+  it("marcas de conta apagada: saem as vencidas, mesmo com a fila fora do ar, e um erro nelas não segura o resto", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubEnv("CRON_SECRET", "segredo-de-teste");
+    const call = () => nightly(new Request("http://localhost/api/cron/agendados", { headers: { authorization: "Bearer segredo-de-teste" } }));
+    const marks = [`${TAG}-vencida`, `${TAG}-no-prazo`];
+    await db.erasedMark.createMany({ data: marks.map((hash, i) => ({ hash, expiresAt: new Date(Date.now() + (i ? 1 : -1) * 60_000) })) });
+    queue.down = true;
+    // antes da fila: se ela demorar e o tempo da função acabar, as marcas já saíram
+    let left = -1;
+    queue.before = async () => void (left = await db.erasedMark.count({ where: { hash: marks[0] } }));
+    expect((await call()).status).toBe(500);
+    expect(left).toBe(0);
+    queue.before = async () => {};
+    expect(await db.erasedMark.findMany({ where: { hash: { in: marks } }, select: { hash: true } })).toEqual([{ hash: marks[1] }]);
+    queue.down = false;
+    const jam = vi.spyOn(db.erasedMark, "deleteMany").mockRejectedValueOnce(new Error("banco fora do ar"));
+    const files = await late();
+    const res = await call();
+    expect(res.status).toBe(500);
+    expect(await res.json()).toMatchObject({ ok: false, marks: null, orders: expect.anything(), courierDays: expect.anything() });
+    expect(await files()).toBe(0);
+    jam.mockRestore();
+    expect((await call()).status).toBe(200);
+    await db.erasedMark.deleteMany({ where: { hash: { in: marks } } });
     log.mockRestore();
   });
 });

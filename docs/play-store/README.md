@@ -82,9 +82,17 @@ vale trocar por capturas do site no ar.
   Perfil › Segurança › Excluir conta, e com a de lojista também em
   Minha conta › Excluir conta e loja (a loja de teste fecha junto, então use
   uma conta de lojista criada só para isso, não apague a do revisor).
+- **Dados guardados depois da exclusão:** a Play deixa guardar dados por segurança
+  e prevenção de fraude, desde que a pessoa seja avisada. O Vitraa guarda por
+  12 meses um código embaralhado do WhatsApp, e-mail e CPF/CNPJ, que não mostra os
+  dados. Já está escrito em `/excluir-conta`, em `/privacidade` e na tela de
+  excluir. No formulário, em **E-mail** e **Telefone**, marque também a finalidade
+  **Prevenção de fraude, segurança e conformidade**. Se o formulário já foi
+  enviado sem isso, edite e envie de novo.
 - **Exclusão de conta pedida por e-mail:** responda em até 15 dias e exclua em
   Admin › Usuários › Excluir conta (lojista: fecha a loja e cancela pedidos
-  abertos, avisando o cliente).
+  abertos, avisando o cliente). Na resposta, diga o que fica e mande o link
+  `https://vitraa.com.br/excluir-conta#fica`.
 - **Pagamentos:** pedidos são de bens físicos e serviços presenciais, pagos fora
   do app, o que a Play permite. O plano e os destaques do lojista (serviços
   digitais) **não são vendidos dentro do app Android**: pelo app não há preço,

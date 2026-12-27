@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { purgeCourier } from "@/lib/courier/purge";
 import { queueDueDays } from "@/lib/courier/queue";
+import { purgeMarks } from "@/lib/erased-marks";
 import { queueDueReminders } from "@/lib/scheduled-queue";
 
 export const dynamic = "force-dynamic";
@@ -18,8 +19,8 @@ const part = <T,>(name: string, job: Promise<T>): Promise<T | null> =>
 
 /**
  * Cron da Vercel (vercel.json, todo dia de madrugada). Primeiro apaga os documentos de motoboy que passaram do
- * prazo (lib/courier/purge.ts): a faxina geral roda depois da verificação das lojas e pode ficar sem tempo. Depois
- * marca de novo na fila os lembretes do dia, caso ela estivesse fora do ar: pedidos agendados
+ * prazo (lib/courier/purge.ts) e as marcas de conta apagada que passaram dos 12 meses (lib/erased-marks.ts): a faxina
+ * geral roda depois da verificação das lojas e pode ficar sem tempo. Depois marca de novo na fila os lembretes do dia, caso ela estivesse fora do ar: pedidos agendados
  * (lib/scheduled-queue.ts) e dias de motoboy (lib/courier/queue.ts). Nada aqui avisa alguém na hora: são 3h.
  * A Vercel manda `Authorization: Bearer <CRON_SECRET>`; sem o segredo configurado, recusa tudo.
  */
@@ -29,8 +30,9 @@ export async function GET(req: Request) {
   if (!secret || !timingSafeEqual(digest(auth), digest(`Bearer ${secret}`)))
     return NextResponse.json({ ok: false }, { status: 401, headers: { "Cache-Control": "no-store" } });
   const purged = await part("documentos de motoboy", purgeCourier(new Date()));
+  const marks = await part("marcas de conta apagada", purgeMarks());
   const orders = await part("pedidos agendados", queueDueReminders());
   const courierDays = await part("dias de motoboy", queueDueDays());
-  const ok = Boolean(purged && !purged.failed && orders && courierDays);
-  return NextResponse.json({ ok, purged, orders, courierDays }, { status: ok ? 200 : 500, headers: { "Cache-Control": "no-store" } });
+  const ok = Boolean(purged && !purged.failed && orders && courierDays && marks !== null);
+  return NextResponse.json({ ok, purged, orders, courierDays, marks }, { status: ok ? 200 : 500, headers: { "Cache-Control": "no-store" } });
 }

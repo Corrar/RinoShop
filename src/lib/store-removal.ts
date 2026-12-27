@@ -1,9 +1,11 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { db } from "./db";
 import { OPEN_ORDER_STATUS } from "./constants";
 import { cancelFutureDays } from "./courier/day";
 import { deliver } from "./courier/notify";
 import { pacedMailer } from "./email-pace";
+import { markHashes, saveMarks, storeMarkSelect, storeWho } from "./erased-marks";
 import { money } from "./format";
 import { disconnectStore as disconnectGoogleCalendar, syncOrderToGoogle } from "./google-calendar-sync";
 import { deactivateWalletCards, inBackground } from "./google-wallet-sync";
@@ -19,6 +21,22 @@ import { disconnectStoreWhatsApp } from "./whatsapp/connect";
 const LEFT = "A loja saiu do Vitraa.";
 
 /**
+ * Loja suspensa ou recusada que sai deixa uma marca de 12 meses, sem dado legível: quem volta com o mesmo documento,
+ * WhatsApp ou e-mail espera uma pessoa (cadastro/empresa e store-verification/checks.ts). Os dados do dono entram mesmo
+ * que ele tenha outra loja no ar: a marca nunca mexe em loja aprovada, só pede um olhar num cadastro novo.
+ * Roda com a loja travada e antes de ela virar DELETED: vale a situação deste instante, não a que quem chamou leu.
+ */
+async function markIfBanned(tx: Prisma.TransactionClient, storeId: string, now: Date): Promise<void> {
+  await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${storeId} FOR UPDATE`;
+  const s = await tx.store.findUniqueOrThrow({
+    where: { id: storeId },
+    select: { status: true, isTest: true, ...storeMarkSelect },
+  });
+  if (s.isTest || (s.status !== "SUSPENDED" && s.status !== "REJECTED")) return;
+  await saveMarks(tx, markHashes("BANNED", "", storeWho(s)), now);
+}
+
+/**
  * Exclusão lógica da loja: ela some do app, do painel e das listas, mas pedidos, avaliações
  * e o livro-caixa continuam inteiros. O endereço (slug) fica livre para outra loja.
  * Primeiro a loja sai (não entra pedido novo) e os destaques dela acabam, depois os dias marcados com motoboy
@@ -27,37 +45,43 @@ const LEFT = "A loja saiu do Vitraa.";
  */
 export async function closeStore(store: { id: string; slug: string }, cancelReason = LEFT): Promise<string[]> {
   const now = new Date();
-  const [{ name }, , refunded] = await db.$transaction([
-    db.store.update({
-      where: { id: store.id },
-      data: {
-        status: "DELETED",
-        deletedAt: now,
-        acceptingOrders: false,
-        slug: `${store.slug}-removida-${store.id.slice(-6)}`.slice(0, 120),
-      },
-      select: { name: true },
-    }),
-    // cobrança aberta não vale mais. A que a loja avisou que pagou fica: o dinheiro pode ter
-    // caído, e só o admin sabe (confirma e estorna, ou cancela). Vem antes dos destaques: um Pix
-    // confirmado neste instante já levou o destaque para a análise, e ele não é cancelado abaixo
-    db.transaction.updateMany({ where: { storeId: store.id, status: "PENDING", claimedAt: null }, data: { status: "CANCELLED" } }),
-    // pago e ainda não começou: não vai rodar, então é estornado (mesma regra do cancelar no admin)
-    db.transaction.updateManyAndReturn({
-      where: { storeId: store.id, status: "PAID", promotion: { status: "ACTIVE", startsAt: { gt: now } } },
-      data: { status: "REFUNDED" },
-      select: { amount: true },
-    }),
-    // a vaga do destaque volta para as outras lojas (mesma regra do encerrar no admin). O que está
-    // em análise já foi pago: continua na fila para o admin recusar, que é o que estorna
-    db.promotion.updateMany({ where: { storeId: store.id, status: "ACTIVE", startsAt: { lte: now }, endsAt: { gt: now } }, data: { status: "EXPIRED", endsAt: now } }),
-    db.promotion.updateMany({
-      where: { storeId: store.id, OR: [{ status: "ACTIVE", startsAt: { gt: now } }, { status: "PENDING_PAYMENT" }] },
-      data: { status: "CANCELLED" },
-    }),
-    // a página de adicionais não existe mais; o cardápio guardado já tem a cópia de cada grupo
-    db.addonGroup.deleteMany({ where: { storeId: store.id } }),
-  ]);
+  const { name, refunded } = await db.$transaction(
+    async (tx) => {
+      await markIfBanned(tx, store.id, now);
+      const { name } = await tx.store.update({
+        where: { id: store.id },
+        data: {
+          status: "DELETED",
+          deletedAt: now,
+          acceptingOrders: false,
+          slug: `${store.slug}-removida-${store.id.slice(-6)}`.slice(0, 120),
+        },
+        select: { name: true },
+      });
+      // cobrança aberta não vale mais. A que a loja avisou que pagou fica: o dinheiro pode ter
+      // caído, e só o admin sabe (confirma e estorna, ou cancela). Vem antes dos destaques: um Pix
+      // confirmado neste instante já levou o destaque para a análise, e ele não é cancelado abaixo
+      await tx.transaction.updateMany({ where: { storeId: store.id, status: "PENDING", claimedAt: null }, data: { status: "CANCELLED" } });
+      // pago e ainda não começou: não vai rodar, então é estornado (mesma regra do cancelar no admin)
+      const refunded = await tx.transaction.updateManyAndReturn({
+        where: { storeId: store.id, status: "PAID", promotion: { status: "ACTIVE", startsAt: { gt: now } } },
+        data: { status: "REFUNDED" },
+        select: { amount: true },
+      });
+      // a vaga do destaque volta para as outras lojas (mesma regra do encerrar no admin). O que está
+      // em análise já foi pago: continua na fila para o admin recusar, que é o que estorna
+      await tx.promotion.updateMany({ where: { storeId: store.id, status: "ACTIVE", startsAt: { lte: now }, endsAt: { gt: now } }, data: { status: "EXPIRED", endsAt: now } });
+      await tx.promotion.updateMany({
+        where: { storeId: store.id, OR: [{ status: "ACTIVE", startsAt: { gt: now } }, { status: "PENDING_PAYMENT" }] },
+        data: { status: "CANCELLED" },
+      });
+      // a página de adicionais não existe mais; o cardápio guardado já tem a cópia de cada grupo
+      await tx.addonGroup.deleteMany({ where: { storeId: store.id } });
+      return { name, refunded };
+    },
+    // uma importação grande segura a trava da loja por alguns segundos
+    { timeout: 20_000, maxWait: 10_000 },
+  );
   // o estorno só acerta o caixa: o Pix é devolvido à mão, e a loja pode ter saído sem o admin (conta excluída pelo dono)
   const due = refunded.reduce((sum, t) => sum + t.amount, 0);
   if (due > 0)

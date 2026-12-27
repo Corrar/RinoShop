@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { requireUser, type CurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { documentError } from "@/lib/document";
+import { emailProof, emailProofSelect } from "@/lib/email-proof";
 import { SERVED_CITIES, servedCityByName } from "@/lib/served-cities";
 import { getSettings } from "@/lib/settings";
 import { worksAtDesk } from "@/lib/staff";
@@ -65,13 +66,10 @@ export const sameWorld = (storeIsTest: boolean, courierIsTest: boolean): boolean
 
 /* ---------- conta confirmada ---------- */
 
-/** Como a pessoa provou que o e-mail da conta é dela. Google ou Apple ligados com OUTRO e-mail não provam */
-export async function confirmedBy(userId: string): Promise<"EMAIL_CODE" | "GOOGLE" | "APPLE" | null> {
-  const u = await db.user.findUnique({ where: { id: userId }, select: { email: true, emailConfirmedAt: true, oauthAccounts: { select: { provider: true, email: true } } } });
-  if (!u) return null;
-  if (u.emailConfirmedAt) return "EMAIL_CODE";
-  const proved = new Set(u.oauthAccounts.filter((a) => a.email.trim().toLowerCase() === u.email.trim().toLowerCase()).map((a) => a.provider));
-  return proved.has("GOOGLE") ? "GOOGLE" : proved.has("APPLE") ? "APPLE" : null;
+/** Como a pessoa provou que o e-mail da conta é dela (lib/email-proof.ts) */
+export async function confirmedBy(userId: string): Promise<ReturnType<typeof emailProof>> {
+  const u = await db.user.findUnique({ where: { id: userId }, select: emailProofSelect });
+  return u && emailProof(u);
 }
 
 /* ---------- motoboy ---------- */

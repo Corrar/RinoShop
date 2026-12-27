@@ -1699,3 +1699,12 @@ model CourierEvent {
   @@index([profileId, createdAt])
   @@index([createdAt])
 }
+
+/// Quem apagou a conta e volta não ganha de novo o que vale uma vez, nem escapa de uma suspensão (lib/erased-marks.ts).
+/// Só o código embaralhado e o dia em que ele some: sem o dado, sem conta, loja, cupom nem hora da exclusão
+model ErasedMark {
+  hash      String   @id
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}

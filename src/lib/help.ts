@@ -118,12 +118,12 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
         },
         {
           q: "Como excluo minha conta?",
-          a: "Entre na sua conta e vá em Perfil › Segurança › Excluir conta. A página Excluir conta, no rodapé do site, mostra o passo a passo, o caminho para quem não consegue entrar e o que acontece com os seus dados.",
+          a: "Entre na sua conta e vá em Perfil › Segurança › Excluir conta. A página Excluir conta, no rodapé do site, mostra o passo a passo, o caminho para quem não consegue entrar, o que é apagado e o que fica. Se você já comprou pelo app, guardamos por 12 meses um código do seu e-mail, do seu WhatsApp e do usado nos pedidos, que não mostra os dados, para evitar uso repetido de cupom.",
           link: { href: "/excluir-conta", label: "Excluir conta" },
         },
         {
           q: "Como vocês usam os meus dados?",
-          a: "Só para fazer o pedido chegar à loja e para o app funcionar. Os detalhes estão na política de privacidade.",
+          a: "Para fazer o pedido chegar à loja, para o app funcionar e para evitar golpes. Os detalhes estão na política de privacidade.",
           link: { href: "/privacidade", label: "Política de privacidade" },
         },
       ],

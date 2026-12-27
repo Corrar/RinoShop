@@ -25,6 +25,7 @@ import { SERVED_CITIES, SERVED_CITIES_TEXT } from "@/lib/served-cities";
 import { documentError } from "@/lib/document";
 import { gpsPinFor } from "@/lib/store-location";
 import { notifyAdmins } from "@/lib/push";
+import { sameAsBannedStore } from "@/lib/store-verification/checks";
 import { verificationEnabled, verifyStore } from "@/lib/store-verification/run";
 import { lookStepOpen, signupVerification } from "@/lib/store-verification/when";
 import { SERVICE_CATEGORY_SLUGS } from "@/lib/verticals";
@@ -150,7 +151,9 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
   let user: { id: string; role: string; name: string; email: string } | null = null;
   let created: { id: string; status: "PENDING" | "ACTIVE" } | null = null;
   // com o agente ligado toda loja nova passa pela verificação (aprova sozinha em segundos quando está tudo certo)
-  const status = settings.requireApproval || verificationEnabled() ? "PENDING" : "ACTIVE";
+  // dados de loja suspensa ou recusada: espera uma pessoa mesmo sem agente. A tela é a mesma "em análise", sem dizer o motivo
+  const who = { document: biz.document, whatsapp: biz.whatsapp, phones: [account ? account.ownerPhone : current?.phone], emails: [account ? account.email : current?.email] };
+  const status = settings.requireApproval || verificationEnabled() || (await sameAsBannedStore(who)) ? "PENDING" : "ACTIVE";
   for (let attempt = 0; attempt < 3 && !user; attempt++) {
     const slug = attempt === 0 ? await uniqueSlug(biz.storeName) : `${slugify(biz.storeName) || "loja"}-${Math.random().toString(36).slice(2, 6)}`;
     try {

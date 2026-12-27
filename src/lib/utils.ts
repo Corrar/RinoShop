@@ -81,6 +81,12 @@ export function phoneDigits(raw: string | null | undefined) {
   return (d.length > 11 ? d.replace(/^55/, "") : d).replace(/^0+/, "");
 }
 
+/** O mesmo celular sem e com o nono dígito, nesta ordem. Fixo (2 a 5 depois do DDD) só tem um jeito */
+export function mobileForms(digits: string): string[] {
+  const m = /^(\d{2})9?([6-9]\d{7})$/.exec(digits);
+  return m ? [m[1] + m[2], `${m[1]}9${m[2]}`] : [digits];
+}
+
 export function whatsappLink(phone: string | null | undefined, text?: string) {
   const digits = onlyDigits(phone);
   if (!digits) return null;

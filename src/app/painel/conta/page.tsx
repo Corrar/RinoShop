@@ -11,6 +11,7 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { PasswordForm, ProfileForm } from "@/components/painel/account-forms";
 import { CreatePasswordForm, DeleteAccountForm } from "@/app/(site)/perfil/profile-forms";
 import Link from "next/link";
+import { ERASED_BUYER_TEXT, ERASED_STORE_TEXT } from "@/lib/legal";
 import { leavingLines } from "@/components/painel/courier/leaving";
 import { storePending } from "@/lib/courier/queries-store";
 import { ThemePicker } from "@/components/theme/theme-picker";
@@ -86,13 +87,20 @@ export default async function ContaPage() {
             <CardHeader>
               <div>
                 <CardTitle>Excluir conta e loja</CardTitle>
-                <p className="mt-1 text-[13px] text-fg-3">Seus dados saem do Vitraa. Não dá para desfazer.</p>
+                <p className="mt-1 text-[13px] text-fg-3">Veja o que sai e o que fica. Não dá para desfazer.</p>
               </div>
             </CardHeader>
             <CardBody className="grid gap-4">
               <ul className="grid gap-1.5 text-[13.5px] leading-relaxed text-fg-2">
                 <li>· A loja sai do app e perde CNPJ/CPF, razão social, contatos e endereço.</li>
-                <li>· Os pedidos ficam no caixa (relatórios), sem os seus dados.</li>
+                <li>· Os pedidos ficam no caixa (relatórios).</li>
+                <li>
+                  · {ERASED_BUYER_TEXT}{" "}
+                  <Link href="/privacidade#codigo" className="font-medium text-ink underline underline-offset-2">
+                    Saiba mais
+                  </Link>
+                </li>
+                <li>· {ERASED_STORE_TEXT}</li>
                 <li>· Pedidos em andamento precisam ser concluídos ou cancelados antes.</li>
                 {leaving.map((line) => (
                   <li key={line} className="font-medium text-ink">· {line}</li>

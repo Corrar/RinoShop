@@ -22,6 +22,7 @@ import { keyFieldsChanged, liveRecheckNeeded } from "./when";
  *    o resto fica "em análise" e o admin recebe o resumo. O admin pode reverter tudo.
  * Falhou (API fora, tempo esgotado)? Tenta de novo sozinho, com espera crescente, quando o
  * lojista ou o admin abrem o painel e uma vez por dia (cron), até MAX_ATTEMPTS por dia.
+ * Dados com marca de loja que saiu suspensa ou recusada (lib/erased-marks.ts): quem aprova ou recusa é sempre uma pessoa.
  * Se a loja muda enquanto o agente confere, o parecer é de outra loja: nada é decidido e a
  * conferência conta como falha, para ser refeita com os dados novos.
  * Sem ANTHROPIC_API_KEY o agente não roda e toda loja nova espera o admin.
@@ -184,10 +185,14 @@ export async function verifyStore(storeId: string, opts: { force?: boolean; clie
   const pending = store.status === "PENDING";
 
   let baseChecks: Check[] = [];
+  // com bloqueio, o admin vê o motivo antes de aprovar, também quando a conferência não termina
+  let flag: string | undefined;
+  const nextStep = () => (flag ? `Olhe antes de aprovar: ${flag}` : "Se quiser, confira e aprove.");
   try {
     const facts = await gatherFacts(storeId);
     if (!facts) throw new Error("Loja não encontrada.");
     baseChecks = facts.checks;
+    flag = facts.hardFlags[0];
 
     // teto de gasto: cada parecer custa chamadas ao modelo; cadastros em massa caem na fila do admin.
     // Reserva antes de chamar: a linha ganha o modelo já agora, então conta mesmo se falhar,
@@ -208,9 +213,7 @@ export async function verifyStore(storeId: string, opts: { force?: boolean; clie
         data: {
           status: "DONE",
           outcome: "REVIEW",
-          summary: overBudget
-            ? "Limite diário de verificações automáticas atingido. Confira os dados e aprove."
-            : "Verificação automática desligada (sem chave da Anthropic). Confira os dados e aprove.",
+          summary: `${overBudget ? "Limite diário de verificações automáticas atingido." : "Verificação automática desligada (sem chave da Anthropic)."} ${flag ? `Olhe antes de aprovar: ${flag}` : "Confira os dados e aprove."}`,
           checks: baseChecks,
           finishedAt: new Date(),
         },
@@ -218,7 +221,7 @@ export async function verifyStore(storeId: string, opts: { force?: boolean; clie
       if (pending && !hadResult)
         await notifyAdmins({
           title: `Loja nova esperando aprovação · ${store.name}`,
-          body: `${store.city}. Toque para conferir e aprovar.`,
+          body: `${store.city}. ${flag ? `Olhe antes de aprovar: ${flag}` : "Toque para conferir e aprovar."}`.slice(0, 180),
           url: link,
           tag: `vitraa-loja-${storeId}`,
         });
@@ -232,6 +235,7 @@ export async function verifyStore(storeId: string, opts: { force?: boolean; clie
     ]);
     const result = await runVerificationAgent(facts, opts.client, { images });
     let outcome = decide(result.verdict, facts.hardFlags);
+    if (facts.marked && outcome === "AUTO_REJECTED") outcome = "REVIEW";
     const points: Check[] = [...result.verdict.points];
     if (outcome === "AUTO_REJECTED") {
       // loja já aprovada ou recusada não muda por aqui; só a que está na fila
@@ -301,7 +305,7 @@ export async function verifyStore(storeId: string, opts: { force?: boolean; clie
       if (pending && !hadResult && !hadError)
         await notifyAdmins({
           title: `Loja nova para revisar · ${store.name}`,
-          body: "O lojista mudou os dados durante a verificação. Ela vai ser refeita sozinha. Se quiser, confira e aprove.",
+          body: `O lojista mudou os dados durante a verificação. Ela vai ser refeita sozinha. ${nextStep()}`,
           url: link,
           tag: `vitraa-loja-${storeId}`,
         });
@@ -348,7 +352,7 @@ export async function verifyStore(storeId: string, opts: { force?: boolean; clie
     if (pending && !hadResult && !hadError)
       await notifyAdmins({
         title: `Loja nova para revisar · ${store.name}`,
-        body: "A verificação automática falhou agora e vai tentar de novo sozinha. Se quiser, confira e aprove.",
+        body: `A verificação automática falhou agora e vai tentar de novo sozinha. ${nextStep()}`,
         url: link,
         tag: `vitraa-loja-${storeId}`,
       });

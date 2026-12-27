@@ -3,8 +3,8 @@
  * /termos ou /privacidade, troque as duas constantes: os aceites novos passam a gravar
  * a versão nova e as páginas mostram a data certa. Segunda mudança no mesmo dia: letra no fim ("b").
  */
-export const TERMS_VERSION = "2026-12-26c";
-export const TERMS_UPDATED = "26 de dezembro de 2026";
+export const TERMS_VERSION = "2026-12-27";
+export const TERMS_UPDATED = "27 de dezembro de 2026";
 
 /**
  * Versão dos termos da rede de motoboys, gravada no aceite do motoboy e da loja. Anda separada da de cima:
@@ -25,6 +25,15 @@ export const PERSON_CHECK_TEXT = "Uma pessoa do Vitraa vai conferir o que você 
 export const DOCS_PROMISE_READY = false as boolean;
 /** Para onde houver a promessa: cadastro do motoboy, /privacidade e /ajuda */
 export const DOCS_DELETE_TEXT = DOCS_PROMISE_READY ? "Apagamos na decisão e, no máximo, em 5 dias." : "Apagamos na decisão.";
+
+/**
+ * O que fica depois que a conta é excluída (lib/erased-marks.ts), lido antes de confirmar: Perfil › Segurança e
+ * painel › Minha conta. O texto completo está em /privacidade#codigo. Mudou o prazo ou o motivo, mude aqui também.
+ */
+export const ERASED_BUYER_TEXT =
+  "Se você já comprou pelo app, guardamos por 12 meses um código do seu e-mail, do seu WhatsApp e do usado nos pedidos, para evitar uso repetido de cupom. O código não mostra os dados.";
+export const ERASED_STORE_TEXT =
+  "Se a loja estiver suspensa ou recusada, guardamos também, por 12 meses, um código do CPF ou CNPJ, WhatsApp, telefone e e-mail, dela e seus, para evitar golpe.";
 
 /** Campos do aceite para gravar em User/Store no momento em que a pessoa concorda */
 export const termsAccepted = () => ({ termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION });

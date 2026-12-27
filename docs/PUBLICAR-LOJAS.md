@@ -194,8 +194,14 @@ rótulos equivalentes).
   `https://vitraa.com.br/excluir-conta`. A página abre sem login, cita o Vitraa,
   mostra o passo a passo no app e no site (cliente e lojista), o pedido por
   e-mail para quem não consegue entrar (atendimento@vitraa.com.br, até 15 dias)
-  e o que é apagado ou fica anonimizado. Pedido por e-mail: o admin exclui em
+  o que é apagado e o que fica guardado. Pedido por e-mail: o admin exclui em
   **Admin › Usuários › Excluir conta**.
+- Fica algum dado depois da exclusão: **sim**, e a página da URL acima diz isso.
+  Se o formulário ou o revisor perguntar o motivo: **segurança, prevenção de
+  fraude e obrigação legal**. São os pedidos no caixa da loja (sem nome, telefone
+  e endereço), os contratos da rede de motoboys no prazo deles e, por 12 meses, um
+  código embaralhado do WhatsApp, e-mail e CPF/CNPJ que não mostra os dados
+  (`docs/MARCA-CONTA-APAGADA.md`).
 
 **Dados coletados** (todos vinculados à conta quando a pessoa está logada; nenhum
 usado para publicidade nem rastreamento entre apps; nenhum vendido)
@@ -203,9 +209,10 @@ usado para publicidade nem rastreamento entre apps; nenhum vendido)
 | Categoria da Play | O que é | Finalidade | Obrigatório? |
 |---|---|---|---|
 | Local › **Local exato** | GPS do "Usar minha localização" no endereço de entrega, enviado ao servidor e ao OpenStreetMap (Nominatim) e descartado | Funcionalidade do app | Opcional |
-| Informações pessoais › Nome, E-mail, Telefone | conta e pedidos | Funcionalidade, gerenciamento da conta, comunicação | Sim (telefone no pedido) |
+| Informações pessoais › Nome | conta e pedidos | Funcionalidade, gerenciamento da conta, comunicação | Sim |
+| Informações pessoais › E-mail, Telefone | conta e pedidos; depois da exclusão, só um código por 12 meses | Funcionalidade, gerenciamento da conta, comunicação, **prevenção de fraude, segurança e conformidade** | Sim (telefone no pedido) |
 | Informações pessoais › Endereço | endereço de entrega; endereço da loja (lojista) | Funcionalidade | Só na entrega / lojista |
-| Informações pessoais › Outras informações | CPF/CNPJ e razão social do lojista | Prevenção de fraude, segurança | Só lojista |
+| Informações pessoais › Outras informações | CPF/CNPJ e razão social do lojista (de loja suspensa ou recusada, um código por 12 meses depois da exclusão) | Prevenção de fraude, segurança | Só lojista |
 | Fotos e vídeos › Fotos | fotos de produtos, logo, capa, banner e de cardápio (lojista); foto na avaliação e no pedido de orçamento (cliente) | Funcionalidade | Opcional |
 | Mensagens › Outras mensagens no app | mensagens ao atendimento por e-mail | Suporte | Opcional |
 | Atividade no app › Interações no app | cliques em WhatsApp, cupons, favoritas, destaques; páginas vistas (Vercel Analytics) | Análise, funcionalidade | Sim |

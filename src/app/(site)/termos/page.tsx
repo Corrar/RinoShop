@@ -43,7 +43,15 @@ export default async function TermsPage() {
 
       <h2>3. Cupons e cartão fidelidade</h2>
       <ul>
-        <li>Cada cupom segue as regras da loja (validade, valor mínimo, limite de usos). Cupom de uso único vale uma vez por conta e exige login.</li>
+        <li>
+          Cada cupom segue as regras da loja (validade, valor mínimo, limite de usos). O de uso único vale uma vez por cliente, e o
+          de primeira compra só vale para quem ainda não comprou na loja. Os dois exigem login, e criar outra conta não libera o
+          cupom de novo.{" "}
+          <Link href="/privacidade#codigo" className="font-medium text-coral hover:underline">
+            Veja como conferimos
+          </Link>
+          .
+        </li>
         <li>
           No cartão fidelidade, você ganha um selo quando a loja conclui um pedido feito pelo app com a sua conta (no máximo
           um por dia em cada loja e a partir do valor mínimo que ela definir). Completando a meta, ganha o prêmio dela, para

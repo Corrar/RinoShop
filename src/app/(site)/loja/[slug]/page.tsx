@@ -6,6 +6,7 @@ import { headers } from "next/headers";
 import { after } from "next/server";
 import { FlaskConical, MessageCircle } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
+import { couponPast } from "@/lib/coupon-past";
 import { referralOffer } from "@/lib/referral";
 import { ReferralCard } from "@/components/site/referral/referral-card";
 import { reviewFormTarget } from "@/lib/ratings";
@@ -197,9 +198,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   // cupons pessoais (indicação) vêm primeiro; só a própria pessoa recebe
   const mine = user ? await db.coupon.findMany({ where: { AND: [activeCouponWhere(new Date(), user.id), { storeId: store.id, userId: user.id }] }, orderBy: { endsAt: "asc" } }) : [];
   const allCoupons = [...mine, ...store.coupons];
-  const hasWelcome = allCoupons.some((c) => c.firstOrderOnly);
-  const onceIds = allCoupons.filter((c) => c.oncePerCustomer).map((c) => c.id);
-  const [favorites, ownOld, pastOrder, loyaltyCard, reviewTarget, priorOrders, usedOnce, prize, invite] = await Promise.all([
+  const [favorites, ownOld, pastOrder, loyaltyCard, reviewTarget, { returning, usedCoupons }, prize, invite] = await Promise.all([
     getFavoriteIds(user?.id),
     // a avaliação da própria pessoa pode ser antiga (fora das 30 mais recentes): busca à parte
     user && !store.reviews.some((r) => r.userId === user.id)
@@ -217,25 +216,12 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     user && user.id !== store.ownerId
       ? reviewFormTarget(user.id, store.id, rateOrderId, editReviewId).then(async (t) => t ?? (await openReviewTarget(user.id, store)))
       : null,
-    // cupom de boas-vindas: já tem pedido (não cancelado) nesta loja? Só consulta se a loja tem um
-    user && hasWelcome
-      ? db.order.count({ where: { storeId: store.id, userId: user.id, status: { not: "CANCELLED" } }, take: 1 })
-      : 0,
-    // cupons de uso único que a pessoa já usou aqui: a sacola avisa antes do envio (que também recusa)
-    user && onceIds.length
-      ? db.order.findMany({
-          where: { storeId: store.id, userId: user.id, couponId: { in: onceIds }, status: { not: "CANCELLED" } },
-          select: { couponId: true },
-          distinct: ["couponId"],
-        })
-      : [],
+    // já comprou aqui e cupons de uso único que já usou: a sacola avisa antes do envio (que também recusa)
+    couponPast(user, store.id, allCoupons),
     loyaltyOn.rewardType === "PRODUCT" ? getRewardProduct(store.id, loyaltyOn.rewardProductId) : null,
     store.referralEnabled ? referralOffer(store.id, user?.id) : null,
   ]);
   const reviewStamp = Boolean(user && reviewTarget?.kind === "new" && (await reviewStampOffer(reviewTarget.orderId, user.id)));
-  const usedCouponIds = new Set(usedOnce.map((o) => o.couponId));
-  const usedCoupons = allCoupons.filter((c) => usedCouponIds.has(c.id)).map((c) => c.code);
-  const returning = priorOrders > 0;
   // programa ligado, ou pausado mas o cliente ainda tem prêmio guardado (prêmio ganho vale)
   const isOwner = Boolean(user && user.id === store.ownerId);
   // equipe não junta selo na loja em que trabalha: a tela não promete (o prêmio já ganho segue valendo)
@@ -542,7 +528,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
               />
             )}
 
-            {sp.ganhou === "1" && mine.some((c) => c.firstOrderOnly) && (
+            {sp.ganhou === "1" && !returning && mine.some((c) => c.firstOrderOnly) && (
               <p role="status" className="mt-5 rounded-[14px] bg-mint-soft px-3.5 py-2.5 text-[13.5px] font-medium leading-snug text-mint">
                 Seu desconto está guardado aqui embaixo. Toque no cupom, aplique e monte seu pedido.
               </p>
