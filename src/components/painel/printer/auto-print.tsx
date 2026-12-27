@@ -13,7 +13,7 @@ import { hasCopies } from "@/lib/printer/ticket";
 import { toast } from "@/components/ui/toast";
 import { choosePrinter, usePrinter, whenFree } from "./device";
 import { openHere } from "./open-here";
-import { markPrinted, onOrders, printOrder, printerStores } from "./state";
+import { autoLock, markPrinted, onOrders, printOrder, printerStores } from "./state";
 
 const POLL_MS = 10_000;
 /** impressora sem responder: tenta de novo sozinho, sem martelar */
@@ -57,8 +57,8 @@ export function AutoPrint({ slug, storeName, service, logoUrl, cnpj, team }: { s
       setFailed(false);
     };
     try {
-      // painel aberto em duas abas: só uma imprime. A outra não dá por feito: confere de novo daqui a pouco
-      if (navigator.locks) await navigator.locks.request(`vitraa-impressora-auto:${slug}`, { ifAvailable: true }, (lock) => (lock ? printAll() : undefined));
+      // painel aberto em duas abas: só uma imprime, e nenhuma durante o teste de uma impressora nova. A outra não dá por feito: confere de novo daqui a pouco
+      if (navigator.locks) await navigator.locks.request(autoLock(slug), { ifAvailable: true }, (lock) => (lock ? printAll() : undefined));
       else await printAll();
     } catch {
       setFailed(true);

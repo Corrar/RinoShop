@@ -57,7 +57,8 @@ Perguntar o modelo a ela pode sair como letras no papel de quem não conhece o c
 - **Quem confere o papel é a loja** (`printer-test.tsx`). O teste tem 13 mm e vai do mesmo jeito que o pedido, para um comando
   errado gastar pouco. `src/lib/printer/fix.ts` escolhe o próximo ajuste, um por vez e sem repetir: comando (ESC/POS ou TSPL),
   velocidade da porta (só com fio), largura, margem e resolução. "Não saiu nada" primeiro manda conferir papel e tampa.
-  A tentativa fica só no teste: um pedido que chega no meio sai com o ajuste de antes, e o novo só é gravado no **Saiu certo**.
+  A tentativa fica só no teste: o ajuste novo só é gravado no **Saiu certo**. Pedido que chega no meio sai com o de antes, se
+  a impressora já tinha sido conferida; se não, a impressão automática espera o teste acabar, em todas as abas.
   Nada resolveu: oferece o WhatsApp do suporte, com o modelo e o que foi tentado.
 - **Estado da impressora** (`src/lib/printer/status.ts`): sem papel, tampa aberta, papel preso, em pausa e papel acabando. No teste o
   app pergunta uma vez; só quem respondeu direito passa a ser perguntada antes e depois de cada pedido (`talks`). Silêncio, ruído

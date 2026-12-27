@@ -131,6 +131,7 @@ export function PrinterSettings({
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)] lg:gap-6">
       <div className="contents lg:grid lg:gap-5">
         <Connection
+          slug={slug}
           phone={support}
           config={config}
           onFit={(fit) => stores.config.set(fit)}
@@ -157,7 +158,7 @@ const Card = ({ children, className }: { children: ReactNode; className?: string
 
 /* -------------------------------- conexão -------------------------------- */
 
-function Connection({ phone, config, onFit, onTest, auto, onAuto }: { phone: string; config: PrinterConfig; onFit: (fit: Fit) => void; /** imprime o pedido de exemplo */ onTest: () => Promise<void>; auto: boolean; onAuto: () => Promise<boolean> }) {
+function Connection({ slug, phone, config, onFit, onTest, auto, onAuto }: { slug: string; phone: string; config: PrinterConfig; onFit: (fit: Fit) => void; /** imprime o pedido de exemplo */ onTest: () => Promise<void>; auto: boolean; onAuto: () => Promise<boolean> }) {
   const printer = usePrinter();
   const [busy, setBusy] = useState<"choose" | null>(null);
   const [testing, setTesting] = useState(false);
@@ -257,7 +258,7 @@ function Connection({ phone, config, onFit, onTest, auto, onAuto }: { phone: str
           onClose={() => setPicking(false)}
         />
       )}
-      {testing && <PrinterTest model={model} phone={phone} config={config} onConfig={(c) => onFit(() => c)} onSample={onTest} auto={auto} onAuto={onAuto} onClose={() => setTesting(false)} />}
+      {testing && <PrinterTest slug={slug} model={model} phone={phone} config={config} onConfig={(c) => onFit(() => c)} onSample={onTest} auto={auto} onAuto={onAuto} onClose={() => setTesting(false)} />}
     </Card>
   );
 }

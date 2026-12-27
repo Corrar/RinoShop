@@ -14,7 +14,8 @@ export const SYMPTOMS = [
 ] as const;
 export type Symptom = (typeof SYMPTOMS)[number]["key"];
 
-export type Setup = { config: PrinterConfig; baud: number };
+/** `why`: a resposta que levou a ele */
+export type Setup = { config: PrinterConfig; baud: number; why?: Symptom };
 /** `setup` vem quando há o que mudar; sem ele, `say` é o que a loja precisa conferir */
 export type Fix = { setup?: Setup; say: string };
 
@@ -27,17 +28,20 @@ const MARGIN_512 = 8;
 
 /**
  * `tried`: tudo que já foi impresso, em ordem; a última é como está agora. `cable`: porta serial de verdade, em que a
- * velocidade conta. `checked`: a loja já conferiu o papel e a tampa. Sem isso, "não saiu nada" não troca o comando:
- * numa impressora de cupom que só estava sem papel, o outro comando sai como um monte de letras.
+ * velocidade conta. `checked`: para quais respostas a loja já recebeu a orientação. Antes dela, "não saiu nada" não
+ * troca o comando: numa impressora de cupom que só estava sem papel, o outro comando sai como um monte de letras.
  */
-export function nextFix(symptom: Symptom, tried: readonly Setup[], cable: boolean, checked = false): Fix | null {
+export function nextFix(symptom: Symptom, tried: readonly Setup[], cable: boolean, checked: readonly Symptom[] = []): Fix | null {
   const now = tried[tried.length - 1];
   const { config: c } = now;
-  if (symptom === "blank" && !checked) return { say: "O papel térmico só imprime de um lado. Tire o rolo, vire e tente de novo." };
-  if (symptom === "nothing" && !checked) return { say: "Veja se ela tem papel, se a tampa está bem fechada e se não há luz piscando. Confira também se é esta a impressora que você escolheu." };
+  if (symptom === "blank" && !checked.includes("blank")) return { say: "O papel térmico só imprime de um lado. Tire o rolo, vire e tente de novo." };
+  if (symptom === "nothing" && !checked.includes("nothing")) return { say: "Veja se ela tem papel, se a tampa está bem fechada e se não há luz piscando. Confira também se é esta a impressora que você escolheu." };
+
+  // trocou porque não saía nada, e o outro comando virou letra: o de antes era o certo, faltava papel ou tampa
+  if (symptom === "symbols" && c.lang !== tried[0].config.lang && (now.why === "nothing" || now.why === "blank")) return { setup: { ...tried[0], why: "symbols" }, say: "Voltamos ao comando de antes. Confira de novo o papel e a tampa." };
 
   const options: Required<Fix>[] = [];
-  const add = (config: PrinterConfig, say: string, baud = now.baud) => options.push({ setup: { config: cleanConfig(config), baud }, say });
+  const add = (config: PrinterConfig, say: string, baud = now.baud) => options.push({ setup: { config: cleanConfig(config), baud, why: symptom }, say });
   if (symptom === "symbols" || symptom === "nothing" || symptom === "blank") {
     // depois de trocar o comando não recomeça as velocidades: seriam dez papéis perdidos
     if (cable && c.lang === tried[0].config.lang) for (const baud of BAUD_ORDER) add(c, "Mudamos a velocidade da porta.", baud);

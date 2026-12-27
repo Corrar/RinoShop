@@ -631,4 +631,40 @@ describe("teste guiado e pedidos de verdade", () => {
     await p.sendToPrinter(ticket(0x53), { probe: false });
     expect(log.some((l) => l.startsWith("pergunta"))).toBe(false);
   });
+
+  it("saiu certo no \"mesmo assim\": o aviso dela é falso, e os pedidos seguintes não ficam presos", async () => {
+    disk.set("vitraa:impressora:conferida", JSON.stringify({ talks: true, ok: true }));
+    printer.says = (q) => (q[2] === 4 ? 0x72 : q[2] === 2 ? 0x32 : 0x1a);
+    const p = await openPage();
+    await expect(p.sendToPrinter(ticket(), { probe: true })).rejects.toMatchObject({ blocked: true });
+    await p.sendToPrinter(ticket(), { probe: true, force: true });
+    p.printerChecked(true, true);
+    await p.printOrder("loja", order("p1"), store, true);
+    expect(p.stores.printed.get()).toEqual(["p1"]);
+    expect(p.printerNow().ok).toBe(true);
+  });
+
+  it("reconectar mantém o que se sabe: sem papel, o pedido continua esperando", async () => {
+    disk.set("vitraa:impressora:conferida", JSON.stringify({ talks: true, ok: true }));
+    printer.says = (q) => (q[2] === 4 ? 0x72 : q[2] === 2 ? 0x32 : 0x1a);
+    const p = await openPage();
+    (navigator as unknown as { serial: object }).serial = { getPorts: async () => [port], requestPort: async () => port };
+    Object.assign(navigator, { userAgent: "Chrome Windows", maxTouchPoints: 0, platform: "Win32" });
+    await p.choosePrinter("serial");
+    await expect(p.printOrder("loja", order("p1"), store, true)).rejects.toMatchObject({ blocked: true });
+    expect(p.stores.printed.get()).toEqual([]);
+  });
+
+  it("teste aberto segura a automática das outras abas até fechar", async () => {
+    const p = await openPage();
+    const auto = () => new Promise((ok) => void navigator.locks.request(p.autoLock("loja"), { mode: "shared" }, async () => ok("livre")));
+    const free = p.holdAuto("loja");
+    let state = "esperando";
+    const waiting = auto().then(() => (state = "livre"));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(state).toBe("esperando");
+    free();
+    await waiting;
+    expect(state).toBe("livre");
+  });
 });

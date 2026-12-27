@@ -220,8 +220,8 @@ export async function choosePrinter(via: PrinterVia, pick?: string | null, apply
     const old = savedStore.get();
     const model = pick === undefined ? old?.model : pick;
     const baud = pick === undefined ? old?.baud : undefined;
-    // reconectou a mesma: o teste conferido continua valendo; se ela responde, descobre-se de novo
-    knownStore.set(pick === undefined && knownStore.get().ok ? { ok: true } : {});
+    // só reconectou: o que se sabe dela continua valendo
+    if (pick !== undefined) knownStore.set({});
     savedStore.set({ via, name: nextDevice?.name || "Impressora Bluetooth", ...(model ? { model } : {}), ...(baud ? { baud } : {}), mark: Math.random() });
     turn++;
     set("ready");
@@ -239,10 +239,14 @@ export const setPrinterBaud = (baud: number) =>
     set(status.state === "error" ? "ready" : status.state);
   });
 
-/** A loja olhou o papel do teste e disse que saiu certo (ou que não) */
-export function printerChecked(ok: boolean) {
-  if (!savedStore.get() || Boolean(knownStore.get().ok) === ok) return;
-  knownStore.set((k) => ({ ...k, ok }));
+/**
+ * A loja olhou o papel do teste e disse que saiu certo (ou que não). `forced`: saiu certo com ela dizendo que estava
+ * sem papel ou aberta. O aviso é falso: para de perguntar, senão todo pedido ficaria preso nele.
+ */
+export function printerChecked(ok: boolean, forced = false) {
+  const known = knownStore.get();
+  if (!savedStore.get() || (Boolean(known.ok) === ok && !(forced && known.talks))) return;
+  knownStore.set({ ...(known.talks && !forced ? { talks: true } : {}), ...(ok ? { ok: true } : {}) });
   set(status.state, status.error, status.blocked);
 }
 

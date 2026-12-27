@@ -84,6 +84,20 @@ async function print(slug: string, o: BoardOrder, store: TicketStore, auto: bool
   return true;
 }
 
+/** Uma aba por vez imprime sozinha */
+export const autoLock = (slug: string) => `vitraa-impressora-auto:${slug}`;
+
+/**
+ * Teste aberto com a impressora ainda sem conferir: a automática espera, em todas as abas. O ajuste que acabou de
+ * falhar sairia como símbolos, e o pedido contaria como impresso. A trava cai sozinha se a página fechar.
+ */
+export function holdAuto(slug: string): () => void {
+  let free = () => {};
+  const held = new Promise<void>((ok) => (free = ok));
+  navigator.locks?.request(autoLock(slug), () => held).catch(() => {});
+  return free;
+}
+
 /** A loja conferiu que o pedido que parou no meio já saiu */
 export function markPrinted(slug: string, ids: readonly string[]) {
   const { printed, half } = printerStores(slug);

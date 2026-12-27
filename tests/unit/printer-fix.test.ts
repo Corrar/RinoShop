@@ -5,7 +5,7 @@ import { nextFix, type Setup } from "@/lib/printer/fix";
 const roll = (width: number): Setup => ({ config: withPaper(DEFAULT_CONFIG, "roll", width), baud: 9600 });
 const label: Setup = { config: withPaper(DEFAULT_CONFIG, "label", 60, 40), baud: 9600 };
 /** repete a mesma resposta até acabarem as tentativas */
-function run(symptom: Parameters<typeof nextFix>[0], start: Setup, cable = false, checked = true) {
+function run(symptom: Parameters<typeof nextFix>[0], start: Setup, cable = false, checked: Parameters<typeof nextFix>[3] = ["blank", "nothing"]) {
   const tried = [start];
   for (let i = 0; i < 20; i++) {
     const f = nextFix(symptom, tried, cable, checked);
@@ -42,7 +42,7 @@ describe("acertar a impressora pelo que saiu no papel", () => {
   });
 
   it("não saiu nada, com o papel conferido: troca os comandos", () => {
-    expect(nextFix("nothing", [label], false, true)?.setup?.config.lang).toBe("escpos");
+    expect(nextFix("nothing", [label], false, ["nothing"])?.setup?.config.lang).toBe("escpos");
   });
 
   it("trocar os comandos não mexe no papel nem nas vias", () => {
@@ -69,12 +69,26 @@ describe("acertar a impressora pelo que saiu no papel", () => {
     const f = nextFix("blank", [roll(58)], false)!;
     expect(f.setup).toBeUndefined();
     expect(f.say).toMatch(/lado/);
-    expect(nextFix("blank", [roll(58)], false, true)?.setup?.config.lang).toBe("tspl");
+    expect(nextFix("blank", [roll(58)], false, ["blank"])?.setup?.config.lang).toBe("tspl");
   });
 
   it("misturar respostas não volta para o que já foi tentado", () => {
     const a = roll(58);
     const b = nextFix("symbols", [a], false)!.setup!;
-    expect(nextFix("nothing", [a, b], false, true)).toBeNull();
+    expect(nextFix("nothing", [a, b], false, ["nothing"])).toBeNull();
+  });
+
+  it("a orientação de uma resposta não vale pela outra: virar o rolo não é conferir a tampa", () => {
+    expect(nextFix("nothing", [roll(58)], false, ["blank"])?.setup).toBeUndefined();
+  });
+
+  it("trocou porque não saía nada e virou letra: volta uma vez ao comando de antes, e termina", () => {
+    const a = roll(58);
+    const checked = ["nothing"] as const;
+    const b = nextFix("nothing", [a], false, checked)!.setup!;
+    const back = nextFix("symbols", [a, b], false, checked)!.setup!;
+    expect([b.config.lang, back.config]).toEqual(["tspl", a.config]);
+    expect(nextFix("nothing", [a, b, back], false, checked)).toBeNull();
+    expect(nextFix("symbols", [a, b, back], false, checked)).toBeNull();
   });
 });

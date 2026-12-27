@@ -11,6 +11,7 @@ import { fullName, testMessage, type PrinterModel } from "@/lib/printer/models";
 import { cn, whatsappLink } from "@/lib/utils";
 import { PrinterError, printerChecked, sendToPrinter, setPrinterBaud, usePrinter } from "./device";
 import { drawTest, testBytes } from "./render";
+import { holdAuto } from "./state";
 
 const ICON = { symbols: <Type />, cut: <Scissors />, small: <Minimize2 />, blank: <StickyNote />, nothing: <FileX />, other: <FileQuestion /> };
 const OTHER = { key: "other", label: "Outro problema" } as const;
@@ -20,16 +21,19 @@ type Step = { k: "printing" | "ask" | "done" } | { k: "tip"; say: string } | { k
 /**
  * "Como saiu?": imprime um teste pequeno e, pela resposta da loja, muda uma coisa de cada vez e imprime de novo.
  * O navegador não diz qual é a impressora nem o papel dela: quem vê o resultado é a pessoa.
- * O ajuste em teste só passa a valer para os pedidos no "Saiu certo": até lá, um pedido que chega sai como antes.
+ * O ajuste em teste só passa a valer para os pedidos no "Saiu certo". Impressora já conferida segue imprimindo como
+ * antes durante o teste; a que ainda não foi, espera.
  */
-export function PrinterTest({ model, phone, config, onConfig, onSample, auto, onAuto, onClose }: { model: PrinterModel | null; phone: string; config: PrinterConfig; onConfig: (c: PrinterConfig) => void; onSample: () => Promise<void>; auto: boolean; onAuto: () => Promise<boolean>; onClose: () => void }) {
+export function PrinterTest({ slug, model, phone, config, onConfig, onSample, auto, onAuto, onClose }: { slug: string; model: PrinterModel | null; phone: string; config: PrinterConfig; onConfig: (c: PrinterConfig) => void; onSample: () => Promise<void>; auto: boolean; onAuto: () => Promise<boolean>; onClose: () => void }) {
   const printer = usePrinter();
   const [tried, setTried] = useState<Setup[]>(() => [{ config, baud: printer.baud }]);
   const [step, setStep] = useState<Step>({ k: "printing" });
   /** o que mudou desde o papel anterior */
   const [say, setSay] = useState<string | null>(null);
-  /** já conferiu papel e tampa: se continua igual, então é o comando */
-  const [checked, setChecked] = useState(false);
+  /** já recebeu a orientação para estas respostas: se continua igual, então é o comando */
+  const [checked, setChecked] = useState<Symptom[]>([]);
+  /** o último papel saiu com "Imprimir mesmo assim" */
+  const forced = useRef(false);
   const [busy, setBusy] = useState(false);
   const now = tried[tried.length - 1];
 
@@ -37,6 +41,7 @@ export function PrinterTest({ model, phone, config, onConfig, onSample, auto, on
   const print = useCallback(
     async (setup: Setup, force = false) => {
       setStep({ k: "printing" });
+      forced.current = force;
       try {
         // com o comando trocado não se pergunta nada: a pergunta errada também sai como letra no papel
         await sendToPrinter(await testBytes(setup.config), { probe: setup.config.lang === lang, baud: setup.baud, force });
@@ -57,6 +62,9 @@ export function PrinterTest({ model, phone, config, onConfig, onSample, auto, on
     void print(tried[0]);
   }, [print, tried]);
 
+  const unsure = !printer.ok;
+  useEffect(() => (unsure ? holdAuto(slug) : undefined), [unsure, slug]);
+
   const answer = (symptom: Symptom | "other", label: string) => {
     printerChecked(false);
     const fix = symptom === "other" ? null : nextFix(symptom, tried, printer.cable, checked);
@@ -65,8 +73,8 @@ export function PrinterTest({ model, phone, config, onConfig, onSample, auto, on
       setSay(fix.say);
       return void print(fix.setup);
     }
-    if (fix) {
-      setChecked(true);
+    if (fix && symptom !== "other") {
+      setChecked([...checked, symptom]);
       return setStep({ k: "tip", say: fix.say });
     }
     setStep({ k: "stuck", problem: label });
@@ -75,14 +83,14 @@ export function PrinterTest({ model, phone, config, onConfig, onSample, auto, on
     setBusy(true);
     if (tried.length > 1) onConfig(now.config);
     if (now.baud !== printer.baud) await setPrinterBaud(now.baud);
-    printerChecked(true);
+    printerChecked(true, forced.current);
     setBusy(false);
     setStep({ k: "done" });
   };
   const restart = () => {
     setTried([tried[0]]);
     setSay(null);
-    setChecked(false);
+    setChecked([]);
     void print(tried[0]);
   };
   const sample = async () => {
