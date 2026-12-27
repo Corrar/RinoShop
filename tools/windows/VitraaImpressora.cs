@@ -406,6 +406,7 @@ namespace Vitraa
             if (r.Header("Origin") != origin || (host != "127.0.0.1:" + Port && host != "localhost:" + Port))
             {
                 Send(s, 403, "{\"erro\":\"origem\"}", false);
+                Drain(s, Math.Min(r.Size - r.Start.Length, 1024 * 1024));
                 return;
             }
             if (r.Method == "OPTIONS") { Send(s, 204, "", true); return; }
@@ -582,7 +583,7 @@ namespace Vitraa
             string c = (commands ?? "").ToUpperInvariant();
             // o que ela entende vale mais que o nome: "EPSON XP-2200" é de folha, "XP-80C" é de cupom
             if (Regex.IsMatch(c, "PCL|PJL|POSTSCRIPT|\\bPS\\b|PDF|URF|PWG|ESCPL2|ESCPR|BJL|BJRASTER")) return "escritorio";
-            if (Regex.IsMatch(n, @"\b(POS(?!TSCRIPT)|TM[- ]?[TULM]\d|I[789]\b|I9 ?FULL|GP[- ]|ZJ[- ]|OIA|THERMAL|TERMICA|RECEIPT|CUPOM|LABEL|ETIQUETA|ZEBRA|ZDESIGNER|ARGOX|BEMATECH|ELGIN|DARUMA|SWEDA|TANCA|DIEBOLD|CONTROL ?ID|GERTEC|KNUP|XPRINTER|TSC|TSP\d|QL-)")) return "cupom";
+            if (Regex.IsMatch(n, @"\b(POS(?!TSCRIPT)|TM[- ]?[TULM]\d|I[789]\b|I9 ?FULL|GP[- ]|ZJ[- ]|OIA|THERMAL|TERMICA|RECEIPT|CUPOM|LABEL|ETIQUETA|ZEBRA|ZDESIGNER|ARGOX|BEMATECH|ELGIN|DARUMA|SWEDA|TANCA|BIXOLON|SRP[- ]?\w?\d|DIEBOLD|CONTROL ?ID|GERTEC|KNUP|XPRINTER|TSC|TSP\d|QL-)")) return "cupom";
             if (Regex.IsMatch(n, @"\b(80|58) ?(MM|PRINTER)|PRINTER[- ]?(80|58)\b|\bPT[- ]?\d{3}\b")) return "cupom";
             if (!n.Contains("EPSON") && Regex.IsMatch(n, @"\bXP[- ]?\w?\d")) return "cupom";
             if (!Regex.IsMatch(n, "RICOH|AFICIO|CANON") && Regex.IsMatch(n, @"\bMP[- ]?\d{4}")) return "cupom";
@@ -1272,7 +1273,8 @@ namespace Vitraa
             try { File.Delete(Menu); }
             catch (IOException) { }
             // o programa aberto não consegue apagar o próprio arquivo: o Windows apaga em seguida. Só estes três, e a pasta se ficou vazia
-            string cmd = "/d /c \"" + Path.Combine(Environment.SystemDirectory, "ping.exe") + "\" -n 3 127.0.0.1 >nul & del /f /q \"" + Exe + "\" \"" + Icon + "\" \"" + Path.Combine(Folder, "instalacao.txt") + "\" & rd \"" + Folder + "\"";
+            // sem aspas no começo: com elas o cmd tiraria a primeira e a última da linha, e nada seria apagado
+            string cmd = "/d /c " + Path.Combine(Environment.SystemDirectory, "ping.exe") + " -n 3 127.0.0.1 >nul & del /f /q \"" + Exe + "\" \"" + Icon + "\" \"" + Path.Combine(Folder, "instalacao.txt") + "\" & rd \"" + Folder + "\"";
             Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), cmd) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath() });
             return 0;
         }

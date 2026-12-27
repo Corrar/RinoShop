@@ -62,6 +62,8 @@ export function WindowsSetup({ model: m, paper, ready, help, busy, onPick, onMan
     void askQuietly().then((ok) => (ok ? look(true) : undefined));
   });
 
+  /** no "nenhuma ligada" ainda pode ter uma que parece de folha comum, e a loja sabe se é ela */
+  const listing = step === "choose" || (step === "empty" && found.some((p) => p.on));
   const download = (className: string, label: string, after: Step = "open") => (
     <a href={WINDOWS_APP.file} download onClick={() => go(after)} className={cn(className, "flex-1")}>
       <Download /> {label}
@@ -158,9 +160,9 @@ export function WindowsSetup({ model: m, paper, ready, help, busy, onPick, onMan
         {step === "denied" && <AppFix code="permissao" />}
         {step === "old" && <Steps list={["Toque em Atualizar o programa e abra o arquivo que baixar, como da primeira vez.", "Volte aqui e toque em Continuar. Seus ajustes continuam."]} />}
         {step === "empty" && <Steps bullets list={["Ligue a impressora no botão dela e veja a luz acesa.", "Confira o cabo USB dos dois lados. Se der, troque de entrada no computador.", "Espere uns 10 segundos: na primeira vez o Windows leva um tempo para reconhecer.", "Continua sem aparecer? Instale o programa que vem com ela, ou o do site da marca, e procure de novo: o Vitraa acha sozinho."]} />}
-        {step === "choose" && paper}
-        {step === "empty" && found.some((p) => p.on) && <h3 className="px-1 text-[15px] font-semibold text-ink">O que o Windows mostra agora</h3>}
-        {(step === "choose" || (step === "empty" && found.some((p) => p.on))) && (
+        {listing && paper}
+        {step === "empty" && listing && <h3 className="px-1 text-[15px] font-semibold text-ink">O que o Windows mostra agora</h3>}
+        {listing && (
             <ul className="divide-y divide-line overflow-hidden rounded-[22px] bg-card shadow-float">
               {found.map((p) => (
                 <li key={p.id}>

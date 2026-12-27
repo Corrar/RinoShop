@@ -189,6 +189,7 @@ function changedElsewhere() {
   turn++;
   dropOpening?.();
   port = device = usb = null;
+  low = queued = false;
   status = NONE;
   void closeNow().then(() => {
     if (savedStore.get()) return restorePrinter();

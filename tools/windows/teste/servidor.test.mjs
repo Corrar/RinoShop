@@ -83,6 +83,8 @@ test("só o site do Vitraa é atendido", async () => {
     }
     assert.equal((await call(`/imprimir?impressora=fila:Rede&envio=${id()}`, { method: "POST", body: Buffer.from(receipt), headers })).status, 403);
   }
+  // recusa sem ler o pedido, mas a resposta chega inteira mesmo com ele ainda a caminho
+  for (let i = 0; i < 5; i++) assert.equal((await call(`/imprimir?impressora=fila:Rede&envio=${id()}`, { method: "POST", body: Buffer.alloc(900_000), headers: { Origin: "https://outro.com.br" } })).status, 403);
   assert.deepEqual(done(), []);
   assert.equal((await call("/estado", { method: "OPTIONS" })).status, 204);
 });
@@ -218,7 +220,7 @@ test("pedido torto não derruba nem passa", async () => {
 
 test("nomes: cupom, escritório ou não sei", () => {
   const rows = [
-    ["nome|POS-80|", "cupom"], ["nome|OIA-8371 |", "cupom"], ["nome|EPSON TM-T20X Receipt|ESC/POS", "cupom"], ["nome|ELGIN i9(USB)|", "cupom"], ["nome|MP-4200 TH|", "cupom"], ["nome|Printer-80|", "cupom"], ["nome|XP-80C|", "cupom"], ["nome|ZDesigner GC420t|EPL", "cupom"], ["nome|EPSON TM-T88V|", "cupom"], ["nome|Xprinter XP-N160II|", "cupom"],
+    ["nome|POS-80|", "cupom"], ["nome|OIA-8371 |", "cupom"], ["nome|EPSON TM-T20X Receipt|ESC/POS", "cupom"], ["nome|ELGIN i9(USB)|", "cupom"], ["nome|MP-4200 TH|", "cupom"], ["nome|Printer-80|", "cupom"], ["nome|XP-80C|", "cupom"], ["nome|ZDesigner GC420t|EPL", "cupom"], ["nome|EPSON TM-T88V|", "cupom"], ["nome|Xprinter XP-N160II|", "cupom"], ["nome|SAMSUNG SRP-350|", "cupom"], ["nome|BIXOLON SRP-E300|", "cupom"],
     ["nome|HP LaserJet M404|PCL,PJL", "escritorio"], ["nome|HPDeskJet 2700 series|PCL3GUI,PJL,URF", "escritorio"], ["nome|EPSON L3250 Series|ESCPL2,BDC,D4", "escritorio"], ["nome|Canon G3010 series|BJRaster3", "escritorio"], ["nome|Brother DCP-L2540|PJL,PCL", "escritorio"],
     ["nome|EPSON XP-2200 Series|ESCPL2,ESCPR7", "escritorio"], ["nome|EPSON XP-241 Series|", "escritorio"], ["nome|EPSONXP-2200 XP-2200 Series|", "escritorio"], ["nome|RICOH MP 2014|", "escritorio"], ["nome|Canon MP280 series|", "escritorio"], ["nome|Lexmark PostScript|", "escritorio"],
     ["nome|Impressora USB|", "outra"], ["nome|USB Printing Support|", "outra"],

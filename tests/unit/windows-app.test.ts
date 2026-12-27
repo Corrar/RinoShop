@@ -197,6 +197,18 @@ describe("a impressora do painel", () => {
     waiting = 1;
     await d.refreshWindows(false);
     expect(d.printerNow()).toMatchObject({ state: "ready", queued: true });
+    // trocada em outra aba por uma sem fila: o aviso é da antiga
+    const win = window as unknown as { localStorage: Storage } & EventTarget;
+    const key = "vitraa:impressora:aparelho", mine = win.localStorage.getItem(key)!;
+    const swap = async (value: string) => {
+      win.localStorage.setItem(key, value);
+      win.dispatchEvent(Object.assign(new Event("storage"), { key }));
+      await new Promise((ok) => setTimeout(ok, 20));
+    };
+    await swap(JSON.stringify({ via: "system", name: "Outra" }));
+    expect(d.printerNow()).toMatchObject({ via: "system", queued: false });
+    await swap(mine);
+    expect(d.printerNow()).toMatchObject({ via: "windows", queued: false });
     answer = () => ({ ...OK, erro: "acesso" });
     await d.sendToPrinter(bytes).catch(() => {});
     expect(d.printerNow()).toMatchObject({ state: "error", code: "acesso" });

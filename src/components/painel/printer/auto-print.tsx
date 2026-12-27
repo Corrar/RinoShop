@@ -150,10 +150,11 @@ export function AutoPrint({ slug, storeName, service, logoUrl, cnpj, team }: { s
   const windows = printer.via === "windows";
   const queued = windows && printer.queued;
   useEffect(() => {
-    if (!auto.on || !windows) return;
+    // o teste também pode ficar na fila, antes de a automática ser ligada
+    if (!windows || !(auto.on || queued)) return;
     let cancel = () => {};
     const again = () => {
-      void refreshWindows(auto.awake);
+      void refreshWindows(auto.on && auto.awake);
       cancel = steadyTimeout(again, queued ? QUEUE_MS : AWAKE_MS);
     };
     again();
