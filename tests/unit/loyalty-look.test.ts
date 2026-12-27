@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DARK_BG, INK, LIGHT_BG, contrastRatio, isHexColor, resolveLook, stampGrid, type LookInput } from "@/lib/loyalty-look";
+import { DARK_BG, INK, LIGHT_BG, WHITE, contrastRatio, initialOnWhite, isHexColor, resolveLook, stampBox, trayLook, type LookInput } from "@/lib/loyalty-look";
 import { darkGlow, walletLook, walletStampGrid } from "@/lib/loyalty-look";
 
 const s = (o: Partial<LookInput> = {}): LookInput => ({
@@ -77,19 +77,45 @@ describe("helpers", () => {
   it("contrastRatio branco × preto = 21", () => expect(contrastRatio("#FFFFFF", "#000000")).toBeCloseTo(21, 5));
 });
 
-describe("stampGrid", () => {
+describe("linhas de selos", () => {
   it.each([
     [3, "color", 1, 3],
     [8, "color", 1, 8],
     [10, "color", 2, 5],
     [12, "color", 2, 6],
-    [16, "color", 2, 8],
-    [17, "color", 3, 6],
+    [20, "color", 2, 10],
     [30, "color", 3, 10],
     [5, "photo", 1, 5],
-    [8, "photo", 2, 4],
-    [12, "photo", 3, 4],
-  ] as const)("grade %i %s", (goal, style, rows, perRow) => expect(stampGrid(goal, style)).toEqual({ rows, perRow }));
+    [10, "photo", 2, 5],
+    [20, "photo", 3, 7],
+  ] as const)("%i selos, visual %s", (goal, style, rows, perRow) => expect(stampBox(goal, style)).toMatchObject({ rows, perRow }));
+});
+
+describe("bandeja dos selos no cartão", () => {
+  it("de 3 a 30 selos, em todo visual: cabe na largura e na altura do cartão", () => {
+    for (const style of ["color", "photo", "dark", "light"] as const)
+      for (let g = 3; g <= 30; g++) {
+        const { size, gap, rowGap, pad, width, perRow, rows } = stampBox(g, style);
+        expect(perRow * size + (perRow - 1) * gap + 2 * pad, `${g} ${style}`).toBeLessThanOrEqual(width + 0.01);
+        expect(rows * size + (rows - 1) * rowGap + 2 * pad, `${g} ${style}`).toBeLessThanOrEqual(164.01);
+        expect(size, `${g} ${style}`).toBeGreaterThanOrEqual(24);
+      }
+  });
+  it("poucos selos: grandes, para ver de longe", () => expect(stampBox(10, "color").size).toBeGreaterThanOrEqual(50));
+  it("na bandeja, o número dos selos passa AA e o selo cheio aparece (3:1)", () => {
+    for (const c of ["#6CC4FF", "#1F3A5F", "#EE5641", "#EF4444", "#7A7A7A", "#FFFFFF", "#FFF6DC", "#F6E05E", "#2F855A"])
+      for (const style of ["color", "dark", "light"]) {
+        const l = resolveLook(s({ loyaltyCardStyle: style, loyaltyCardColor: c }));
+        const { tint, ink } = trayLook(l);
+        const [r, g, b, a] = tint.match(/[\d.]+/g)!.map(Number);
+        const bg = `#${[1, 3, 5].map((i, n) => Math.round(parseInt(l.background.slice(i, i + 2), 16) * (1 - a) + [r, g, b][n] * a).toString(16).padStart(2, "0")).join("")}`;
+        expect(contrastRatio(ink, bg), `${style} ${c}`).toBeGreaterThanOrEqual(4.5);
+        if (style === "color") expect(contrastRatio(l.stampFill, bg), `${style} ${c}`).toBeGreaterThanOrEqual(3);
+      }
+  });
+  it("loja sem logo: a inicial se lê no círculo branco em qualquer cor", () => {
+    for (const c of ["#6CC4FF", "#F6AD55", "#FFFFFF", "#EE5641"]) expect(contrastRatio(initialOnWhite(c), WHITE), c).toBeGreaterThanOrEqual(4.5);
+  });
 });
 
 describe("darkGlow (círculo do visual Escuro)", () => {

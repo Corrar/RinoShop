@@ -12,7 +12,7 @@ export function NearbyHint({ className }: { className?: string }) {
   if (!android) return null;
   return (
     <details className={cn("group rounded-[18px] bg-sunken px-3.5 py-3 sm:px-4 text-left text-[12.5px] sm:text-[13px] leading-snug text-fg-2", className)}>
-      <summary className="flex cursor-pointer list-none items-center gap-2.5 [&::-webkit-details-marker]:hidden">
+      <summary className="-my-3 flex cursor-pointer list-none items-center gap-2.5 py-3 [&::-webkit-details-marker]:hidden">
         <MapPin className="size-4 sm:size-[18px] shrink-0 text-coral" />
         <span className="min-w-0 flex-1">
           <b className="font-semibold text-ink">Passou perto da loja?</b> O cartão pode aparecer na tela do celular.

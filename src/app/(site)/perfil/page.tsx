@@ -20,11 +20,8 @@ import { Avatar } from "@/components/site/user-menu";
 import { InstallCard } from "@/components/pwa/install-card";
 import { Segmented } from "@/components/ui/segmented";
 import { getUserLoyaltyCards } from "@/lib/loyalty-server";
-import { progressText, rewardLabel } from "@/lib/loyalty";
-import { resolveLook } from "@/lib/loyalty-look";
-import { LoyaltyCardFace } from "@/components/site/loyalty/stamp-card";
-import { GoogleWalletButton } from "@/components/site/loyalty/google-wallet-button";
-import { NearbyHint } from "@/components/site/loyalty/nearby-hint";
+import { toWalletCard, walletCaption } from "@/lib/loyalty-wallet";
+import { CardWallet } from "@/components/site/loyalty/card-wallet";
 import { walletOpenTo } from "@/lib/google-wallet";
 import { AccountForm, CreatePasswordForm, DeleteAccountForm, PasswordForm } from "./profile-forms";
 import { Card, Insight, Meter, NavItem, Peek, RowLink, TagPill, UsageRow } from "./parts";
@@ -293,49 +290,12 @@ function YouTab({ user, counts, cards, addresses, teams, gifts }: { user: Curren
   );
 }
 
-/** Cartões fidelidade da pessoa: prêmios prontos primeiro */
+/** Cartões fidelidade da pessoa, empilhados: prêmios prontos na frente. O toque abre a carteira com todos */
 function LoyaltyCardsCard({ cards, userId, wallet }: { cards: LoyaltyCards; userId: string; wallet: boolean }) {
-  const ready = cards.filter((c) => c.rewards > 0).length;
+  const list = cards.map((c) => toWalletCard(c, userId, wallet));
   return (
-    <Card
-      id="selos"
-      className="rise"
-      title="Cartões fidelidade"
-      caption={
-        ready
-          ? ready === 1
-            ? "Você tem um prêmio esperando. Ele aparece na sacola da loja."
-            : `Você tem prêmios em ${ready} lojas. Eles aparecem na sacola de cada uma.`
-          : "Cada pedido concluído pelo app vale 1 selo na loja."
-      }
-    >
-      <ul className="grid gap-4">
-        {cards.map((c) => {
-          const label = rewardLabel(c.rules, c.product, money);
-          return (
-            <li key={c.store.id}>
-              <Link href={`/loja/${c.store.slug}`} className="group block rounded-[20px] focus-visible:outline-offset-4">
-                <LoyaltyCardFace
-                  look={resolveLook(c.store)}
-                  storeName={c.store.name}
-                  logoUrl={c.store.logoUrl}
-                  coverUrl={c.store.coverUrl}
-                  goal={c.rules.goal}
-                  stamps={c.stamps}
-                  rewardReady={c.rewards > 0}
-                  rewardLabel={label}
-                  className="transition-transform group-active:scale-[.99]"
-                />
-                <p className={cn("mt-2 px-1 text-[12.5px] sm:text-[13px] leading-snug", c.rewards > 0 ? "font-semibold text-coral" : "text-fg-2")}>
-                  {progressText(c, c.rules, label)}
-                </p>
-              </Link>
-              {wallet && c.rules.enabled && c.store.ownerId !== userId && <GoogleWalletButton storeId={c.store.id} asked={Boolean(c.walletGoogleAt)} saved={Boolean(c.walletSavedAt)} className="mt-3" />}
-            </li>
-          );
-        })}
-      </ul>
-      {wallet && <NearbyHint className="mt-4" />}
+    <Card id="selos" className="rise" title={list.length > 1 ? `Cartões fidelidade (${list.length})` : "Cartão fidelidade"} caption={walletCaption(list)}>
+      <CardWallet cards={list} google={wallet} />
     </Card>
   );
 }

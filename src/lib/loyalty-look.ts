@@ -92,6 +92,15 @@ function pushUntil(color: string, toward: string, bg: string, min: number) {
 
 const better = (bg: string) => (contrastRatio(WHITE, bg) >= contrastRatio(INK, bg) ? WHITE : INK);
 
+/** Desenho dentro do selo (não é texto): branco sempre que chega a 3:1, preto pesa em cima de vermelho */
+export const iconOn = (bg: string) => (contrastRatio(WHITE, bg) >= 3 ? WHITE : better(bg));
+
+/** Letra no círculo branco do logo: a cor do cartão escurecida até ler no branco */
+export const initialOnWhite = (color: string) => pushUntil(color, INK, WHITE, 4.5);
+
+/** Cartão branco ou quase: borda, bandeja e círculo do logo precisam de contorno cinza */
+export const isPale = (look: Pick<CardLook, "background">) => contrastRatio(look.background, WHITE) < 1.2;
+
 const plain = (s: string) => s.normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
 
 function cleanName(name: string | null, storeName = "") {
@@ -135,17 +144,45 @@ export function resolveLook(s: LookInput): CardLook {
   };
 }
 
-/** Linhas e selos por linha (o visual foto usa só a parte da cor: uma linha a mais) */
-export function stampGrid(goal: number, style: CardStyle): { rows: number; perRow: number } {
-  let rows = goal <= 8 ? 1 : goal <= 16 ? 2 : 3;
-  if (style === "photo" && goal > 5) rows += 1;
-  return { rows, perRow: Math.ceil(goal / rows) };
+/** altura máxima da bandeja dos selos, no cartão de 560 × 353 */
+const TRAY_HEIGHT = 164;
+
+/** Medidas (cartão de 560 de largura) da bandeja que segura os selos: o menor número de linhas em que o selo quase não encolhe */
+export function stampBox(goal: number, style: CardStyle) {
+  // no visual foto a direita é da capa da loja
+  const width = style === "photo" ? 302 : 504;
+  const pad = 14;
+  const gap = 8;
+  const fit = (total: number, n: number) => (total - 2 * pad - gap * (n - 1)) / n;
+  const options = [1, 2, 3, 4].map((rows) => {
+    const perRow = Math.ceil(goal / rows);
+    return { rows, perRow, size: Math.min(56, fit(width, perRow), fit(TRAY_HEIGHT, rows)) };
+  });
+  const best = Math.max(...options.map((o) => o.size));
+  const pick = options.find((o) => o.size >= best * 0.85)!;
+  const rowGap = pick.rows === 1 ? gap : Math.min(12, (TRAY_HEIGHT - 2 * pad - pick.rows * pick.size) / (pick.rows - 1));
+  return { ...pick, width, pad, gap, rowGap };
+}
+
+/** círculos claros de enfeite do visual Cor */
+export const CIRCLE = 0.08;
+
+/** Bandeja e cor dos números: selo branco pede bandeja escura com número branco; selo escuro, bandeja clara */
+export function trayLook(look: CardLook): { tint: string; ink: string } {
+  if (isPale(look)) return { tint: "rgb(18 18 17 / 0.04)", ink: look.subtext };
+  if (look.style === "dark") return { tint: "rgb(0 0 0 / 0.16)", ink: look.subtext };
+  if (look.stampFill !== WHITE) return { tint: "rgb(255 255 255 / 0.34)", ink: INK };
+  // o círculo claro passa por baixo da bandeja
+  const under = mix(look.color, WHITE, CIRCLE);
+  let t = 0.16;
+  while (t < 0.6 && contrastRatio(WHITE, mix(under, "#000000", t)) < 4.5) t += 0.02;
+  return { tint: `rgb(0 0 0 / ${t.toFixed(2)})`, ink: WHITE };
 }
 
 /** Selo cheio sobre fundo claro (sacola, perfil em lista, painel): a cor do cartão escurecida até aparecer no branco */
 export function accentOnLight(look: Pick<CardLook, "color">): { fill: string; glyph: string } {
   const fill = pushUntil(look.color, INK, LIGHT_BG, 2);
-  return { fill, glyph: better(fill) };
+  return { fill, glyph: iconOn(fill) };
 }
 
 /**

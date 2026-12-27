@@ -152,7 +152,7 @@ export function GoogleWalletButton({
           disabled={busy}
           aria-busy={busy}
           aria-label="Adicionar à Carteira do Google"
-          className="rounded-full transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-60"
+          className="hit relative rounded-full transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-60"
         >
           <img src="/wallet/adicionar-a-carteira-do-google.svg" alt="" width={372} height={50} className="block h-auto w-[264px] sm:w-[300px] max-w-full" />
         </button>
