@@ -17,7 +17,7 @@ export type Marks = { add: string[]; remove: string[] };
 export const hasOwn = (p: BoardItem, g: Pick<AddonView, "id" | "name">) => p.own.some((o) => o.id === g.id || sameName(o.name, g.name));
 
 /** Quadradinho de marcar; `some` = só uma parte da seção */
-const Box = ({ on, some, off }: { on: boolean; some?: boolean; off?: boolean }) => (
+export const Box = ({ on, some, off }: { on: boolean; some?: boolean; off?: boolean }) => (
   <span
     aria-hidden
     className={cn(

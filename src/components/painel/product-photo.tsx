@@ -1,439 +1,493 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Camera, ImagePlus, Loader2, Trash2, X } from "lucide-react";
+import { AlertTriangle, ImagePlus, Loader2, RotateCcw, Sparkles } from "lucide-react";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Card, CardBody } from "@/components/ui/card";
 import { DraftNotice } from "@/components/ui/draft-notice";
-import { Input } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/misc";
-import { useFormDraft } from "@/components/ui/use-draft";
+import { useBackToClose } from "@/components/ui/use-back-to-close";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
+import type { ImportState } from "@/app/painel/produtos/actions";
+import type { GroupQuestion } from "@/lib/addon-import-server";
+import { looseAddons, type LooseAddon } from "@/lib/addon-suspects";
 import { failureMessage } from "@/lib/safe-action";
-import { mergeRows, readPhotos, repeatedKeys, rowIssue, shrinkPhoto } from "@/lib/product-photo/client";
-import { keepsFrom, nameIndex, placeKey, spotText } from "@/lib/product-photo/names";
+import { isPdfFile, prepareFile, readMenu, repeatedKeys, type MenuSession } from "@/lib/product-photo/client";
+import { photoSummary, type ShopAddons } from "@/lib/product-photo/doubts";
+import { pricedGroup, type PhotoAddons } from "@/lib/product-photo/groups";
+import { MAX_PHOTOS } from "@/lib/product-photo/limits";
+import { keepsFrom, nameIndex, placeKey } from "@/lib/product-photo/names";
 import type { PhotoRow } from "@/lib/product-photo/rows";
 import { importSection } from "@/lib/product-import";
-import { cn } from "@/lib/utils";
+import { normalize } from "@/lib/utils";
 import { catalogWord, type StoreKind } from "@/lib/verticals";
+import { AskWindow } from "./addons/window";
+import { GroupCards, type Change, type Move, type OpenWindow } from "./photo/group-cards";
+import { Pick, type PickedFile } from "./photo/pick";
+import { Progress, type Stage } from "./photo/progress";
+import { Questions } from "./photo/questions";
+import { Section, type RowInfo } from "./photo/row-list";
+import { GroupAsk, LooseList } from "./photo/save-parts";
+import { forgetList, keepList, openList } from "./photo/saved";
+import { sureText } from "./photo/texts";
+import { answer as answerQuestion, answerFirst, askNow, askShop, emptyWork, groupLabel, groupState, groupsOf, hasWork, landedIn, pendingAsks, priceChange, renameSection, rowNotes, rowProblem, takeReading, toAddons, type GroupAnswers, type Work } from "./photo/work";
 import { groupRows, type HeldRow } from "./photo-groups";
 
-type State = { ok: boolean; message: string } | null;
 type Step = "pick" | "reading" | "review" | "done";
+type Answers = NonNullable<GroupAnswers>;
+/** Envio que parou numa pergunta do servidor: continua com o que já foi respondido */
+type Halt = { answers: Answers } & ({ ask: GroupQuestion[]; /** quantas perguntas ao todo */ of: number } | { text: string });
+export type ExistingProduct = { id: string; name: string; section: string; price: number; promoPrice?: number | null; priceType: string; shown?: string; keeps?: boolean; /** cabe numa escolha de adicional (canBeChoice) */ choice?: boolean };
 
-const MAX_PHOTOS = 5;
-/** cada foto tem 75 s no servidor; o navegador espera um pouco mais */
-const WAIT_MS = 90_000;
-const EMPTY = "Não encontrei produtos nessas fotos. Tente uma foto mais de perto, com os nomes e preços legíveis.";
+const EMPTY = "Não encontrei produtos aí. Tente uma foto mais de perto, com os nomes e preços legíveis.";
 const FAIL = "Não consegui ler agora. Tente de novo ou use a planilha.";
+const LEAVE = "Ainda estou lendo. Se sair agora, a leitura para e você vai precisar enviar de novo. Sair desta tela?";
+const OFFLINE = "Sem internet. Confira sua conexão e tente de novo.";
+const offline = () => navigator.onLine === false;
 
+/** Rola até a parte da lista, depois que ela abrir */
+const show = (selector: string) =>
+  requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector(selector)?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })));
+
+/** Cadastro por foto ou PDF: escolher, ler, responder as dúvidas, conferir e preencher a loja com um toque */
 export function ProductPhoto({
   action,
   existing,
+  addons,
   maxProducts,
   storeSlug,
   kind,
 }: {
-  action: (rows: PhotoRow[]) => Promise<State>;
+  action: (rows: PhotoRow[], addons?: PhotoAddons) => Promise<ImportState>;
   /** produtos que a loja já tem */
-  existing: { id: string; name: string; section: string; price: number; priceType: string; shown?: string; keeps?: boolean }[];
+  existing: ExistingProduct[];
+  /** grupos de adicionais que ela já tem */
+  addons: ShopAddons["groups"];
   maxProducts: number | null;
   storeSlug: string;
   kind: StoreKind;
 }) {
   const router = useRouter();
   const [step, setStep] = useState<Step>("pick");
-  const [photos, setPhotos] = useState<string[]>([]);
+  const [stage, setStage] = useState<Stage>("reading");
+  const [files, setFiles] = useState<PickedFile[]>([]);
   const [preparing, setPreparing] = useState(false);
-  const [rows, setRows] = useState<PhotoRow[]>([]);
-  const [state, setState] = useState<State>(null);
-  const [pending, start] = useTransition();
-  const input = useRef<HTMLInputElement>(null);
-  const reading = useRef<AbortController | null>(null);
+  const [work, setWork] = useState<Work>(emptyWork);
+  const [state, setState] = useState<ImportState>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [halt, setHalt] = useState<Halt | null>(null);
+  const [pending, start] = useTransition();
+  const sending = useRef(false);
+  const reading = useRef<AbortController | null>(null);
+  /** as fotos já lidas nesta tela, para a próxima conferência ver todas juntas */
+  const session = useRef<MenuSession | null>(null);
   // saiu da tela no meio da leitura: para a chamada (e o gasto) no servidor
   useEffect(() => () => reading.current?.abort(), []);
 
-  // a lista corrigida fica no aparelho: o voltar do celular sai sem perguntar, e a câmera pode fechar a aba
-  const [answer, setAnswer] = useState<{ ok: boolean } | null>(null);
-  const draft = useFormDraft(
-    `ler-cardapio:${storeSlug}`,
-    { rows },
-    { rows: [] },
-    { rows: (v) => (setRows(v), setStep(v.length ? "review" : "pick")) },
-    answer,
-  );
-  useUnsavedGuard(rows.length > 0 && !pending);
+  const [openSections, setOpenSections] = useState<ReadonlySet<string>>(new Set());
+  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set());
+  const [groupWindow, setGroupWindow] = useState<OpenWindow | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  // linha com o campo Seção em edição: só troca de lugar quando a pessoa sai dela
+  const [held, setHeld] = useState<HeldRow>(null);
+  const [back, setBack] = useState<{ work: Work; text: string; /** o grupo em que os adicionais entraram, para mudar os itens dele */ group?: string } | null>(null);
+
+  // a lista corrigida fica no aparelho: fechar a aba, ou o celular fechar o app, não perde a leitura
+  const [restored, setRestored] = useState(false);
+  const [stored, setStored] = useState(true);
+  const [dropping, setDropping] = useState(false);
+  const kept = useRef(work);
+  const known = useMemo(() => ({ groups: addons, products: existing.map((p) => p.name) }), [addons, existing]);
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    // uma vez só: a página se atualiza por baixo depois de gravar
+    if (opened.current === storeSlug) return;
+    opened.current = storeSlug;
+    const w = openList(storeSlug, kind);
+    if (!w) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- no servidor não há aparelho: só dá para saber depois de montar
+    setWork(askShop(w, known));
+    setStep("review");
+    setRestored(true);
+  }, [storeSlug, kind, known]);
+  useEffect(() => {
+    // a tela que acabou de abrir, ainda vazia, não apaga a que está guardada
+    if (kept.current === work) return;
+    kept.current = work;
+    setStored(keepList(storeSlug, work));
+  }, [work, storeSlug]);
+  const some = hasWork(work);
+  // guardada, a lista não se perde ao sair: só pergunta no meio da leitura ou se ela não coube no aparelho
+  useUnsavedGuard(step === "reading" || (some && !stored && !pending), step === "reading" ? { message: LEAVE } : {});
+  // o Voltar do celular em "Enviar mais uma página" volta para a lista
+  useBackToClose(step === "pick" && some, () => (setState(null), setStep("review")));
+
+  const change: Change = useCallback((fn) => (setState(null), setBack(null), setWork(fn)), []);
+  const move: Move = (text, fn) => {
+    // virou adicional: diz onde entrou, senão a pessoa só descobre no cartão do grupo
+    const land = landedIn(work, fn(work));
+    setState(null);
+    setBack({ work, text: land ? `${text} ${land.text}` : text, group: land?.group });
+    setWork(fn);
+  };
 
   // o que salvar vai fazer com cada linha: a mesma regra do servidor
   const index = useMemo(() => nameIndex(existing), [existing]);
-  const spots = useMemo(() => new Map(rows.map((r) => [r.key, index.place(r)])), [rows, index]);
+  const spots = useMemo(() => new Map(work.items.map((r) => [r.key, index.place(r)])), [work.items, index]);
   const found = [...spots.values()].flatMap((s) => s.match ?? []);
-  const updates = found.filter((p) => !p.keeps).length;
-  const creates = rows.length - found.length;
-  const room = maxProducts == null ? Infinity : Math.max(0, maxProducts - existing.length);
-  const over = Math.max(0, creates - room);
-  const repeated = useMemo(() => repeatedKeys([...spots.values()].map(placeKey)), [spots]);
-  const issueOf = (r: PhotoRow) => rowIssue(r) ?? (repeated.has(placeKey(spots.get(r.key)!)) ? "Nome repetido" : null);
-  const issues = rows.filter((r) => issueOf(r)).length;
-  // linha com o campo Seção em edição: só troca de grupo quando a pessoa sai dela
-  const [held, setHeld] = useState<HeldRow>(null);
-  const groups = useMemo(() => groupRows(rows, held, importSection(kind)), [rows, held, kind]);
+  const matched = useMemo(() => new Set([...spots.values()].flatMap((s) => s.match?.id ?? [])), [spots]);
+  const loose = useMemo(() => looseAddons(existing.filter((p) => p.choice), work.groups.map(pricedGroup), matched), [existing, work.groups, matched]);
+  const outNow = (p: LooseAddon) => work.loose[p.id] ?? p.marked;
+  const out = loose.filter(outNow);
+  /** o que a loja já tem e a lista não mexe: também pode receber um grupo */
+  const others = useMemo(() => existing.filter((p) => !matched.has(p.id) && !loose.some((l) => l.id === p.id)), [existing, matched, loose]);
 
-  const addFiles = async (files: FileList | null) => {
-    if (!files?.length) return;
+  const already = found.length;
+  const creates = work.items.length - found.length;
+  const room = maxProducts == null ? Infinity : Math.max(0, maxProducts - existing.length + out.length);
+  const over = Math.max(0, creates - room);
+  const info = useMemo(() => {
+    const repeated = repeatedKeys([...spots.values()].map(placeKey));
+    const notes = rowNotes(work, kind);
+    return new Map(
+      work.items.map((r): [string, RowInfo] => {
+        const spot = spots.get(r.key)!;
+        const issue = rowProblem(r) ?? (repeated.has(placeKey(spot)) ? "Nome repetido: troque um deles ou tire o que sobra" : null);
+        return [r.key, { issue, note: notes.get(r.key), ...(issue ? { what: null } : priceChange(r, spot)), from: keepsFrom(r.priceType, spot.match?.priceType) }];
+      }),
+    );
+  }, [work, spots, kind]);
+  const priced = [...info.values()].filter((i) => i.was).length;
+  const wrong = [...work.items.filter((r) => info.get(r.key)?.issue).map((r) => r.key), ...work.groups.filter((g) => groupState(work, g).issue).map((g) => g.key)];
+  const sections = useMemo(() => groupRows(work.items, held, importSection(kind)), [work.items, held, kind]);
+  const questions = askNow(work);
+  const must = answerFirst(questions, wrong);
+
+  /** abre e mostra a linha ou o grupo */
+  const goTo = (key: string) => {
+    const at = sections.find(([, list]) => list.some((r) => r.key === key));
+    if (at) {
+      setOpenSections((s) => new Set(s).add(normalize(at[0])));
+      setEditing(key);
+    } else setOpenGroups((s) => new Set(s).add(key));
+    show(`[data-key="${CSS.escape(key)}"]`);
+  };
+
+  const addFiles = async (list: FileList | null) => {
+    if (!list?.length) return;
     setState(null);
     setPreparing(true);
-    const room = MAX_PHOTOS - photos.length;
-    const picked = [...files].slice(0, Math.max(0, room));
-    const out: string[] = [];
-    for (const f of picked) {
+    const free = MAX_PHOTOS - files.length;
+    const ready: PickedFile[] = [];
+    for (const f of [...list].slice(0, Math.max(0, free))) {
       try {
-        out.push(await shrinkPhoto(f));
+        ready.push({ url: await prepareFile(f), name: f.name });
       } catch (e) {
         setState({ ok: false, message: failureMessage(e) });
       }
     }
-    setPhotos((p) => [...p, ...out].slice(0, MAX_PHOTOS));
-    if (files.length > room) setState({ ok: false, message: `Envie no máximo ${MAX_PHOTOS} fotos por vez.` });
+    setFiles((p) => [...p, ...ready].slice(0, MAX_PHOTOS));
+    if (list.length > free) setState({ ok: false, message: `Envie no máximo ${MAX_PHOTOS} arquivos por vez.` });
     setPreparing(false);
-    if (input.current) input.current.value = "";
   };
 
   const read = async () => {
+    if (offline()) return setState({ ok: false, message: OFFLINE });
     const ctrl = new AbortController();
     reading.current = ctrl;
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      ctrl.abort();
-    }, WAIT_MS);
     setState(null);
+    setStage("reading");
     setStep("reading");
-    const r = await readPhotos(photos, ctrl.signal);
-    clearTimeout(timer);
+    const r = await readMenu(
+      files.map((f) => f.url),
+      { signal: ctrl.signal, onStep: setStage, current: some ? { items: work.items, groups: work.groups } : undefined, session: some ? session.current : null, kept: work.kept, gone: work.gone, kind },
+    ).catch(() => ({ error: FAIL }));
+    // a tela já fechou: o rascunho não pode mudar depois
+    if (reading.current !== ctrl) return;
     reading.current = null;
-    if ("items" in r && (r.items.length || rows.length)) {
-      setRows((cur) => mergeRows(cur, r.items));
-      setPhotos([]);
-      setNotice(
-        [
-          !r.items.length && EMPTY,
-          r.unread > 0 && `${r.unread === 1 ? "Uma foto não pôde ser lida" : `${r.unread} fotos não puderam ser lidas`}. Envie de novo só essa(s).`,
-          r.cut && "A lista pode ter ficado incompleta. Envie de novo a última foto, sozinha.",
-        ]
-          .filter(Boolean)
-          .join(" ") || null,
-      );
-      setStep("review");
+    if ("error" in r) {
+      setStep("pick");
+      if (r.error) setState({ ok: false, message: offline() ? OFFLINE : r.error });
       return;
     }
-    setStep("pick");
-    if ("items" in r) setState({ ok: false, message: EMPTY });
-    else if (r.error || timedOut) setState({ ok: false, message: r.error || FAIL });
+    if (!hasWork(r)) {
+      setStep("pick");
+      return setState({ ok: false, message: EMPTY });
+    }
+    session.current = r.session;
+    setWork((w) => askShop(takeReading(w, r, kind), known));
+    setFiles([]);
+    setBack(null);
+    const more = r.items.length + r.groups.length > work.items.length + work.groups.length;
+    setNotice(
+      [
+        some && !more && "Não achei nada novo nesse envio.",
+        r.unread > 0 && `${r.unread === 1 ? "Uma parte não pôde ser lida" : `${r.unread} partes não puderam ser lidas`}. Envie de novo só ${r.unread === 1 ? "ela" : "elas"}.`,
+        r.cut && `A lista pode estar incompleta. ${files.length > 1 || isPdfFile(files[0].url) ? "Envie de novo a última página, sozinha." : "Envie outra foto, só com o final."}`,
+        !r.checked ? "Desta vez não deu para conferir tudo. Dê uma olhada nos preços." : r.guarded && "Fiquei em dúvida em vários itens. Dê uma olhada antes.",
+      ]
+        .filter(Boolean)
+        .join(" ") || null,
+    );
+    setStep("review");
+    window.scrollTo({ top: 0 });
   };
 
-  const update = (key: string, patch: Partial<PhotoRow>) => {
+  const save = (answers: Answers = {}, sure = false) => {
+    if (sending.current) return;
+    sending.current = true;
+    setHalt(null);
     setState(null);
-    // mexeu na linha: o lojista já conferiu, tira o destaque
-    setRows((list) => list.map((r) => (r.key === key ? { ...r, ...patch, unsure: false } : r)));
-  };
-  const remove = (key: string) => setRows((list) => list.filter((r) => r.key !== key));
-
-  const save = () => {
-    draft.clear();
+    setBack(null);
+    setRestored(false);
     start(async () => {
-      let r: State;
+      let r: ImportState;
       try {
-        r = await action(rows);
+        for (;;) {
+          r = await action(work.items, toAddons(work, answers, { remove: out.map((p) => p.id), ...(sure ? { sure } : {}) }));
+          if (r?.code !== "ASK" || !r.ask?.length) break;
+          const next = pendingAsks(work, answers, r.ask);
+          answers = next.answers;
+          if (next.rest.length) {
+            r = { ...r, ask: next.rest };
+            break;
+          }
+        }
       } catch (e) {
         r = { ok: false, message: failureMessage(e) };
       }
+      sending.current = false;
+      // mesmo que a pessoa já tenha saído da tela
+      if (r?.ok) forgetList(storeSlug);
+      if (r?.code === "ASK" && r.ask?.length) return setHalt({ answers, ask: r.ask, of: r.ask.length });
+      if (r?.code === "CONFIRM") return setHalt({ answers, text: r.message });
       setState(r);
-      setAnswer({ ok: r?.ok === true });
-      if (r?.ok) {
-        setStep("done");
-        setPhotos([]);
-        setRows([]);
-        setNotice(null);
-        router.refresh();
-      }
+      if (r?.code === "CHANGED") router.refresh();
+      if (!r?.ok) return;
+      setStep("done");
+      setFiles([]);
+      setWork(emptyWork());
+      session.current = null;
+      setNotice(null);
+      setOpenSections(new Set());
+      setOpenGroups(new Set());
+      window.scrollTo({ top: 0 });
+      router.refresh();
     });
+  };
+  const restart = () => {
+    setDropping(false);
+    setState(null);
+    setNotice(null);
+    setBack(null);
+    session.current = null;
+    setRestored(false);
+    setWork(emptyWork());
+    setStep("pick");
   };
 
   if (step === "done")
     return (
       <Card className="max-w-xl">
         <CardBody className="grid justify-items-start gap-4">
+          <h2 className="text-[22px] font-bold tracking-[-0.02em] text-ink">{kind === "food" ? "Cardápio preenchido" : "Catálogo preenchido"}</h2>
           <FormMessage state={state} />
           <div className="flex flex-wrap gap-2.5">
-            <Link href="/painel/produtos" className={buttonClass("primary", "md")}>
+            <Link href="/painel/produtos" className={buttonClass("primary", "lg")}>
               Ver produtos
             </Link>
-            <Button type="button" variant="secondary" onClick={() => (setState(null), setStep("pick"))}>
-              Cadastrar mais por foto
+            <Button type="button" variant="secondary" size="lg" onClick={() => (setState(null), setStep("pick"))}>
+              Enviar mais
             </Button>
           </div>
-          <p className="text-[13px] text-fg-2">As fotos de cada produto você coloca depois, na edição do produto.</p>
+          <p className="text-[13.5px] text-fg-2">A foto de cada produto você coloca depois, na edição do produto.</p>
         </CardBody>
       </Card>
     );
 
-  if (step === "reading")
-    return (
-      <Card className="max-w-xl">
-        <CardBody className="grid justify-items-center gap-3 py-12 text-center" aria-live="polite">
-          <Loader2 className="size-8 animate-spin text-ink" />
-          <p className="text-[17px] font-semibold text-ink">Lendo suas fotos…</p>
-          <p className="max-w-xs text-[13.5px] text-fg-2">Pode levar até um minuto. Não feche esta tela.</p>
-          <Button type="button" variant="ghost" size="sm" onClick={() => reading.current?.abort()}>
-            Cancelar
-          </Button>
-        </CardBody>
-      </Card>
-    );
+  if (step === "reading") return <Progress stage={stage} onCancel={() => reading.current?.abort()} />;
 
   if (step === "review") {
-    const blocked = pending || issues > 0 || rows.length === 0;
-    const label = pending ? "Salvando…" : `Salvar ${rows.length} produto(s)`;
-    const notes = (
+    const summary = photoSummary(work);
+    const facts = [
+      creates > 0 && (creates === 1 ? "1 item novo" : `${creates} itens novos`),
+      already > 0 && `${already === 1 ? "1 já existe" : `${already} já existem`} (${priced === 0 ? "nenhum preço muda" : priced === 1 ? "1 preço muda" : `${priced} preços mudam`})`,
+      out.length > 0 && (out.length === 1 ? "1 produto sai da loja porque virou adicional" : `${out.length} produtos saem da loja porque viraram adicionais`),
+    ].filter(Boolean);
+    const bar = (
       <>
         {state && <FormMessage state={state} />}
         {over > 0 && (
-          <p className="text-[12.5px] text-coral">
-            Seu plano permite {maxProducts} produtos: {over} novo(s) vão ficar de fora.
+          <p className="px-1 text-[13px] text-danger">
+            Seu plano permite {maxProducts} produtos: {over} {over === 1 ? "novo vai" : "novos vão"} ficar de fora.
           </p>
         )}
-        {issues > 0 && <p className="text-[12.5px] text-coral">Corrija {issues} linha(s) em vermelho para salvar.</p>}
+        {back && (
+          <div role="status" className={`flex items-center justify-between gap-x-2 rounded-[14px] bg-sunken py-1 pl-3.5 pr-1 text-[13.5px] leading-snug text-ink ${back.group ? "flex-wrap" : ""}`}>
+            <span className={`min-w-0 [overflow-wrap:anywhere] ${back.group ? "w-full pr-2.5 pt-2" : ""}`}>{back.text}</span>
+            {back.group && (
+              <button type="button" onClick={() => setGroupWindow({ group: back.group!, what: "items" })} className="-ml-3 inline-flex h-11 shrink-0 items-center rounded-full px-3 font-semibold underline underline-offset-2">
+                Mudar os itens
+              </button>
+            )}
+            <button type="button" onClick={() => (setWork(back.work), setBack(null))} className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3 font-semibold">
+              <RotateCcw className="size-4" /> Desfazer
+            </button>
+          </div>
+        )}
+        {must.length > 0 ? (
+          <Button type="button" size="lg" variant="ink" onClick={() => show(must[0] === questions[0] ? "#duvidas" : `[data-q="${CSS.escape(must[0].id)}"]`)}>
+            {must.length === 1 ? "Falta responder 1 dúvida: ver" : `Falta responder ${must.length} dúvidas: ver`}
+          </Button>
+        ) : wrong.length > 0 ? (
+          <Button type="button" size="lg" variant="ink" onClick={() => goTo(wrong[0])}>
+            {wrong.length === 1 ? "Falta corrigir 1: ver" : `Falta corrigir ${wrong.length}: ver`}
+          </Button>
+        ) : (
+          <Button type="button" size="lg" onClick={() => save()} disabled={pending || !some}>
+            {pending && <Loader2 className="size-4 animate-spin" />}
+            {pending ? "Preenchendo…" : `Preencher meu ${catalogWord(kind)}`}
+          </Button>
+        )}
       </>
     );
     return (
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6">
-        {draft.restored && (
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-6">
+        {restored && (
           <div className="lg:col-span-2">
-            <DraftNotice show title="Lista recuperada" onDiscard={() => (setState(null), setNotice(null), draft.discard())} />
+            <DraftNotice show title="Lista recuperada" label="Continue de onde parou." onDiscard={() => setDropping(true)} />
           </div>
         )}
-        <Card className="lg:sticky lg:top-6 lg:order-2">
-          <CardBody className="grid gap-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-[16px] font-semibold text-ink">Confira antes de salvar</h2>
-              <span className="text-[13px] tabular-nums text-fg-2">
-                {creates} novo(s){updates ? ` · ${updates} atualizado(s)` : ""}
-              </span>
-            </div>
-            <p className="text-[13px] leading-relaxed text-fg-2">
-              Corrija o que a leitura errou e remova o que não quer cadastrar. Linhas em amarelo merecem uma olhada. Se você já tem o
-              produto, a linha avisa e ele é atualizado, sem duplicar. Se for outro produto, mude o nome.
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-[24px] bg-card p-4 shadow-float lg:sticky lg:top-6 lg:order-2 lg:p-5">
+          <div>
+            <p className="flex items-center gap-1.5 text-[13.5px] font-semibold text-mint-deep">
+              <Sparkles className="size-4" aria-hidden /> Pronto
             </p>
-            {notice && (
-              <p className="flex gap-2 rounded-[14px] bg-amber-soft p-3 text-[12.5px] leading-relaxed text-ink">
-                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber" />
-                {notice}
-              </p>
-            )}
-            <div className="hidden gap-2.5 lg:grid">
-              {notes}
-              <Button type="button" size="lg" onClick={save} disabled={blocked}>
-                {pending && <Loader2 className="size-4 animate-spin" />}
-                {label}
-              </Button>
+            <h2 data-summary className="mt-1 text-[22px] font-bold leading-[1.15] tracking-[-0.025em] text-ink">
+              {summary}
+            </h2>
+            <p className="mt-1.5 text-[13.5px] leading-snug text-fg-2">{facts.length ? `${facts.join(" · ")}.` : null} Nada entra na loja antes do seu toque.</p>
+          </div>
+          {notice && (
+            <p role="status" className="flex gap-2 rounded-[14px] bg-amber-soft p-3 text-[13.5px] leading-snug text-amber-deep">
+              <AlertTriangle className="mt-px size-4 shrink-0" aria-hidden />
+              {notice}
+            </p>
+          )}
+          <div className="hidden gap-2.5 lg:grid">{bar}</div>
+          <button type="button" onClick={() => (setState(null), setNotice(null), setStep("pick"))} disabled={pending} className="inline-flex min-h-11 items-center gap-1.5 justify-self-start text-[14px] font-semibold text-ink underline-offset-4 hover:underline">
+            <ImagePlus className="size-[18px]" /> Enviar mais uma página
+          </button>
+        </div>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:order-1">
+          <Questions questions={questions} rows={work.items} onAnswer={(q, e, label) => {
+              // "Vende sozinho": o item precisa de uma seção, e a do grupo não serve
+              const at = e.to === "row" ? (work.groups.find((g) => g.key === e.group)?.choices.findIndex((c) => c.name === e.choice) ?? -1) : -1;
+              if (e.to === "row" && at >= 0) return setGroupWindow({ group: e.group, what: "section", index: at });
+              move(`Resposta: ${label}.`, (w) => answerQuestion(w, q, e));
+            }} onItems={(q) => {
+              const [group, ...next] = groupsOf(work, q);
+              if (group) setGroupWindow({ group, what: "items", next, of: next.length + 1 });
+            }} disabled={pending} />
+          <LooseList list={loose} on={outNow} onMark={(ids, on) => change((w) => ({ ...w, loose: { ...w.loose, ...Object.fromEntries(ids.map((id) => [id, on])) } }))} disabled={pending} />
+          <GroupCards
+            work={work}
+            shop={others}
+            open={openGroups}
+            onOpen={(key, on) =>
+              setOpenGroups((s) => {
+                const n = new Set(s);
+                if (on) n.add(key);
+                else n.delete(key);
+                return n;
+              })
+            }
+            win={groupWindow}
+            onWin={setGroupWindow}
+            onChange={change}
+            onMove={move}
+            disabled={pending}
+          />
+          {sections.length > 0 && (
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5">
+              <div className="px-1">
+                <h2 className="text-[20px] font-bold tracking-[-0.02em] text-ink">Itens</h2>
+                <p className="text-[13.5px] text-fg-2">Se quiser conferir, abra a seção e toque no item.</p>
+              </div>
+              {sections.map(([name, list]) => (
+                <Section
+                  // a chave é a primeira linha: mudar o nome da seção não fecha nem perde o foco
+                  key={list[0].key}
+                  name={name}
+                  rows={list}
+                  work={work}
+                  info={info}
+                  open={openSections.has(normalize(name))}
+                  onToggle={() =>
+                    setOpenSections((s) => {
+                      const n = new Set(s);
+                      if (!n.delete(normalize(name))) n.add(normalize(name));
+                      return n;
+                    })
+                  }
+                  editing={editing}
+                  onEdit={setEditing}
+                  onHold={(h) => {
+                    // saiu da linha: se ela mudou de seção, abre a seção nova junto
+                    const r = !h && held && work.items.find((x) => x.key === held.key);
+                    if (r) setOpenSections((s) => new Set(s).add(normalize(r.section)));
+                    setHeld((cur) => (h && cur?.key === h.key ? cur : h));
+                  }}
+                  onRename={(to) => {
+                    setOpenSections((s) => new Set(s).add(normalize(to)));
+                    change((w) => renameSection(w, name, to));
+                  }}
+                  onChange={change}
+                  onMove={move}
+                  disabled={pending}
+                />
+              ))}
             </div>
-            <button
-              type="button"
-              onClick={() => (setState(null), setNotice(null), setStep("pick"))}
-              disabled={pending}
-              className="inline-flex min-h-11 items-center gap-1.5 justify-self-start text-[13.5px] font-semibold text-ink lg:justify-self-center"
-            >
-              <ImagePlus className="size-4" /> Adicionar mais fotos
-            </button>
-          </CardBody>
-        </Card>
-        <div className="grid gap-5 lg:order-1">
-          {groups.map(([section, list]) => (
-            <section key={section} className="grid gap-2">
-              <h3 className="px-1 text-[12px] font-semibold uppercase tracking-wide text-fg-3">
-                {section} <span className="font-medium tabular-nums">· {list.length}</span>
-              </h3>
-              {list.map((r) => {
-                const issue = issueOf(r);
-                const spot = spots.get(r.key)!;
-                const what = issue ? null : spotText(r, spot);
-                return (
-                  <div
-                    key={r.key}
-                    data-row
-                    onBlur={(e) => {
-                      if (!e.currentTarget.contains(e.relatedTarget)) setHeld(null);
-                    }}
-                    className={cn(
-                      "grid gap-2 rounded-[18px] border p-3 sm:grid-cols-[minmax(0,1fr)_150px_170px_44px] sm:items-center",
-                      issue ? "border-coral/60 bg-card" : r.unsure ? "border-amber/50 bg-amber-soft" : "border-line bg-card",
-                    )}
-                  >
-                    <div className="flex items-start gap-2 sm:contents">
-                      <Input
-                        aria-label="Nome"
-                        value={r.name}
-                        maxLength={80}
-                        onChange={(e) => update(r.key, { name: e.target.value })}
-                        className="flex-1 font-medium"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => remove(r.key)}
-                        aria-label={`Remover ${r.name}`}
-                        className="grid size-11 shrink-0 place-items-center rounded-[12px] text-fg-3 hover:bg-sunken hover:text-coral sm:col-start-4 sm:row-start-1"
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2 sm:contents">
-                      <label className="flex h-11 items-center gap-1.5 rounded-[12px] border border-line-2 bg-card px-3 focus-within:border-ink focus-within:ring-4 focus-within:ring-ink/[.06]">
-                        <span className="shrink-0 text-[12.5px] text-fg-3">{keepsFrom(r.priceType, spot.match?.priceType) ? "a partir de" : "R$"}</span>
-                        <input
-                          aria-label="Preço"
-                          inputMode="decimal"
-                          value={r.price}
-                          placeholder="0,00"
-                          onChange={(e) => update(r.key, { price: e.target.value.slice(0, 14) })}
-                          className="w-full min-w-0 bg-transparent text-[14px] tabular-nums text-ink outline-none placeholder:text-fg-3"
-                        />
-                      </label>
-                      <Input
-                        aria-label="Seção"
-                        value={r.section}
-                        maxLength={40}
-                        onFocus={() => setHeld((h) => (h?.key === r.key ? h : { key: r.key, section: r.section }))}
-                        onChange={(e) => update(r.key, { section: e.target.value })}
-                      />
-                    </div>
-                    <Input
-                      aria-label="Descrição"
-                      value={r.description}
-                      maxLength={400}
-                      placeholder="Descrição (opcional)"
-                      onChange={(e) => update(r.key, { description: e.target.value })}
-                      className="sm:col-span-3"
-                    />
-                    {(issue || r.unsure || what) && (
-                      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] sm:col-span-4">
-                        {issue && <span className="font-semibold text-coral">{issue}</span>}
-                        {!issue && r.unsure && (
-                          <span className="inline-flex items-center gap-1 font-medium text-ink">
-                            <AlertTriangle className="size-3.5 text-amber" /> Confira
-                          </span>
-                        )}
-                        {what && <span className={spot.match ? "text-fg-2" : "font-medium text-ink"}>{what}</span>}
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-            </section>
-          ))}
+          )}
         </div>
-        <div data-save-bar className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 grid gap-1.5 rounded-[20px] bg-card p-2.5 shadow-pop lg:hidden">
-          <div className="grid gap-1 px-1">{notes}</div>
-          <Button type="button" onClick={save} disabled={blocked}>
-            {pending && <Loader2 className="size-4 animate-spin" />}
-            {label}
-          </Button>
+        <div data-save-bar className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 grid grid-cols-[minmax(0,1fr)] gap-2 rounded-[24px] bg-card p-2.5 shadow-pop lg:hidden">
+          {bar}
         </div>
+        {halt && "ask" in halt && (
+          <GroupAsk
+            key={halt.ask[0].key}
+            ask={halt.ask[0]}
+            // dois grupos de mesmo nome na lista: diz de qual é a pergunta
+            label={work.groups.filter((g) => g.key === halt.ask[0].key).map((g) => groupLabel(work, g))[0]}
+            at={halt.of - halt.ask.length + 1}
+            of={halt.of}
+            onClose={() => setHalt(null)}
+            onAnswer={(to) => {
+              const [q, ...others] = halt.ask;
+              const { answers, rest } = pendingAsks(work, { ...halt.answers, [q.key]: to === "new" ? { into: "new" } : { into: q.id, rev: q.rev } }, others);
+              if (rest.length) setHalt({ ...halt, answers, ask: rest });
+              else save(answers);
+            }}
+          />
+        )}
+        {dropping && <AskWindow title={`Jogar fora ${work.items.length ? (work.items.length === 1 ? "o item lido" : `os ${work.items.length} itens lidos`) : "a lista"}?`} text="O que foi lido e corrigido se perde. A loja não muda." yes="Jogar fora" onAnswer={(yes) => (yes ? restart() : setDropping(false))} />}
+        {halt && "text" in halt && <AskWindow text={halt.text} yes="Sim, pode mudar" {...sureText(halt.text)} onAnswer={(yes) => (yes ? save(halt.answers, true) : setHalt(null))} />}
       </div>
     );
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6">
-      <Card>
-        <CardBody className="grid gap-4">
-          {rows.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] bg-sunken px-3 py-2 text-[13px] text-fg-2">
-              <span>
-                {rows.length} produto(s) esperando sua conferência. As fotos novas entram na mesma lista.
-              </span>
-              <button type="button" onClick={() => setStep("review")} className="min-h-11 font-semibold text-ink underline underline-offset-2">
-                Voltar para a lista
-              </button>
-            </div>
-          )}
-          {state && <FormMessage state={state} />}
-          <input ref={input} type="file" accept="image/*" multiple className="hidden" onChange={(e) => addFiles(e.target.files)} />
-          {photos.length === 0 ? (
-            <button
-              type="button"
-              onClick={() => input.current?.click()}
-              disabled={preparing}
-              className="grid justify-items-center gap-2 rounded-[18px] border-[1.5px] border-dashed border-line-2 px-4 py-10 text-center transition-colors hover:border-ink hover:bg-sunken/40 lg:py-16"
-            >
-              <span className="grid size-14 place-items-center rounded-full border-[1.5px] border-ink text-ink">
-                {preparing ? <Loader2 className="size-6 animate-spin" /> : <Camera className="size-6" />}
-              </span>
-              <span className="mt-1 text-[16px] font-semibold text-ink">Tirar ou escolher fotos</span>
-              <span className="max-w-xs text-[13px] leading-relaxed text-fg-2">
-                Até {MAX_PHOTOS} fotos. Se tiver várias páginas, uma foto por página.
-              </span>
-            </button>
-          ) : (
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-              {photos.map((src, i) => (
-                <div key={i} className="relative aspect-[3/4] overflow-hidden rounded-[14px] border border-line bg-sunken">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- prévia local (data URL) */}
-                  <img src={src} alt={`Foto ${i + 1}`} className="size-full object-cover" />
-                  <button
-                    type="button"
-                    aria-label={`Remover foto ${i + 1}`}
-                    onClick={() => setPhotos((p) => p.filter((_, k) => k !== i))}
-                    className="absolute right-0 top-0 grid size-11 place-items-center"
-                  >
-                    <span className="grid size-7 place-items-center rounded-full bg-black/80 text-white">
-                      <X className="size-4" />
-                    </span>
-                  </button>
-                </div>
-              ))}
-              {photos.length < MAX_PHOTOS && (
-                <button
-                  type="button"
-                  onClick={() => input.current?.click()}
-                  disabled={preparing}
-                  aria-label="Adicionar foto"
-                  className="grid aspect-[3/4] place-items-center rounded-[14px] border-[1.5px] border-dashed border-line-2 text-fg-2 transition-colors hover:border-ink hover:text-ink"
-                >
-                  {preparing ? <Loader2 className="size-5 animate-spin" /> : <ImagePlus className="size-5" />}
-                </button>
-              )}
-            </div>
-          )}
-          <Button type="button" size="lg" onClick={read} disabled={photos.length === 0 || preparing}>
-            Ler {photos.length > 1 ? `${photos.length} fotos` : "foto"}
-          </Button>
-        </CardBody>
-      </Card>
-      <Card>
-        <CardBody className="grid gap-3">
-          <h2 className="text-[16px] font-semibold text-ink">Como funciona</h2>
-          <ol className="grid gap-3 text-[13.5px] leading-relaxed text-fg-2">
-            {[
-              ["Fotografe", `${kind === "food" ? "Cardápio, tabela" : "Tabela de preços"}, quadro na parede, print da lista do WhatsApp ou a prateleira.`],
-              ["Confira", "A lista vem pronta. Corrija o que precisar; o que faltar preço fica marcado."],
-              ["Salve", `Os produtos entram no ${catalogWord(kind)}. As fotos de cada um você coloca depois.`],
-            ].map(([t, d], i) => (
-              <li key={t} className="flex gap-3">
-                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-ink text-[12px] font-semibold text-on-ink">{i + 1}</span>
-                <span>
-                  <b className="font-semibold text-ink">{t}.</b> {d}
-                </span>
-              </li>
-            ))}
-          </ol>
-          <p className="rounded-[14px] bg-sunken p-3 text-[12.5px] leading-relaxed text-fg-2">
-            <b className="font-semibold text-ink">Dica:</b> foto de frente, com boa luz e os preços legíveis.
-          </p>
-        </CardBody>
-      </Card>
-    </div>
+    <Pick files={files} preparing={preparing} onFiles={addFiles} onRemove={(i) => setFiles((p) => p.filter((_, k) => k !== i))} onRead={read} kind={kind}>
+      {some && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] bg-sunken px-3.5 py-2 text-[13.5px] text-fg-2">
+          <span>{photoSummary(work)} esperando você. O que enviar agora entra na mesma lista.</span>
+          <button type="button" onClick={() => (setState(null), setStep("review"))} className="min-h-11 font-semibold text-ink underline underline-offset-2">
+            Voltar para a lista
+          </button>
+        </div>
+      )}
+      {state && <FormMessage state={state} />}
+    </Pick>
   );
 }

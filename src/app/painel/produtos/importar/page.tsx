@@ -18,7 +18,7 @@ export default async function ImportarProdutosPage() {
   const { store } = await requireMerchant();
   const [limits, products] = await Promise.all([
     getStoreLimits(store.id),
-    db.product.findMany({ where: { storeId: store.id }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }], select: { name: true, options: true, measure: true } }),
+    db.product.findMany({ where: { storeId: store.id }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }], select: { name: true, price: true, options: true, measure: true } }),
   ]);
   const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
   const serviceKind = storeServiceKind({ ...store, categorySlug: store.category.slug });

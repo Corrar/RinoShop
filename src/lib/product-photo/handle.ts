@@ -1,53 +1,66 @@
-import type { PhotoImage, PhotoReading } from "./agent";
+import type { PhotoReading } from "./agent";
+import { readSources, type PhotoSource } from "./files";
+import { MAX_BODY } from "./limits";
+
+export { MAX_BODY, MAX_PHOTOS } from "./limits";
 
 /** peças trocáveis da rota (nos testes, falsas) */
 export type PhotoDeps = {
   enabled: () => boolean;
-  /** conta as leituras (uma por foto: cada foto é uma chamada ao modelo); false = acima do limite */
-  limit: (userId: string, photos: number) => Promise<boolean>;
+  /** conta as leituras (cada foto, ou cada 2 páginas do PDF, é uma chamada ao modelo); false = acima do limite */
+  limit: (userId: string, units: number) => Promise<boolean>;
+  /** devolve as leituras que `limit` contou: a IA não respondeu */
+  back: (userId: string, units: number) => Promise<void>;
+  /** conta o pedido antes de abrir os arquivos, mesmo que depois eles não sirvam; não gasta leitura. false = pedidos demais */
+  tries: (userId: string) => Promise<boolean>;
   /** loja do lojista ainda pode usar o Vitraa (não recusada, suspensa nem excluída) */
   active: (userId: string) => Promise<boolean>;
-  ask: (images: PhotoImage[], signal?: AbortSignal) => Promise<PhotoReading | null>;
+  ask: (sources: PhotoSource[], signal?: AbortSignal) => Promise<PhotoReading | null>;
+  /** bilhete que dá direito a uma conferência destes arquivos (ticket.ts) */
+  ticket: (userId: string, sources: PhotoSource[]) => string;
 };
 
 export type PhotoRequest = { length: number; read: () => Promise<unknown>; signal?: AbortSignal };
 
-/** até 5 fotos reduzidas a 1568 px pelo navegador */
-export const MAX_PHOTOS = 5;
-export const MAX_BODY = 4_000_000;
-const MAX_DATA = 2_000_000;
-const DATA_URL = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/;
-
-type Result = { status: number; json: PhotoReading | { error: string } };
+type Result = { status: number; json: (PhotoReading & { ticket: string; units: number }) | { error: string } };
 
 const OFF = "A leitura por foto está desligada agora. Use a planilha ou cadastre um por um.";
-const LIMIT = "Você usou muitas leituras seguidas. Tente de novo daqui a pouco.";
-const FAIL = "Não consegui ler agora. Tente de novo ou use a planilha.";
+const TRIES = "Você usou muitas leituras seguidas. Tente de novo daqui a pouco.";
+/** a cota pode ser da hora ou do dia, e um envio menor ainda pode caber */
+const LIMIT = "Você chegou ao limite de leituras por agora. Envie menos fotos ou tente mais tarde.";
+const FAIL = "Não consegui ler agora. Tente de novo com uma parte do cardápio por foto ou use a planilha.";
 
-/** Lê os produtos das fotos. As conferências baratas vêm antes de ler o corpo e de chamar a IA. */
-export async function handlePhotoRequest(user: { id: string; role: string } | null, req: PhotoRequest, deps: PhotoDeps): Promise<Result> {
-  if (!user) return { status: 401, json: { error: "Sua sessão expirou. Entre de novo." } };
-  if (user.role !== "MERCHANT" && user.role !== "ADMIN") return { status: 403, json: { error: "Só lojistas podem cadastrar produtos." } };
+type Login = { id: string; role: string } | null;
+type Refused = { status: number; json: { error: string } };
+
+/** As conferências baratas, antes de ler o corpo e de chamar a IA; iguais na leitura e na conferência */
+export async function refuseEarly(user: Login, length: number, max: number, deps: Pick<PhotoDeps, "enabled" | "active" | "tries">): Promise<Refused | null> {
+  const no = (status: number, error: string) => ({ status, json: { error } });
+  if (!user) return no(401, "Sua sessão expirou. Entre de novo.");
+  if (user.role !== "MERCHANT" && user.role !== "ADMIN") return no(403, "Só lojistas podem cadastrar produtos.");
   // o navegador sempre manda o tamanho; sem ele, o corpo poderia ser lido sem limite
-  if (!Number.isFinite(req.length) || req.length <= 0) return { status: 411, json: { error: "Pedido sem tamanho." } };
-  if (req.length > MAX_BODY + 4096) return { status: 413, json: { error: "Fotos grandes demais. Envie menos fotos por vez." } };
-  if (!deps.enabled()) return { status: 503, json: { error: OFF } };
-  if (user.role === "MERCHANT" && !(await deps.active(user.id)))
-    return { status: 403, json: { error: "Sua loja não está ativa no Vitraa. Fale com o suporte." } };
+  if (!Number.isFinite(length) || length <= 0) return no(411, "Pedido sem tamanho.");
+  if (length > max + 4096) return no(413, "Fotos grandes demais. Envie menos fotos por vez.");
+  if (!deps.enabled()) return no(503, OFF);
+  if (user.role === "MERCHANT" && !(await deps.active(user.id))) return no(403, "Sua loja não está ativa no Vitraa. Fale com o suporte.");
+  if (!(await deps.tries(user.id))) return no(429, TRIES);
+  return null;
+}
 
+/** Lê os produtos e os grupos de adicionais das fotos e do PDF. */
+export async function handlePhotoRequest(user: Login, req: PhotoRequest, deps: PhotoDeps): Promise<Result> {
+  const refused = await refuseEarly(user, req.length, MAX_BODY, deps);
+  if (refused || !user) return refused!;
   const body = await req.read().catch(() => null);
-  const list = (body as { images?: unknown } | null)?.images;
-  const images: PhotoImage[] = [];
-  if (Array.isArray(list) && list.length >= 1 && list.length <= MAX_PHOTOS)
-    for (const s of list) {
-      const m = typeof s === "string" && s.length <= MAX_DATA ? DATA_URL.exec(s) : null;
-      if (!m) break;
-      images.push({ data: m[2], mediaType: m[1] as PhotoImage["mediaType"] });
-    }
-  if (!Array.isArray(list) || !images.length || images.length !== list.length) return { status: 400, json: { error: "Fotos inválidas." } };
+  const files = readSources((body as { images?: unknown } | null)?.images);
+  if (!files.ok) return { status: files.status, json: { error: files.error } };
 
-  if (!(await deps.limit(user.id, images.length))) return { status: 429, json: { error: LIMIT } };
-  const reading = await deps.ask(images, req.signal);
-  if (!reading) return { status: 502, json: { error: FAIL } };
-  return { status: 200, json: reading };
+  if (!(await deps.limit(user.id, files.units))) return { status: 429, json: { error: LIMIT } };
+  const reading = await deps.ask(files.sources, req.signal);
+  if (!reading) {
+    // quem cancelou no meio não recebe de volta: seria leitura de graça
+    if (!req.signal?.aborted) await deps.back(user.id, files.units);
+    return { status: 502, json: { error: FAIL } };
+  }
+  return { status: 200, json: { ...reading, ticket: deps.ticket(user.id, files.sources), units: files.units } };
 }

@@ -1,18 +1,22 @@
 import type { Metadata } from "next";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { daysText } from "@/lib/made-to-order";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { ArrowDownUp, Camera, ChevronRight, ListPlus, ScanText, ClipboardList, FileSpreadsheet, Images, ListChecks, Plus, Search, X } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { itemsText, priceOptions } from "@/lib/addons";
+import { NOT_ADDONS_COOKIE, convertItem } from "@/lib/addon-convert";
 import { addonExamples, type AddonExample } from "@/lib/addon-examples";
+import { addonSuspects } from "@/lib/addon-suspects";
 import { getStoreLimits } from "@/lib/billing";
 import { productPhotoEnabled } from "@/lib/product-photo/enabled";
 import { db } from "@/lib/db";
-import { money } from "@/lib/format";
 import { priceText, promoLabel, promoOf, referenceText, shownPrice } from "@/lib/price-type";
 import { cn, normalize } from "@/lib/utils";
 import { productEmoji } from "@/lib/visuals";
+import { ConvertAddons } from "@/components/painel/addons/convert";
+import { PhotoWaiting } from "@/components/painel/photo/waiting";
 import { ItemArt } from "@/components/site/item-art";
 import { AvailabilityToggle } from "@/components/painel/availability-toggle";
 import { TagPill } from "@/app/(site)/perfil/parts";
@@ -55,7 +59,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
     db.product.findMany({
       where: { storeId: store.id },
       // a mesma ordem da vitrine: o lojista vê aqui o que o cliente vê lá
-      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
       include: { stockAlerts: { select: { id: true }, take: 1 } },
     }),
     getStoreLimits(store.id),
@@ -71,6 +75,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
   const inline = ready.items != null || isServiceStore(about) ? ready.first : null;
   // quem vende pelo trabalho pronto começa pelas fotos; sob consulta não precisa cadastrar nada
   const byWorks = empty && !store.catalogOnRequest && worksFirst(about);
+  const photoFirst = empty && !byWorks && inline != null && productPhotoEnabled();
   const works = byWorks ? await db.portfolioItem.count({ where: { storeId: store.id } }) : 0;
 
   const sales = new Map(products.map((p) => [p.id, saleView(p, byId, storeKind)]));
@@ -99,6 +104,10 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
 
   const forSale = products.filter((p) => p.available).length - stuck.length;
 
+  // adicional cadastrado como produto (cardápio importado, planilha): oferece transformar
+  const suspects = filterKey === "todos" && !q ? addonSuspects(products, storeKind) : null;
+  const notAddons = suspects != null && (await cookies()).get(NOT_ADDONS_COOKIE)?.value === suspects.key;
+
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
       <header className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
@@ -121,7 +130,14 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
               </Link>
             )}
           </div>
-        ) : empty && !store.catalogOnRequest ? null : ( // loja vazia: os caminhos ficam embaixo do começo
+        ) : empty && !store.catalogOnRequest ? (
+          // loja vazia: os caminhos ficam embaixo do começo; só a foto vem antes da lista pronta, que é comprida
+          photoFirst && (
+            <Link href="/painel/produtos/foto" className={btn("dark")}>
+              <ScanText /> {photoLabel(storeKind)}
+            </Link>
+          )
+        ) : (
           <div className="flex flex-wrap gap-2.5 sm:shrink-0">
             {products.length > 1 && (
               <Link href="/painel/produtos/organizar" className={btn("line")}>
@@ -148,6 +164,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
         )}
       </header>
 
+      {productPhotoEnabled() && <PhotoWaiting storeSlug={store.slug} />}
       <SavedToast message={productSaved(sp.salvo, store.status, storeKind)} />
 
       {products.length > 0 && (
@@ -157,6 +174,8 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
           <Stat label="Sem foto" value={noPhoto.length} alert={noPhoto.length > 0} href={noPhoto.length > 0 ? href("semfoto") : undefined} />
         </div>
       )}
+
+      <ConvertAddons storeId={store.id} suspects={suspects} items={suspects ? products.map((p, i) => convertItem(p, i, productEmoji(p, store.category))) : []} dismissed={notAddons} place="produtos" />
 
       {(products.length > 0 || addons.length > 0) && <AddonsLink groups={addons} stuck={stuck.length} stuckIn={stuckIn} example={addonExamples({ kind: storeKind, categorySlug: store.category.slug, serviceKind: cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category.slug) })[0]} />}
 
@@ -172,7 +191,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
       {store.catalogOnRequest && products.length > 0 && <OnRequestNote withOffers />}
 
       {products.length === 0 ? (
-        store.catalogOnRequest ? <OnRequestNote withOffers={false} /> : <EmptyCatalog photoOn={productPhotoEnabled()} kind={storeKind} start={byWorks || inline ? { works: !byWorks && storeKind !== "food" } : null} list={ready.first && (byWorks || !inline) ? (byWorks ? "Escolher numa lista pronta" : "Presto serviços: ver lista pronta") : null} />
+        store.catalogOnRequest ? <OnRequestNote withOffers={false} /> : <EmptyCatalog photoOn={productPhotoEnabled() && !photoFirst} kind={storeKind} start={byWorks || inline ? { works: !byWorks && storeKind !== "food" } : null} list={ready.first && (byWorks || !inline) ? (byWorks ? "Escolher numa lista pronta" : "Presto serviços: ver lista pronta") : null} />
       ) : (
         <>
           {/* busca + filtros com contagem */}
@@ -299,6 +318,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
   );
 }
 
+const photoLabel = (kind: StoreKind) => (kind === "food" ? "Ler cardápio por foto" : "Ler tabela por foto");
 const SURFACE = "rounded-[28px] bg-card shadow-float";
 
 /** Botão em pílula: escuro (principal) ou contornado */
@@ -476,7 +496,7 @@ function EmptyCatalog({ photoOn, kind, start, list }: { photoOn: boolean; kind: 
       )}
       {photoOn && (
         <Link href="/painel/produtos/foto" className={btn("line")}>
-          <ScanText /> {kind === "food" ? "Ler cardápio por foto" : "Ler tabela por foto"}
+          <ScanText /> {photoLabel(kind)}
         </Link>
       )}
       <Link href="/painel/produtos/importar" className={btn("line")}>

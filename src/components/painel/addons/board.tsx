@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowDownUp, ArrowLeft, ArrowUp, Copy, Layers2, ListChecks, Loader2, Pencil, Plus, Search, Trash2, Undo2, Unlink, X } from "lucide-react";
 import { changeOwn, createGroup, deleteGroup, duplicateGroup, mergeGroups, removeChoice, restoreGroup, saveChoice, saveGroup, setChoiceOff, setGroupItems, sortGroups, type AddonResult } from "@/app/painel/produtos/adicionais/actions";
@@ -39,7 +39,7 @@ const some = (names: string[], n: number) => (names.length > n + 1 ? `${names.sl
  * Painel › Produtos › Adicionais. Cada toque grava na hora: a tela muda antes da resposta e volta sozinha se der
  * errado (useOptimistic sobre o que veio do servidor), e o aviso no pé da tela deixa desfazer.
  */
-export function AddonsBoard({ groups: stored, products, repeats, examples, withMinutes, sampleItem }: { groups: AddonView[]; products: BoardItem[]; repeats: RepeatSet[]; examples: AddonExample[]; withMinutes: boolean; /** nome de um item, para o exemplo da página vazia */ sampleItem: string }) {
+export function AddonsBoard({ groups: stored, products, repeats, examples, withMinutes, sampleItem, notice }: { /** produtos que parecem adicionais (convert.tsx) */ notice?: ReactNode; groups: AddonView[]; products: BoardItem[]; repeats: RepeatSet[]; examples: AddonExample[]; withMinutes: boolean; /** nome de um item, para o exemplo da página vazia */ sampleItem: string }) {
   const router = useRouter();
   const [, start] = useTransition();
   const [groups, patch] = useOptimistic(stored, (all: AddonView[], p: Patch) => p(all));
@@ -279,6 +279,8 @@ export function AddonsBoard({ groups: stored, products, repeats, examples, withM
           )}
         </div>
       </header>
+
+      {notice}
 
       {!creating && hasText(draft) && (
         <section aria-label="Grupo não terminado" className={cn(SURFACE, "grid grid-cols-[minmax(0,1fr)] gap-3 p-4 sm:flex sm:items-center sm:px-5")}>

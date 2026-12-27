@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { fitSize, mergeRows, repeatedKeys, rowIssue } from "@/lib/product-photo/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fitSize, mergeReading, mergeRows, repeatedKeys, rowIssue, shrinkPhoto } from "@/lib/product-photo/client";
+import { MAX_BODY } from "@/lib/product-photo/limits";
 import { groupRows } from "@/components/painel/photo-groups";
 import type { PhotoRow } from "@/lib/product-photo/rows";
 
@@ -15,10 +16,42 @@ const row = (over: Partial<PhotoRow> = {}): PhotoRow => ({
 });
 
 describe("fitSize", () => {
-  it("reduz o lado maior a 1568 px mantendo a proporção e nunca aumenta", () => {
-    expect(fitSize(4000, 3000)).toEqual({ w: 1568, h: 1176 });
-    expect(fitSize(3000, 4000)).toEqual({ w: 1176, h: 1568 });
-    expect(fitSize(800, 600)).toEqual({ w: 800, h: 600 });
+  /** o que o modelo gasta para ver a imagem: um por quadro de 28 px */
+  const blocks = ({ w, h }: { w: number; h: number }) => Math.ceil(w / 28) * Math.ceil(h / 28);
+
+  it("print de celular vai inteiro, sem perder detalhe", () => {
+    for (const [w, h] of [[1080, 2400], [1170, 2532], [800, 600]]) expect(fitSize(w, h)).toEqual({ w, h });
+  });
+  it("foto de câmera fica no maior tamanho que o modelo vê, na mesma proporção", () => {
+    for (const [w, h] of [[4000, 3000], [3000, 4000], [4032, 2268], [1440, 3200], [12000, 9000], [3000, 3000]]) {
+      const r = fitSize(w, h);
+      expect(Math.max(r.w, r.h)).toBeLessThanOrEqual(2576);
+      expect(blocks(r)).toBeLessThanOrEqual(4784);
+      expect(Math.max(r.w, r.h) === 2576 || blocks(r) > 4600).toBe(true);
+      expect(Math.abs(r.w / r.h - w / h)).toBeLessThan(0.01);
+    }
+    expect(fitSize(20000, 10)).toEqual({ w: 2576, h: 1 });
+  });
+});
+
+describe("shrinkPhoto", () => {
+  /** tela falsa: `weight` = letras por ponto da imagem na qualidade 1 */
+  const fake = (w: number, h: number, weight: number) => {
+    vi.stubGlobal("createImageBitmap", async () => ({ width: w, height: h, close() {} }));
+    const canvas = { width: 0, height: 0, getContext: () => ({ fillRect() {}, drawImage() {} }), toDataURL: (_: string, q: number) => `${canvas.width}x${canvas.height}@${q}`.padEnd(Math.round(canvas.width * canvas.height * weight * q), " ") };
+    vi.stubGlobal("document", { createElement: () => canvas });
+    return shrinkPhoto(new Blob() as File);
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("cinco fotos cheias de detalhe cabem num envio só", async () => {
+    const one = await fake(4000, 3000, 0.4);
+    expect(one.length * 5).toBeLessThan(MAX_BODY - 10_000);
+    expect((await fake(1080, 2400, 0.2)).trim()).toBe("1080x2400@0.85");
+  });
+  it("só diminui para o tamanho de antes quando baixar a qualidade não basta", async () => {
+    expect((await fake(4000, 3000, 0.7)).trim()).toBe("1568x1176@0.85");
+    await expect(fake(4000, 3000, 9)).rejects.toThrow("pesada demais");
   });
 });
 
@@ -70,6 +103,20 @@ describe("mergeRows", () => {
     const guardada = mergeRows([], [row({ key: "r0", name: "Bolo" }), row({ key: "r1", name: "Torta" })]);
     const out = mergeRows(guardada, [row({ key: "r0", name: "Pudim" }), row({ key: "r1", name: "Pavê" })]);
     expect(new Set(out.map((r) => r.key)).size).toBe(4);
+  });
+});
+
+describe("mergeReading", () => {
+  const merge = (cur: Partial<PhotoRow>, over: Partial<PhotoRow>, kept: string[] = []) => mergeReading({ items: [row(cur)], groups: [] }, { items: [row(over)], groups: [] }, kept).items;
+  it("outro preço para um item que já está na lista vira pergunta, e o da lista fica", () => {
+    expect(merge({}, { price: "20,00" })).toEqual([row({ alt: "20,00", unsure: true })]);
+    expect(merge({ price: "" }, {})).toEqual([row({ unsure: true })]);
+    expect(merge({}, {})).toEqual([row()]);
+    expect(merge({}, { price: "20,00" }, ["r0"])).toEqual([row()]);
+  });
+  it("terceiro preço e linha sem nome entram como linhas novas", () => {
+    expect(merge({ alt: "20,00" }, { price: "21,00" }).map((r) => [r.name, r.price])).toEqual([["X-Burger", "18,90"], ["X-Burger (Lanches)", "21,00"]]);
+    expect(merge({ name: "" }, { name: "" })).toHaveLength(2);
   });
 });
 

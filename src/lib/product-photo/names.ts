@@ -13,6 +13,16 @@ const NAME_MAX = 80;
 /** seções que o app põe quando ninguém escolhe: não separam um produto do outro */
 const NOBODY_CHOSE = new Set(["", DEFAULT_SECTION, "Catálogo", "Destaques", NO_SECTION].map(normalize));
 
+/** "Pastel de carne" em "Pastéis" -> "carne": sem o tipo que a seção já diz. O nome de sempre quando não é o caso */
+function coreName(name: string, section: string): string {
+  const [type, ...rest] = normalize(name).split(" ");
+  const word = normalize(section).split(" ")[0].replace(/oes$/, "ao");
+  // singular e plural: "pastel" e "pasteis", "pizza" e "pizzas"
+  const said = type.length > 3 && Math.abs(word.length - type.length) <= 2 && word.startsWith(type.slice(0, -1));
+  if (said && /^d[eoa]s?$/.test(rest[0] ?? "")) rest.shift();
+  return said && rest.length ? rest.join(" ") : normalize(name);
+}
+
 type Named = { name: string; section: string };
 export type Spot<P> = {
   /** nome com que a linha fica */
@@ -50,6 +60,11 @@ export function nameIndex<P extends Named>(products: readonly P[]) {
       if (!match && sec && name.trim().endsWith(")") && key.endsWith(` ${sec}`)) match = same[0] ?? inSection(byName.get(key.slice(0, -sec.length - 1)) ?? []);
       if (match) return { name, match, byNameOnly: false, other: null };
       const loose = same.find((p) => NOBODY_CHOSE.has(sec) || NOBODY_CHOSE.has(normalize(p.section)));
+      // a loja cadastrou só o sabor, e a foto traz o nome inteiro (ou o contrário): é o mesmo, se só um serve
+      if (!same.length && !NOBODY_CHOSE.has(sec)) {
+        const alike = products.filter((p) => normalize(p.section) === sec && coreName(p.name, p.section) === coreName(name, section));
+        if (alike.length === 1) return { name, match: alike[0], byNameOnly: false, other: null };
+      }
       if (loose || !same.length) return { name, match: loose ?? null, byNameOnly: Boolean(loose), other: null };
       const full = withSection(name, section);
       return { name: full, match: byName.get(normalize(full))?.[0] ?? null, byNameOnly: false, other: same[0] };

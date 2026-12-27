@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanPhotoItems, PHOTO_MAX_ROWS, validatePhotoRows, type PhotoRow } from "@/lib/product-photo/rows";
+import { cleanPhotoItems, cleanPhotoReading, PHOTO_MAX_ROWS, validatePhotoRows, type PhotoRow } from "@/lib/product-photo/rows";
 
 const item = (over: Record<string, unknown> = {}) => ({
   name: "X-Burger",
@@ -58,10 +58,41 @@ describe("cleanPhotoItems", () => {
     expect(s.section).toHaveLength(40);
   });
 
-  it("descarta nome curto e junta repetidos (sem caixa e acento)", () => {
-    const out = cleanPhotoItems([item({ name: "Pão de Queijo" }), item({ name: "x" }), item({ name: "pao de queijo", price: "9" })]);
+  it("descarta linha sem nome nem preço e junta repetidos (sem caixa e acento)", () => {
+    const out = cleanPhotoItems([item({ name: "Pão de Queijo" }), item({ name: "x", price: "" }), item({ name: "pao de queijo", price: "9" })]);
     expect(out).toHaveLength(1);
-    expect(out[0].price).toBe("18,90");
+    expect(out[0]).toMatchObject({ price: "18,90", alt: "9,00", unsure: true });
+  });
+
+  it("nome cortado na foto: a linha com preço fica, sem nome, para a loja completar", () => {
+    const out = cleanPhotoItems([item({ name: "", price: "10" }), item({ name: "", price: "10" }), item({ name: " ", price: "11" })]);
+    expect(out.map((r) => [r.name, r.price, r.unsure])).toEqual([["", "10,00", true], ["", "10,00", true], ["", "11,00", true]]);
+    expect(validatePhotoRows(out).ok).toBe(false);
+  });
+
+  it("nome cortado e repetido na mesma foto são linhas diferentes", () => {
+    const out = cleanPhotoItems([item({ name: "Pastel", price: "10", unsure: true }), item({ name: "Pastel", price: "10", unsure: true }), item({ name: "Pastel", price: "", unsure: true })]);
+    expect(out.map((r) => [r.name, r.price])).toEqual([["Pastel", "10,00"], ["Pastel 2", "10,00"], ["Pastel 3", ""]]);
+  });
+
+  it("repetido sem preço legível marca o que ficou; o terceiro preço fica numa linha dele", () => {
+    expect(cleanPhotoItems([item(), item({ price: "??" })])).toMatchObject([{ price: "18,90", unsure: true }]);
+    const out = cleanPhotoItems(["5", "6", "7", "6"].map((price) => item({ price })));
+    expect(out.map((r) => [r.name, r.price, r.alt, r.unsure])).toEqual([["X-Burger", "5,00", "6,00", true], ["X-Burger 2", "7,00", undefined, true]]);
+  });
+
+  it("junta o que só a segunda foto mostrava; sob consulta que ganhou preço usa o preço", () => {
+    expect(cleanPhotoItems([item(), item({ description: "Pão e carne", serves: 2, promo: "15" })])[0]).toMatchObject({ description: "Pão e carne", serves: 2, promo: "15,00", unsure: false });
+    expect(cleanPhotoItems([item({ price: "", priceType: "QUOTE" }), item()])[0]).toMatchObject({ price: "18,90", priceType: "FIXED", unsure: true });
+  });
+
+  it("o quadro Mais pedidos que repete um item fica marcado para olhar", () => {
+    const out = cleanPhotoItems([item(), item({ section: "Mais pedidos", price: "17" }), item({ section: "Kids", price: "9" })]);
+    expect(out.map((r) => [r.name, r.unsure])).toEqual([["X-Burger", false], ["X-Burger (Mais pedidos)", true], ["X-Burger (Kids)", false]]);
+  });
+
+  it("um campo torto não derruba o item", () => {
+    expect(cleanPhotoItems([{ name: "Bolo", price: 12.5, priceType: "Fixed", section: "Doces" }])).toMatchObject([{ name: "Bolo", price: "12,50", priceType: "FIXED", unsure: true }]);
   });
 
   it("mesmo nome em outra seção vira outro produto, com a seção no nome", () => {
@@ -89,6 +120,26 @@ describe("cleanPhotoItems", () => {
     expect(new Set(out.map((r) => r.key)).size).toBe(PHOTO_MAX_ROWS);
     expect(cleanPhotoItems("nada")).toEqual([]);
     expect(cleanPhotoItems([null, 3, { name: 5 }])).toEqual([]);
+  });
+});
+
+describe("cleanPhotoReading", () => {
+  const group = (id: string, unsure: boolean) => ({ id, name: "Acréscimos", min: 0, max: 0, choices: [{ name: "Leite condensado", price: "2" }], unsure });
+  it("grupo com dúvida que a leitura pôs nas bebidas continua nelas, com caipirinha ou sobremesa junto", () => {
+    const drinks = [item({ name: "Suco de laranja", section: "Bebidas", groups: ["a"] }), item({ name: "Suco de uva", section: "Bebidas", groups: ["a"] }), item({ name: "Caipirinha", section: "Bebidas", groups: ["a"] })];
+    for (const raw of [drinks, [...drinks, item({ name: "Pudim", section: "Sobremesas", groups: ["a"] })]])
+      expect(cleanPhotoReading([{ raw, groups: [group("a", true)] }]).items.every((r) => r.groups?.length === 1)).toBe(true);
+  });
+  it("foto em que tudo veio por zero: os adicionais ficam sem preço, para a loja dizer", () => {
+    const free = { ...group("a", false), choices: [{ name: "Ovo", price: "0" }] };
+    const read = (price: string) => cleanPhotoReading([{ raw: ["Um", "Dois", "Três"].map((name) => item({ name, price, groups: ["a"] })), groups: [free] }]).groups[0];
+    expect(read("0")).toMatchObject({ unsure: true, choices: [{ price: "" }] });
+    expect(read("10")).toMatchObject({ unsure: false, choices: [{ price: "0,00" }] });
+  });
+  it("passou do limite de linhas: avisa que a lista está incompleta", () => {
+    const raw = Array.from({ length: 301 }, (_, i) => item({ name: `Produto ${i}` }));
+    expect(cleanPhotoReading([{ raw }]).lost).toBe(true);
+    expect(cleanPhotoReading([{ raw: raw.slice(1) }]).lost).toBe(false);
   });
 });
 
@@ -123,7 +174,7 @@ describe("validatePhotoRows", () => {
     const bad = { ok: false, message: "Lista inválida. Leia as fotos de novo." };
     expect(validatePhotoRows("x")).toEqual(bad);
     expect(validatePhotoRows([{ ...row(), price: 12 }])).toEqual(bad);
-    expect(validatePhotoRows([{ ...row(), priceType: "QUOTE" }])).toEqual(bad);
+    expect(validatePhotoRows([{ ...row(), priceType: "NONE" }])).toEqual(bad);
   });
 
   it("corta nome enorme e recusa nome curto", () => {
@@ -139,6 +190,10 @@ describe("validatePhotoRows", () => {
   it("repetidos entram uma vez só", () => {
     const r = validatePhotoRows([row(), row({ key: "r1", name: "x-burger" })]);
     expect(r.ok && r.rows).toHaveLength(1);
+  });
+
+  it("repetido com outro preço não some calado", () => {
+    expect(validatePhotoRows([row(), row({ key: "r1", price: "20" })])).toMatchObject({ ok: false, message: expect.stringContaining("preços diferentes") });
   });
 
   it("mesmo nome em outra seção não é repetido: quem decide o nome é a gravação, que conhece os produtos da loja", () => {

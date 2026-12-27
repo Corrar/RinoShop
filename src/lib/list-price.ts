@@ -1,7 +1,7 @@
 import { customerOptions, priceOptions } from "./addons";
 import { parseOptionGroups } from "./cart";
 import { UNIT, parseMeasure } from "./measure";
-import { shownPrice, type ShownPrice } from "./price-type";
+import { requiredExtra, shownPrice, type ShownPrice } from "./price-type";
 
 /*
  * Preço de um produto fora da página da loja: Início, busca, anúncio, prévia do link e Google.
@@ -26,10 +26,11 @@ const roles = (options: unknown): string[] => (Array.isArray(options) ? options.
 
 /**
  * Item com o preço por kg, quantidade ou sabor: um número solto da planilha ou da foto não diz qual deles é,
- * e trocar o preço base mudaria todos. Importar não mexe no preço desses.
+ * e trocar o preço base mudaria todos. Importar não mexe no preço desses. Com preço zero e o valor no tamanho obrigatório
+ * (P, M, G) é igual: o preço lido somaria com o do tamanho.
  */
-export const keepsOwnPrice = (p: { measure?: unknown; options?: unknown }) =>
-  parseMeasure(p.measure) != null || roles(p.options).some((r) => r === "pack" || r === "flavor");
+export const keepsOwnPrice = (p: { price?: number; measure?: unknown; options?: unknown }) =>
+  parseMeasure(p.measure) != null || roles(p.options).some((r) => r === "pack" || r === "flavor") || (p.price === 0 && requiredExtra(parseOptionGroups(p.options)) > 0);
 
 const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 /** "P", "Grande" e "Porte médio" não são o que se procura */

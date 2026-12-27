@@ -13,12 +13,14 @@ const MESSAGE = "Você tem alterações não salvas. Sair desta tela e perder o 
  *
  * `samePage`: a tela mantém o que foi digitado quando só muda a parte depois do "?" (ex.: Minha
  * loja, com um assunto por vez); nesse caso o link para o mesmo endereço não pergunta nada.
+ *
+ * `message`: o que se perde, quando não é "alterações não salvas". Fechar a aba mostra sempre o texto do navegador.
  */
-export function useUnsavedGuard(dirty: boolean, { samePage = false }: { samePage?: boolean } = {}) {
+export function useUnsavedGuard(dirty: boolean, { samePage = false, message = MESSAGE }: { samePage?: boolean; message?: string } = {}) {
   useEffect(() => {
     if (!dirty) return;
     const onUnload = (e: BeforeUnloadEvent) => e.preventDefault();
-    const onClick = (e: MouseEvent) => askBeforeLeaving(e, samePage);
+    const onClick = (e: MouseEvent) => askBeforeLeaving(e, samePage, message);
     window.addEventListener("beforeunload", onUnload);
     // captura: roda antes do onClick do <Link>, que respeita o preventDefault
     document.addEventListener("click", onClick, true);
@@ -26,11 +28,11 @@ export function useUnsavedGuard(dirty: boolean, { samePage = false }: { samePage
       window.removeEventListener("beforeunload", onUnload);
       document.removeEventListener("click", onClick, true);
     };
-  }, [dirty, samePage]);
+  }, [dirty, samePage, message]);
 }
 
 /** link do app tocado com alterações por salvar: Cancelar para o clique, e ninguém está saindo */
-export function askBeforeLeaving(e: MouseEvent, samePage: boolean) {
+export function askBeforeLeaving(e: MouseEvent, samePage: boolean, message = MESSAGE) {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   const a = (e.target as Element | null)?.closest?.("a[href]");
   if (!(a instanceof HTMLAnchorElement) || a.target === "_blank" || a.hasAttribute("download")) return;
@@ -38,7 +40,7 @@ export function askBeforeLeaving(e: MouseEvent, samePage: boolean) {
   if (url.origin !== location.origin) return;
   // âncora na mesma página (ex.: #horarios) não sai da tela
   if (url.pathname === location.pathname && (samePage || url.search === location.search)) return;
-  if (window.confirm(MESSAGE)) return;
+  if (window.confirm(message)) return;
   e.preventDefault();
   e.stopImmediatePropagation();
   // o toque já tinha avisado que uma página vinha (nav-progress ouve antes): sem isto, a tela de

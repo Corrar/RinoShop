@@ -1,5 +1,6 @@
 import { PRODUCT_DESCRIPTION_MAX } from "./multiline";
 import { parseMoney } from "@/lib/format";
+import type { Measure } from "@/lib/measure";
 import { normalize } from "@/lib/utils";
 import { catalogWord, type StoreKind } from "@/lib/verticals";
 
@@ -13,8 +14,14 @@ export type ImportRow = {
   promoGiven: boolean;
   description: string;
   section: string;
-  /** só o cadastro por foto preenche ("a partir de"); a planilha não usa */
-  priceType?: "FIXED" | "FROM";
+  /** só o cadastro por foto preenche daqui para baixo; a planilha não usa. QUOTE = "sob consulta" (price 0) */
+  priceType?: "FIXED" | "FROM" | "QUOTE";
+  /** serve quantas pessoas */
+  serves?: number;
+  /** vendido por kg, litro…: `price` é o de 1 unidade da medida */
+  measure?: Measure;
+  /** prazo de encomenda, em dias */
+  leadDays?: number;
 };
 export type ImportIssue = { line: number; message: string };
 export type ImportResult = { rows: ImportRow[]; issues: ImportIssue[]; hasHeader: boolean };
@@ -23,6 +30,21 @@ export const IMPORT_MAX_ROWS = 500;
 
 /** Seção das linhas que vieram sem seção; o cliente lê esse nome na página da loja */
 export const importSection = (kind: StoreKind) => (catalogWord(kind) === "cardápio" ? "Cardápio" : "Catálogo");
+
+/** "Pronto: 25 itens novos, 1 atualizado e 4 grupos de adicionais." `groups` = nomes dos grupos salvos junto (só a foto) */
+export function importText({ created, updated, cut, kept = 0, groups = [] }: { created: number; updated: number; cut: number; kept?: number; groups?: readonly string[] }, max: number | null): string {
+  const parts = [
+    created && (created === 1 ? "1 item novo" : `${created} itens novos`),
+    updated && `${updated}${created ? "" : updated === 1 ? " item" : " itens"} ${updated === 1 ? "atualizado" : "atualizados"}`,
+    groups.length && (groups.length === 1 ? `o grupo “${groups[0]}”` : `${groups.length} grupos de adicionais`),
+  ].filter((p): p is string => !!p);
+  const what = created || updated ? (parts.length > 1 ? `${parts.slice(0, -1).join(", ")} e ${parts.at(-1)}` : parts[0]) : groups.length ? `${parts[0]} ${groups.length === 1 ? "foi salvo" : "salvos"}` : "nada mudou";
+  return [
+    `Pronto: ${what}.`,
+    cut && `${cut} ${cut === 1 ? "ficou" : "ficaram"} de fora pelo limite do seu plano (${max} produtos).`,
+    kept && `${kept} com preço por quantidade, medida ou sabor ${kept === 1 ? "ficou" : "ficaram"} com o preço de antes: mude dentro do item.`,
+  ].filter(Boolean).join(" ");
+}
 
 type Col = "name" | "price" | "promoPrice" | "description" | "section";
 const ALIASES: Record<Col, string[]> = {

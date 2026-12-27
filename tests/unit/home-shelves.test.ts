@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildHomeShelves, photoLabel, rankPhotos, sameThing, shelfOf, splitUnit, spread, typeOf, vitrineOf, type PhotoItem } from "@/lib/home-shelves";
+import { buildHomeShelves, isDrink, photoLabel, rankPhotos, sameThing, shelfOf, splitUnit, spread, typeOf, vitrineOf, type PhotoItem } from "@/lib/home-shelves";
 
 let n = 0;
 const item = (name: string, over: Partial<Omit<PhotoItem, "store">> & { loja?: string; aberta?: boolean; pausada?: boolean; cat?: string } = {}): PhotoItem => {
@@ -83,6 +83,20 @@ describe("bebida avulsa", () => {
     ["Skol lata", { cat: "outros", section: "Bebidas" }, null],
   ])("%s", (name, over, key) => {
     expect(shelfOf(item(name, over))).toBe(key);
+  });
+  it("reconhece café, chá, limonada, soda, long neck, caipirinha e detox, pelo nome ou pela seção", () => {
+    for (const name of ["Café", "Café com leite", "Cappuccino", "Chá gelado", "Limonada suíça", "Soda italiana", "Long neck", "Budweiser long neck", "Caipirinha", "Caipiroska de limão", "Detox verde", "Vitamina de banana"])
+      expect(isDrink({ name, section: "Cardápio" }), name).toBe(true);
+    for (const [name, section] of [["Laranja com acerola 500 ml", "Sucos naturais"], ["Verde", "Sucos detox fitness"], ["Milk-shake", "Bebidas"], ["Mojito", "Drinks e caipirinhas"]])
+      expect(isDrink({ name, section }), name).toBe(true);
+    for (const [name, section] of [["Bolo de café", "Doces"], ["Café da manhã completo", "Cestas"], ["Trufa de caipirinha", "Doces"], ["Chã de dentro", "Carnes"], ["Chá de bebê", "Kits"], ["Salada detox", "Saladas"], ["Queijo brie", "Vinhos e queijos"], ["X-Tudo + limonada", "Bebidas"]])
+      expect(isDrink({ name, section }), name).toBe(false);
+    // na vitrine, o sabor na seção de sucos continua suco
+    expect(typeOf({ name: "Laranja", section: "Sucos" })?.slug).toBe("sucos");
+  });
+  it("café e chá de prateleira continuam no mercado; Chá da tarde não é bebida", () => {
+    for (const name of ["Café Pilão 500 g", "Café torrado e moído", "Chá mate 250g"]) expect(shelfOf(item(name, { cat: "mercados", section: "Mercearia" })), name).toBe("casa");
+    expect(isDrink({ name: "Chá da tarde", section: "Eventos" })).toBe(false);
   });
   it("batata doce não é doce", () => {
     const fit = item("Marmita fit frango com batata doce", { cat: "restaurantes" });
