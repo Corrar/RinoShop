@@ -1099,7 +1099,8 @@ namespace Vitraa
                 using (EventWaitHandle ready = Signal("Pronto"))
                 {
                     ready.Reset();
-                    Process.Start(new ProcessStartInfo(Exe, "--instalou") { UseShellExecute = false, WorkingDirectory = Folder });
+                    // pelo Windows, e não direto: assim ele não fica segurando nada da janela que instalou
+                    Process.Start(new ProcessStartInfo(Exe, "--instalou") { UseShellExecute = true, WorkingDirectory = Folder });
                     return ready.WaitOne(15000) ? 0 : 1;
                 }
             }
@@ -1236,7 +1237,7 @@ namespace Vitraa
                 start.Click += delegate { settings.Toggle(!settings.StartupOn()); };
                 menu.Items.Add(start);
                 menu.Items.Add(new ToolStripSeparator());
-                menu.Items.Add("Desinstalar", null, delegate { Process.Start(new ProcessStartInfo(Exe, "--desinstalar") { UseShellExecute = false }); });
+                menu.Items.Add("Desinstalar", null, delegate { Process.Start(new ProcessStartInfo(Exe, "--desinstalar") { UseShellExecute = true }); });
                 menu.Items.Add("Fechar (os pedidos param de sair)", null, delegate { ExitThread(); });
                 menu.Opening += delegate { start.Checked = settings.StartupOn(); };
                 icon.Icon = System.Drawing.Icon.FromHandle(art.GetHicon());
