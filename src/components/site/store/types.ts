@@ -72,6 +72,8 @@ export type StoreBasics = {
   slug: string;
   name: string;
   logoUrl: string | null;
+  /** selo azul: dados da empresa conferidos */
+  verified: boolean;
   /** nota média (null = ainda sem avaliação) */
   ratingAvg: number | null;
   ratingCount: number;

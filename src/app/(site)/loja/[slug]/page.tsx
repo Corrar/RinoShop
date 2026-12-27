@@ -309,6 +309,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     slug: store.slug,
     name: store.name,
     logoUrl: store.logoUrl,
+    verified: store.verified,
     ratingAvg: store.ratingCount > 0 ? store.ratingAvg : null,
     ratingCount: store.ratingCount,
     brandColor: store.brandColor,
