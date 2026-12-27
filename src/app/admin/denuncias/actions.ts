@@ -50,7 +50,7 @@ export async function restoreReportedReview(_: ActionState, fd: FormData): Promi
   return ok("Avaliação de volta na loja.");
 }
 
-/** Suspende a loja (mesma ação da tela de lojas) e fecha as denúncias dela */
+/** Suspende a loja (mesma ação da tela de lojas) e fecha as denúncias dela, ou do item denunciado */
 export async function suspendReportedStore(_: ActionState, fd: FormData): Promise<ActionState> {
   await requireAdmin();
   const { report, error } = await findReport(fd);
@@ -60,7 +60,7 @@ export async function suspendReportedStore(_: ActionState, fd: FormData): Promis
   form.set("status", "SUSPENDED");
   const res = await setStoreStatus(null, form);
   if (!res?.ok) return res;
-  if (report.target === "STORE") await resolveReports(report.id, "SUSPEND_STORE");
+  if (report.target !== "REVIEW") await resolveReports(report.id, "SUSPEND_STORE");
   revalidateModeration(report.store.slug);
   return ok(`${report.store.name} suspensa: saiu do app.`);
 }

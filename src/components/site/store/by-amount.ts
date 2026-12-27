@@ -98,24 +98,24 @@ function flavorPrice(p: Item, c: OptionChoice, packId: string | null): string {
   return `${Math.max(...prices) > lo ? "a partir de " : ""}${money(lo)}${short(p)}`;
 }
 
-/** À direita de cada escolha: "R$ 75,00 /kg", "+ R$ 25,00", "Incluso" ou nada */
+/** Embaixo do nome de cada escolha: "R$ 75,00 /kg", "+ R$ 25,00" ou nada (não muda o preço) */
 export function choicePriceText(p: Item, g: OptionGroup, c: OptionChoice, packId: string | null): string {
   if (g.role === "flavor") return flavorPrice(p, c, packId);
   // com sabor, o preço da quantidade só aparece junto dele
   if (g.role === "pack" && !isQuote(p)) return p.options.some((x) => x.role === "flavor") ? "" : money(baseOf(p) + c.price);
   if (c.price > 0) return `+ ${money(c.price)}${isPer(p, c) ? short(p) : ""}`;
-  return g.choices.some((x) => x.price > 0) ? "Incluso" : "";
+  return "";
 }
 
-export type TierRow = { name: string; price: string; choices: OptionChoice[] };
+export type TierRow = { name: string; choices: OptionChoice[] };
 
-/** Sabores juntos pelo grupo de preço da loja ("Tradicional R$ 130,00"); sem nome de grupo, cada um leva o seu preço */
+/** Sabores juntos pelo grupo de preço da loja ("Tradicional"), cada um com o preço dele embaixo */
 export function tierRows(p: Item, g: OptionGroup, packId: string | null): TierRow[] {
   const rows = new Map<string, TierRow>();
   for (const c of g.choices) {
     const price = choicePriceText(p, g, c, packId);
     const key = c.tier ? JSON.stringify([c.tier, price]) : "";
-    const row = rows.get(key) ?? { name: c.tier ?? "", price: c.tier ? price : "", choices: [] };
+    const row = rows.get(key) ?? { name: c.tier ?? "", choices: [] };
     row.choices.push(c);
     rows.set(key, row);
   }
@@ -139,6 +139,31 @@ export const groupTitle = (g: OptionGroup) => (g.role === "flavor" ? flavorAsk(g
 /** "o cento" → "do cento"; "a dúzia" → "da dúzia"; "por 50 unidades" → "por 50 unidades" */
 const ofPack = (name: string) => packText(name).replace(/^([oa]) /, "d$1 ");
 
+/** Regra de um grupo com `total` escolhas: "Escolha 1 opção", "Escolha até 3 opções", "Escolha de 1 a 3 opções" */
+export function ruleText(min: number, max: number, total: number): string {
+  const top = Math.max(1, min, Math.min(max, total || max));
+  const n = `${top} ${top === 1 ? "opção" : "opções"}`;
+  return min <= 0 ? `Escolha até ${n}` : min === top ? `Escolha ${n}` : `Escolha de ${min} a ${n}`;
+}
+
+/** O que falta num grupo obrigatório: "Escolha 1 opção para continuar" ou, já com alguma, "Escolha mais 1 opção (mínimo 2)" */
+export function missingText(min: number, picked: number): string {
+  const n = Math.max(1, min - picked);
+  const what = `${n} ${n === 1 ? "opção" : "opções"}`;
+  return picked > 0 ? `Escolha mais ${what} (mínimo ${min})` : `Escolha ${what} para continuar`;
+}
+
+/** letras que cabem no botão da ficha a 360 px, ao lado do seletor de quantidade */
+const BUTTON_MAX = 25;
+
+/** O botão com algo faltando: "Escolha: Sabor". Nome que já pede não repete o verbo; o que não cabe fica curto (o cartão mostra o nome) */
+export function askLabel(kind: "pick" | "answer", name: string): string {
+  const pick = kind === "pick";
+  const asks = pick && /^(escolha|selecione|qual|quais|quer|quant)/i.test(name.trim());
+  const text = asks ? name.trim() : `${pick ? "Escolha" : "Responda"}: ${name.trim()}`;
+  return text.length <= BUTTON_MAX ? text : pick ? "Falta escolher" : "Falta responder";
+}
+
 /** Embaixo do título do grupo */
 export function groupHint(p: Item, g: OptionGroup, packId: string | null): string {
   if (g.role === "flavor" && !isQuote(p)) {
@@ -147,8 +172,7 @@ export function groupHint(p: Item, g: OptionGroup, packId: string | null): strin
     if (packsOf(p).length) return "O preço muda com a quantidade";
     if (new Set(g.choices.map((c) => c.price)).size > 1) return `Cada ${g.name.trim().toLocaleLowerCase("pt-BR")} tem seu preço${p.measure ? ` por ${UNIT[p.measure.unit].short.slice(1)}` : ""}`;
   }
-  if (g.min > 0) return g.min === g.max ? `Escolha ${g.min}` : `Escolha de ${g.min} a ${g.max}`;
-  return g.max === 1 || g.max >= g.choices.length ? "Opcional" : `Opcional · até ${g.max}`;
+  return ruleText(g.min, g.max, g.choices.length);
 }
 
 /* ---------------------------------- pesagem ---------------------------------- */

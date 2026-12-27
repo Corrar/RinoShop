@@ -13,6 +13,7 @@ vi.mock("@/components/site/store/sheet", () => ({
   Sheet: ({ children }: { children: ReactNode }) => createElement("div", null, children),
   SheetClose: () => null,
 }));
+vi.mock("@/components/site/report-button", () => ({ ReportButton: ({ label }: { label: string }) => createElement("button", null, label) }));
 
 import { ProductSheet } from "@/components/site/store/product-sheet";
 import { CartLineRow, TotalsList } from "@/components/site/cart/cart-ui";
@@ -50,8 +51,8 @@ const setup = (productId: string, stored: StoredLine[] = [], editKey: string | n
   for (const l of lines) qtyByProduct.set(l.productId, (qtyByProduct.get(l.productId) ?? 0) + l.qty);
   ctx = {
     productId, productsById: all, closeProduct: vi.fn(), editKey, enabled: true, add: vi.fn(), openInfo: vi.fn(), qtyByProduct, toast: vi.fn(), saveEdit: vi.fn(),
-    cart: { lines: stored }, lines,
-    store: { id: "s", name: "Loja", slug: "loja", kind: "food", acceptingOrders: true, open: true, openLabel: "Aberto", openingHours: null, timeBooking: false, acceptsScheduled: false, whatsapp: null, tz: "America/Sao_Paulo" },
+    cart: { lines: stored }, lines, mode: "DELIVERY", neighborhood: "", deliveryServed: true, quoteFee: 700, feeRange: { min: 700, max: 700 },
+    store: { id: "s", name: "Loja", slug: "loja", logoUrl: null, brandColor: "#c8371f", ratingAvg: 4.8, ratingCount: 111, neighborhood: "Centro", deliveryAvailable: true, pickupAvailable: true, deliveryZones: [], deliveryTimeMin: 40, deliveryTimeMax: 50, kind: "food", acceptingOrders: true, open: true, openLabel: "Aberto", openingHours: null, timeBooking: false, acceptsScheduled: false, whatsapp: null, tz: "America/Sao_Paulo" },
   };
   return renderToStaticMarkup(createElement(ProductSheet));
 };
@@ -62,7 +63,7 @@ beforeEach(() => void (ctx = {}));
 describe("ficha por kg", () => {
   it("abre com o mínimo, o preço por kg de cada sabor e o menor valor no botão", () => {
     const t = text(setup("bolo"));
-    for (const s of ["Qual sabor?", `Leitinho com morango ${m(75)} /kg`, "Incluso", `+ ${m(15)} /kg`, `+ ${m(25)}`, "Quantos quilos?", "Mínimo de 1 kg", "Serve cerca de 10 pessoas", `Adicionar ${m(60)}+`]) expect(t).toContain(s);
+    for (const s of ["Qual sabor?", `Leitinho com morango ${m(75)} /kg`, "Escolha 1 opção", "Escolha até 1 opção", `+ ${m(15)} /kg`, `+ ${m(25)}`, "Quantos quilos?", "Mínimo de 1 kg", "Serve cerca de 10 pessoas", `Adicionar ${m(60)}+`]) expect(t).toContain(s);
     // o preço de cada escolha fica dentro do rótulo dela
     expect(setup("bolo")).toMatch(/<label[^>]*>(?:(?!<\/label>).)*Leitinho com morango(?:(?!<\/label>).)*75,00(?:(?!<\/label>).)*type="radio"/);
   });
@@ -71,8 +72,8 @@ describe("ficha por kg", () => {
     const label = (name: string) => h.match(new RegExp(`<label[^>]*>(?:(?!</label>).)*${name}(?:(?!</label>).)*</label>`))![0];
     expect(label("Topo personalizado")).toContain('type="checkbox"');
     expect(label("Chantilly")).toContain('type="radio"');
-    // o preço do sabor é o que decide a escolha: escuro e em negrito
-    expect(label("Leitinho com morango")).toMatch(/font-bold text-ink[^>]*>[^<]*75,00/);
+    // o preço do sabor é o que decide a escolha: inteiro, logo abaixo do nome
+    expect(label("Leitinho com morango")).toMatch(/text-fg[^>]*>[^<]*75,00/);
   });
   it("o número encosta na unidade", () => expect(setup("bolo")).toMatch(/<input type="text"[^>]*style="width:calc\(1ch \+ 2px\)"[^>]*text-right/));
   it("a lista segura o que é sr-only: sem isso o foco rolava a folha e o X saía da tela", () => expect(setup("bolo")).toMatch(/class="[^"]*\brelative\b[^"]*overflow-y-auto/));
@@ -94,17 +95,17 @@ describe("ficha por kg", () => {
 });
 
 describe("ficha por quantidade", () => {
-  it("com sabor: quantidades em cartões, preço do grupo e dito também em cada sabor", () => {
+  it("com sabor: unidades embaixo da quantidade e o preço embaixo de cada sabor, por grupo de preço", () => {
     const h = setup("doce");
     const t = text(h);
-    for (const s of ["Quantos você quer?", "50 unidades", "O preço muda com a quantidade", `Tradicional a partir de ${m(75)}`, `Adicionar ${m(75)}+`]) expect(t).toContain(s);
-    expect(h).toMatch(/<label[^>]*>(?:(?!<\/label>).)*Churros(?:(?!<\/label>).)*sr-only(?:(?!<\/label>).)*90,00/);
+    for (const s of ["Quantos você quer?", "50 unidades", "O preço muda com a quantidade", `Tradicional Brigadeiro a partir de ${m(75)}`, `Especial Churros a partir de ${m(90)}`, `Adicionar ${m(75)}+`]) expect(t).toContain(s);
+    expect(h).toMatch(/<label[^>]*>(?:(?!<\/label>).)*Churros(?:(?!<\/label>).)*90,00(?:(?!<\/label>).)*type="radio"/);
     expect(h).not.toContain('aria-label="Aumentar"');
   });
   it("editar: preço do cento escolhido", () => {
     const stored = addLine([], "doce", 1, "", ["cento", "chu"]);
     const t = text(setup("doce", stored, stored[0].key));
-    for (const s of ["Preço do cento", `Tradicional ${m(130)}`, `Especial ${m(155)}`, `Salvar ${m(155)}`]) expect(t).toContain(s);
+    for (const s of ["Preço do cento", `Brigadeiro ${m(130)}`, `Churros ${m(155)}`, `Salvar ${m(155)}`]) expect(t).toContain(s);
   });
 });
 

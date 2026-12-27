@@ -2318,3 +2318,15 @@ body:has([data-search-pending]) .nav-loading {
 @media (prefers-reduced-transparency: reduce) {
   .gs-body, .gs[data-open] .gs-body { background: var(--color-card); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
+
+/* Ficha do item: cartão de cada grupo e o círculo de escolher (no escuro os cinzas ficam perto demais) */
+:root {
+  --group: var(--color-bone);
+  --dot: #dadad5;
+  --dot-edge: rgb(30 28 24 / 0.14);
+}
+:root[data-theme="dark"] {
+  --group: #30302d;
+  --dot: #4a4a45;
+  --dot-edge: rgb(255 250 240 / 0.22);
+}

@@ -15,7 +15,7 @@ import { optionPriceError } from "@/lib/option-check";
 import { cleanPriceType, requiredExtra } from "@/lib/price-type";
 import { Prisma } from "@prisma/client";
 import { comboEligible, comboUnits, parseComboItems, saleRowSelect, soldByAmount, type ComboItem } from "@/lib/combo";
-import { parseMeasure } from "@/lib/measure";
+import { SERVES_MAX, parseMeasure } from "@/lib/measure";
 import { centsToInput } from "@/lib/format";
 import { noStock, resolveCharge } from "@/components/painel/charge/form";
 import { readWire } from "@/components/painel/charge/wire-schema";
@@ -50,6 +50,11 @@ const schema = z
     stock: z.preprocess(
       (v) => (v == null || (typeof v === "string" && v.trim() === "") ? null : v),
       z.coerce.number({ error: "Use um número inteiro." }).int("Use um número inteiro.").min(0, "Não pode ser negativo.").max(99_999, "Número muito alto.").nullable(),
+    ),
+    // "Serve quantas pessoas?"; em branco = não diz
+    serves: z.preprocess(
+      (v) => (v == null || (typeof v === "string" && v.trim() === "") ? null : v),
+      z.coerce.number({ error: "Use um número inteiro." }).int("Use um número inteiro.").min(1, `Use um número de 1 a ${SERVES_MAX}.`).max(SERVES_MAX, `Use um número de 1 a ${SERVES_MAX}.`).nullable(),
     ),
     // sob encomenda: prazo em dias; ausente = pronta entrega
     leadTimeDays: z.preprocess(
@@ -201,6 +206,8 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     requiresPrescription: checked(fd, "requiresPrescription"),
     // remédio de receita nunca vira destaque (Anvisa)
     featured: checked(fd, "featured") && !checked(fd, "requiresPrescription"),
+    // por medida, quantidade ou orçamento depende do que o cliente pede. Sem o campo na tela, não mexe
+    ...(byAmount || priceType === "QUOTE" ? { serves: null } : fd.has("serves") ? { serves: v.serves } : {}),
     ...(svc.durationMin !== undefined ? { durationMin: svc.durationMin } : {}),
     ...(svc.questions !== undefined ? { questions: svc.questions } : {}),
   };

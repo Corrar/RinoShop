@@ -33,7 +33,7 @@ export default async function ReportsPage() {
         eyebrow="Moderação"
         emoji="🚩"
         title="Denúncias"
-        description="Avaliações e lojas que clientes, visitantes e lojistas denunciaram pelo app. Oculte a avaliação ou suspenda a loja quando quebrar as regras; se não houver problema, marque como resolvida."
+        description="Avaliações, itens e lojas que clientes, visitantes e lojistas denunciaram pelo app. Oculte a avaliação ou suspenda a loja quando quebrar as regras; para tirar só um item, fale com a loja. Se não houver problema, marque como resolvida."
       />
 
       {photos.length > 0 && (
@@ -74,7 +74,7 @@ export default async function ReportsPage() {
           Abertas <Badge tone={open.length ? "coral" : "neutral"}>{open.length}</Badge>
         </h2>
         {open.length === 0 ? (
-          <EmptyState icon={<Flag />} title="Nenhuma denúncia aberta" description="Quando alguém denunciar uma avaliação ou loja, ela aparece aqui." />
+          <EmptyState icon={<Flag />} title="Nenhuma denúncia aberta" description="Quando alguém denunciar uma avaliação, um item ou uma loja, a denúncia aparece aqui." />
         ) : (
           <ul className="grid gap-3">
             {open.map((r) => (
@@ -100,6 +100,12 @@ export default async function ReportsPage() {
   );
 }
 
+const TARGET = {
+  REVIEW: { label: "Avaliação", tone: "amber" },
+  PRODUCT: { label: "Item", tone: "sky" },
+  STORE: { label: "Loja", tone: "lavender" },
+} as const;
+
 function ReviewPhoto({ url }: { url: string }) {
   return (
     <a href={url} target="_blank" rel="noopener noreferrer" aria-label="Abrir a foto" className="relative block size-32 shrink-0 overflow-hidden rounded-2xl bg-sunken">
@@ -112,10 +118,11 @@ function ReportCard({ r }: { r: ReportRow }) {
   const isOpen = r.status === "OPEN";
   const review = r.review;
   const appHref = storeAppHref(r.store);
+  const target = TARGET[r.target as keyof typeof TARGET] ?? TARGET.STORE;
   return (
     <li className={cn("grid gap-3 rounded-[22px] bg-card p-5 shadow-float", !isOpen && "opacity-80")}>
       <div className="flex flex-wrap items-center gap-2 text-[13px]">
-        <Badge tone={r.target === "REVIEW" ? "amber" : "lavender"}>{r.target === "REVIEW" ? "Avaliação" : "Loja"}</Badge>
+        <Badge tone={target.tone}>{target.label}</Badge>
         <b className="font-semibold text-ink">{reportReasonLabel(r.reason)}</b>
         <span className="text-fg-3">· {relative(r.createdAt)}</span>
         {!isOpen && r.resolution && <Badge tone="mint">{resolutionLabel(r)}</Badge>}
@@ -142,6 +149,31 @@ function ReportCard({ r }: { r: ReportRow }) {
               <ReviewPhoto url={review.photoUrl} />
             </div>
           )}
+        </div>
+      ) : r.target === "PRODUCT" ? (
+        <div className="flex items-start gap-3.5 rounded-2xl border border-line p-4">
+          {r.product?.imageUrl && (
+            <span className="relative block size-16 shrink-0 overflow-hidden rounded-2xl bg-sunken">
+              <UploadedImage src={r.product.imageUrl} alt="" sizes="64px" className="object-cover" />
+            </span>
+          )}
+          <div className="min-w-0 flex-1 text-[14px]">
+            <p className="break-words">
+              <b className="font-semibold text-ink">{r.product?.name ?? "Item apagado pela loja"}</b> <span className="text-fg-3">em</span>{" "}
+              <Link href={`/admin/lojas/${r.store.id}`} className="font-medium text-ink underline underline-offset-2">
+                {r.store.name}
+              </Link>
+            </p>
+            {r.product?.description && <p className="mt-1 line-clamp-3 whitespace-pre-line break-words text-[13px] leading-relaxed text-fg-2">{r.product.description}</p>}
+            <div className="mt-1.5 flex flex-wrap items-center gap-2 empty:hidden">
+              {r.product && appHref && (
+                <Link href={`${appHref}?produto=${r.product.id}`} target="_blank" className="text-[13px] text-fg-2 underline underline-offset-2">
+                  ver o item no app
+                </Link>
+              )}
+              {r.store.status !== "ACTIVE" && <Badge tone="danger">{SHOP_STATUS[r.store.status]}</Badge>}
+            </div>
+          </div>
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line p-4 text-[14px]">
@@ -175,7 +207,7 @@ function ReportCard({ r }: { r: ReportRow }) {
             Mostrar de novo
           </ActionButton>
         )}
-        {r.target === "STORE" && r.store.status !== "SUSPENDED" && r.store.status !== "DELETED" && (
+        {r.target !== "REVIEW" && r.store.status !== "SUSPENDED" && r.store.status !== "DELETED" && (
           <ActionButton
             action={suspendReportedStore}
             fields={{ id: r.id }}

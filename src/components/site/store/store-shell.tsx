@@ -100,12 +100,16 @@ function ConflictDialog() {
 }
 
 function Toasts() {
-  const { toasts } = useStorePage();
+  const { toasts, productId } = useStorePage();
   return (
     <div
       aria-live="polite"
       role="status"
-      className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+88px)] z-[65] flex flex-col items-center gap-2 px-4 xl:bottom-8"
+      className={cn(
+        "pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+88px)] flex flex-col items-center gap-2 px-4 xl:bottom-8",
+        // com a ficha do item aberta, por cima dela e da barra de adicionar
+        productId ? "z-[75] max-sm:bottom-[calc(env(safe-area-inset-bottom)+100px)]" : "z-[65]",
+      )}
     >
       {toasts.map((t) =>
         t.quiet ? (

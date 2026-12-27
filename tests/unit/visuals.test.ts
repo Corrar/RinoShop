@@ -13,6 +13,13 @@ describe("productEmoji", () => {
     expect(productEmoji({ name: "Especial da casa", section: "Pizzas" })).toBe("🍕");
   });
 
+  it("ração é palavra inteira: coloração e decoração não viram osso", () => {
+    expect(productEmoji({ name: "Ração para cães 10 kg" })).toBe("🦴");
+    expect(productEmoji({ name: "Rações e petiscos" })).toBe("🦴");
+    expect(productEmoji({ name: "Coloração" }, { slug: "beleza" })).toBe("💇‍♀️");
+    expect(productEmoji({ name: "Decoração de festa" }, { slug: "servicos" })).toBe("🎉");
+  });
+
   it("sem regra, usa a categoria", () => {
     expect(productEmoji({ name: "Item misterioso" }, { slug: "pet" })).toBe("🐶");
   });

@@ -18,6 +18,8 @@ type Cover = { color: string; visible: boolean };
 type Bar = {
   /** capa da loja na tela; `null` tira. `served`: cores que o servidor mandou para esta página */
   setCover: (owner: object, cover: Cover | null, served?: string[]) => void;
+  /** tela cheia aberta por cima da página (ficha do item): a cor do alto dela; `null` tira */
+  setTop: (owner: object, color: string | null) => void;
 };
 
 declare global {
@@ -36,6 +38,7 @@ function createBar(): Bar {
   let turn = 0;
   let cover: Cover | null = null;
   let coverOwner: object | null = null;
+  let top: { owner: object; color: string } | null = null;
   /** abriu o app direto numa loja: até a capa montar, vale a cor que veio no HTML */
   let opening = [...document.querySelectorAll<HTMLMetaElement>(SELECTOR)].some((m) => m.media === COVER_BAR_MEDIA);
   const own = document.createElement("meta");
@@ -80,7 +83,7 @@ function createBar(): Bar {
       splash: html.hasAttribute("data-splash") && [null, "vitrine"].includes(html.getAttribute("data-splash-out")),
       loading: html.hasAttribute("data-nav-loading"),
       dark: html.getAttribute("data-theme") === "dark",
-      cover: phone.matches ? cover : null,
+      cover: phone.matches ? (top ? { color: top.color, visible: true } : cover) : null,
       page: pageColor(),
     });
     if (document.head.firstChild !== own) document.head.prepend(own);
@@ -116,6 +119,11 @@ function createBar(): Bar {
           if (a && served.includes(a.color)) a.color = THEME_BAR.light;
         }
       }
+      paint();
+    },
+    setTop(owner, color) {
+      if (color) top = { owner, color };
+      else if (top?.owner === owner) top = null;
       paint();
     },
   };

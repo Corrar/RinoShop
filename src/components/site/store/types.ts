@@ -23,6 +23,8 @@ export type MenuProduct = {
   priceType: string;
   /** por kg ou medida: o preço é de 1 unidade dela (null = por item) */
   measure: Measure | null;
+  /** "Serve até N pessoas" (null = não informado; por kg fica em measure.serves) */
+  serves?: number | null;
   imageUrl: string | null;
   section: string;
   available: boolean;
@@ -67,6 +69,10 @@ export type StoreBasics = {
   id: string;
   slug: string;
   name: string;
+  logoUrl: string | null;
+  /** nota média (null = ainda sem avaliação) */
+  ratingAvg: number | null;
+  ratingCount: number;
   brandColor: string;
   source: EventSource;
   /** telefone do WhatsApp (dígitos) — null = loja sem WhatsApp */

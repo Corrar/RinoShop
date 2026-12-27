@@ -5,13 +5,15 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { notifyAdmins } from "@/lib/push";
 import { clientIp, rateLimit, waitText } from "@/lib/rate-limit";
-import { reportReasonLabel } from "@/lib/report-reasons";
+import { reportReasonLabel, type ReportTarget } from "@/lib/report-reasons";
 import { createReport, reportSchema, reportVisitor } from "@/lib/reports";
 
 export type ReportState = { ok: boolean; message?: string; errors?: Record<string, string[]> } | null;
 
+const TITLES: Record<ReportTarget, string> = { REVIEW: "Avaliação denunciada", STORE: "Loja denunciada", PRODUCT: "Item denunciado" };
+
 /**
- * Denúncia de avaliação ou loja, pelo app. Vale com conta (cliente ou lojista) e sem conta
+ * Denúncia de avaliação, item ou loja, pelo app. Vale com conta (cliente ou lojista) e sem conta
  * (visitante, com limite por IP). A primeira denúncia de cada conteúdo avisa os admins.
  */
 export async function reportContent(_prev: ReportState, fd: FormData): Promise<ReportState> {
@@ -35,7 +37,7 @@ export async function reportContent(_prev: ReportState, fd: FormData): Promise<R
   if (!r.ok) return { ok: false, message: r.message };
 
   if (r.first) {
-    const what = parsed.data.target === "REVIEW" ? "Avaliação denunciada" : "Loja denunciada";
+    const what = TITLES[parsed.data.target];
     after(async () => {
       // teto geral: uma enxurrada de denúncias não vira uma enxurrada de e-mails
       if (!(await rateLimit("report:notify", 20, 60 * 60)).ok) return;

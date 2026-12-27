@@ -5,6 +5,8 @@
 export type StoreKind = "food" | "fashion" | "service" | "retail";
 
 export const FOOD_CATEGORIES = new Set(["restaurantes", "lanches", "pizzarias", "acai-e-doces", "padarias"]);
+/** Lojas em que "Serve quantas pessoas?" faz sentido */
+export const servesPeople = (categorySlug: string) => FOOD_CATEGORIES.has(categorySlug) || categorySlug === "mercados";
 const FASHION = new Set(["moda", "calcados"]);
 const SERVICE = new Set(["beleza", "saude", "servicos"]);
 

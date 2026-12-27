@@ -34,7 +34,8 @@ const open = (stored: StoredLine[] = [], editKey: string | null = null, add = vi
   const all = new Map([[queijo.id, queijo]]);
   Object.assign(ctx, {
     productId: "q", productsById: all, closeProduct: vi.fn(), editKey, enabled: true, add, openInfo: vi.fn(), qtyByProduct: new Map(), toast: vi.fn(), saveEdit: vi.fn(), cart: { lines: stored }, lines: resolveLines(stored, all),
-    store: { id: "s", name: "Loja", slug: "loja", kind: "food", acceptingOrders: true, open: true, openLabel: "Aberto", openingHours: null, timeBooking: false, acceptsScheduled: false, whatsapp: null, tz: "America/Sao_Paulo" },
+    store: { id: "s", name: "Loja", slug: "loja", kind: "food", acceptingOrders: true, open: true, openLabel: "Aberto", openingHours: null, timeBooking: false, acceptsScheduled: false, whatsapp: null, tz: "America/Sao_Paulo", brandColor: "#c8371f", logoUrl: null, deliveryZones: [], deliveryAvailable: true, pickupAvailable: true },
+    mode: "DELIVERY", neighborhood: "", deliveryServed: true, quoteFee: null, feeRange: { min: null, max: null },
   });
   renderToStaticMarkup(createElement(ProductSheet));
   const main = buttons.filter((b) => /Adicionar|Salvar/.test(words(b.children))).at(-1);

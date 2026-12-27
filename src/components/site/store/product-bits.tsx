@@ -140,6 +140,7 @@ export function QtyStepper({
   step = 1,
   text,
   label = "Quantidade",
+  look = "pill",
   className,
 }: {
   value: number;
@@ -154,12 +155,15 @@ export function QtyStepper({
   /** o que aparece no lugar do número ("2,5 kg") */
   text?: string;
   label?: string;
+  /** "box": caixa de borda fina (barra da ficha do item) */
+  look?: "pill" | "box";
   className?: string;
 }) {
+  const box = look === "box";
   const btn = cn(
     "grid place-items-center rounded-full text-ink transition-[transform,background-color,color] duration-200 active:scale-90 disabled:text-fg-3 disabled:active:scale-100",
     // no tamanho pequeno (sacola) o toque ainda pega 44px: ver .hit em globals.css
-    size === "sm" ? "hit relative size-8" : "size-11",
+    size === "sm" ? "hit relative size-8" : box ? "h-full w-10" : "size-11",
   );
   const atMin = value <= min;
   const icon = size === "sm" ? "size-4" : "size-[18px]";
@@ -167,7 +171,7 @@ export function QtyStepper({
     <div
       role="group"
       aria-label={label}
-      className={cn("inline-flex shrink-0 items-center rounded-full bg-card shadow-float", className)}
+      className={cn("inline-flex shrink-0 items-center", box ? "h-12 rounded-[14px] border border-line-2" : "rounded-full bg-card shadow-float", className)}
     >
       <button
         type="button"
@@ -183,7 +187,7 @@ export function QtyStepper({
         className={cn(
           "text-center font-medium tabular-nums text-ink",
           size === "sm" ? "text-[14px]" : "text-[15px] sm:text-[16px]",
-          text ? "min-w-14 whitespace-nowrap px-0.5" : size === "sm" ? "w-6" : "w-8",
+          text ? "min-w-14 whitespace-nowrap px-0.5" : box ? "w-6 @max-[380px]:w-5" : size === "sm" ? "w-6" : "w-8",
         )}
       >
         {text ?? value}

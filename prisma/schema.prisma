@@ -359,6 +359,8 @@ model Product {
   requiresPrescription Boolean  @default(false)
   /// por kg ou medida: `price` é o valor de 1 unidade da medida { unit, min, step, weigh, serves } (null = por item; lib/measure.ts)
   measure              Json?
+  /// "Serve até N pessoas" (1 a 100; null = não informado). Por kg ou medida usa `measure.serves`
+  serves               Int?
   /// adicionais e variações: [{ id, name, min, max, choices: [{ id, name, price }] }]; grupos com role = quantidade e sabor (lib/cart.ts)
   options              Json     @default("[]")
   /// combo: produtos da loja que vêm juntos [{ productId, qty }] (vazio = produto comum)
@@ -377,6 +379,7 @@ model Product {
   portfolioItems PortfolioItem[] @relation("PortfolioProduct")
   /// "Avise-me quando voltar": aparelhos esperando o produto voltar à venda
   stockAlerts    StockAlert[]
+  reports        Report[]
 
   @@index([storeId])
 }
@@ -487,9 +490,11 @@ model Review {
 /// Cai na fila de /admin/denuncias (política de conteúdo de usuário das lojas de apps).
 model Report {
   id         String    @id @default(cuid())
-  target     String // REVIEW | STORE
+  target     String // REVIEW | STORE | PRODUCT
   storeId    String
   reviewId   String?
+  /// item denunciado (null em PRODUCT = a loja apagou o item depois)
+  productId  String?
   reason     String // códigos em lib/report-reasons
   details    String    @default("")
   reporterId String?
@@ -501,13 +506,15 @@ model Report {
   resolvedAt DateTime?
   createdAt  DateTime  @default(now())
 
-  store    Store   @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  review   Review? @relation(fields: [reviewId], references: [id], onDelete: Cascade)
-  reporter User?   @relation(fields: [reporterId], references: [id], onDelete: SetNull)
+  store    Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  review   Review?  @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  product  Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  reporter User?    @relation(fields: [reporterId], references: [id], onDelete: SetNull)
 
   @@index([status, createdAt])
   @@index([storeId])
   @@index([reviewId])
+  @@index([productId])
 }
 
 /// Endereço de entrega guardado na conta do cliente (até 5; o mais usado por último primeiro)

@@ -33,6 +33,14 @@ export function flightPlan(from: Box, to: Box) {
   };
 }
 
+/** Onde a sacola fica parada: a que ainda sobe por baixo da tela conta como já no pé dela */
+export function restingBox(r: { left: number; right: number; top: number; bottom: number; width: number; height: number }, screen: number) {
+  // passou muito do pé: é outra coisa fora da tela, não a barra entrando
+  if (r.top < screen - r.height || r.top > screen + 120) return r;
+  const top = screen - r.height - 24;
+  return { left: r.left, right: r.right, top, bottom: top + r.height, width: r.width, height: r.height };
+}
+
 /** Valor do total no instante p (0 a 1): rápido no começo, assenta no fim, em centavos */
 export function rollValue(from: number, to: number, p: number) {
   const e = 1 - (1 - clamp(p, 0, 1)) ** 3;
@@ -77,12 +85,15 @@ export function flyToCart(from: Element | null) {
     requestAnimationFrame(() => {
       const target = Array.from(document.querySelectorAll<HTMLElement>("[data-cart-target]"))
         .map((el) => el.getBoundingClientRect())
+        // no primeiro item a barra ainda sobe por baixo da tela: vale o lugar onde ela vai parar
+        .map((r) => (r.width > 0 ? restingBox(r, window.innerHeight) : r))
         .find((r) => r.width > 0 && r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth);
       if (!target) {
         arrived();
         return;
       }
-      const f = flightPlan(src, target);
+      // a ficha rolou e a foto saiu por cima: o item sai do alto da tela
+      const f = flightPlan({ left: src.left, top: Math.max(src.top, 56 - src.height / 2), width: src.width, height: src.height }, target);
 
       // eixo X e eixo Y em camadas separadas: X anda constante, Y sobe e cai (arco)
       const lane = document.createElement("div");

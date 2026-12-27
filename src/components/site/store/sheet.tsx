@@ -16,6 +16,8 @@ import { lockPage } from "@/lib/page-lock";
    animado (entrada via @starting-style, saída por transição), trava a
    rolagem da página e pode ser arrastado para baixo para fechar no celular.
    O Voltar do Android fecha a janela (entrada própria no histórico).
+   Com `full`, no celular ela ocupa a tela inteira (quem usa cuida das margens
+   do aparelho e do botão de voltar); no desktop nada muda.
    ========================================================================== */
 
 /** A janela abriu sozinha: ninguém tocou nem usou o teclado desde que a página carregou (link de produto) */
@@ -40,6 +42,8 @@ type SheetProps = {
   showHandle?: boolean;
   /** não deixa fechar pelo fundo, Esc, arrasto ou Voltar (o X é de quem usa: SheetHeader `busy`) */
   busy?: boolean;
+  /** celular: tela cheia, sem cantos, alça nem fundo escuro */
+  full?: boolean;
 };
 
 export function Sheet(props: SheetProps) {
@@ -50,7 +54,7 @@ export function Sheet(props: SheetProps) {
 }
 
 /** A janela enquanto está na tela, contando a animação de saída */
-function Panel({ open, onClose, label, labelledBy, size = "md", className, children, showHandle = true, busy = false, onGone }: SheetProps & { onGone: () => void }) {
+function Panel({ open, onClose, label, labelledBy, size = "md", className, children, showHandle = true, busy = false, full = false, onGone }: SheetProps & { onGone: () => void }) {
   // teclado aberto: a camada encolhe para a área visível e a folha sobe junto
   const visible = useVisibleViewport(true);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -123,15 +127,17 @@ function Panel({ open, onClose, label, labelledBy, size = "md", className, child
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[70] flex items-end justify-center pt-[env(safe-area-inset-top)] sm:items-center sm:p-6"
+      className={cn("fixed inset-0 z-[70] flex items-end justify-center sm:items-center sm:p-6", !full && "pt-[env(safe-area-inset-top)]")}
       style={visible}
       data-state={closing ? "closed" : "open"}
     >
       <div
         aria-hidden
-        onClick={busy ? undefined : onClose}
+        onClick={busy || closing ? undefined : onClose}
         className={cn(
           "absolute inset-0 bg-black/50 transition-opacity duration-300 ease-soft starting:opacity-0 motion-reduce:transition-none",
+          // tela cheia: no lugar do escuro, a cor da própria folha (vale também atrás do teclado enquanto ele abre)
+          full && "max-sm:fixed max-sm:bg-card",
           closing && "opacity-0",
         )}
       />
@@ -146,16 +152,21 @@ function Panel({ open, onClose, label, labelledBy, size = "md", className, child
           if (e.target === e.currentTarget && closing) onGone();
         }}
         className={cn(
-          "relative flex max-h-[min(92dvh,100%)] w-full flex-col overflow-hidden rounded-t-[16px] bg-card shadow-pop outline-none",
-          "transition-[translate,scale,opacity] duration-[380ms] ease-soft motion-reduce:transition-none",
-          "starting:translate-y-full sm:max-h-[min(88dvh,880px)] sm:rounded-[12px] sm:starting:translate-y-5 sm:starting:scale-[.97] sm:starting:opacity-0",
-          closing && "translate-y-full sm:translate-y-5 sm:scale-[.97] sm:opacity-0 sm:duration-200",
+          "relative flex w-full flex-col overflow-hidden bg-card outline-none sm:shadow-pop",
+          "transition-[translate,scale,opacity] duration-[380ms] ease-soft motion-reduce:transition-none sm:pb-[env(safe-area-inset-bottom)]",
+          full
+            ? "h-full starting:translate-y-10 starting:opacity-0 max-sm:duration-[280ms] sm:h-auto"
+            : "max-h-[min(92dvh,100%)] rounded-t-[16px] pb-[env(safe-area-inset-bottom)] shadow-pop starting:translate-y-full",
+          "sm:max-h-[min(88dvh,880px)] sm:rounded-[12px] sm:starting:translate-y-5 sm:starting:scale-[.97] sm:starting:opacity-0",
+          // saindo: o segundo toque de um toque duplo não vale (cai no fundo, que segura)
+          closing && "pointer-events-none",
+          closing && (full ? "translate-y-10 opacity-0" : "translate-y-full"),
+          closing && "sm:translate-y-5 sm:scale-[.97] sm:opacity-0 sm:duration-200",
           SIZES[size],
           className,
         )}
-        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
-        {showHandle && (
+        {showHandle && !full && (
           <div
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}

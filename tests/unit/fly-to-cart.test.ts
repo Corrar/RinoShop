@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flightPlan, rollValue } from "@/components/site/cart/fly-to-cart";
+import { flightPlan, rollValue, restingBox } from "@/components/site/cart/fly-to-cart";
 
 const box = (left: number, top: number, width: number, height: number) => ({ left, top, width, height });
 
@@ -55,5 +55,14 @@ describe("rollValue: total da sacola rolando até o novo valor", () => {
   it("fora do intervalo fica preso nas pontas", () => {
     expect(rollValue(10, 20, -1)).toBe(10);
     expect(rollValue(10, 20, 2)).toBe(20);
+  });
+});
+
+describe("restingBox", () => {
+  const box = (top: number) => ({ left: 20, right: 48, top, bottom: top + 28, width: 28, height: 28 });
+  it("barra ainda subindo (primeiro item) conta como já no pé da tela", () => expect(restingBox(box(954), 933)).toMatchObject({ left: 20, top: 881, bottom: 909 }));
+  it("sacola à vista fica como está; o que passou longe do pé também", () => {
+    expect(restingBox(box(876), 933).top).toBe(876);
+    expect(restingBox(box(2000), 933).top).toBe(2000);
   });
 });

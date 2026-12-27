@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { recalcStoreRating } from "@/lib/ratings";
 import { createReport, hideReview, listReports, reportSchema, resolveReports, restoreReview } from "@/lib/reports";
+import type { ReportTarget } from "@/lib/report-reasons";
 import { resolutionLabel } from "@/components/admin/texts";
 import { getRatingDistribution } from "@/lib/queries/store-page";
 
@@ -37,7 +38,7 @@ afterAll(async () => {
   await db.$disconnect();
 });
 
-const input = (target: "REVIEW" | "STORE", id: string, reason = "OFFENSIVE", details = "") =>
+const input = (target: ReportTarget, id: string, reason = "OFFENSIVE", details = "") =>
   reportSchema.parse({ target, id, reason, details });
 
 describe("denúncias", () => {
@@ -99,5 +100,45 @@ describe("denúncias", () => {
     const one = await db.report.findFirstOrThrow({ where: { target: "STORE", storeId, status: "OPEN" } });
     expect(await resolveReports(one.id, "NONE")).toBe(2);
     expect(await db.report.count({ where: { target: "STORE", storeId, status: "OPEN" } })).toBe(0);
+  });
+
+  it("denúncia de item: a loja sai do item, uma por pessoa, e o dono não denuncia o próprio", async () => {
+    const item = await db.product.create({ data: { storeId, name: "Bolo de teste", price: 1000 } });
+    const other = await db.product.create({ data: { storeId, name: "Outro item", price: 1000 } });
+    const first = await createReport(input("PRODUCT", item.id, "ILLEGAL"), { visitor: `${TAG}-ip4` });
+    expect(first).toMatchObject({ ok: true, created: true, first: true, storeName: "Loja Moderação Teste" });
+    expect(await createReport(input("PRODUCT", item.id, "FAKE"), { visitor: `${TAG}-ip4` })).toMatchObject({ created: false });
+    expect(await createReport(input("PRODUCT", item.id, "FAKE"), { userId: users[0] })).toMatchObject({ created: true, first: false });
+    // outro item da mesma loja é outro assunto
+    expect(await createReport(input("PRODUCT", other.id), { visitor: `${TAG}-ip4` })).toMatchObject({ created: true, first: true });
+    expect(await createReport(input("PRODUCT", item.id), { userId: ownerId })).toMatchObject({ ok: false });
+    expect(await createReport(input("PRODUCT", "nao-existe"), { visitor: `${TAG}-ip4` })).toMatchObject({ ok: false, message: "Item não encontrado." });
+
+    const row = (await listReports()).open.find((r) => r.product?.id === item.id)!;
+    expect(row).toMatchObject({ target: "PRODUCT", store: { id: storeId }, product: { name: "Bolo de teste" } });
+    expect(await resolveReports(row.id, "NONE")).toBe(2);
+    expect(await db.report.count({ where: { productId: other.id, status: "OPEN" } })).toBe(1);
+  });
+
+  it("item apagado depois: a denúncia fica na fila e fechar uma não leva a de outro item", async () => {
+    const [a, b] = await Promise.all(["A", "B"].map((n) => db.product.create({ data: { storeId, name: `Some ${n}`, price: 1000 } })));
+    for (const p of [a, b]) await createReport(input("PRODUCT", p.id), { visitor: `${TAG}-ip5` });
+    const [ra, rb] = await Promise.all([a, b].map((p) => db.report.findFirstOrThrow({ where: { productId: p.id } })));
+    await db.product.deleteMany({ where: { id: { in: [a.id, b.id] } } });
+    const open = (await listReports()).open.filter((r) => r.id === ra.id || r.id === rb.id);
+    expect(open.map((r) => [r.target, r.product])).toEqual([["PRODUCT", null], ["PRODUCT", null]]);
+    expect(await resolveReports(ra.id, "NONE")).toBe(1);
+    expect(await db.report.count({ where: { id: rb.id, status: "OPEN" } })).toBe(1);
+  });
+
+  it("item de loja excluída não é denunciado; conta apagada não leva a denúncia junto", async () => {
+    const item = await db.product.create({ data: { storeId, name: "Item da conta", price: 1000 } });
+    const u = await db.user.create({ data: { name: "Vai sair", email: `${TAG}-sai@example.com`, passwordHash: "x" } });
+    await createReport(input("PRODUCT", item.id), { userId: u.id });
+    await db.user.delete({ where: { id: u.id } });
+    expect(await db.report.findFirst({ where: { productId: item.id } })).toMatchObject({ reporterId: null, status: "OPEN" });
+    await db.store.update({ where: { id: storeId }, data: { deletedAt: new Date(), status: "DELETED" } });
+    expect(await createReport(input("PRODUCT", item.id), { visitor: `${TAG}-ip6` })).toMatchObject({ ok: false });
+    await db.store.update({ where: { id: storeId }, data: { deletedAt: null, status: "ACTIVE" } });
   });
 });

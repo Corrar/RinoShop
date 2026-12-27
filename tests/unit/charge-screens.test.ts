@@ -74,6 +74,17 @@ describe("item salvo abre direto no jeito dele", () => {
     expect(html).not.toContain('name="stock"');
   });
 
+  it("serve quantas pessoas: só em comida e mercado, com preço do item inteiro", () => {
+    const field = (p: Partial<ProductFormData>, kind: "food" | "retail" | "fashion" | "service", slug: string) => /name="serves"/.test(render({ id: "p1", name: "Item", price: 4000, ...p }, kind, slug));
+    for (const [kind, slug] of [["food", "acai-e-doces"], ["food", "pizzarias"], ["retail", "mercados"]] as const) expect(field({}, kind, slug), slug).toBe(true);
+    for (const [kind, slug] of [["fashion", "moda"], ["retail", "presentes"], ["service", "beleza"]] as const) expect(field({}, kind, slug), slug).toBe(false);
+    // já gravado: continua aparecendo para a loja poder tirar
+    expect(render({ id: "p1", name: "Cesta", price: 4000, serves: 6 }, "retail", "presentes")).toMatch(/name="serves"[^>]*value="6"/);
+    // por kg a pergunta é a da medida
+    expect(field({ measure: kg, serves: 6 }, "food", "acai-e-doces")).toBe(false);
+    expect(field({ priceType: "QUOTE" }, "food", "acai-e-doces")).toBe(false);
+  });
+
   it("prazo gravado fora dos botões continua escolhido", () => {
     expect(render({ id: "p1", name: "Bolo", price: 6000, leadTimeDays: 45 })).toMatch(/aria-checked="true"[^>]*>45 dias/);
   });
@@ -125,7 +136,7 @@ describe("sob orçamento e o prazo", () => {
     expect(quote).not.toContain('name="stock"');
     // estoque que já estava gravado no orçamento não some sem a loja ver
     expect(render({ id: "p1", name: "Mesa", price: 0, priceType: "QUOTE", stock: 3 })).toContain('name="stock"');
-    expect(render({ id: "p1", name: "Fatia", price: 1200, section: "Bolos" })).toContain("Descrição, promoção, adicionais, estoque, horários · Seção: Bolos");
+    expect(render({ id: "p1", name: "Fatia", price: 1200, section: "Bolos" })).toContain("Descrição, promoção, quantas pessoas serve, adicionais, estoque, horários · Seção: Bolos");
     expect(render({ id: "p1", name: "Fatia", price: 1200, section: "" })).toContain("horários, seção");
   });
 });
