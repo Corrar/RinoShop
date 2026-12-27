@@ -68,6 +68,8 @@ export const APP_ERRORS: Record<string, string> = {
   ocupada: "Outro programa está usando a impressora. Feche o outro programa e tente de novo.",
   acesso: "O Windows precisa de uma autorização sua para usar esta impressora. Faça o teste dela, na tela Impressora.",
   fila: "O Windows não aceitou o pedido na fila desta impressora. Desligue e ligue a impressora e tente de novo.",
+  // a fila nova não saiu. Com o driver da marca instalado, o programa acha a fila dele sozinho
+  preparo: "O Windows não conseguiu preparar esta impressora. Instale o driver do site da marca dela e faça o teste de novo: o Vitraa acha sozinho.",
   papel: "A impressora avisou que está sem papel.",
   aviso: "A impressora avisou que não está pronta. Veja o papel e a tampa.",
   recusado: "A autorização foi recusada. Tente de novo e, quando o Windows perguntar, clique em Sim.",

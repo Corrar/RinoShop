@@ -46,20 +46,19 @@ Write-Host ($e | ConvertTo-Json -Depth 5)
 # impressora de rede que é, na verdade, um programa ouvindo na porta 9100
 Add-PrinterPort -Name "VitraaTeste" -PrinterHostAddress "127.0.0.1" -PortNumber 9100
 $criou = & $env:EXE --fila "Cozinha ação" "VitraaTeste"
-if ($criou -ne "ok") {
-  Get-Printer | Format-Table Name, DriverName, PortName | Out-String | Write-Host
-  Get-PrinterDriver | Format-Table Name, MajorVersion, InfPath | Out-String | Write-Host
-  Get-ChildItem "$env:SystemRoot\inf\ntprint*.inf", "$env:SystemRoot\System32\DriverStore\FileRepository" -Filter "*pr*" | Where-Object { $_.Name -match "ntprint|prnge" } | ForEach-Object { Write-Host $_.FullName }
-  try { Add-PrinterDriver -Name "Generic / Text Only"; Write-Host "Add-PrinterDriver funcionou" } catch { Write-Host "Add-PrinterDriver: $_" }
-  Select-String -Path "$env:SystemRoot\inf\*.inf" -Pattern "Generic / Text Only" -List | ForEach-Object { Write-Host $_.Path $_.Line }
+$texto = Select-String -Path "$env:SystemRoot\inf\ntprint.inf" -Pattern "Generic / Text Only" -Quiet
+if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64" -and -not $texto) {
+  # o Windows ARM não traz o driver de texto: o programa tem de dizer que não deu, e o caminho direto pelo cabo continua
+  Confere "sem o driver de texto, avisa ($criou)" ($criou -eq "preparo")
+} else {
+  Confere "cria a fila com o que já vem no Windows ($criou)" ($criou -eq "ok")
+  Confere "com o driver de texto" ((Get-Printer "Cozinha ação").DriverName -eq "Generic / Text Only")
+  $fila = @((Estado).impressoras | Where-Object { $_.nome -eq "Cozinha ação" })
+  Confere "a fila aparece no painel" ($fila.Count -eq 1 -and $fila[0].ligada)
+  Confere "impressora de PDF não aparece" (@((Estado).impressoras | Where-Object { $_.nome -match "PDF|XPS|OneNote|Fax" }).Count -eq 0)
+  node --no-warnings tools/windows/teste/papel.mjs $fila[0].id
+  Confere "o papel saiu byte a byte" ($LASTEXITCODE -eq 0)
 }
-Confere "cria a fila com o que já vem no Windows ($criou)" ($criou -eq "ok")
-Confere "com o driver de texto" ((Get-Printer "Cozinha ação").DriverName -eq "Generic / Text Only")
-$fila = @((Estado).impressoras | Where-Object { $_.nome -eq "Cozinha ação" })
-Confere "a fila aparece no painel" ($fila.Count -eq 1 -and $fila[0].ligada)
-Confere "impressora de PDF não aparece" (@((Estado).impressoras | Where-Object { $_.nome -match "PDF|XPS|OneNote|Fax" }).Count -eq 0)
-node --no-warnings tools/windows/teste/papel.mjs $fila[0].id
-Confere "o papel saiu byte a byte" ($LASTEXITCODE -eq 0)
 
 # cabo USB: o mesmo jeito de escrever, num cano do Windows
 node --no-warnings tools/windows/teste/cabo.mjs

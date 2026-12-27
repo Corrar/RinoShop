@@ -896,14 +896,14 @@ namespace Vitraa
 
         public string Prepare(Device d)
         {
-            if (d.Port == null || !Regex.IsMatch(d.Port, @"^USB\d{3}\z", RegexOptions.IgnoreCase)) return "fila";
+            if (d.Port == null || !Regex.IsMatch(d.Port, @"^USB\d{3}\z", RegexOptions.IgnoreCase)) return "preparo";
             string name = "Vitraa Cupom";
             List<Queue> queues = Queues();
             for (int n = 2; queues.Exists(delegate(Queue q) { return string.Equals(q.Name, name, StringComparison.OrdinalIgnoreCase); }); n++) name = "Vitraa Cupom " + n;
             return CreateQueue(name, d.Port, true);
         }
 
-        /// <summary>driver de texto que já vem no Windows: passa os comandos sem mexer neles</summary>
+        /// <summary>driver de texto que já vem no Windows: passa os comandos sem mexer neles. O Windows ARM não traz esse driver</summary>
         public static string CreateQueue(string name, string port, bool elevate)
         {
             string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
@@ -913,15 +913,15 @@ namespace Vitraa
             try
             {
                 using (Process p = Process.Start(run))
-                    if (p != null && !p.WaitForExit(120000)) return "fila";
+                    if (p != null && !p.WaitForExit(120000)) return "preparo";
             }
-            catch (Win32Exception e) { return e.NativeErrorCode == 1223 ? "recusado" : "fila"; }
+            catch (Win32Exception e) { return e.NativeErrorCode == 1223 ? "recusado" : "preparo"; }
             for (int i = 0; i < 20; i++)
             {
                 if (Queues().Exists(delegate(Queue q) { return q.Name == name; })) return null;
                 Thread.Sleep(500);
             }
-            return "fila";
+            return "preparo";
         }
     }
 
