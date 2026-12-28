@@ -315,7 +315,7 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
               className="group inline-flex shrink-0 items-center gap-2 rounded-[12px] bg-sunken py-1.5 pl-1.5 pr-2.5 transition-colors hover:bg-raised sm:gap-2.5 sm:rounded-[14px] sm:pr-3"
             >
               <span className="grid size-8 place-items-center rounded-[8px] bg-card sm:size-10">
-                <CategoryArt category={c} className="text-[18px] sm:text-[22px]" />
+                <CategoryArt category={c} className="text-[25px] sm:text-[32px]" />
               </span>
               <span className="grid leading-tight">
                 <b className="text-[13px] font-medium text-ink sm:text-[14px]">{c.name}</b>
@@ -347,7 +347,7 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
         >
           {activeCategory && (
             <Link href={hrefWith(p, { categoria: null })} scroll={false} className={cn(chipClass(true), "pl-2.5 sm:pl-2.5")}>
-              <CategoryArt category={activeCategory} className="text-[16px]" />
+              <CategoryArt category={activeCategory} className="text-[20px]" />
               {activeCategory.name}
               <X className="-mr-1 size-3.5" strokeWidth={2.4} />
             </Link>

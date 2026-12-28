@@ -7,7 +7,6 @@ import { ArrowUpLeft, CircleX, Clock, CornerDownLeft, Loader2, Search, TrendingU
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { money } from "@/lib/format";
 import { priceUnit } from "@/lib/list-price";
-import { categoryEmoji } from "@/lib/visuals";
 import type { Suggestions } from "@/lib/search";
 import { cn, initials } from "@/lib/utils";
 import { Highlight } from "./bits";
@@ -15,7 +14,7 @@ import { ItemArt } from "./item-art";
 import { itemHref } from "./item-href";
 import { track } from "./track";
 import { useSuggestions } from "./use-suggestions";
-import { Emoji } from "@/components/brand/emoji";
+import { CategoryFigure } from "@/components/brand/category-figure";
 import { announceSearch } from "@/lib/search-pending";
 import { startNavProgress } from "@/components/ui/nav-progress";
 
@@ -354,8 +353,8 @@ export function SuggestionRow({ item }: { item: Item }) {
   if (item.kind === "category") {
     return (
       <>
-        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-sunken text-[18px] leading-none md:size-9 md:rounded-[14px] md:text-[20px]">
-          <Emoji char={categoryEmoji({ slug: item.slug, icon: item.icon })} />
+        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-sunken text-[25px] leading-none md:size-9 md:rounded-[14px] md:text-[28px]">
+          <CategoryFigure category={item} />
         </span>
         <span className="flex-1 truncate text-ink">{item.label}</span>
         <span className="text-[11.5px] text-fg-3 md:text-[12px]">{item.count} {item.count === 1 ? "loja" : "lojas"}</span>

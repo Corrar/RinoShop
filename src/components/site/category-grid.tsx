@@ -1,19 +1,18 @@
 import Link from "next/link";
 import { LayoutGrid } from "lucide-react";
 import type { CategoryWithCount } from "@/lib/queries/public";
-import { categoryEmoji } from "@/lib/visuals";
 import { cn } from "@/lib/utils";
 import { CategoryPager } from "./category-pager";
-import { Emoji } from "@/components/brand/emoji";
+import { CategoryFigure } from "@/components/brand/category-figure";
 import { CHIP_RAIL, chip } from "./bits";
 
 type Cat = Pick<CategoryWithCount, "slug" | "name" | "color" | "icon">;
 
-/** Ilustração da categoria (emoji "3D" com sombra suave) */
+/** Figura 3D da categoria com sombra suave */
 export function CategoryArt({ category, className }: { category: Cat; className?: string }) {
   return (
     <span aria-hidden className={cn("select-none leading-none drop-shadow-[0_4px_5px_rgb(0_0_0/.16)]", className)}>
-      <Emoji char={categoryEmoji(category)} />
+      <CategoryFigure category={category} />
     </span>
   );
 }
@@ -56,7 +55,7 @@ export function CategoryGrid({
           className={cn("group flex flex-col items-center gap-1.5", cut != null && i >= cut && "max-sm:hidden")}
         >
           <span className={cn(tile, active === c.slug && "ring-[1.5px] ring-ink")}>
-            <CategoryArt category={c} className="text-[26px] sm:text-[34px]" />
+            <CategoryArt category={c} className="text-[38px] sm:text-[50px]" />
           </span>
           <span className={label}>{c.name}</span>
         </Link>
@@ -111,8 +110,8 @@ export function CategoryTiles({ categories, className }: { categories: Cat[]; cl
                 <CategoryArt
                   category={c}
                   className={cn(
-                    "transition-transform duration-500 ease-spring group-hover:-translate-y-0.5 group-hover:scale-105 sm:text-[44px]",
-                    big ? "max-sm:absolute max-sm:-bottom-1 max-sm:right-1 max-sm:rotate-[-6deg] max-sm:text-[46px]" : "max-sm:text-[28px]",
+                    "transition-transform duration-500 ease-spring group-hover:-translate-y-0.5 group-hover:scale-105 sm:text-[52px]",
+                    big ? "max-sm:absolute max-sm:-bottom-1 max-sm:right-1 max-sm:rotate-[-6deg] max-sm:text-[52px]" : "max-sm:text-[36px]",
                   )}
                 />
                 <span
@@ -172,7 +171,7 @@ export function CategoryChips({
             aria-current={on ? "true" : undefined}
             className={cn(chip(on), "pl-2 pr-3.5 sm:h-10 sm:pr-4")}
           >
-            <CategoryArt category={c} className="text-[19px] sm:text-[22px]" />
+            <CategoryArt category={c} className="text-[23px] sm:text-[27px]" />
             {c.name}
           </Link>
         );
