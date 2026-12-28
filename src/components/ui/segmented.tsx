@@ -6,8 +6,9 @@ export type SegmentItem = { label: string; href?: string; value?: string; active
 /**
  * Abas em pílula (igual "Conversas | Pipeline | Canais" / "7 dias | 30 dias").
  * Server-friendly: cada item é um link. Para estado client-side use SegmentedButtons.
+ * `replace`: filtro da mesma tela, que não conta como página nova para o Voltar.
  */
-export function Segmented({ items, className, size = "md" }: { items: SegmentItem[]; className?: string; size?: "sm" | "md" }) {
+export function Segmented({ items, className, size = "md", replace }: { items: SegmentItem[]; className?: string; size?: "sm" | "md"; replace?: boolean }) {
   return (
     <nav
       className={cn(
@@ -20,6 +21,7 @@ export function Segmented({ items, className, size = "md" }: { items: SegmentIte
           key={it.label}
           href={it.href ?? "#"}
           scroll={false}
+          replace={replace}
           className={cn(
             "inline-flex items-center gap-1.5 rounded-full whitespace-nowrap font-medium transition-colors",
             size === "sm" ? "h-7 px-3 text-xs" : "h-8 px-3.5 text-[13px]",

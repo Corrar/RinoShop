@@ -104,16 +104,19 @@ const isSavedPath = (path) => SAVED_PATH.test(path);
 /** pedido e orçamento de quem não tem conta só abrem com o código do link (?t=) */
 const NEEDS_TOKEN = /^\/(?:pedido|orcamento)\//;
 const onlyParams = (url, ok) => [...url.searchParams.keys()].every((k) => ok.test(k));
+/** O nome da cópia é o endereço limpo. Dados da conta e endereços são telas do Perfil, cada uma com a sua */
+const pageKey = (url) => (url.pathname === "/perfil" && /^\?aba=(?:dados|enderecos)$/.test(url.search) ? url.pathname + url.search : url.pathname);
 /** com ?from=… e afins a página pode vir diferente: quem guarda é o pedido da tela, com o endereço limpo */
-const isSavedUrl = (url) => isSavedPath(url.pathname) && onlyParams(url, NEEDS_TOKEN.test(url.pathname) ? /^t$/ : /^$/);
+const isSavedUrl = (url) => pageKey(url) !== url.pathname || (isSavedPath(url.pathname) && onlyParams(url, NEEDS_TOKEN.test(url.pathname) ? /^t$/ : /^$/));
 /**
  * A cópia é do endereço limpo. Nas listas e no Perfil, filtro ou aba mostram outra coisa: só serve com o que não
  * muda a tela. Na loja, "pedir de novo" e "avaliar" precisam do servidor: a tela offline guarda o endereço e tenta de novo.
  */
 const servesQuery = (url) =>
-  /^\/(?:loja|pedido|orcamento)\//.test(url.pathname)
+  pageKey(url) !== url.pathname ||
+  (/^\/(?:loja|pedido|orcamento)\//.test(url.pathname)
     ? !["pedido", "avaliar", "mudar", "nota"].some((k) => url.searchParams.has(k))
-    : onlyParams(url, /^(?:app|conta|from|origem|intro|t|utm_\w+|fbclid|gclid)$/);
+    : onlyParams(url, /^(?:app|conta|from|origem|intro|t|utm_\w+|fbclid|gclid)$/));
 /** o que muda rápido é guardado de novo antes */
 const freshFor = (path) => (/^\/(?:pedidos|pedido|orcamento)/.test(path) ? 2 : 30) * 60 * 1000;
 
@@ -192,11 +195,11 @@ async function savePage(path, res, turn) {
 /** A cópia guardada, marcada com a hora em que foi salva (a página avisa a pessoa: offline-pill.tsx) */
 async function savedPage(url) {
   if (!isSavedPath(url.pathname) || !servesQuery(url)) return null;
-  const hit = await caches.match(url.pathname, { cacheName: PAGES });
+  const hit = await caches.match(pageKey(url), { cacheName: PAGES });
   if (!hit) return null;
   const at = Number(hit.headers.get(H_SAVED));
   if (!(Date.now() - at < PAGE_MAX_AGE)) {
-    await (await caches.open(PAGES)).delete(url.pathname);
+    await (await caches.open(PAGES)).delete(pageKey(url));
     return null;
   }
   const html = (await hit.text()).replace("<html ", `<html data-salvo="${at}" `);
@@ -215,12 +218,12 @@ async function refreshPages({ paths, account, city, again }) {
   for (const p of paths) {
     const url = new URL(p, self.location.origin);
     if (url.origin !== self.location.origin || !isSavedUrl(url)) continue;
-    const path = url.pathname;
+    const path = pageKey(url);
     try {
       const old = await caches.match(path, { cacheName: PAGES });
       if (!again && old && Date.now() - Number(old.headers.get(H_SAVED)) < freshFor(path) && old.headers.get(H_CITY) === city) continue;
       // "purpose: prefetch": não é visita, a loja não conta de novo
-      const res = await fetch(path + url.search, { headers: { Accept: "text/html", Purpose: "prefetch" }, credentials: "same-origin", cache: "no-store" });
+      const res = await fetch(url.pathname + url.search, { headers: { Accept: "text/html", Purpose: "prefetch" }, credentials: "same-origin", cache: "no-store" });
       if (!(await savePage(path, res, null))) all = false;
     } catch {
       all = false; // sem rede: fica a cópia que já tinha
@@ -291,7 +294,7 @@ async function navigate(event, url) {
   const network = (async () => {
     const res = (await event.preloadResponse) || (await fetch(event.request));
     event.waitUntil(refreshOfflineIfOld().catch(() => {}));
-    if (isSavedUrl(url) && res.ok) event.waitUntil(savePage(url.pathname, res.clone(), turn).catch(() => {}));
+    if (isSavedUrl(url) && res.ok) event.waitUntil(savePage(pageKey(url), res.clone(), turn).catch(() => {}));
     return res;
   })();
   // servidor fora do ar conta como sem rede, se houver cópia

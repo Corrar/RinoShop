@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, MapPin, Plus, Search, X } from "lucide-react";
+import { Check, ChevronDown, MapPin, Search, X } from "lucide-react";
 import { MapsPin } from "@/components/brand/maps-pin";
 import { cn, normalize } from "@/lib/utils";
 import { AddressSection } from "@/components/site/address-section";
@@ -41,10 +41,9 @@ const CITIES: CityRow[] = [
  * Seletor de cidade do topo. Mostra as cidades da região; as que ainda não têm o
  * Vitraa aparecem apagadas com o selo "Indisponível".
  * - "chip": pílula dentro da busca (desktop), abre um balão ancorado;
- * - "title": "Rinópolis, SP ⌄" no topo do celular, abre uma folha de baixo (o Voltar do Android a fecha);
- * - "add": botão "Adicionar endereço" do Perfil, abre a mesma folha.
+ * - "title": "Rinópolis, SP ⌄" no topo do celular, abre uma folha de baixo (o Voltar do Android a fecha).
  */
-export function CityPicker({ variant }: { variant: "chip" | "title" | "add" }) {
+export function CityPicker({ variant }: { variant: "chip" | "title" }) {
   const city = useCity();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -94,17 +93,6 @@ export function CityPicker({ variant }: { variant: "chip" | "title" | "add" }) {
           <span className="max-w-[160px] truncate">{street || city.name}</span>
           <ChevronDown className={cn("size-3.5 text-fg-2 transition-transform duration-200", open && "rotate-180")} strokeWidth={2.4} />
         </button>
-      ) : variant === "add" ? (
-        <button
-          ref={trigger}
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          className="press inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-[14.5px] font-semibold text-on-ink sm:w-auto"
-        >
-          <Plus className="size-[18px]" strokeWidth={2.4} aria-hidden /> Adicionar endereço
-        </button>
       ) : (
         <button
           ref={trigger}
@@ -120,7 +108,7 @@ export function CityPicker({ variant }: { variant: "chip" | "title" | "add" }) {
         </button>
       )}
 
-      {variant !== "chip" ? (
+      {variant === "title" ? (
         <Sheet open={open} onClose={close} labelledBy={titleId} size="sm">
           <CityPanel onClose={close} titleId={titleId} sheet className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-4 pt-7" />
         </Sheet>

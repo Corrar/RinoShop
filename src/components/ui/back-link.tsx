@@ -9,8 +9,9 @@ import { stepsBackInApp } from "@/lib/nav-history";
  * "Voltar" que usa o histórico quando a pessoa veio de outra página do Vitraa:
  * a página anterior volta na hora, com a rolagem onde estava. Aberto direto
  * (link de fora), leva para `href`.
+ * `exact`: o nome da seta diz para onde vai, então o histórico só serve quando leva a `href`.
  */
-export function BackLink({ href, onClick, ...props }: ComponentProps<typeof Link> & { href: string }) {
+export function BackLink({ href, exact, onClick, ...props }: ComponentProps<typeof Link> & { href: string; exact?: boolean }) {
   const router = useRouter();
   return (
     <Link
@@ -19,7 +20,7 @@ export function BackLink({ href, onClick, ...props }: ComponentProps<typeof Link
       onClick={(e) => {
         onClick?.(e);
         if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-        const steps = stepsBackInApp();
+        const steps = stepsBackInApp(exact ? href : undefined);
         if (!steps) return;
         e.preventDefault();
         if (steps > 1) window.history.go(-steps);

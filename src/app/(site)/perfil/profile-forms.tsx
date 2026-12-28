@@ -12,6 +12,7 @@ import { requestPasswordReset } from "@/app/(auth)/password-actions";
 import type { AuthState } from "@/app/(auth)/actions";
 import { safeAction } from "@/lib/safe-action";
 import { shownPhone } from "@/lib/profile-hub";
+import { useSaveOnChange } from "@/components/pwa/offline-copy";
 
 const safeUpdateAccount = safeAction(updateAccount);
 const safeChangePassword = safeAction(changePassword);
@@ -19,6 +20,7 @@ const safeRequestReset = safeAction(requestPasswordReset);
 const safeDeleteAccount = safeAction(deleteAccount);
 
 export function AccountForm({ name, email, phone }: { name: string; email: string; phone: string | null }) {
+  useSaveOnChange(`${name}|${phone}`);
   const [state, action] = useActionState<ProfileState, FormData>(safeUpdateAccount, null);
   // Campos controlados: o React limpa o formulário depois da action, e um erro de validação
   // não pode apagar o que a pessoa digitou.

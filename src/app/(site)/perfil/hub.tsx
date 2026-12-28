@@ -22,6 +22,7 @@ import type { myCoupons } from "@/lib/referral";
 import type { membershipsOf } from "@/lib/staff";
 import { storeZone } from "@/lib/store-zone";
 import { cn } from "@/lib/utils";
+import { KeepScroll } from "./keep-scroll";
 import { Card, RowLink, TagPill } from "./parts";
 
 /* Entrada do Perfil: quem é a pessoa, atalhos com figura 3D, painéis de quem trabalha no Vitraa,
@@ -36,6 +37,7 @@ type Offers = { list: CardOffer[]; city: string };
 export function YouTab({
   user,
   counts,
+  completed,
   cards,
   offers,
   addresses,
@@ -46,6 +48,8 @@ export function YouTab({
 }: {
   user: CurrentUser;
   counts: Counts;
+  /** pedidos concluídos, os que pedem nota */
+  completed: number;
   cards: LoyaltyCards;
   offers: Offers;
   /** quantos endereços salvos */
@@ -56,8 +60,8 @@ export function YouTab({
   /** já tem cadastro na rede de motoboys */
   courier: boolean;
 }) {
-  const progress = profileProgress({ name: user.name, phone: user.phone, favorites: counts.favorites, reviews: counts.reviewCount, orders: counts.orderCount });
-  const shortcuts = profileShortcuts({ orders: counts.orderCount, favorites: counts.favorites, reviews: counts.reviewCount, gifts: gifts.length });
+  const progress = profileProgress({ name: user.name, phone: user.phone, favorites: counts.favorites, reviews: counts.reviewCount, completed });
+  const shortcuts = profileShortcuts({ orders: counts.orderCount, favorites: counts.favorites, reviews: counts.reviewCount });
   const panels = [
     storeLink && { href: "/painel", art: PROFILE_ART.loja, title: "Minha loja", hint: "Pedidos e cardápio" },
     user.role === "ADMIN" && { href: "/admin", art: PROFILE_ART.admin, title: "Admin", hint: "Lojas, caixa e planos" },
@@ -67,6 +71,7 @@ export function YouTab({
 
   return (
     <>
+      <KeepScroll />
       <section className="rise rounded-[24px] bg-card p-4 shadow-float sm:rounded-[28px] sm:p-6 md:mt-4">
         <div className="flex items-center gap-3.5 sm:gap-5">
           <ProgressAvatar name={user.name} ratio={progress.done / progress.total} />

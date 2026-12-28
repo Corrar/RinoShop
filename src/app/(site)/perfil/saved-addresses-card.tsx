@@ -6,11 +6,14 @@ import { servedCityBySlug } from "@/lib/served-cities";
 import type { SavedAddressView } from "@/lib/saved-addresses";
 import { runAction } from "@/lib/safe-action";
 import { formatAddress } from "@/components/site/address-store";
-import { CityPicker } from "@/components/site/city-picker";
+import { AddAddress } from "@/components/site/add-address";
+import { useSaveOnChange } from "@/components/pwa/offline-copy";
 import { deleteMyAddress, renameMyAddress } from "./address-actions";
 
-/** Endereços da conta: adicionar (a folha do endereço no topo do app), renomear e apagar */
-export function SavedAddressesList({ addresses }: { addresses: SavedAddressView[] }) {
+/** Endereços da conta: adicionar (uma folha só para isso), renomear e apagar */
+export function SavedAddressesList({ addresses, max }: { addresses: SavedAddressView[]; max: number }) {
+  // a cópia para usar sem internet acompanha a lista
+  useSaveOnChange(addresses.map((a) => `${a.id}:${a.label}:${formatAddress(a)}`).join("|"));
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5 sm:justify-items-start">
       {addresses.length > 0 ? (
@@ -22,7 +25,7 @@ export function SavedAddressesList({ addresses }: { addresses: SavedAddressView[
       ) : (
         <p className="text-[13.5px] leading-snug text-fg-2 sm:text-[14px]">Você ainda não salvou nenhum. O endereço de um pedido com entrega também aparece aqui.</p>
       )}
-      <CityPicker variant="add" />
+      {addresses.length < max ? <AddAddress /> : <p className="text-[12.5px] leading-snug text-fg-2 sm:text-[13px]">Você já tem {max} endereços. Apague um para salvar outro.</p>}
     </div>
   );
 }

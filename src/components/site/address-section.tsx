@@ -29,8 +29,9 @@ type Reverse = { street: string; number: string; neighborhood: string; city: str
  * "Endereço de entrega" no painel "Onde você está?": usar a localização do aparelho
  * (GPS → rua, número e bairro), ver/editar o endereço salvo ou digitar um. Ao salvar,
  * a sacola já abre com o endereço preenchido.
+ * `adding`: só o que cria um endereço novo (o em uso não aparece, para ninguém editar um achando que soma outro).
  */
-export function AddressSection({ onSaved }: { onSaved: () => void }) {
+export function AddressSection({ onSaved, adding }: { onSaved: () => void; adding?: boolean }) {
   const city = useCity();
   const router = useRouter();
   const userId = useAccountId();
@@ -266,7 +267,7 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
 
   return (
     <section aria-label="Endereço de entrega" className="grid grid-cols-[minmax(0,1fr)] shrink-0 gap-2">
-      {userId && list && list.length > 0 && (
+      {!adding && userId && list && list.length > 0 && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
           <h3 className="px-1 text-[12.5px] sm:text-[13px] font-semibold text-fg-2">Seus endereços</h3>
           <ul className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
@@ -300,7 +301,7 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
           </ul>
         </div>
       )}
-      <h3 className="px-1 text-[12.5px] sm:text-[13px] font-semibold text-fg-2">Endereço de entrega</h3>
+      {!adding && <h3 className="px-1 text-[12.5px] sm:text-[13px] font-semibold text-fg-2">Endereço de entrega</h3>}
 
       <button
         type="button"
@@ -318,7 +319,7 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
         <ChevronRight className="size-4 shrink-0 text-fg-2" />
       </button>
 
-      {saved ? (
+      {saved && !adding ? (
         <div className="flex items-center gap-3 rounded-[18px] bg-card px-3 py-2 sm:py-2.5 shadow-float">
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sunken">
             <MapsPin className="h-[18px] w-auto" />

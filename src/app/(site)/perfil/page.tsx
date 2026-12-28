@@ -23,6 +23,7 @@ import { getCardOffers } from "@/lib/queries/card-offers";
 import { AccountForm, CreatePasswordForm, DeleteAccountForm, PasswordForm } from "./profile-forms";
 import { Card, Insight, NavItem, Peek, RowLink, UsageRow } from "./parts";
 import { Art, LogoutButton, YouTab, type Counts } from "./hub";
+import { ScrollToHash } from "@/components/site/scroll-to-hash";
 import { SavedAddressesList } from "./saved-addresses-card";
 import { BackLink } from "@/components/ui/back-link";
 import { PROFILE_ART, profileTab, type ProfileTab } from "@/lib/profile-hub";
@@ -32,7 +33,7 @@ import { storePending } from "@/lib/courier/queries-store";
 import { leavingLines } from "@/components/painel/courier/leaving";
 import { savingsInsight } from "@/lib/order-history";
 import { myCoupons } from "@/lib/referral";
-import { listSavedAddresses } from "@/lib/saved-addresses";
+import { listSavedAddresses, MAX_SAVED_ADDRESSES } from "@/lib/saved-addresses";
 import { ThemePicker } from "@/components/theme/theme-picker";
 import { ERASED_BUYER_TEXT, ERASED_STORE_TEXT } from "@/lib/legal";
 
@@ -76,7 +77,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
   const tab = profileTab(sp);
 
   const [visible, city] = await Promise.all([visibleStoreWhere(), currentCity()]);
-  const [favorites, reviewCount, orderCount, cards, offers, addresses, teams, gifts] = await Promise.all([
+  const [favorites, reviewCount, orderCount, cards, offers, addresses, teams, gifts, completed] = await Promise.all([
     // só as que /favoritos mostra: loja que saiu do app não conta
     db.favorite.count({ where: { userId: user.id, store: visible } }),
     db.review.count({ where: { userId: user.id } }),
@@ -86,6 +87,8 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
     tab === "voce" || tab === "enderecos" ? listSavedAddresses(user.id) : Promise.resolve([]),
     tab === "voce" || tab === "app" ? membershipsOf(user.id) : Promise.resolve([]),
     tab === "voce" ? myCoupons(user.id) : Promise.resolve([]),
+    // só estes pedem nota em /pedidos
+    tab === "voce" ? db.order.count({ where: { userId: user.id, hiddenAt: null, channel: "APP", status: "COMPLETED" } }) : Promise.resolve(0),
   ]);
   // admin dono de loja (ex.: a loja de teste) também ganha o atalho para o painel do lojista
   const storeLink = showsStoreLink(user.role, user.role === "ADMIN" && (tab === "voce" || tab === "app") ? await ownsActiveStore(user.id) : user.role === "MERCHANT");
@@ -127,8 +130,9 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
             <h1 className="pt-3 text-[22px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[28px] md:hidden">Perfil</h1>
           ) : (
             <header className="pt-3 md:pt-10">
+              <h1 className="sr-only md:hidden">Perfil</h1>
               <div className="flex items-center gap-2.5">
-                <BackLink href="/perfil" aria-label="Voltar para o Perfil" className="hit relative -ml-1 grid size-9 shrink-0 place-items-center rounded-full bg-card text-ink shadow-float transition-transform active:scale-95 md:hidden">
+                <BackLink exact href="/perfil" aria-label="Voltar para o Perfil" className="hit relative -ml-1 grid size-9 shrink-0 place-items-center rounded-full bg-card text-ink shadow-float transition-transform active:scale-95 md:hidden">
                   <ChevronLeft className="size-5" aria-hidden />
                 </BackLink>
                 <h2 className="text-[20px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[24px] md:text-[30px]">{current.label}</h2>
@@ -138,7 +142,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
           )}
 
           <div key={tab} className="mt-3.5 grid grid-cols-[minmax(0,1fr)] gap-3 sm:mt-5 sm:gap-4 md:mt-6">
-            {tab === "voce" && <YouTab user={user} counts={counts} cards={cards} offers={{ list: offers, city: city.name }} addresses={addresses.length} teams={teams} gifts={gifts} storeLink={storeLink} courier={Boolean(courier)} />}
+            {tab === "voce" && <YouTab user={user} counts={counts} completed={completed} cards={cards} offers={{ list: offers, city: city.name }} addresses={addresses.length} teams={teams} gifts={gifts} storeLink={storeLink} courier={Boolean(courier)} />}
             {tab === "dados" && (
               <Card className="rise">
                 <AccountForm name={user.name} email={user.email} phone={user.phone} />
@@ -146,7 +150,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
             )}
             {tab === "enderecos" && (
               <Card className="rise">
-                <SavedAddressesList addresses={addresses} />
+                <SavedAddressesList addresses={addresses} max={MAX_SAVED_ADDRESSES} />
               </Card>
             )}
             {tab === "atividade" && <ActivityTab user={user} counts={counts} sp={sp} />}
@@ -324,6 +328,7 @@ async function ActivityTab({
         action={
           <div className="flex flex-wrap gap-2">
             <Segmented
+              replace
               size="sm"
               items={[
                 { label: "Pedidos", href: href({ aba: "atividade", por: "pedidos", periodo }), active: por === "pedidos" },
@@ -331,6 +336,7 @@ async function ActivityTab({
               ]}
             />
             <Segmented
+              replace
               size="sm"
               items={periods.map((p) => ({ label: p.label, href: href({ aba: "atividade", por, periodo: p.key }), active: p.key === periodo }))}
             />
@@ -388,6 +394,8 @@ async function ActivityTab({
         <Peek />
       </Card>
 
+      <div>
+        <ScrollToHash id="avaliacoes" />
       <Card id="avaliacoes" title="Minhas avaliações" caption={counts.reviewCount ? plural(counts.reviewCount, "avaliação", "avaliações") : undefined}>
         {reviews.length === 0 ? (
           <p className="rounded-[18px] bg-sunken/70 px-4 py-6 text-center text-[13px] sm:text-[14px] text-fg-2">
@@ -408,6 +416,7 @@ async function ActivityTab({
           </>
         )}
       </Card>
+      </div>
     </>
   );
 }
@@ -449,6 +458,8 @@ function SecurityTab({ user, courier, shop }: { user: CurrentUser; courier: { bo
         </div>
         <EverywhereForm />
       </Card>
+      <div>
+        <ScrollToHash id="excluir" />
       <Card id="excluir" className="rise" title="Excluir conta" caption="Veja o que sai e o que fica. Não dá para desfazer.">
         {user.role === "ADMIN" ? (
           <p className="text-[12.5px] sm:text-[13.5px] leading-relaxed text-fg-2">
@@ -503,6 +514,7 @@ function SecurityTab({ user, courier, shop }: { user: CurrentUser; courier: { bo
           </div>
         )}
       </Card>
+      </div>
     </>
   );
 }

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { headerModeFor } from "@/components/site/discovery/header-shell";
 import { profileProgress, profileShortcuts, profileTab, shownPhone } from "@/lib/profile-hub";
 
-const full = { name: "Ana Souza", phone: "18999990000", favorites: 2, reviews: 1, orders: 3 };
+const full = { name: "Ana Souza", phone: "18999990000", favorites: 2, reviews: 1, completed: 3 };
 
 describe("próximo passo do perfil", () => {
   it("mostra só o primeiro que falta, na ordem que mais ajuda a loja", () => {
@@ -11,9 +11,10 @@ describe("próximo passo do perfil", () => {
     expect(profileProgress({ ...full, phone: null, favorites: 0 }).next).toMatchObject({ key: "phone", href: "/perfil?aba=dados" });
     expect(profileProgress({ ...full, favorites: 0, reviews: 0 }).next?.key).toBe("favorite");
   });
-  it("quem já comprou avalia pelos pedidos; quem não comprou escolhe uma loja", () => {
-    expect(profileProgress({ ...full, reviews: 0 }).next?.href).toBe("/pedidos");
-    expect(profileProgress({ ...full, reviews: 0, orders: 0 }).next?.href).toBe("/buscar");
+  it("só pede nota a quem tem compra concluída; sem isso, o passo não existe", () => {
+    expect(profileProgress({ ...full, reviews: 0 }).next).toMatchObject({ key: "review", href: "/pedidos" });
+    expect(profileProgress({ ...full, reviews: 0, completed: 0 })).toEqual({ done: 3, total: 3, next: null });
+    expect(profileProgress({ ...full, completed: 0 })).toEqual({ done: 4, total: 4, next: null });
   });
   it("completo: nada a pedir", () => {
     expect(profileProgress(full)).toEqual({ done: 4, total: 4, next: null });
@@ -34,7 +35,7 @@ describe("abas do perfil", () => {
 
 describe("atalhos", () => {
   it("cada um tem figura, e o zero não vira número", () => {
-    const list = profileShortcuts({ orders: 3, favorites: 0, reviews: 120, gifts: 0 });
+    const list = profileShortcuts({ orders: 3, favorites: 0, reviews: 120 });
     expect(list.map((s) => [s.label, s.count])).toEqual([["Pedidos", "3"], ["Favoritas", null], ["Avaliações", "99+"], ["Cupons", null]]);
     for (const s of list) expect(existsSync(`public${s.art.split("?")[0]}`), s.art).toBe(true);
   });
