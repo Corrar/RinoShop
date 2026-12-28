@@ -22,7 +22,7 @@ import { legsText } from "./route-words";
 
 const RIGHT = 56;
 
-const ISSUE: Record<NonNullable<LocatorState["issue"]>, string> = {
+export const ISSUE: Record<NonNullable<LocatorState["issue"]>, string> = {
   denied: "O celular não deixou usar a localização. Para liberar, abra as permissões deste site no navegador e permita Localização.",
   unsupported: "Este aparelho não informa a localização. O resto do app funciona igual.",
   no_gps: "O celular ainda não achou onde você está. Confira se a localização está ligada.",

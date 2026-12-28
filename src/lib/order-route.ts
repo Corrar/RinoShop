@@ -18,7 +18,7 @@ const placeSelect = { address: true, store: { select: { id: true, address: true,
 type Row = Prisma.OrderGetPayload<{ select: typeof placeSelect }>;
 
 /** Só rua e número, com a cidade: complemento e recado não saem daqui */
-function addressOf(address: string, { city, state }: Row["store"], near: Point): Address | null {
+export function addressOf(address: string, { city, state }: Pick<Row["store"], "city" | "state">, near: Point): Address | null {
   const [street, number = null] = doorQuery(address)?.split(", ") ?? [];
   return street ? { street, number, city, state, near } : null;
 }

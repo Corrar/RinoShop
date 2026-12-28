@@ -133,7 +133,8 @@ export type Locator = ReturnType<typeof createLocator>;
 
 export { toldStore };
 
-export const browserLocator = () =>
+/** `keep`: onde a escolha fica; a página de teste do mapa não guarda nada */
+export const browserLocator = (keep: Pick<LocatorEnv, "wanted" | "remember"> = { wanted: choiceStore.get, remember: choiceStore.set }) =>
   createLocator({
     supported: () => "geolocation" in navigator,
     permission: gps.permission,
@@ -144,8 +145,7 @@ export const browserLocator = () =>
       document.addEventListener("visibilitychange", wake);
       return () => document.removeEventListener("visibilitychange", wake);
     },
-    wanted: choiceStore.get,
-    remember: choiceStore.set,
+    ...keep,
   });
 
 /** Um por página: o aceite do "Navegar" liga a posição no próprio toque */
