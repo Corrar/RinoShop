@@ -120,6 +120,17 @@ describe("explicação em português", () => {
     expect(detail("Portfólio da empresa")).toBe("Empresa ainda não verificada pela Meta. (código 141010) Faltam dados: nome jurídico, país e site. (código 131000)");
   });
 
+  it("só falta cartão: o robô responde quem chama, então manda testar antes de trocar de número", () => {
+    const cartao = { code: 141006, why: "There is an error with the payment method. This will block business initiated conversations.", fix: "Add" };
+    const x = explainReport({ ...base, entities: [ent("PHONE_NUMBER", "AVAILABLE"), ent("WABA", "BLOCKED", [cartao]), ent("BUSINESS", "LIMITED", [{ code: 141010 }])] }, true);
+    expect(x.title).toBe("Pode testar: falta só o cartão");
+    expect(x.next).toContain("Oi");
+    expect(x.next).not.toContain("chip");
+    // outro motivo junto do cartão continua sendo trava da conta
+    const y = explainReport({ ...base, entities: [ent("WABA", "BLOCKED", [cartao, { code: 1, why: "Restricted" }])] }, true);
+    expect(y.title).toBe("A trava está só no número de teste");
+  });
+
   it("131000 com outro texto continua como a Meta escreveu", () => {
     const x = explainReport({ ...base, entities: [ent("BUSINESS", "BLOCKED", [{ code: 131000, why: "Something went wrong", fix: "Retry" }])] }, true);
     expect(x.title).toBe("A trava está no portfólio da empresa");
