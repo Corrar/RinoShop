@@ -12,7 +12,7 @@ Todos os textos com número saem de `src/lib/admin-home.ts`. A tela não monta f
 
 ### 1. Cabeçalho
 - Rino pequeno (`Mascot`, 36 px), "Boa noite, {primeiro nome}" em 23 px, e à direita o botão de vidro "+ Loja" (abaixo de 360 px, só o +; `aria-label` "Cadastrar loja").
-- Linha de apoio, `weekMood`: "Semana melhor que a anterior", "Semana mais fraca que a anterior", "Semana parecida com a anterior", "Mais visitas, menos pedidos", "Menos visitas, mais pedidos". Sem o que comparar, a linha some.
+- Linha de apoio, `weekMood`: "Semana melhor que a anterior", "Semana mais fraca que a anterior", "Semana parecida com a anterior", "Mais visitas, menos pedidos", "Menos visitas, mais pedidos". Quando só um dos dois mudou, diz qual: "Mais pedidos nesta semana". Sem o que comparar, a linha some.
 - Toque: "+ Loja" abre `/admin/lojas/nova`.
 
 ### 2. Para resolver

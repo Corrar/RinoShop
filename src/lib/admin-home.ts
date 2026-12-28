@@ -323,8 +323,11 @@ export function weekMood(m: Movement): string | null {
   const orders = move("orders");
   if (visits > 0 && orders < 0) return "Mais visitas, menos pedidos";
   if (visits < 0 && orders > 0) return "Menos visitas, mais pedidos";
-  if (visits + orders > 0) return "Semana melhor que a anterior";
-  if (visits + orders < 0) return "Semana mais fraca que a anterior";
+  // só um mudou: diz qual, senão "semana melhor" apareceria em cima de "9% a menos" nas visitas
+  if (visits && !orders) return visits > 0 ? "Mais visitas nesta semana" : "Menos visitas nesta semana";
+  if (orders && !visits) return orders > 0 ? "Mais pedidos nesta semana" : "Menos pedidos nesta semana";
+  if (visits > 0) return "Semana melhor que a anterior";
+  if (visits < 0) return "Semana mais fraca que a anterior";
   return "Semana parecida com a anterior";
 }
 

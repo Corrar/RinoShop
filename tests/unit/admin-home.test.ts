@@ -160,8 +160,11 @@ describe("movimento", () => {
     expect(mood(10, 1, null)).toBeNull();
     expect(mood(0, 0, [0, 0])).toBeNull();
     expect(mood(101, 3, [100, 2])).toBe("Semana parecida com a anterior");
-    expect(mood(120, 2, [100, 2])).toBe("Semana melhor que a anterior");
-    expect(mood(80, 2, [100, 2])).toBe("Semana mais fraca que a anterior");
+    expect(mood(120, 4, [100, 2])).toBe("Semana melhor que a anterior");
+    expect(mood(80, 0, [100, 2])).toBe("Semana mais fraca que a anterior");
+    expect([mood(120, 2, [100, 2]), mood(80, 2, [100, 2])]).toEqual(["Mais visitas nesta semana", "Menos visitas nesta semana"]);
+    // visitas caíram pouco (9%) e os pedidos subiram: "semana melhor" brigaria com o cartão de baixo
+    expect([mood(91, 5, [100, 0]), mood(100, 0, [100, 5])]).toEqual(["Mais pedidos nesta semana", "Menos pedidos nesta semana"]);
     expect(mood(120, 0, [100, 2])).toBe("Mais visitas, menos pedidos");
     expect(mood(80, 4, [100, 2])).toBe("Menos visitas, mais pedidos");
   });
