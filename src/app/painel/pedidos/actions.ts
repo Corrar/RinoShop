@@ -16,9 +16,13 @@ import { orderTotalText } from "@/lib/price-type";
 import { WEIGHT_MAX } from "@/lib/weigh-order";
 import { totalLabel } from "@/lib/weigh-view";
 import { OrderError, advanceOrder, cancelOrderByStore, deleteOrderByStore, getBoardOrder, setOrderPixPaid, weighOrder } from "@/lib/orders";
+import { locateOffer } from "@/lib/courier/offer";
+import { FailError, answerFail } from "@/lib/delivery-fail";
+import { FAIL_ANSWERS } from "@/lib/delivery-fail-text";
+import { orderIdSchema } from "@/lib/order-id";
 import { after } from "next/server";
 import { cleanPauseMinutes, pauseUntil, resumeText } from "@/lib/order-pause";
-import { notifyCourier, notifyOrderStatus, sendPushToUser } from "@/lib/push";
+import { notifyCourier, notifyFailAnswer, notifyOrderStatus, sendPushToUser } from "@/lib/push";
 import { queueReminder } from "@/lib/scheduled-queue";
 import { assignCourier, deskOfOrder, memberOf, membershipsOf } from "@/lib/staff";
 import { rateLimit, waitText } from "@/lib/rate-limit";
@@ -60,7 +64,7 @@ export async function advanceOrderAction(raw: unknown): Promise<Result> {
   const desk = await deskOfOrder(p.data.orderId);
   if (!desk) return NO_ACCESS;
   try {
-    const status = await advanceOrder(desk.storeId, p.data.orderId, p.data.from, p.data.eta ?? null, null, p.data.seen);
+    const status = await advanceOrder(desk.storeId, p.data.orderId, p.data.from, p.data.eta ?? null, null, { via: "STORE", userId: desk.userId }, p.data.seen);
     after(() => notifyOrderStatus(p.data.orderId));
     let message = "Pedido atualizado.";
     if (status === "ACCEPTED") {
@@ -142,6 +146,28 @@ export async function cancelOrderAction(raw: unknown): Promise<Result> {
   }
 }
 
+const failSchema = z.object({ orderId: orderIdSchema, answer: z.enum(FAIL_ANSWERS) });
+const FAIL_DONE = { RETRY: "Pronto: pedimos para tentar de novo.", RETURN: "Pronto: pedimos para voltar com o pedido.", BACK: "O pedido está de volta na loja. Escolha quem leva ou cancele." };
+
+/** Quem entrega não conseguiu: tentar de novo, voltar com o pedido, ou "recebi de volta" */
+export async function answerFailAction(raw: unknown): Promise<Result> {
+  const p = failSchema.safeParse(raw);
+  if (!p.success) return { ok: false, message: "Pedido inválido." };
+  const { orderId, answer } = p.data;
+  const desk = await deskOfOrder(orderId);
+  if (!desk) return NO_ACCESS;
+  try {
+    const { changed } = await answerFail(desk.storeId, orderId, answer);
+    if (changed && answer !== "BACK") after(() => notifyFailAnswer(orderId));
+    revalidatePath("/painel", "layout");
+    revalidatePath("/equipe", "layout");
+    return { ok: true, message: FAIL_DONE[answer], ...(answer === "BACK" ? { status: "ACCEPTED" } : {}) };
+  } catch (e) {
+    if (e instanceof FailError) return { ok: false, message: e.message };
+    throw e;
+  }
+}
+
 const deleteSchema = z.object({ orderId: z.string().min(8).max(40) });
 
 /**
@@ -182,7 +208,7 @@ export async function setPixPaidAction(raw: unknown): Promise<Result> {
   }
 }
 
-const courierSchema = z.object({ orderId: z.string().min(8).max(40), courierId: z.string().min(8).max(40).nullable() });
+const courierSchema = z.object({ orderId: orderIdSchema, courierId: z.string().regex(/^[\w-]{8,40}$/).nullable() });
 
 /** Escolhe quem leva o pedido (null = ninguém); o entregador recebe o aviso */
 export async function assignCourierAction(raw: unknown): Promise<Result> {
@@ -192,7 +218,11 @@ export async function assignCourierAction(raw: unknown): Promise<Result> {
   if (!desk) return NO_ACCESS;
   try {
     const accepted = await assignCourier(desk.storeId, p.data.orderId, p.data.courierId);
-    if (p.data.courierId) after(() => notifyCourier(p.data.orderId, "ASSIGNED"));
+    if (p.data.courierId) {
+      after(() => notifyCourier(p.data.orderId, "ASSIGNED"));
+      // o ponto no mapa do entregador: depois da resposta, e a loja não espera nem vê se falhar
+      after(() => locateOffer(p.data.orderId));
+    }
     revalidatePath("/equipe", "layout");
     if (!p.data.courierId) return { ok: true, message: "Pedido sem entregador." };
     return { ok: true, message: `Entregador escolhido. ${accepted ? "A entrega já aparece para ele." : "Ele recebe a entrega quando você aceitar o pedido."}` };

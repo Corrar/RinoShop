@@ -75,7 +75,7 @@ export default async function CombinadoPage(props: { params: Promise<{ id: strin
       {entry?.message && <Notice>{entry.message}</Notice>}
       {entry?.canHire && contract && (
         <>
-          {changed && <Notice><b className="font-semibold">Confira de novo.</b> {name} mudou algo no cadastro ou no combinado depois que você assinou.</Notice>}
+          {changed && <Notice><b className="font-semibold">Confira de novo.</b> O cadastro, o combinado ou o texto do contrato mudou depois que você assinou.</Notice>}
           {deal.countered && <Notice icon={false}><b className="font-semibold">{name} propôs outro valor:</b> {nb(deal.summary.pay)}.</Notice>}
           <DealClosing
             deal={deal}

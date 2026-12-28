@@ -324,7 +324,7 @@ it("quem apaga a conta no meio de um caso grave: o CPF é recusado num cadastro 
   const send = async (now: Date) => {
     await db.courierFile.deleteMany({ where: { profileId: again.profile.id } });
     for (const kind of ["CNH", "SELFIE", "PHOTO"] as const) await file(again.profile.id, kind, now);
-    return submitProfile(again.user.id, { truth: "on", documents: "on", terms: "on" }, ip, now);
+    return submitProfile(again.user.id, { truth: "on", documents: "on", terms: "on", liability: "on" }, ip, now);
   };
   expect(await send(new Date(NOW.getTime() + 89 * DAY))).toMatchObject({ ok: false, message: "Não deu para concluir. Fale com a gente." });
   expect(await send(new Date(NOW.getTime() + 91 * DAY))).toMatchObject({ ok: true });

@@ -1,11 +1,16 @@
 import "server-only";
+import { purgeOffers } from "./courier/offer";
 import { purgeCourier } from "./courier/purge";
 import { db } from "./db";
 import { purgeEnrollments } from "./enrollments";
+import { purgeFails } from "./delivery-fail";
+import { purgeHandoffs } from "./handoff";
 import { purgeMarks } from "./erased-marks";
 import { ERROR_KEEP_DAYS } from "./monitoring";
+import { purgeRoutes } from "./map-use";
 import { purgeQuotes } from "./quotes";
 import { sweepClosedStores } from "./store-removal";
+import { purgeTracks } from "./track";
 import { pruneContacts } from "./whatsapp/store";
 
 /**
@@ -21,6 +26,10 @@ import { pruneContacts } from "./whatsapp/store";
  * - matrículas recusadas ou canceladas e aulas experimentais: ENROLL_KEEP_DAYS depois da última mudança. A de quem
  *   estuda ou estudou fica com a escola, até a pessoa apagar a conta ou a escola apagar o pedido.
  *   Quando a pessoa pode fazer as aulas sai antes, assim que o pedido termina (runLessonPilot, em lesson-pilot.ts);
+ * - entrega deixada com outra pessoa: o nome de quem recebeu sai em HANDOFF_KEEP_DAYS;
+ * - posição do entregador: some ao fim da entrega; a que sobrou de entrega sem fim, depois de um dia;
+ * - "não consegui entregar": some com o pedido; a sobra, em FAIL_KEEP_DAYS;
+ * - pedido oferecido ao entregador (com o ponto do endereço): some com o pedido; a sobra sai aqui;
  * - limite de tentativas: janelas vencidas saem;
  * - marca de conta apagada (lib/erased-marks.ts): sai no fim dos 12 meses. Também roda em /api/cron/agendados;
  * - denúncia sem conta: o código derivado do IP sai depois de um dia (a denúncia fica na fila);
@@ -58,6 +67,11 @@ export async function purgeOldData(now = new Date()) {
   const errorsDeleted = await db.errorLog.deleteMany({ where: { lastAt: { lt: new Date(t - ERROR_KEEP_DAYS * DAY_MS) } } });
   const quotes = await purgeQuotes(now);
   const enrollments = await purgeEnrollments(now);
+  const handoffs = await purgeHandoffs(now);
+  const tracks = await purgeTracks(now);
+  const offers = await purgeOffers(now);
+  const fails = await purgeFails(now);
+  const routes = await purgeRoutes(now);
   const windows = await db.rateLimit.deleteMany({ where: { resetAt: { lt: now } } });
   const erasedMarks = await purgeMarks(now);
   const whatsappContacts = await pruneContacts(now);
@@ -71,6 +85,11 @@ export async function purgeOldData(now = new Date()) {
     errorsDeleted: errorsDeleted.count,
     quotes,
     enrollments,
+    handoffs,
+    tracks,
+    fails,
+    offers,
+    routes,
     rateWindows: windows.count,
     erasedMarks,
     whatsappContacts,

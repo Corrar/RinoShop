@@ -120,7 +120,13 @@ async function walk(x: World, staffId: string | null, open: string | null) {
   await sendPushToDesk(store.id, { title: "Pedido novo", body: "x", url: "/painel/pedidos" });
   const deskPush = pushes.map((p) => p.userId);
   const works = await isStaffOf(rider.id, store.id);
-  const finishes = open ? await staff.advanceDelivery(rider.id, open, "ACCEPTED").then(() => staff.advanceDelivery(rider.id, open, "READY")).then(() => true, () => false) : false;
+  // sai para entregar e conclui com o código que o cliente diz
+  const deliver = async (id: string) => {
+    await staff.advanceDelivery(rider.id, id, "ACCEPTED");
+    const h = await db.orderHandoff.findUniqueOrThrow({ where: { orderId: id } });
+    await staff.advanceDelivery(rider.id, id, "READY", h.code);
+  };
+  const finishes = open ? await deliver(open).then(() => true, () => false) : false;
   return {
     membership: members.length === 1, member: member !== null, sees: list.open.map((d) => d.id), done: list.done.length, route: route.status, routeSees: (body.open ?? []).map((d: { id: string }) => d.id),
     picked, receives: receives && kept, toldNew, toldCancelled, desk: deskPush.includes(rider.id), owner: deskPush.includes(x.owner.id), works, finishes,

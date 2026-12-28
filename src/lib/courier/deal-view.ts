@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { SERVED_CITIES, servedCityBySlug } from "@/lib/served-cities";
 import { activeStaff } from "@/lib/store-team";
 import { storeZone, type StoreZone } from "@/lib/store-zone";
-import { buildContract, DRAFT_NOTICE, isDraftModel, maskDoc, maskName, type ContractData, type ContractSign, type YesNo } from "./contract";
+import { buildContract, DRAFT_NOTICE, isDraftModel, MODEL_VERSION, maskDoc, maskName, type ContractData, type ContractSign, type YesNo } from "./contract";
 import { appCount, bikeNote, DOOR_BEFORE_H, NO_SHOW_AFTER_MIN, NO_SHOW_MARK_DAYS, openOrders, replaceAskedAt, SETTLE_SILENT_H, settlementSentAt, type BikeNote } from "./day";
 import { sameWorld } from "./gate";
 import { SEALED } from "./profile";
@@ -307,22 +307,37 @@ export const storeFacts = async (s: Pick<Store, "id" | "name" | "address" | "nei
 });
 export const addressOf = (s: Pick<Store, "address" | "neighborhood">) => [s.address, s.neighborhood].map((x) => x.trim()).filter(Boolean).join(", ");
 
+/** Modelo e placa que vão no contrato; null = vai com a moto da loja */
+export const bikeIn = (t: DealTerms, p: Pick<CourierProfile, "bikeModel" | "plate">) => (t.bike === "COURIER" ? `${p.bikeModel.trim()}, ${p.plate}` : null);
+const sawBike = (evidenceSealed: string): string | null => {
+  const text = open(evidenceSealed, DEAL_SEALED.evidence);
+  return text ? ((JSON.parse(text) as { bike?: string }).bike ?? null) : null;
+};
+/** Depois que a loja assinou, a moto dele mudou ou passou a faltar algo: o aceite dele não fecha, ela confere antes */
+export const storeLooksAgain = (missingAck: string[], storeEvidence: string, t: DealTerms, p: CourierProfile): boolean =>
+  missingFor(p, t.bike).missing.some((k) => !missingAck.includes(k)) || (sawBike(storeEvidence) ?? bikeIn(t, p)) !== bikeIn(t, p);
+
 /** Contrato que já foi fechado, aberto como foi guardado; proposta ainda em pé, a leitura com o outro encoberto */
 export const CONTRACT_ROW = {
-  include: { store: { include: { courierEntry: true } }, profile: true, signatures: { select: { side: true, version: true, acceptedAt: true } } },
+  include: { store: { include: { courierEntry: true } }, profile: true, signatures: { select: { side: true, version: true, acceptedAt: true, evidenceSealed: true } } },
 } satisfies Prisma.CourierDealDefaultArgs;
-export function contractView(d: Prisma.CourierDealGetPayload<typeof CONTRACT_ROW>, side: Side): ContractView | null {
+/** `closes`: o aceite do motoboy fecha na hora; falso = a loja ainda confirma */
+export function contractView(d: Prisma.CourierDealGetPayload<typeof CONTRACT_ROW>, side: Side): (ContractView & { closes: boolean }) | null {
   if (d.contractSealed) {
     const text = open(d.contractSealed, DEAL_SEALED.contract);
-    return text === null ? null : { number: d.number, closed: true, text, code: d.contractHash, modelVersion: d.modelVersion, notice: noticeOf(d.modelVersion) };
+    return text === null ? null : { number: d.number, closed: true, text, code: d.contractHash, modelVersion: d.modelVersion, notice: noticeOf(d.modelVersion), closes: false };
   }
   const entry = d.store?.courierEntry;
   if (d.status !== "PROPOSED" || !d.store || !d.profile || !entry) return null;
-  const at = (s: Side) => d.signatures.find((x) => x.side === s && x.version === d.version)?.acceptedAt ?? null;
-  return draftContract(
-    contractData({ number: d.number, terms: parseDealTerms(d.terms), store: d.store, entry, profile: d.profile, storeAt: at("STORE"), courierAt: at("COURIER"), hideFrom: side }),
+  // o texto montado aqui é o de hoje: assinatura feita no modelo antigo não vale nele (newModel, em deal.ts)
+  const signed = (s: Side) => (d.modelVersion === MODEL_VERSION ? d.signatures.find((x) => x.side === s && x.version === d.version) : undefined);
+  const terms = parseDealTerms(d.terms);
+  const shop = signed("STORE");
+  const draft = draftContract(
+    contractData({ number: d.number, terms, store: d.store, entry, profile: d.profile, storeAt: shop?.acceptedAt ?? null, courierAt: signed("COURIER")?.acceptedAt ?? null, hideFrom: side }),
     d.modelVersion,
   );
+  return draft && { ...draft, closes: shop !== undefined && !storeLooksAgain(d.missingAck, shop.evidenceSealed, terms, d.profile) };
 }
 
 /* ---------- um dia do combinado ---------- */

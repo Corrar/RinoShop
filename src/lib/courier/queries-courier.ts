@@ -13,7 +13,8 @@ import {
 } from "./deal-view";
 import { network, sameWorld, storeCanHire } from "./gate";
 import { inNetwork, photoUrl } from "./photo";
-import { askable, changeAnswerOf, situationOf } from "./profile";
+import type { AskView, CheckView } from "./check-view";
+import { askable, asksView, changeAnswerOf, checkOf, phoneCodeOf, situationOf, withPhoneCode } from "./profile";
 import { courierRecord, NO_SHOW_ANSWER_H, type CourierRecord } from "./reviews";
 import { courierView, whenText } from "./rules";
 import type { ItemKey, JobTerms, Result } from "./types";
@@ -265,7 +266,7 @@ export async function courierDealView(dealId: string, profileId: string, now: Da
 }
 
 /** null = não é dele, ou não há contrato para mostrar (recusado, vencido há tempo, texto já apagado) */
-export async function courierContract(dealId: string, profileId: string): Promise<ContractView | null> {
+export async function courierContract(dealId: string, profileId: string): Promise<ReturnType<typeof contractView>> {
   const row = await db.courierDeal.findFirst({ where: { id: dealId, profileId, NOT: NOT_SENT }, ...CONTRACT_ROW });
   return row && contractView(row, "COURIER");
 }
@@ -275,6 +276,12 @@ export async function courierContract(dealId: string, profileId: string): Promis
 export type AbsenceView = { dayId: string; dealId: string; storeName: string; when: string; reply: "CAME" | "PROBLEM" | null; canAnswer: boolean; answerUntil: string };
 export type CourierProfilePage = {
   id: string; name: string; photo: string | null; situation: { key: string; title: string; text: string; canAccept: boolean; soon: boolean; /** correção: já mandou de novo tudo o que pedimos */ answered: boolean };
+  /** o que está em conferência agora; null = nada */
+  check: CheckView | null;
+  /** o que falta corrigir; o que ele já mandou de novo sai da lista */
+  asks: AskView[];
+  /** o código do papel, só quando falta mandar a selfie */
+  selfieCode: string | null;
   /** a última resposta foi automática e ele pode pedir que uma pessoa confira */
   canAskPerson: boolean;
   /** mandou algo novo que ainda não foi conferido, sem sair do ar */
@@ -292,7 +299,7 @@ export async function courierProfileView(profileId: string, now: Date): Promise<
   const p = await db.courierProfile.findUnique({ where: { id: profileId } });
   if (!p) return null;
   const year = new Date(now.getTime() - 365 * 24 * HOUR);
-  const [photo, records, changeAnswer, missed, situation, canAskPerson] = await Promise.all([
+  const [photo, records, changeAnswer, missed, situation, canAskPerson, check, asks] = await Promise.all([
     // a dele, ele sempre vê
     db.courierFile.count({ where: { profileId: p.id, kind: "PHOTO" } }),
     courierRecord([p.id], now),
@@ -300,9 +307,12 @@ export async function courierProfileView(profileId: string, now: Date): Promise<
     db.courierDay.findMany({ where: { profileId, noShowAt: { gt: year }, cancelledAt: null }, orderBy: { noShowAt: "desc" }, include: { deal: { select: { storeName: true, terms: true } } } }),
     situationOf(p, now),
     askable(p),
+    checkOf(p, now),
+    asksView(p, now),
   ]);
+  const selfie = p.status === "FIX" && asks.some((a) => a.files.includes("SELFIE"));
   return {
-    id: p.id, canAskPerson, name: p.publicName, photo: photo ? photoUrl(p.id) : null, situation, checking: inNetwork(p, now) && p.submittedAt !== null, changeAnswer,
+    id: p.id, check: check && { stage: check.stage, since: check.since, files: check.files }, asks, selfieCode: selfie ? phoneCodeOf(await withPhoneCode(p)) : null, canAskPerson, name: p.publicName, photo: photo ? photoUrl(p.id) : null, situation, checking: inNetwork(p, now) && p.submittedAt !== null, changeAnswer,
     city: servedCityBySlug(p.citySlug)?.name ?? "", alsoServes: alsoServes(p), available: p.available, checkedAt: p.checkedAt?.toISOString() ?? null, cnhExpires: p.cnhExpires?.toISOString().slice(0, 10) ?? null,
     items: itemViews(p), ...missingFor(p, "ANY"),
     hasBike: p.hasBike, bikeModel: p.bikeModel, plate: p.plate, hasBag: p.hasBag, dailyFrom: p.dailyFrom, deliveryFrom: p.deliveryFrom,

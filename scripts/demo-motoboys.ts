@@ -238,7 +238,7 @@ async function build(password: string) {
       ...(r.inspection === "DECLARED" ? [["BIKE_DOC", await paper("Documento da moto", "#4a5d8a")] as [CourierFileKind, Buffer]] : []),
     ];
     for (const [kind, bytes] of files) must(await s.saveCourierFile(profileId, kind, bytes));
-    must(await s.submitProfile(user.id, { truth: "on", documents: "on", terms: "on" }, demoIp(i + 1), sent));
+    must(await s.submitProfile(user.id, { truth: "on", documents: "on", terms: "on", liability: "on" }, demoIp(i + 1), sent));
     riders[key] = { id: profileId, userId: user.id };
     const seen = (yes: boolean) => (yes ? ("MATCH" as const) : ("UNABLE" as const));
     const sheet = {
@@ -404,7 +404,8 @@ async function build(password: string) {
   // um entregue, um na rua, um esperando sair e um sem entregador
   for (const id of orders.slice(0, 3)) await s.assignCourier(pizzaria.id, id, staffId);
   await s.advanceDelivery(joao.userId, orders[0], "ACCEPTED");
-  await s.advanceDelivery(joao.userId, orders[0], "READY");
+  const atDoor = await db.orderHandoff.findUniqueOrThrow({ where: { orderId: orders[0] }, select: { code: true } });
+  await s.advanceDelivery(joao.userId, orders[0], "READY", atDoor.code);
   await s.advanceDelivery(joao.userId, orders[1], "ACCEPTED");
   // Caio chegou e espera a conferência
   const door = (await hire(pizzaria, caio, [0], PIZZA, today(pizzaria, 60, 8, 21))).days[0];

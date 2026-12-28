@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { rateLimit } from "@/lib/rate-limit";
 import { DEFAULT_CITY, SERVED_CITIES, servedCityByName } from "@/lib/served-cities";
 
 export type LatLng = { lat: number; lng: number };
@@ -19,15 +20,25 @@ function km(a: LatLng, b: LatLng) {
   return 12_742 * Math.asin(Math.sqrt(h));
 }
 
-/** Nominatim aceita no máximo ~1 pedido por segundo: espaça as tentativas */
-const GAP_MS = 1100;
+/** Nominatim aceita no máximo 1 pedido por segundo, somando tudo: a vez é contada no banco, que vale entre servidores */
+const GAP_SEC = 1.2;
+/** Pontos de entrega usam só uma parte das vezes: quem toca em "usar minha localização" está esperando na tela */
+const DOOR_GAP_SEC = 4;
+async function myTurn(tries: number, queue = "nominatim", gapSec = GAP_SEC, everyMs = 350): Promise<boolean> {
+  for (let i = 0; i < tries; i++) {
+    if (i) await wait(everyMs * (1 + Math.random() / 2));
+    if ((await rateLimit(queue, 1, gapSec)).ok) return true;
+  }
+  return false;
+}
 /** Se o serviço falhou (limite, fora do ar), tenta de novo em pouco tempo, não em uma semana */
 const RETRY_ON_ERROR_MS = 15 * 60_000;
 
 /** "error" = o serviço não respondeu direito (não quer dizer que o endereço não existe) */
-async function nominatim(params: Record<string, string>, center: LatLng | null): Promise<LatLng | null | "error"> {
+async function nominatim(params: Record<string, string>, center: LatLng | null, maxKm = MAX_KM): Promise<LatLng | null | "error"> {
   const qs = new URLSearchParams({ format: "json", limit: "1", countrycodes: "br", ...params });
   try {
+    if (!(await myTurn(30))) return "error";
     const res = await fetch(`https://nominatim.openstreetmap.org/search?${qs}`, {
       headers: { "User-Agent": "Vitraa/1.0 (marketplace local)", "Accept-Language": "pt-BR" },
       signal: AbortSignal.timeout(6000),
@@ -39,7 +50,7 @@ async function nominatim(params: Record<string, string>, center: LatLng | null):
     const [hit] = list;
     if (!hit) return null;
     const p = { lat: Number(hit.lat), lng: Number(hit.lon) };
-    return Number.isFinite(p.lat) && Number.isFinite(p.lng) && (!center || km(p, center) <= MAX_KM) ? p : null;
+    return Number.isFinite(p.lat) && Number.isFinite(p.lng) && (!center || km(p, center) <= maxKm) ? p : null;
   } catch {
     return "error";
   }
@@ -67,13 +78,62 @@ export async function geocodeAddress(
   tries.push({ q: [street, neighborhood, city, state].filter(Boolean).join(", ") });
 
   let failed = false;
-  for (const [i, params] of tries.entries()) {
-    if (i > 0) await wait(GAP_MS);
+  for (const params of tries) {
     const r = await nominatim(params, center);
     if (r === "error") failed = true;
     else if (r) return r;
   }
   return failed ? "error" : null;
+}
+
+/** O ponto da entrega fica perto da loja: mais longe que isso é homônimo */
+const DOOR_MAX_KM = 60;
+const PHONE = /\d[\d\s().-]{6,}\d/;
+const NUMBER = /^(?:n[º°o.]*)?(\d{1,5}[a-z]?)$/i;
+/** daqui em diante é complemento ou recado, não o nome da rua */
+const NOTE = /^(senha|interfone|port[ãa]o|c[óo]digo|vizinh\p{L}*|don[ao]|seu|sr\.?|sra\.?|casa|apto?\.?|apartamento|bloco|fundos|quadra|lote|sala|perto|pr[óo]xim[oa]|frente|esquina|atr[áa]s|ao|em|falar|chamar|tel\.?|fone|telefone|whats\w*|celular)$/iu;
+/** só o que começa como rua: o primeiro trecho pode ser o nome de alguém */
+const WAY = /^(r|rua|av|avn|avenida|tv|trav|travessa|al|alameda|est|estr|estrada|rod|rodovia|p[çc]a|pra[çc]a|largo|beco|viela|via|vicinal|marginal|passagem|ladeira|calçad[ãa]o)$/iu;
+
+/**
+ * Do endereço que o cliente digitou, só a rua e o número ("Rua B, 20"). O resto (complemento, recado, nome de alguém)
+ * não sai daqui. null = não dá para separar com segurança.
+ */
+export function doorQuery(address: string): string | null {
+  const [first = "", ...rest] = address.replace(/\([^)]*\)|\bs\/n[º°o.]*/gi, " ").split(/\s+[—–-]\s+|,/).map((s) => s.replace(/\s+/g, " ").trim());
+  if (PHONE.test(first) || /[@/]/.test(first)) return null;
+  const words = first.split(" ");
+  if (!WAY.test(words[0].replace(/\.$/, ""))) return null;
+  // a partir da terceira palavra: "Rua 5" e "Rua 7 de Setembro" têm número no nome
+  const at = words.findIndex((x, i) => i >= 2 && ((NUMBER.test(x) && !/^de$/i.test(words[i + 1] ?? "")) || NOTE.test(x)));
+  const street = (at < 0 ? words : words.slice(0, at)).join(" ").replace(/\s+n[º°o.]*$/i, "").slice(0, 100);
+  if (!/\p{L}{2}/u.test(street)) return null;
+  // número depois de um recado pode ser a senha da portaria, não o da casa
+  const inFirst = at >= 0 && NUMBER.test(words[at]) ? words[at] : undefined;
+  const inRest = rest.filter((s) => !PHONE.test(s)).map((s) => s.replace(/^n[º°o.]*\s+/i, "").split(" ")[0]).find((x) => NUMBER.test(x));
+  const number = (inFirst ?? inRest)?.match(NUMBER)?.[1];
+  return number ? `${street}, ${number}` : street;
+}
+
+/**
+ * Endereço da entrega → ponto aproximado, ou null. `store`: o ponto da loja, se houver. Só vão rua, número, cidade e UF
+ * (o bairro também é texto livre). No máximo duas consultas, e para na primeira falha. "busy" = não houve vez, e nada
+ * foi consultado.
+ */
+export async function geocodeDoor(address: string, place: { city: string; state: string }, store: LatLng | null): Promise<LatLng | null | "busy"> {
+  const { city, state } = place;
+  const near = store ?? servedCityByName(city, state)?.center;
+  const street = doorQuery(address);
+  if (!street || !near) return null;
+  const noNumber = street.split(",")[0];
+  for (const [i, s] of [...new Set([street, noNumber])].entries()) {
+    // cerca de dois minutos na fila; depois da resposta à loja, ninguém espera por isto
+    if (!(await myTurn(80, "nominatim-entrega", DOOR_GAP_SEC, 1_200))) return i ? null : "busy";
+    const p = await nominatim({ street: s, city, state, country: "Brasil" }, near, DOOR_MAX_KM);
+    if (p === "error") return null;
+    if (p) return p;
+  }
+  return null;
 }
 
 type GeoStore = {
@@ -132,7 +192,6 @@ export type ReverseAddress = {
 };
 
 const reverseCache = new Map<string, { at: number; value: ReverseAddress | null }>();
-let lastReverse = 0;
 
 const UF: Record<string, string> = { "São Paulo": "SP", "Mato Grosso do Sul": "MS", Paraná: "PR", "Minas Gerais": "MG" };
 
@@ -145,9 +204,7 @@ export async function reverseGeocode(lat: number, lng: number): Promise<ReverseA
   const hit = reverseCache.get(key);
   if (hit && Date.now() - hit.at < 86_400_000) return hit.value;
 
-  const gap = lastReverse + GAP_MS - Date.now();
-  lastReverse = Math.max(Date.now(), lastReverse + GAP_MS);
-  if (gap > 0) await wait(gap);
+  if (!(await myTurn(20))) return "error";
 
   const qs = new URLSearchParams({ format: "jsonv2", lat: String(lat), lon: String(lng), zoom: "18", addressdetails: "1" });
   try {

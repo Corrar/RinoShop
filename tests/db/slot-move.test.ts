@@ -329,7 +329,7 @@ describe("remarcar", () => {
 
 describe("a loja aceita com o quadro desatualizado", () => {
   const CHANGED = "O cliente trocou o horário. Confira o novo antes de continuar.";
-  const accept = (id: string, slot: string | null, pro: string | null = null, from: "NEW" | "ACCEPTED" = "NEW") => advanceOrder(storeId, id, from, null, null, { slot, pro });
+  const accept = (id: string, slot: string | null, pro: string | null = null, from: "NEW" | "ACCEPTED" = "NEW") => advanceOrder(storeId, id, from, null, null, undefined, { slot, pro });
 
   it("recusa o horário que a loja não viu, em qualquer etapa, e aceita o que está na tela", async () => {
     await setBooking({ ...auto, auto: false });

@@ -6,7 +6,10 @@ import { network } from "@/lib/courier/gate";
 import { NotOpenYet } from "@/components/site/legal/network-off";
 import { getSettings } from "@/lib/settings";
 import { APPEAL_DAYS } from "@/lib/courier/cases";
+import { MAX_FIXES } from "@/lib/courier/check-view";
 import { ANSWER_BY } from "@/lib/courier/rules";
+import { FAIL_KEEP_DAYS } from "@/lib/delivery-fail";
+import { HANDOFF_KEEP_DAYS } from "@/lib/handoff";
 import { AI_CHECK_TEXT, DB_HISTORY_TEXT, DOCS_DELETE_TEXT, TERMS_UPDATED } from "@/lib/legal";
 
 export const metadata: Metadata = { title: "Política de privacidade", alternates: { canonical: "/privacidade" } };
@@ -31,7 +34,15 @@ export default async function PrivacyPage() {
         <li>
           <b>Pedidos:</b> itens, valores, forma de pagamento, nome, WhatsApp e, na entrega, endereço e referência. Em serviços,
           também o dia e o horário preferidos e as suas respostas às perguntas da loja (ex.: modelo do carro). Com conta, também
-          os cupons usados e os selos do cartão fidelidade.
+          os cupons usados e os selos do cartão fidelidade. Se a forma de pagamento mudar na entrega, fica no pedido a forma de antes,
+          quando mudou e quem mudou. A loja vê quem foi; você vê a troca, sem o nome.
+        </li>
+        <li>
+          <b>Código de entrega:</b> quando a loja aceita uma entrega, você recebe um código de 6 números para dizer a quem entrega.
+          Ele não aparece no painel da loja nem para quem entrega e é apagado quando o pedido é entregue. Se o pedido fica com outra pessoa, quem entrega
+          anota com quem ficou: aparece para você e a loja e sai em {HANDOFF_KEEP_DAYS} dias, junto com o código de pedido que não foi
+          entregue. Fica gravado quem confirmou a entrega e quando. Quando a entrega não dá certo, o motivo que quem entrega escreveu fica com a loja
+          e é apagado quando o pedido termina (ou em {FAIL_KEEP_DAYS} dias).
         </li>
         <li>
           <b>Pedidos de orçamento:</b> o que você precisa, para quando, até 3 fotos (se quiser enviar), seu nome e WhatsApp, e a
@@ -48,7 +59,26 @@ export default async function PrivacyPage() {
           entrega, o celular informa a posição exata (GPS), que usamos para achar a rua e o bairro e preencher o endereço. Com a
           permissão dada, o app também lê a posição ao mostrar as lojas, para dizer a que distância elas estão. Essa conta é
           feita no próprio aparelho: a posição fica só nele, por até 30 minutos, e não é guardada nos nossos servidores. Você
-          pode tirar a permissão quando quiser nas configurações do navegador.
+          pode tirar a permissão quando quiser nas configurações do navegador. A posição de quem entrega é outro caso, explicado
+          logo abaixo.
+        </li>
+        <li>
+          <b>Posição de quem entrega:</b> o cliente só vê se a pessoa que entrega permitir a localização e ligar isso, que começa desligado. Quem liga uma vez não precisa repetir:
+          nas próximas entregas, a posição liga sozinha quando ela sai para entregar, e um aviso com o botão de desligar fica à vista. Desligar vale também para as próximas. É
+          um pedido por vez, só enquanto ele está a caminho e com o app aberto. Só o cliente daquele pedido (ou quem tiver o link dele) e a loja veem, sempre com
+          a hora. A posição se atualiza a cada poucos segundos, e guardamos apenas a última, não o trajeto. Ela é apagada quando a pessoa para de compartilhar e quando
+          o pedido é entregue, é cancelado ou troca de entregador. O que sobrar por alguma falha sai em até 2 dias.
+          Ver a própria posição no mapa é outra escolha: só com permissão, e não mostra nada ao cliente nem à loja. Ela pode ir à Geoapify para
+          traçar o trajeto (veja &ldquo;Rota no mapa da entrega&rdquo;, abaixo), e dá para tirar a permissão no navegador quando quiser.
+        </li>
+        <li>
+          <b>Pedido oferecido a quem entrega:</b> quando a loja escolhe quem vai entregar, guardamos se a pessoa aceitou ou disse que não pode, a
+          hora, o valor combinado e o ponto do endereço no mapa. Só a loja daquele pedido vê quem não pode. Tudo isso é apagado quando o pedido é
+          entregue ou cancelado. O que sobrar de pedido encerrado sai em até 2 dias, e o de pedido que ficou aberto, em cerca de 30 dias.
+        </li>
+        <li>
+          <b>Gastos e ganhos de quem entrega:</b> as anotações de dinheiro feitas no Vitraa Entrega, o app de quem entrega. Só quem anotou vê, e elas saem quando
+          a pessoa apaga a anotação ou a conta.
         </li>
         <li>
           <b>Avaliações:</b> a nota, o comentário e a foto (se você enviar uma) aparecem na página da loja, com o seu primeiro
@@ -81,7 +111,9 @@ export default async function PrivacyPage() {
           <a href="#motoboys" className="font-medium text-coral hover:underline">
             rede de motoboys
           </a>
-          , em que o IP fica cifrado, como prova. Erros
+          , em que o IP fica cifrado, como prova. O limite diário da rota no mapa não usa o IP:
+          guarda códigos derivados da sua conta, do pedido e da loja, com a quantidade de usos, apagados em até 2 dias.
+          Erros
           do app são registrados (página e mensagem do erro) e apagados em 30 dias.
         </li>
         <li>
@@ -104,6 +136,9 @@ export default async function PrivacyPage() {
         <li>
           <b>No aparelho:</b> um cookie de sessão para manter você conectado e, no próprio navegador, a sacola, seu nome, WhatsApp
           e endereço para o próximo pedido, as buscas recentes e preferências da tela. As últimas páginas que você abriu (inclusive seus pedidos e seu perfil) também ficam guardadas nele, por até 7 dias, para abrir sem internet. Ao sair da conta, as páginas guardadas, a sacola, seus dados e as buscas saem deste aparelho. Não usamos cookies de publicidade.
+          No app de quem entrega, ficam a ordem das entregas (só os códigos dos pedidos), o app de rota escolhido e se a voz está ligada. Ficam também as escolhas sobre a posição, que são apagadas ao sair da conta, junto com essa ordem.
+          No cadastro de motoboy, o que você ainda não enviou fica neste aparelho por 24 horas, para continuar de onde parou: nome, nascimento, WhatsApp, cidades, validade da CNH, moto, placa, valores e as respostas de sim ou não.
+          Sai ao enviar o cadastro e ao sair da conta; vencido, não é mais usado e é apagado na próxima vez que o app abrir. CPF, CNPJ do MEI, fotos e documentos não ficam no aparelho.
         </li>
       </ul>
 
@@ -166,7 +201,27 @@ export default async function PrivacyPage() {
         <li>
           Mapas e endereços: a posição do &ldquo;Usar minha localização&rdquo; e o endereço das lojas são enviados ao serviço
           de mapas do OpenStreetMap (Nominatim) para achar a rua ou o ponto no mapa; os mapas das lojas são carregados do
-          OpenStreetMap; a busca de bairro consulta os Correios pelo ViaCEP (só cidade e nome do bairro).
+          OpenStreetMap; a busca de bairro consulta os Correios pelo ViaCEP (só cidade e nome do bairro). Os mapas da
+          entrega na tela do cliente e da loja vêm do OpenStreetMap, que recebe do aparelho de quem olha o endereço IP e a região mostrada, sem a posição exata, o nome ou o
+          pedido. O mapa do app de quem entrega vem do OpenFreeMap (Hyperknot Software, da Hungria) ou, se ele não carregar ou a economia de dados estiver ligada, do OpenStreetMap, e quem fornece recebe
+          esses mesmos dados. Para mostrar no mapa um pedido oferecido a quem entrega, o nosso servidor manda ao OpenStreetMap a rua, o número, a cidade e o
+          estado da entrega. O bairro e os campos de nome, telefone, complemento e referência não vão.
+        </li>
+        <li>
+          Google Maps e Waze: quando quem entrega toca na rota, o Google Maps ou o Waze, o que a pessoa escolher, abre com o endereço da entrega. Quando o cliente ou a
+          loja toca em &ldquo;Abrir no mapa&rdquo;, o Google Maps abre com a última posição de quem entrega. Sem o toque, esses links não mandam nada.
+        </li>
+        <li>
+          <b>Rota no mapa da entrega:</b> para mostrar o trajeto pelas ruas a quem entrega e ao cliente, o nosso servidor manda à Geoapify a rua,
+          o número, a cidade e o estado da entrega, o ponto da loja no mapa (ou o endereço dela) e, se a pessoa permitiu, a posição exata de
+          quem entrega. Não vão os campos de nome, telefone, bairro, complemento e referência, nem o endereço IP de quem usa o app. Não
+          guardamos o trajeto nem a posição usada só para ele. O ponto do endereço fica na memória do servidor por até 30 minutos e, de cada
+          pedido, fica quantas vezes a rota foi pedida e a hora da última, por no máximo 30 dias. A Geoapify é da empresa KEPTAGO LTD, do
+          Chipre. Segundo ela, os dados de cada consulta ficam guardados em geral por até 24 horas e, em caso de uso suspeito, por até 2 meses. Veja a{" "}
+          <a href="https://www.geoapify.com/privacy-policy/" target="_blank" rel="noopener noreferrer" className="font-medium text-coral hover:underline">
+            Política de Privacidade da Geoapify
+          </a>
+          . Quando a rota não vem, o mapa aparece sem o trajeto.
         </li>
         <li>
           Inteligência artificial da Anthropic (Claude), que não usa esses dados para treinar seus modelos, nestes casos:
@@ -215,7 +270,7 @@ export default async function PrivacyPage() {
         </li>
         <li>
           Alguns desses prestadores guardam ou processam dados fora do Brasil (principalmente nos Estados Unidos e, no caso do
-          OpenStreetMap, no Reino Unido e na União Europeia), com as medidas de segurança exigidas pela LGPD.
+          OpenStreetMap, do OpenFreeMap e da Geoapify, no Reino Unido e na União Europeia), com as medidas de segurança exigidas pela LGPD.
         </li>
         <li>Com autoridades, quando a lei ou uma ordem judicial exigir.</li>
       </ul>
@@ -230,13 +285,13 @@ export default async function PrivacyPage() {
         <li>
           <b>Documentos:</b> CNH, selfie e, se mandar, o certificado do curso e o documento da moto. Ficam cifrados. Só o
           sistema de conferência e, quando precisa, uma pessoa do {s.platformName} abrem, e cada abertura por uma pessoa fica registrada. {DOCS_DELETE_TEXT} {DB_HISTORY_TEXT} A loja nunca recebe esses arquivos, e não
-          guardamos o número da CNH.
+          guardamos o número da CNH. Antes do envio, o próprio aparelho avisa se a foto parece escura, clara demais, pequena ou tremida. Essa conta não sai dele, e quem decide enviar é você.
         </li>
         <li>
           <b>Conferência:</b> {AI_CHECK_TEXT} As imagens vão para a Anthropic só para essa leitura. O sistema compara CPF, nome,
           nascimento, validade, categoria A, EAR e o código da selfie com o que você digitou, e então aprova ou pede correção. Ele não
           compara rostos nem faz reconhecimento facial, e nunca recusa ninguém: na suspeita de documento falso, decide uma pessoa;
-          quando não dá para ler, pedimos outro arquivo e, depois de 3 pedidos, decide uma pessoa. Costuma levar poucos minutos e, quando precisa de uma pessoa, {ANSWER_BY}.
+          quando não dá para ler, pedimos outro arquivo e, depois de {MAX_FIXES} pedidos, decide uma pessoa. Se só faltava mandar arquivos de novo, o cadastro volta sozinho para a conferência quando o último arquivo chega, com o aceite que você já deu. Se a CNH mostra menos de 21 anos ou menos de 2 anos de habilitação na categoria A, o sistema responde sozinho que ainda não dá para entrar e, depois disso, quem confere os próximos envios é uma pessoa. Se ela estava vencida, sem EAR ou sem categoria A, a CNH nova segue na conferência automática, a não ser que o CPF ou o nascimento tenha mudado ou não batesse com o digitado: aí confere uma pessoa. Não concorda com uma resposta dele? Toque em &ldquo;Quero que uma pessoa confira&rdquo;. A conferência costuma levar poucos minutos e, quando precisa de uma pessoa, {ANSWER_BY}.
         </li>
         <li>
           <b>Na Anthropic:</b> ela não usa essas imagens para treinar seus modelos e apaga em até 30 dias. Pode guardar por mais tempo se a lei
@@ -244,7 +299,7 @@ export default async function PrivacyPage() {
         </li>
         <li>
           <b>O que fica guardado da conferência:</b> o resultado de cada item (bateu, não bateu, não deu para ler), o motivo, sinais de que
-          um arquivo parece alterado, a data, o nome do sistema e a validade da CNH. O resto do que foi lido não é guardado.
+          um arquivo parece alterado, a data da conferência, o nome do sistema e a validade da CNH. Se for o caso, também qual exigência a CNH não cumpria (idade, tempo de habilitação ou documento), sem a data de nascimento nem a da habilitação. O resto do que foi lido não é guardado.
         </li>
         <li>
           <b>Antes de contratar:</b> as lojas liberadas na rede veem nome, foto, cidades, validade da CNH, se tem moto e bolsa, os valores
@@ -271,6 +326,15 @@ export default async function PrivacyPage() {
             <li>Queixa e defesa: 2 anos depois de encerradas.</li>
             <li>Registro de quem abriu um documento: 12 meses.</li>
             <li>Fraude: só um código do CPF, por 2 anos, para impedir novo cadastro.</li>
+            <li>
+              Conta excluída com documento sob suspeita ou caso grave em aberto: só um código do CPF, por até 90 dias, e nesse prazo ele não
+              entra em um novo cadastro. Se era caso grave, o código sai antes se o caso for encerrado sem fraude.
+            </li>
+            <li>
+              Conta excluída com uma exigência da CNH em aberto (idade, tempo de habilitação ou CPF e nascimento que não batiam ou mudaram):
+              só um código do CPF, por até 90 dias. Ele não diz qual era a exigência e não impede um novo cadastro: só faz uma pessoa
+              conferir. Se ela aprovar, o código é apagado.
+            </li>
             <li>O resto do cadastro: até você excluir a conta.</li>
           </ul>
         </li>
@@ -287,7 +351,7 @@ export default async function PrivacyPage() {
         mudança; os aceitos, depois de 1 ano. Matrículas recusadas ou canceladas e aulas experimentais são apagadas depois de 1
         ano; os dias e horários em que você pode fazer as aulas saem antes, assim que o pedido termina. O pedido de matrícula
         ainda sem resposta, ou na lista de espera, fica até a escola responder ou você cancelar, pela sua conta ou pelo link
-        do pedido. A matrícula de quem estuda ou já estudou fica com a escola até ela apagar ou você excluir a conta. Os prazos menores (IP, erros, localização) e os da rede de motoboys estão descritos acima.
+        do pedido. A matrícula de quem estuda ou já estudou fica com a escola até ela apagar ou você excluir a conta. Os prazos menores (IP, erros, localização, entrega) e os da rede de motoboys estão descritos acima.
         Depois que a conta é excluída, em alguns casos fica por 12 meses um{" "}
         <a href="#codigo" className="font-medium text-coral hover:underline">
           código que não mostra os seus dados

@@ -1,12 +1,23 @@
 import "server-only";
+import { closeOffer, deliveryAsk, offerSelect, offerTo } from "./courier/offer";
+import type { DeliveryAsk } from "./courier/offer-text";
+import { orderIdSchema } from "./order-id";
 import { storeZone, type StoreZone } from "./store-zone";
 import { createHash, randomBytes } from "node:crypto";
 import type { OrderStatus, Prisma, StaffRole } from "@prisma/client";
 import { getCurrentUser } from "./auth";
 import { db } from "./db";
+import { GO_BACK, closeFail, deliveryFail, failSelect } from "./delivery-fail";
+import type { DeliveryFailView } from "./delivery-fail-text";
+import { doorPays } from "./door-payment";
+import type { PayWay } from "./door-payment-text";
+import { checkCode, deliveryHandoff, deliverySelect } from "./handoff";
+import { LEFT_WITH_MAX, LOCKED_TEXT, wrongCodeText, type AskReason, type DeliveryHandoff } from "./handoff-text";
 import { OrderError, advanceOrder, readOrderItems } from "./orders";
 import { untilText } from "./staff-until";
 import { activeStaff, workingStaff } from "./store-team";
+import { closeTrack, deliveryTrack, deliveryTrackSelect } from "./track";
+import type { DeliveryTrack } from "./track-text";
 import { nameWithAmount } from "./weigh-order";
 
 /**
@@ -91,6 +102,8 @@ export async function removeStaff(storeId: string, id: string) {
     });
     if (!count) throw new StaffError("Esta pessoa não está mais na equipe.");
     await tx.order.updateMany({ where: { courierId: id, status: { in: ["NEW", "ACCEPTED", "READY"] } }, data: { courierId: null } });
+    await closeTrack(tx, { staffId: id });
+    await closeOffer(tx, { staffId: id });
   });
 }
 
@@ -133,7 +146,11 @@ export async function acceptInvite(token: string, userId: string): Promise<strin
       data: { ...joined, role: inv.role, name: inv.name, endsAt: inv.endsAt, removedAt: null },
     });
     // atendente não entrega: a que ficou aberta volta para a loja escolher quem leva
-    if (inv.role !== "COURIER") await tx.order.updateMany({ where: { courierId: before.id, status: { in: OPEN } }, data: { courierId: null } });
+    if (inv.role !== "COURIER") {
+      await tx.order.updateMany({ where: { courierId: before.id, status: { in: OPEN } }, data: { courierId: null } });
+      await closeTrack(tx, { staffId: before.id });
+      await closeOffer(tx, { staffId: before.id });
+    }
   });
   return inv.store.slug;
 }
@@ -169,12 +186,12 @@ export async function worksAtDesk(userId: string, storeId: string): Promise<bool
 }
 
 /** Loja do pedido, se a conta logada cuida dos pedidos dela (dono ou atendente); null = não pode */
-export async function deskOfOrder(orderId: unknown): Promise<{ storeId: string } | null> {
-  if (typeof orderId !== "string" || !orderId || orderId.length > 40) return null;
+export async function deskOfOrder(orderId: unknown): Promise<{ storeId: string; userId: string } | null> {
+  if (!orderIdSchema.safeParse(orderId).success) return null;
   const user = await getCurrentUser();
   if (!user) return null;
-  const o = await db.order.findUnique({ where: { id: orderId }, select: { storeId: true } });
-  return o && (await worksAtDesk(user.id, o.storeId)) ? { storeId: o.storeId } : null;
+  const o = await db.order.findUnique({ where: { id: orderId as string }, select: { storeId: true } });
+  return o && (await worksAtDesk(user.id, o.storeId)) ? { storeId: o.storeId, userId: user.id } : null;
 }
 
 /** O mesmo para o pedido de orçamento */
@@ -236,11 +253,19 @@ export async function assignCourier(storeId: string, orderId: string, courierId:
       if (!(await tx.storeStaff.count({ where: { id: courierId, storeId, role: "COURIER", userId: { not: null }, ...activeStaff() } })))
         throw new OrderError("Este entregador não está mais na equipe.");
     }
+    // com quem estava, lido já com o pedido travado: aceitar ou recusar ao mesmo tempo entra antes ou depois
+    const [was] = await tx.$queryRaw<{ courierId: string | null; status: OrderStatus }[]>`SELECT "courierId", "status" FROM "Order" WHERE "id" = ${orderId} AND "storeId" = ${storeId} FOR UPDATE`;
     const { count } = await tx.order.updateMany({
       where: { id: orderId, storeId, channel: "APP", mode: "DELIVERY", status: { in: OPEN } },
       data: { courierId },
     });
     if (!count) throw new OrderError("Este pedido já foi finalizado.");
+    // o que o entregador anterior contou à loja não vale para o novo; as tentativas do código continuam contadas
+    await tx.orderHandoff.updateMany({ where: { orderId, via: null }, data: { askedAt: null, askReason: null, leftWith: null } });
+    await closeTrack(tx, { orderId, ...(courierId ? { staffId: { not: courierId } } : {}) });
+    // o do pedido que já voltou fica: o cliente continua sabendo até ele sair de novo
+    await closeFail(tx, { orderId, ...(courierId ? { staffId: { not: courierId } } : {}), OR: [{ answer: null }, { answer: { not: "BACK" } }] });
+    await offerTo(tx, { orderId, staffId: courierId, before: was.courierId, status: was.status });
   });
   return (await db.order.count({ where: { id: orderId, status: "NEW" } })) === 0;
 }
@@ -252,9 +277,12 @@ export type Delivery = {
   customerName: string;
   customerPhone: string;
   address: string;
+  neighborhood: string;
   reference: string;
   payment: string | null;
   changeFor: number | null;
+  /** formas que a loja aceita, para o cliente que muda na porta; null = não dá para mudar */
+  pays: PayWay[] | null;
   total: number;
   /** valor em aberto (item "a partir de", sob orçamento ou sem pesar, ou taxa de entrega a combinar): a loja combina o total */
   openPrice: boolean;
@@ -263,6 +291,14 @@ export type Delivery = {
   slotMinutes: number | null;
   /** fuso da cidade da loja */
   tz: StoreZone;
+  /** código de entrega: null = este pedido não pede. O código em si nunca vem para cá */
+  handoff: DeliveryHandoff | null;
+  /** só a caminho; sem as coordenadas */
+  track: DeliveryTrack | null;
+  /** pedido novo para ele: aceitou? quanto vale? onde fica? null = não pergunta nada */
+  ask: DeliveryAsk | null;
+  /** contou que não conseguiu entregar, e o que a loja respondeu */
+  fail: DeliveryFailView | null;
   itemCount: number;
   items: { qty: number; name: string }[];
 };
@@ -281,8 +317,9 @@ export async function courierDeliveries(memberId: string, storeId: string): Prom
       orderBy: { createdAt: "asc" },
       take: 50,
       select: {
-        id: true, number: true, status: true, customerName: true, customerPhone: true, address: true, reference: true, payment: true,
-        changeFor: true, total: true, deliveryCharged: true, paidAt: true, preferredSlot: true, slotMinutes: true, itemCount: true, items: true, store: { select: { state: true } },
+        id: true, number: true, status: true, customerName: true, customerPhone: true, address: true, neighborhood: true, reference: true, payment: true,
+        changeFor: true, total: true, deliveryCharged: true, paidAt: true, pixClaimedAt: true, preferredSlot: true, slotMinutes: true, itemCount: true, items: true, store: { select: { state: true, latitude: true, longitude: true, payments: true } },
+        handoff: { select: deliverySelect }, track: { select: deliveryTrackSelect }, offer: { select: offerSelect }, fail: { select: failSelect },
       },
     }),
     db.order.findMany({
@@ -293,20 +330,71 @@ export async function courierDeliveries(memberId: string, storeId: string): Prom
     }),
   ]);
   return {
-    open: open.map(({ paidAt, items, store, deliveryCharged, ...o }) => {
+    open: await Promise.all(open.map(async ({ paidAt, pixClaimedAt, items, store, deliveryCharged, handoff, track, offer, fail, ...o }) => {
+      const told = deliveryFail({ status: o.status, courierId: memberId, fail });
       const lines = readOrderItems(items);
-      return { ...o, tz: storeZone(store.state), paid: paidAt !== null, openPrice: lines.some((l) => l.priceType) || deliveryCharged === null, items: lines.map((l) => ({ qty: l.qty, name: nameWithAmount(l) })) };
-    }),
+      return { ...o, pays: doorPays({ ...o, paidAt, pixClaimedAt }, store.payments), ask: await deliveryAsk(o.status, memberId, offer, store), handoff: deliveryHandoff(handoff), fail: told, track: told?.state === "RETURN" ? null : deliveryTrack(o.status, memberId, track), tz: storeZone(store.state), paid: paidAt !== null, openPrice: lines.some((l) => l.priceType) || deliveryCharged === null, items: lines.map((l) => ({ qty: l.qty, name: nameWithAmount(l) })) };
+    })),
     done: done.map(({ store, ...o }) => ({ ...o, tz: storeZone(store.state), completedAt: o.completedAt!.toISOString() })),
   };
 }
 
-/** Entregador avança o próprio pedido: saiu para entrega → entregue. Nada além disso. */
-export async function advanceDelivery(userId: string, orderId: string, from: OrderStatus): Promise<OrderStatus> {
+/** Código que não serviu: a tela mostra quantas tentativas restam */
+export class CodeError extends OrderError {
+  constructor(
+    message: string,
+    readonly triesLeft: number,
+  ) {
+    super(message);
+  }
+}
+/** A entrega já estava concluída (segundo toque, ou a loja confirmou antes): não é erro, e não avisa ninguém de novo */
+export class DeliveredAlready extends Error {}
+
+const NOT_YOURS = "Esta entrega não está mais com você.";
+
+/** Entregador avança o próprio pedido: saiu para entrega → entregue, com o código do cliente. Nada além disso. */
+export async function advanceDelivery(userId: string, orderId: string, from: OrderStatus, code?: string | null): Promise<OrderStatus> {
+  const done = () => db.order.count({ where: { id: orderId, status: "COMPLETED", courier: { userId } } });
   const o = await db.order.findFirst({
     where: { id: orderId, mode: "DELIVERY", status: { in: ["ACCEPTED", "READY"] }, courier: { userId, role: "COURIER", ...workingStaff() } },
-    select: { storeId: true, courierId: true },
+    select: { storeId: true, courierId: true, fail: { select: { answer: true } } },
   });
-  if (!o || (from !== "ACCEPTED" && from !== "READY")) throw new OrderError("Esta entrega não está mais com você.");
-  return advanceOrder(o.storeId, orderId, from, null, o.courierId);
+  if (!o && from === "READY" && (await done())) throw new DeliveredAlready();
+  if (!o || (from !== "ACCEPTED" && from !== "READY")) throw new OrderError(NOT_YOURS);
+  if (o.fail?.answer === "RETURN") throw new OrderError(GO_BACK);
+  if (from === "READY") {
+    const c = await checkCode(orderId, code);
+    if (c.result === "format") throw new CodeError("Digite os 6 números do código que o cliente recebeu.", c.triesLeft);
+    if (c.result === "wrong") throw new CodeError(wrongCodeText(c.triesLeft), c.triesLeft);
+    if (c.result === "locked") throw new CodeError(LOCKED_TEXT, 0);
+  }
+  try {
+    return await advanceOrder(o.storeId, orderId, from, null, o.courierId, { via: "CODE", userId });
+  } catch (e) {
+    // dois toques juntos: o primeiro concluiu
+    if (from === "READY" && e instanceof OrderError && (await done())) throw new DeliveredAlready();
+    throw e;
+  }
+}
+
+/** Sem o código, o entregador pede para a loja confirmar. Devolve se é a primeira vez (só ela avisa a loja) */
+export async function askStoreToConfirm(userId: string, orderId: string, reason: AskReason, leftWith: string): Promise<{ first: boolean }> {
+  const who = leftWith.replace(/[\s\0]+/g, " ").trim().slice(0, LEFT_WITH_MAX);
+  if (reason === "LEFT_WITH" && who.length < 2) throw new OrderError("Diga com quem ficou o pedido.");
+  return db.$transaction(async (tx) => {
+    // o pedido primeiro (a mesma ordem de quem conclui); updatedAt faz o quadro da loja buscar a lista
+    const { count } = await tx.order.updateMany({
+      where: { id: orderId, status: "READY", mode: "DELIVERY", courier: { userId, role: "COURIER", ...workingStaff() } },
+      data: { updatedAt: new Date() },
+    });
+    if (!count) throw new OrderError(NOT_YOURS);
+    if (await tx.deliveryFail.count({ where: { orderId, answer: "RETURN" } })) throw new OrderError(GO_BACK);
+    const said = { askReason: reason, leftWith: reason === "LEFT_WITH" ? who : null };
+    const first = await tx.orderHandoff.updateMany({ where: { orderId, via: null, askedAt: null }, data: { ...said, askedAt: new Date() } });
+    if (!first.count && !(await tx.orderHandoff.updateMany({ where: { orderId, via: null }, data: said })).count) throw new OrderError("Este pedido não pede código. Toque em Marcar como entregue.");
+    // o pacote já ficou com alguém: o "não consegui entregar" de antes não vale mais
+    await closeFail(tx, { orderId });
+    return { first: first.count > 0 };
+  });
 }

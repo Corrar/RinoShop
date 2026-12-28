@@ -79,7 +79,7 @@ describe("contrato", () => {
 
   it("quem combina, quando e quanto", () => {
     const t = text();
-    expect(t).toContain("Contrato de prestação de serviço de entrega\nModelo minuta-1 · Nº 123");
+    expect(t).toContain("Contrato de prestação de serviço de entrega\nModelo minuta-2 · Nº 123");
     expect(t).toContain("Resumo. Quando: sábado, 09/01/2027, das 18h às 23h. Pagamento: R$ 80 a diária + R$ 6 por entrega. Moto: do motoboy. Gasolina: por conta do motoboy.");
     expect(t).toContain("LOJA: Pizzaria X, CNPJ 11.222.333/0001-81, Rua A, 1, Centro, Rinópolis/SP, por Maria Souza, CPF 111.444.777-35, que declara poder contratar por ela.");
     expect(t).toContain("MOTOBOY: João Pereira, CPF 529.982.247-25, morador de Rinópolis/SP.");
@@ -175,8 +175,13 @@ describe("contrato", () => {
     try { text({ courier: { ...data().courier, name: "" } }); } catch (e) { expect((e as Error).message).not.toMatch(/\d{3}/); }
   });
 
+  it("O Vitraa: só aproxima, de quem é cada coisa, e responde pelo que fizer", () => {
+    const t = text().split("\n\n").find((c) => c.startsWith("16. O Vitraa"))!;
+    for (const s of ["Não é parte, empregador nem fiador", "impostos, INSS, seguro e papéis são entre a loja e o motoboy", "acidente, multa, dano à moto, ao pedido ou a outras pessoas", "falta de pagamento entre eles", "O Vitraa responde pelo que ele mesmo fizer", "não tira direitos de ninguém"]) expect(t, s).toContain(s);
+  });
+
   it("enquanto for minuta, avisa", () => {
-    expect(MODEL_VERSION).toBe("minuta-1");
+    expect(MODEL_VERSION).toBe("minuta-2");
     expect(isDraftModel(MODEL_VERSION)).toBe(true);
     expect(isDraftModel("2027-03-01")).toBe(false);
     expect(DRAFT_NOTICE).toBe("Minuta para revisão. Ainda não vale como contrato.");

@@ -4,6 +4,7 @@ import { BackLink } from "@/components/ui/back-link";
 import type { StoreFacts, TermsView } from "@/lib/courier/deal-view";
 import { reais } from "@/lib/courier/rules";
 import { cn } from "@/lib/utils";
+import type { Place } from "@/lib/courier/places";
 import { keepMoney } from "./text";
 
 /* Peças das telas do motoboy, nas medidas do Perfil e dos Pedidos do cliente: cartão branco, letra pequena,
@@ -11,8 +12,11 @@ import { keepMoney } from "./text";
 
 /** a coluna do Perfil no celular; no computador, uma só, no centro */
 export const page = "mx-auto grid w-full max-w-[620px] grid-cols-[minmax(0,1fr)] gap-3 px-4 pb-12 pt-3 sm:gap-4 sm:px-6 md:pt-10";
+/** a mesma coluna dentro do app, onde a moldura já dá a largura e as margens */
+export const pageIn = (at: Place) => (at === "app" ? "grid grid-cols-[minmax(0,1fr)] gap-3" : page);
 export const card = "relative min-w-0 rounded-[20px] bg-card p-3.5 shadow-float sm:rounded-[26px] sm:p-5";
-const button = "press inline-flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-full px-4 text-[14px] font-semibold transition-[background-color,opacity,transform] disabled:pointer-events-none disabled:opacity-45 sm:h-12 sm:text-[15px]";
+// altura mínima: com a letra do celular aumentada, o texto quebra e o botão cresce. Para outro tamanho, `min-h-…!`
+const button = "press inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-full px-4 py-2 text-center text-[14px] leading-tight font-semibold transition-[background-color,opacity,transform] disabled:pointer-events-none disabled:opacity-45 sm:min-h-12 sm:text-[15px]";
 /** o botão principal, um por cartão */
 export const inkButton = cn(button, "bg-ink text-on-ink hover:opacity-90");
 export const softButton = cn(button, "bg-sunken text-ink hover:bg-raised");

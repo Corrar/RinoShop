@@ -350,7 +350,10 @@ describe("entregador", () => {
     expect((await team.toggleStaffProduct(TAG, productId, false)).ok).toBe(false);
     expect((await team.advanceDeliveryAction({ orderId: b, from: "ACCEPTED" })).ok).toBe(false);
     expect((await team.advanceDeliveryAction({ orderId: a, from: "ACCEPTED" })).ok).toBe(true);
-    expect((await team.advanceDeliveryAction({ orderId: a, from: "READY" })).ok).toBe(true);
+    // sem o código do cliente não conclui
+    expect(await team.advanceDeliveryAction({ orderId: a, from: "READY" })).toMatchObject({ ok: false, triesLeft: 5 });
+    const { code } = await db.orderHandoff.findUniqueOrThrow({ where: { orderId: a } });
+    expect((await team.advanceDeliveryAction({ orderId: a, from: "READY", code })).ok).toBe(true);
     expect([await status(a), await status(b)]).toEqual(["COMPLETED", "ACCEPTED"]);
     // depois de entregue, os dados do cliente somem da tela dele
     const after = await staff.courierDeliveries(joaoId, storeId);
@@ -440,7 +443,7 @@ describe("entregador", () => {
     expect(await told()).toEqual([]);
     expect((await staff.courierDeliveries(joaoId, storeId)).open).toEqual([]);
     await desk.advanceOrderAction({ orderId: a, from: "NEW", eta: 30 });
-    expect(await told()).toEqual([expect.stringContaining("Entrega para você")]);
+    expect(await told()).toEqual([expect.stringContaining("Pedido novo")]);
     expect((await staff.courierDeliveries(joaoId, storeId)).open).toHaveLength(1);
     // pronto não avisa outra vez; escolher com o pedido já aceito avisa na hora
     await desk.advanceOrderAction({ orderId: a, from: "ACCEPTED" });

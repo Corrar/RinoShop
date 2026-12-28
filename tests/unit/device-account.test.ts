@@ -11,6 +11,7 @@ import { deviceOrders } from "@/components/site/local-orders";
 import { myQuotesStore, type LocalQuote } from "@/components/site/quote/my-quotes";
 import { deviceQuotes } from "@/components/site/quote/quote-list";
 import { getQuoteDraft, setQuoteDraft } from "@/components/site/quote/quote-draft";
+import { orderStore } from "@/components/motoboy-app/deliveries/order-store";
 import { readRecent, RECENT_KEY } from "@/components/site/search-box";
 import { recentDeviceOrders } from "@/lib/home-personal-rules";
 import { NO_PROFILE } from "@/lib/address-sync";
@@ -212,5 +213,18 @@ describe("pedidos e orçamentos feitos sem conta neste aparelho", () => {
 describe("telas fora do site: painel da loja, admin e equipe", () => {
   it("também anotam de quem é o aparelho: o lojista entra direto no painel e sai de lá", () => {
     for (const area of ["painel", "admin", "equipe"]) expect(readFileSync(`src/app/${area}/layout.tsx`, "utf8"), area).toMatch(/<DeviceAccount /);
+  });
+});
+
+describe("ordem das entregas de quem entrega", () => {
+  it("sai do aparelho quando a conta sai ou troca", () => {
+    for (const next of [null, bia]) {
+      open(ana);
+      orderStore.set(["pedido-1", "pedido-2"]);
+      open(ana);
+      expect(orderStore.get()).toHaveLength(2);
+      open(next);
+      expect(orderStore.get()).toEqual([]);
+    }
   });
 });

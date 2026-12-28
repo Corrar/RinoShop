@@ -3,6 +3,9 @@
 import { accountChange } from "@/lib/device-account";
 import { NO_PROFILE, seededCustomer, type SeedProfile } from "@/lib/address-sync";
 import { addressMetaStore, clearAddress } from "@/components/site/address-store";
+import { forgetAccept } from "@/components/motoboy-app/accept-store";
+import { orderStore } from "@/components/motoboy-app/deliveries/order-store";
+import { clearSignupDrafts } from "@/components/motoboy/signup-draft";
 import { clearEnrollDrafts } from "@/components/site/enrollment/enroll-draft";
 import { ownEnrollments } from "@/components/site/enrollment/my-enrollments";
 import { clearQuoteDrafts } from "@/components/site/quote/quote-draft";
@@ -37,6 +40,8 @@ function forgetPerson() {
   clearAddress();
   customerStore.remove();
   clearPendingKeys();
+  orderStore.remove();
+  forgetAccept();
   clearQuoteDrafts();
   clearEnrollDrafts();
   try {
@@ -75,6 +80,8 @@ export function settleAccount(now: SeedProfile) {
     ownEnrollments(owner);
   }
   if (left) forgetPerson();
+  // confere sempre, e não só na troca: o que venceu também sai
+  clearSignupDrafts(now.account);
   const bag = customerStore.get();
   const next = seededCustomer(bag, last, now);
   if (next !== bag) customerStore.set(next);

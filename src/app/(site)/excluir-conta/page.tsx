@@ -8,7 +8,7 @@ import { getSettings } from "@/lib/settings";
 import { SUPPORT_INBOX } from "@/lib/support-inbox/resend";
 
 /** Atualize quando o texto desta página mudar */
-const UPDATED = "27 de dezembro de 2026";
+const UPDATED = "28 de dezembro de 2026";
 /** prazo para atender o pedido feito por e-mail (o mesmo da LGPD para responder ao titular) */
 const DEADLINE_DAYS = 15;
 
@@ -128,8 +128,12 @@ export default async function DeleteAccountPage() {
           prova do que foi combinado, também para o outro lado. Queixas ficam por 2 anos depois de encerradas.
         </li>
         <li>
-          Em caso de fraude ou de queixa grave aberta, fica só um código do CPF, para impedir novo cadastro: 2 anos na fraude e, na
-          queixa, até ela terminar (no máximo 90 dias).
+          Em caso de fraude, de queixa grave aberta ou de documento sob suspeita, fica só um código do CPF, para impedir novo cadastro: 2 anos
+          na fraude, até 90 dias no documento e, na queixa, até ela terminar (no máximo 90 dias).
+        </li>
+        <li>
+          Com uma exigência da CNH em aberto, como a idade ou o tempo de habilitação, fica só um código do CPF, por até 90 dias. Ele não
+          impede novo cadastro: só faz uma pessoa conferir.
         </li>
         <li>Tem acerto em aberto? Ele continua valendo entre vocês. Combine antes de excluir.</li>
       </ul>

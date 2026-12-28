@@ -75,6 +75,7 @@ export default async function PainelMotoboysPage(props: { searchParams: Promise<
       {tab === "hoje" && <Today today={today} canHire={entry.canHire} storeId={store.id} now={now} tz={tz} />}
       {tab === "vagas" && <Jobs jobs={jobs} canHire={entry.canHire} now={now} tz={tz} />}
       {tab === "motoboys" && <Riders storeId={store.id} now={now} tz={tz} inviteText={inviteText} />}
+      {tab === "motoboys" && <BeforeHiring closed />}
     </div>
   );
 }

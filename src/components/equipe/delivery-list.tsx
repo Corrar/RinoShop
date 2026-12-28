@@ -2,25 +2,42 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, Bike, Check, MapPin, Phone } from "lucide-react";
+import { Bell, Bike, Check, Navigation, PackageX, Phone } from "lucide-react";
 import { advanceDeliveryAction } from "@/app/equipe/actions";
 import { savePushSubscription } from "@/app/painel/pedidos/actions";
 import { changeShort } from "@/lib/change-for";
 import { orderNumber } from "@/lib/constants";
+import type { DeliveryFailView } from "@/lib/delivery-fail-text";
+import type { DeliveryAsk } from "@/lib/courier/offer-text";
 import { money } from "@/lib/format";
+import { missingNumber, routeLink, wazeLink, type Place } from "@/lib/maps-route";
 import { orderSlotText } from "@/lib/preferred-slot";
 import { runAction } from "@/lib/safe-action";
 import type { Delivery, DoneDelivery } from "@/lib/staff";
 import { cn, whatsappLink } from "@/lib/utils";
+import { StoreLogo } from "@/components/brand/store-visuals";
+import { OfferCard } from "@/components/motoboy-app/deliveries/offer-card";
+import { TrackControls } from "@/components/motoboy-app/track-controls";
+import { createLocalStore, useLocalStore } from "@/components/site/cart/local-store";
 import { toast } from "@/components/ui/toast";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { startLive } from "@/components/site/quote/quote-live";
 import { iosNeedsInstall, notificationsSupported, pushSupported, subscribePush } from "@/components/painel/order-sound";
+import { CodeEntry } from "./code-entry";
+import { PayWindow, canChangePay } from "./door-pay";
+import { draftFor, isReturning, useFailNews, type FailDraft } from "./fail-state";
+import { FailNotice, FailWindow } from "./fail-window";
 import { readDeliveries, type Deliveries } from "./delivery-live";
 
-/* Entregas do entregador: endereço, contato, o que cobrar e o botão do próximo passo */
+/* Entregas do entregador: em que etapa está, aonde ir agora, contato, o que cobrar e o botão do próximo passo */
+
+/** A loja do cartão. Sem endereço, mostra só o nome */
+export type CardStore = { name: string; logoUrl: string | null; brandColor: string | null; address?: string; neighborhood?: string };
 
 const outline = "inline-flex h-11 items-center justify-center gap-1.5 rounded-full border-[1.5px] border-ink px-4 text-[14px] font-semibold text-ink transition-colors hover:bg-sunken/60";
+
+/** Pedido novo, à espera de "Aceitar pedido" */
+const isOffer = (d: Delivery): d is Delivery & { ask: DeliveryAsk } => d.status === "ACCEPTED" && Boolean(d.ask && !d.ask.accepted);
 
 /** O que cobrar na porta */
 export function charge(d: Delivery): { text: string; hint: string | null; done: boolean } {
@@ -38,7 +55,7 @@ export function charge(d: Delivery): { text: string; hint: string | null; done: 
   return { text: `Total ${total}`, hint: "Confirme com a loja como vai ser o pagamento.", done: false };
 }
 
-export function DeliveryList({ slug, open: base, done: baseDone, storeCity, storePhone, pushKey }: { slug: string; open: Delivery[]; done: DoneDelivery[]; storeCity: string; storePhone: string | null; pushKey: string | null }) {
+export function DeliveryList({ slug, open: base, done: baseDone, storeCity, storePhone, pushKey, store }: { slug: string; open: Delivery[]; done: DoneDelivery[]; storeCity: string; storePhone: string | null; pushKey: string | null; store?: CardStore }) {
   const router = useRouter();
   const [offline, setOffline] = useState(false);
   // a última consulta vale enquanto a página não trouxer uma lista mais nova (depois de um botão)
@@ -55,6 +72,8 @@ export function DeliveryList({ slug, open: base, done: baseDone, storeCity, stor
     if (lists) setLive({ base, lists });
   }, [slug, base, router]);
   useEffect(() => startLive(reload), [reload]);
+  useFailNews(open, done);
+  const offers = open.filter(isOffer);
   const storeWa = whatsappLink(storePhone, "Olá! Estou fazendo as entregas e preciso de uma ajuda.");
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
@@ -74,9 +93,14 @@ export function DeliveryList({ slug, open: base, done: baseDone, storeCity, stor
           <p className="text-[13.5px] text-fg-2">Quando a loja passar um pedido para você, ele aparece aqui sozinho.</p>
         </div>
       )}
-      {open.map((d) => (
-        <DeliveryCard key={d.id} d={d} storeCity={storeCity} onChanged={reload} />
+      {offers.map((d) => (
+        <OfferCard key={d.id} d={d} store={store ?? { name: "Loja" }} onChanged={reload} />
       ))}
+      {open
+        .filter((d) => !isOffer(d))
+        .map((d) => (
+          <DeliveryCard key={d.id} d={d} storeCity={storeCity} onChanged={reload} store={store} storePhone={storePhone} />
+        ))}
       {storeWa && open.length > 0 && (
         <a href={storeWa} target="_blank" rel="noopener noreferrer" className={cn(outline, "w-full border-line-2")}>
           <WhatsAppIcon className="size-4 text-[#25D366]" /> Falar com a loja
@@ -104,44 +128,145 @@ export function DeliveryList({ slug, open: base, done: baseDone, storeCity, stor
   );
 }
 
-function DeliveryCard({ d, storeCity, onChanged }: { d: Delivery; storeCity: string; onChanged: () => Promise<void> }) {
+const STEPS = ["Coleta", "A caminho", "Entregue"];
+const BACK_STEPS = ["Coleta", "A caminho", "Voltar à loja"];
+
+/** `now`: a etapa de agora. As de antes já foram feitas */
+function Steps({ now, steps = STEPS }: { now: number; steps?: string[] }) {
+  return (
+    <ol aria-label="Etapas da entrega" className="mt-3 grid grid-cols-3">
+      {steps.map((step, i) => (
+        <li key={step} aria-current={i === now ? "step" : undefined} className="relative grid justify-items-center gap-1 text-center">
+          {i > 0 && <span aria-hidden className={cn("absolute left-[calc(12px-50%)] top-[11px] h-0.5 w-[calc(100%-24px)]", i <= now ? "bg-mint" : "bg-line-2")} />}
+          <span aria-hidden className={cn("relative grid size-6 place-items-center rounded-full border-2", i < now ? "border-mint bg-mint text-card" : i === now ? "border-mint bg-card" : "border-line-2 bg-card")}>
+            {i < now ? <Check className="size-3.5" strokeWidth={3} /> : i === now && <span className="size-2.5 rounded-full bg-mint" />}
+          </span>
+          <span className={cn("text-[12.5px]", i === now ? "font-semibold text-ink" : "font-medium text-fg-2")}>
+            {step}
+            {i < now && <span className="sr-only"> (feita)</span>}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+const place = "mt-3 block rounded-[16px] border-[1.5px] border-line-2 p-3";
+
+const APPS = { maps: { name: "Maps", link: routeLink }, waze: { name: "Waze", link: wazeLink } } as const;
+type App = keyof typeof APPS;
+/** o app de rota que a pessoa usou por último */
+const appStore = createLocalStore<App>("vt-entrega-app-rota", "maps", (v) => (v === "maps" || v === "waze" ? v : null));
+
+/** Aonde ir agora: o bloco inteiro abre a rota no app que a pessoa usa, e o outro fica ao lado */
+function Route({ to, label, title, line, shop = false }: { to: Place; label: string; title: string; line: string | null; shop?: boolean }) {
+  const app = useLocalStore(appStore);
+  const other = app === "maps" ? "waze" : "maps";
+  return (
+    <div className={cn(place, "relative p-0! transition-colors hover:border-ink active:bg-sunken")}>
+      <a href={APPS[app].link(to)} target="_blank" rel="noopener noreferrer" className="block rounded-[14px] p-3 pb-3.5">
+        <span className="block text-[13px] font-medium text-fg-2">{label}</span>
+        <span className="block text-[18px] font-semibold leading-snug tracking-[-0.01em] text-ink [overflow-wrap:anywhere]">{title}</span>
+        {line && <span className="mt-0.5 block text-[14px] leading-snug text-fg-2 [overflow-wrap:anywhere]">{line}</span>}
+        <span className="mt-1.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink">
+          <Navigation className="size-4 shrink-0" /> {shop ? (app === "maps" ? "Rota até a loja" : "Rota no Waze") : `Abrir rota no ${APPS[app].name}`}
+        </span>
+      </a>
+      <a href={APPS[other].link(to)} target="_blank" rel="noopener noreferrer" onClick={() => appStore.set(other)} aria-label={`Abrir rota no ${APPS[other].name}: ${title}`} className="absolute bottom-0 right-0 inline-flex min-h-11 items-center rounded-[14px] px-3 text-[14px] font-semibold text-fg-2 underline decoration-line-2 underline-offset-4">
+        {APPS[other].name}
+      </a>
+    </div>
+  );
+}
+
+const contact = "grid size-11 shrink-0 place-items-center rounded-full border-[1.5px] border-line-2 text-ink transition-colors hover:border-ink active:bg-sunken";
+
+/** `highlight`: a entrega que a pessoa abriu pelo aviso. `bare`: sem o botão da etapa, que já está fixo embaixo na navegação; o código e o pagamento continuam aqui */
+export function DeliveryCard({ d, storeCity, onChanged, store, storePhone, highlight = false, bare = false }: { d: Delivery; storeCity: string; onChanged: () => Promise<void>; store?: CardStore; /** para falar com a loja quando a entrega não deu certo */ storePhone?: string | null; highlight?: boolean; bare?: boolean }) {
   const [busy, start] = useTransition();
+  const [paying, setPaying] = useState(false);
+  const [failing, setFailing] = useState(false);
+  const [draft, setDraft] = useState<FailDraft | null>(null);
+  // o que o servidor acabou de aceitar vale mesmo que a lista nova não chegue
+  const [told, setTold] = useState<{ on: Delivery; fail: DeliveryFailView } | null>(null);
+  const fail = told?.on === d ? told.fail : d.fail;
   const pay = charge(d);
   const slot = orderSlotText(d);
   const wa = whatsappLink(d.customerPhone, `Olá, ${d.customerName.split(" ")[0]}! Estou com a entrega do seu pedido ${orderNumber(d.number)} feito pelo Vitraa.`);
+  const back = isReturning(d);
+  const going = d.status === "READY" && !back;
+  // a janela aberta fecha de vez: se a loja mudar de ideia, ela não volta sozinha
+  if (back && failing) setFailing(false);
+  if (back && paying) setPaying(false);
+  const app = useLocalStore(appStore);
+  const door = { address: d.address, neighborhood: d.neighborhood, city: storeCity };
+  const ref = d.reference ? `Ref.: ${d.reference}` : null;
   return (
-    <article aria-label={`Entrega ${orderNumber(d.number)}`} className="rounded-[24px] bg-card p-4 shadow-float sm:p-5">
-      <div className="flex items-center gap-2 text-[13px]">
-        <b className="text-[17px] font-bold tabular-nums text-ink">{orderNumber(d.number)}</b>
-        <span className={cn("ml-auto font-semibold", d.status === "READY" ? "text-mint" : "text-fg-2")}>{d.status === "READY" ? "A caminho" : "Em preparo na loja"}</span>
+    <article id={`entrega-${d.id}`} aria-label={`Entrega ${orderNumber(d.number)}${store ? ` de ${store.name}` : ""}`} className={cn("scroll-mt-24 rounded-[24px] bg-card p-4 shadow-float sm:p-5", highlight && "ring-2 ring-ink")}>
+      <div className="flex items-center gap-3">
+        <b className="shrink-0 text-[17px] font-bold tabular-nums text-ink">{orderNumber(d.number)}</b>
+        {going && fail?.state === "WAITING" && <span className="shrink-0 rounded-full bg-amber-soft px-2.5 py-1 text-[12.5px] font-semibold text-amber-deep">Esperando a loja</span>}
+        {store && (
+          <p className="ml-auto flex min-w-0 items-center gap-2 text-[13px] font-semibold text-fg-2">
+            <StoreLogo name={store.name} logoUrl={store.logoUrl} color={store.brandColor ?? undefined} size={24} />
+            <span className="min-w-0 truncate">{store.name}</span>
+          </p>
+        )}
       </div>
-      {slot && <p className="mt-1 text-[13px] font-medium text-ink">Combinado: {slot}</p>}
-      <p className="mt-3 text-[18px] font-semibold leading-snug tracking-[-0.01em] text-ink">{d.address}</p>
-      {d.reference && <p className="mt-0.5 text-[14px] text-fg-2">Ref.: {d.reference}</p>}
-      <p className="mt-1 text-[14px] text-fg-2">{d.customerName}</p>
-      <div className="mt-3 flex gap-2">
-        <a
-          href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${d.address}, ${storeCity}`)}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={cn(outline, "min-w-0 flex-1 px-2!")}
-        >
-          <MapPin className="size-4" /> Mapa
-        </a>
-        {wa && (
-          <a href={wa} target="_blank" rel="noopener noreferrer" className={cn(outline, "shrink-0 px-3!")}>
-            <WhatsAppIcon className="size-4 shrink-0 text-[#25D366]" /> WhatsApp
+      {back ? <Steps now={2} steps={BACK_STEPS} /> : <Steps now={going ? 1 : 0} />}
+      {back && fail && <FailNotice d={d} fail={fail} storePhone={storePhone} />}
+      {slot && !back && <p className="mt-2 text-[13px] font-medium text-ink">Combinado: {slot}</p>}
+      {going ? (
+        <Route to={door} label="Entregar em" title={d.address} line={ref} />
+      ) : (
+        <>
+          {store?.address?.trim() ? (
+            <Route shop to={{ address: store.address, neighborhood: store.neighborhood ?? "", city: storeCity }} label={back ? "Voltar para" : "Buscar em"} title={store.name} line={store.address} />
+          ) : (
+            <p className={place}>
+              <span className="block text-[13px] font-medium text-fg-2">{back ? "Voltar para" : "Buscar em"}</span>
+              <span className="block text-[18px] font-semibold leading-snug tracking-[-0.01em] text-ink">{store?.name ?? "Na loja"}</span>
+            </p>
+          )}
+          {!back && (
+            <a href={APPS[app].link(door)} target="_blank" rel="noopener noreferrer" className="mt-1 flex min-h-11 items-center gap-2 px-1 py-1.5 text-[14px] leading-snug text-fg-2">
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                Depois, entregar em <b className="font-semibold text-ink">{d.address}</b>
+                {ref && <span className="block">{ref}</span>}
+              </span>
+              <Navigation className="size-4 shrink-0 text-ink" aria-hidden />
+              <span className="sr-only">Abrir rota no {APPS[app].name}</span>
+            </a>
+          )}
+        </>
+      )}
+      {!back && missingNumber(d.address) && <p className="mt-2 rounded-[14px] bg-amber-soft px-3 py-2 text-[13.5px] font-medium leading-snug text-amber-deep">Endereço sem número. Confirme com o cliente antes de sair.</p>}
+      <div className="mt-2 flex items-center gap-2 pl-1">
+        <p className="min-w-0 flex-1 text-[14.5px] font-medium leading-snug text-ink [overflow-wrap:anywhere]">{d.customerName}</p>
+        {!back && wa && (
+          <a href={wa} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp de ${d.customerName}`} className={contact}>
+            <WhatsAppIcon className="size-[19px] text-[#25D366]" />
           </a>
         )}
-        <a href={`tel:${d.customerPhone}`} className={cn(outline, "min-w-0 flex-1 px-2!")}>
-          <Phone className="size-4" /> Ligar
-        </a>
+        {!back && (
+          <a href={`tel:${d.customerPhone}`} aria-label={`Ligar para ${d.customerName}`} className={contact}>
+            <Phone className="size-[18px]" aria-hidden />
+          </a>
+        )}
       </div>
-      <div className={cn("mt-3 rounded-[16px] p-3", pay.done ? "bg-mint-soft" : "bg-sunken")}>
-        <p className={cn("text-[15.5px] font-semibold", pay.done ? "text-mint" : "text-ink")}>{pay.text}</p>
-        {pay.hint && <p className="text-[13.5px] leading-snug text-fg-2">{pay.hint}</p>}
-      </div>
-      <details className="mt-2">
+      {!back && (
+        <div className={cn("mt-2 rounded-[16px] px-3 py-2.5", pay.done ? "bg-mint-soft" : "bg-sunken")}>
+          <p className={cn("text-[15.5px] font-semibold", pay.done ? "text-mint" : "text-ink")}>{pay.text}</p>
+          {pay.hint && <p className="text-[13.5px] leading-snug text-fg-2">{pay.hint}</p>}
+          {canChangePay(d) && (
+            <button type="button" onClick={() => setPaying(true)} className="-mb-1.5 flex min-h-11 items-center text-left text-[14px] font-semibold text-ink underline underline-offset-4">
+              Cliente vai pagar de outro jeito
+            </button>
+          )}
+        </div>
+      )}
+      {paying && <PayWindow d={d} onClose={() => setPaying(false)} onChanged={onChanged} />}
+      <details>
         <summary className="flex h-11 cursor-pointer items-center text-[13.5px] font-semibold text-fg-2">
           Conferir {d.itemCount} {d.itemCount === 1 ? "item" : "itens"}
         </summary>
@@ -153,26 +278,55 @@ function DeliveryCard({ d, storeCity, onChanged }: { d: Delivery; storeCity: str
           ))}
         </ul>
       </details>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() =>
-          start(async () => {
-            await runAction(() => advanceDeliveryAction({ orderId: d.id, from: d.status }));
+      {going && d.track && <TrackControls orderId={d.id} track={d.track} onChanged={onChanged} />}
+      {going && d.handoff ? (
+        <CodeEntry orderId={d.id} handoff={d.handoff} onChanged={onChanged} />
+      ) : bare || back ? null : (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            start(async () => {
+              await runAction(() => advanceDeliveryAction({ orderId: d.id, from: d.status }));
+              await onChanged();
+            })
+          }
+          className="mt-1 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-ink text-[15px] font-semibold text-on-ink transition-opacity hover:opacity-90 disabled:opacity-60"
+        >
+          {going ? <Check className="size-[18px]" /> : <Bike className="size-[18px]" />}
+          {busy ? "Salvando…" : going ? "Marcar como entregue" : "Saí para entregar"}
+        </button>
+      )}
+      {/* embaixo do código: a faixa troca aqui sem empurrar o que a pessoa está digitando */}
+      {going && fail && <FailNotice d={d} fail={fail} storePhone={storePhone} onChange={() => setFailing(true)} />}
+      {going && fail?.state !== "WAITING" && (
+        <div className="mt-3 border-t border-line pt-1">
+          <button type="button" onClick={() => setFailing(true)} className="flex min-h-11 w-full items-center justify-center gap-2 text-[14px] font-semibold text-fg-2 transition-colors hover:text-ink">
+            <PackageX className="size-[17px]" aria-hidden /> Não consegui entregar
+          </button>
+        </div>
+      )}
+      {going && failing && (
+        <FailWindow
+          d={d}
+          change={fail?.state === "WAITING"}
+          draft={draftFor(draft, fail)}
+          onDraft={setDraft}
+          onSent={async (now) => {
+            setDraft({ ...draftFor(draft, fail), sent: true });
+            setTold({ on: d, fail: now });
+            setFailing(false);
             await onChanged();
-          })
-        }
-        className="mt-1 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-ink text-[15px] font-semibold text-on-ink transition-opacity hover:opacity-90 disabled:opacity-60"
-      >
-        {d.status === "READY" ? <Check className="size-[18px]" /> : <Bike className="size-[18px]" />}
-        {busy ? "Salvando…" : d.status === "READY" ? "Marcar como entregue" : "Saí para entregar"}
-      </button>
+          }}
+          onClose={() => setFailing(false)}
+        />
+      )}
     </article>
   );
 }
 
 /** Avisos no celular do entregador: pede uma vez e renova a inscrição em silêncio */
-function PushCard({ pushKey }: { pushKey: string | null }) {
+export function PushCard({ pushKey }: { pushKey: string | null }) {
   const [state, setState] = useState<"hidden" | "ask" | "denied" | "ios">("hidden");
   const [busy, start] = useTransition();
   const save = async () => {

@@ -3,18 +3,19 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { CourierFileKind, CourierProfile, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { inBackground } from "@/lib/google-wallet-sync";
-import { rateLimit } from "@/lib/rate-limit";
+import { giveBackRateLimit, rateLimit } from "@/lib/rate-limit";
 import { servedCityBySlug } from "@/lib/served-cities";
 import { decideByAgent, neededRows } from "../check";
+import { MAX_FIXES } from "../check-view";
 import { filesToRead, lockProfile, noLeak } from "../files";
 import { announce } from "../notify";
 import { cpfProblem, phoneCodeOf, SEALED } from "../profile";
 import { COURIER_RULES } from "../rules";
 import { open } from "../secret";
 import type { Items } from "../types";
-import { cityDay, decide, type AutoSheet, type FileKey, type Reading, type Sign, type Typed, type Why } from "./decide";
+import { cityDay, decide, type AutoSheet, type FileKey, type Bar, type Reading, type Sign, type Typed, type Why } from "./decide";
 import { fileKey, READ_BUDGET_MS, ReadError, readDocuments, worthRetry } from "./read";
-import { autoFixes, MAX_TRIES, turnOf, turnsOf } from "./state";
+import { autoFixes, MAX_TRIES, mustLook, turnOf, turnsOf } from "./state";
 
 /**
  * Conferência automática: reserva a tentativa, manda ler (read.ts), compara (decide.ts) e decide pelo mesmo caminho
@@ -30,7 +31,6 @@ const TOTAL_BUDGET_MS = 250_000;
 const GATHER_MS = 90_000;
 /** por pessoa e por dia: quem troca de arquivo sem parar não gasta o limite dos outros */
 const PER_PERSON = 8;
-const MAX_FIXES = 3;
 const DAY_SEC = 86_400;
 const WAITING = { submittedAt: { not: null }, status: { in: ["PENDING", "APPROVED", "PAUSED"] } } satisfies Prisma.CourierProfileWhereInput;
 
@@ -39,10 +39,10 @@ const dailyLimit = () => {
   return process.env.COURIER_CHECK_DAILY_LIMIT?.trim() && Number.isInteger(n) && n >= 0 ? n : 40;
 };
 
-/** NONE nada a conferir · BUSY outra tentativa está rodando · WAIT ainda é cedo para repetir · STALE ele (ou o dono) mudou algo no meio */
-export type Outcome = "NONE" | "BUSY" | "WAIT" | "PERSON" | "RETRY" | "STALE" | "APPROVED" | "FIX";
+/** NONE nada a conferir · BUSY outra tentativa está rodando · WAIT ainda é cedo para repetir · LIMIT acabou o limite do dia do site, tenta de novo sozinho · STALE ele (ou o dono) mudou algo no meio */
+export type Outcome = "NONE" | "BUSY" | "WAIT" | "LIMIT" | "PERSON" | "RETRY" | "STALE" | "APPROVED" | "FIX";
 type Client = Pick<Anthropic, "beta">;
-type More = { first?: boolean; files?: CourierFileKind[]; sheet?: AutoSheet; signs?: { file: FileKey; signs: Sign[] }[]; text?: string; model?: string };
+type More = { first?: boolean; files?: CourierFileKind[]; sheet?: AutoSheet; signs?: { file: FileKey; signs: Sign[] }[]; text?: string; model?: string; bar?: Bar };
 
 const note = (profileId: string, kind: string, data: Prisma.InputJsonObject, now = new Date()) => ({ data: { profileId, kind, data, createdAt: now } });
 
@@ -74,8 +74,9 @@ async function reserve(profileId: string, force: boolean): Promise<Ready | Outco
       const turn = (await turnOf(p, new Date(), tx))!;
       if (turn.by === "PERSON") return turn.noted || !turn.why ? "PERSON" : { why: turn.why, sent };
       if (turn.running) return "BUSY";
-      if (turn.tries && !force && Date.now() < turn.nextAt) return "WAIT";
+      if ((turn.tries || turn.waited) && !force && Date.now() < turn.nextAt) return "WAIT";
       if (p.cpfHash && (await cpfProblem(tx, p.cpfHash, p.id, new Date()))) return { why: "CPF", sent };
+      if (p.cpfHash && (await mustLook(p.cpfHash, new Date(), tx))) return { why: "RETURN", sent };
       await tx.courierEvent.create(note(p.id, "AUTO_START", { sent }));
       return { sent, tries: turn.tries + 1 };
     }),
@@ -110,7 +111,7 @@ export async function applyReading(profileId: string, sent: string, files: { kin
     if (!typed) return toPerson(profileId, sent, "RULE", { model: by }, at);
     const v = decide(reading, typed);
     // para a tela do dono mostrar só o que ele mandou
-    const seen = { first: typed.first, files: files.map((f) => f.kind).sort(), sheet: v.sheet, model: by };
+    const seen = { first: typed.first, files: files.map((f) => f.kind).sort(), sheet: v.sheet, model: by, ...(v.action !== "APPROVE" && v.bar ? { bar: v.bar } : {}) };
     if (v.action === "PERSON") return toPerson(profileId, sent, v.why, { ...seen, signs: v.signs }, at);
     if (v.action === "FIX" && (await autoFixes(profileId)) >= MAX_FIXES) return toPerson(profileId, sent, "FIXES", { ...seen, text: v.reason }, at);
     if (p.cpfHash && (await db.$transaction((tx) => cpfProblem(tx, p.cpfHash!, p.id, now)))) return toPerson(profileId, sent, "CPF", seen, at);
@@ -118,7 +119,7 @@ export async function applyReading(profileId: string, sent: string, files: { kin
       x.legalName === p.legalName && x.cpfSealed === p.cpfSealed && x.birthDate?.getTime() === p.birthDate?.getTime() && x.plate === p.plate && x.hasBike === p.hasBike && x.citySlug === p.citySlug;
     const r = await decideByAgent(
       { model: by, same },
-      v.action === "APPROVE" ? { profileId, seen: sent, action: "APPROVE", sheet: v.sheet, cnhExpires: v.cnhExpires, catADeclared: v.catADeclared, earDeclared: v.earDeclared } : { profileId, seen: sent, action: "FIX", sheet: v.sheet, reason: v.reason, badFiles: v.badFiles, asks: v.asks },
+      v.action === "APPROVE" ? { profileId, seen: sent, action: "APPROVE", sheet: v.sheet, cnhExpires: v.cnhExpires, catADeclared: v.catADeclared, earDeclared: v.earDeclared } : { profileId, seen: sent, action: "FIX", sheet: v.sheet, reason: v.reason, badFiles: v.badFiles, asks: v.asks, bar: v.bar },
       now,
     );
     if (r.ok) return v.action === "APPROVE" ? "APPROVED" : "FIX";
@@ -142,7 +143,13 @@ export async function checkCourier(profileId: string, o: Options = {}): Promise<
     if (typeof r === "string") return r;
     if ("why" in r) return toPerson(profileId, r.sent, r.why);
     const { sent, tries } = r;
-    if (!(await rateLimit(`courier-check:${profileId}`, PER_PERSON, DAY_SEC)).ok || !(await rateLimit("courier-check:day", dailyLimit(), DAY_SEC)).ok) return toPerson(profileId, sent, "LIMIT");
+    if (!(await rateLimit(`courier-check:${profileId}`, PER_PERSON, DAY_SEC)).ok) return toPerson(profileId, sent, "LIMIT");
+    // o do site não é culpa dele: espera com o agente (state.ts diz até quando) e a cota dele volta
+    if (!(await rateLimit("courier-check:day", dailyLimit(), DAY_SEC)).ok) {
+      await giveBackRateLimit(`courier-check:${profileId}`);
+      await db.courierEvent.create(note(profileId, "AUTO_WAIT", { sent }));
+      return "LIMIT";
+    }
     const p = await db.courierProfile.findUnique({ where: { id: profileId }, select: { status: true } });
     const files = await filesToRead(profileId, p?.status === "PENDING", new Date());
     if (!files?.length) return toPerson(profileId, sent, "RULE");

@@ -1,5 +1,6 @@
 import type { StoreZone } from "@/lib/store-zone";
 import { localDayKey } from "@/lib/dates";
+import { isPayWay, payChangeText, type BoardPayChange } from "@/lib/door-payment-text";
 import { date } from "@/lib/format";
 import type { OrderPixView } from "@/lib/order-pix";
 
@@ -35,13 +36,25 @@ export function pixBadge(pix: OrderPixView | null): string | null {
   }
 }
 
+/** "Mudou de dinheiro para Pix, por João às 18:20": o cliente pagou de outro jeito na porta (null = não mudou) */
+export function payChangedText(o: { payment: string | null; payChange?: BoardPayChange | null; tz: StoreZone }, now: number): string | null {
+  if (!o.payChange || !isPayWay(o.payment)) return null;
+  const { from, by, at } = o.payChange;
+  const day = localDayKey(new Date(at), o.tz) === localDayKey(new Date(now), o.tz) ? "" : `em ${date(at, { day: "2-digit", month: "2-digit", timeZone: o.tz })} `;
+  return `Mudou ${payChangeText(from, o.payment)}, ${by === "o entregador" ? "pelo entregador" : `por ${by}`} ${day}às ${hhmm(at, o.tz)}`;
+}
+
+/** Entregue com um Pix que a loja ainda não confirmou. Na porta o cliente quase nunca avisa que pagou: a troca para Pix já conta */
+export const pixToCheck = (o: { status: string; payChange?: unknown; pix?: { state: string } | null }) =>
+  o.status === "COMPLETED" && (o.pix?.state === "CLAIMED" || (o.pix?.state === "PAY" && Boolean(o.payChange)));
+
 /** "3 concluídos · 1 cancelado · 1 Pix para conferir" (parte zerada não aparece) */
-export function doneSummary(done: readonly { status: string; pix?: { state: string } | null }[]): string {
+export function doneSummary(done: readonly { status: string; payChange?: unknown; pix?: { state: string } | null }[]): string {
   const part = (status: string, one: string, many: string) => {
     const n = done.filter((o) => o.status === status).length;
     return n ? `${n} ${n === 1 ? one : many}` : null;
   };
-  const toCheck = done.filter((o) => o.pix?.state === "CLAIMED").length;
+  const toCheck = done.filter((o) => pixToCheck(o) || o.pix?.state === "CLAIMED").length;
   return [part("COMPLETED", "concluído", "concluídos"), part("CANCELLED", "cancelado", "cancelados"), toCheck > 0 && `${toCheck} Pix para conferir`].filter(Boolean).join(" · ");
 }
 

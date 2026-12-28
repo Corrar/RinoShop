@@ -7,9 +7,9 @@ import { iosNeedsInstall, notificationsSupported, pushSupported, subscribePush }
 import { toast } from "@/components/ui/toast";
 import { card, inkButton } from "./ui";
 
-/** "Ligar avisos": vaga nova e recado da loja no celular. Some quando este aparelho já recebe */
-export function PushCard({ pushKey }: { pushKey: string | null }) {
-  const [state, setState] = useState<"hidden" | "ask" | "denied" | "ios">("hidden");
+/** "Ligar avisos": vaga nova e recado da loja no celular. Some quando este aparelho já recebe; com `always`, diz que está ligado */
+export function PushCard({ pushKey, always, text = "Vaga nova e resposta da loja, na hora.", done = "Pronto. A gente te chama quando aparecer vaga." }: { pushKey: string | null; always?: boolean; text?: string; done?: string }) {
+  const [state, setState] = useState<"hidden" | "ask" | "denied" | "ios" | "on" | "none">("hidden");
   const [busy, start] = useTransition();
   const save = async () => {
     const sub = pushKey ? await subscribePush(pushKey) : null;
@@ -18,8 +18,11 @@ export function PushCard({ pushKey }: { pushKey: string | null }) {
   useEffect(() => {
     const id = window.setTimeout(() => {
       if (iosNeedsInstall()) return setState("ios");
-      if (!pushKey || !pushSupported()) return;
-      if (Notification.permission === "granted") void save().catch(() => undefined);
+      if (!pushKey || !pushSupported()) return always ? setState("none") : undefined;
+      if (Notification.permission === "granted")
+        void save()
+          .catch(() => false)
+          .then((ok) => always && setState(ok ? "on" : "ask"));
       else setState(Notification.permission === "denied" ? "denied" : "ask");
     }, 0);
     return () => window.clearTimeout(id);
@@ -37,7 +40,11 @@ export function PushCard({ pushKey }: { pushKey: string | null }) {
           ? "No iPhone, adicione o Vitraa à Tela de Início e abra por lá para receber."
           : state === "denied"
             ? "Estão bloqueados. Libere as notificações do Vitraa nas configurações do celular."
-            : "Vaga nova e resposta da loja, na hora."}
+            : state === "on"
+              ? "Ligados neste aparelho."
+              : state === "none"
+                ? "Este aparelho não recebe avisos por aqui."
+                : text}
       </p>
       {state === "ask" && (
         <button
@@ -49,12 +56,12 @@ export function PushCard({ pushKey }: { pushKey: string | null }) {
               const p = await Notification.requestPermission();
               if (p !== "granted") return setState(p === "denied" ? "denied" : "ask");
               if (await save().catch(() => false)) {
-                setState("hidden");
-                toast.success("Pronto. A gente te chama quando aparecer vaga.");
+                setState(always ? "on" : "hidden");
+                toast.success(done);
               } else toast.error("Não deu para ligar os avisos neste aparelho.");
             })
           }
-          className={`${inkButton} h-10! shrink-0 text-[13.5px]!`}
+          className={`${inkButton} min-h-10! shrink-0 text-[13.5px]!`}
         >
           Ligar
         </button>

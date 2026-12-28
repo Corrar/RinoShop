@@ -1,0 +1,29 @@
+/* O mínimo do MapLibre que este mapa usa (o arquivo dele traz botões e janelas que não aparecem aqui) */
+.maplibregl-map {
+  position: relative;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+.maplibregl-canvas,
+.maplibregl-marker {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.maplibregl-marker {
+  will-change: transform;
+}
+.maplibregl-canvas-container.maplibregl-interactive {
+  user-select: none;
+}
+.maplibregl-canvas-container.maplibregl-touch-zoom-rotate.maplibregl-touch-drag-pan,
+.maplibregl-canvas-container.maplibregl-touch-zoom-rotate.maplibregl-touch-drag-pan .maplibregl-canvas {
+  touch-action: none;
+}
+.maplibregl-cooperative-gestures .maplibregl-canvas-container,
+.maplibregl-cooperative-gestures .maplibregl-canvas-container .maplibregl-canvas {
+  touch-action: pan-x pan-y !important;
+}
+.maplibregl-cooperative-gesture-screen {
+  display: none;
+}

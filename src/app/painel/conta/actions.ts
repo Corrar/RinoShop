@@ -4,9 +4,10 @@ import { revalidatePath } from "@/lib/public-cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { WEAK_PASSWORD_MESSAGE, weakPassword } from "@/lib/password-strength";
-import { createSession, destroySession, PASSWORD_MAX, PASSWORD_MIN, requireMerchant, setPasswordAndRotateSession, verifyPassword } from "@/lib/auth";
+import { createSession, PASSWORD_MAX, PASSWORD_MIN, requireMerchant, setPasswordAndRotateSession, verifyPassword } from "@/lib/auth";
 import { phoneChangeRefusal } from "@/lib/account-phone";
 import { rateLimit, waitText } from "@/lib/rate-limit";
+import { signOut } from "@/lib/sign-out";
 import { db } from "@/lib/db";
 import { formToObject, invalid, type ActionState } from "@/components/painel/action-state";
 import { optionalPhone } from "@/components/painel/schemas";
@@ -60,6 +61,6 @@ export async function changePassword(_prev: ActionState, fd: FormData): Promise<
 }
 
 export async function logout() {
-  await destroySession();
+  await signOut();
   redirect("/");
 }

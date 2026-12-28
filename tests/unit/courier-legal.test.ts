@@ -1,6 +1,7 @@
 /** Textos legais, ajuda, robots e sitemap da rede de motoboys: o que dizem bate com o que o código faz? */
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MAX_FIXES } from "@/lib/courier/check-view";
 
 const state = vi.hoisted(() => ({ mode: "ON" as "OFF" | "SIGNUP" | "ON", dbDown: false }));
 vi.mock("@/lib/settings", () => ({
@@ -69,6 +70,17 @@ describe("textos legais", () => {
     for (const s of ["Não é empregador", "não define preço", "não recebe nem repassa dinheiro", "gratuito", "Não é garantia de conduta", "inclusive a trabalhista"]) expect(terms).toContain(s);
   });
 
+  it("quem responde pelo quê: o mesmo sentido no cadastro, na loja, nos termos e na ajuda, sem dizer que alguém perde direito", () => {
+    const help = helpFaq({ platformName: "Vitraa", billingEnabled: false, walletEnabled: false, emailEnabled: true, courierNetwork: true }).flatMap((s) => s.items).find((i) => /acidente/.test(i.q))!.a;
+    for (const t of [legal.COURIER_DUTY_TEXT.join(" "), legal.STORE_DUTY_TEXT.join(" "), terms, help]) {
+      for (const s of [/pagamento, impostos, INSS, seguro e papéis/, /não responde por acidente, multa, dano à moto, ao pedido ou a outras pessoas/, /responde pelo que ele mesmo f/, /não tira (nenhum )?direito/]) expect(t).toMatch(s);
+      expect(t).not.toMatch(/isent|renunci|abr[eo] mão|em nenhuma hipótese|qualquer responsabilidade/i);
+      expect(bannedIn(t)).toEqual([]);
+    }
+    expect(legal.COURIER_DUTY_SHORT.length).toBeLessThanOrEqual(200);
+    expect(legal.DUTY_ACCEPT).not.toMatch(/mão|isent|renunci/i);
+  });
+
   it("curso, placa vermelha e vistoria não impedem ninguém: a loja vê a situação", () => {
     expect(terms).toMatch(/Curso de motofrete, placa vermelha e vistoria não impedem/);
     expect(terms).toMatch(/a loja vê a situação/i);
@@ -84,7 +96,12 @@ describe("textos legais", () => {
     expect(privacy).toMatch(/suspeita .* uma pessoa/i);
     // o que o registro guarda de verdade, e quando ilegível deixa de ser com o agente
     for (const kept of ["o motivo", "sinais de que um arquivo parece alterado", "o nome do sistema", "a validade da CNH"]) expect(privacy).toContain(kept);
-    expect(privacy).toMatch(/quando não dá para ler, pedimos outro arquivo e, depois de 3 pedidos, decide uma pessoa/);
+    expect(privacy).toContain(`quando não dá para ler, pedimos outro arquivo e, depois de ${MAX_FIXES} pedidos, decide uma pessoa`);
+    expect(privacy).toMatch(/volta sozinho para a conferência quando o último arquivo chega.*aceite que você já deu/);
+    expect(privacy).toMatch(/menos de 21 anos ou menos de 2 anos de habilitação na categoria A.*responde sozinho que ainda não dá para entrar.*próximos envios é uma pessoa.*Quero que uma pessoa confira/);
+    expect(privacy).toMatch(/vencida, sem EAR ou sem categoria A.*CNH nova.*CPF ou o nascimento.*uma pessoa/);
+    expect(privacy).toMatch(/qual exigência a CNH não cumpria.*sem a data de nascimento/);
+    expect(privacy).toMatch(/próprio aparelho avisa se a foto parece escura.*Essa conta não sai dele/);
     expect(terms).toMatch(/inteligência artificial/);
     expect(terms).toMatch(/revisão por uma pessoa/);
     for (const h of Object.values(pages)) expect(network(h)).not.toMatch(/referência|não usamos inteligência/);
@@ -112,6 +129,13 @@ describe("textos legais", () => {
     for (const s of ["30 dias", "90 dias", "6 meses", "12 meses", "2 anos", "5 anos"]) expect(privacy).toContain(s);
     expect(privacy).toContain(`${APPEAL_DAYS} dias`);
     expect(terms).toContain(`${DEFENSE_DAYS} dias`);
+  });
+
+  it("quem exclui a conta com algo em aberto: o código do CPF que fica, por quanto tempo e se impede novo cadastro", () => {
+    expect(privacy).toMatch(/documento sob suspeita ou caso grave em aberto: só um código do CPF, por até 90 dias, e nesse prazo ele não entra em um novo cadastro/);
+    expect(privacy).toMatch(/exigência da CNH em aberto.*só um código do CPF, por até 90 dias.*não impede um novo cadastro: só faz uma pessoa conferir\. Se ela aprovar, o código é apagado/);
+    expect(leave).toMatch(/documento sob suspeita.*para impedir novo cadastro/);
+    expect(leave).toMatch(/exigência da CNH em aberto.*90 dias.*não impede/);
   });
 
   it("documentos: 5 dias no app e o histórico do banco, escritos na privacidade", () => {

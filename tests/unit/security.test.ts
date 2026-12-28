@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
+import { describe, expect, it, vi } from "vitest";
 import { buildCsp } from "@/lib/csp";
+import { proxy } from "@/proxy";
 import { isOwnImage, ourBlobHost } from "@/lib/images";
 import { imageUrl } from "@/components/painel/schemas";
 
@@ -16,7 +18,7 @@ describe("CSP", () => {
   });
 
   it("a página só chama o próprio site e o programa de impressão deste computador", () => {
-    expect(buildCsp("abc123", false).split("; ").find((d) => d.startsWith("connect-src"))).toBe("connect-src 'self' http://127.0.0.1:28371 http://127.0.0.1:28372 http://127.0.0.1:28373");
+    expect(buildCsp("abc123", false).split("; ").find((d) => d.startsWith("connect-src"))).toBe("connect-src 'self' http://127.0.0.1:28371 http://127.0.0.1:28372 http://127.0.0.1:28373 https://tiles.openfreemap.org");
   });
 
   it("quadros (iframe) só do Instagram, para os posts da loja", () => {
@@ -31,6 +33,20 @@ describe("CSP", () => {
     expect(painel.find((d) => d.startsWith("frame-src"))).toBe("frame-src https://www.instagram.com https://www.facebook.com https://web.facebook.com https://staticxx.facebook.com");
     expect(painel.find((d) => d.startsWith("connect-src"))).toContain("https://graph.facebook.com");
     expect(painel.find((d) => d.startsWith("script-src"))).not.toContain("unsafe-inline");
+  });
+});
+
+describe("mapa das entregas na CSP", () => {
+  it("nenhuma tela libera endereço do Google, da Geoapify nem unsafe-eval; os blocos são do OpenStreetMap", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("AUTH_SECRET", "segredo-inventado-so-para-este-teste-1234567890");
+    vi.stubEnv("GEOAPIFY_KEY", "x");
+    for (const path of ["/", "/motoboys", "/motoboy/entregas", "/pedido/abc?t=1"]) {
+      const csp = (await proxy(new NextRequest(`http://x.teste${path}`))).headers.get("content-security-policy")!;
+      expect(csp).not.toMatch(/google|gstatic|geoapify|unsafe-eval|worker-src[^;]*blob/);
+      expect(csp).toContain("https://tile.openstreetmap.org");
+    }
+    vi.unstubAllEnvs();
   });
 });
 

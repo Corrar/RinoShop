@@ -3,6 +3,7 @@ import type { CourierFileKind } from "@prisma/client";
 import { plural } from "@/components/admin/texts";
 import type { BadgeTone } from "@/components/ui/badge";
 import type { Sign, Why } from "@/lib/courier/auto-check/decide";
+import { MAX_FIXES } from "@/lib/courier/check-view";
 import { ITEM_LABEL } from "@/lib/courier/rules";
 import type { ItemKey } from "@/lib/courier/types";
 import type { CourierRecord, StoreRecord } from "@/lib/courier/reviews";
@@ -66,6 +67,8 @@ const EVENT: Record<string, string> = {
   SENT: "Mandou o cadastro",
   AUTO_START: "O agente começou a ler",
   AUTO_FAIL: "A leitura do agente falhou",
+  AUTO_WAIT: "Limite de leituras do dia: o agente tenta de novo depois",
+  TYPED: "Mudou dados do cadastro",
   AUTO_PERSON: "Passou para uma pessoa",
   PERSON_ASKED: "Pediu para uma pessoa conferir",
   CHECK_UNDONE: "Aprovação desfeita: voltou para a conferência",
@@ -102,7 +105,9 @@ export const WHY_TEXT: Record<Why, string> = {
   LIMIT: "Passou do limite de leituras do dia",
   REVIEW: "Pediu uma pessoa, ou você mandou de volta",
   SUSPECT: "Um envio de antes ficou sob suspeita e ninguém aprovou depois",
-  FIXES: "O agente já pediu correção 3 vezes",
+  BARRED: "A CNH de um envio de antes não passava pela lei. Confira com cuidado a de agora: pode ser de outra pessoa",
+  RETURN: "Este CPF já teve um cadastro aqui, e a pessoa apagou a conta antes de resolver uma exigência. Confira com cuidado. Isto não impede a aprovação",
+  FIXES: `O agente já pediu correção ${MAX_FIXES} vezes`,
   RULE: "As regras não deixam o agente decidir",
 };
 const SIGN: Record<Sign, string> = { font: "fonte trocada", edge: "borda ou recorte", screen: "foto de tela", sample: "documento de exemplo", other: "algo estranho" };
