@@ -2243,6 +2243,51 @@ body:has([data-search-pending]) .nav-loading {
 }
 
 /* ==========================================================================
+   Carteira de cartões fidelidade (components/site/loyalty/card-wallet.tsx): a pilha do Perfil e o
+   trilho com o cartão do meio grande e os vizinhos aparecendo dos lados.
+   ========================================================================== */
+/* o cartão tem 63,04% da largura em altura; dos de trás aparece só o cabeçalho (loja e logo) */
+/* a pilha tem uma sombra só, embaixo; a de cada cartão cai apenas no de trás (o clip segura o que vazaria dos lados) */
+.cw-pile { overflow: clip; border-radius: min(5.357cqw, 19px); filter: drop-shadow(0 8px 14px rgb(0 0 0 / 0.12)); }
+.cw-pile > * { position: relative; filter: drop-shadow(0 -2px 6px rgb(0 0 0 / 0.18)); }
+.cw-pile > * + * { margin-top: calc(-63.04% + max(48px, 14%)); }
+/* a folga de cima e de baixo é da sombra: quem rola corta o que passa da borda.
+   --cw-fit: em tela baixa (celular deitado, notebook) o cartão encolhe para o botão continuar à vista */
+.cw-rail { --cw-fit: max(300px, (100dvh - 330px) * 1.587); display: flex; justify-content: center; margin-block: -26px -30px; padding: 38px 16px 56px; list-style: none; }
+.cw-rail > * { flex: none; width: min(100%, 420px, var(--cw-fit)); }
+.cw-rail-many {
+  justify-content: flex-start;
+  gap: 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  padding-inline: calc((100% - min(80%, 360px, var(--cw-fit))) / 2);
+}
+.cw-rail-many::-webkit-scrollbar { display: none; }
+.cw-rail-many > * { width: 100%; scroll-snap-align: center; scroll-snap-stop: always; }
+/* foco pelo teclado: o anel fica no cartão do meio, não na faixa inteira */
+.cw-rail-many:focus-visible { outline: none; }
+.cw-rail-many:focus-visible > [aria-hidden="false"] > * > * { outline: 2px solid var(--color-ink); outline-offset: 4px; }
+/* o tamanho acompanha o dedo; sem suporte, todos ficam do mesmo tamanho. A animação fica no filho do <li>:
+   o encaixe da rolagem mede o <li>, e encolhido ele parava fora do centro */
+@supports (animation-timeline: view(inline)) {
+  @media (prefers-reduced-motion: no-preference) {
+    .cw-rail-many > * > * { animation: cw-side linear both; animation-timeline: view(inline); }
+  }
+}
+@keyframes cw-side {
+  0% { transform: scale(0.86); transform-origin: 0 50%; }
+  50% { transform: none; transform-origin: 50% 50%; }
+  100% { transform: scale(0.86); transform-origin: 100% 50%; }
+}
+.cw-row { background: color-mix(in srgb, var(--cw) 13%, var(--color-card)); }
+.cw-row[aria-current] { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--cw) 45%, var(--color-line-2)); }
+.cw-in { animation: cw-in 260ms var(--ease-out-quint) both; }
+@keyframes cw-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .cw-in { animation: none; } }
+
+/* ==========================================================================
    Impressora (components/painel/printer/stage.tsx e glass-window.tsx): o palco de cor atrás da
    impressora, as ondas de quem procura e o papel que sai da boca dela.
    ========================================================================== */

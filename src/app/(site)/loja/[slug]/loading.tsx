@@ -50,10 +50,10 @@ export default function StoreLoading() {
           </div>
 
           {/* linhas */}
-          <Bone className="mt-4 h-5 w-28 sm:mt-6" />
-          <div className="mt-1 md:mt-3 md:grid md:grid-cols-2 md:gap-3">
+          <Bone className="mt-4 h-6 w-36 sm:mt-5 sm:h-7" />
+          <div className="mt-3.5 border-line max-md:border-t md:mt-4 md:grid md:grid-cols-2 md:gap-3">
             {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="flex gap-3 border-b border-line py-3 sm:gap-4 sm:py-4 md:rounded-[8px] md:border md:border-line-2 md:p-4">
+              <div key={i} className="flex gap-3 border-b border-line py-4 sm:gap-4 md:rounded-[8px] md:border md:border-line-2 md:p-4">
                 <div className="min-w-0 flex-1">
                   <Bone className="h-4 w-2/3" />
                   <Bone className="mt-2.5 h-3 w-full" />

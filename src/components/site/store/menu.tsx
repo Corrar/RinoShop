@@ -66,6 +66,14 @@ const rootVar = (name: string, fallback: number) => {
   return Number.isFinite(v) ? v : fallback;
 };
 
+/* O respiro entre as seções é margem, não padding: ao tocar na aba, o título para logo abaixo da barra. */
+const SECTION = "pt-4 sm:pt-5";
+const SECTION_GAP = "mt-7 sm:mt-9";
+
+function SectionTitle({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <h3 className={cn("text-[19px] font-bold leading-tight tracking-[-0.01em] text-ink [overflow-wrap:anywhere] sm:text-[22px]", className)}>{children}</h3>;
+}
+
 export function StoreMenu({ title }: { title: string }) {
   const { products, store, enabled, openProduct, qtyByProduct, add, toast: pageToast } = useStorePage();
   /** o "+" de produto simples: 1 na sacola, sem abrir a ficha (com adicionais, abre a ficha) */
@@ -363,8 +371,8 @@ export function StoreMenu({ title }: { title: string }) {
 
       {/* destaques escolhidos pela loja: grade de fotos grandes */}
       {showHighlights && (
-        <div id={HIGHLIGHTS_ID} style={{ scrollMarginTop: "var(--rs-sticky, 130px)" }} className="pt-4 sm:pt-6">
-          <h3 className="mb-2.5 text-[16px] font-semibold sm:mb-3 sm:text-[18px] text-ink">{highlightsLabel}</h3>
+        <div id={HIGHLIGHTS_ID} style={{ scrollMarginTop: "var(--rs-sticky, 130px)" }} className={SECTION}>
+          <SectionTitle className="mb-3 sm:mb-4">{highlightsLabel}</SectionTitle>
           <ul className="stagger grid grid-cols-3 gap-x-2.5 gap-y-4 sm:grid-cols-4 sm:gap-x-3 sm:gap-y-5 lg:grid-cols-5">
             {highlights.map((p) => (
               <li key={p.id} className="min-w-0">
@@ -377,8 +385,8 @@ export function StoreMenu({ title }: { title: string }) {
 
       {/* mais pedidos */}
       {showTop && (
-        <div id={TOP_ID} style={{ scrollMarginTop: "var(--rs-sticky, 130px)" }} className="pt-4 sm:pt-6">
-          <h3 className="mb-2.5 text-[16px] font-semibold sm:mb-3 sm:text-[18px] text-ink">Mais pedidos</h3>
+        <div id={TOP_ID} style={{ scrollMarginTop: "var(--rs-sticky, 130px)" }} className={cn(SECTION, showHighlights && SECTION_GAP)}>
+          <SectionTitle className="mb-3 sm:mb-4">Mais pedidos</SectionTitle>
           <div className="stagger no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto sm:gap-3 px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
             {top.map((p) => (
               <FeaturedCard
@@ -395,11 +403,12 @@ export function StoreMenu({ title }: { title: string }) {
       )}
 
       {/* seções */}
-      <div>
-        {shown.map((sec) => (
-          <div key={sec.id} id={sec.id} style={{ scrollMarginTop: "var(--rs-sticky, 130px)" }} className="pt-4 sm:pt-6">
-            <h3 className="text-[16px] font-semibold text-ink sm:text-[18px] md:mb-3">{sec.label}</h3>
-            <ul className="md:grid md:grid-cols-2 md:gap-3">
+      <div className="pb-3 sm:pb-4">
+        {shown.map((sec, i) => (
+          <div key={sec.id} id={sec.id} style={{ scrollMarginTop: "var(--rs-sticky, 130px)" }} className={cn(SECTION, (i > 0 || showHighlights || showTop) && SECTION_GAP)}>
+            {/* no celular a lista começa numa linha, logo abaixo do título; no computador os itens já são cartões */}
+            <SectionTitle className="pb-3.5 max-md:border-b max-md:border-line md:pb-4">{sec.label}</SectionTitle>
+            <ul className="max-md:[&>li:last-child>button]:border-b-0 md:grid md:grid-cols-2 md:gap-3">
               {sec.items.map((p) => (
                 <ProductRow
                   key={p.id}
@@ -542,7 +551,7 @@ function ProductRow({
         onClick={onOpen}
         aria-label={p.available ? undefined : p.combo.length ? `${p.name} — esgotado por enquanto` : `${p.name} — indisponível. Toque para pedir aviso quando voltar`}
         className={cn(
-          "group flex w-full items-stretch gap-3 border-b border-line py-3 text-left sm:gap-4 sm:py-4 transition-colors duration-200",
+          "group flex w-full items-stretch gap-3 border-b border-line py-4 text-left sm:gap-4 sm:py-4 transition-colors duration-200",
           "md:h-full md:rounded-[20px] md:bg-card md:p-4 md:shadow-float",
           p.available ? "md:hover:border-fg-3/50 md:hover:shadow-mat active:bg-hover md:active:bg-card" : "active:bg-hover md:active:bg-card",
         )}
