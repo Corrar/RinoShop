@@ -6,6 +6,7 @@ import { Bell, BellRing } from "lucide-react";
 import { currentPushEndpoint, iosNeedsInstall, pushSupported, subscribePush } from "@/components/painel/order-sound";
 import { toast } from "@/components/ui/toast";
 import { createLocalStore } from "@/components/site/cart/local-store";
+import { myOrdersStore } from "@/components/site/cart/my-orders";
 import { reloadIfNewVersion } from "@/lib/safe-action";
 import { cn } from "@/lib/utils";
 
@@ -39,8 +40,11 @@ export type OrderPush = {
 
 /** Pedidos em que a pessoa desligou os avisos ou dispensou o convite, neste aparelho */
 const declined = createLocalStore<string[]>("vitraa:avisos:dispensou", [], (v) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(-50) : null));
-const decline = (id: string) => declined.set((list) => [...list.filter((x) => x !== id), id].slice(-50));
+/** Recusou os avisos deste pedido: nem o convite nem a página dele insistem */
+export const decline = (id: string) => declined.set((list) => [...list.filter((x) => x !== id), id].slice(-50));
 const undecline = (id: string) => declined.get().includes(id) && declined.set((list) => list.filter((x) => x !== id));
+/** "Avisar quando o pedido andar", na sacola: vem ligado, e a escolha vale para os próximos pedidos */
+export const alertsStore = createLocalStore<boolean>("vitraa:avisos:pedido", true, (v) => (typeof v === "boolean" ? v : null));
 /** Convida só quem ainda não respondeu; com o convite dispensado fica o controle pequeno */
 export function inviteState(id: string): Exclude<PushState, "on"> {
   const s = deviceState();
@@ -53,6 +57,14 @@ export function deviceState(): Exclude<PushState, "on"> {
   if (!pushSupported()) return "hidden";
   return Notification.permission === "denied" ? "quiet" : "off";
 }
+
+/** Feito sem conta neste aparelho. O de uma conta só vale para ela (`mine`): quem saiu da conta não recebe mais aqui */
+const madeHere = (id: string) => myOrdersStore.get().some((o) => o.id === id && !o.account);
+/**
+ * A página do pedido liga os avisos sozinha: a permissão já foi dada, e a pessoa não os recusou neste pedido nem na
+ * sacola. Só no pedido dela: o link também vai para a loja, e o aparelho da loja faria o painel dizer que o cliente recebe.
+ */
+export const autoAlerts = (id: string, mine: boolean) => (mine || madeHere(id)) && inviteState(id) === "off" && Notification.permission === "granted" && alertsStore.get();
 
 type PushKey = string | null | (() => Promise<string | null>);
 
@@ -82,8 +94,9 @@ export async function switchPush({ on, id, token, pushKey, actions }: { on: bool
 /**
  * Avisos de um pedido ou orçamento neste aparelho. A permissão só é pedida no toque (`toggle`).
  * `fresh`: acabou de ser enviado, então ainda não tem aviso ligado e nada precisa ser consultado.
+ * `auto`: quem já permitiu e não recusou fica com os avisos do seu pedido ligados sem tocar em nada (`mine`: ele é da conta de quem vê).
  */
-export function usePush({ id, token, pushKey, actions, fresh = false }: { id: string; token: string | null; pushKey: PushKey; actions: PushActions; fresh?: boolean }): OrderPush {
+export function usePush({ id, token, pushKey, actions, fresh = false, auto = false, mine = false }: { id: string; token: string | null; pushKey: PushKey; actions: PushActions; fresh?: boolean; auto?: boolean; mine?: boolean }): OrderPush {
   const [state, setState] = useState<PushState>(() => (fresh && typeof window !== "undefined" ? inviteState(id) : "hidden"));
   const [busy, setBusy] = useState(false);
 
@@ -92,13 +105,14 @@ export function usePush({ id, token, pushKey, actions, fresh = false }: { id: st
     let alive = true;
     void (async () => {
       const endpoint = await currentPushEndpoint();
-      const on = endpoint ? await actions.watching(id, endpoint).catch(() => false) : false;
+      let on = endpoint ? await actions.watching(id, endpoint).catch(() => false) : false;
+      if (!on && alive && auto && autoAlerts(id, mine)) on = (await switchPush({ on: false, id, token, pushKey, actions }).catch(() => null))?.state === "on";
       if (alive) setState(on ? "on" : inviteState(id));
     })();
     return () => {
       alive = false;
     };
-  }, [id, actions, fresh, pushKey]);
+  }, [id, token, actions, fresh, auto, mine, pushKey]);
 
   const toggle = async () => {
     if (iosNeedsInstall()) {
@@ -169,9 +183,10 @@ export function PushButton({ push, tall = false }: { push: OrderPush; tall?: boo
  * Convite em cartão para ligar os avisos do pedido. Navegador sem avisos ou permissão negada: nada.
  * `strong`: em destaque, no alto da página do pedido, e dá para dispensar · `saved`: o pedido está na conta de quem vê.
  * `reminder`: serviço com hora marcada, o que os avisos lembram.
+ * `email`: o pedido é da conta de quem vê, e quem não tem aparelho com avisos recebe por e-mail.
  * O app instalado no iPhone não enxerga o que está no Safari: sem conta, o pedido não aparece lá.
  */
-export function PushInvite({ push, strong = false, saved = false, reminder, onNavigate, className }: { push: OrderPush; strong?: boolean; saved?: boolean; reminder?: string; onNavigate?: () => void; className?: string }) {
+export function PushInvite({ push, strong = false, saved = false, email = false, reminder, onNavigate, className }: { push: OrderPush; strong?: boolean; saved?: boolean; email?: boolean; reminder?: string; onNavigate?: () => void; className?: string }) {
   const { state, busy, toggle, dismiss, answered, takeFocus } = push;
   if (state === "hidden" || state === "quiet") return null;
   const box = cn("flex items-start gap-3 text-left", strong ? "rounded-[20px] sm:rounded-[22px] p-3.5 sm:p-5 shadow-float" : "rounded-[14px] p-3 sm:p-3.5", state === "on" ? "bg-mint-soft" : strong ? "bg-card" : "bg-sunken", className);
@@ -190,7 +205,8 @@ export function PushInvite({ push, strong = false, saved = false, reminder, onNa
       <Bell className="mt-0.5 size-[18px] sm:size-5 shrink-0 text-fg-2" aria-hidden />
       <div className="min-w-0 flex-1 text-[13px] sm:text-[13.5px] leading-snug text-fg-2">
         <p className="font-semibold text-ink">{reminder ? "Receba os avisos do seu horário" : "Receba os avisos deste pedido"}</p>
-        <p>{state === "install" ? saved ? "No iPhone, os avisos chegam pelo app instalado. Instale e entre nele com a mesma conta." : "No iPhone, os avisos chegam pelo app instalado. Guarde antes o pedido na sua conta: é por ela que ele aparece no app." : (reminder ?? "Avisamos neste aparelho a cada passo do pedido.")}</p>
+        <p>{state === "install" ? saved ? "No iPhone, os avisos chegam pelo app instalado. Instale e entre nele com a mesma conta." : "No iPhone, os avisos chegam pelo app instalado. Guarde antes o pedido na sua conta: é por ela que ele aparece no app." : (reminder ?? "Avisamos neste aparelho a cada passo.")}</p>
+        {state === "install" && email && <p className="mt-1">Mesmo sem o app, avisamos por e-mail quando ficar pronto.</p>}
         <div className="flex flex-wrap items-center gap-x-1">
           {state === "install" ? (
             <Link href="/baixar" onClick={onNavigate} className={action}>

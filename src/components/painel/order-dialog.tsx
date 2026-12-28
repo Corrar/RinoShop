@@ -27,6 +27,8 @@ import { WhatsAppIcon } from "@/components/site/icons";
 import { OrderTrack } from "@/components/site/order-track";
 import { useBackToClose } from "@/components/ui/use-back-to-close";
 import { useModal } from "@/components/ui/use-modal";
+import { SITE } from "./order-board-text";
+import { ReachSign, TellButton, readyHref } from "./order-tell";
 import { PAY, ago, hhmm, payChangedText, pixBadge } from "./order-format";
 import { DELETE_ORDER_TEXT } from "@/lib/order-delete";
 import { PrintOrderButton } from "./printer/print-order-button";
@@ -184,7 +186,7 @@ export function OrderDialog({
       ? null
       : googleCalendarLink(
           { ...o, customerName: o.customerName ?? "", customerPhone: o.customerPhone ?? "", address: o.address ?? "" },
-          `${process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") || "https://vitraa.com.br"}/painel/pedidos`,
+          `${SITE}/painel/pedidos`,
         );
   const [busy, setBusy] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -231,6 +233,7 @@ export function OrderDialog({
     o.customerPhone,
     `Olá, ${o.customerName.split(" ")[0]}! Aqui é da loja, sobre o seu pedido ${orderNumber(o.number)} feito pelo Vitraa.`,
   );
+  const tell = readyHref(o, storeName, service);
   async function answer(a: FailAnswer) {
     setBusy(true);
     try {
@@ -306,13 +309,15 @@ export function OrderDialog({
               {phoneLabel}
               {!o.hasAccount && <span className="text-fg-3"> · pediu sem conta</span>}
             </p>
+            {open && <ReachSign reach={o.reach} className="mt-1" />}
             <div className="mt-3 flex flex-wrap gap-2">
-              {wa && (
-                <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-4 text-[13.5px] font-semibold text-ink transition-colors hover:bg-sunken/60">
+              {tell && <TellButton href={tell} />}
+              {wa && !tell && (
+                <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-4 text-[13.5px] font-semibold text-ink transition-colors hover:bg-sunken/60">
                   <WhatsAppIcon className="size-4 text-[#25D366]" /> WhatsApp
                 </a>
               )}
-              <a href={`tel:${o.customerPhone}`} className="inline-flex h-10 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-4 text-[13.5px] font-semibold text-ink transition-colors hover:bg-sunken/60">
+              <a href={`tel:${o.customerPhone}`} className="inline-flex h-11 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-4 text-[13.5px] font-semibold text-ink transition-colors hover:bg-sunken/60">
                 <Phone className="size-4" /> Ligar
               </a>
             </div>

@@ -26,9 +26,13 @@ import { notifyCourier, notifyFailAnswer, notifyOrderStatus, sendPushToUser } fr
 import { queueReminder } from "@/lib/scheduled-queue";
 import { assignCourier, deskOfOrder, memberOf, membershipsOf } from "@/lib/staff";
 import { rateLimit, waitText } from "@/lib/rate-limit";
+import type { OrderReach } from "@/lib/order-reach";
+import { reachNow } from "@/lib/whatsapp/reach";
 import { activeStaff } from "@/lib/store-team";
 
 type Result = { ok: boolean; message: string; status?: string };
+/** `told`: por onde o cliente é avisado desta mudança; null = não chega nada, a loja avisa */
+type ToldResult = Result & { told?: OrderReach };
 
 /*
  * Aceitar, avançar, cancelar, conferir o Pix e escolher o entregador: dono ou atendente da equipe
@@ -58,13 +62,14 @@ const advanceSchema = z.object({
 });
 
 /** Avança o pedido um passo (aceitar → pronto/saiu → concluído) */
-export async function advanceOrderAction(raw: unknown): Promise<Result> {
+export async function advanceOrderAction(raw: unknown): Promise<ToldResult> {
   const p = advanceSchema.safeParse(raw);
   if (!p.success) return { ok: false, message: "Pedido inválido." };
   const desk = await deskOfOrder(p.data.orderId);
   if (!desk) return NO_ACCESS;
   try {
     const status = await advanceOrder(desk.storeId, p.data.orderId, p.data.from, p.data.eta ?? null, null, { via: "STORE", userId: desk.userId }, p.data.seen);
+    const told = await reachNow(p.data.orderId);
     after(() => notifyOrderStatus(p.data.orderId));
     let message = "Pedido atualizado.";
     if (status === "ACCEPTED") {
@@ -77,7 +82,7 @@ export async function advanceOrderAction(raw: unknown): Promise<Result> {
     // Google Agenda conectado: o atendimento aceito aparece lá na hora
     after(() => syncOrderToGoogle(p.data.orderId).then(() => undefined));
     revalidatePath("/painel", "layout");
-    return { ok: true, message, status };
+    return { ok: true, message, status, told };
   } catch (e) {
     if (e instanceof OrderError) return { ok: false, message: e.message };
     throw e;
@@ -105,9 +110,8 @@ export async function weighOrderAction(raw: unknown): Promise<WeighActionResult>
   const res = await weighOrder(desk.storeId, orderId, weights, { confirmed, from });
   if (!res.ok) return res;
   const news = res.changed && res.status === "READY";
-  // antes de avisar: concluir ou cancelar encerra as inscrições
-  const now = await getBoardOrder(desk.storeId, orderId);
-  const told = Boolean(now?.reach);
+  const [now, by] = await Promise.all([getBoardOrder(desk.storeId, orderId), news ? reachNow(orderId, res.corrected) : null]);
+  const told = by !== null;
   if (news) after(() => notifyOrderStatus(orderId, { corrected: res.corrected }));
   if (res.changed) after(() => syncOrderToGoogle(orderId).then(() => undefined));
   revalidatePath("/painel", "layout");
@@ -128,18 +132,19 @@ const cancelSchema = z.object({
   reason: z.string().trim().min(3, "Diga o motivo para o cliente.").max(160),
 });
 
-export async function cancelOrderAction(raw: unknown): Promise<Result> {
+export async function cancelOrderAction(raw: unknown): Promise<ToldResult> {
   const p = cancelSchema.safeParse(raw);
   if (!p.success) return { ok: false, message: p.error.issues[0]?.message ?? "Motivo inválido." };
   const desk = await deskOfOrder(p.data.orderId);
   if (!desk) return NO_ACCESS;
   try {
     await cancelOrderByStore(desk.storeId, p.data.orderId, p.data.reason);
+    const told = await reachNow(p.data.orderId);
     after(() => notifyCourier(p.data.orderId, "CANCELLED"));
     after(() => notifyOrderStatus(p.data.orderId));
     after(() => syncOrderToGoogle(p.data.orderId).then(() => undefined));
     revalidatePath("/painel", "layout");
-    return { ok: true, message: "Pedido cancelado. O cliente vê o motivo na tela do pedido.", status: "CANCELLED" };
+    return { ok: true, message: "Pedido cancelado. O cliente vê o motivo na tela do pedido.", status: "CANCELLED", told };
   } catch (e) {
     if (e instanceof OrderError) return { ok: false, message: e.message };
     throw e;

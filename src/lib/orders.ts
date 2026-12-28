@@ -93,6 +93,8 @@ import {
 } from "@/lib/cart";
 import { changeShort } from "@/lib/change-for";
 import { reachableOrders } from "@/lib/whatsapp/reach";
+import type { OrderReach } from "@/lib/order-reach";
+import { touchReach } from "@/lib/order-touch";
 import { choiceAsks } from "@/lib/choice-ask";
 import { dealLive, dealMoment, inDeal, parseDeal, type Deal } from "@/lib/deal";
 import {
@@ -1448,11 +1450,13 @@ export async function watchOrder(
   if (!o || o.channel !== "APP" || !((viewerId && o.userId === viewerId) || tokenMatches(o.tokenHash, token)))
     throw new OrderError("Pedido não encontrado.");
   if (!OPEN_ORDER_STATUS.includes(o.status)) throw new OrderError("Este pedido já terminou.");
+  const already = await isWatchingOrder(o.id, sub.endpoint);
   await db.orderWatch.upsert({
     where: { orderId_endpoint: { orderId: o.id, endpoint: sub.endpoint } },
     update: { p256dh: sub.p256dh, auth: sub.auth },
     create: { orderId: o.id, ...sub },
   });
+  if (!already) await touchReach({ id: o.id });
   // poucos aparelhos por pedido: mantém os 5 mais recentes
   const extra = await db.orderWatch.findMany({ where: { orderId: o.id }, orderBy: { createdAt: "desc" }, skip: 5, select: { id: true } });
   if (extra.length) await db.orderWatch.deleteMany({ where: { id: { in: extra.map((e) => e.id) } } });
@@ -1462,7 +1466,9 @@ export async function watchOrder(
 export const isWatchingOrder = (orderId: string, endpoint: string) =>
   db.orderWatch.count({ where: { orderId, endpoint } }).then((n) => n > 0);
 
-export const unwatchOrder = (orderId: string, endpoint: string) => db.orderWatch.deleteMany({ where: { orderId, endpoint } });
+export async function unwatchOrder(orderId: string, endpoint: string) {
+  if ((await db.orderWatch.deleteMany({ where: { orderId, endpoint } })).count) await touchReach({ id: orderId });
+}
 
 
 /** Dados que mudam (para a tela de acompanhamento atualizar sozinha) */
@@ -1863,10 +1869,11 @@ const boardSelect = {
   userId: true,
   storeId: true,
   whatsappTo: true,
+  idemKey: true,
   store: { select: { state: true } },
 } satisfies Prisma.OrderSelect;
 
-export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelect }>, "items" | "storeId" | "whatsappTo" | "userId" | "couponId" | "giftTitle" | "pixKey" | "slotMoves" | "store" | "courier" | "handoff" | "track" | "offer" | "fail" | "payFrom" | "payChangedById" | `${string}At`> & {
+export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelect }>, "items" | "storeId" | "whatsappTo" | "idemKey" | "userId" | "couponId" | "giftTitle" | "pixKey" | "slotMoves" | "store" | "courier" | "handoff" | "track" | "offer" | "fail" | "payFrom" | "payChangedById" | `${string}At`> & {
   /** quem leva. `access`: "ending" = o prazo acabou, mas ele ainda termina esta entrega; "gone" = não entra mais. Sem nada, está na equipe */
   courier: { name: string; access?: "ending" | "gone" } | null;
   /** confirmação da entrega; null = este pedido não pede código. O código não vem: só o cliente vê */
@@ -1889,8 +1896,10 @@ export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelec
   /** cupom de brinde usado: o que a loja tem de entregar junto (ex.: "Ganhe uma coxinha") */
   gift: string | null;
   hasAccount: boolean;
-  /** o aviso do pedido chega ao cliente (aparelho inscrito ou conversa aberta no WhatsApp ligado da loja) */
-  reach: boolean;
+  /** pedido aberto: por onde o cliente é avisado sozinho até o Pronto (no que já está pronto, por onde foi). null = não chega nada */
+  reach: OrderReach;
+  /** o link do cliente para acompanhar ("/pedido/<id>?t=<token>"), o mesmo da mensagem do pedido; null = pedido sem link */
+  trackPath: string | null;
   /** pedidos deste cliente nesta loja, contando este (ver customerOrderCounts); null = não dá para dizer */
   customerOrders?: number | null;
   createdAt: string;
@@ -1940,10 +1949,9 @@ async function toBoardList(rows: BoardRow[], countIn?: string) {
     countIn ? customerOrderCounts(countIn, rows.map((r) => r.customerPhone)) : null,
     away.length ? db.storeStaff.findMany({ where: { id: { in: away } }, select: { id: true, name: true } }).then((s) => new Map(s.map((x) => [x.id, x.name]))) : new Map<string, string>(),
   ]);
-  // só interessa a quem a loja vai pesar: é a tela que promete avisar o cliente
-  const reach = await reachableOrders(rows[0]?.storeId ?? "", rows.filter((r) => (r.status === "ACCEPTED" || r.status === "READY") && readOrderItems(r.items).some((i) => i.measure?.weigh)));
+  const reach = await reachableOrders(rows[0]?.storeId ?? "", rows.filter((r) => OPEN_ORDER_STATUS.includes(r.status)));
   return rows.map((r) => ({
-    ...toBoard(r, gifts, reach.has(r.id), names),
+    ...toBoard(r, gifts, reach.get(r.id) ?? null, names),
     // pedido cancelado não está na conta: "primeiro pedido" nele seria mentira
     customerOrders: r.status === "CANCELLED" ? null : (counts?.get(r.customerPhone) ?? null),
   }));
@@ -1957,9 +1965,9 @@ function courierAccess(c: NonNullable<BoardRow["courier"]>, status: string, now 
   return { access: finishing ? "ending" : "gone" };
 }
 
-function toBoard(o: BoardRow, gifts: Map<string, string>, reach: boolean, names: Map<string, string>): BoardOrder {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- a tela não precisa destes dois
-  const { userId, storeId, whatsappTo, items, couponId, giftTitle, createdAt, updatedAt, slotMoves, acceptedAt, readyAt, completedAt, cancelledAt, pixKey, pixClaimedAt, paidAt, store, courier, handoff, track, offer, fail, payFrom, payChangedAt, payChangedById, ...rest } = o;
+function toBoard(o: BoardRow, gifts: Map<string, string>, reach: OrderReach, names: Map<string, string>): BoardOrder {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- a tela não precisa destes
+  const { userId, storeId, whatsappTo, idemKey, items, couponId, giftTitle, createdAt, updatedAt, slotMoves, acceptedAt, readyAt, completedAt, cancelledAt, pixKey, pixClaimedAt, paidAt, store, courier, handoff, track, offer, fail, payFrom, payChangedAt, payChangedById, ...rest } = o;
   const payChange = payChangeOf({ payFrom, payChangedAt });
   const lines = readOrderItems(items);
   const pix = orderPixView({ ...o, items: lines, pixKey, pixClaimedAt, paidAt, acceptedAt, slotMoves, store: { name: "", city: "" } });
@@ -1978,6 +1986,7 @@ function toBoard(o: BoardRow, gifts: Map<string, string>, reach: boolean, names:
     gift: giftTitle ?? (couponId ? (gifts.get(couponId) ?? null) : null),
     hasAccount: Boolean(userId),
     reach,
+    trackPath: idemKey ? `/pedido/${o.id}?t=${encodeURIComponent(orderToken(idemKey))}` : null,
     createdAt: createdAt.toISOString(),
     movedAt: slotMoves && o.status === "NEW" ? updatedAt.toISOString() : null,
     acceptedAt: acceptedAt?.toISOString() ?? null,

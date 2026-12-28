@@ -39,7 +39,7 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
         },
         {
           q: "Como acompanho meu pedido?",
-          a: "Depois de enviar, toque em “Acompanhar pedido”. Seus pedidos também ficam em Pedidos, no menu. Na tela do pedido, toque em “Avisar no celular” para receber um aviso quando a loja aceitar, despachar ou cancelar.",
+          a: "Depois de enviar, toque em “Acompanhar pedido”. Seus pedidos também ficam em Pedidos, no menu. Deixe os avisos ligados ao enviar, ou toque em “Avisar no celular” na tela do pedido, para saber quando a loja aceitar, terminar, despachar ou cancelar." + (emailEnabled ? " Sem avisos no celular, quem entrou com Google ou Apple recebe um e-mail quando o pedido fica pronto, sai para entrega ou é cancelado." : ""),
           link: { href: "/pedidos", label: "Ver meus pedidos" },
         },
         {
@@ -159,6 +159,10 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
           q: "Como recebo os pedidos?",
           a: "No painel da loja, em Pedidos. Ative as notificações no painel para ser avisado na hora em que um pedido chega.",
           link: { href: "/painel", label: "Abrir o painel" },
+        },
+        {
+          q: "Preciso avisar o cliente quando o pedido fica pronto?",
+          a: "Só quando o pedido pronto mostra “Avisar pelo WhatsApp”: a mensagem já vai escrita, com o link do pedido. Nos outros, o cliente recebe o aviso sozinho quando você muda o pedido no painel.",
         },
         {
           q: "Como faço uma promoção só na segunda?",

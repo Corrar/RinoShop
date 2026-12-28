@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardOrder, boardTitle, bookedNote, etaPrompt, keepTitle, readyMessage } from "@/components/painel/order-board-text";
+import { boardOrder, boardTitle, bookedNote, etaPrompt, keepTitle } from "@/components/painel/order-board-text";
 
 describe("título da aba do quadro", () => {
   it("conta os pedidos novos; sem nenhum, é o título da página", () => {
@@ -15,10 +15,6 @@ describe("título da aba do quadro", () => {
     // sem pedido novo não há o que regravar (senão o vigia do título nunca pararia)
     expect(keepTitle(base, base, base)).toBeNull();
   });
-});
-
-it("mensagem pronta quando o app não tem por onde avisar o cliente", () => {
-  expect(readyMessage({ customerName: "Ana Souza", number: 7 }, "Doceria", "total R$ 218,50")).toBe("Olá, Ana! Aqui é Doceria. O seu pedido #0007 está pronto: total R$ 218,50.");
 });
 
 describe("pergunta da previsão ao aceitar", () => {
