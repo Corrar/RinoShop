@@ -13,6 +13,7 @@ import { isOpenQuote, QUOTE_STATUS_LABEL, quoteAcceptedMessage, quotePriceText, 
 import { runAction } from "@/lib/safe-action";
 import { DEFAULT_ZONE, type StoreZone } from "@/lib/store-zone";
 import { cn, onlyDigits, whatsappLink } from "@/lib/utils";
+import { useSaveOnChange } from "@/components/pwa/offline-copy";
 import { newest, readQuote, startLive } from "./quote-live";
 
 /* Acompanhamento do orçamento: situação, resposta da loja e a decisão do cliente.
@@ -93,6 +94,7 @@ export function QuoteTracker({
   const [live, setLive] = useState<QuoteSnapshot | null>(null);
   // o servidor pode ter mandado uma versão mais nova que a última consulta
   const snap = live ? newest(live, initial) : initial;
+  useSaveOnChange(snap.updatedAt);
   const [pending, start] = useTransition();
   // pergunta aberta antes de recusar ou desistir; vale só para a versão que estava na tela
   const [ask, setAsk] = useState<string | null>(null);

@@ -32,7 +32,7 @@ const { GET: getSpot } = await import("@/app/api/painel/pedidos/[id]/posicao/rou
 const { GET: getBoard } = await import("@/app/api/painel/pedidos/route");
 const { GET: getMine } = await import("@/app/api/pedido/[id]/posicao/route");
 const { GET: getOrder } = await import("@/app/api/pedido/[id]/route");
-const { advanceOrder, cancelOrderByStore, createAppOrder, deleteOrderByStore, getOrderBoard, getTrackedOrder, orderToken, trackingSnapshot, watchOrder } = await import("@/lib/orders");
+const { advanceOrder, cancelOrderByStore, createAppOrder, deleteOrderByStore, getOrderBoard, getTrackedOrder, orderToken, pageSnapshot, trackingSnapshot, watchOrder } = await import("@/lib/orders");
 const { cutAccess } = await import("@/lib/courier/access");
 const { purgeOldData } = await import("@/lib/retention");
 const { eraseAccount } = await import("@/lib/account-deletion");
@@ -521,6 +521,16 @@ describe("POST /api/motoboy/posicao", () => {
     expect(at - (t - 8_000)).toBeGreaterThanOrEqual(0);
     expect(at - (t - 8_000)).toBeLessThan(5_000);
     for (const age of [-1, 60_001, "1", null]) expect((await send({ orderId: o.id, ...HERE, age })).status).toBe(400);
+  });
+  it("a página do pedido, que o aparelho guarda para abrir sem internet, não leva a posição", async () => {
+    const o = await shared();
+    const order = (await getTrackedOrder(o.id, o.token, null))!;
+    expect(trackingSnapshot(order).track!.spot).toMatchObject({ lat: HERE.lat, lng: HERE.lng });
+    const page = pageSnapshot(order);
+    expect(page.track).toEqual({ arrivingAt: null, spot: null, later: true });
+    expect(JSON.stringify(page)).not.toContain(String(HERE.lat));
+    await track.stopShare(joao.id, o.id);
+    expect(pageSnapshot((await getTrackedOrder(o.id, o.token, null))!).track).toBeNull();
   });
   it("a hora da leitura não estica o acesso de quem já saiu", async () => {
     const o = await order(a);

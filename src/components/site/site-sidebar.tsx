@@ -5,9 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { ChevronDown, Heart, House, Plus, ReceiptText, Search, Smartphone, TicketPercent, UserRound } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
-import { Emoji } from "@/components/brand/emoji";
+import { CategoryFigure } from "@/components/brand/category-figure";
 import { useInstallState } from "@/components/pwa/pwa";
-import { categoryEmoji } from "@/lib/visuals";
 import { cn } from "@/lib/utils";
 import { AccountLinks, Avatar, LoginLink, type SiteUser } from "./user-menu";
 
@@ -117,8 +116,8 @@ export function SiteSidebar({ user, categories }: { user: SiteUser; categories: 
                   on ? "bg-raised" : "hover:bg-hover",
                 )}
               >
-                <span aria-hidden className="shrink-0 text-[26px] leading-none transition-transform duration-300 ease-spring group-hover:-rotate-6 group-hover:scale-110">
-                  <Emoji char={categoryEmoji(c)} />
+                <span aria-hidden className="shrink-0 text-[30px] leading-none transition-transform duration-300 ease-spring group-hover:-rotate-6 group-hover:scale-110">
+                  <CategoryFigure category={c} />
                 </span>
                 <span className="min-w-0 truncate text-[14px] font-semibold text-ink">{c.name}</span>
               </Link>

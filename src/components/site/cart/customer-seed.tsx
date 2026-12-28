@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 import { NO_PROFILE } from "@/lib/address-sync";
 import { pageAccountWrong, SESSION_CHECK_MS } from "@/lib/device-account";
 import { phoneDigits } from "@/lib/utils";
+import { savedCopy, useSavedCopy } from "@/components/pwa/saved-copy-store";
+import { tellServiceWorker } from "@/components/pwa/service-worker";
 import { useAccountId } from "@/components/site/account-context";
 import { deviceAccount, PROFILE_KEY, settleAccount } from "./device-account";
 
@@ -20,9 +22,14 @@ type Person = { account: string | null; name: string; phone: string | null };
 
 /** Anota no aparelho de quem é a conta, antes da pintura: depois do Sair a tela não chega a mostrar a sacola de quem saiu */
 function useSettledAccount({ account, name, phone }: Person) {
+  const copyAt = useSavedCopy();
   useLayoutEffect(() => {
+    // cópia guardada: o nome e o WhatsApp são os da última visita e trocariam o que a pessoa digitou depois
+    if (savedCopy() !== null) return;
     settleAccount(account ? { account, name: name.slice(0, 80), phone: formatPhone(phone).slice(0, 20) } : NO_PROFILE);
-  }, [account, name, phone]);
+  }, [account, name, phone, copyAt]);
+  // as páginas guardadas para abrir sem internet são de uma conta só: saiu ou trocou, somem
+  useEffect(() => tellServiceWorker({ type: "vitraa:conta", account: account ?? "" }), [account]);
 }
 
 /**

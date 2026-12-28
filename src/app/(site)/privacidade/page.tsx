@@ -127,7 +127,7 @@ export default async function PrivacyPage() {
         </li>
         <li>
           <b>No aparelho:</b> um cookie de sessão para manter você conectado e, no próprio navegador, a sacola, seu nome, WhatsApp
-          e endereço para o próximo pedido, as buscas recentes e preferências da tela. Ao sair da conta, a sacola, seus dados e as buscas saem deste aparelho. Não usamos cookies de publicidade.
+          e endereço para o próximo pedido, as buscas recentes e preferências da tela. As últimas páginas que você abriu (inclusive seus pedidos e seu perfil) também ficam guardadas nele, por até 7 dias, para abrir sem internet. Ao sair da conta, as páginas guardadas, a sacola, seus dados e as buscas saem deste aparelho. Não usamos cookies de publicidade.
           No app de quem entrega, ficam a ordem das entregas (só os códigos dos pedidos), o app de rota escolhido e se a voz está ligada. Ficam também as escolhas sobre a posição, que são apagadas ao sair da conta, junto com essa ordem.
           No cadastro de motoboy, o que você ainda não enviou fica neste aparelho por 24 horas, para continuar de onde parou: nome, nascimento, WhatsApp, cidades, validade da CNH, moto, placa, valores e as respostas de sim ou não.
           Sai ao enviar o cadastro e ao sair da conta; vencido, não é mais usado e é apagado na próxima vez que o app abrir. CPF, CNPJ do MEI, fotos e documentos não ficam no aparelho.

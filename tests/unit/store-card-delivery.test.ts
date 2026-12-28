@@ -117,7 +117,7 @@ describe("loja de serviço usa as palavras da página dela", () => {
     expect(tile(salon)).toContain("No local");
     expect(tile(atHome)).toContain("No seu endereço•R$ 10,00");
     const home = (over: Partial<StoreCardRow>) =>
-      text(createElement(StoreShowcase, { stores: [card(over)], photos: new Map(), benefits: new Map(), favoriteIds: [], limit: 12, moreHref: "/" }));
+      text(createElement(StoreShowcase, { stores: [card(over)], benefits: new Map(), favoriteIds: [], limit: 12, moreHref: "/" }));
     expect(home(atHome)).toContain("No seu endereço · R$ 10,00");
     expect(home({ deliveryTimeMin: null, deliveryTimeMax: null })).toContain("Faz entrega · R$ 5,00");
   });
@@ -147,5 +147,27 @@ describe("filtro e ordem pela taxa", () => {
 
   it("'menor taxa' segue a taxa de verdade, e a grátis para todos vem antes da grátis em um bairro", () => {
     expect(sortStores(list, "taxa").map((s) => s.id)).toEqual(["gratis", "centro-gratis", "bairros-pagos", "a-combinar", "nao-entrega"]);
+  });
+});
+
+describe("Lojas do Início: uma linha por loja", () => {
+  const closed = JSON.stringify(Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, [["08:00", "09:00"]]])));
+  const list = (stores: ReturnType<typeof card>[], limit = 12) =>
+    text(createElement(StoreShowcase, { stores, benefits: new Map([["l1", "10% OFF"]]), favoriteIds: [], limit, moreHref: "/" }));
+
+  // a primeira letra é a logo de quem não enviou uma
+  it("nota com quantas avaliações, ramo, prazo com taxa e o benefício", () => {
+    expect(list([card({ ratingAvg: 4.8, ratingCount: 23 })])).toBe("LLoja4,8(23)•Lanches30–40 min · R$ 5,0010% OFF");
+  });
+
+  it("sem avaliação não mostra nota nem ponto solto", () => {
+    expect(list([card({ id: "l2" })])).toBe("LLojaLanches30–40 min · R$ 5,00");
+  });
+
+  it("abertas antes das fechadas, também em 'Ver mais lojas'", () => {
+    const shut = card({ id: "l2", name: "Fechada", openingHours: closed });
+    const both = list([shut, card({ name: "Aberta" })]);
+    expect(both.indexOf("Aberta")).toBeLessThan(both.indexOf("Fechada"));
+    expect(list([shut, card({ name: "Aberta" })], 1)).toMatch(/^AAberta.*Ver mais lojas \(1\)$/);
   });
 });

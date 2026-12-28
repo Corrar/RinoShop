@@ -306,7 +306,7 @@ export type HomeShelves<T> = {
   /** "Escolha pela foto": um produto de exemplo por tipo */
   types: { slug: string; label: string; item: T }[];
   shelves: { key: ShelfKey; title: ShelfTitle; layout: ShelfLayout; items: T[]; more: ShelfMore }[];
-  /** fotos de cada loja para a capa do cartão (até 3, sem repetir o topo quando dá) */
+  /** até 3 fotos de cada loja, para os cupons (sem repetir o topo quando dá) */
   byStore: Map<string, T[]>;
 };
 

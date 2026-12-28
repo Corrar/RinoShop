@@ -1420,6 +1420,12 @@ export function trackingSnapshot(o: TrackedOrder) {
   };
 }
 
+/** Para o HTML da página: o aparelho guarda a página por dias para abrir sem internet, e a posição de quem entrega não pode ficar nela */
+export function pageSnapshot(o: TrackedOrder) {
+  const snap = trackingSnapshot(o);
+  return { ...snap, track: snap.track?.spot ? { ...snap.track, spot: null, later: true } : snap.track };
+}
+
 /* ------------------------------ mudanças de status ------------------------------ */
 
 const STAMP: Partial<Record<OrderStatus, "acceptedAt" | "readyAt" | "completedAt">> = {

@@ -8,7 +8,7 @@ const SHORT: Record<string, string> = { "acai-e-doces": "Doces", "casa-e-constru
 
 export const tinyCategory = (c: { slug: string; name: string }) => SHORT[c.slug] ?? shortCategoryName(c.name);
 
-/** Categorias no topo do Início: blocos brancos com a ilustração; até 5 cabem na tela, o resto rola */
+/** Categorias no topo do Início: blocos brancos com a figura 3D; até 5 cabem na tela, o resto rola */
 export function HomeCategories({ categories }: { categories: Pick<CategoryWithCount, "slug" | "name" | "color" | "icon">[] }) {
   const roll = categories.length > 5;
   return (
@@ -23,7 +23,7 @@ export function HomeCategories({ categories }: { categories: Pick<CategoryWithCo
       {categories.map((c) => (
         <Link key={c.slug} href={`/categoria/${c.slug}`} title={c.name} className="press group min-w-0 snap-start text-center">
           <span className="grid h-[52px] place-items-center rounded-[18px] bg-card shadow-float sm:h-[76px] sm:rounded-[20px]">
-            <CategoryArt category={c} className="text-[33px] transition-transform duration-500 ease-spring group-hover:scale-105 sm:text-[46px]" />
+            <CategoryArt category={c} className="text-[43px] transition-transform duration-500 ease-spring group-hover:scale-105 sm:text-[62px]" />
           </span>
           <span className="-mx-2 mt-1.5 block truncate text-[11.5px] font-medium text-ink sm:text-[12.5px]">{tinyCategory(c)}</span>
         </Link>

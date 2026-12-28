@@ -1,5 +1,6 @@
 "use client";
 
+import { LogoutForm } from "@/components/pwa/forget-saved-pages";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -75,11 +76,11 @@ export function AccountLinks({ user, onNavigate }: { user: NonNullable<SiteUser>
       <Link href="/baixar" className={item} onClick={onNavigate}>
         <Smartphone /> Baixe o app
       </Link>
-      <form action={logout}>
+      <LogoutForm action={logout}>
         <button type="submit" className={cn(item, "w-full text-coral hover:text-coral [&_svg]:!text-coral")}>
           <LogOut /> Sair
         </button>
-      </form>
+      </LogoutForm>
     </div>
   );
 }

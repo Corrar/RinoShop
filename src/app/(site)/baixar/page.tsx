@@ -35,7 +35,7 @@ const faq = (play: boolean): [q: string, a: string][] => [
       ],
   [
     "E se a internet cair?",
-    "O app avisa que você está sem conexão e volta sozinho quando o sinal retorna. Seu carrinho continua guardado no aparelho.",
+    "As lojas e telas que você já abriu continuam abrindo, do jeito que estavam na última visita, e a sacola fica guardada no aparelho. Para enviar o pedido é preciso ter internet: o app avisa e se atualiza sozinho quando o sinal volta.",
   ],
   [
     "Como desinstalo?",

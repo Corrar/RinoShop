@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { visibleStoreWhere } from "@/lib/billing";
 import { db } from "@/lib/db";
-import { getTrackedOrder, trackingSnapshot } from "@/lib/orders";
+import { getTrackedOrder, pageSnapshot } from "@/lib/orders";
 import { orderNumber } from "@/lib/constants";
 import { OrderTracker } from "@/components/site/order-tracker";
 import { LinkOrders } from "@/components/site/local-orders";
@@ -69,7 +69,7 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
         renderedAt={renderedAt}
         askReview={askReview}
         reviewNeedsLogin={!user}
-        initial={trackingSnapshot(order)}
+        initial={pageSnapshot(order)}
         order={{
           id: order.id,
           number: orderNumber(order.number),

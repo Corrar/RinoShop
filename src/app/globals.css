@@ -1061,6 +1061,10 @@ html:has([data-abas="sempre"]) {
   }
 }
 
+/* página guardada, sem internet (public/sw.js): nada ali está ao vivo */
+[data-salvo] .live-pulse {
+  display: none;
+}
 /* Indicador "ao vivo" estilo Apple: ponto verde com halo que respira devagar */
 .live-pulse {
   position: relative;

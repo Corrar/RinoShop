@@ -33,6 +33,8 @@ import { OrderTrack } from "@/components/site/order-track";
 import type { OrderTrackView } from "@/lib/track-text";
 import { AccountInvite } from "@/components/site/account-invite";
 import { OrderPixCard } from "@/components/site/order-pix-card";
+import { useSaveOnChange } from "@/components/pwa/offline-copy";
+import { useSavedCopy } from "@/components/pwa/saved-copy-store";
 import { PushButton, PushInvite, usePush } from "@/components/site/push-toggle";
 
 /* ==========================================================================
@@ -73,6 +75,9 @@ type Snapshot = {
   updatedAt: string;
 };
 
+/** A página refeita pode trazer uma situação mais nova que a da última consulta; a posição ela não traz, e a da tela continua */
+export const newerSnapshot = (page: Snapshot, polled: Snapshot): Snapshot =>
+  page.updatedAt > polled.updatedAt ? { ...page, track: page.track?.later && polled.track?.spot ? { ...page.track, spot: polled.track.spot } : page.track } : polled;
 /** Nada mudou desde a última consulta? A posição de quem entrega anda sem mexer no pedido (updatedAt fica igual) */
 export const sameSnapshot = (a: Snapshot, b: Snapshot) => a.updatedAt === b.updatedAt && JSON.stringify(a.track ?? null) === JSON.stringify(b.track ?? null);
 
@@ -161,7 +166,13 @@ export function OrderTracker({
   /** "Indique um amigo": aparece quando o pedido termina */
   invite?: ReferralOffer | null;
 }) {
-  const [snap, setSnap] = useState(initial);
+  const [polled, setSnap] = useState(initial);
+  const snap = newerSnapshot(initial, polled);
+  // a página diz que há posição, sem trazê-la: a primeira consulta vai já
+  const soon = useRef(Boolean(initial.track?.later));
+  useSaveOnChange(snap.updatedAt);
+  // cópia guardada, sem internet: a situação é a da última visita, não dá para dizer que a loja ainda não viu
+  const old = useSavedCopy() !== null;
   const tz = snap.tz;
   const time = (iso: string | null) => (iso ? date(iso, { hour: "2-digit", minute: "2-digit", timeZone: tz }) : null);
   const [pending, start] = useTransition();
@@ -217,6 +228,7 @@ export function OrderTracker({
     const url = `/api/pedido/${order.id}${token ? `?t=${encodeURIComponent(token)}` : ""}`;
     const tick = async () => {
       const run = ++gen;
+      soon.current = false;
       if (document.visibilityState === "visible") {
         try {
           const r = await fetch(url, { cache: "no-store" });
@@ -234,7 +246,7 @@ export function OrderTracker({
       }
       if (!stop && run === gen) timer = window.setTimeout(tick, 8000);
     };
-    timer = window.setTimeout(tick, 8000);
+    timer = window.setTimeout(tick, soon.current ? 0 : 8000);
     const onVisible = () => {
       if (document.visibilityState === "visible") {
         window.clearTimeout(timer);
@@ -296,7 +308,7 @@ export function OrderTracker({
   // fechada pelo horário, a loja só vê quando abrir, e o servidor também não lembra ela até lá (sem alarme)
   const shop = openState(order.store.openingHours, new Date(now), tz);
   const closed = closedByHours({ open: shop.open, openLabel: shop.label });
-  const stalled = snap.status === "NEW" && waitedMin >= ORDER_WAIT_ALERT_MIN && !lead && !closed && (!scheduled || due);
+  const stalled = !old && snap.status === "NEW" && waitedMin >= ORDER_WAIT_ALERT_MIN && !lead && !closed && (!scheduled || due);
   const order_ = ["NEW", "ACCEPTED", "READY", "COMPLETED"];
   const current = order_.indexOf(snap.status);
 

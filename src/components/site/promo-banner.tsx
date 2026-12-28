@@ -5,6 +5,7 @@ import type { EventSource } from "@/lib/constants";
 import type { HeroSlide } from "@/lib/queries/public";
 import { categoryEmoji } from "@/lib/visuals";
 import { cn } from "@/lib/utils";
+import { CategoryFigure } from "@/components/brand/category-figure";
 import { Emoji } from "@/components/brand/emoji";
 import type { HeroPhoto } from "./home/photo-hero";
 
@@ -22,6 +23,8 @@ export type PromoBannerData = {
   /** cor do anunciante (é "aprofundada" para o texto branco ficar legível) */
   bg: string;
   emoji: string;
+  /** categoria da loja do anúncio: a figura 3D dela entra no lugar do emoji */
+  category?: { slug: string; icon?: string | null };
   /** foto do anúncio (ocupa o lado direito com degradê, como nos banners do iFood) */
   imageUrl?: string | null;
   cta?: string;
@@ -42,6 +45,7 @@ export function heroToBanner(s: HeroSlide, adSource: EventSource = "HOME"): Prom
     subtitle: s.subtitle || s.store.name,
     bg: s.bgColor,
     emoji: categoryEmoji({ slug: s.store.categorySlug, icon: s.store.categoryIcon }),
+    category: { slug: s.store.categorySlug, icon: s.store.categoryIcon },
     imageUrl: s.imageUrl,
     cta: s.ctaLabel || "Ver loja",
     couponCode: s.couponCode,
@@ -231,7 +235,7 @@ export function PromoBannerArt({
               wide("sm:right-[calc(2%+var(--prato)/2)] sm:translate-x-1/2 sm:text-[min(22cqw,104px)]"),
             )}
           >
-            <Emoji char={b.emoji} />
+            {b.category ? <CategoryFigure category={b.category} /> : <Emoji char={b.emoji} />}
           </span>
         </>
       )}

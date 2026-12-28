@@ -12,7 +12,7 @@ vi.mock("@/app/painel/pedidos/actions", () => ({ savePushSubscription: null }));
 vi.mock("@/app/(site)/pedido/[id]/actions", () => ({ amIWatching: null, cancelMyOrder: null, unwatchMyOrder: null, watchMyOrder: null }));
 const { DeliveryCard, DeliveryList } = await import("@/components/equipe/delivery-list");
 const { AskStore, codeDigits } = await import("@/components/equipe/code-entry");
-const { OrderTracker, sameSnapshot } = await import("@/components/site/order-tracker");
+const { newerSnapshot, OrderTracker, sameSnapshot } = await import("@/components/site/order-tracker");
 const { OrderDialog } = await import("@/components/painel/order-dialog");
 const { OrderBoard, asksBeforeDone } = await import("@/components/painel/order-board");
 
@@ -205,9 +205,17 @@ describe("cliente", () => {
     expect(screen({ status: "COMPLETED", completedAt: at, track })).not.toContain("chegando");
   });
 
+  const snap = (track: Props["initial"]["track"], updatedAt = at) => ({ updatedAt, track }) as Props["initial"];
+  const spot = { lat: -21.5, lng: -50.7, at };
+  it("a página refeita vem sem a posição: a que já está na tela continua até a próxima busca", () => {
+    const [old, neu] = ["2026-12-17T20:00:00-03:00", "2026-12-17T20:04:00-03:00"];
+    const later = { arrivingAt: null, spot: null, later: true };
+    expect(newerSnapshot(snap(later, neu), snap({ arrivingAt: null, spot }, old))).toMatchObject({ updatedAt: neu, track: { spot } });
+    expect(newerSnapshot(snap(null, neu), snap({ arrivingAt: null, spot }, old)).track).toBeNull();
+    const seen = snap({ arrivingAt: null, spot }, neu);
+    expect(newerSnapshot(snap(later, old), seen)).toBe(seen);
+  });
   it("a consulta troca a tela quando só a posição muda, e não quando nada mudou", () => {
-    const snap = (track: Props["initial"]["track"], updatedAt = at) => ({ updatedAt, track }) as Props["initial"];
-    const spot = { lat: -21.5, lng: -50.7, at };
     expect(sameSnapshot(snap({ arrivingAt: null, spot }), snap({ arrivingAt: null, spot: { ...spot } }))).toBe(true);
     expect(sameSnapshot(snap(undefined), snap(null))).toBe(true);
     expect(sameSnapshot(snap({ arrivingAt: null, spot }), snap({ arrivingAt: null, spot: { ...spot, lat: -21.6 } }))).toBe(false);
