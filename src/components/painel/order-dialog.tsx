@@ -9,10 +9,11 @@ import { MINUTES_PER_DAY, leadBadge } from "@/lib/made-to-order";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { BellRing, CalendarPlus, Check, ChefHat, Clock, MapPin, Pencil, Phone, ReceiptText, Store as StoreIcon, Trash2, UserRound, X } from "lucide-react";
+import { BellRing, Bike, CalendarPlus, Check, ChefHat, Clock, MapPin, Pencil, Phone, ReceiptText, Store as StoreIcon, Trash2, Undo2, UserRound, X } from "lucide-react";
 import { changeText } from "@/lib/change-for";
 import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import { cancelReasons } from "@/lib/order-details";
+import { failText, type FailAnswer, type FailReason } from "@/lib/delivery-fail-text";
 import type { BoardOrder } from "@/lib/orders";
 import { isTimedSlot, orderSlotText } from "@/lib/preferred-slot";
 import { money } from "@/lib/format";
@@ -44,8 +45,67 @@ export const waitingFor = (o: Pick<BoardOrder, "status" | "offer" | "courier">) 
 export const refusedText = (o: Pick<BoardOrder, "status" | "offer" | "courier">) =>
   (o.status === "ACCEPTED" || o.status === "READY") && o.offer?.refusedBy && !o.courier ? `${o.offer.refusedBy} não pode levar este pedido. Escolha outra pessoa.` : null;
 
-/** Faixa de destaque do pedido que espera a loja (no cartão e no pedido aberto). `onPick`: atalho para escolher quem leva */
-export const HelpStrip = ({ text, className, onPick }: { text: string; className?: string; onPick?: () => void }) => (
+type Failed = Pick<BoardOrder, "status" | "fail" | "offer" | "courier">;
+/** O pedido está de volta e ninguém foi escolhido ainda. Quem foi escolhido e não pode já tem a faixa dele (refusedText) */
+const cameBack = (o: Failed) => o.status === "ACCEPTED" && o.fail?.state === "BACK" && !o.courier && !refusedText(o);
+/** Quem entrega não conseguiu, e a loja tem algo a decidir: responder, ou o que fazer com o pedido que voltou */
+export const failWaits = (o: Failed) => (o.status === "READY" && o.fail?.state === "WAITING") || cameBack(o);
+
+const FAIL_CANCEL: Record<FailReason, string> = {
+  NO_ANSWER: "Não conseguimos falar com o cliente",
+  ADDRESS: "Não achamos o endereço",
+  REFUSED: "O cliente não quis receber",
+  OTHER: "A entrega não deu certo",
+};
+/** Motivos de cancelar: depois de "não consegui entregar", o que combina vem primeiro (e já marcado) */
+export const failCancelReasons = (reason: FailReason | null, service: boolean): string[] => {
+  const all = cancelReasons(service);
+  return reason ? [FAIL_CANCEL[reason], ...all.filter((r) => r !== FAIL_CANCEL[reason])] : all;
+};
+
+const stripButton = "inline-flex min-h-11 flex-auto items-center justify-center gap-1.5 rounded-full border-[1.5px] border-amber-deep px-3.5 py-1.5 text-[14px] font-semibold leading-tight transition-transform active:scale-[.98] disabled:opacity-60";
+
+/** "Não consegui entregar" no cartão e no pedido aberto. Sem nada a mostrar, não aparece. `children`: mais atalhos na faixa que espera resposta */
+export function FailBox({ o, busy, onAnswer, onPick, onCancel, className, children }: { o: BoardOrder; busy: boolean; onAnswer: (a: FailAnswer) => void; onPick?: () => void; onCancel: () => void; className?: string; children?: ReactNode }) {
+  const { fail } = o;
+  if (!fail) return null;
+  if (cameBack(o))
+    return (
+      <HelpStrip text="O pedido voltou para a loja" className={className}>
+        {onPick && (
+          <button type="button" onClick={onPick} className={stripButton}>
+            Escolher quem leva
+          </button>
+        )}
+        <button type="button" onClick={onCancel} className={stripButton}>
+          Cancelar pedido
+        </button>
+      </HelpStrip>
+    );
+  if (o.status !== "READY") return null;
+  if (fail.state === "WAITING")
+    return (
+      <HelpStrip text={failText(o.courier?.name ?? "Quem entrega", fail)} className={className}>
+        <button type="button" disabled={busy} onClick={() => onAnswer("RETRY")} className={stripButton}>
+          Tentar de novo
+        </button>
+        <button type="button" disabled={busy} onClick={() => onAnswer("RETURN")} className={stripButton}>
+          Pedir para voltar
+        </button>
+        {children}
+      </HelpStrip>
+    );
+  const returning = fail.state === "RETURN";
+  return (
+    <p role="status" className={cn("flex items-center gap-2 text-[13.5px] font-medium leading-snug text-fg-2", className)}>
+      {returning ? <Undo2 className="size-4 shrink-0" aria-hidden /> : <Bike className="size-4 shrink-0" aria-hidden />}
+      {returning ? "Voltando para a loja" : "Tentando de novo"}
+    </p>
+  );
+}
+
+/** Faixa de destaque do pedido que espera a loja (no cartão e no pedido aberto). `onPick`: atalho para escolher quem leva; `children`: outros botões */
+export const HelpStrip = ({ text, className, onPick, children }: { text: string; className?: string; onPick?: () => void; children?: ReactNode }) => (
   <div className={cn("rounded-[14px] bg-amber-soft p-3 text-amber-deep", className)}>
     <p role="status" className="flex items-start gap-2 text-[14px] font-semibold leading-snug">
       <BellRing className="mt-px size-4 shrink-0" aria-hidden /> <span className="min-w-0 [overflow-wrap:anywhere]">{text}</span>
@@ -55,6 +115,7 @@ export const HelpStrip = ({ text, className, onPick }: { text: string; className
         Escolher quem leva
       </button>
     )}
+    {children && <div className="mt-2.5 flex flex-wrap gap-2">{children}</div>}
   </div>
 );
 
@@ -79,6 +140,8 @@ export function OrderDialog({
   service = false,
   saving = false,
   picking = false,
+  stopping = false,
+  onFail,
 }: {
   storeCity: string;
   /** loja de serviço: atendimento no endereço ou no local */
@@ -89,6 +152,10 @@ export function OrderDialog({
   saving?: boolean;
   /** aberto pelo atalho "Escolher quem leva": já mostra a escolha */
   picking?: boolean;
+  /** aberto pelo atalho "Cancelar pedido": já mostra os motivos */
+  stopping?: boolean;
+  /** responde a quem não conseguiu entregar */
+  onFail?: (o: BoardOrder, answer: FailAnswer) => Promise<void>;
   onClose: () => void;
   onAdvance: (o: BoardOrder, eta?: number | null) => Promise<boolean>;
   onCancel: (o: BoardOrder, reason: string) => Promise<boolean>;
@@ -122,7 +189,10 @@ export function OrderDialog({
   const [busy, setBusy] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [reason, setReason] = useState(cancelReasons(service)[0]);
+  const reasons = failCancelReasons(o.fail?.reason ?? null, service);
+  /** null = não escolheu ainda: vale o primeiro da lista, que muda se o pedido voltar com a janela aberta */
+  const [picked, setPicked] = useState<string | null>(null);
+  const reason = picked ?? reasons[0];
   const [custom, setCustom] = useState("");
   const open = o.status === "NEW" || o.status === "ACCEPTED" || o.status === "READY";
   const off = orderDiscounts(o);
@@ -132,6 +202,7 @@ export function OrderDialog({
   const refused = refusedText(o);
   const canPick = Boolean(onCourier && open && (couriers.length > 0 || o.courier || callCourier));
   const confirmed = o.status === "COMPLETED" && o.handoff ? confirmedText(o.handoff) : null;
+  const returning = o.status === "READY" && o.fail?.state === "RETURN";
   const next = help ? "Confirmar entrega" : orderNextLabel(o.status, o.mode, service);
   // cancelado não vai mais ser pesado
   const openValue = o.status === "CANCELLED" && needsWeighing(o.items) ? null : openValueText(o.items);
@@ -144,6 +215,12 @@ export function OrderDialog({
   useEffect(() => {
     if (picking) reveal(people.current);
   }, [picking]);
+  // depois de a janela entrar no histórico: o Voltar do celular fecha primeiro a pergunta
+  useEffect(() => {
+    if (!stopping) return;
+    const id = window.setTimeout(() => setCancelling(true), 0);
+    return () => window.clearTimeout(id);
+  }, [stopping]);
   useBackToClose(cancelling || deleting, () => {
     setCancelling(false);
     setDeleting(false);
@@ -153,6 +230,14 @@ export function OrderDialog({
     o.customerPhone,
     `Olá, ${o.customerName.split(" ")[0]}! Aqui é da loja, sobre o seu pedido ${orderNumber(o.number)} feito pelo Vitraa.`,
   );
+  async function answer(a: FailAnswer) {
+    setBusy(true);
+    try {
+      await onFail?.(o, a);
+    } finally {
+      setBusy(false);
+    }
+  }
   const phoneLabel = o.customerPhone.replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3");
 
   // portal: o conteúdo do painel cria um contexto de empilhamento próprio,
@@ -190,6 +275,30 @@ export function OrderDialog({
         {refused && <HelpStrip text={refused} onPick={canPick ? () => reveal(people.current) : undefined} className="mx-5 mb-4 sm:mx-6" />}
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 sm:px-6">
+          {/* dentro da rolagem: com letra grande, os botões não podem espremer o resto do pedido */}
+          <FailBox o={o} busy={busy || saving} onAnswer={answer} onPick={canPick ? () => reveal(people.current) : undefined} onCancel={() => setCancelling(true)} className="mb-3">
+            {wa && (
+              <a href={wa} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp do cliente" className={stripButton}>
+                <WhatsAppIcon className="size-4" /> WhatsApp
+              </a>
+            )}
+            <a href={`tel:${o.customerPhone}`} aria-label="Ligar para o cliente" className={stripButton}>
+              <Phone className="size-4" /> Ligar
+            </a>
+            <button type="button" disabled={busy || saving} onClick={() => answer("BACK")} className="inline-flex min-h-11 w-full items-center justify-center px-3 text-[14px] font-semibold underline underline-offset-2 disabled:opacity-60">
+              O pedido já voltou
+            </button>
+          </FailBox>
+          {returning && (
+            <div className="-mt-1 mb-3 flex flex-wrap gap-2">
+              <button type="button" disabled={busy || saving} onClick={() => answer("RETRY")} className={quiet}>
+                Tentar de novo
+              </button>
+              <button type="button" disabled={busy || saving} onClick={() => void onAdvance(o)} className={quiet}>
+                {orderNextLabel(o.status, o.mode, service)}
+              </button>
+            </div>
+          )}
           <Box title="Cliente" icon={<UserRound className="size-4" />}>
             <p className="text-[16px] font-semibold tracking-[-0.01em] text-ink">{o.customerName}</p>
             <p className="text-[13px] text-fg-2">
@@ -434,13 +543,13 @@ export function OrderDialog({
                 </p>
               )}
               <div className="mt-3 flex flex-wrap gap-1.5">
-                {[...cancelReasons(service), "Outro motivo"].map((r) => (
+                {[...reasons, "Outro motivo"].map((r) => (
                   <button
                     key={r}
                     type="button"
-                    onClick={() => setReason(r)}
+                    onClick={() => setPicked(r)}
                     className={cn(
-                      "h-9 rounded-full px-3.5 text-[13px] font-semibold transition-colors",
+                      "min-h-9 rounded-full px-3.5 py-1 text-[13px] font-semibold leading-tight transition-colors",
                       reason === r ? "bg-ink text-on-ink" : "border-[1.5px] border-line-2 text-fg-2 hover:border-ink hover:text-ink",
                     )}
                   >
@@ -533,16 +642,21 @@ export function OrderDialog({
               onClick={async () => {
                 setBusy(true);
                 try {
+                  if (returning) return void (await onFail?.(o, "BACK"));
                   // encomenda aceita pelo detalhe: previsão = prazo do produto (o quadro permite ajustar)
                   await onAdvance(o, o.status === "NEW" && o.leadTimeDays ? o.leadTimeDays * MINUTES_PER_DAY : null);
                 } finally {
                   setBusy(false);
                 }
               }}
-              className="ml-auto inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-ink px-5 max-sm:order-first max-sm:h-12 max-sm:w-full text-[14.5px] font-semibold text-on-ink transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-60"
+              className={cn(
+                "ml-auto inline-flex h-11 items-center justify-center gap-1.5 rounded-full px-5 max-sm:order-first max-sm:h-12 max-sm:w-full text-[14.5px] font-semibold transition-[opacity,transform] active:scale-[.98] disabled:opacity-60",
+                // esperando a resposta da loja, ou sem ninguém para levar, seguir não é o mais provável
+                failWaits(o) ? "border-[1.5px] border-ink text-ink hover:bg-sunken/60" : "bg-ink text-on-ink hover:opacity-90",
+              )}
             >
               {o.status === "NEW" ? <ChefHat className="size-4" /> : <Check className="size-4" />}
-              {next}
+              {returning ? "Recebi de volta" : next}
             </button>
           )}
         </footer>
@@ -551,6 +665,8 @@ export function OrderDialog({
     document.body,
   );
 }
+
+const quiet = "inline-flex min-h-11 flex-auto items-center justify-center rounded-full border-[1.5px] border-line-2 px-4 py-1.5 text-[14px] font-semibold leading-tight text-ink transition-colors hover:border-ink disabled:opacity-60";
 
 /**
  * Pergunta que nasce no fim da rolagem, atrás do rodapé: leva a tela e o foco até ela. Fora do componente: ref

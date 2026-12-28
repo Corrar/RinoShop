@@ -11,7 +11,7 @@ import { boardHandoff, boardHandoffSelect, closeHandoff, openHandoff, type Confi
 import type { BoardHandoff } from "./handoff-text";
 import { closeTrack, orderTrackView, trackSelect } from "./track";
 import { boardOffer, closeOffer, leftWithOrder, offerSelect } from "./courier/offer";
-import { boardFail, closeFail, customerFail, failSelect } from "./delivery-fail";
+import { GO_BACK, boardFail, closeFail, customerFail, failSelect } from "./delivery-fail";
 import type { BoardFail } from "./delivery-fail-text";
 import type { BoardOffer } from "./courier/offer-text";
 import type { OrderTrackView } from "./track-text";
@@ -1472,6 +1472,8 @@ export async function advanceOrder(storeId: string, orderId: string, from: Order
       },
     });
     if (!res.count) throw new OrderError("O pedido mudou enquanto você olhava. A lista foi atualizada.");
+    // com o pedido já travado: a loja pode ter mandado voltar neste instante
+    if (courierId && to === "COMPLETED" && (await tx.deliveryFail.count({ where: { orderId, answer: "RETURN" } }))) throw new OrderError(GO_BACK);
     // no aceite; e ao sair, para o pedido aceito antes de o código existir
     if (to !== "COMPLETED") {
       await openHandoff(tx, orderId);

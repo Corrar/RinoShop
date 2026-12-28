@@ -29,6 +29,43 @@ describe("tripFor: qual trecho", () => {
   });
 });
 
+describe("voltando com o pedido para a loja", () => {
+  const d = { id: "a", status: "READY", fail: { reason: "REFUSED" as const, note: null, state: "RETURN" as const } };
+  const on = { status: "on" as const, fix: ME, issue: null };
+  it("a rota é da moto até a loja; sem posição, nenhuma: a linha da entrega não serve mais", async () => {
+    expect(tripFor(d, false, on)).toEqual({ orderId: "a", leg: "store", from: ME, back: true });
+    const { asked, router } = server({ route: PATH });
+    router.want(shop("a"));
+    await settle();
+    router.want(tripFor(d, false, { status: "off", fix: null, issue: null }));
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(router.route("a")).toBeNull();
+    expect(asked).toHaveLength(1);
+  });
+  it("pede de novo ao virar e ao desvirar: a linha da coleta e a da ida são de outro lugar", async () => {
+    const { asked, router } = server({ route: PATH });
+    const steps = [mine("a", "store"), mine("a", "door"), tripFor(d, false, on), mine("a", "door"), tripFor(d, false, on)];
+    for (const [i, t] of steps.entries()) {
+      router.want(t);
+      if (i) expect(router.route("a"), String(i)).toBeNull();
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(router.route("a")).toEqual(PATH);
+    }
+    expect(asked.map((t) => t.leg)).toEqual(["store", "door", "store", "door", "store"]);
+    expect(router.leg("a")).toBe("back:me");
+  });
+  it("a resposta atrasada da ida não vira a linha da volta", async () => {
+    const slow: ((a: RouteAnswer) => void)[] = [];
+    const router = createRouter({ ask: () => new Promise((r) => slow.push(r)), now: () => Date.now(), visible: () => true });
+    router.want(mine("a", "door"));
+    router.want(tripFor(d, false, on));
+    slow[0]({ route: PATH });
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(slow).toHaveLength(2);
+    expect(router.route("a")).toBeNull();
+  });
+});
+
 function server(...answers: RouteAnswer[]) {
   const asked: Trip[] = [];
   const env: RouterEnv = {

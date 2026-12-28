@@ -27,11 +27,12 @@ export function CodeEntry({ orderId, handoff, onChanged }: { orderId: string; ha
   const [error, setError] = useState<string | null>(null);
   // o que o servidor acabou de responder vale mesmo que a lista nova não chegue
   const [known, setKnown] = useState(TRIES);
-  const [sent, setSent] = useState(false);
+  // vale até a próxima lista: "Não consegui entregar" desfaz este pedido no servidor
+  const [sent, setSent] = useState<DeliveryHandoff | null>(null);
   const [asking, setAsking] = useState(false);
   const [busy, start] = useTransition();
   const tries = Math.min(handoff.triesLeft, known);
-  const waiting = sent || handoff.asked !== null;
+  const waiting = sent === handoff || handoff.asked !== null;
 
   const deliver = () => {
     if (busy) return;
@@ -69,7 +70,7 @@ export function CodeEntry({ orderId, handoff, onChanged }: { orderId: string; ha
       const r = await askStoreAction({ orderId, reason, leftWith });
       if (!r.ok) return r.message;
       toast.success(r.message);
-      setSent(true);
+      setSent(handoff);
       setAsking(false);
     } catch (e) {
       reportActionFailure(e);

@@ -6,13 +6,14 @@ import { useVisibleViewport } from "@/components/site/use-visible-viewport";
 import { useBackToClose } from "@/components/ui/use-back-to-close";
 
 /** O cartão de baixo da navegação: aberto ou não, chegou na loja, digitando o código, e quanto do mapa ele cobre */
-export function useRide(on: boolean, orderId: string | null, leave: () => void) {
+export function useRide(on: boolean, orderId: string | null, /** voltando para a loja: não há código para digitar */ back: boolean, leave: () => void) {
   const id = useId();
   const [state, setState] = useState({ order: orderId, open: false, typing: false });
   const [arrivedAt, setArrived] = useState<string | null>(null);
   // outra entrega, ou voltou para a lista: começa recolhido
   const key = on ? orderId : null;
   if (state.order !== key) setState({ order: key, open: false, typing: false });
+  else if (back && state.typing) setState({ ...state, typing: false });
   const visible = useVisibleViewport(on);
   const head = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLDivElement>(null);

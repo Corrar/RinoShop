@@ -5,6 +5,7 @@ import type { Point } from "@/lib/distance";
 import type { Delivery, DoneDelivery } from "@/lib/staff";
 import type { RiderPin } from "../rider-map";
 import type { Stop } from "../nav/nav-map";
+import { isReturning } from "@/components/equipe/fail-state";
 
 /* Contas da tela inicial, sem nada de servidor nem de tela */
 
@@ -37,12 +38,14 @@ export function numbersOf(b: RiderBoard, order: string[]): Map<string, number> {
   return new Map(all.length > 1 ? all.map((x, i) => [x.d.id, i + 1]) : []);
 }
 
-/** Para onde a pessoa vai agora: a loja, enquanto não saiu dela; depois, o cliente */
-export const placeOf = ({ d, store }: Row<Delivery>): { kind: "store" | "door"; title: string } => (d.status === "READY" ? { kind: "door", title: d.address } : { kind: "store", title: store.name });
+/** Para onde a pessoa vai agora: a loja, enquanto não saiu dela ou quando volta com o pedido; no meio, o cliente */
+export const placeOf = ({ d, store }: Row<Delivery>): { kind: "store" | "door"; title: string } => (d.status === "READY" && !isReturning(d) ? { kind: "door", title: d.address } : { kind: "store", title: store.name });
 
 export type Step = { does: "arrive" | "advance" | "code"; label: string };
 /** O botão grande de quem está navegando. "arrive" muda só a tela: ninguém é avisado, e sair sem tocar nele também vale na lista */
-export function stepOf(d: Delivery, arrived: boolean): Step {
+export function stepOf(d: Delivery, arrived: boolean): Step | null {
+  // voltando com o pedido: quem encerra é a loja
+  if (isReturning(d)) return null;
   if (d.status !== "READY") return arrived ? { does: "advance", label: "Saí para entregar" } : { does: "arrive", label: "Cheguei na loja" };
   if (!d.handoff) return { does: "advance", label: "Marcar como entregue" };
   if (d.handoff.triesLeft > 0) return { does: "code", label: "Digitar o código" };
@@ -56,12 +59,13 @@ export function focusOf(b: RiderBoard, pick: string | null, order: string[] = []
   return all.find((x) => x.d.id === pick) ?? all[0] ?? null;
 }
 
-/** "2 a caminho, 1 na loja"; null = nenhuma */
+/** "2 a caminho, 1 voltando, 1 na loja"; null = nenhuma */
 export function summary(b: RiderBoard): string | null {
   const all = flatten(b);
-  const road = all.filter((x) => x.d.status === "READY").length;
-  const shop = all.length - road;
-  return [road && `${road} a caminho`, shop && `${shop} na loja`].filter(Boolean).join(", ") || null;
+  const back = all.filter((x) => isReturning(x.d)).length;
+  const road = all.filter((x) => x.d.status === "READY").length - back;
+  const shop = all.length - road - back;
+  return [road && `${road} a caminho`, back && `${back} voltando`, shop && `${shop} na loja`].filter(Boolean).join(", ") || null;
 }
 
 /** Feitas nas últimas 24 horas, de todas as lojas, da mais nova */
@@ -87,14 +91,14 @@ export function pinsOf(b: RiderBoard, pick: string | null = null, order: string[
   const one = focusOf(b, pick, order);
   if (one && (one.offer || one.d.id === pick)) {
     const { d, store } = one;
-    return [...shop(store, d.ask?.store ?? store.point, store.name), ...(d.ask?.door ? [{ id: d.id, kind: "door" as const, label: "Entrega", n: n.get(d.id), ...d.ask.door }] : [])];
+    return [...shop(store, d.ask?.store ?? store.point, store.name), ...(d.ask?.door && !isReturning(d) ? [{ id: d.id, kind: "door" as const, label: "Entrega", n: n.get(d.id), ...d.ask.door }] : [])];
   }
   const open = flatten(b, order);
   if (open.length) {
     const busy = b.stores.filter((s) => s.open.length);
     return [
       ...busy.flatMap(({ store }) => shop(store, store.point ?? open.find((x) => x.store.slug === store.slug && x.d.ask?.store)?.d.ask?.store ?? null, store.name)),
-      ...open.flatMap(({ d }) => (d.ask?.door ? [{ id: d.id, kind: "door" as const, label: orderNumber(d.number), n: n.get(d.id), ...d.ask.door }] : [])),
+      ...open.flatMap(({ d }) => (d.ask?.door && !isReturning(d) ? [{ id: d.id, kind: "door" as const, label: orderNumber(d.number), n: n.get(d.id), ...d.ask.door }] : [])),
     ];
   }
   if (b.stores.length) return b.stores.flatMap(({ store }) => shop(store, store.point, store.name));
@@ -107,7 +111,7 @@ export function stopsOf(b: RiderBoard, order: string[], focus: Focus): Stop[] {
   const { d, store } = focus;
   const { kind } = placeOf(focus);
   const shop = store.point ?? d.ask?.store;
-  const house = (x: Delivery, more: Partial<Stop> = {}): Stop[] => (x.ask?.door ? [{ id: x.id, kind: "door", n: n.get(x.id), ...more, ...x.ask.door }] : []);
+  const house = (x: Delivery, more: Partial<Stop> = {}): Stop[] => (x.ask?.door && !isReturning(x) ? [{ id: x.id, kind: "door", n: n.get(x.id), ...more, ...x.ask.door }] : []);
   return [
     ...(kind === "store" && shop ? [{ id: `loja-${store.slug}`, kind, label: store.name, current: true, ...shop }] : []),
     ...house(d, { label: "Entrega", ...(kind === "door" ? { current: true } : {}) }),
@@ -115,8 +119,11 @@ export function stopsOf(b: RiderBoard, order: string[], focus: Focus): Stop[] {
   ];
 }
 
+/** O trecho termina na loja? */
+export const toStore = (leg: string | null | undefined): boolean => Boolean(leg) && !leg!.startsWith("door");
+
 /** A ponta da rota é o ponto mais certo do lugar para onde ela vai: a loja ou a casa do pedido de agora */
 export function aimed(stops: Stop[], to: Point | null, leg: string | null): Stop[] {
-  const end = to && leg ? stops.find((s) => s.kind === (leg.startsWith("store") ? "store" : "door")) : null;
+  const end = to && leg ? stops.find((s) => s.kind === (toStore(leg) ? "store" : "door")) : null;
   return end ? stops.map((s) => (s === end ? { ...s, lat: to!.lat, lng: to!.lng } : s)) : stops;
 }

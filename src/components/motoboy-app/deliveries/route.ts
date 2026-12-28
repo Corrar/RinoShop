@@ -1,4 +1,6 @@
 import { distanceText, type Point } from "@/lib/distance";
+import { isReturning } from "@/components/equipe/fail-state";
+import type { DeliveryFailView } from "@/lib/delivery-fail-text";
 import type { RouteAnswer, RouteLeg, RouteMiss, RoutePath } from "@/lib/route-text";
 import type { LocatorState } from "./locator";
 
@@ -13,11 +15,12 @@ const NEXT_LEG_MS = 5_000;
 export const ERROR_MS = 60_000;
 const TRIES = 2;
 
-/** `from`: onde a moto está; null = o trajeto sai da loja */
-export type Trip = { orderId: string; leg: RouteLeg; from: Point | null };
+/** `from`: onde a moto está; null = o trajeto sai da loja. `back`: voltando para a loja com o pedido */
+export type Trip = { orderId: string; leg: RouteLeg; from: Point | null; back?: true };
 
-/** Pedido novo: loja → cliente. Na loja: moto → loja. A caminho: moto → cliente. null = ainda procurando a posição */
-export function tripFor(d: { id: string; status: string }, offer: boolean, me: LocatorState): Trip | null {
+/** Pedido novo: loja → cliente. Na loja: moto → loja. A caminho: moto → cliente. Voltando com o pedido: moto → loja. null = ainda procurando a posição */
+export function tripFor(d: { id: string; status: string; fail?: DeliveryFailView | null }, offer: boolean, me: LocatorState): Trip | null {
+  if (!offer && isReturning(d)) return { orderId: d.id, leg: "store", from: me.fix, back: true };
   if (!offer && me.fix) return { orderId: d.id, leg: d.status === "READY" ? "door" : "store", from: me.fix };
   if (!offer && !me.issue && (me.status === "checking" || me.status === "finding")) return null;
   return { orderId: d.id, leg: "door", from: null };
@@ -47,7 +50,8 @@ export function readAnswer(status: number, body: unknown): RouteAnswer {
 export type RouterEnv = { ask: (t: Trip) => Promise<RouteAnswer>; now: () => number; visible: () => boolean };
 type Entry = { route: RoutePath | null; left: number | null; again: boolean; tries: number; retryAt: number; stop: "for good" | "until wake" | null };
 
-const legOf = (t: Trip) => `${t.leg}:${t.from ? "me" : "shop"}` as const;
+/** A volta é um trecho próprio: a linha da coleta saiu de outro lugar */
+const legOf = (t: Trip) => `${t.back ? "back" : t.leg}:${t.from ? "me" : "shop"}` as const;
 export type Leg = ReturnType<typeof legOf>;
 
 export function createRouter(env: RouterEnv) {
@@ -79,6 +83,8 @@ export function createRouter(env: RouterEnv) {
     clearTimeout(timer);
     if (off || busy || !env.visible()) return;
     const needs = (t: Trip | null): t is Trip => {
+      // voltando sem a posição ligada não há de onde traçar
+      if (t?.back && !t.from) return false;
       const e = t && entryOf(t.orderId, legOf(t));
       return e !== null && !e.stop && !(e.route && !e.again);
     };
@@ -130,7 +136,11 @@ export function createRouter(env: RouterEnv) {
     leg: (orderId: string) => legs.get(orderId) ?? null,
     /** o trecho que está no mapa, com a posição de agora */
     want(t: Trip | null, before: Trip | null = null) {
-      const moved = t && legs.get(t.orderId) !== legOf(t);
+      const was = t && legs.get(t.orderId);
+      const moved = t && was !== legOf(t);
+      // virou para a loja, ou de volta para o cliente: as linhas guardadas começam onde a moto não está mais
+      if (t && was && was.startsWith("back") !== Boolean(t.back))
+        for (const [key, e] of entries) if (key.startsWith(`${t.orderId}|`)) Object.assign(e, { route: null, left: null, again: false, tries: 0, retryAt: 0 });
       cur = t;
       extra = before;
       if (t && moved) {

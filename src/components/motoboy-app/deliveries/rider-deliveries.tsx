@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Bike, ChevronDown, DoorOpen, Navigation, Store } from "lucide-react";
 import { advanceDeliveryAction } from "@/app/equipe/actions";
 import { DeliveryCard, PushCard } from "@/components/equipe/delivery-list";
+import { isReturning, useFailNews } from "@/components/equipe/fail-state";
 import { DayCard } from "@/components/motoboy/day-card";
 import { Empty, inkButton, Note, softButton } from "@/components/motoboy/ui";
 import { WhatsAppIcon } from "@/components/site/icons";
@@ -67,6 +68,8 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId }: { board:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openId]);
 
+  useFailNews(board.stores.flatMap((s) => s.open), board.stores.flatMap((s) => s.done));
+
   const offers = offersOf(board);
   const order = useLocalStore(orderStore);
   const open = flatten(board, order);
@@ -80,7 +83,7 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId }: { board:
   if (riding && !open.length && !offers.some((x) => x.d.id === pick)) setRiding(false);
   const ride = riding && open.length > 0;
   const focus = focusOf(board, pick, order, ride);
-  const { head, foot, body, ...nav } = useRide(ride, focus?.d.id ?? null, () => setRiding(false));
+  const { head, foot, body, ...nav } = useRide(ride, focus?.d.id ?? null, Boolean(focus && isReturning(focus.d)), () => setRiding(false));
   const left = useLeft(routes, ride && focus ? focus.d.id : null);
   const [busy, start] = useTransition();
   const pins = pinsOf(board, pick, order);
@@ -178,13 +181,13 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId }: { board:
       >
         {ride && focus && (
           <div ref={head}>
-            <ShareBar going={{ id: focus.d.id, status: focus.d.status, sharing: Boolean(focus.d.track?.sharing) }} onChanged={reload} className="mx-3 mt-3" />
+            <ShareBar going={isReturning(focus.d) ? null : { id: focus.d.id, status: focus.d.status, sharing: Boolean(focus.d.track?.sharing) }} onChanged={reload} className="mx-3 mt-3" />
             {offers.length > 0 && (
               <button type="button" onClick={nav.leave} className="mx-3 mt-3 block min-h-12 w-[calc(100%-24px)] rounded-full bg-mint-soft px-4 py-2 text-[15px] font-semibold leading-tight text-mint-deep">
                 {offers.length === 1 ? "Chegou um pedido novo" : `Chegaram ${offers.length} pedidos novos`}. <span className="underline underline-offset-4">Ver na lista</span>
               </button>
             )}
-            <RideHead place={placeOf(focus)} meters={left} n={numbers.get(focus.d.id)} of={open.length} open={nav.open} controls={nav.id} onToggle={nav.toggle} onList={nav.leave} />
+            <RideHead d={focus.d} place={placeOf(focus)} meters={left} n={numbers.get(focus.d.id)} of={open.length} open={nav.open} controls={nav.id} onToggle={nav.toggle} onList={nav.leave} />
           </div>
         )}
         {!ride && <ShareBar going={null} onChanged={reload} className="sticky top-2 z-20 mx-4 mt-4 shadow-float" />}
@@ -248,7 +251,7 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId }: { board:
                     </button>
                   </div>
                   {!ride && <CardWay router={routes} d={d} offer={false} active={d.id === focus?.d.id} onShow={() => show(d.id)} />}
-                  <DeliveryCard bare={ride} d={d} storeCity={`${store.city} - ${store.state}`} onChanged={reload} store={store} highlight={d.id === openId} />
+                  <DeliveryCard bare={ride} d={d} storeCity={`${store.city} - ${store.state}`} onChanged={reload} store={store} storePhone={store.phone} highlight={d.id === openId} />
                 </div>
               ))}
 
@@ -283,7 +286,7 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId }: { board:
             </div>
           </div>
         </div>
-        {ride && step && !nav.typing && <RideFoot ref={foot} step={step} busy={busy} onStep={onStep} />}
+        {ride && focus && !focus.offer && !nav.typing && <RideFoot ref={foot} step={step} busy={busy} onStep={onStep} />}
       </div>
       {position.sheet}
     </div>

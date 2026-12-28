@@ -17,6 +17,8 @@ export class FailError extends Error {}
 type Tx = Prisma.TransactionClient;
 const NOT_YOURS = "Esta entrega não está mais com você.";
 const MOVED = "Esta entrega mudou enquanto você olhava. A lista foi atualizada.";
+/** A loja já mandou voltar: quem entrega não conclui mais este pedido */
+export const GO_BACK = "A loja pediu para voltar com o pedido. Fale com ela.";
 /** sobra de pedido esquecido aberto */
 export const FAIL_KEEP_DAYS = 30;
 
@@ -43,6 +45,8 @@ export async function reportFail(userId: string, orderId: string, reason: FailRe
       await tx.deliveryFail.upsert({ where: { orderId }, create: { orderId, ...row }, update: row });
       // ele ainda está com o pacote: não há entrega para a loja confirmar
       await tx.orderHandoff.updateMany({ where: { orderId, via: null }, data: { askedAt: null, askReason: null, leftWith: null } });
+      // "Estou chegando" era desta tentativa: na próxima, o cliente é avisado de novo
+      if (first) await tx.orderTrack.updateMany({ where: { orderId }, data: { arrivingAt: null } });
       await touch(tx, orderId);
       return { first };
     }),
@@ -62,7 +66,8 @@ export async function answerFail(storeId: string, orderId: string, answer: FailA
       if (answer !== "RETRY") await closeTrack(tx, { orderId });
       if (answer !== "BACK") await touch(tx, orderId);
       else {
-        await tx.order.update({ where: { id: orderId }, data: { status: "ACCEPTED", readyAt: null, courierId: null } });
+        // já foi preparado: o lembrete de pedido agendado não vale mais
+        await tx.order.update({ where: { id: orderId }, data: { status: "ACCEPTED", readyAt: null, courierId: null, storeRemindedAt: now } });
         await offerTo(tx, { orderId, staffId: null, before: o.courierId, status: "ACCEPTED" }, now);
       }
       return { changed: true };
@@ -91,7 +96,7 @@ function current({ status, courierId, fail }: Failed): (Row & { state: FailState
 
 export function deliveryFail(o: Failed): DeliveryFailView | null {
   const f = current(o);
-  return f && f.state !== "BACK" ? { reason: f.reason as FailReason, state: f.state } : null;
+  return f && f.state !== "BACK" ? { reason: f.reason as FailReason, note: f.note, state: f.state } : null;
 }
 export function boardFail(o: Failed): BoardFail | null {
   const f = current(o);

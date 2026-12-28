@@ -3,7 +3,9 @@
 import { useRef, type Ref } from "react";
 import { ChevronUp, List, Loader2 } from "lucide-react";
 import { distanceText } from "@/lib/distance";
+import type { Delivery } from "@/lib/staff";
 import { cn } from "@/lib/utils";
+import { isReturning } from "@/components/equipe/fail-state";
 import type { placeOf, Step } from "./board";
 
 /* O cartão de baixo de quem navega: o que falta e para onde, sempre à vista, e o botão da etapa. O resto abre no meio */
@@ -12,11 +14,11 @@ const round = "grid size-11 shrink-0 place-items-center rounded-full bg-sunken t
 /** arrastar menos que isto é toque */
 const DRAG_PX = 24;
 
-export function RideHead({ place, meters, n, of, open, controls, onToggle, onList }: { place: ReturnType<typeof placeOf>; /** metros que faltam; null = sem posição ou sem rota */ meters: number | null; n?: number; of: number; open: boolean; /** id do que abre */ controls: string; onToggle: (open: boolean) => void; onList: () => void }) {
+export function RideHead({ d, place, meters, n, of, open, controls, onToggle, onList }: { d?: Delivery; place: ReturnType<typeof placeOf>; /** metros que faltam; null = sem posição ou sem rota */ meters: number | null; n?: number; of: number; open: boolean; /** id do que abre */ controls: string; onToggle: (open: boolean) => void; onList: () => void }) {
   const from = useRef<number | null>(null);
   const dragged = useRef(false);
   const left = meters === null ? null : distanceText(meters / 1000);
-  const stop = n && of > 1 ? `Parada ${n} de ${of}` : left ? null : place.kind === "store" ? "Buscar o pedido" : "Entregar ao cliente";
+  const stop = d && isReturning(d) ? "Voltar com o pedido" : d?.status === "READY" && d.fail?.state === "WAITING" ? "Esperando a loja responder" : n && of > 1 ? `Parada ${n} de ${of}` : left ? null : place.kind === "store" ? "Buscar o pedido" : "Entregar ao cliente";
   return (
     <div className="flex items-end gap-2 px-3 pb-2 pt-2">
       <button
@@ -63,13 +65,18 @@ export function RideHead({ place, meters, n, of, open, controls, onToggle, onLis
   );
 }
 
-export function RideFoot({ ref, step, busy, onStep }: { ref?: Ref<HTMLDivElement>; step: Step; busy: boolean; onStep: () => void }) {
+/** `step` null: voltando com o pedido, não há etapa para tocar */
+export function RideFoot({ ref, step, busy, onStep }: { ref?: Ref<HTMLDivElement>; step: Step | null; busy: boolean; onStep: () => void }) {
   return (
     <div ref={ref} className="px-3 pb-[calc(12px+env(safe-area-inset-bottom))] pt-1">
-      <button type="button" disabled={busy} onClick={onStep} className="press flex min-h-14 w-full items-center justify-center gap-2 rounded-full bg-ink px-4 py-2 text-[17px] font-bold leading-tight text-on-ink transition-opacity hover:opacity-90 disabled:opacity-60">
-        {busy && <Loader2 className="size-5 animate-spin" aria-hidden />}
-        {step.label}
-      </button>
+      {!step ? (
+        <p className="pb-1 text-center text-[14.5px] font-medium leading-snug text-fg-2">A loja marca quando receber o pedido.</p>
+      ) : (
+        <button type="button" disabled={busy} onClick={onStep} className="press flex min-h-14 w-full items-center justify-center gap-2 rounded-full bg-ink px-4 py-2 text-[17px] font-bold leading-tight text-on-ink transition-opacity hover:opacity-90 disabled:opacity-60">
+          {busy && <Loader2 className="size-5 animate-spin" aria-hidden />}
+          {step.label}
+        </button>
+      )}
     </div>
   );
 }

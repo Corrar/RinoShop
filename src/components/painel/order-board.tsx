@@ -8,9 +8,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useRouter } from "next/navigation";
 import { Bell, BellOff, BellRing, Bike, Check, ChefHat, Clock, PackageCheck, Pause, Play, Store as StoreIcon, Volume2, VolumeX } from "lucide-react";
 import { MINUTES_PER_DAY, acceptDayChoices, daysText, etaText, isDaysEta } from "@/lib/made-to-order";
-import { advanceOrderAction, assignCourierAction, cancelOrderAction, deleteOrderAction, savePushSubscription, sendTestPush, setAcceptingOrders, setPixPaidAction, weighOrderAction } from "@/app/painel/pedidos/actions";
+import { advanceOrderAction, answerFailAction, assignCourierAction, cancelOrderAction, deleteOrderAction, savePushSubscription, sendTestPush, setAcceptingOrders, setPixPaidAction, weighOrderAction } from "@/app/painel/pedidos/actions";
 import { changeShort } from "@/lib/change-for";
 import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
+import type { FailAnswer } from "@/lib/delivery-fail-text";
 import type { BoardOrder } from "@/lib/orders";
 import type { StoreZone } from "@/lib/store-zone";
 import { orderSlotText } from "@/lib/preferred-slot";
@@ -40,7 +41,7 @@ import { iosNeedsInstall, notificationsSupported, notify, playChime, pushSupport
 import { ETAS, PAY, ago, doneSummary, hhmm, payChangedText, pixBadge, pixToCheck } from "./order-format";
 import { NotifyHelp } from "./notify-help";
 import { AskWindow } from "./addons/window";
-import { HelpStrip, OrderDialog, askedHelp, refusedText, waitingFor } from "./order-dialog";
+import { FailBox, HelpStrip, OrderDialog, askedHelp, failWaits, refusedText, waitingFor } from "./order-dialog";
 import { OrderWeighDialog, type WeighResult } from "./order-weigh-dialog";
 import { PauseDialog } from "./pause-dialog";
 import { resumeText } from "@/lib/order-pause";
@@ -64,8 +65,27 @@ const POLL_HIDDEN_PUSH = 30000;
 const REPEAT_MS = 25000;
 const noSubscribe = () => () => {};
 
+/** Quem entrega acabou de dizer que não conseguiu, ou está voltando com o pedido: concluir agora seria engano */
+const notDelivered = (o: Pick<BoardOrder, "fail">) => o.fail?.state === "WAITING" || o.fail?.state === "RETURN";
 /** Concluir pela loja pula o código do cliente: pergunta antes só se um entregador está com o pedido e não pediu ajuda */
-export const asksBeforeDone = (o: Pick<BoardOrder, "status" | "courier" | "handoff">) => Boolean(o.status === "READY" && o.courier && o.handoff?.waiting && !o.handoff.asked);
+export const asksBeforeDone = (o: Pick<BoardOrder, "status" | "courier" | "handoff" | "fail">) => Boolean(o.status === "READY" && o.courier && (notDelivered(o) || (o.handoff?.waiting && !o.handoff.asked)));
+
+/** O pedido depois da resposta da loja, antes de o servidor confirmar */
+export const failPatch = (o: BoardOrder, answer: FailAnswer): Partial<BoardOrder> => ({
+  fail: o.fail && { ...o.fail, state: answer },
+  ...(answer === "RETRY" ? {} : { track: null }),
+  ...(answer === "BACK" ? { status: "ACCEPTED", readyAt: null, courierId: null, courier: null, offer: null } : {}),
+});
+
+/** Relatos que ainda não tocaram neste quadro; `rung` já sai com eles. Corrigir o motivo não é outro relato */
+export function newFails(orders: readonly BoardOrder[], rung: Set<string>): BoardOrder[] {
+  return orders.filter((o) => {
+    const key = `${o.id}:${o.fail?.tries}`;
+    if (o.status !== "READY" || o.fail?.state !== "WAITING" || rung.has(key)) return false;
+    rung.add(key);
+    return true;
+  });
+}
 
 export function OrderBoard({
   initial,
@@ -145,6 +165,7 @@ export function OrderBoard({
   const [push, setPush] = useState<"off" | "on" | "ios">("off");
   const lastDoors = useRef(doors);
   const seen = useRef(new Set(initial.map((o) => o.id)));
+  const rung = useRef<Set<string> | null>(null);
   const lastChime = useRef(0);
   const version = useRef<string | null>(null);
   /** cada busca tem um número: resposta que não é da última busca (ou é de antes de uma ação) não vale */
@@ -177,9 +198,12 @@ export function OrderBoard({
   const closeWeigh = useCallback(() => setWeighing(null), []);
   /** aberto pelo atalho "Escolher quem leva" */
   const [picking, setPicking] = useState(false);
+  /** aberto pelo atalho "Cancelar pedido" do que voltou */
+  const [stopping, setStopping] = useState(false);
   const closeOrder = useCallback(() => {
     setSelected(null);
     setPicking(false);
+    setStopping(false);
   }, []);
   const closePause = useCallback(() => setChoosingPause(false), []);
   const isOpen = sel !== null;
@@ -223,6 +247,12 @@ export function OrderBoard({
         if (document.visibilityState !== "visible")
           void notify(title, `${first.customerName} · ${orderTotalText(first, true)} · ${first.mode === "DELIVERY" ? (service ? "No endereço" : "Entrega") : service ? "No local" : "Retirada"}`, home);
       }
+      // não conseguiram entregar: toca uma vez. Com a tela escondida, quem avisa é o push do servidor
+      const failed = newFails(data.orders, rung.current!);
+      if (failed.length) {
+        if (!fresh.length) playChime();
+        for (const o of failed) toast(`Pedido ${orderNumber(o.number)}: ${o.courier?.name ?? "quem entrega"} não conseguiu entregar. Responda no pedido.`);
+      }
       // orçamento toca uma vez, sem o alarme repetido de pedido
       announceQuote(slug, data.newestQuote, team);
       const quotesMoved = data.quotesVersion !== quotesVersion.current;
@@ -234,6 +264,13 @@ export function OrderBoard({
       if (mine === request.current) setOffline(true);
     }
   }, [router, service, slug, team, home]);
+
+  // o que já estava na tela quando ela abriu não toca
+  useEffect(() => {
+    if (rung.current) return;
+    rung.current = new Set();
+    newFails(initial, rung.current);
+  }, [initial]);
 
   // aviso tocado com o papel saindo: a janela abre aqui, sem recarregar. O pedido pode ter acabado de chegar
   useEffect(
@@ -282,7 +319,7 @@ export function OrderBoard({
   useEffect(() => {
     const store = calledStore(slug);
     const before = store.get();
-    const { ring, called } = dueToCall(orders, before, now);
+    const { ring, called } = dueToCall(orders.filter((o) => o.fail?.state !== "BACK"), before, now);
     if (called !== before) store.set(called);
     for (const o of ring) {
       playChime();
@@ -382,6 +419,7 @@ export function OrderBoard({
       status: res.status as BoardOrder["status"],
       ...(res.status === "ACCEPTED" ? { acceptedAt: at, etaMinutes: eta ?? o.etaMinutes } : {}),
       ...(res.status === "READY" ? { readyAt: at } : {}),
+      fail: null,
       ...(res.status === "COMPLETED" ? { completedAt: at, handoff: o.handoff && { ...o.handoff, waiting: false, via: "STORE" as const } } : {}),
     });
     void refresh(); // o que só o servidor sabe (código Pix liberado, previsão) entra no detalhe aberto sem esperar o ciclo
@@ -468,9 +506,19 @@ export function OrderBoard({
   async function pickCourier(o: BoardOrder, courierId: string | null) {
     const res = await runAction(() => assignCourierAction({ orderId: o.id, courierId }));
     // o que o entregador anterior contou não vale para o novo
-    if (res?.ok) patch(o.id, { courierId, courier: couriers.flatMap((c) => (c.id === courierId ? [{ name: c.name }] : []))[0] ?? null, handoff: o.handoff && { ...o.handoff, asked: null, leftWith: null }, track: null, offer: null });
+    if (res?.ok) patch(o.id, { courierId, courier: couriers.flatMap((c) => (c.id === courierId ? [{ name: c.name }] : []))[0] ?? null, handoff: o.handoff && { ...o.handoff, asked: null, leftWith: null }, track: null, offer: null, fail: o.fail?.state === "BACK" ? o.fail : null });
     version.current = null;
     void refresh();
+  }
+
+  // quem entrega não conseguiu: a resposta aparece na hora, e volta atrás se o servidor não aceitar
+  async function answerFail(o: BoardOrder, answer: FailAnswer) {
+    patch(o.id, failPatch(o, answer));
+    const res = await runAction(() => answerFailAction({ orderId: o.id, answer }));
+    if (!res?.ok) patch(o.id, { fail: o.fail, track: o.track, status: o.status, readyAt: o.readyAt, courierId: o.courierId, courier: o.courier, offer: o.offer });
+    version.current = null;
+    void refresh();
+    if (res?.ok) router.refresh();
   }
 
   const [toggling, startToggle] = useTransition();
@@ -672,7 +720,7 @@ export function OrderBoard({
         className="lg:hidden"
         value={tab}
         onSelect={(k) => setTab(k as Column)}
-        items={COLUMNS.map((c) => ({ key: c.key, label: c.short, count: byCol[c.key].length, alert: c.key === "NEW" || byCol[c.key].some((o) => askedHelp(o) || refusedText(o)) }))}
+        items={COLUMNS.map((c) => ({ key: c.key, label: c.short, count: byCol[c.key].length, alert: c.key === "NEW" || byCol[c.key].some((o) => askedHelp(o) || refusedText(o) || failWaits(o)) }))}
       />
 
       {/* colunas */}
@@ -704,6 +752,11 @@ export function OrderBoard({
                         }
                       : undefined
                   }
+                  onCancel={() => {
+                    setStopping(true);
+                    setSelected(o.id);
+                  }}
+                  onFail={answerFail}
                   onAdvance={advance}
                 />
               ))
@@ -773,12 +826,12 @@ export function OrderBoard({
       </p>
 
       {choosingPause && <PauseDialog onClose={closePause} onPick={(m) => applyAccepting(false, m)} />}
-      {sel && <OrderDialog o={sel} now={now} saving={saving === sel.id} picking={picking} storeCity={storeCity} service={service} onClose={closeOrder} onAdvance={advance} onCancel={cancel} onPixPaid={markPix} onReweigh={(x) => setWeighing({ id: x.id, status: x.status })} onDelete={team ? undefined : remove} couriers={couriers} callCourier={callCourier} onCourier={pickCourier} slug={slug} storeName={storeName} logoUrl={logoUrl} cnpj={cnpj} printHref={team ? `/equipe/${team}/pedido/${sel.id}/imprimir` : `/painel/pedidos/${sel.id}/imprimir`} />}
+      {sel && <OrderDialog o={sel} now={now} saving={saving === sel.id} picking={picking} stopping={stopping} onFail={answerFail} storeCity={storeCity} service={service} onClose={closeOrder} onAdvance={advance} onCancel={cancel} onPixPaid={markPix} onReweigh={(x) => setWeighing({ id: x.id, status: x.status })} onDelete={team ? undefined : remove} couriers={couriers} callCourier={callCourier} onCourier={pickCourier} slug={slug} storeName={storeName} logoUrl={logoUrl} cnpj={cnpj} printHref={team ? `/equipe/${team}/pedido/${sel.id}/imprimir` : `/painel/pedidos/${sel.id}/imprimir`} />}
       {toWeigh && <OrderWeighDialog key={`${toWeigh.id}-${toWeigh.status}`} o={toWeigh} onClose={closeWeigh} onConfirm={(w, confirmed) => weigh(toWeigh, w, confirmed)} />}
       {inDoubt && (
         <AskWindow
-          title="Concluir sem o código?"
-          text={`${inDoubt.courier?.name} está com este pedido e ainda não digitou o código do cliente. Confirme só se você sabe que ele chegou. Fica gravado que a loja confirmou.`}
+          title={notDelivered(inDoubt) ? "O pedido foi entregue?" : "Concluir sem o código?"}
+          text={notDelivered(inDoubt) ? `${inDoubt.courier?.name} avisou que não conseguiu entregar. Confirme só se você sabe que o pedido chegou ao cliente. Fica gravado que a loja confirmou.` : `${inDoubt.courier?.name} está com este pedido e ainda não digitou o código do cliente. Confirme só se você sabe que ele chegou. Fica gravado que a loja confirmou.`}
           yes="Sim, foi entregue"
           onAnswer={(yes) => void answerDoubt(inDoubt, yes)}
         />
@@ -794,6 +847,8 @@ function OrderCard({
   now,
   onOpen,
   onPick,
+  onCancel,
+  onFail,
   onAdvance,
   service = false,
   saving,
@@ -808,6 +863,9 @@ function OrderCard({
   onOpen: () => void;
   /** abre o pedido já na escolha de quem leva; sem ninguém para escolher, não vem */
   onPick?: () => void;
+  /** abre o pedido já nos motivos de cancelar */
+  onCancel: () => void;
+  onFail: (o: BoardOrder, answer: FailAnswer) => Promise<void>;
   onAdvance: (o: BoardOrder, eta?: number | null) => Promise<boolean>;
 }) {
   const [tapped, setBusy] = useState(false);
@@ -820,8 +878,10 @@ function OrderCard({
   const etaChip = (m: number) => (isDaysEta(m) ? daysText(m / MINUTES_PER_DAY) : `${m} min`);
   // agendado: não atrasa pela hora do pedido, e sim pela hora combinada
   const scheduled = isScheduled(o);
-  const due = scheduled && scheduleDue(o, new Date(now));
-  const late = orderLate(o, new Date(now));
+  // voltou para a loja: a previsão e a hora de preparar eram da primeira saída
+  const back = o.status === "ACCEPTED" && o.fail?.state === "BACK";
+  const due = !back && scheduled && scheduleDue(o, new Date(now));
+  const late = !back && orderLate(o, new Date(now));
   // com hora marcada ou para outro dia não há previsão a escolher
   const withEta = takesEta(o, new Date(now));
   const shown = o.items.slice(0, 3);
@@ -831,8 +891,17 @@ function OrderCard({
   const waiting = waitingFor(o);
   const refused = refusedText(o);
   const changed = payChangedText(o, now);
-  const arriving = o.status === "READY" && !help && Boolean(o.track?.arrivingAt);
+  const returning = o.status === "READY" && o.fail?.state === "RETURN";
+  const arriving = o.status === "READY" && !help && !o.fail && Boolean(o.track?.arrivingAt);
 
+  async function answer(a: FailAnswer) {
+    setBusy(true);
+    try {
+      await onFail(o, a);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function run(eta?: number) {
     setBusy(true);
     try {
@@ -914,12 +983,12 @@ function OrderCard({
         </div>
         {changed && <p className="mt-1 text-[12.5px] font-medium leading-snug text-amber-deep">{changed}</p>}
         {o.status === "ACCEPTED" && needsWeighing(o.items) && <p className="mt-1 text-[12.5px] text-fg-3">Valor aproximado · falta {byWeight(o.items) ? "pesar" : "medir"}</p>}
-        {o.status === "ACCEPTED" && scheduled && (
+        {o.status === "ACCEPTED" && !back && scheduled && (
           <p className={cn("mt-1 text-[12.5px]", due ? "font-semibold text-coral" : "text-fg-3")} role={due ? "status" : undefined}>
             {due ? (late ? "Passou da hora combinada" : "Hora de preparar") : "Avisamos você 45 min antes"}
           </p>
         )}
-        {o.status === "ACCEPTED" && o.etaMinutes && withEta && (
+        {o.status === "ACCEPTED" && !back && o.etaMinutes && withEta && (
           <p className={cn("mt-1 text-[12.5px]", late ? "font-semibold text-coral" : "text-fg-3")}>
             {isDaysEta(o.etaMinutes)
               ? `Aceito ${ago(o.acceptedAt ?? o.createdAt, now, o.tz)} · previsão ${etaText(o.acceptedAt, o.etaMinutes, o.tz)}${late ? " (passou do prazo)" : ""}`
@@ -929,6 +998,7 @@ function OrderCard({
       </button>
 
       {refused && <HelpStrip text={refused} onPick={onPick} className="mt-3.5" />}
+      <FailBox o={o} busy={busy} onAnswer={answer} onPick={onPick} onCancel={onCancel} className="mt-3.5" />
 
       {o.status === "NEW" ? (
         <div className="mt-3.5 grid gap-2">
@@ -962,6 +1032,21 @@ function OrderCard({
           >
             {lead ? <PackageCheck className="size-[18px]" /> : <ChefHat className="size-[18px]" />}
             {busy ? "Aceitando…" : withEta && eta ? `${lead ? "Aceitar encomenda" : "Aceitar"} · ${etaChip(eta)}` : scheduled ? "Aceitar agendamento" : "Aceitar pedido"}
+          </button>
+        </div>
+      ) : returning ? (
+        <div className="mt-2.5 grid gap-1">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => answer("BACK")}
+            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-ink text-[15px] font-semibold text-on-ink transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-60"
+          >
+            <Check className="size-[18px]" />
+            {busy ? "Salvando…" : "Recebi de volta"}
+          </button>
+          <button type="button" disabled={busy} onClick={() => answer("RETRY")} className="inline-flex min-h-11 w-full items-center justify-center rounded-full text-[14px] font-semibold text-fg-2 transition-colors hover:bg-hover disabled:opacity-60">
+            Tentar de novo
           </button>
         </div>
       ) : help ? (

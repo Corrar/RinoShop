@@ -7,7 +7,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { OrderStatus, Prisma, StaffRole } from "@prisma/client";
 import { getCurrentUser } from "./auth";
 import { db } from "./db";
-import { closeFail, deliveryFail, failSelect } from "./delivery-fail";
+import { GO_BACK, closeFail, deliveryFail, failSelect } from "./delivery-fail";
 import type { DeliveryFailView } from "./delivery-fail-text";
 import { doorPays } from "./door-payment";
 import type { PayWay } from "./door-payment-text";
@@ -340,10 +340,11 @@ export async function advanceDelivery(userId: string, orderId: string, from: Ord
   const done = () => db.order.count({ where: { id: orderId, status: "COMPLETED", courier: { userId } } });
   const o = await db.order.findFirst({
     where: { id: orderId, mode: "DELIVERY", status: { in: ["ACCEPTED", "READY"] }, courier: { userId, role: "COURIER", ...workingStaff() } },
-    select: { storeId: true, courierId: true },
+    select: { storeId: true, courierId: true, fail: { select: { answer: true } } },
   });
   if (!o && from === "READY" && (await done())) throw new DeliveredAlready();
   if (!o || (from !== "ACCEPTED" && from !== "READY")) throw new OrderError(NOT_YOURS);
+  if (o.fail?.answer === "RETURN") throw new OrderError(GO_BACK);
   if (from === "READY") {
     const c = await checkCode(orderId, code);
     if (c.result === "format") throw new CodeError("Digite os 6 números do código que o cliente recebeu.", c.triesLeft);
@@ -370,6 +371,7 @@ export async function askStoreToConfirm(userId: string, orderId: string, reason:
       data: { updatedAt: new Date() },
     });
     if (!count) throw new OrderError(NOT_YOURS);
+    if (await tx.deliveryFail.count({ where: { orderId, answer: "RETURN" } })) throw new OrderError(GO_BACK);
     const said = { askReason: reason, leftWith: reason === "LEFT_WITH" ? who : null };
     const first = await tx.orderHandoff.updateMany({ where: { orderId, via: null, askedAt: null }, data: { ...said, askedAt: new Date() } });
     if (!first.count && !(await tx.orderHandoff.updateMany({ where: { orderId, via: null }, data: said })).count) throw new OrderError("Este pedido não pede código. Toque em Marcar como entregue.");

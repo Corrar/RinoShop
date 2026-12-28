@@ -38,7 +38,8 @@ export function ShareAsk({ onYes, onNo }: { onYes: () => void; onNo: () => void 
 }
 
 export function TrackControls({ orderId, track, onChanged }: { orderId: string; track: DeliveryTrack; onChanged: () => Promise<void> }) {
-  const [told, setTold] = useState(false);
+  // vale até a próxima lista: "Não consegui entregar" desfaz este aviso no servidor
+  const [told, setTold] = useState<DeliveryTrack | null>(null);
   const [telling, setTelling] = useState(false);
   const [asking, setAsking] = useState(false);
   const [stopping, setStopping] = useState(false);
@@ -65,7 +66,7 @@ export function TrackControls({ orderId, track, onChanged }: { orderId: string; 
       const a = await arrivingAction({ orderId });
       return a.ok ? { ...a, message: "" } : a; // o cartão já conta que deu certo
     });
-    if (r?.ok) setTold(true);
+    if (r?.ok) setTold(track);
     setTelling(false);
     if (r?.ok) await onChanged().catch(() => {});
   }
@@ -93,7 +94,7 @@ export function TrackControls({ orderId, track, onChanged }: { orderId: string; 
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-1 border-t border-line pt-3">
-      {track.arriving || told ? (
+      {track.arriving || told === track ? (
         <p role="status" className="flex min-h-11 items-center gap-2 text-[14px] font-semibold leading-snug text-mint-deep">
           <Check className="size-[18px] shrink-0" aria-hidden /> O cliente sabe que você está chegando
         </p>

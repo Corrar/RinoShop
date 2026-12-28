@@ -8,6 +8,7 @@ import { getSettings } from "@/lib/settings";
 import { APPEAL_DAYS } from "@/lib/courier/cases";
 import { MAX_FIXES } from "@/lib/courier/check-view";
 import { ANSWER_BY } from "@/lib/courier/rules";
+import { FAIL_KEEP_DAYS } from "@/lib/delivery-fail";
 import { HANDOFF_KEEP_DAYS } from "@/lib/handoff";
 import { AI_CHECK_TEXT, DB_HISTORY_TEXT, DOCS_DELETE_TEXT, TERMS_UPDATED } from "@/lib/legal";
 
@@ -40,7 +41,8 @@ export default async function PrivacyPage() {
           <b>Código de entrega:</b> quando a loja aceita uma entrega, você recebe um código de 6 números para dizer a quem entrega.
           Ele não aparece no painel da loja nem para quem entrega e é apagado quando o pedido é entregue. Se o pedido fica com outra pessoa, quem entrega
           anota com quem ficou: aparece para você e a loja e sai em {HANDOFF_KEEP_DAYS} dias, junto com o código de pedido que não foi
-          entregue. Fica gravado quem confirmou a entrega e quando.
+          entregue. Fica gravado quem confirmou a entrega e quando. Quando a entrega não dá certo, o motivo que quem entrega escreveu fica com a loja
+          e é apagado quando o pedido termina (ou em {FAIL_KEEP_DAYS} dias).
         </li>
         <li>
           <b>Pedidos de orçamento:</b> o que você precisa, para quando, até 3 fotos (se quiser enviar), seu nome e WhatsApp, e a

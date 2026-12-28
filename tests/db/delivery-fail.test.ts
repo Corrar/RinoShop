@@ -21,7 +21,7 @@ const staff = await import("@/lib/staff");
 const { reportFailAction } = await import("@/app/motoboy/fail-actions");
 const { answerFailAction, cancelOrderAction } = await import("@/app/painel/pedidos/actions");
 const { answerFail, reportFail, purgeFails, FAIL_KEEP_DAYS } = await import("@/lib/delivery-fail");
-const { startShare, saveSpot } = await import("@/lib/track");
+const { arriving, startShare, saveSpot } = await import("@/lib/track");
 const orders = await import("@/lib/orders");
 const { subscribe } = await import("./courier-ops-kit");
 
@@ -124,6 +124,61 @@ describe("o entregador conta que não deu", () => {
     const r = await Promise.all([1, 2, 3, 4].map(() => reportFail(joao.id, o.id, "NO_ANSWER", "")));
     expect(r.filter((x) => x.first)).toHaveLength(1);
     expect((await row(o.id)).fail?.tries).toBe(1);
+  });
+});
+
+describe("a loja mandou voltar, e a tela do celular ficou velha", () => {
+  it("não conclui, com ou sem código, nem pede para a loja confirmar; se ela mudar de ideia, conclui", async () => {
+    const [o, plain] = [await order(), await order({ handoff: undefined })];
+    for (const { id } of [o, plain]) {
+      await report(id);
+      await answer(id, "RETURN");
+    }
+    await expect(staff.advanceDelivery(joao.id, plain.id, "READY")).rejects.toThrow(/voltar/);
+    await expect(staff.advanceDelivery(joao.id, o.id, "READY", CODE)).rejects.toThrow(/voltar/);
+    await expect(staff.advanceDelivery(joao.id, o.id, "READY", "000000")).rejects.toThrow(/voltar/);
+    await expect(staff.askStoreToConfirm(joao.id, o.id, "LEFT_WITH", "vizinha")).rejects.toThrow(/voltar/);
+    expect(await row(o.id)).toMatchObject({ status: "READY", fail: { answer: "RETURN" }, handoff: { misses: 0, askedAt: null } });
+    await answer(o.id, "RETRY");
+    expect(await staff.advanceDelivery(joao.id, o.id, "READY", CODE)).toBe("COMPLETED");
+  });
+  it("a resposta que chega no meio também vale", async () => {
+    const o = await order();
+    await report(o.id);
+    let late: Promise<unknown> = Promise.resolve();
+    await db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "Order" WHERE "id" = ${o.id} FOR UPDATE`;
+      late = staff.advanceDelivery(joao.id, o.id, "READY", CODE).catch((e: Error) => e);
+      await new Promise((r) => setTimeout(r, 300));
+      await tx.deliveryFail.update({ where: { orderId: o.id }, data: { answer: "RETURN" } });
+      await tx.order.update({ where: { id: o.id }, data: { updatedAt: new Date() } });
+    });
+    expect(await late).toBeInstanceOf(Error);
+    expect((await row(o.id)).status).toBe("READY");
+  });
+  it("o recado volta para quem escreveu, para corrigir sem perder", async () => {
+    const o = await order();
+    await report(o.id, "ADDRESS", "portão azul");
+    expect((await mine(o.id))?.fail).toEqual({ reason: "ADDRESS", state: "WAITING", note: "portão azul" });
+  });
+});
+
+describe("o que vinha de antes não volta a valer", () => {
+  it("\"Estou chegando\" é apagado; na outra tentativa avisa de novo. A posição ligada continua", async () => {
+    const o = await order();
+    await startShare(joao.id, o.id);
+    await arriving(joao.id, o.id);
+    await report(o.id);
+    expect((await row(o.id)).track).toMatchObject({ arrivingAt: null, spotAt: expect.any(Date) });
+    await answer(o.id, "RETRY");
+    expect((await seen(o.id)).track?.arrivingAt ?? null).toBeNull();
+    expect(await arriving(joao.id, o.id)).toEqual({ first: true });
+  });
+  it("agendado que voltou não recebe mais o lembrete de preparar", async () => {
+    const o = await order();
+    await report(o.id);
+    await answer(o.id, "BACK");
+    expect((await row(o.id)).storeRemindedAt).not.toBeNull();
   });
 });
 

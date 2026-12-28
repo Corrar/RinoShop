@@ -18,7 +18,7 @@ export const FAIL_LABEL: Record<FailReason, string> = {
 /** WAITING = a loja ainda não respondeu */
 export type FailState = "WAITING" | FailAnswer;
 /** Quem entrega. BACK não chega aqui: o pedido já saiu da lista dele */
-export type DeliveryFailView = { reason: FailReason; state: "WAITING" | "RETRY" | "RETURN" };
+export type DeliveryFailView = { reason: FailReason; /** o que ele mesmo escreveu, para corrigir sem perder */ note: string | null; state: "WAITING" | "RETRY" | "RETURN" };
 /** Quadro da loja */
 export type BoardFail = { reason: FailReason; note: string | null; state: FailState; tries: number };
 /** Cliente: o motivo só quando ele pode ajudar. Tentar de novo volta a ser uma entrega comum, e não aparece */

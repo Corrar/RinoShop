@@ -10,7 +10,7 @@ import { missingNumber } from "@/lib/maps-route";
 import type { Delivery } from "@/lib/staff";
 import { cn } from "@/lib/utils";
 import type { RiderPin } from "../rider-map";
-import { aimed, type Focus } from "./board";
+import { aimed, placeOf, toStore, type Focus } from "./board";
 import { CHECKING, riderLocator, toldStore, usable, type LocatorState } from "./locator";
 import { pill } from "./map-top";
 import { NavMap, type Stop } from "../nav/nav-map";
@@ -47,7 +47,9 @@ export function LiveMap({ router, ways, focus, pins, ride, center, top, bottom, 
   }, [router]);
 
   const [id, status, offer] = [focus?.d.id, focus?.d.status, Boolean(focus?.offer)];
-  useEffect(() => router.want(ways && id && status ? tripFor({ id, status }, offer, me) : null, ways && id && offer && me.fix ? { orderId: id, leg: "store", from: me.fix } : null), [router, ways, id, status, offer, me]);
+  const fail = focus?.d.fail ?? null;
+  const [reason, state] = [fail?.reason, fail?.state];
+  useEffect(() => router.want(ways && id && status ? tripFor({ id, status, fail: reason && state ? { reason, state, note: null } : null }, offer, me) : null, ways && id && offer && me.fix ? { orderId: id, leg: "store", from: me.fix } : null), [router, ways, id, status, reason, state, offer, me]);
 
   const route = useSyncExternalStore(router.subscribe, () => (id ? router.route(id) : null), () => null);
   const before = useSyncExternalStore(router.subscribe, () => (id && offer ? router.before(id) : null), () => null);
@@ -55,12 +57,12 @@ export function LiveMap({ router, ways, focus, pins, ride, center, top, bottom, 
   // saiu da loja: sem rota, ela também não importa mais
   const goingOut = status === "READY" && !offer && me.fix !== null && pins.some((p) => p.kind !== "store");
   // com rota, a casa (ou a loja) fica na ponta da linha
-  const end: RiderPin | null = !route || !focus ? null : leg?.startsWith("store") ? { id: `loja-${focus.store.slug}`, kind: "store", label: focus.store.name, ...route.to } : { id: focus.d.id, kind: "door", label: "Entrega", n: pins.find((p) => p.id === focus.d.id)?.n, ...route.to };
+  const end: RiderPin | null = !route || !focus ? null : toStore(leg) ? { id: `loja-${focus.store.slug}`, kind: "store", label: focus.store.name, ...route.to } : { id: focus.d.id, kind: "door", label: "Entrega", n: pins.find((p) => p.id === focus.d.id)?.n, ...route.to };
   // saindo de onde a pessoa está, só o destino: os outros pontos afastariam o mapa do caminho
   const shown = !end ? (goingOut ? pins.filter((p) => p.kind !== "store") : pins) : leg?.endsWith("me") ? [end] : [...pins.filter((p) => p.id !== end.id), end];
 
   const stops: Stop[] = ride ? aimed(ride, route?.to ?? null, leg) : shown.map(({ id, kind, label, n, lat, lng }) => ({ id, kind: kind === "store" ? "store" : "door", label, n, lat, lng }));
-  const target = status ? (status === "READY" ? "door" : "store") : null;
+  const target = focus ? placeOf(focus).kind : null;
   const button = (wide: boolean) => (
     <PositionButton
       wide={wide}
@@ -161,7 +163,7 @@ function PositionButton({ me, ways, wide = false, onOn, onOff }: { me: LocatorSt
 /** O que a pessoa lê antes de ligar. Sem a rota ligada, a posição não sai do aparelho */
 export const positionText = (ways: boolean) => (ways ? "Mostra onde você está e o caminho. Só você vê. Para traçar a rota, sua posição vai à Geoapify, sem o seu nome." : "Mostra onde você está no mapa. Só você vê.");
 
-const LEG: Record<Leg, string> = { "store:me": "Até a loja", "store:shop": "Até a loja", "door:me": "Até o cliente", "door:shop": "Da loja até o cliente" };
+const LEG: Record<Leg, string> = { "store:me": "Até a loja", "store:shop": "Até a loja", "door:me": "Até o cliente", "door:shop": "Da loja até o cliente", "back:me": "De volta à loja", "back:shop": "De volta à loja" };
 /** metros que faltam para quem navega; só o caminho da própria pessoa conta */
 export function useLeft(router: Router, id: string | null): number | null {
   return useSyncExternalStore(router.subscribe, () => (id && router.leg(id)?.endsWith("me") ? router.meters(id) : null), () => null);

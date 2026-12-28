@@ -10,11 +10,12 @@ import { answerText } from "@/lib/service-questions";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Bike, Check, ChefHat, Clock, MapPin, PackageCheck, Phone, ReceiptText, Stamp, Star, Store as StoreIcon, X } from "lucide-react";
+import { Bike, Check, ChefHat, Clock, MapPin, PackageCheck, Phone, ReceiptText, RotateCcw, Stamp, Star, Store as StoreIcon, X } from "lucide-react";
 import { daysText, etaText } from "@/lib/made-to-order";
 import { cancelMyOrder } from "@/app/(site)/pedido/[id]/actions";
 import { ORDER_PUSH } from "@/app/(site)/pedido/[id]/push-actions";
 import { changeText } from "@/lib/change-for";
+import type { CustomerFail } from "@/lib/delivery-fail-text";
 import { isPayWay, payChangeText, type PayChange } from "@/lib/door-payment-text";
 import { ORDER_WAIT_ALERT_MIN, orderStatusLabel } from "@/lib/constants";
 import { date, elapsedText, money } from "@/lib/format";
@@ -67,6 +68,8 @@ type Snapshot = {
   leftWith?: string | null;
   /** a caminho: aviso de "chegando" e última posição (null = nada a mostrar) */
   track?: OrderTrackView | null;
+  /** a entrega não deu certo, ou o pedido voltou para a loja (null = nada a mostrar; a cópia guardada antiga não tem) */
+  fail?: CustomerFail | null;
   /** forma de pagamento de agora: pode mudar na entrega, com a tela aberta */
   payment?: string | null;
   changeFor?: number | null;
@@ -273,6 +276,9 @@ export function OrderTracker({
 
   // encomenda: a loja ainda vai fazer (ou buscar); a previsão é uma data, não minutos
   const lead = snap.leadTimeDays ?? null;
+  // não deu certo: enquanto a loja resolve, a previsão e o "chegando" de antes não valem
+  const fail = open ? (snap.fail ?? null) : null;
+  const goingBack = fail !== null && fail.state !== "WAITING";
   const eta = snap.status === "ACCEPTED" ? etaText(snap.acceptedAt, snap.etaMinutes, tz) : null;
   // agendado: a loja confirma quando abrir e prepara na hora combinada
   const scheduled = snap.scheduledSlot ?? null;
@@ -280,21 +286,21 @@ export function OrderTracker({
   // hora marcada de serviço também vale mais que uma previsão em minutos
   const timed = isTimedSlot(order.preferredSlot);
   const slotWhen = orderSlotText({ preferredSlot: order.preferredSlot ?? null, slotMinutes: order.slotMinutes, professionalName: order.professionalName, tz }, new Date(now));
-  const when = scheduled ? slotText(scheduled, new Date(now), { tz }) : timed ? slotWhen : null;
+  const when = goingBack ? null : scheduled ? slotText(scheduled, new Date(now), { tz }) : timed ? slotWhen : null;
   const onTheWay = snap.status === "READY" && delivery;
-  const track = onTheWay ? (snap.track ?? null) : null;
+  const track = onTheWay && !goingBack && snap.track ? { ...snap.track, arrivingAt: fail ? null : snap.track.arrivingAt } : null;
   // a consulta traz a forma de agora; a página só sabe a de quando abriu
   const pay = snap.payment === undefined ? { payment: order.payment, changeFor: order.changeFor } : { payment: snap.payment, changeFor: snap.changeFor ?? null };
   const paidOtherWay = snap.status !== "CANCELLED" && snap.payChange && isPayWay(pay.payment) && snap.payChange.from !== pay.payment ? `O pagamento mudou ${payChangeText(snap.payChange.from, pay.payment)}.` : null;
-  const codeCard = open && snap.code ? <CodeCard code={snap.code} strong={onTheWay} /> : null;
+  const codeCard = open && snap.code ? <CodeCard code={snap.code} strong={onTheWay && !goingBack} /> : null;
   const steps: { key: string; label: string; at: string | null; icon: typeof Bike; hint?: string; note?: string }[] = [
     { key: "NEW", label: lead ? "Encomenda enviada" : scheduled ? "Pedido agendado enviado" : "Pedido enviado", at: order.createdAt, icon: ReceiptText },
     {
       key: "ACCEPTED",
-      label: lead ? "A loja confirmou e está preparando" : order.service || (scheduled && !due) ? "Loja confirmou o pedido" : "Loja aceitou e está preparando",
+      label: goingBack ? "Loja aceitou o pedido" : lead ? "A loja confirmou e está preparando" : order.service || (scheduled && !due) ? "Loja confirmou o pedido" : "Loja aceitou e está preparando",
       at: snap.acceptedAt,
       icon: lead ? PackageCheck : order.service ? Clock : ChefHat,
-      hint: when && !lead ? `Para ${when}` : eta ? `Previsão: ${eta}` : undefined,
+      hint: when && !lead ? `Para ${when}` : eta && !goingBack ? `Previsão: ${eta}` : undefined,
     },
     {
       key: "READY",
@@ -340,6 +346,8 @@ export function OrderTracker({
           <p className="text-[12.5px] sm:text-[13px] text-fg-2">Feito {date(order.createdAt, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: tz })}</p>
         </div>
       </header>
+
+      {fail && <FailCard fail={fail} wa={wa} phone={order.store.phone} />}
 
       {/* a caminho, é a primeira coisa que a pessoa procura; antes disso, o Pix e os avisos vêm primeiro */}
       {onTheWay && codeCard}
@@ -390,7 +398,7 @@ export function OrderTracker({
         ) : (
           <>
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[18px] sm:text-[19px] font-semibold tracking-[-0.01em] text-ink">{orderStatusLabel(snap.status, order.mode, order.service, Boolean(lead), scheduled !== null && !due)}</p>
+              <p className="text-[18px] sm:text-[19px] font-semibold tracking-[-0.01em] text-ink">{goingBack ? (fail.state === "BACK" ? "De volta à loja" : "Voltando para a loja") : orderStatusLabel(snap.status, order.mode, order.service, Boolean(lead), scheduled !== null && !due)}</p>
               {open && <span className="live-pulse mr-1" role="img" aria-label="Atualizando ao vivo" title="Atualizando ao vivo" />}
             </div>
             {snap.status === "NEW" && !stalled && (
@@ -658,6 +666,48 @@ function RateCard({ orderId, token, storeName, needsLogin }: { orderId: string; 
         ))}
       </span>
     </div>
+  );
+}
+
+/** A entrega não deu certo por enquanto: o que houve e como falar com a loja */
+function FailCard({ fail, wa, phone }: { fail: CustomerFail; wa: string | null; phone: string | null }) {
+  const reach = Boolean(wa || phone);
+  const solve = "A loja vai resolver com você.";
+  const [title, text] =
+    fail.state === "BACK"
+      ? ["O pedido voltou para a loja", "Fale com a loja para combinar."]
+      : fail.state === "RETURN"
+        ? ["O pedido está voltando para a loja", "Fale com a loja para combinar."]
+        : fail.reason === "NO_ANSWER"
+          ? ["Quem entrega não conseguiu falar com você", "Atenda o telefone ou fale com a loja."]
+          : fail.reason === "ADDRESS"
+            ? ["Quem entrega não achou o endereço", "Fale com a loja para explicar onde fica."]
+            : ["A entrega não deu certo por enquanto", solve];
+  const button = "press inline-flex min-h-11 flex-auto items-center justify-center gap-2 rounded-full px-4 py-1.5 text-[14px] font-semibold leading-tight";
+  return (
+    <section className="rounded-[20px] sm:rounded-[22px] bg-amber-soft p-4 sm:p-5 text-amber-deep shadow-float">
+      <div role="status" className="flex items-start gap-2.5">
+        {fail.state === "WAITING" ? <Bike aria-hidden className="mt-0.5 size-5 shrink-0" /> : <RotateCcw aria-hidden className="mt-0.5 size-5 shrink-0" />}
+        <div className="min-w-0">
+          <p className="text-[17px] sm:text-[18px] font-semibold leading-snug tracking-[-0.01em] text-balance">{title}</p>
+          <p className="mt-0.5 text-[14px] leading-snug">{reach ? text : solve}</p>
+        </div>
+      </div>
+      {reach && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {wa && (
+            <a href={wa} target="_blank" rel="noopener noreferrer" className={cn(button, "bg-ink text-on-ink")}>
+              <WhatsAppIcon className="size-4 text-[#25D366]" /> Falar com a loja
+            </a>
+          )}
+          {phone && (
+            <a href={`tel:${phone.replace(/\D/g, "")}`} className={cn(button, "border-[1.5px] border-amber-deep")}>
+              <Phone className="size-4" /> Ligar
+            </a>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 
