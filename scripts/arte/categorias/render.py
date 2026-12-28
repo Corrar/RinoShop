@@ -1,6 +1,6 @@
 # Figuras 3D das categorias. O ambiente é o mesmo de ../atalhos.py (bpy, scikit-image, scipy), mais Pillow.
 # python render.py <slug> <tamanho> <amostras>   (as do app: 528 64)
-# Sai em out/: <slug>.png, a prova nos dois temas e <slug>.webp, que vai para public/icons/categoria-<slug>.webp
+# Sai em out/: <slug>.png, a prova nos dois temas e <slug>.webp, que vai para public/icons/categoria-<slug>.webp (as peças perfil-*: public/icons/<slug>.webp)
 import sys, importlib.util, fcntl, time, os
 H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, H); import kit
 slug, tam, am = sys.argv[1], int((sys.argv[2:] or [300])[0]), int((sys.argv[3:] or [48])[0]); random = kit.random; random.seed(7)

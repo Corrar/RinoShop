@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { blankEntry, pageAddress, stepsBackInApp, stepsToLeave } from "@/lib/nav-history";
+import { blankEntry, leadsTo, pageAddress, stepsBackInApp, stepsToLeave } from "@/lib/nav-history";
 
 const at = (path: string) => new URL(path, "https://vitraa.teste");
 
@@ -9,6 +9,17 @@ describe("pageAddress", () => {
     expect(pageAddress(at("/buscar?q=lanche%20da%20casa"))).toBe(pageAddress(at("/buscar?q=lanche+da+casa")));
     expect(pageAddress(at("/loja/ana#avaliacoes"))).toBe("/loja/ana");
     expect(pageAddress(at("/buscar?q=pizza"))).not.toBe(pageAddress(at("/buscar?q=lanche")));
+  });
+});
+
+describe("leadsTo", () => {
+  const goes = (href: string, ...paths: string[]) => leadsTo(paths.map((p) => at(p).href), paths.length - 1, href);
+  it("a volta com nome só usa o histórico quando a página anterior é a do nome", () => {
+    expect(goes("/perfil", "/", "/perfil", "/perfil?aba=dados")).toBe(true);
+    expect(goes("/perfil", "/perfil", "/perfil?aba=seguranca", "/perfil?aba=seguranca#excluir")).toBe(true);
+    expect(goes("/perfil", "/perfil", "/excluir-conta", "/perfil?aba=seguranca")).toBe(false);
+    expect(goes("/perfil", "/perfil?aba=app", "/perfil?aba=dados")).toBe(false);
+    expect(goes("/perfil", "/perfil?aba=dados")).toBe(false);
   });
 });
 

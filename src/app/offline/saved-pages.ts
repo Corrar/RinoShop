@@ -29,7 +29,7 @@ export async function readSavedPages(): Promise<{ path: string; title: string }[
   for (const req of await cache.keys()) {
     const res = await cache.match(req);
     const title = res?.headers.get("x-vitraa-titulo");
-    if (title) out.push({ path: new URL(req.url).pathname, title: storeName(plain(decodeURIComponent(title))) });
+    if (title) out.push({ path: new URL(req.url).pathname + new URL(req.url).search, title: storeName(plain(decodeURIComponent(title))) });
   }
   return out;
 }

@@ -38,6 +38,15 @@ export function stepsToLeave(urls: (string | null)[], index: number): number {
   return 0;
 }
 
+/** A página a que a volta leva é `href`? (uma seta "Voltar para o Perfil" não pode levar a outro lugar) */
+export function leadsTo(urls: (string | null)[], index: number, href: string): boolean {
+  const steps = stepsToLeave(urls, index);
+  const url = steps ? urls[index - steps] : null;
+  if (!url) return false;
+  const to = new URL(url);
+  return pageAddress(to) === pageAddress(new URL(href, to));
+}
+
 function readDepth(): number {
   try {
     return Number(window.sessionStorage.getItem(KEY)) || 0;
@@ -69,11 +78,13 @@ export function resetInAppHistory() {
  * Quantas entradas do histórico levam à página anterior do próprio Vitraa (0 = abriu o link direto, não há).
  * Quase sempre 1. Uma âncora (#avaliacoes) ou uma janela que deixou a entrada dela para trás são a mesma
  * página: voltar só uma parecia não fazer nada.
+ * `only`: vale só se a página anterior for esta (navegador que não conta a história segue como sempre).
  */
-export function stepsBackInApp(): number {
+export function stepsBackInApp(only?: string): number {
   if (typeof window === "undefined") return 0;
   // Navigation API (Chrome, Edge, Safari 26+): só conta entradas do mesmo site
   const nav = navigationApi();
+  if (only && nav?.entries && nav.currentEntry && !leadsTo(nav.entries().map((e) => e.url), nav.currentEntry.index, only)) return 0;
   if (nav?.entries && nav.currentEntry) return stepsToLeave(nav.entries().map((e) => e.url), nav.currentEntry.index);
   if (nav && typeof nav.canGoBack === "boolean") return nav.canGoBack ? 1 : 0;
   // a entrada de uma janela ou das etapas de um formulário é desta mesma página

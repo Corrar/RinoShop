@@ -8,11 +8,12 @@ import { cn } from "@/lib/utils";
 const PEEK_FROM = 260;
 
 /** Como o cabeçalho aparece no celular em cada rota */
-export type HeaderMode = "start" | "home" | "search" | "none";
+export type HeaderMode = "start" | "home" | "search" | "top" | "none";
 
 export function headerModeFor(pathname: string): HeaderMode {
   if (pathname === "/") return "start";
   if (pathname.startsWith("/buscar")) return "search";
+  if (pathname === "/perfil") return "top";
   if (pathname.startsWith("/categoria/") || pathname.startsWith("/loja/")) return "none";
   return "home";
 }
@@ -23,7 +24,8 @@ export function headerModeFor(pathname: string): HeaderMode {
  * - publica a altura real em `--site-header-h` (as barras de filtro grudam logo abaixo);
  * - celular: "home" = saudação/endereço + busca (a busca recolhe ao rolar para baixo);
  *   "start" = só o endereço (a busca grande fica na página, embaixo da saudação; a do
- *   cabeçalho aparece ao rolar de volta para cima); "search" = só a busca; "none" = oculto (categoria e loja têm topo próprio);
+ *   cabeçalho aparece ao rolar de volta para cima); "search" = só a busca; "top" = só o endereço, sem busca (Perfil);
+ *   "none" = oculto (categoria e loja têm topo próprio);
  * - desktop: sempre a barra única `desktop`.
  * O cabeçalho é `fixed` com um espaçador de altura constante: recolher não muda o
  * fluxo da página (evita o "pula-pula" do scroll anchoring).
@@ -104,13 +106,13 @@ export function HeaderShell({
 
   return (
     <>
-      {/* espaçador = altura do cabeçalho aberto (celular: 48 no "start", 48 + 56 no "home", 60 no "search"; desktop 72),
+      {/* espaçador = altura do cabeçalho aberto (celular: 48 no "start" e no "top", 48 + 56 no "home", 60 no "search"; desktop 72),
           mais a margem da barra do sistema quando o app desenha por trás dela */}
       <div
         aria-hidden
         className={cn(
           "shrink-0 md:h-[calc(72px+env(safe-area-inset-top))]",
-          mode === "start"
+          mode === "start" || mode === "top"
             ? "h-[calc(48px+env(safe-area-inset-top))]"
             : mode === "home"
             ? "h-[calc(104px+env(safe-area-inset-top))]"
@@ -131,13 +133,14 @@ export function HeaderShell({
         className={cn(
           "fixed inset-x-0 top-0 z-40 bg-bg/90 pt-[env(safe-area-inset-top)] backdrop-blur-md lg:left-[232px]",
           mode === "none" && "max-md:hidden",
+          mode === "top" && "top-over-stage",
           mode === "home" && isCollapsed && "shadow-[0_1px_0_var(--color-line)]",
         )}
       >
         <div className="hidden md:block">{desktop}</div>
         <div className="md:hidden">
-          {(mode === "home" || mode === "start") && mobileTop}
-          <div
+          {(mode === "home" || mode === "start" || mode === "top") && mobileTop}
+          {mode !== "top" && <div
             className={cn(
               "grid grid-cols-[minmax(0,1fr)]",
               slides && "transition-[grid-template-rows,opacity] duration-300 ease-soft motion-reduce:transition-none",
@@ -148,7 +151,7 @@ export function HeaderShell({
             <div className={cn("min-h-0", isCollapsed && "overflow-hidden")}>
               <div className={cn("px-4", mode === "search" ? "py-2" : "pb-2 pt-1")}>{search}</div>
             </div>
-          </div>
+          </div>}
         </div>
       </header>
     </>

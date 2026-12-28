@@ -24,7 +24,7 @@ describe("cópia guardada: o que a faixa diz", () => {
   });
   it("telas da conta só são guardadas sozinhas com login", () => {
     expect(warmPaths(false)).not.toContain("/perfil");
-    expect(warmPaths(true)).toContain("/favoritos");
+    expect(warmPaths(true)).toEqual(expect.arrayContaining(["/favoritos", "/perfil?aba=dados", "/perfil?aba=enderecos"]));
   });
 });
 
@@ -33,6 +33,8 @@ describe("endereço a guardar", () => {
     expect(pageToSave("/loja/x", "?from=QR&t=1")).toBe("/loja/x");
     expect(pageToSave("/pedido/p1", "?t=a%2Bb&guardado=sim")).toBe("/pedido/p1?t=a%2Bb");
     expect(pageToSave("/orcamento/o1", "")).toBe("/orcamento/o1");
+    expect(pageToSave("/perfil", "?aba=enderecos")).toBe("/perfil?aba=enderecos");
+    expect(pageToSave("/perfil", "?aba=seguranca")).toBe("/perfil");
   });
 });
 
