@@ -1,4 +1,5 @@
 import { ChevronDown, Scale } from "lucide-react";
+import { DUTY_TITLE, STORE_DUTY_TEXT } from "@/lib/legal";
 
 export const BEFORE_HIRING = [
   "Quem contrata é você. O Vitraa só aproxima.",
@@ -8,15 +9,22 @@ export const BEFORE_HIRING = [
   "Nunca fique com a CNH de ninguém.",
 ];
 
-const list = (
+const points = (items: readonly string[], boldFirst = false) => (
   <ul className="grid gap-2.5">
-    {BEFORE_HIRING.map((t, i) => (
+    {items.map((t, i) => (
       <li key={t} className="flex items-start gap-3 text-[14px] leading-snug text-fg">
         <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-ink" aria-hidden />
-        <span className={i === 0 ? "font-semibold text-ink" : undefined}>{t}</span>
+        <span className={boldFirst && i === 0 ? "font-semibold text-ink" : undefined}>{t}</span>
       </li>
     ))}
   </ul>
+);
+const list = (
+  <>
+    {points(BEFORE_HIRING, true)}
+    <h3 className="mb-2.5 mt-4 border-t border-line pt-4 text-[15px] font-semibold text-ink">{DUTY_TITLE}</h3>
+    {points(STORE_DUTY_TEXT)}
+  </>
 );
 
 /** Bloco "Antes de contratar": aberto na entrada, fechado depois que a loja já está na rede */

@@ -7,7 +7,7 @@ import { servedCityBySlug } from "@/lib/served-cities";
 import { getSettings } from "@/lib/settings";
 import { phoneDigits } from "@/lib/utils";
 import type { Why } from "./auto-check/decide";
-import { approvedByAgent, turnsOf, type Turn } from "./auto-check/state";
+import { approvedByAgent, BLOCKS, turnsOf, type Turn } from "./auto-check/state";
 import { CASE_BAN } from "./cases";
 import { isAdmin } from "./check";
 import { storeUnpaidLock } from "./day";
@@ -132,7 +132,7 @@ async function clashes(now: Date): Promise<ClashRow[]> {
     if (!hash) continue;
     const [other, ban] = await Promise.all([
       db.courierProfile.findFirst({ where: { cpfHash: hash, id: { not: p.id } }, select: { id: true, publicName: true, legalName: true } }),
-      db.courierBan.findFirst({ where: { cpfHash: hash, until: { gt: now } }, select: { reason: true } }),
+      db.courierBan.findFirst({ where: { cpfHash: hash, until: { gt: now }, ...BLOCKS }, select: { reason: true } }),
     ]);
     if (other || ban) rows.push({ profileId: p.id, name: nameOf(p), at: list.find((e) => e.profileId === p.id)!.createdAt.toISOString(), banned: ban !== null, banReason: ban && banText(ban.reason), otherProfileId: other?.id ?? null, otherName: other ? nameOf(other) : null });
   }

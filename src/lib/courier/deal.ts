@@ -8,10 +8,11 @@ import { phone as phoneText } from "@/lib/format";
 import { inBackground } from "@/lib/google-wallet-sync";
 import { retryLockConflict } from "@/lib/lock-retry";
 import { lockStore } from "@/lib/product-import-save";
+import { rateLimit } from "@/lib/rate-limit";
 import { phoneDigits } from "@/lib/utils";
 import { buildContract, MODEL_VERSION, termsHash } from "./contract";
 import {
-  contractData, crosses, daysOf, DEAL_SEALED, dealUntil, fail, forgetContract, fullStarts, isBusy, isClosed, jobOpen, missingFor, nameOf, NO_CONTRACT, openJobWhere, pairProblem, takenPlaces, UNDO_MS, UNDONE_EVENT,
+  bikeIn, contractData, crosses, daysOf, DEAL_SEALED, dealUntil, fail, forgetContract, fullStarts, isBusy, isClosed, jobOpen, missingFor, nameOf, NO_CONTRACT, openJobWhere, pairProblem, storeLooksAgain, takenPlaces, UNDO_MS, UNDONE_EVENT,
 } from "./deal-view";
 import { confirmedBy, storeCanHire } from "./gate";
 import { announce } from "./notify";
@@ -43,6 +44,7 @@ const STALE = "O combinado mudou. Confira de novo.";
 const JOB_GONE = "Esta vaga não está mais aberta.";
 const DAY_FULL = "Esta vaga já foi preenchida nesse dia.";
 const NOT_FOUND = "Combinado não encontrado.";
+const TEXT_CHANGED = "Você aceitou. O texto do contrato mudou depois do convite. Falta a loja ler e confirmar.";
 const SHOP_LOOKS = "Você aceitou. Sua moto ou seu cadastro mudou depois do convite. Falta a loja confirmar.";
 
 class Refusal extends Error {
@@ -107,12 +109,6 @@ const signature = (i: { side: Side; version: number; hash: string; tz: string; s
   side: i.side, version: i.version, termsHash: i.hash, userId: i.sign.userId, confirmedBy: i.by, readAt: i.sign.readAt, acceptedAt: i.now, tz: i.tz,
   evidenceSealed: seal(JSON.stringify({ name: i.who.name, cpf: i.who.cpf, ip: String(i.sign.evidence.ip).slice(0, 64), userAgent: String(i.sign.evidence.userAgent).slice(0, 400), ...(i.saw ? { bike: i.saw } : {}) }), DEAL_SEALED.evidence),
 });
-/** Modelo e placa que vão no contrato; null = vai com a moto da loja */
-const bikeIn = (t: DealTerms, p: CourierProfile) => (t.bike === "COURIER" ? `${p.bikeModel.trim()}, ${p.plate}` : null);
-const sawBike = (evidenceSealed: string): string | null => {
-  const text = open(evidenceSealed, DEAL_SEALED.evidence);
-  return text ? ((JSON.parse(text) as { bike?: string }).bike ?? null) : null;
-};
 const courierSigner = (p: CourierProfile): Signer => ({ name: p.legalName, cpf: open(p.cpfSealed, SEALED.cpf) });
 
 /** Formulário da loja → termos. O erro volta por campo e nunca repete o que foi digitado */
@@ -379,11 +375,25 @@ function overReason(d: Prisma.CourierDealGetPayload<typeof DEAL>, side: Side): n
   refuse("Este combinado foi desmarcado.", "EXPIRED");
 }
 
+/**
+ * O texto do contrato mudou com a proposta em pé: ela passa para o texto novo, numa versão nova, e as assinaturas do antigo
+ * deixam de valer. Quem é da vez lê e aceita, e depois o outro. Assim ninguém fica preso nem assina o que não leu.
+ */
+async function newModel(dealId: string, side: Side, userId: string, now: Date): Promise<Extract<Result, { ok: false }> | null> {
+  const { count } = await db.courierDeal.updateMany({
+    where: { id: dealId, status: "PROPOSED", waitingFor: side, modelVersion: { not: MODEL_VERSION }, expiresAt: { gt: now }, ...(side === "STORE" ? { store: { ownerId: userId } } : { profile: { userId } }) },
+    data: { modelVersion: MODEL_VERSION, version: { increment: 1 } },
+  });
+  return count ? fail("O texto do contrato mudou. Leia de novo antes de aceitar.", "STALE") : null;
+}
+
 /** O motoboy propõe outro valor no convite, uma vez só. A versão sobe, e quem decide passa a ser a loja */
 export async function counterDeal(profileId: string, dealId: string, i: { version: number; dailyCents?: number; perCents?: number }, sign: Sign, now: Date): Promise<Result> {
   const signed = await checkSign(sign, now);
   if (!signed.ok) return signed;
   if (!goodId(dealId)) return fail(NOT_FOUND, "NOT_FOUND");
+  const reread = await newModel(dealId, "COURIER", sign.userId, now);
+  if (reread) return reread;
   let sent = false;
   const r = await run(async (tx) => {
     sent = false;
@@ -436,6 +446,8 @@ export async function acceptDeal(
   if (!signed.ok) return signed;
   const ids = await partiesOf(i.dealId);
   if (!ids?.storeId || !ids.profileId) return fail(NOT_FOUND, "NOT_FOUND");
+  const reread = await newModel(i.dealId, i.side, sign.userId, now);
+  if (reread) return reread;
   const { storeId, profileId, jobId } = ids;
   let did: "CLOSED" | "PASSED" | "CHANGED" | null = null;
   let dayIds: string[] = [];
@@ -474,7 +486,7 @@ export async function acceptDeal(
 
     const other = signedBy(i.side === "STORE" ? "COURIER" : "STORE");
     // a loja contrata vendo a moto e o que falta: se piorou depois da assinatura dela, ela confere antes de fechar
-    const worse = i.side === "COURIER" && other !== undefined && (missingFor(profile, terms.bike).missing.some((k) => !d.missingAck.includes(k)) || (sawBike(other.evidenceSealed) ?? bikeIn(terms, profile)) !== bikeIn(terms, profile));
+    const worse = i.side === "COURIER" && other !== undefined && storeLooksAgain(d.missingAck, other.evidenceSealed, terms, profile);
     const version = worse ? d.version + 1 : d.version;
     const who = i.side === "STORE" ? { name: entry.signerName, cpf: open(entry.signerCpfSealed, SEALED.cpf) } : courierSigner(profile);
     const saw = i.side === "STORE" ? bikeIn(terms, profile) : null;
@@ -486,8 +498,10 @@ export async function acceptDeal(
     }
     if (!other) {
       await tx.courierDeal.update({ where: { id: d.id }, data: { missingAck, waitingFor: i.side === "STORE" ? "COURIER" : "STORE", expiresAt: dealUntil(d.job?.kind ?? "INVITE", terms, now) } });
-      did = "PASSED";
-      return { dealId: d.id, closed: false };
+      // a loja assinou a versão logo antes desta: só o texto do contrato mudou (newModel)
+      const text = i.side === "COURIER" && d.signatures.some((s) => s.side === "STORE" && s.version === d.version - 1);
+      did = text ? "CHANGED" : "PASSED";
+      return { dealId: d.id, closed: false, ...(text && { message: TEXT_CHANGED }) };
     }
 
     const courierAt = i.side === "COURIER" ? now : other.acceptedAt;
@@ -612,16 +626,32 @@ const safetySchema = z
   })
   .refine((v) => !v.contactName || (v.contactPhone.length >= 10 && v.contactPhone.length <= 11), { path: ["contactPhone"], message: "Informe o telefone com DDD." })
   .refine((v) => !v.contactPhone || v.contactName, { path: ["contactName"], message: "Informe o nome do contato." });
+const sealContact = (v: { contactName: string; contactPhone: string }) => (v.contactName ? seal(`${v.contactName}, ${phoneText(v.contactPhone)}`, SEALED.emergency) : null);
 
 /**
  * Contato de emergência, seguro e INSS (cláusula 11), perguntados no primeiro aceite do motoboy. Tudo pode ficar
- * em branco: o contrato diz "não informou". Chamar ANTES de applyToJob, counterDeal ou acceptDeal.
+ * em branco: o contrato diz "não informou". Quem já tinha guardado o contato no Perfil não o perde por isso. Chamar ANTES de applyToJob, counterDeal ou acceptDeal.
  */
 export async function saveSafety(profileId: string, input: unknown): Promise<Result> {
   const r = safetySchema.safeParse(input);
   if (!r.success) return { ok: false, message: "Confira os campos marcados.", errors: z.flattenError(r.error).fieldErrors as Record<string, string[]> };
-  const { contactName, contactPhone, insurance, inss } = r.data;
-  const emergencySealed = contactName ? seal(`${contactName}, ${phoneText(contactPhone)}`, SEALED.emergency) : null;
+  const { insurance, inss } = r.data;
+  const emergencySealed = sealContact(r.data);
+  if (!emergencySealed && (await db.courierProfile.updateMany({ where: { id: profileId, insurance: null }, data: { insurance, inss } })).count) return { ok: true };
   const { count } = await db.courierProfile.updateMany({ where: { id: profileId }, data: { emergencySealed, insurance, inss } });
   return count ? { ok: true } : fail("Cadastro não encontrado.", "NOT_FOUND");
+}
+
+/**
+ * Só o contato de emergência, pelo Perfil de quem está na conta; null apaga. Vale para os próximos contratos: o fechado
+ * tem o texto dele guardado. Não mexe em seguro e INSS, que o primeiro aceite ainda pergunta.
+ */
+export async function saveEmergency(userId: string, input: unknown): Promise<Result> {
+  const r = safetySchema.safeParse(input ?? {});
+  const errors = !r.success ? (z.flattenError(r.error).fieldErrors as Record<string, string[]>) : input && !r.data.contactName ? { contactName: ["Informe o nome do contato."] } : null;
+  if (!r.success || errors) return { ok: false, message: "Confira os campos marcados.", errors: errors ?? {} };
+  const limit = await rateLimit(`courier-emergency:${userId}`, 10, 24 * 60 * 60);
+  if (!limit.ok) return fail("Você já mudou o contato várias vezes hoje. Tente de novo amanhã.", "LIMIT");
+  const { count } = await db.courierProfile.updateMany({ where: { userId }, data: { emergencySealed: sealContact(r.data) } });
+  return count ? { ok: true, message: input ? "Contato guardado." : "Contato apagado." } : fail("Cadastro não encontrado.", "NOT_FOUND");
 }

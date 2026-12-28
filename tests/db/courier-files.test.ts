@@ -278,7 +278,7 @@ describe("rotas", () => {
     const bad = await post(form("CNH", Buffer.from("<html><script>1</script></html>")));
     expect([bad.status, (await bad.json()).ok]).toEqual([400, false]);
     const good = await post(form("CNH", pdf()));
-    expect([good.status, await good.json()]).toEqual([200, { ok: true, kind: "CNH", size: pdf().length }]);
+    expect([good.status, await good.json()]).toEqual([200, { ok: true, kind: "CNH", size: pdf().length, sent: false }]);
     expect(await db.courierFile.count({ where: { profileId: profile.id } })).toBe(1);
   });
 

@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { PDF_MAX_BYTES, saveCourierFile, SEND_KINDS } from "@/lib/courier/files";
+import { resendIfDone } from "@/lib/courier/profile";
 import type { FailCode } from "@/lib/courier/types";
 import { db } from "@/lib/db";
-import { rateLimit, waitText } from "@/lib/rate-limit";
+import { clientIp, rateLimit, waitText } from "@/lib/rate-limit";
 import { MAX_UPLOAD_BYTES } from "@/lib/upload-limits";
 
-/** a conferência automática do arquivo de quem já está na rede roda depois da resposta, na mesma função */
+/** a conferência automática do arquivo de quem já está na rede roda depois da resposta, na mesma função, e a do cadastro reenviado também */
 export const maxDuration = 300;
 
 /** envios por hora, por conta: sobra para repetir foto tremida */
@@ -49,5 +50,10 @@ export async function POST(request: Request) {
   const r = await saveCourierFile(profile.id, kind, new Uint8Array(await file.arrayBuffer()));
   const status: Partial<Record<FailCode, number>> = { NOT_FOUND: 404, NOT_ALLOWED: 409 };
   if (!r.ok) return no(r.message, (r.code && status[r.code]) ?? 400);
-  return NextResponse.json({ ok: true, kind: r.kind, size: r.size }, { headers: { "Cache-Control": "no-store" } });
+  // era o último arquivo de uma correção: o cadastro volta sozinho. Se não der, o arquivo já está guardado e fica o botão
+  const sent = await resendIfDone(profile.id, await clientIp(request.headers), new Date()).catch((e) => {
+    console.error("rede de motoboys: reenvio", e instanceof Error ? e.message : "erro");
+    return false;
+  });
+  return NextResponse.json({ ok: true, kind: r.kind, size: r.size, sent }, { headers: { "Cache-Control": "no-store" } });
 }

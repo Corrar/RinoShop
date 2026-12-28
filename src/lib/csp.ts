@@ -9,6 +9,7 @@ import { WINDOWS_APP_ORIGINS } from "./printer/windows-app";
  * - style-src mantém 'unsafe-inline': o React usa style="" (cor da marca da loja,
  *   barras de progresso), e nonce não cobre atributos de estilo.
  * - img-src: só o próprio site, o nosso storage e os mapas do OpenStreetMap.
+ * - connect-src: os blocos do mapa de quem entrega (OpenFreeMap), que o MapLibre baixa. O worker dele sai do próprio site.
  * - frame-src: só o quadro oficial do Instagram (posts na página da loja).
  * - connect-src: o Vitraa Impressora, programa que a loja instala no Windows (só dentro do próprio computador). Vale em
  *   todas as páginas porque quem entra na conta chega ao painel sem carregar a página de novo, com a política da primeira.
@@ -27,7 +28,7 @@ export function buildCsp(nonce: string, dev = process.env.NODE_ENV !== "producti
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: ${blobImgSrc()} https://tile.openstreetmap.org${meta ? " https://www.facebook.com" : ""}`,
     "font-src 'self' data:",
-    `connect-src 'self' ${WINDOWS_APP_ORIGINS.join(" ")}${meta ? META_CONNECT : ""}${dev ? " ws: wss:" : ""}`,
+    `connect-src 'self' ${WINDOWS_APP_ORIGINS.join(" ")} https://tiles.openfreemap.org${meta ? META_CONNECT : ""}${dev ? " ws: wss:" : ""}`,
     `frame-src https://www.instagram.com${meta ? META_FRAMES : ""}`,
     "worker-src 'self'",
     "manifest-src 'self'",

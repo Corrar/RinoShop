@@ -6,6 +6,15 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { payChangeOf, type BoardPayChange } from "./door-payment-text";
+import { boardHandoff, boardHandoffSelect, closeHandoff, openHandoff, type ConfirmedBy } from "./handoff";
+import type { BoardHandoff } from "./handoff-text";
+import { closeTrack, orderTrackView, trackSelect } from "./track";
+import { boardOffer, closeOffer, leftWithOrder, offerSelect } from "./courier/offer";
+import { GO_BACK, boardFail, closeFail, customerFail, failSelect } from "./delivery-fail";
+import type { BoardFail } from "./delivery-fail-text";
+import type { BoardOffer } from "./courier/offer-text";
+import type { OrderTrackView } from "./track-text";
 import { OPEN_ORDER_STATUS, ORDER_NEXT, type OrderStatus } from "@/lib/constants";
 import { orderPixAmount, orderPixView, type OrderPixView } from "@/lib/order-pix";
 import { money } from "@/lib/format";
@@ -600,6 +609,7 @@ const submissionSelect = {
   reference: true,
   payment: true,
   changeFor: true,
+  payChangedAt: true,
   customerPhone: true,
   preferredSlot: true,
   slotMinutes: true,
@@ -702,6 +712,8 @@ async function sameSubmission(saved: SavedSubmission, input: CheckoutInput) {
   const asWas = askedMoney(saved, items);
   // pedidos de antes: ao pesar, o troco que deixava de cobrir o total era apagado
   const changeDropped = saved.changeFor === null && items.some((i) => i.measure?.done);
+  // trocada na porta, a forma gravada já não é a que o aparelho mandou
+  const doorChanged = saved.payChangedAt !== null;
   const savedLines = items.map((i) => ({
     productId: i.productId,
     qty: i.qty,
@@ -734,9 +746,9 @@ async function sameSubmission(saved: SavedSubmission, input: CheckoutInput) {
     saved.mode === input.mode &&
     (input.mode !== "DELIVERY" || (saved.address === input.customer.address && saved.reference === input.customer.reference)) &&
     saved.customerPhone === input.customer.phone &&
-    saved.payment === input.payment &&
+    (doorChanged || saved.payment === input.payment) &&
     // troco só vale no dinheiro (0 = sem troco)
-    (input.payment !== "CASH" || changeDropped || (saved.changeFor || null) === (input.changeFor || null)) &&
+    (input.payment !== "CASH" || changeDropped || doorChanged || (saved.changeFor || null) === (input.changeFor || null)) &&
     sameSlot(saved, items, input.preferredSlot) &&
     // "sem preferência": quem atende foi escolhido pelo servidor
     (!professional || !saved.slotMinutes || saved.professionalId === professional) &&
@@ -1227,6 +1239,9 @@ export async function cancelOrderWhere(where: Prisma.OrderWhereInput, data: Pris
     if (!o) return false;
     const res = await tx.order.updateMany({ where: { ...where, id: o.id }, data: { ...data, status: "CANCELLED", cancelledAt: new Date() } });
     if (!res.count) return false;
+    await closeTrack(tx, { orderId: o.id });
+    await closeOffer(tx, { orderId: o.id });
+    await closeFail(tx, { orderId: o.id });
     undone = await undoOrder(tx, o);
     return true;
   });
@@ -1285,6 +1300,8 @@ const trackingSelect = {
   reference: true,
   payment: true,
   changeFor: true,
+  payFrom: true,
+  payChangedAt: true,
   pixKey: true,
   pixClaimedAt: true,
   paidAt: true,
@@ -1302,6 +1319,10 @@ const trackingSelect = {
   storeRemindedAt: true,
   createdAt: true,
   updatedAt: true,
+  handoff: { select: { code: true, leftWith: true } },
+  courierId: true,
+  track: { select: trackSelect },
+  fail: { select: failSelect },
   store: {
     select: { id: true, slug: true, name: true, city: true, state: true, logoUrl: true, brandColor: true, whatsapp: true, phone: true, address: true, openingHours: true, offersServices: true, category: { select: { slug: true } } },
   },
@@ -1317,15 +1338,23 @@ export async function getTrackedOrder(id: string, token: string | null | undefin
   if (!o || o.channel !== "APP") return null;
   const allowed = (viewerId && o.userId === viewerId) || tokenMatches(o.tokenHash, token);
   if (!allowed) return null;
-  const { tokenHash: _t, userId: _u, pixKey: _k, pixClaimedAt: _c, paidAt: _p, ...rest } = o;
-  void [_t, _u, _k, _c, _p];
+  const { tokenHash: _t, userId: _u, pixKey: _k, pixClaimedAt: _c, paidAt: _p, courierId: _w, payFrom: _f, payChangedAt: _a, ...rest } = o;
+  void [_t, _u, _k, _c, _p, _w, _f, _a];
   // quem está vendo pode avaliar a loja por este pedido: ele é sem conta (liga à conta ao confirmar) ou é seu
   const claimable = o.userId === null || (!!viewerId && o.userId === viewerId);
   const items = readOrderItems(o.items);
   // Pix da loja: o que a tela mostra (a chave crua não sai daqui; vai só dentro do copia-e-cola)
   const pix = orderPixView({ ...o, items });
-  return { ...rest, tz: storeZone(o.store.state), claimable, items, pix };
+  return { ...rest, tz: storeZone(o.store.state), claimable, items, pix, payChange: payChangeOf(o), track: orderTrackView(o), fail: customerFail(o) };
 }
+/** Só a posição da entrega, com a mesma permissão de getTrackedOrder. null = sem acesso. `viewer` só é lido se o link não bastar */
+export async function readOrderTrack(id: string, token: string | null, viewer: () => Promise<string | null>) {
+  const o = await db.order.findUnique({ where: { id }, select: { channel: true, userId: true, tokenHash: true, status: true, mode: true, courierId: true, track: { select: trackSelect } } });
+  if (!o || o.channel !== "APP") return null;
+  if (!tokenMatches(o.tokenHash, token) && (!o.userId || o.userId !== (await viewer()))) return null;
+  return { track: orderTrackView(o) };
+}
+
 export type TrackedOrder = NonNullable<Awaited<ReturnType<typeof getTrackedOrder>>>;
 
 /** Cliente pede aviso no celular quando o pedido mudar (só enquanto está em andamento) */
@@ -1376,12 +1405,31 @@ export function trackingSnapshot(o: TrackedOrder) {
     cancelReason: o.cancelReason,
     /** a loja já foi lembrada deste pedido parado */
     storeReminded: o.storeRemindedAt !== null,
+    /** a forma pode mudar na porta: a tela aberta precisa da atual */
+    payment: o.payment,
+    changeFor: o.changeFor,
+    /** a troca feita na entrega (null = não houve), sem dizer quem mudou */
+    payChange: o.payChange,
     /** Pix da loja pelo app (null = este pedido não tem) */
     pix: o.pix,
+    /** código que o cliente diz a quem entrega (null = este pedido não tem, ou já terminou) */
+    code: o.status === "ACCEPTED" || o.status === "READY" ? (o.handoff?.code ?? null) : null,
+    /** entregue a outra pessoa: com quem ficou */
+    leftWith: o.status === "COMPLETED" ? (o.handoff?.leftWith ?? null) : null,
+    /** "Estou chegando" e onde está a entrega (null = nada a mostrar). A posição nova não muda updatedAt */
+    track: o.track,
+    /** quem entrega não conseguiu, ou o pedido voltou para a loja (null = nada a mostrar) */
+    fail: o.fail,
     /** fuso da cidade da loja: as horas do pedido são no relógio dela */
     tz: o.tz,
     updatedAt: o.updatedAt.toISOString(),
   };
+}
+
+/** Para o HTML da página: o aparelho guarda a página por dias para abrir sem internet, e a posição de quem entrega não pode ficar nela */
+export function pageSnapshot(o: TrackedOrder) {
+  const snap = trackingSnapshot(o);
+  return { ...snap, track: snap.track?.spot ? { ...snap.track, spot: null, later: true } : snap.track };
 }
 
 /* ------------------------------ mudanças de status ------------------------------ */
@@ -1396,8 +1444,9 @@ const STAMP: Partial<Record<OrderStatus, "acceptedAt" | "readyAt" | "completedAt
  * Loja avança o pedido um passo (NEW→ACCEPTED→READY→COMPLETED). A troca é
  * condicional ao status atual: dois aparelhos da loja clicando juntos não pulam etapas.
  * `courierId`: só avança se o pedido ainda estiver com este entregador.
+ * `by`: quem confirmou a entrega e como (fica gravado ao concluir).
  */
-export async function advanceOrder(storeId: string, orderId: string, from: OrderStatus, etaMinutes?: number | null, courierId?: string | null) {
+export async function advanceOrder(storeId: string, orderId: string, from: OrderStatus, etaMinutes?: number | null, courierId?: string | null, by?: ConfirmedBy) {
   const to = ORDER_NEXT[from];
   if (!to) throw new OrderError("Este pedido já foi finalizado.");
   const stamp = STAMP[to]!;
@@ -1412,16 +1461,33 @@ export async function advanceOrder(storeId: string, orderId: string, from: Order
     const o = await db.order.findFirst({ where: { id: orderId, storeId }, select: { preferredSlot: true, slotMinutes: true, leadTimeDays: true, store: { select: { state: true } } } });
     if (o && !takesEta({ ...o, tz: storeZone(o.store.state) })) etaMinutes = null;
   }
-  const res = await db.order.updateMany({
-    // previsão em dias só vale para pedido sob encomenda
-    where: { id: orderId, storeId, channel: "APP", status: from, ...(courierId ? { courierId } : {}), ...(etaMinutes && etaMinutes > 240 ? { leadTimeDays: { not: null } } : {}) },
-    data: {
-      status: to,
-      [stamp]: new Date(),
-      ...(to === "ACCEPTED" && etaMinutes ? { etaMinutes } : {}),
-    },
+  await db.$transaction(async (tx) => {
+    const res = await tx.order.updateMany({
+      // previsão em dias só vale para pedido sob encomenda
+      where: { id: orderId, storeId, channel: "APP", status: from, ...(courierId ? { courierId } : {}), ...(etaMinutes && etaMinutes > 240 ? { leadTimeDays: { not: null } } : {}) },
+      data: {
+        status: to,
+        [stamp]: new Date(),
+        ...(to === "ACCEPTED" && etaMinutes ? { etaMinutes } : {}),
+      },
+    });
+    if (!res.count) throw new OrderError("O pedido mudou enquanto você olhava. A lista foi atualizada.");
+    // com o pedido já travado: a loja pode ter mandado voltar neste instante
+    if (courierId && to === "COMPLETED" && (await tx.deliveryFail.count({ where: { orderId, answer: "RETURN" } }))) throw new OrderError(GO_BACK);
+    // no aceite; e ao sair, para o pedido aceito antes de o código existir
+    if (to !== "COMPLETED") {
+      await openHandoff(tx, orderId);
+      if (to === "READY") {
+        await leftWithOrder(tx, orderId);
+        await closeFail(tx, { orderId });
+      }
+    } else {
+      if (by) await closeHandoff(tx, orderId, by);
+      await closeTrack(tx, { orderId });
+      await closeOffer(tx, { orderId });
+      await closeFail(tx, { orderId });
+    }
   });
-  if (!res.count) throw new OrderError("O pedido mudou enquanto você olhava. A lista foi atualizada.");
   // pedido entregue: selo no cartão fidelidade do cliente (erro aqui não desfaz a conclusão)
   if (to === "COMPLETED") {
     const r = await awardStamp(orderId).catch((e) => {
@@ -1542,6 +1608,10 @@ export async function weighOrder(
         ...(ready ? { status: "READY" as const, readyAt: new Date() } : {}),
       },
     });
+    if (ready) {
+      await openHandoff(tx, orderId);
+      await leftWithOrder(tx, orderId);
+    }
     return { ok: true, total: money.total, status: ready ? "READY" : o.status, changed: true, corrected: o.status === "READY", changeShort: short };
   });
 }
@@ -1592,12 +1662,14 @@ export async function claimOrderPix(orderId: string, token: string | null, viewe
     throw new OrderError(amount === null ? "O valor do pedido mudou. Combine com a loja antes de pagar." : `O valor mudou para ${money(amount)}. Confira antes de avisar que pagou.`);
   const res = await db.order.updateMany({
     // o total de agora há pouco: corrigido entre a leitura e a gravação, não vale
-    where: { id: o.id, pixClaimedAt: null, paidAt: null, status: { in: PIX_PAYABLE }, ...(seen === undefined ? {} : { total: o.total }) },
+    where: { id: o.id, pixKey: o.pixKey, pixClaimedAt: null, paidAt: null, status: { in: PIX_PAYABLE }, ...(seen === undefined ? {} : { total: o.total }) },
     data: { pixClaimedAt: new Date() },
   });
-  if (!res.count && seen !== undefined) {
-    const now = await db.order.findUnique({ where: { id: o.id }, select: { total: true, pixClaimedAt: true, paidAt: true } });
-    if (now && !now.pixClaimedAt && !now.paidAt && now.total !== o.total) throw new OrderError(`O valor mudou para ${money(now.total)}. Confira antes de avisar que pagou.`);
+  if (!res.count) {
+    const now = await db.order.findUnique({ where: { id: o.id }, select: { total: true, pixClaimedAt: true, paidAt: true, pixKey: true } });
+    // quem entrega trocou a forma no meio
+    if (now && now.pixKey !== o.pixKey) throw new OrderError("A forma de pagamento mudou. Confira antes de avisar que pagou.");
+    if (seen !== undefined && now && !now.pixClaimedAt && !now.paidAt && now.total !== o.total) throw new OrderError(`O valor mudou para ${money(now.total)}. Confira antes de avisar que pagou.`);
   }
   return { first: res.count > 0 };
 }
@@ -1613,7 +1685,10 @@ export async function setOrderPixPaid(storeId: string, orderId: string, paid: bo
     where: { id: orderId, storeId, channel: "APP", pixKey: { not: null }, status: { not: "CANCELLED" } },
     data: { paidAt: paid ? new Date() : null },
   });
-  if (!res.count) throw new OrderError("Pedido não encontrado.");
+  if (!res.count) {
+    const moved = await db.order.count({ where: { id: orderId, storeId, channel: "APP", pixKey: null, payChangedAt: { not: null }, status: { not: "CANCELLED" } } });
+    throw new OrderError(moved ? "O cliente mudou a forma de pagamento. A lista foi atualizada." : "Pedido não encontrado.");
+  }
 }
 
 /* -------------------------------- quadro da loja -------------------------------- */
@@ -1639,6 +1714,9 @@ const boardSelect = {
   reference: true,
   payment: true,
   changeFor: true,
+  payFrom: true,
+  payChangedAt: true,
+  payChangedById: true,
   pixKey: true,
   pixClaimedAt: true,
   paidAt: true,
@@ -1649,6 +1727,10 @@ const boardSelect = {
   professionalName: true,
   courierId: true,
   courier: { select: { name: true, role: true, userId: true, removedAt: true, endsAt: true } },
+  handoff: { select: boardHandoffSelect },
+  track: { select: trackSelect },
+  offer: { select: offerSelect },
+  fail: { select: failSelect },
   acceptedAt: true,
   readyAt: true,
   completedAt: true,
@@ -1662,9 +1744,17 @@ const boardSelect = {
   store: { select: { state: true } },
 } satisfies Prisma.OrderSelect;
 
-export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelect }>, "items" | "storeId" | "whatsappTo" | "userId" | "couponId" | "giftTitle" | "pixKey" | "store" | "courier" | `${string}At`> & {
+export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelect }>, "items" | "storeId" | "whatsappTo" | "userId" | "couponId" | "giftTitle" | "pixKey" | "store" | "courier" | "handoff" | "track" | "offer" | "fail" | "payFrom" | "payChangedById" | `${string}At`> & {
   /** quem leva. `access`: "ending" = o prazo acabou, mas ele ainda termina esta entrega; "gone" = não entra mais. Sem nada, está na equipe */
   courier: { name: string; access?: "ending" | "gone" } | null;
+  /** confirmação da entrega; null = este pedido não pede código. O código não vem: só o cliente vê */
+  handoff: BoardHandoff | null;
+  /** "Estou chegando" e a última posição (null = nada a mostrar); a janela do pedido consulta as seguintes */
+  track: OrderTrackView | null;
+  /** quem foi escolhido já respondeu? null = nada a mostrar */
+  offer: BoardOffer | null;
+  /** quem leva não conseguiu entregar, ou o pedido voltou (null = nada a mostrar) */
+  fail: BoardFail | null;
   /** fuso da cidade da loja */
   tz: StoreZone;
   items: OrderItem[];
@@ -1672,6 +1762,8 @@ export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelec
   off: AgreedOff | null;
   /** Pix da loja pelo app: estado para o selo e os botões (sem o copia-e-cola) */
   pix: OrderPixView | null;
+  /** o cliente mudou a forma na entrega: a de antes, quem trocou e quando (null = não houve) */
+  payChange: BoardPayChange | null;
   /** cupom de brinde usado: o que a loja tem de entregar junto (ex.: "Ganhe uma coxinha") */
   gift: string | null;
   hasAccount: boolean;
@@ -1717,14 +1809,17 @@ async function customerOrderCounts(storeId: string, phones: string[]) {
 
 /** `countIn`: loja em que contar os pedidos de cada cliente (a busca do histórico não mostra, então não conta) */
 async function toBoardList(rows: BoardRow[], countIn?: string) {
-  const [gifts, counts] = await Promise.all([
+  // quem disse que não pode, ou trocou o pagamento, pode já não estar no pedido: o nome vem à parte
+  const away = [...new Set(rows.flatMap((r) => [...(r.offer?.refusedAt && !r.courierId ? [r.offer.staffId] : []), ...(r.payChangedById ? [r.payChangedById] : [])]))];
+  const [gifts, counts, names] = await Promise.all([
     giftTitles(rows.map((r) => (r.giftTitle ? null : r.couponId))),
     countIn ? customerOrderCounts(countIn, rows.map((r) => r.customerPhone)) : null,
+    away.length ? db.storeStaff.findMany({ where: { id: { in: away } }, select: { id: true, name: true } }).then((s) => new Map(s.map((x) => [x.id, x.name]))) : new Map<string, string>(),
   ]);
   // só interessa a quem a loja vai pesar: é a tela que promete avisar o cliente
   const reach = await reachableOrders(rows[0]?.storeId ?? "", rows.filter((r) => (r.status === "ACCEPTED" || r.status === "READY") && readOrderItems(r.items).some((i) => i.measure?.weigh)));
   return rows.map((r) => ({
-    ...toBoard(r, gifts, reach.has(r.id)),
+    ...toBoard(r, gifts, reach.has(r.id), names),
     // pedido cancelado não está na conta: "primeiro pedido" nele seria mentira
     customerOrders: r.status === "CANCELLED" ? null : (counts?.get(r.customerPhone) ?? null),
   }));
@@ -1738,18 +1833,24 @@ function courierAccess(c: NonNullable<BoardRow["courier"]>, status: string, now 
   return { access: finishing ? "ending" : "gone" };
 }
 
-function toBoard(o: BoardRow, gifts: Map<string, string>, reach: boolean): BoardOrder {
+function toBoard(o: BoardRow, gifts: Map<string, string>, reach: boolean, names: Map<string, string>): BoardOrder {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- a tela não precisa destes dois
-  const { userId, storeId, whatsappTo, items, couponId, giftTitle, createdAt, acceptedAt, readyAt, completedAt, cancelledAt, pixKey, pixClaimedAt, paidAt, store, courier, ...rest } = o;
+  const { userId, storeId, whatsappTo, items, couponId, giftTitle, createdAt, acceptedAt, readyAt, completedAt, cancelledAt, pixKey, pixClaimedAt, paidAt, store, courier, handoff, track, offer, fail, payFrom, payChangedAt, payChangedById, ...rest } = o;
+  const payChange = payChangeOf({ payFrom, payChangedAt });
   const lines = readOrderItems(items);
   const pix = orderPixView({ ...o, items: lines, pixKey, pixClaimedAt, paidAt, acceptedAt, store: { name: "", city: "" } });
   return {
     ...rest,
     courier: courier && { name: courier.name, ...courierAccess(courier, o.status) },
+    handoff: boardHandoff(handoff),
+    track: orderTrackView({ ...o, track }),
+    offer: boardOffer({ ...o, offer }, (id) => names.get(id)),
+    fail: boardFail({ ...o, fail }),
     tz: storeZone(store.state),
     items: lines,
     off: savedOff(items),
     pix: pix && { ...pix, payload: null },
+    payChange: payChange && { ...payChange, by: (payChangedById && names.get(payChangedById)) || "o entregador" },
     gift: giftTitle ?? (couponId ? (gifts.get(couponId) ?? null) : null),
     hasAccount: Boolean(userId),
     reach,
@@ -1761,9 +1862,14 @@ function toBoard(o: BoardRow, gifts: Map<string, string>, reach: boolean): Board
   };
 }
 
-/** Pix que o cliente avisou num pedido já concluído: a loja tem 7 dias para conferir no quadro */
-export const donePixToCheck = (now: Date) =>
-  ({ status: "COMPLETED", paidAt: null, pixClaimedAt: { gte: new Date(now.getTime() - 7 * 86_400_000) } }) satisfies Prisma.OrderWhereInput;
+/**
+ * Pix num pedido já concluído: o que o cliente avisou, e o que virou Pix na porta (lá quase ninguém toca em
+ * "Já paguei"). A loja tem 7 dias para conferir no quadro
+ */
+export const donePixToCheck = (now: Date) => {
+  const week = { gte: new Date(now.getTime() - 7 * 86_400_000) };
+  return { status: "COMPLETED", paidAt: null, OR: [{ pixClaimedAt: week }, { payment: "PIX", pixKey: { not: null }, payChangedAt: week }] } satisfies Prisma.OrderWhereInput;
+};
 
 /** Em andamento + finalizados nas últimas 12 horas + concluídos com Pix para conferir */
 export async function getOrderBoard(storeId: string) {

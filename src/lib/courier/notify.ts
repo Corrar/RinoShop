@@ -14,6 +14,7 @@ import { storeZone, ZONE_UTC_HOURS, type StoreZone } from "@/lib/store-zone";
 import { AGAIN_EVENT } from "./deal-view";
 import { network, storeCanHire } from "./gate";
 import { turnsOf } from "./auto-check/state";
+import { PLACES } from "./places";
 import { QUEUE_MAX, waitingCount } from "./profile";
 import { ANSWER_BY, courierView, dayText, employmentNotice, reais, termsSummary, whenText } from "./rules";
 import { parseDealTerms, parseJobTerms } from "./terms";
@@ -27,6 +28,9 @@ import type { NetworkEvent, Side } from "./types";
  *
  * `after` é melhor esforço e não tenta de novo: todo aviso daqui tem também um lugar numa tela.
  */
+
+// o motoboy é chamado para dentro do app dele: o combinado e a vaga para a tela deles, a situação do cadastro para o Perfil
+const APP = PLACES.app;
 
 /** Manda em segundo plano e nunca lança */
 export function announce(e: NetworkEvent): void {
@@ -129,7 +133,7 @@ type Day = Prisma.CourierDayGetPayload<typeof DAY>;
 const mixed = (d: Deal) => Boolean(d.store && d.profile && d.store.isTest !== d.profile.isTest);
 const personOf = (d: Deal, side: Side) => (side === "STORE" ? d.store?.owner : d.profile?.user);
 const other = (side: Side): Side => (side === "STORE" ? "COURIER" : "STORE");
-const dealUrl = (d: { id: string }, side: Side) => `${side === "STORE" ? "/painel/motoboys" : "/motoboys"}/combinado/${d.id}`;
+const dealUrl = (d: { id: string }, side: Side) => (side === "STORE" ? `/painel/motoboys/combinado/${d.id}` : APP.deal(d.id));
 const zoneOf = (d: Deal) => (d.store ? storeZone(d.store.state) : parseDealTerms(d.terms).tz);
 /** "sábado, 09/01, das 18h às 23h" */
 const fullDay = (d: { startsAt: Date; endsAt: Date }, tz: StoreZone) => whenText([{ start: d.startsAt.toISOString(), end: d.endsAt.toISOString() }], tz);
@@ -156,11 +160,11 @@ const cityName = (slug: string) => servedCityBySlug(slug)?.name ?? "outra cidade
 
 /** O motivo fica na tela: ele pode ser um relato grave ou um texto escrito à mão */
 const RESULT: Record<string, Notice> = {
-  FIX: { title: "Falta corrigir seu cadastro", body: "Abra para ver o que falta e mandar de novo.", url: "/motoboys/cadastro", button: "Corrigir" },
-  REJECTED: { title: "Seu cadastro de motoboy", body: "Não deu para aprovar agora. Abra para ver o motivo e como pedir nova análise.", url: "/motoboys/meu" },
-  PAUSED: { title: "Seu cadastro está pausado", body: "Isso não é decisão final. Abra para ver e contar o seu lado.", url: "/motoboys/meu" },
-  REMOVED: { title: "Seu cadastro saiu da rede", body: "Abra para ver o motivo e como contestar.", url: "/motoboys/meu" },
-  CNH_EXPIRED: { title: "Sua CNH venceu", body: "Mande a nova para voltar a aceitar trabalho.", url: "/motoboys/meu" },
+  FIX: { title: "Falta corrigir seu cadastro", body: "Abra para ver o que falta e mandar de novo.", url: APP.profile, button: "Corrigir" },
+  REJECTED: { title: "Seu cadastro de motoboy", body: "Não deu para aprovar agora. Abra para ver o motivo e como pedir nova análise.", url: APP.profile },
+  PAUSED: { title: "Seu cadastro está pausado", body: "Isso não é decisão final. Abra para ver e contar o seu lado.", url: APP.profile },
+  REMOVED: { title: "Seu cadastro saiu da rede", body: "Abra para ver o motivo e como contestar.", url: APP.profile },
+  CNH_EXPIRED: { title: "Sua CNH venceu", body: "Mande a nova para voltar a aceitar trabalho.", url: APP.profile },
 };
 
 async function profileResult(profileId: string, now: Date) {
@@ -173,12 +177,12 @@ async function profileResult(profileId: string, now: Date) {
   if (check?.first === false) {
     const good = check.action === "APPROVE";
     const n: Notice = good
-      ? { title: "Mudança conferida", body: "Seu cadastro está atualizado.", url: "/motoboys/meu?aba=perfil" }
-      : { title: "Não deu para aceitar a mudança", body: "Seu cadastro continua no ar como estava. Abra para ver e mandar de novo.", url: "/motoboys/meu?aba=perfil" };
+      ? { title: "Mudança conferida", body: "Seu cadastro está atualizado.", url: APP.profile }
+      : { title: "Não deu para aceitar a mudança", body: "Seu cadastro continua no ar como estava. Abra para ver e mandar de novo.", url: APP.profile };
     await tell(p.user, "COURIER", `mudanca-${p.id}-${check.action}`, n, { mail: "always", onceSec: 600 });
     return;
   }
-  const n: Notice | undefined = view.canAccept ? { title: "Você está na rede", body: `${view.text} Veja as vagas e deixe os avisos ligados.`, url: "/motoboys/meu" } : RESULT[view.key];
+  const n: Notice | undefined = view.canAccept ? { title: "Você está na rede", body: `${view.text} Veja as vagas e deixe os avisos ligados.`, url: APP.jobs.href } : RESULT[view.key];
   // a mesma situação pode voltar outro dia (corrigir duas vezes): a marca só segura o envio repetido
   if (n) await tell(p.user, "COURIER", `cadastro-${p.id}-${view.key}`, n, { mail: "always", onceSec: 600 });
 }
@@ -194,7 +198,7 @@ async function corrected(profileId: string) {
   const back = await db.courierEvent.count({ where: { profileId, kind: AGAIN_EVENT, createdAt: last.createdAt } });
   const again = back === 1 ? "Uma proposta que você já tinha aceitado voltou para você aceitar de novo. " : back ? `${back} propostas que você já tinha aceitado voltaram para você aceitar de novo. ` : "";
   const body = `O Vitraa corrigiu um dado seu: nome, CPF ou nascimento. ${again}Contrato já fechado não muda. Se não foi você que pediu, fale com a gente.`;
-  await tell(p.user, "COURIER", `corrigido-${last.id}`, { title: "Seu cadastro foi corrigido", body, url: back ? "/motoboys/meu?aba=combinados" : "/motoboys/meu" }, { mail: "always" });
+  await tell(p.user, "COURIER", `corrigido-${last.id}`, { title: "Seu cadastro foi corrigido", body, url: back ? APP.deals.href : APP.profile }, { mail: "always" });
 }
 
 /* ---------- lista de espera ---------- */
@@ -297,7 +301,7 @@ async function jobOpen(jobId: string, now: Date) {
   const n: Notice = {
     title: urgent ? `Chamado urgente em ${city.name}` : `Vaga para motoboy em ${city.name}`,
     body: `${store.name} · ${sum.when}\n${sum.pay}`,
-    url: `/m/${job.code}`,
+    url: APP.job(job.code),
   };
   const delivery: DeliveryOptions = urgent ? { ttl: URGENT_MS / 1000 } : { ...LATER, urgency: "normal" };
   for (let i = 0; i < people.length; i += JOB_BATCH) {
@@ -317,7 +321,7 @@ async function proposal(kind: "APPLIED" | "INVITED" | "COUNTERED" | "CHANGED", d
   const what = `${sum.when}\n${sum.pay}`;
   const n: Notice =
     kind === "CHANGED"
-      ? { title: `${d.courierName} aceitou: falta você confirmar`, body: `A moto ou um item do cadastro dele mudou depois do seu convite. Confira para fechar.\n${what}`, url: dealUrl(d, to), button: "Conferir" }
+      ? { title: `${d.courierName} aceitou: falta você confirmar`, body: `A moto, o cadastro dele ou o texto do contrato mudou depois do seu convite. Confira para fechar.\n${what}`, url: dealUrl(d, to), button: "Conferir" }
       : to === "STORE"
         ? {
             title: kind === "COUNTERED" ? `${d.courierName} propôs outro valor` : `${d.courierName} quer a sua vaga`,
@@ -349,7 +353,7 @@ async function undone(dealId: string) {
   for (const side of d.cancelledBy ? [other(d.cancelledBy)] : (["STORE", "COURIER"] as const))
     await tell(
       personOf(d, side), side, `desfeito-${d.id}`,
-      { title: "Combinado desfeito", body: `${side === "STORE" ? d.courierName : d.storeName} desfez o combinado de ${sum.when}. Fica sem registro para os dois.`, url: side === "STORE" ? "/painel/motoboys" : "/motoboys/meu?aba=combinados" },
+      { title: "Combinado desfeito", body: `${side === "STORE" ? d.courierName : d.storeName} desfez o combinado de ${sum.when}. Fica sem registro para os dois.`, url: side === "STORE" ? "/painel/motoboys" : APP.deals.href },
       { mail: "always" },
     );
 }
@@ -389,7 +393,7 @@ async function dayNotice(kind: DayKind, dayId: string) {
       // quem desmarcou já sabe; sem lado (dono do Vitraa), os dois precisam saber
       // "não era ele": com caso para responder, abre direto onde ele conta o seu lado
       const defend = d.cancelKind === "NOT_SAME_PERSON" && (await db.courierCase.count({ where: { dayId, target: "COURIER", defenseDue: { not: null }, status: { not: "CLOSED" } } })) > 0;
-      for (const side of d.cancelledBy ? [other(d.cancelledBy)] : (["STORE", "COURIER"] as const)) await send(side, "desmarcado", { ...cancelText(d, side, fullDay(d, tz)), ...(defend && side === "COURIER" ? { url: "/motoboys/meu?aba=perfil" } : {}) }, { mail: "always" });
+      for (const side of d.cancelledBy ? [other(d.cancelledBy)] : (["STORE", "COURIER"] as const)) await send(side, "desmarcado", { ...cancelText(d, side, fullDay(d, tz)), ...(defend && side === "COURIER" ? { url: APP.defend } : {}) }, { mail: "always" });
       return;
     }
     case "REPLACE_ASKED": {
@@ -469,7 +473,7 @@ async function caseNotice(kind: "CASE_OPEN" | "CASE_CLOSED", caseId: string, now
   const test = Boolean(profile?.isTest || store?.isTest);
   const target: Side = c.target === "COURIER" ? "COURIER" : "STORE";
   const person = (side: Side) => (side === "COURIER" ? profile?.user : store?.owner);
-  const home = (side: Side) => (side === "COURIER" ? "/motoboys/meu" : "/painel/motoboys");
+  const home = (side: Side) => (side === "COURIER" ? APP.profile : "/painel/motoboys");
 
   if (kind === "CASE_CLOSED") {
     // relato comum nunca foi contado a quem foi relatado: não é aqui que ele fica sabendo
@@ -546,7 +550,7 @@ export async function deliver(e: NetworkEvent, now = new Date()): Promise<void> 
       if (!p?.pixChangedAt) return;
       await tell(
         p.user, "COURIER", `pix-${p.id}-${p.pixChangedAt.getTime()}`,
-        { title: "Sua chave Pix foi trocada", body: "Se foi você, está tudo certo. Se não foi você, troque a senha da conta e fale com a gente agora.", url: "/motoboys/meu?aba=perfil" },
+        { title: "Sua chave Pix foi trocada", body: "Se foi você, está tudo certo. Se não foi você, troque a senha da conta e fale com a gente agora.", url: APP.profile },
         { mail: "always" },
       );
       return;
@@ -633,7 +637,7 @@ async function cnhEnding({ now, mailer, left }: Run): Promise<number> {
     if (!left()) break;
     const day = p.cnhExpires!.toISOString().slice(0, 10);
     const stage = p.cnhExpires! <= date(7) ? 7 : 30;
-    const n: Notice = { title: "Sua CNH está para vencer", body: `Ela vale até ${dayText(day)}. Renove e mande a nova para continuar aceitando trabalho.`, url: "/motoboys/meu?aba=perfil" };
+    const n: Notice = { title: "Sua CNH está para vencer", body: `Ela vale até ${dayText(day)}. Renove e mande a nova para continuar aceitando trabalho.`, url: APP.profile };
     if ((await tell(p.user, "COURIER", `cnh-${stage}-${day}-${p.id}`, n, { mail: "always", mailer })) === "sent") sent++;
   }
   return sent;
@@ -661,7 +665,7 @@ async function oftenTogether({ now, mailer, left }: Run): Promise<number> {
     const how: How = { mailer, onceSec: 30 * DAY_S };
     const told = [
       await tell(store.owner, "STORE", key, { title: "Muitos dias com o mesmo motoboy", body: text, url: "/painel/motoboys" }, how),
-      await tell(profile.user, "COURIER", key, { title: `Muitos dias com ${store.name}`, body: text, url: "/motoboys/meu" }, how),
+      await tell(profile.user, "COURIER", key, { title: `Muitos dias com ${store.name}`, body: text, url: APP.deals.href }, how),
     ];
     if (told.includes("sent")) sent++;
   }
@@ -670,11 +674,11 @@ async function oftenTogether({ now, mailer, left }: Run): Promise<number> {
 
 /** A faxina roda de madrugada e não acorda ninguém: o aviso de que os documentos sumiram sai aqui */
 async function docsGone({ now, mailer, left }: Run): Promise<number> {
-  const rows = await db.courierProfile.findMany({ where: { statusReason: DOCS_LATE, updatedAt: { gt: new Date(now.getTime() - 7 * DAY_MS) } }, select: { id: true, status: true, user: PERSON } });
+  const rows = await db.courierProfile.findMany({ where: { statusReason: DOCS_LATE, updatedAt: { gt: new Date(now.getTime() - 7 * DAY_MS) } }, select: { id: true, user: PERSON } });
   let sent = 0;
   for (const p of rows) {
     if (!left()) break;
-    const n: Notice = { title: "Mande seus documentos de novo", body: DOCS_LATE, url: p.status === "FIX" ? "/motoboys/cadastro" : "/motoboys/meu?aba=perfil", button: "Mandar de novo" };
+    const n: Notice = { title: "Mande seus documentos de novo", body: DOCS_LATE, url: APP.profile, button: "Mandar de novo" };
     if ((await tell(p.user, "COURIER", `apagados-${p.id}`, n, { mail: "always", mailer, onceSec: 7 * DAY_S })) === "sent") sent++;
   }
   return sent;

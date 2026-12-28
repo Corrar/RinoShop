@@ -276,6 +276,6 @@ describe("cadastro", () => {
     expect(await db.courierProfile.findUniqueOrThrow({ where: { userId: me.id } })).toMatchObject({ alsoCities: ["tres-lagoas", "piacatu"], hasBike: false, invitedById: shop.store.id });
     // enviar sem as caixas nem os documentos: o servidor diz tudo o que falta
     const all = await a.submitAction(null, fd({}));
-    expect(Object.keys(all?.errors ?? {})).toEqual(expect.arrayContaining(["truth", "documents", "terms", "CNH", "SELFIE", "PHOTO", "email"]));
+    expect(Object.keys(all?.errors ?? {})).toEqual(expect.arrayContaining(["truth", "documents", "terms", "liability", "CNH", "SELFIE", "PHOTO", "email"]));
   });
 });

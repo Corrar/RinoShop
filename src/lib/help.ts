@@ -65,8 +65,20 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
           a: `Direto para a loja, por Pix, cartão ou dinheiro, na entrega ou na retirada. A sacola mostra só as formas que aquela loja aceita. O ${p} não cobra nada do cliente e não recebe o valor do pedido.`,
         },
         {
+          q: "Posso mudar a forma de pagamento na entrega?",
+          a: "Pode, se a loja aceitar a forma nova e você ainda não avisou que pagou no Pix. Fale com quem entrega: a troca é feita no app e a loja recebe um aviso. O valor não muda. No Pix, a chave da loja aparece na tela do pedido, se ela tiver cadastrado, e é a loja que confirma se caiu.",
+        },
+        {
           q: "Quem faz a entrega?",
-          a: "A própria loja. A taxa e o tempo de entrega são definidos por ela e aparecem na página da loja e na sacola, antes de você enviar o pedido.",
+          a: "A própria loja, com alguém da equipe ou um entregador que ela chamou. A taxa e o tempo de entrega são definidos por ela e aparecem na página da loja e na sacola, antes de você enviar o pedido.",
+        },
+        {
+          q: "Para que serve o código de entrega?",
+          a: "Para confirmar que o pedido chegou a você. Quando a loja aceita a entrega, aparecem 6 números na tela do pedido. Diga o código a quem entrega só com o pedido na mão. Ele não aparece no painel da loja nem para quem entrega.",
+        },
+        {
+          q: "Não tenho o código na hora, e agora?",
+          a: "Abra a tela do pedido: o código fica lá até a entrega. Se não der, quem entrega pede para a loja confirmar a entrega. Se o pedido ficar com outra pessoa, como um vizinho ou a portaria, quem entrega anota com quem ficou e você vê na tela do pedido.",
         },
         {
           q: `Em quais cidades o ${p} funciona?`,
@@ -149,6 +161,10 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
           link: { href: "/painel", label: "Abrir o painel" },
         },
         {
+          q: "Como sei que o pagamento mudou na entrega?",
+          a: "Você recebe um aviso na hora, se as notificações estiverem ligadas, e o pedido mostra a forma de antes, quem mudou e a que horas. A troca não marca o pedido como pago nem muda o valor. Se mudou para Pix, veja no seu banco se caiu e confirme no pedido.",
+        },
+        {
           q: "Como respondo um pedido de orçamento?",
           a: "No painel, abra Pedidos › Orçamentos. Veja o que o cliente precisa e as fotos, informe o preço (ou uma faixa), o prazo e um recado, e envie. Quando o cliente aceitar, você recebe o aviso e combina o resto pelo WhatsApp. O botão “Pedir orçamento” não aparece em saúde e farmácia, em loja “sob consulta” nem em salão ou banho e tosa com tudo em preço fixo. Enquanto não chega nenhum pedido, essa tela diz se ele aparece na sua loja.",
           link: { href: "/painel/pedidos/orcamentos", label: "Abrir Orçamentos" },
@@ -162,6 +178,32 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
           q: "Tenho uma garagem. Como anuncio meus carros e motos?",
           a: "No painel, abra Veículos e ligue a garagem. Depois toque em Novo veículo: até 20 fotos, ano, quilometragem, preço, formas de pagamento e se aceita troca. O cliente chama no WhatsApp para negociar, e você marca Reservado ou Vendido com um toque.",
           link: { href: "/painel/veiculos", label: "Abrir Veículos" },
+        },
+      ],
+    },
+    {
+      id: "entrega",
+      title: "Para quem entrega",
+      items: [
+        {
+          q: "Como vejo onde estou no mapa da entrega?",
+          a: `No Vitraa Entrega, toque em “Navegar” ou no botão de posição do mapa e permita a localização. Isso não mostra nada ao cliente, a não ser que você ligue isso também. Para traçar o caminho, a posição pode ir à Geoapify, o serviço que calcula a rota. O ${p} não guarda o trajeto.`,
+        },
+        {
+          q: "Como mostro ao cliente onde estou?",
+          a: "É opcional. Na primeira vez que você navega, ligue “Mostrar também ao cliente”. Nas próximas entregas, liga sozinho quando você sai para entregar, só com o app aberto. A loja também vê. Para parar, toque em “Desligar” na faixa do topo: vale também para as próximas.",
+        },
+        {
+          q: "Como ouço as instruções do caminho?",
+          a: "Com a entrega em andamento, toque no alto-falante do mapa. A voz começa desligada, e o botão só aparece se o celular tiver voz em português. Se preferir, toque em “Abrir rota no Maps” ou abra no Waze: eles recebem o endereço e falam o caminho.",
+        },
+        {
+          q: "O cliente quer pagar de outro jeito. O que faço?",
+          a: "Com o pedido a caminho, toque em “Cliente vai pagar de outro jeito” e escolha a forma nova. Aparecem só as que a loja aceita. No dinheiro, o app mostra o troco. No cartão, só se você estiver com a maquininha da loja. No Pix, a loja confirma se caiu: na dúvida, fale com ela antes de entregar.",
+        },
+        {
+          q: "Por que o mapa não mostra o caminho?",
+          a: "Pode faltar internet, o endereço não ter sido achado ou a rota não estar disponível na hora. A entrega funciona igual: use “Abrir rota no Maps” e, se o endereço estiver incompleto, confirme com o cliente.",
         },
       ],
     },
@@ -193,8 +235,21 @@ const courierHelp = (p: string): HelpSection => ({
       a: `${AI_CHECK_TEXT} O pedido fica na tela do seu cadastro, no botão “Quero que uma pessoa confira”. O sistema nunca recusa ninguém: isso só uma pessoa faz.`,
     },
     {
+      q: "A conferência pediu outro arquivo. O que faço?",
+      a: "Mande cada arquivo na tela do seu cadastro. Se só faltavam arquivos, ele volta sozinho para a conferência. Se faltava um dado, corrija e envie de novo. Com menos de 21 anos ou de 2 anos de categoria A, ainda não dá: mande de novo quando completar, e uma pessoa confere. Não concorda? Peça uma pessoa.",
+    },
+    {
       q: "Como o motoboy recebe?",
       a: `A loja paga direto a ele, por Pix ou dinheiro, no prazo do contrato. No fim do dia a loja manda o acerto com a conta, e o motoboy confere pelo app. O dinheiro nunca passa pelo ${p}.`,
+    },
+    {
+      q: "E se houver acidente, dano ou falta de pagamento?",
+      a: `O combinado, pagamento, impostos, INSS, seguro e papéis são entre a loja e o motoboy. O ${p} não responde por acidente, multa, dano à moto, ao pedido ou a outras pessoas, nem por falta de pagamento entre eles. Ele responde pelo que ele mesmo fizer, e isso não tira direitos de ninguém.`,
+    },
+    {
+      q: "O que é o Vitraa Entrega?",
+      a: "É o app de quem entrega, tanto o motoboy da rede quanto o entregador fixo da loja. Mostra as entregas com a rota no mapa, os ganhos e gastos e os trabalhos combinados.",
+      link: { href: "/motoboy", label: "Abrir o Vitraa Entrega" },
     },
     {
       q: "Tenho loja. Como chamo um motoboy?",

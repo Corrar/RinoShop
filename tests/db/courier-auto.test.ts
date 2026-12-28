@@ -31,6 +31,7 @@ const { turnOf } = await import("@/lib/courier/auto-check/state");
 const { askPerson, decideProfile, reopenProfile, undoApproval } = await import("@/lib/courier/check");
 const { saveCourierFile, sealFile } = await import("@/lib/courier/files");
 const { SEALED, askStoreEntry, signupView } = await import("@/lib/courier/profile");
+const P = await import("@/lib/courier/profile");
 const q = await import("@/lib/courier/queries-admin");
 
 const w = courierWorld(`moto-auto-${randomUUID().slice(0, 8)}`);
@@ -151,10 +152,10 @@ describe("aprova sozinho", () => {
 });
 
 describe("pede correção sozinho", () => {
-  it("só o arquivo ruim cai, a pessoa lê o que fazer; na quarta vez vai para o admin", async () => {
+  it("só o arquivo ruim cai, a pessoa lê o que fazer; na sexta vez vai para o admin", async () => {
     const x = await waiting();
     const wrong = x.read({ selfie: { paper: true, code: "1111", people: "ONE" } });
-    for (let i = 1; i <= 3; i++) {
+    for (let i = 1; i <= 5; i++) {
       expect(await checkCourier(x.id, model(wrong)), String(i)).toBe("FIX");
       expect(await kinds(x.id)).toEqual(["CNH", "PHOTO"]);
       const p = await get(x.id);
@@ -162,7 +163,7 @@ describe("pede correção sozinho", () => {
       expect((await signupView(x.user.id, now())).profile?.text).toMatch(/código/);
       await again(x.id);
     }
-    expect((await events(x.id, "CHECK")).map((e) => (e.data as { action: string; origin: string }).action)).toEqual(["FIX", "FIX", "FIX"]);
+    expect((await events(x.id, "CHECK")).map((e) => (e.data as { action: string; origin: string }).action)).toEqual(["FIX", "FIX", "FIX", "FIX", "FIX"]);
     sent.length = 0;
     expect(await checkCourier(x.id, model(wrong))).toBe("PERSON");
     expect(await lastPerson(x.id)).toMatchObject({ why: "FIXES" });
@@ -180,6 +181,151 @@ describe("pede correção sozinho", () => {
     for (let i = 0; i < 3; i++) await db.courierEvent.create({ data: { profileId: x.id, kind: "CHECK", data: { origin: "AGENT", action: "FIX" }, createdAt: old } });
     await db.courierEvent.create({ data: { profileId: x.id, kind: "CHECK", data: { origin: "AGENT", action: "APPROVE" }, createdAt: new Date(old.getTime() + HOUR) } });
     expect(await checkCourier(x.id, model(good(x.cpf, ["CNH"], { cnh: { ...good(x.cpf, []).cnh, expires: "01/01/2020" } })))).toBe("FIX");
+  });
+});
+
+describe("depois de uma barreira da lei", () => {
+  /** barrado, muda o que digitou pela tela de verdade, manda documento novo */
+  const { savePart } = P;
+  const birthDate = (d: string) => new Date(`${d}T00:00:00Z`);
+  const one = async (id: string, birth: string) => ({ birth, expires: (await get(id)).cnhExpires!.toISOString().slice(0, 10), citySlug: "rinopolis", catA: "yes", twoYears: "yes", ear: "yes" });
+  const check = async (id: string, m: ReturnType<typeof model>) => [await checkCourier(id, m), m.create.mock.calls.length, (await lastPerson(id))?.why];
+  const blurry = (r: Reading): Reading => ({ ...r, files: r.files.map((f) => (f.file === "PHOTO" ? { ...f, clear: false, flaw: "blur" } : f)) });
+
+  it("sem a idade, depois outra data e outra CNH: sempre uma pessoa, sem ler de novo, até alguém aprovar", async () => {
+    const x = await waiting({ birthDate: birthDate("2009-03-10") });
+    expect(await checkCourier(x.id, model(x.read({ cnh: { ...x.read().cnh, birth: "10/03/2009" } })))).toBe("FIX");
+    const [e] = await events(x.id, "CHECK");
+    // só o sinal: nem a data, nem o ano
+    expect(e.data).toMatchObject({ bar: "AGE" });
+    expect(JSON.stringify(e.data)).not.toMatch(/2009|10\/03|03-10/);
+    // ele ainda pode pedir uma pessoa
+    expect((await signupView(x.user.id, now())).profile).toMatchObject({ byPerson: true, canAskPerson: true });
+    expect((await savePart(x.user.id, 1, await one(x.id, "1995-03-10"), now())).ok).toBe(true);
+    for (let i = 0; i < 2; i++) {
+      await again(x.id);
+      expect(await check(x.id, model(x.read())), String(i)).toEqual(["PERSON", 0, "BARRED"]);
+    }
+  });
+  it("digitou mais idade do que a CNH mostra: vale o mesmo sinal, e a frase não diz por quê", async () => {
+    const x = await waiting();
+    expect(await checkCourier(x.id, model(x.read({ cnh: { ...x.read().cnh, birth: "10/03/2009" } })))).toBe("FIX");
+    expect((await get(x.id)).statusReason).not.toMatch(/21/);
+    await again(x.id);
+    expect(await check(x.id, model(x.read()))).toEqual(["PERSON", 0, "BARRED"]);
+  });
+  it("menos de 2 anos de categoria A: a data não fica guardada, então o próximo é de uma pessoa", async () => {
+    const x = await waiting();
+    expect(await checkCourier(x.id, model(x.read({ cnh: { ...x.read().cnh, first: "20/06/2026" } })))).toBe("FIX");
+    await again(x.id);
+    expect(await check(x.id, model(x.read()))).toEqual(["PERSON", 0, "BARRED"]);
+  });
+  const DOC = { vencida: { expires: "01/01/2020" }, "sem EAR": { ear: "NO" }, "sem categoria A": { categories: "B" } } as const;
+  it.each(Object.entries(DOC))("%s: a CNH nova da mesma pessoa continua automática", async (_, cnh) => {
+    const x = await waiting({}, [...DOCS, "CNH_BACK"]);
+    expect(await checkCourier(x.id, model(x.read({ cnh: { ...x.read().cnh, ...cnh } as Reading["cnh"] })))).toBe("FIX");
+    await again(x.id);
+    expect(await checkCourier(x.id, model(x.read({}, DOCS)))).toBe("APPROVED");
+  });
+  it.each(Object.entries(DOC))("%s, e depois mudou nascimento ou CPF: uma pessoa, mesmo com outra correção no meio", async (_, cnh) => {
+    const x = await waiting({}, [...DOCS, "CNH_BACK"]);
+    expect(await checkCourier(x.id, model(x.read({ cnh: { ...x.read().cnh, ...cnh } as Reading["cnh"] })))).toBe("FIX");
+    await again(x.id);
+    expect(await checkCourier(x.id, model(blurry(x.read({}, DOCS))))).toBe("FIX");
+    expect((await savePart(x.user.id, 1, await one(x.id, "1990-03-10"), now())).ok).toBe(true);
+    await again(x.id);
+    expect(await check(x.id, model(x.read()))).toEqual(["PERSON", 0, "BARRED"]);
+  });
+  it("vencida e com CPF ou nascimento diferente do digitado: não dá para saber de quem era, então uma pessoa", async () => {
+    for (const other of [{ cpf: CPF_2 }, { birth: "11/03/1990" }]) {
+      const x = await waiting();
+      expect(await checkCourier(x.id, model(x.read({ cnh: { ...x.read().cnh, expires: "01/01/2020", ...other } })))).toBe("FIX");
+      await again(x.id);
+      expect(await check(x.id, model(x.read()))).toEqual(["PERSON", 0, "BARRED"]);
+    }
+  });
+  it("sem barreira, mudar o que digitou errado continua automático; outro dado depois da barreira também", async () => {
+    const x = await waiting({ birthDate: birthDate("1995-03-11") });
+    expect(await checkCourier(x.id, model(x.read()))).toBe("FIX");
+    expect((await savePart(x.user.id, 1, await one(x.id, "1995-03-10"), now())).ok).toBe(true);
+    await again(x.id);
+    expect(await checkCourier(x.id, model(x.read()))).toBe("APPROVED");
+    const y = await waiting();
+    expect(await checkCourier(y.id, model(y.read({ cnh: { ...y.read().cnh, expires: "01/01/2020" } })))).toBe("FIX");
+    expect((await savePart(y.user.id, 1, { ...(await one(y.id, "1995-03-10")), expires: "2031-08-20" }, now())).ok).toBe(true);
+    await again(y.id);
+    expect(await checkCourier(y.id, model(y.read()))).toBe("APPROVED");
+  });
+  it("uma pessoa aprovou: volta ao normal", async () => {
+    const x = await waiting();
+    expect(await checkCourier(x.id, model(x.read({ cnh: { ...x.read().cnh, first: "20/06/2026" } })))).toBe("FIX");
+    await db.courierEvent.create({ data: { profileId: x.id, kind: "CHECK", data: { action: "APPROVE", first: true } } });
+    await again(x.id);
+    expect(await checkCourier(x.id, model(x.read()))).toBe("APPROVED");
+  });
+  describe("apagou a conta com a barreira aberta", () => {
+    const erase = async (userId: string) => db.$transaction(async (tx) => (await import("@/lib/courier/purge")).eraseCourier(tx, userId, now()));
+    const row = (cpf: string) => db.courierBan.findUnique({ where: { cpfHash: cpfHash(cpf) } });
+    const same = async (cpf: string) => ({ ...(await waiting({ cpfHash: cpfHash(cpf), cpfSealed: seal(cpf, SEALED.cpf) })), read: () => good(cpf, DOCS) });
+    const YOUNG = { birth: "10/03/2009" }, NEW = { first: "20/06/2026" }, WHO = { expires: "01/01/2020", birth: "11/03/1990" };
+    it.each([["idade", YOUNG], ["tempo de habilitação", NEW], ["identidade", WHO]])("%s: o CPF entra de novo, mas quem confere é uma pessoa", async (_, cnh) => {
+      const x = await waiting();
+      expect(await checkCourier(x.id, model(x.read({ cnh: { ...x.read().cnh, ...cnh } })))).toBe("FIX");
+      // pedir uma pessoa antes de sair não apaga o sinal
+      await db.courierEvent.create({ data: { profileId: x.id, kind: "PERSON_ASKED" } });
+      await erase(x.user.id);
+      const kept = (await row(x.cpf))!;
+      expect(Math.round((kept.until.getTime() - Date.now()) / DAY)).toBe(90);
+      // nem qual barreira, nem data
+      expect(kept.reason).toBe("LOOK");
+      const y = await same(x.cpf);
+      expect(await db.$transaction((tx) => P.cpfProblem(tx, cpfHash(x.cpf), y.id, now()))).toBeNull();
+      const m = model(y.read());
+      expect(await check(y.id, m)).toEqual(["PERSON", 0, "RETURN"]);
+      expect((await get(y.id)).status).toBe("PENDING");
+      const ok = { cpf: "MATCH", cnh: "MATCH", face: "MATCH", catA: "MATCH", ear: "MATCH", phone: "UNABLE", plate: "UNABLE", course: "UNABLE", redPlate: "UNABLE", inspection: "UNABLE" } as const;
+      expect((await decideProfile(admin.id, { profileId: y.id, action: "APPROVE", sheet: ok, cnhExpires: "2031-08-20" }, now())).ok).toBe(true);
+      expect(await row(x.cpf)).toBeNull();
+    });
+    it("CNH vencida da própria pessoa, ou uma pessoa já aprovou ou recusou: nada fica guardado", async () => {
+      const old = await waiting();
+      expect(await checkCourier(old.id, model(old.read({ cnh: { ...old.read().cnh, expires: "01/01/2020" } })))).toBe("FIX");
+      await erase(old.user.id);
+      expect(await row(old.cpf)).toBeNull();
+      for (const e of [{ kind: "CHECK", data: { action: "APPROVE", first: true } }, { kind: "REJECTED", data: { action: "REJECT", first: true } }]) {
+        const x = await waiting();
+        expect(await checkCourier(x.id, model(x.read({ cnh: { ...x.read().cnh, ...NEW } })))).toBe("FIX");
+        await db.courierEvent.create({ data: { profileId: x.id, ...e } });
+        await erase(x.user.id);
+        expect(await row(x.cpf), e.kind).toBeNull();
+      }
+    });
+    it("não enfraquece um bloqueio de verdade, e o prazo vencido não segura ninguém", async () => {
+      const x = await waiting();
+      expect(await checkCourier(x.id, model(x.read({ cnh: { ...x.read().cnh, ...NEW } })))).toBe("FIX");
+      const real = { reason: "Furto ou golpe", until: new Date(Date.now() + DAY) };
+      await db.courierBan.create({ data: { cpfHash: cpfHash(x.cpf), ...real } });
+      await erase(x.user.id);
+      expect(await row(x.cpf)).toMatchObject(real);
+      await db.courierBan.update({ where: { cpfHash: cpfHash(x.cpf) }, data: { reason: "LOOK", until: new Date(Date.now() - 1) } });
+      const y = await same(x.cpf);
+      expect(await checkCourier(y.id, model(y.read()))).toBe("APPROVED");
+      await db.courierBan.deleteMany({ where: { cpfHash: cpfHash(x.cpf) } });
+    });
+    it("a suspeita de documento falso continua bloqueando, mesmo por cima desta marca", async () => {
+      const x = await waiting();
+      await db.courierBan.create({ data: { cpfHash: cpfHash(x.cpf), reason: "LOOK", until: new Date(Date.now() + 200 * DAY) } });
+      await db.courierEvent.create({ data: { profileId: x.id, kind: "AUTO_PERSON", data: { why: "TAMPER" } } });
+      await erase(x.user.id);
+      expect((await row(x.cpf))!.reason).toMatch(/suspeita/);
+      await db.courierBan.deleteMany({ where: { cpfHash: cpfHash(x.cpf) } });
+    });
+  });
+  it("quem já está na rede e aparece sem a idade: outro arquivo antes da resposta não volta para o agente", async () => {
+    const x = await member(["CNH"], { birthDate: birthDate("2009-03-10") });
+    expect(await checkCourier(x.id, model(x.read({ cnh: { ...x.read().cnh, birth: "10/03/2009" } })))).toBe("PERSON");
+    await saveCourierFile(x.id, "CNH", new Uint8Array(PNG));
+    expect(await check(x.id, model(x.read()))).toEqual(["PERSON", 0, "BARRED"]);
   });
 });
 
@@ -251,13 +397,34 @@ describe("vai para o admin", () => {
     expect((await decideProfile(admin.id, { profileId: x.id, action: "APPROVE", sheet }, now())).ok).toBe(true);
     expect((await get(x.id)).items).toMatchObject({ phone: "DECLARED" });
   });
-  it("limite do dia, e limite por pessoa", async () => {
-    vi.stubEnv("COURIER_CHECK_DAILY_LIMIT", "1");
-    const [a, b] = [await waiting(), await waiting()];
-    expect(await checkCourier(a.id, model(a.read()))).toBe("APPROVED");
-    const m = model(b.read());
-    expect(await checkCourier(b.id, m)).toBe("PERSON");
-    expect([(await lastPerson(b.id))?.why, m.create.mock.calls.length]).toEqual(["LIMIT", 0]);
+  it("limite do dia: espera com o agente e lê depois, sem gastar tentativa nem a cota da pessoa", async () => {
+    vi.stubEnv("COURIER_CHECK_DAILY_LIMIT", "0");
+    const x = await waiting();
+    const m = model(x.read());
+    for (let i = 0; i < 4; i++) expect(await checkCourier(x.id, { ...m, last: true }), String(i)).toBe("LIMIT");
+    expect([m.create.mock.calls.length, sent.length, (await events(x.id, "AUTO_PERSON")).length]).toEqual([0, 0, 0]);
+    expect(await turnOf(await get(x.id), now())).toMatchObject({ by: "AGENT", tries: 0, waited: true, running: false });
+    expect((await turnOf(await get(x.id), now()) as { nextAt: number }).nextAt).toBeGreaterThan(Date.now() + 30 * MIN);
+    // quem reabre a tela logo depois não tenta de novo
+    expect(await checkCourier(x.id, m)).toBe("WAIT");
+    expect((await db.rateLimit.findUnique({ where: { key: rateLimitStoreKey(`courier-check:${x.id}`) } }))?.count).toBe(0);
+    vi.stubEnv("COURIER_CHECK_DAILY_LIMIT", "40");
+    expect(await checkCourier(x.id, { ...m, last: true })).toBe("APPROVED");
+  });
+  it("limite do dia por tempo demais: vai para uma pessoa, avisada uma vez", async () => {
+    const x = await waiting({ submittedAt: new Date(Date.now() - 31 * HOUR) });
+    await db.courierEvent.create({ data: { profileId: x.id, kind: "AUTO_WAIT", data: { sent: (await get(x.id)).submittedAt!.toISOString() } } });
+    const m = model(x.read());
+    expect(await checkCourier(x.id, { ...m, last: true })).toBe("PERSON");
+    expect([(await lastPerson(x.id))?.why, m.create.mock.calls.length, sent.length]).toEqual(["LIMIT", 0, 1]);
+  });
+  it("limite por pessoa: vai para uma pessoa, e não gasta o do dia", async () => {
+    const x = await waiting();
+    await db.rateLimit.create({ data: { key: rateLimitStoreKey(`courier-check:${x.id}`), count: 8, resetAt: new Date(Date.now() + DAY) } });
+    const m = model(x.read());
+    expect(await checkCourier(x.id, m)).toBe("PERSON");
+    expect([(await lastPerson(x.id))?.why, m.create.mock.calls.length]).toEqual(["LIMIT", 0]);
+    expect(await db.rateLimit.count({ where: { key: rateLimitStoreKey("courier-check:day") } })).toBe(0);
   });
   it("pedido de nova análise: reaberto pelo dono, ou pedido pela pessoa depois de uma correção", async () => {
     const x = await waiting();

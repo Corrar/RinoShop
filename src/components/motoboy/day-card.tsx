@@ -14,17 +14,17 @@ import type { StoreZone } from "@/lib/store-zone";
 import { cn, whatsappLink } from "@/lib/utils";
 import { BikeSheet, CancelSheet, SettleSheet } from "./day-sheets";
 import { ActSheet, MainButton } from "./sheets";
-import { accountText, keepMoney, momentText, openOrdersText, stageTag, trailOf, untilHour } from "./text";
+import { accountText, dayIsNear, keepMoney, momentText, openOrdersText, stageTag, trailOf, untilHour } from "./text";
 import { card, inkButton, Note, softButton, Tag, textButton, upper } from "./ui";
 import { useAct } from "./use-act";
 
-export type DayPlace = { storeName: string; slug: string | null; phone: string | null; mapHref: string | null; /** a loja saiu do Vitraa: ninguém responde do outro lado */ gone?: boolean };
+export type DayPlace = { storeName: string; slug: string | null; phone: string | null; mapHref: string | null; /** a loja saiu do Vitraa: ninguém responde do outro lado */ gone?: boolean; /** no app: horário e endereço embaixo do título, enquanto o trabalho não começou */ where?: string };
 
 /**
  * Um dia de trabalho, do "Você vai?" até o "Recebi", sempre com um botão principal: o do passo de agora.
  * `terms` nulo: cartão da primeira tela, que manda para o combinado na hora da conta. `now` vem do servidor.
  */
-export function DayCard({ day: d, place, terms, tz, now, dealHref }: { day: DayView; place: DayPlace; terms: DealTerms | null; tz: StoreZone; now: string; dealHref?: string }) {
+export function DayCard({ day: d, place, terms, tz, now, dealHref, ordersHref, heading: Title = "h3" }: { day: DayView; place: DayPlace; terms: DealTerms | null; tz: StoreZone; now: string; dealHref?: string; /** onde ficam as entregas dele; sem isto, a tela da loja (/equipe) */ ordersHref?: string; /** h2 quando o cartão está direto na tela, sem o título de um grupo por cima */ heading?: "h2" | "h3" }) {
   const { busy, act } = useAct();
   const [sheet, setSheet] = useState<"cancel" | "settle" | "end" | "replace" | "unpaid" | "got" | "bike-OUT" | "bike-BACK" | null>(null);
   // a janela com campos nasce de novo a cada abertura, e só nela: a lista que se atualiza sozinha não apaga o que foi digitado
@@ -62,8 +62,7 @@ export function DayCard({ day: d, place, terms, tz, now, dealHref }: { day: DayV
     </Link>
   );
 
-  // "Você vai?" só na véspera e no dia: perguntar logo depois de fechar, para a semana que vem, não diz nada à loja
-  const soon = Date.parse(d.start) - Date.parse(now) < 24 * 3_600_000;
+  const soon = dayIsNear(d, now);
   const dueDay = d.pay && momentText(d.pay.dueAt, now, tz).replace(/ (às|à) .*/, "");
   /** falta receber: o acerto fechado, ou o que o contrato manda pagar por desmarcar em cima da hora */
   const payStep = () => {
@@ -122,7 +121,7 @@ export function DayCard({ day: d, place, terms, tz, now, dealHref }: { day: DayV
           body: (
             <div className="grid gap-2">
               {place.slug && (
-                <Link href={`/equipe/${place.slug}`} className={`${inkButton} w-full`}>
+                <Link href={ordersHref ?? `/equipe/${place.slug}`} className={`${inkButton} w-full`}>
                   Ver minhas entregas
                 </Link>
               )}
@@ -186,8 +185,9 @@ export function DayCard({ day: d, place, terms, tz, now, dealHref }: { day: DayV
             </Link>
           )}
         </div>
-        <h3 className="mt-1 text-balance text-[17px] font-bold leading-tight tracking-[-0.02em] text-ink [overflow-wrap:anywhere] sm:text-[20px]">{step.title}</h3>
+        <Title className="mt-1 text-balance text-[17px] font-bold leading-tight tracking-[-0.02em] text-ink [overflow-wrap:anywhere] sm:text-[20px]">{step.title}</Title>
         {step.text && <p className="text-[13px] leading-snug text-fg-2 sm:text-[14px]">{step.text}</p>}
+        {place.where && (d.stage === "BOOKED" || d.stage === "ARRIVED") && <p className="text-[13px] leading-snug text-fg [overflow-wrap:anywhere] sm:text-[14px]">{place.where}</p>}
       </div>
 
       {sum && (
@@ -229,7 +229,7 @@ export function DayCard({ day: d, place, terms, tz, now, dealHref }: { day: DayV
             {!note.okAt && d.can.bike && (
               <span className="grid shrink-0 justify-items-center">
                 {note.by !== "COURIER" && (
-                  <button type="button" disabled={busy} onClick={() => act(() => agreeBikeAction(d.id, m, note.at))} className={`${softButton} h-10! bg-card! text-[13px]!`}>
+                  <button type="button" disabled={busy} onClick={() => act(() => agreeBikeAction(d.id, m, note.at))} className={`${softButton} min-h-10! bg-card! text-[13px]!`}>
                     Confere
                   </button>
                 )}

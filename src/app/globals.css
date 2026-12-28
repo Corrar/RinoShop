@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* código copiado: as classes dele não são usadas, e só pesariam nesta folha */
+@source not "../components/liquid-glass";
 
 /* "roomy": tela com espaço para um cartão flutuante (tablet e computador). Celular em pé (< 640px de
    largura) e celular deitado (< 640px de altura) ficam de fora e usam a tela inteira. */
@@ -616,6 +618,11 @@
   html:has([data-save-bar]:not([hidden])) {
     scroll-padding-bottom: 104px;
   }
+}
+
+/* Vitraa Entrega: a barra de abas fica em toda largura de tela */
+html:has([data-abas="sempre"]) {
+  scroll-padding-bottom: calc(108px + env(safe-area-inset-bottom));
 }
 
 /* cartão que levanta no hover (desktop) */
@@ -2299,7 +2306,6 @@ body:has([data-search-pending]) .nav-loading {
   background:
     radial-gradient(75% 62% at 50% 42%, var(--palco-a), transparent),
     linear-gradient(var(--palco-b), var(--palco-c));
-  transition: --palco-a 500ms ease-out, --palco-b 500ms ease-out, --palco-c 500ms ease-out;
 }
 .pr-stage[data-tone="ok"] { --palco-a: #4fb47c; --palco-b: #23794a; --palco-c: #0f4527; }
 .pr-stage[data-tone="off"] { --palco-a: #77736d; --palco-b: #45423e; --palco-c: #1d1c1a; }
@@ -2356,6 +2362,68 @@ body:has([data-search-pending]) .nav-loading {
   .pr-stage, .pr-paper { transition: none; }
   .pr-wave, .pr-pop, .pr-paper, .pr-in { animation: none; }
   .pr-wave:first-child { opacity: 0.5; }
+}
+
+/* ==========================================================================
+   Cartão de vidro do motoboy (components/motoboy/glass-card.tsx). O fundo é quase o da página,
+   com três manchas de cor que o vidro desfoca: o vidro líquido (.vf-liquid) ou, sem ele, a placa em CSS (.vf-plate). brand: em andamento; ok: pronto; fix: falta algo; off: esperando.
+   Vermelho não entra: é só de erro.
+   ========================================================================== */
+.vf-stage {
+  --vidro: #f5efe6;
+  --palco-a: #ffc794;
+  --palco-b: #ffe08f;
+  --palco-c: #c3dcec;
+  --onda: rgb(30 28 24 / 0.2);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  --color-fg-2: #3f3d3a;
+  --color-fg-3: #474542;
+  background:
+    radial-gradient(circle at 12% 0, color-mix(in srgb, var(--palco-a) var(--forca, 100%), var(--vidro)) 0 72px, transparent 190px),
+    radial-gradient(circle at 96% 34px, color-mix(in srgb, var(--palco-c) var(--forca, 100%), var(--vidro)) 0 58px, transparent 176px),
+    radial-gradient(circle at 88% 100%, color-mix(in srgb, var(--palco-b) var(--forca, 100%), var(--vidro)) 0 64px, transparent 200px),
+    var(--vidro);
+  box-shadow: var(--shadow-float);
+  transition: --palco-a 500ms ease-out, --palco-b 500ms ease-out, --palco-c 500ms ease-out;
+}
+.vf-stage[data-tone="ok"] { --vidro: #eff4ec; --palco-a: #9fe3b9; --palco-b: #d5efa9; --palco-c: #a9e0d6; }
+.vf-stage[data-tone="fix"] { --vidro: #f8f0df; --palco-a: #ffcf5e; --palco-b: #ffd9a0; --palco-c: #ffeaa3; }
+.vf-stage[data-tone="off"] { --vidro: #f1eee8; --palco-a: #ddd4c4; --palco-b: #e6dcc6; --palco-c: #cbd5db; }
+:root[data-theme="dark"] .vf-stage { --vidro: #262522; --palco-a: #6b4a2c; --palco-b: #56481f; --palco-c: #2d4657; --onda: rgb(255 255 255 / 0.4); --color-fg-2: #c9c6bf; --color-fg-3: #b9b6af; }
+:root[data-theme="dark"] .vf-stage[data-tone="ok"] { --vidro: #222723; --palco-a: #236141; --palco-b: #43551f; --palco-c: #1d504a; }
+:root[data-theme="dark"] .vf-stage[data-tone="fix"] { --vidro: #29251d; --palco-a: #74530f; --palco-b: #5f431c; --palco-c: #5a4d1c; }
+:root[data-theme="dark"] .vf-stage[data-tone="off"] { --vidro: #262623; --palco-a: #4b4740; --palco-b: #464130; --palco-c: #39434a; }
+/* o vidro líquido aviva as cores: com ele, as manchas entram mais fracas */
+.vf-stage:has(.vf-liquid) { --forca: 55%; }
+/* a placa sai quando o motor desenha a primeira vez, e volta sozinha se ele cair */
+.vf-plate, .vf-liquid { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.vf-plate { --glass-tint: rgb(255 254 252 / 0.52); --glass-drop: none; }
+:root[data-theme="dark"] .vf-plate { --glass-tint: rgb(38 38 35 / 0.44); }
+.vf-stage:has([data-glass-ready]) > .vf-plate { display: none; }
+/* o motor pula a caixa que não chega à altura do cartão, com tudo que há nela: o cadastro é uma tela fixa dentro de um
+   main baixinho, e sem isto o vidro perdia as cores ao descer a tela. Não aparece: a tela fixa cobre */
+main:has(> .fixed .vf-liquid) { min-height: 100dvh; }
+/* o mesmo vidro sem desfoque: já está em cima de um */
+.vf-orb { background: rgb(255 255 255 / 0.6); box-shadow: var(--glass-rim), var(--glass-drop); }
+:root[data-theme="dark"] .vf-orb { background: rgb(255 255 255 / 0.09); }
+.vf-stage .pr-wave { border-color: var(--onda); }
+/* luz que passa no documento enquanto a leitura roda */
+.vf-orb[data-busy]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 38%, rgb(255 255 255 / 0.85) 50%, transparent 62%);
+  animation: vf-scan 2.2s ease-in-out infinite;
+}
+:root[data-theme="dark"] .vf-orb[data-busy]::after { opacity: 0.4; }
+@keyframes vf-scan { from { translate: 0 -60%; } 60%, to { translate: 0 60%; } }
+@media (prefers-reduced-motion: reduce) {
+  .vf-orb[data-busy]::after { display: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .vf-orb { background: var(--color-card); }
 }
 
 /* ==========================================================================

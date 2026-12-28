@@ -58,7 +58,7 @@ export function PixForm({ set, changed }: { set: boolean; changed: string | null
           <p className="mt-0.5 text-[12.5px] leading-snug text-fg-2">{set ? `Guardada. ${changed ? `Trocada em ${changed}. ` : ""}Só a loja do dia vê, para te pagar.` : "É para onde a loja paga."}</p>
         </div>
         {!open && (
-          <button type="button" onClick={() => setOpen(true)} className={cn(softButton, "h-10! shrink-0 text-[13px]!")}>
+          <button type="button" onClick={() => setOpen(true)} className={cn(softButton, "hit relative min-h-10! shrink-0 text-[13px]!")}>
             Trocar
           </button>
         )}
@@ -104,10 +104,10 @@ export function AbsenceAnswer({ dayId }: { dayId: string }) {
   const { busy, act } = useAct();
   return (
     <div className="mt-2 grid grid-cols-2 gap-2 [&>*]:px-2">
-      <button type="button" disabled={busy} onClick={() => act(() => noShowAction(dayId, "CAME"))} className={cn(inkButton, "h-10!")}>
+      <button type="button" disabled={busy} onClick={() => act(() => noShowAction(dayId, "CAME"))} className={cn(inkButton, "hit-y relative min-h-10!")}>
         Fui sim
       </button>
-      <button type="button" disabled={busy} onClick={() => act(() => noShowAction(dayId, "PROBLEM"))} className={cn(softButton, "h-10!")}>
+      <button type="button" disabled={busy} onClick={() => act(() => noShowAction(dayId, "PROBLEM"))} className={cn(softButton, "hit-y relative min-h-10!")}>
         Tive um problema
       </button>
     </div>

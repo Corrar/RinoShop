@@ -41,6 +41,7 @@ model User {
   reviews           Review[]
   searches          SearchLog[]
   orders            Order[]
+  handoffs          OrderHandoff[]
   quotes            Quote[]
   authTokens        AuthToken[]
   pushSubscriptions PushSubscription[]
@@ -52,6 +53,7 @@ model User {
   referredBy        Referral[]
   staffOf           StoreStaff[]
   courierProfile    CourierProfile?
+  courierEntries    CourierEntry[]
 }
 
 /// Entrar com Google / Apple: uma linha por conta externa ligada ao usuário
@@ -853,6 +855,11 @@ model Order {
   reference        String      @default("")
   payment          String? // PIX | CARD | CASH
   changeFor        Int? // troco para (centavos)
+  /// o cliente mudou a forma na entrega: a que valia antes da última troca, quando, e quem mudou (StoreStaff.id,
+  /// sem ligação: o nome sai da equipe da loja). `payment` é sempre a forma atual
+  payFrom          String?
+  payChangedAt     DateTime?
+  payChangedById   String?
   /// Pix pelo app: chave da loja congelada no pedido (só com payment PIX e loja com chave)
   pixKey           String?
   /// cliente tocou "Já paguei" (só avisa a loja; não confirma nada)
@@ -888,15 +895,21 @@ model Order {
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @default(now()) @updatedAt
 
-  user    User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  user    User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
   // Restrict: apagar a loja de vez não leva os pedidos junto (use a exclusão lógica)
-  store   Store        @relation(fields: [storeId], references: [id], onDelete: Restrict)
-  coupon  Coupon?      @relation(fields: [couponId], references: [id], onDelete: SetNull)
-  courier StoreStaff?  @relation(fields: [courierId], references: [id], onDelete: SetNull)
+  store   Store          @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  coupon  Coupon?        @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  courier StoreStaff?    @relation(fields: [courierId], references: [id], onDelete: SetNull)
   lines   OrderItem[]
   review  Review?
   /// aparelhos do cliente que pediram aviso de mudança de status
   watches OrderWatch[]
+  /// código de entrega (só entrega de produto, a partir do aceite)
+  handoff OrderHandoff?
+  track   OrderTrack?
+  offer   DeliveryOffer?
+  fail    DeliveryFail?
+  routes  OrderRoute[]
 
   @@unique([storeId, number])
   @@index([courierId, status])
@@ -904,6 +917,32 @@ model Order {
   @@index([userId, createdAt])
   @@index([storeId, createdAt])
   @@index([storeId, channel, status])
+}
+
+/// Código que o cliente diz a quem entrega, e como a entrega foi confirmada (lib/handoff.ts).
+/// Fica fora de Order para nenhuma consulta do pedido levar o código junto por engano. Pedido sem
+/// esta linha (retirada, serviço, ou já a caminho quando o código passou a existir) não pede código.
+model OrderHandoff {
+  orderId       String    @id
+  /// 6 números sorteados no servidor; apagado quando a entrega é confirmada
+  code          String?
+  /// códigos errados digitados; no limite, só a loja confirma
+  misses        Int       @default(0)
+  /// o entregador pediu para a loja confirmar (cliente sem o código, deixou com outra pessoa)
+  askedAt       DateTime?
+  askReason     String? // NO_CODE | LEFT_WITH
+  /// com quem ficou o pedido, nas palavras do entregador ("Maria, portaria"); apagado depois de um prazo
+  leftWith      String?
+  /// quem confirmou: CODE (entregador com o código) | STORE (a loja pelo painel)
+  via           String?
+  confirmedAt   DateTime?
+  confirmedById String?
+  createdAt     DateTime  @default(now())
+
+  order       Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  confirmedBy User? @relation(fields: [confirmedById], references: [id], onDelete: SetNull)
+
+  @@index([confirmedById])
 }
 
 /// Cartão fidelidade de um cliente (com conta) numa loja
@@ -1707,4 +1746,88 @@ model ErasedMark {
   expiresAt DateTime
 
   @@index([expiresAt])
+}
+
+/// Anotações de dinheiro do entregador (gasto ou ganho por fora do app). Só ele vê. Serve ao da rede e ao fixo da loja
+model CourierEntry {
+  id        String   @id @default(cuid())
+  userId    String
+  /// FUEL | MAINTENANCE | OTHER (gastos) | INCOME (ganho que não passou pelo Vitraa)
+  kind      String
+  cents     Int
+  /// dia da anotação, no fuso de quem anotou
+  day       DateTime @db.Date
+  note      String   @default("")
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, day])
+}
+
+/// O pedido oferecido a quem vai entregar: a loja escolhe a pessoa, e ela aceita ou diz que não pode. Sem linha = pedido
+/// de antes desta versão ou sem entregador. O ponto do endereço serve ao mapa e some com a linha quando o pedido termina.
+model DeliveryOffer {
+  orderId    String    @id
+  staffId    String
+  offeredAt  DateTime  @default(now())
+  acceptedAt DateTime?
+  refusedAt  DateTime?
+  /// valor desta entrega no combinado do dia (null = diária ou entregador fixo)
+  cents      Int?
+  lat        Float?
+  lng        Float?
+  geoAt      DateTime?
+  order      Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([staffId])
+}
+
+/// Quantas rotas foram pedidas para um pedido, por lado (RIDER ou CUSTOMER). Só a conta: nem trajeto, nem posição.
+/// A faxina apaga depois que o pedido termina
+model OrderRoute {
+  orderId String
+  side    String
+  count   Int      @default(1)
+  lastAt  DateTime
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@id([orderId, side])
+  @@index([lastAt])
+}
+
+/// "Não consegui entregar": uma linha por pedido, apagada quando ele termina, sai de novo ou troca de entregador
+model DeliveryFail {
+  orderId    String    @id
+  /// quem contou (StoreStaff); mudou o entregador, o relato antigo não vale
+  staffId    String
+  reason     String // NO_ANSWER | ADDRESS | REFUSED | OTHER
+  /// nas palavras do entregador; só a loja lê
+  note       String?
+  /// quantas vezes não deu, contando esta
+  tries      Int       @default(1)
+  failedAt   DateTime  @default(now())
+  /// o que a loja respondeu; null = ainda não. BACK = o pedido voltou para a loja
+  answer     String? // RETRY | RETURN | BACK
+  answeredAt DateTime?
+  order      Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([failedAt])
+}
+
+/// Acompanhamento da entrega em curso. A posição só existe com permissão, enquanto o pedido está a caminho:
+/// sai ao concluir, cancelar ou trocar de entregador, e a faxina tira o que sobrar
+model OrderTrack {
+  orderId    String    @id
+  /// quem está compartilhando (StoreStaff); mudou o entregador, a posição antiga não vale
+  staffId    String
+  arrivingAt DateTime?
+  lat        Float?
+  lng        Float?
+  accuracy   Int?
+  /// hora da posição; null = não está compartilhando
+  spotAt     DateTime?
+  createdAt  DateTime  @default(now())
+  order      Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([spotAt])
 }

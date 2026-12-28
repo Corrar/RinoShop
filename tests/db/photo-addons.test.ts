@@ -39,7 +39,8 @@ const makeStore = async (): Promise<Store> => {
   return s;
 };
 const make = (name: string, section: string, price: number, over: object = {}) => db.product.create({ data: { storeId: store.id, name, section, price, ...over }, select: { id: true } }).then((p) => p.id);
-const names = async (s = store) => (await db.product.findMany({ where: { storeId: s.id }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] })).map((p) => p.name);
+/** o id desempata: dois produtos podem ser criados no mesmo milissegundo */
+const names = async (s = store) => (await db.product.findMany({ where: { storeId: s.id }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }] })).map((p) => p.name);
 const optionsOf = async (name: string) => parseOptionGroups((await db.product.findFirstOrThrow({ where: { storeId: store.id, name } })).options);
 const groupsOf = async (name: string) => (await optionsOf(name)).map((g) => `${g.name}: ${g.choices.map((c) => `${c.name} ${c.price}`).join(", ")}`);
 

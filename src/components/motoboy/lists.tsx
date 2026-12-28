@@ -2,18 +2,21 @@ import Link from "next/link";
 import { Bike, ChevronRight, Clock3 } from "lucide-react";
 import type { DealView } from "@/lib/courier/deal-view";
 import type { DealRow as Deal, JobCard } from "@/lib/courier/queries-courier";
+import { type Place, PLACES } from "@/lib/courier/places";
 import { DEAL_TAG, dealTag, keepMoney, momentText } from "./text";
 import { card, inkButton, Tag, upper } from "./ui";
+
+/* `at`: a lista está no site ou no app do motoboy; o link abre no mesmo lugar */
 
 const BIKE = { COURIER: "Sua moto", STORE: "Moto da loja", ANY: "Sua moto ou a da loja" } as const;
 
 /** Uma vaga na lista: quem, quando e quanto. O resto fica na página dela */
-export function JobRow({ job, now }: { job: JobCard; now: string }) {
+export function JobRow({ job, now, at = "site" }: { job: JobCard; now: string; at?: Place }) {
   const { terms: t, summary: s } = job;
   const left = job.days.filter((d) => d.free).length;
   const mine = job.deal && DEAL_TAG[job.deal.state];
   return (
-    <Link href={job.deal ? `/motoboys/combinado/${job.deal.id}` : `/m/${job.code}`} className={`${card} press grid grid-cols-[minmax(0,1fr)] gap-2 transition-colors hover:bg-sunken/40`}>
+    <Link href={job.deal ? PLACES[at].deal(job.deal.id) : PLACES[at].job(job.code)} className={`${card} press grid grid-cols-[minmax(0,1fr)] gap-2 transition-colors hover:bg-sunken/40`}>
       <span className="flex items-center justify-between gap-2">
         <span className="min-w-0 truncate text-[13px] text-fg-2">
           <b className="font-semibold text-ink">{job.storeName}</b> · {job.city}
@@ -39,7 +42,7 @@ export function JobRow({ job, now }: { job: JobCard; now: string }) {
 }
 
 /** Convite ou proposta que espera a resposta dele, em cima das vagas: o prazo pode ser de 30 minutos */
-export function InviteCard({ deal, now }: { deal: DealView; now: string }) {
+export function InviteCard({ deal, now, at = "site" }: { deal: DealView; now: string; at?: Place }) {
   return (
     <article className={`${card} grid grid-cols-[minmax(0,1fr)] gap-3`}>
       <div className="grid gap-1">
@@ -54,7 +57,7 @@ export function InviteCard({ deal, now }: { deal: DealView; now: string }) {
           {upper(deal.summary.when)}. {keepMoney(deal.summary.pay)}
         </p>
       </div>
-      <Link href={`/motoboys/combinado/${deal.id}`} className={`${inkButton} w-full`}>
+      <Link href={PLACES[at].deal(deal.id)} className={`${inkButton} w-full`}>
         Ver e responder
       </Link>
     </article>
@@ -62,14 +65,14 @@ export function InviteCard({ deal, now }: { deal: DealView; now: string }) {
 }
 
 /** Um combinado na lista, com a etapa de agora na etiqueta. O valor de fora da cidade fica para a página dele */
-export function DealRow({ deal, now }: { deal: Deal; now: string }) {
+export function DealRow({ deal, now, at = "site" }: { deal: Deal; now: string; at?: Place }) {
   const tag = dealTag(deal);
   const { tz } = deal.terms;
   const line = deal.state === "ANSWER" ? `Responda até ${momentText(deal.expiresAt, now, tz)}` : deal.state === "WAITING" ? `Vale até ${momentText(deal.expiresAt, now, tz)}` : keepMoney(deal.summary.pay.replace(/ \(.*\)$/, ""));
   return (
-    <Link href={`/motoboys/combinado/${deal.id}`} className="flex min-h-[64px] items-center gap-3 px-3.5 py-3 transition-colors hover:bg-sunken/60 active:bg-sunken sm:px-5">
-      <span className="grid min-w-0 flex-1 gap-0.5">
-        <span className="flex items-center gap-2">
+    <Link href={PLACES[at].deal(deal.id)} className="flex min-h-[64px] items-center gap-3 px-3.5 py-3 transition-colors hover:bg-sunken/60 active:bg-sunken sm:px-5">
+      <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-0.5">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <b className="min-w-0 truncate text-[14.5px] font-semibold text-ink">{deal.storeName}</b>
           <Tag tone={tag.tone}>{tag.label}</Tag>
         </span>

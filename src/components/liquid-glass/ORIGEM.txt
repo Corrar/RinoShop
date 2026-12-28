@@ -1,0 +1,5 @@
+Cópia sem alteração de https://github.com/bilalgursen/liquid-glass
+Commit 64e81488d06060c6e5d3a4625a25d8fcf31afc0b, pasta src/components/liquid-glass.
+Só o que o GlassCard precisa: glass-card, glass-layer, glass-surface, glass-adapt, engine e dom-snapshot.
+Licença MIT no arquivo LICENSE; os avisos dos projetos em que ele se apoia estão no alto de glass-surface.tsx e nos comentários de engine.ts.
+Não edite aqui: o que é do Vitraa fica em src/components/motoboy/glass-card.tsx. Para atualizar, copie os seis arquivos de novo e troque o commit.

@@ -4,13 +4,14 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { bannedIn } from "@/lib/courier/rules";
+import { DUTY_TITLE, STORE_DUTY_TEXT } from "@/lib/legal";
 import type { DayStage } from "@/lib/courier/deal-view";
 
 vi.mock("@/app/painel/motoboys/actions", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
 const { DayCard, dayStatus } = await import("@/components/painel/courier/day-card");
 const { DoorStrip } = await import("@/components/painel/courier/door-strip");
-const { BEFORE_HIRING } = await import("@/components/painel/courier/before-hiring");
+const { BEFORE_HIRING, BeforeHiring } = await import("@/components/painel/courier/before-hiring");
 const { Glance, recordText } = await import("@/components/painel/courier/ui");
 type Card = Parameters<typeof dayStatus>[0];
 
@@ -36,6 +37,19 @@ describe("textos das telas da loja na rede de motoboys", () => {
   it("antes de contratar: quem contrata é a loja, na primeira linha", () => {
     expect(BEFORE_HIRING[0]).toBe("Quem contrata é você. O Vitraa só aproxima.");
     expect(BEFORE_HIRING).toHaveLength(5);
+  });
+
+  it("a loja que confere de novo não lê que foi o motoboy quem mudou: pode ter sido o texto do contrato", () => {
+    const code = visible(readFileSync("src/app/painel/motoboys/combinado/[id]/page.tsx", "utf8"));
+    expect(code).toContain("O cadastro, o combinado ou o texto do contrato mudou depois que você assinou.");
+    expect(code).not.toMatch(/mudou algo/);
+  });
+
+  it("quem responde pelo quê aparece inteiro, aberto na entrada e guardado depois", () => {
+    for (const closed of [false, true]) {
+      const h = renderToStaticMarkup(createElement(BeforeHiring, { closed }));
+      for (const t of [DUTY_TITLE, ...STORE_DUTY_TEXT]) expect(h).toContain(t);
+    }
   });
 });
 

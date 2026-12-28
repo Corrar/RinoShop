@@ -10,6 +10,7 @@ import type { JobDay } from "@/lib/courier/queries-courier";
 import type { PayKind } from "@/lib/courier/types";
 import { parseMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { type Place, PLACES } from "@/lib/courier/places";
 import { Choices } from "./sheets";
 import { noDayText } from "./text";
 import { SignSheet } from "./sign-sheet";
@@ -44,7 +45,7 @@ export const otherCents = (daily: string, per: string) => {
 };
 
 /** Escolher os dias, a moto e aceitar a vaga */
-export function JobOffer({ code, urgent, days, pay, anyBike, storeName }: { code: string; urgent: boolean; days: JobDay[]; pay: PayKind; anyBike: boolean; storeName: string }) {
+export function JobOffer({ code, urgent, days, pay, anyBike, storeName, at }: { code: string; urgent: boolean; days: JobDay[]; pay: PayKind; anyBike: boolean; storeName: string; at: Place }) {
   const router = useRouter();
   const open = days.filter((d) => d.free && !d.busy);
   const [starts, setStarts] = useState(() => open.map((d) => d.start));
@@ -115,7 +116,7 @@ export function JobOffer({ code, urgent, days, pay, anyBike, storeName }: { code
         </p>
       )}
       <div className="grid gap-1">
-        <button type="button" onClick={go} disabled={!open.length} className={`${inkButton} h-12! w-full text-[15px]!`}>
+        <button type="button" onClick={go} disabled={!open.length} className={`${inkButton} min-h-12! w-full text-[15px]!`}>
           {cta}
         </button>
         {!open.length && <p className="text-center text-[13px] font-medium leading-snug text-fg-2">{noDayText(days)}</p>}
@@ -133,7 +134,7 @@ export function JobOffer({ code, urgent, days, pay, anyBike, storeName }: { code
         after="Falta a loja confirmar. Até lá, você pode retirar."
         load={() => previewJobAction(code, choices)}
         sign={(read, safety) => applyAction(code, choices, read, key, safety)}
-        onDone={(r) => router.push(`/motoboys/combinado/${String(r.data?.dealId)}`)}
+        onDone={(r) => router.push(PLACES[at].deal(String(r.data?.dealId)))}
       />
     </div>
   );

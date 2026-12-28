@@ -16,6 +16,7 @@ import { DoorCheck } from "@/components/painel/courier/door-check";
 import { DoorStrip } from "@/components/painel/courier/door-strip";
 import { DeliveryList } from "@/components/equipe/delivery-list";
 import { LeaveButton } from "@/components/equipe/leave-button";
+import { OpenRiderApp } from "@/components/motoboy-app/shell/open-app-link";
 import { AutoPrint } from "@/components/painel/printer/auto-print";
 import { TeamHeader } from "@/components/equipe/team-header";
 import { TeamTabs } from "@/components/equipe/team-tabs";
@@ -40,7 +41,11 @@ export default async function TeamStorePage(props: PageProps<"/equipe/[slug]">) 
     return (
       <div className="mx-auto max-w-[560px]">
         <TeamHeader store={store} subtitle={`${m.name} · Entregador`} />
-        <DeliveryList slug={store.slug} {...list} storeCity={city} storePhone={store.whatsapp || store.phone} pushKey={pushKey} />
+        <OpenRiderApp className="mb-5" />
+        <DeliveryList slug={store.slug} {...list} storeCity={city} storePhone={store.whatsapp || store.phone} pushKey={pushKey}
+          // só estes campos: o que vai para o componente do navegador fica no HTML
+          store={{ name: store.name, logoUrl: store.logoUrl, brandColor: store.brandColor, address: store.address, neighborhood: store.neighborhood }}
+        />
         <LeaveButton slug={store.slug} />
       </div>
     );

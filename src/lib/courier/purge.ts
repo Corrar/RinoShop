@@ -2,7 +2,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { retryLockConflict } from "@/lib/lock-retry";
-import { underSuspicion } from "./auto-check/state";
+import { leftBarred, LOOK, underSuspicion } from "./auto-check/state";
 import { CASE_BAN } from "./cases";
 import { cancelFutureDays, REPLACE_EVENT, SETTLE_EVENT } from "./day";
 import { AGAIN_EVENT, UNDONE_EVENT } from "./deal-view";
@@ -28,7 +28,7 @@ const CONTRACT_MONTHS = 60;
 const CASE_MONTHS = 24;
 const EVENT_MONTHS = 12;
 const FRAUD_MONTHS = 24;
-/** CPF de quem sai no meio de um caso grave, ou com documento sob suspeita: no máximo isto */
+/** CPF de quem sai no meio de um caso grave, com documento sob suspeita ou com uma exigência da lei em aberto: no máximo isto */
 const CASE_BAN_DAYS = 90;
 const BATCH = 500;
 export const GONE_NAME = "Motoboy que saiu";
@@ -169,7 +169,8 @@ async function banFor(tx: Tx, p: { id: string; status: string; statusReason: str
   const until = new Date(now.getTime() + CASE_BAN_DAYS * DAY);
   if (open) return { until, reason: `${CASE_BAN}${p.id}` };
   // apagar a conta não pode ser o jeito de recomeçar com outro arquivo antes de uma pessoa olhar
-  return (await underSuspicion(p.id, tx)) ? { until, reason: "Saiu com um documento sob suspeita, antes de uma pessoa conferir" } : null;
+  if (await underSuspicion(p.id, tx)) return { until, reason: "Saiu com um documento sob suspeita, antes de uma pessoa conferir" };
+  return (await leftBarred(p.id, tx)) ? { until, reason: LOOK } : null;
 }
 
 /**
@@ -186,8 +187,10 @@ export async function eraseCourier(tx: Tx, userId: string, now: Date): Promise<{
     await tx.courierDeal.updateMany({ where: { profileId: p.id }, data: { courierName: GONE_NAME } });
     const ban = p.cpfHash ? await banFor(tx, p, now) : null;
     if (p.cpfHash && ban) {
-      const had = await tx.courierBan.findUnique({ where: { cpfHash: p.cpfHash } });
-      if (!had || had.until < ban.until) await tx.courierBan.upsert({ where: { cpfHash: p.cpfHash }, update: ban, create: { cpfHash: p.cpfHash, ...ban } });
+      const had = await tx.courierBan.findFirst({ where: { cpfHash: p.cpfHash, until: { gt: now } } });
+      // a marca que só chama uma pessoa nunca entra no lugar de um bloqueio que ainda vale, e o bloqueio sempre entra no lugar dela
+      const look = had?.reason === LOOK;
+      if (!had || (ban.reason === LOOK ? look && had.until < ban.until : look || had.until < ban.until)) await tx.courierBan.upsert({ where: { cpfHash: p.cpfHash }, update: ban, create: { cpfHash: p.cpfHash, ...ban } });
     }
     await tx.courierProfile.delete({ where: { id: p.id }, select: { id: true } });
   }

@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import { dayStart } from "@/lib/dates";
+import { MODEL_VERSION } from "@/lib/courier/contract";
 import { open } from "@/lib/courier/secret";
 import type { ItemKey, NetworkEvent } from "@/lib/courier/types";
 import { after, DAY, dayKey, dealWorld, form, HOUR, key, MIN, MISSING, must, NOW, refused, signBy, storeBike } from "./courier-deal-kit";
@@ -14,7 +15,8 @@ vi.mock("@/lib/courier/notify", () => ({ announce: (e: NetworkEvent) => void sai
 vi.mock("@/lib/courier/queue", () => ({ queueDay: async (id: string) => (queued.push(id), true) }));
 vi.mock("@/lib/courier/day", () => ({ storeUnpaidLock: async () => lock }));
 
-const { acceptDeal, applyToJob, counterDeal, declineDeal, publishJob, saveSafety, sendInvite, undoDeal, withdrawDeal } = await import("@/lib/courier/deal");
+const { acceptDeal, applyToJob, counterDeal, declineDeal, publishJob, saveEmergency, saveSafety, sendInvite, undoDeal, withdrawDeal } = await import("@/lib/courier/deal");
+const { CONTRACT_ROW, contractView } = await import("@/lib/courier/deal-view");
 const w = dealWorld(`moto-deal-${randomUUID().slice(0, 8)}`);
 
 beforeEach(async () => {
@@ -116,6 +118,69 @@ describe("convite", () => {
   });
 });
 
+/** o que a tela diz antes de ele aceitar: fecha na hora, ou ainda falta a loja */
+const closes = async (dealId: string) => contractView(await db.courierDeal.findUniqueOrThrow({ where: { id: dealId }, ...CONTRACT_ROW }), "COURIER")!.closes;
+
+describe("o texto do contrato mudou com a proposta em pé", () => {
+  const old = (dealId: string) => db.courierDeal.update({ where: { id: dealId }, data: { modelVersion: "minuta-1" } });
+
+  it("ninguém fecha com assinatura do texto antigo: quem responde lê de novo, a loja lê também, e fecha", async () => {
+    const p = await pair();
+    const { dealId } = must(await invite(p));
+    const shown = async () => contractView(await db.courierDeal.findUniqueOrThrow({ where: { id: dealId }, ...CONTRACT_ROW }), "COURIER")!.text;
+    expect(await shown()).not.toContain("Aceite da loja: ainda não aceitou");
+    await old(dealId);
+    expect(await closes(dealId)).toBe(false);
+    // o texto na tela já é o novo: a assinatura do antigo não aparece nele
+    expect(await shown()).toContain("Aceite da loja: ainda não aceitou");
+    said.length = 0;
+    expect(refused(await accept(p, dealId, "COURIER"))).toEqual({ code: "STALE", message: "O texto do contrato mudou. Leia de novo antes de aceitar." });
+    expect(await row(dealId)).toMatchObject({ status: "PROPOSED", version: 2, waitingFor: "COURIER", modelVersion: MODEL_VERSION, days: [] });
+    expect(await closes(dealId)).toBe(false);
+    expect(must(await accept(p, dealId, "COURIER"))).toMatchObject({ closed: false, message: expect.stringContaining("O texto do contrato mudou depois do convite") });
+    expect(said).toEqual([{ kind: "CHANGED", dealId }]);
+    expect(await row(dealId)).toMatchObject({ status: "PROPOSED", waitingFor: "STORE" });
+    expect(must(await accept(p, dealId, "STORE")).closed).toBe(true);
+    const d = await row(dealId);
+    expect(d).toMatchObject({ status: "ACCEPTED", modelVersion: MODEL_VERSION });
+    expect(d.signatures.filter((s) => s.version === d.version).map((s) => s.side).sort()).toEqual(["COURIER", "STORE"]);
+  });
+
+  it("candidatura: a loja lê de novo, e o motoboy confirma", async () => {
+    const p = await pair();
+    const { dealId } = await applied(p);
+    await old(dealId);
+    expect(refused(await accept(p, dealId, "STORE")).code).toBe("STALE");
+    expect(must(await accept(p, dealId, "STORE")).closed).toBe(false);
+    expect(must(await accept(p, dealId, "COURIER")).closed).toBe(true);
+  });
+
+  it("propor outro valor também pede para ler de novo", async () => {
+    const p = await pair();
+    const { dealId } = must(await invite(p));
+    await old(dealId);
+    const other = async () => counterDeal(p.profile.id, dealId, { version: (await row(dealId)).version, perCents: 800 }, signBy(p.user.id, after(MIN)), after(MIN));
+    expect(refused(await other()).code).toBe("STALE");
+    must(await other());
+    expect(must(await accept(p, dealId, "STORE")).closed).toBe(true);
+  });
+
+  it("outra pessoa, ou quem não é da vez, não mexe na proposta; contrato fechado fica como está", async () => {
+    const p = await pair(), x = await pair();
+    const { dealId } = must(await invite(p));
+    await old(dealId);
+    refused(await accept(x, dealId, "COURIER"));
+    refused(await accept(p, dealId, "STORE"));
+    expect(await row(dealId)).toMatchObject({ version: 1, modelVersion: "minuta-1" });
+    const b = must(await invite(p, { days: [dayKey(4)] }));
+    must(await accept(p, b.dealId, "COURIER"));
+    await old(b.dealId);
+    const before = await row(b.dealId);
+    await accept(p, b.dealId, "COURIER");
+    expect(await row(b.dealId)).toEqual(before);
+  });
+});
+
 describe("fechar", () => {
   it("convite aceito vira contrato: texto cifrado que confere, duas assinaturas da mesma versão, dias e avisos", async () => {
     const p = await pair();
@@ -124,7 +189,7 @@ describe("fechar", () => {
     said.length = 0;
     expect(must(await accept(p, dealId, "COURIER"))).toEqual({ ok: true, dealId, closed: true, notice: null });
     const d = await row(dealId);
-    expect(d).toMatchObject({ status: "ACCEPTED", acceptedAt: after(MIN), modelVersion: "minuta-1", lastDayAt: new Date(Date.parse(start(3)) + 5 * HOUR) });
+    expect(d).toMatchObject({ status: "ACCEPTED", acceptedAt: after(MIN), modelVersion: MODEL_VERSION, lastDayAt: new Date(Date.parse(start(3)) + 5 * HOUR) });
     const text = open(d.contractSealed, "contract")!;
     expect(createHash("sha256").update(text, "utf8").digest("hex")).toBe(d.contractHash);
     for (const there of [
@@ -195,7 +260,9 @@ describe("fechar", () => {
     for (const [items, change, missing] of [[good, { ...other, items: {} }, [...MISSING]], [{}, other, [...MISSING]]] as const) {
       const p = await pair({ items });
       const { dealId } = must(await invite(p, { missingAck: items === good ? [] : [...MISSING] }));
+      expect(await closes(dealId)).toBe(true);
       await db.courierProfile.update({ where: { id: p.profile.id }, data: change });
+      expect(await closes(dealId)).toBe(false);
       said.length = 0;
       const tap = () => accept(p, dealId, "COURIER", { version: 1 });
       expect(must(await tap())).toMatchObject({ closed: false, message: expect.stringContaining("Falta a loja confirmar") });
@@ -215,6 +282,7 @@ describe("fechar", () => {
     const p = await pair();
     const { dealId } = must(await invite(p));
     await db.courierProfile.update({ where: { id: p.profile.id }, data: { items: { course: "SENT" } } });
+    expect(await closes(dealId)).toBe(true);
     expect(must(await accept(p, dealId, "COURIER")).closed).toBe(true);
     const q = await pair();
     const shops = must(await invite(q, { ...storeBike, missingAck: ["course"] }));
@@ -495,5 +563,47 @@ describe("contato de emergência, seguro e INSS", () => {
     must(await saveSafety(profile.id, {}));
     expect(await db.courierProfile.findUniqueOrThrow({ where: { id: profile.id }, select: { emergencySealed: true, insurance: true, inss: true } })).toEqual({ emergencySealed: null, insurance: "UNKNOWN", inss: "UNKNOWN" });
     expect(refused(await saveSafety("nao-existe", {})).code).toBe("NOT_FOUND");
+  });
+
+  const ANA = { contactName: "Ana", contactPhone: "(18) 90000-0009" };
+  const contactOf = async (id: string) => {
+    const p = await db.courierProfile.findUniqueOrThrow({ where: { id } });
+    return [open(p.emergencySealed, "emergency"), p.insurance, p.inss];
+  };
+
+  it("no Perfil: troca só o contato, só de quem está na conta, e o primeiro aceite continua perguntando o resto", async () => {
+    const [a, b] = [await w.rider(), await w.rider()];
+    expect(await saveEmergency(a.user.id, { contactName: "Ana" })).toMatchObject({ ok: false, errors: { contactPhone: [expect.any(String)] } });
+    expect(await saveEmergency(a.user.id, {})).toMatchObject({ ok: false, errors: { contactName: [expect.any(String)] } });
+    must(await saveEmergency(a.user.id, { ...ANA, insurance: "YES", profileId: b.profile.id }));
+    expect(await contactOf(a.profile.id)).toEqual(["Ana, (18) 90000-0009", null, null]);
+    expect(await contactOf(b.profile.id)).toEqual([null, null, null]);
+    expect(JSON.stringify(await db.courierProfile.findUniqueOrThrow({ where: { id: a.profile.id } }))).not.toContain("Ana, ");
+    // no primeiro aceite, deixar o contato em branco não apaga o que já estava
+    must(await saveSafety(a.profile.id, { insurance: "NO", inss: "YES" }));
+    expect(await contactOf(a.profile.id)).toEqual(["Ana, (18) 90000-0009", "NO", "YES"]);
+    must(await saveEmergency(a.user.id, null));
+    expect(await contactOf(a.profile.id)).toEqual([null, "NO", "YES"]);
+    expect(refused(await saveEmergency("nao-existe", ANA)).code).toBe("NOT_FOUND");
+  });
+
+  it("trocar o contato não mexe em contrato fechado; o próximo leva o novo", async () => {
+    const p = await pair();
+    must(await saveSafety(p.profile.id, { ...ANA, insurance: "NO" }));
+    const a = must(await invite(p));
+    must(await accept(p, a.dealId, "COURIER"));
+    const before = await row(a.dealId);
+    must(await saveEmergency(p.user.id, { contactName: "Bia", contactPhone: "18 90000 0010" }));
+    expect(await row(a.dealId)).toEqual(before);
+    expect(open(before.contractSealed, "contract")).toContain("Ana, (18) 90000-0009");
+    const b = must(await invite(p, { days: [dayKey(4)] }));
+    must(await accept(p, b.dealId, "COURIER"));
+    expect(open((await row(b.dealId)).contractSealed, "contract")).toContain("Bia, (18) 90000-0010");
+  });
+
+  it("trocar muitas vezes no mesmo dia espera", async () => {
+    const { user } = await w.rider();
+    for (let i = 0; i < 10; i++) must(await saveEmergency(user.id, ANA));
+    expect(refused(await saveEmergency(user.id, ANA)).code).toBe("LIMIT");
   });
 });

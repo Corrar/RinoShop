@@ -4,6 +4,7 @@ import { db } from "./db";
 import { hashPassword } from "./auth";
 import { OPEN_ORDER_STATUS } from "./constants";
 import { announce } from "./courier/notify";
+import { closeOffer } from "./courier/offer";
 import { eraseCourier } from "./courier/purge";
 import { markHashes, saveMarks } from "./erased-marks";
 import { deactivateWalletCards, inBackground } from "./google-wallet-sync";
@@ -12,6 +13,7 @@ import { recalcStoreRating } from "./ratings";
 import { deleteUpload } from "./storage";
 import { notifyCourier } from "./push";
 import { cancelOpenOrders, closeStore, finishStoreRemoval, leaveCourierNetwork } from "./store-removal";
+import { closeTrack } from "./track";
 
 /** nome que fica no histórico da loja depois que o cliente apaga a conta */
 export const REMOVED_CUSTOMER = "Cliente removido";
@@ -162,6 +164,8 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
     if (ids.length) {
       await tx.orderWatch.deleteMany({ where: { orderId: { in: ids } } });
       await tx.orderItem.updateMany({ where: { orderId: { in: ids } }, data: { note: "" } });
+      await tx.orderHandoff.updateMany({ where: { orderId: { in: ids } }, data: { code: null, leftWith: null } });
+      await tx.deliveryFail.updateMany({ where: { orderId: { in: ids } }, data: { note: null } });
       // a cópia dos itens no pedido também leva as observações e as respostas em texto livre
       // às perguntas do serviço (ex.: alergia); é dela que saem o quadro, o histórico e o .ics
       await tx.$executeRaw`
@@ -192,8 +196,11 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
 
     // equipe de loja: perde o acesso e o nome sai do histórico das entregas.
     // a pessoa é travada antes dos pedidos, na ordem de quem entrega um pedido a ela (assignCourier)
-    await tx.$queryRaw`SELECT 1 FROM "StoreStaff" WHERE "userId" = ${userId} ORDER BY "id" FOR UPDATE`;
+    const staff = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "StoreStaff" WHERE "userId" = ${userId} ORDER BY "id" FOR UPDATE`;
     await tx.order.updateMany({ where: { courier: { userId }, status: { in: ["NEW", "ACCEPTED", "READY"] } }, data: { courierId: null } });
+    await closeTrack(tx, { staffId: { in: staff.map((s) => s.id) } });
+    // as dele como entregador e a sobra dos pedidos que fez (tem o ponto do endereço)
+    await closeOffer(tx, { OR: [{ staffId: { in: staff.map((s) => s.id) } }, { orderId: { in: ids } }] });
     await tx.storeStaff.updateMany({ where: { userId }, data: { userId: null, name: "Pessoa da equipe", removedAt: new Date() } });
 
     if (!storeIds.length) {
@@ -234,6 +241,7 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
       // a equipe da loja (nomes e convites) sai junto
       await tx.storeStaff.deleteMany({ where: { storeId: { in: storeIds } } });
       await tx.favorite.deleteMany({ where: { userId } });
+      await tx.courierEntry.deleteMany({ where: { userId } });
       await tx.savedAddress.deleteMany({ where: { userId } });
       await tx.review.deleteMany({ where: { userId } });
       await tx.loyaltyCard.deleteMany({ where: { userId } });

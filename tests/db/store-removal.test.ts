@@ -256,8 +256,8 @@ describe("admin exclui a loja", () => {
     expect(sent.map((m) => m.to)).toEqual([phone]);
     const notice = pushes.find((p) => p.userId === courier.userId);
     expect(notice?.title).toContain("cancelada");
-    // a página da equipe saiu do ar com a loja
-    expect(notice?.url).toBe("/");
+    // a página da equipe saiu do ar com a loja; a do app do motoboy continua abrindo
+    expect(notice?.url).toBe("/motoboy/entregas");
     expect(await connections(store.id)).toEqual(NONE);
     // a Meta para de mandar as mensagens dos clientes, e só depois do aviso
     expect(unsubscribed).toEqual([{ url: expect.stringContaining(`/W-${store.id}/subscribed_apps`), after: 1 }]);

@@ -1,10 +1,15 @@
 import "server-only";
+import { purgeOffers } from "./courier/offer";
 import { purgeCourier } from "./courier/purge";
 import { db } from "./db";
+import { purgeFails } from "./delivery-fail";
+import { purgeHandoffs } from "./handoff";
 import { purgeMarks } from "./erased-marks";
 import { ERROR_KEEP_DAYS } from "./monitoring";
+import { purgeRoutes } from "./map-use";
 import { purgeQuotes } from "./quotes";
 import { sweepClosedStores } from "./store-removal";
+import { purgeTracks } from "./track";
 import { pruneContacts } from "./whatsapp/store";
 
 /**
@@ -17,6 +22,10 @@ import { pruneContacts } from "./whatsapp/store";
  *   contados do último pedido (pedir de novo renova a data);
  * - pedidos de orçamento (com as fotos): parado ou encerrado sai em QUOTE_KEEP_DAYS; aceito, em
  *   QUOTE_ACCEPTED_KEEP_DAYS, contados da última mudança;
+ * - entrega deixada com outra pessoa: o nome de quem recebeu sai em HANDOFF_KEEP_DAYS;
+ * - posição do entregador: some ao fim da entrega; a que sobrou de entrega sem fim, depois de um dia;
+ * - "não consegui entregar": some com o pedido; a sobra, em FAIL_KEEP_DAYS;
+ * - pedido oferecido ao entregador (com o ponto do endereço): some com o pedido; a sobra sai aqui;
  * - limite de tentativas: janelas vencidas saem;
  * - marca de conta apagada (lib/erased-marks.ts): sai no fim dos 12 meses. Também roda em /api/cron/agendados;
  * - denúncia sem conta: o código derivado do IP sai depois de um dia (a denúncia fica na fila);
@@ -53,6 +62,11 @@ export async function purgeOldData(now = new Date()) {
   });
   const errorsDeleted = await db.errorLog.deleteMany({ where: { lastAt: { lt: new Date(t - ERROR_KEEP_DAYS * DAY_MS) } } });
   const quotes = await purgeQuotes(now);
+  const handoffs = await purgeHandoffs(now);
+  const tracks = await purgeTracks(now);
+  const offers = await purgeOffers(now);
+  const fails = await purgeFails(now);
+  const routes = await purgeRoutes(now);
   const windows = await db.rateLimit.deleteMany({ where: { resetAt: { lt: now } } });
   const erasedMarks = await purgeMarks(now);
   const whatsappContacts = await pruneContacts(now);
@@ -65,6 +79,11 @@ export async function purgeOldData(now = new Date()) {
     reportsUnlinked: reportsUnlinked.count,
     errorsDeleted: errorsDeleted.count,
     quotes,
+    handoffs,
+    tracks,
+    fails,
+    offers,
+    routes,
     rateWindows: windows.count,
     erasedMarks,
     whatsappContacts,

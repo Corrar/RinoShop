@@ -76,6 +76,36 @@ como *Sensitive*:
 Depois, **Redeploy** a última produção. Os botões aparecem em `/entrar` e
 `/cadastro`.
 
+### Rota no mapa da entrega: Geoapify (opcional)
+
+O mapa não precisa de chave: vem do OpenStreetMap e, no app de quem entrega, do
+[OpenFreeMap](https://openfreemap.org/). A linha do caminho pelas ruas vem
+da [Geoapify](https://www.geoapify.com/), com uma chave só. Sem a chave, o mapa
+aparece sem a linha.
+
+1. Abra [My projects](https://myprojects.geoapify.com/) e crie a conta (e-mail, Google
+   ou GitHub). O plano grátis não pede cartão.
+2. Clique em **Create project** e dê um nome. A primeira chave já vem criada, na aba
+   **API keys**.
+3. Não preencha **Allowed HTTP referrers** nem **Allowed origins**: quem usa a chave é
+   o servidor, não o navegador.
+4. Na Vercel, crie a variável em **Production**, do tipo *Secret* (o antigo
+   *Sensitive*), e faça **Redeploy**.
+
+| Variável | Valor |
+|---|---|
+| `GEOAPIFY_KEY` | a chave do passo 2. É secreta: nunca vai ao navegador, a uma conversa nem ao repositório |
+
+**Limite:** o plano grátis dá 3.000 créditos por dia, e cada rota ou endereço gasta 1.
+O Vitraa para sozinho em 2.500 por dia. Quando acaba, o mapa fica sem a linha até o dia
+seguinte. A Geoapify não corta na hora: se o uso passar sempre do plano, ela avisa por
+e-mail e pode bloquear a conta, então use um e-mail que alguém leia.
+
+**Crédito:** no plano grátis, "Powered by Geoapify" com link é obrigatório perto do
+mapa, junto com os créditos do próprio mapa. Não tire da tela.
+
+**Desligar:** apague a variável e faça **Redeploy**.
+
 ## 4. Play Store (Android) — conta de desenvolvedor US$ 25, uma vez
 
 O Vitraa já é um PWA completo (ícones, tela de abertura, offline), então o app
@@ -208,17 +238,18 @@ usado para publicidade nem rastreamento entre apps; nenhum vendido)
 
 | Categoria da Play | O que é | Finalidade | Obrigatório? |
 |---|---|---|---|
-| Local › **Local exato** | GPS do "Usar minha localização" no endereço de entrega, enviado ao servidor e ao OpenStreetMap (Nominatim) e descartado | Funcionalidade do app | Opcional |
+| Local › **Local exato** | GPS do "Usar minha localização" no endereço de entrega, enviado ao servidor e ao OpenStreetMap (Nominatim) e descartado. **Posição de quem entrega**: só se a pessoa permitir e ligar (a escolha vale para as próximas entregas, até ela desligar), em um pedido por vez, a caminho e com o app aberto (nunca em segundo plano). Fica guardada só a última, com a hora, até ela parar de compartilhar ou a entrega acabar; a que sobrar sai em até 2 dias. Quem vê é o cliente do pedido (ou quem tiver o link dele) e a loja. **Rota no mapa** (só com a chave da Geoapify ligada): a posição de quem entrega, com permissão, vai à Geoapify para calcular o trajeto; a posição usada só para isso e o trajeto não são guardados | Funcionalidade do app | Opcional |
 | Informações pessoais › Nome | conta e pedidos | Funcionalidade, gerenciamento da conta, comunicação | Sim |
 | Informações pessoais › E-mail, Telefone | conta e pedidos; depois da exclusão, só um código por 12 meses | Funcionalidade, gerenciamento da conta, comunicação, **prevenção de fraude, segurança e conformidade** | Sim (telefone no pedido) |
-| Informações pessoais › Endereço | endereço de entrega; endereço da loja (lojista) | Funcionalidade | Só na entrega / lojista |
+| Informações pessoais › Endereço | endereço de entrega (rua, número, cidade e UF vão ao OpenStreetMap/Nominatim, sem o bairro e sem os campos de nome, telefone, complemento e referência, para mostrar no mapa um pedido oferecido a quem entrega; com a chave da Geoapify ligada, os mesmos campos vão a ela para traçar a rota); endereço da loja (lojista) | Funcionalidade | Só na entrega / lojista |
 | Informações pessoais › Outras informações | CPF/CNPJ e razão social do lojista (de loja suspensa ou recusada, um código por 12 meses depois da exclusão) | Prevenção de fraude, segurança | Só lojista |
 | Fotos e vídeos › Fotos | fotos de produtos, logo, capa, banner e de cardápio (lojista); foto na avaliação e no pedido de orçamento (cliente) | Funcionalidade | Opcional |
 | Mensagens › Outras mensagens no app | mensagens ao atendimento por e-mail | Suporte | Opcional |
 | Atividade no app › Interações no app | cliques em WhatsApp, cupons, favoritas, destaques; páginas vistas (Vercel Analytics) | Análise, funcionalidade | Sim |
 | Atividade no app › Histórico de pesquisa no app | buscas (ligadas à conta quando logado) | Funcionalidade, análise | Sim |
 | Atividade no app › Outros conteúdos gerados pelo usuário | avaliações com comentário, observações e respostas do pedido, texto do pedido de orçamento | Funcionalidade | Opcional |
-| Informações financeiras › Histórico de compras | pedidos (itens, valores, forma de pagamento) | Funcionalidade | Sim |
+| Informações financeiras › Histórico de compras | pedidos (itens, valores, forma de pagamento e, se ela mudar na entrega, a de antes, quando e quem mudou) | Funcionalidade | Sim |
+| Informações financeiras › Outras informações financeiras | anotações de gastos e ganhos de quem entrega (tipo, valor, dia e observação). Não é compartilhado: só a própria pessoa vê. Sai quando ela apaga a anotação ou a conta | Funcionalidade | Opcional |
 | Informações e desempenho do app › Registros de falhas e Diagnóstico | erros do app (30 dias), Speed Insights | Análise | Sim |
 | IDs do dispositivo ou outros IDs | endereço das notificações (push) do navegador | Funcionalidade (avisos) | Opcional |
 
@@ -229,9 +260,16 @@ que tratam os dados em nome do Vitraa, mas deixe isso claro na política):
   observações: é a finalidade do app (o usuário escolhe a loja). Declare como
   compartilhado em Nome, Telefone, Endereço, Histórico de compras, Fotos (pedido
   de orçamento) e Outros conteúdos gerados pelo usuário, finalidade **Funcionalidade do app**.
+- A **posição de quem entrega** aparece para o cliente do pedido (ou quem tiver o
+  link dele) e para a loja. Declare como compartilhado em Local exato, finalidade
+  **Funcionalidade do app**. No formulário, o Local exato é **coletado** e **não**
+  é "processado de forma temporária", porque a última posição fica no banco.
 - Prestadores (tratamento em nome do Vitraa): Vercel (hospedagem, fotos,
   analytics), Neon (banco), Resend (e-mails), Google e Apple (login, avisos),
-  OpenStreetMap/Nominatim (localização e endereços), Anthropic (IA: atendimento
+  OpenStreetMap/Nominatim (localização, endereços e mapas), OpenFreeMap (mapa do app de
+  quem entrega; Hyperknot Software, da Hungria), Geoapify (rota da entrega;
+  KEPTAGO LTD, do Chipre, com
+  [acordo de tratamento de dados](https://www.geoapify.com/data-processing-agreement/)), Anthropic (IA: atendimento
   por e-mail, verificação de lojas, fotos de cardápio, enquadramento de imagens,
   conferência do ramo no cadastro), BrasilAPI/Minha Receita (CNPJ).
 
