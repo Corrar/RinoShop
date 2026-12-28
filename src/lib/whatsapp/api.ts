@@ -136,7 +136,7 @@ export async function sendText(conn: { phoneNumberId: string; token: string }, t
   }
 }
 
-type HealthEntity = { entity_type?: string; can_send_message?: string; errors?: { error_code?: number; error_description?: string; possible_solution?: string }[] };
+type HealthEntity = { entity_type?: string; can_send_message?: string; additional_info?: string[]; errors?: { error_code?: number; error_description?: string; possible_solution?: string }[] };
 
 /** Por que a Meta não deixa enviar: quem está bloqueado (empresa, conta, número, app) e a explicação dela */
 export async function sendHealth(token: string, phoneNumberId: string) {
@@ -148,4 +148,42 @@ export async function sendHealth(token: string, phoneNumberId: string) {
       status: e.can_send_message,
       errors: (e.errors ?? []).slice(0, 3).map((x) => ({ code: x.error_code, why: x.error_description?.slice(0, 200), fix: x.possible_solution?.slice(0, 200) })),
     }));
+}
+
+export type AccountReport = {
+  entities: { entity: string; status: string; notes: string[]; errors: { code?: number; why?: string; fix?: string }[] }[];
+  /** SANDBOX = número de teste */
+  mode: string;
+  phoneStatus: string;
+  review: string;
+  verification: string;
+};
+
+/** Retrato da conta para o diagnóstico do painel. Só a chave recusada é erro; campo que a Meta não conhece fica vazio. */
+export async function accountReport(token: string, wabaId: string, phoneNumberId: string): Promise<AccountReport> {
+  const read = async <T extends object>(id: string, fields: string): Promise<Partial<T>> => {
+    try {
+      return await graph<T>(encodeURIComponent(id), { token, query: { fields } });
+    } catch (e) {
+      if (e instanceof WhatsAppAuthError) throw e;
+      return {};
+    }
+  };
+  const [h, phone, waba] = await Promise.all([
+    read<{ health_status: { entities?: HealthEntity[] } }>(phoneNumberId, "health_status"),
+    read<{ status: string; account_mode: string }>(phoneNumberId, "status,account_mode"),
+    read<{ account_review_status: string; business_verification_status: string }>(wabaId, "account_review_status,business_verification_status"),
+  ]);
+  return {
+    entities: (h.health_status?.entities ?? []).map((e) => ({
+      entity: e.entity_type ?? "",
+      status: e.can_send_message ?? "",
+      notes: (e.additional_info ?? []).slice(0, 3).map((n) => String(n).slice(0, 300)),
+      errors: (e.errors ?? []).slice(0, 3).map((x) => ({ code: x.error_code, why: x.error_description?.slice(0, 300), fix: x.possible_solution?.slice(0, 300) })),
+    })),
+    mode: phone.account_mode ?? "",
+    phoneStatus: phone.status ?? "",
+    review: waba.account_review_status ?? "",
+    verification: waba.business_verification_status ?? "",
+  };
 }

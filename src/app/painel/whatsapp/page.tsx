@@ -10,6 +10,7 @@ import { storeWhatsAppView } from "@/lib/whatsapp/store";
 import { BigHeader, SURFACE } from "@/components/painel/surface";
 import { ActionButton } from "@/components/painel/confirm-button";
 import { WhatsAppConnect } from "@/components/painel/whatsapp-connect";
+import { WhatsAppCheck } from "@/components/painel/whatsapp-check";
 import { WhatsAppTestConnect } from "@/components/painel/whatsapp-test-connect";
 import { WhatsAppSettingsForm } from "@/components/painel/whatsapp-settings-form";
 import { buttonClass } from "@/components/ui/button";
@@ -139,6 +140,7 @@ export default async function WhatsAppPage() {
                 Desconectar
               </ActionButton>
             </div>
+            {(testing || blocked) && !broken && <WhatsAppCheck />}
           </section>
 
           <section className={cn(SURFACE, "grid grid-cols-[minmax(0,1fr)] gap-5 p-5 sm:p-6")} aria-labelledby="wa-ajustes">
