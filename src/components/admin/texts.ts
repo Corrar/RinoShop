@@ -7,30 +7,11 @@ import { publicStoreHref } from "@/lib/store-live";
 /** "1 loja", "12 lojas" */
 export const plural = (n: number, one: string, many: string) => `${number(n)} ${n === 1 ? one : many}`;
 
-/** O estorno conta no dia em que o pagamento foi feito (ver finance.ts), então a frase diz isso em vez de "nenhum estorno neste mês". */
-export const refundLine = (s: { refunded: number; refundedCount: number }, when: string) =>
-  s.refundedCount > 0
-    ? `Dos pagamentos feitos ${when}, ${plural(s.refundedCount, "foi estornado", "foram estornados")}: ${money(s.refunded)}.`
-    : `Nenhum pagamento feito ${when} foi estornado.`;
-
-/** Completa "o resumo …" (já com a preposição: "deste mês", nunca "de este mês") */
-export function periodName(key: string) {
-  if (key === "mes") return "deste mês";
-  if (key === "30d") return "dos últimos 30 dias";
-  if (key === "90d") return "dos últimos 90 dias";
-  if (key === "12m") return "dos últimos 12 meses";
-  return "de tudo até aqui";
-}
-
 /** Datas escolhidas à mão (AAAA-MM-DD), com uma das pontas em branco ou não */
 export function dateSpan(from?: string, to?: string) {
   const day = (d: string) => date(new Date(`${d}T12:00`));
   return `${from ? `de ${day(from)}` : "do início"} até ${to ? day(to) : "hoje"}`;
 }
-
-/** Quantas coisas esperam o admin: cada loja e cada destaque é uma; pagamentos e denúncias contam como um assunto cada */
-export const waitingCount = (w: { stores: number; promos: number; receivables: number; reports: number }) =>
-  w.stores + w.promos + (w.receivables > 0 ? 1 : 0) + (w.reports > 0 ? 1 : 0);
 
 /** Situação da loja em português, com a excluída (que não está entre as que o admin escolhe) */
 export const SHOP_STATUS: Record<StoreStatus, string> = { ...STORE_STATUS_LABEL, DELETED: "Excluída" };

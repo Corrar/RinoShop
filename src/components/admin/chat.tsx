@@ -7,16 +7,13 @@ import { cn } from "@/lib/utils";
 /**
  * Peças da "sala do time" do admin: chips no topo, falas com nome colorido,
  * avatar e balão cinza, anexos claros dentro do balão, botões em pílula e a
- * caixa de mensagem fixa embaixo. Usadas no Caixa e no Financeiro.
+ * caixa de mensagem fixa embaixo. Usadas no Financeiro.
  */
 
 export type Speaker = { name: string; color: string; emoji?: string };
 
 export const SPEAKERS = {
   rino: { name: "Rino", color: "var(--color-coral-deep)" },
-  caixa: { name: "Caixa", color: "var(--color-mint-deep)", emoji: "💰" },
-  lojas: { name: "Lojas", color: "var(--color-lavender-deep)", emoji: "🏪" },
-  destaques: { name: "Destaques", color: "var(--color-danger-deep)", emoji: "📣" },
   financeiro: { name: "Financeiro", color: "var(--color-sky-deep)", emoji: "💳" },
   analista: { name: "Analista", color: "var(--color-amber-deep)", emoji: "📊" },
   conferencia: { name: "Conferência", color: "var(--color-amber-deep)", emoji: "⏳" },
