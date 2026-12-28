@@ -81,21 +81,6 @@ export function fmtChange(change: number) {
   return `${up ? "+" : "−"}${percent(Math.abs(change))}`;
 }
 
-/** "Margem de 50%, +12% vs. …": o que vem depois do lucro no Caixa (vazio quando não há margem nem comparação) */
-export function profitDetail(margin: number | null, change: number | null | undefined, vs: string | null) {
-  const delta =
-    !vs || change === undefined
-      ? null
-      : change === null
-        ? // null = o período comparado deu zero; outros meses podem ter tido venda
-          "sem resultado no período anterior para comparar"
-        : Math.abs(change) < 0.005
-          ? `estável ${vs}`
-          : `${fmtChange(change)} ${vs}`;
-  const text = [margin != null ? `Margem de ${percent(margin)}` : null, delta].filter(Boolean).join(", ");
-  return text && `${text[0].toUpperCase()}${text.slice(1)}.`;
-}
-
 /** Valor em R$ para KPIs: compacto só a partir de R$ 10 mil (evita "R$ 13,4" ambíguo) */
 export function kpiMoney(cents: number) {
   return Math.abs(cents) >= 1_000_000 ? moneyCompact(cents) : money(cents);

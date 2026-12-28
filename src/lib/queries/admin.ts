@@ -82,8 +82,9 @@ export async function getAdminSettings() {
 /** O layout e o Caixa usam os dois no mesmo carregamento: o cache evita contar duas vezes. */
 export const getAdminBadges = cache(async () => {
   const [pendingStores, pendingPromos, recentErrors, reports, photos, couriers] = await Promise.all([
-    db.store.count({ where: { status: "PENDING" } }),
-    db.promotion.count({ where: { status: "PENDING_REVIEW" } }),
+    // loja de teste e apagada não esperam ninguém
+    db.store.count({ where: { status: "PENDING", isTest: false, deletedAt: null } }),
+    db.promotion.count({ where: { status: "PENDING_REVIEW", store: { isTest: false, deletedAt: null } } }),
     db.errorLog.count({ where: { lastAt: { gte: new Date(Date.now() - 86_400_000) } } }),
     db.report.count({ where: { status: "OPEN" } }),
     // fotos de avaliação para conferir ficam na mesma tela
@@ -91,7 +92,7 @@ export const getAdminBadges = cache(async () => {
     // rede de motoboys. Só na hora: ela usa "server-only", e este arquivo também roda em script (topo do arquivo)
     import("@/lib/courier/queries-admin").then((m) => m.courierBadge()),
   ]);
-  return { pendingStores, pendingPromos, recentErrors, openReports: reports + photos, couriers };
+  return { pendingStores, pendingPromos, recentErrors, reports, photos, openReports: reports + photos, couriers };
 });
 
 // ---------------------------------------------------------------------------
