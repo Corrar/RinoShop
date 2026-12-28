@@ -8,7 +8,7 @@ import { scheduleDue } from "@/lib/scheduled-order";
 import { splitChoiceNote } from "@/lib/choice-ask";
 import { answerText } from "@/lib/service-questions";
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Bike, Check, ChefHat, Clock, MapPin, PackageCheck, Phone, ReceiptText, RotateCcw, Stamp, Star, Store as StoreIcon, X } from "lucide-react";
 import { daysText, etaText } from "@/lib/made-to-order";
@@ -42,6 +42,8 @@ import { servicesText, slotView, waitingSince } from "@/components/site/slot/vie
 import { useSaveOnChange } from "@/components/pwa/offline-copy";
 import { useSavedCopy } from "@/components/pwa/saved-copy-store";
 import { PushButton, PushInvite, usePush } from "@/components/site/push-toggle";
+import { nameTab, nudge, orderNews } from "@/components/site/order-news";
+import { toast } from "@/components/ui/toast";
 
 /* ==========================================================================
    Acompanhamento do pedido: linha do tempo que se atualiza sozinha
@@ -164,6 +166,8 @@ export function OrderTracker({
   stampOffer = null,
   accountInvite = null,
   invite = null,
+  mine = false,
+  mailed = false,
 }: {
   order: OrderView;
   initial: Snapshot;
@@ -181,6 +185,10 @@ export function OrderTracker({
   accountInvite?: "guest" | "logged" | null;
   /** "Indique um amigo": aparece quando o pedido termina */
   invite?: ReferralOffer | null;
+  /** o pedido é da conta de quem vê */
+  mine?: boolean;
+  /** o pedido é da conta de quem vê, e ela recebe as mudanças por e-mail quando não há aparelho com avisos */
+  mailed?: boolean;
 }) {
   const [polled, setSnap] = useState(initial);
   const snap = newerSnapshot(initial, polled);
@@ -196,7 +204,7 @@ export function OrderTracker({
   const [now, setNow] = useState(renderedAt);
   const router = useRouter();
   const open = OPEN.includes(snap.status);
-  const push = usePush({ id: order.id, token, pushKey, actions: ORDER_PUSH });
+  const push = usePush({ id: order.id, token, pushKey, actions: ORDER_PUSH, auto: true, mine });
   // desligados: o convite no alto; ligados (ou sem como ligar agora): só o controle pequeno
   const invitePush = push.state === "off" || push.state === "install";
   // entregue mas o Pix ainda não foi confirmado: continua consultando para mostrar a confirmação da loja
@@ -368,6 +376,22 @@ export function OrderTracker({
   const bottomRow = !slotCard || (wa && !waInCard) || order.store.phone || (open && pushKey && !invitePush);
   const statusLabel = orderStatusLabel(snap.status, order.mode, order.service, Boolean(lead), scheduled !== null && !due);
 
+  // a loja mudou o pedido com a página aberta: a aba, um aviso na tela e um toque curto. Nunca ao abrir a página
+  const tab = `${statusLabel} · Pedido ${order.number} · Vitraa`;
+  const seen = useRef(snap.status);
+  const onStatus = useEffectEvent((before: string) => {
+    nameTab(tab);
+    const news = orderNews(before, { status: snap.status, cancelledBy: snap.cancelledBy, mode: order.mode, service: order.service, lead: Boolean(lead), booked: slotCard });
+    if (!news || document.visibilityState !== "visible") return;
+    toast(news.text, news.good ? "success" : "info");
+    nudge();
+  });
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = snap.status;
+    if (before !== snap.status) onStatus(before);
+  }, [snap.status]);
+
   const logo = <StoreLogo name={order.store.name} logoUrl={order.store.logoUrl} color={order.store.brandColor} size={52} className="max-sm:!size-11" />;
 
   return (
@@ -442,7 +466,7 @@ export function OrderTracker({
         />
       )}
 
-      {open && pushKey && invitePush && <PushInvite push={push} strong saved={!accountInvite && !stampOffer} reminder={slotCard ? reminderText({ slot: booked, confirmed: snap.status !== "NEW", tz }, new Date(now)) : undefined} />}
+      {open && pushKey && invitePush && <PushInvite push={push} strong saved={!accountInvite && !stampOffer} email={mailed && !slotCard && snap.status !== "READY"} reminder={slotCard ? reminderText({ slot: booked, confirmed: snap.status !== "NEW", tz }, new Date(now)) : undefined} />}
 
       {!onTheWay && codeCard}
 

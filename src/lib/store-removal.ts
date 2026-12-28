@@ -4,7 +4,7 @@ import { db } from "./db";
 import { OPEN_ORDER_STATUS } from "./constants";
 import { cancelFutureDays } from "./courier/day";
 import { deliver } from "./courier/notify";
-import { pacedMailer } from "./email-pace";
+import { pacedMailer, queuedMailer } from "./email-pace";
 import { LIVE_ENROLL_STATUS } from "./enrollment";
 import { notifyEnrollmentCustomer } from "./enrollment-notify";
 import { closeOpenEnrollments } from "./enrollments";
@@ -167,7 +167,8 @@ export async function cancelOpenOrders(storeId: string, cancelReason = LEFT): Pr
  * pelo WhatsApp usa a conexão da loja. Nunca lança.
  */
 export async function finishStoreRemoval(storeIds: string[], cancelledOrders: string[]): Promise<void> {
-  await Promise.all(cancelledOrders.flatMap((id) => [notifyOrderStatus(id), notifyCourier(id, "CANCELLED")]));
+  const queue = queuedMailer(2);
+  await Promise.all(cancelledOrders.flatMap((id) => [notifyOrderStatus(id, { mailer: queue }), notifyCourier(id, "CANCELLED")]));
   for (const id of cancelledOrders) await syncOrderToGoogle(id);
   for (const id of await daysLost(storeIds)) await deliver({ kind: "DAY_CANCELLED", dayId: id }).catch((e) => console.error("loja fechada: avisar motoboy", id, e instanceof Error ? e.name : "erro"));
   // um cliente por vez. O orçamento já fica encerrado e nenhuma rotina volta nele: o e-mail recusado vai de novo aqui

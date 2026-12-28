@@ -13,6 +13,8 @@ import { referralOffer } from "@/lib/referral";
 import { canAskReview } from "@/lib/ratings";
 import { guestCanClaim, guestStampOffer } from "@/lib/claim-order";
 import { getLoyaltyCard } from "@/lib/loyalty-server";
+import { mailsOrdersTo } from "@/lib/order-status-email";
+import { worksAtDesk } from "@/lib/staff";
 
 export const metadata: Metadata = { title: "Acompanhar pedido", robots: { index: false, follow: false } };
 
@@ -23,7 +25,10 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
   const order = await getTrackedOrder(id, token, user?.id ?? null);
   if (!order) notFound();
   remindStoreLater(order);
-  const pushKey = ["NEW", "ACCEPTED", "READY"].includes(order.status) ? await pushPublicKey() : null;
+  const mine = user !== null && (await db.order.count({ where: { id: order.id, userId: user.id } })) > 0;
+  // a loja recebe este mesmo link na mensagem do pedido: o aparelho dela não pode ficar no lugar do aparelho do cliente
+  const shop = user !== null && !mine && (await worksAtDesk(user.id, order.store.id));
+  const pushKey = !shop && ["NEW", "ACCEPTED", "READY"].includes(order.status) ? await pushPublicKey() : null;
   // "Como foi?": também para pedido em andamento, que pode terminar com a tela aberta. Só para quem
   // pode avaliar por este pedido (sem conta ou seu): pedido de outra conta não oferece as estrelas
   const askReview = order.status !== "CANCELLED" && order.claimable && (await canAskReview(order.store.id, order.id, user?.id ?? null));
@@ -37,6 +42,8 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
   const saved = sp.guardado === "sim" && user ? { card: await getLoyaltyCard(order.store.id, user.id) } : null;
   // pedido da própria conta: convida a indicar um amigo quando ele terminar
   const invite = user && order.status !== "CANCELLED" ? await referralOffer(order.store.id, user.id, true) : null;
+  // sem aparelho com avisos, a conta recebe por e-mail: a tela só promete o que sai
+  const mailed = mine && Boolean(pushKey) && (await mailsOrdersTo(user.id));
   // hora do servidor: a primeira renderização do relógio da tela é igual no servidor e no navegador
   const renderedAt = new Date().getTime();
 
@@ -65,6 +72,8 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
         accountInvite={canSave ? (user ? "logged" : "guest") : null}
         invite={invite}
         token={token}
+        mine={mine}
+        mailed={mailed}
         pushKey={pushKey}
         renderedAt={renderedAt}
         askReview={askReview}

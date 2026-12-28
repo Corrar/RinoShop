@@ -2,6 +2,7 @@ import "server-only";
 import { cartItemsText, isDiscreetStore } from "./cart-reminder-rules";
 import { db } from "./db";
 import { buttonEmail, emailEnabled, sendEmail } from "./email";
+import { touchReach } from "./order-touch";
 import { bookingOf, orderToken, readOrderItems } from "./orders";
 import { orderSlotDateText, parseSlot, slotDay } from "./preferred-slot";
 import { deliverPush } from "./push";
@@ -96,7 +97,10 @@ export async function remindCustomerSlot(orderId: string, now = new Date(), { re
       );
       sent = push.sent;
       errors = push.errors;
-      if (push.dead.length) await db.orderWatch.deleteMany({ where: { id: { in: push.dead } } }).catch((e) => console.error("lembrete do horário: inscrições", e));
+      if (push.dead.length) {
+        await db.orderWatch.deleteMany({ where: { id: { in: push.dead } } }).catch((e) => console.error("lembrete do horário: inscrições", e));
+        await touchReach({ id: orderId });
+      }
     }
     if (sent) return true;
 

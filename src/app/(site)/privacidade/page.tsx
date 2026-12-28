@@ -149,7 +149,10 @@ export default async function PrivacyPage() {
         <li>
           Dar o desconto de “Indique um amigo”: quem convida e quem aceita veem o primeiro nome um do outro, e a loja vê os dois.
         </li>
-        <li>Mandar avisos no celular (só se você permitir) e e-mails sobre a sua conta.</li>
+        <li>
+          Mandar avisos no celular (só se você permitir) e e-mails sobre a sua conta. Se um pedido seu muda e o aviso não chega ao celular, podemos
+          avisar no e-mail da conta.
+        </li>
         <li>Mostrar resultados de busca melhores e métricas de visitas às lojas.</li>
         <li>Saber que lojas faltam em cada cidade e convidar comerciantes para o app.</li>
         <li>Aproximar lojas e motoboys, conferir o cadastro de quem se oferece e guardar a prova do que os dois combinaram.</li>
@@ -172,7 +175,8 @@ export default async function PrivacyPage() {
           Com a loja do pedido: ela vê nome, WhatsApp, endereço, itens, suas respostas e observações para preparar e entregar.
           A loja pode dar acesso à equipe dela: o atendente vê os pedidos, e o entregador vê só o nome, o telefone, o endereço e
           os itens das entregas passadas para ele, até concluir. O entregador pode ser da equipe ou um motoboy contratado para o dia,
-          e o acesso do contratado acaba sozinho depois do horário combinado. Não vendemos seus dados.
+          e o acesso do contratado acaba sozinho depois do horário combinado. A loja também vê se os avisos do pedido chegam a você pelo
+          celular, pelo WhatsApp ou por e-mail, sem ver qual é o seu e-mail. Não vendemos seus dados.
         </li>
         <li>
           Com a loja a que você pede orçamento: ela e o atendente dela veem o texto, as fotos, seu nome e seu WhatsApp para

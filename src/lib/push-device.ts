@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { db } from "./db";
+import { touchReach } from "./order-touch";
 import { SESSION_COOKIE, verifySession } from "./session";
 
 /**
@@ -37,7 +38,10 @@ export async function forgetPushDevice() {
     if (userId && watching) {
       await db.quoteWatch.deleteMany({ where: { endpoint: watching, quote: { userId } } });
       await db.enrollmentWatch.deleteMany({ where: { endpoint: watching, enrollment: { userId } } });
-      await db.orderWatch.deleteMany({ where: { endpoint: watching, order: { userId } } });
+      const watched = { endpoint: watching, order: { userId } };
+      const ids = (await db.orderWatch.findMany({ where: watched, select: { orderId: true } })).map((w) => w.orderId);
+      await db.orderWatch.deleteMany({ where: watched });
+      if (ids.length) await touchReach({ id: { in: ids } });
     }
   } catch (e) {
     console.error("[push] sair da conta: não deu para apagar a inscrição do aparelho", e);

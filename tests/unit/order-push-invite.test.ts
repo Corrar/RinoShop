@@ -7,6 +7,7 @@ import type { Placed } from "@/components/site/cart/placed-view";
 vi.mock("@/app/(site)/pedido/[id]/actions", () => ({ amIWatching: vi.fn(), orderPushKey: vi.fn(), unwatchMyOrder: vi.fn(), watchMyOrder: vi.fn() }));
 const phone = vi.hoisted(() => ({ endpoint: null as string | null, sub: { endpoint: "e" } as unknown }));
 vi.mock("@/components/painel/order-sound", async (real) => ({ ...(await real<object>()), currentPushEndpoint: async () => phone.endpoint, subscribePush: async () => phone.sub }));
+vi.mock("@/app/(site)/pedido/[id]/mail-actions", () => ({ amIMailed: vi.fn() }));
 vi.mock("@/components/site/cart/cart-context", () => ({ useStorePage: () => ({ store: { id: "s1", name: "Loja X", kind: "food", source: "DIRECT" }, closeCart: () => undefined }) }));
 
 const { PushInvite, deviceState, inviteState, switchPush } = await import("@/components/site/push-toggle");
@@ -132,6 +133,11 @@ describe("cartão", () => {
     // no iPhone, o caminho até o app continua dito
     expect(card("install", { reminder })).toContain("No iPhone");
   });
+  it("iPhone fora do app, com conta: diz que o e-mail também chega; sem conta, não promete", () => {
+    expect(card("install", { saved: true, email: true })).toContain("por e-mail");
+    expect(card("install", { saved: true })).not.toContain("e-mail");
+    expect(card("off", { email: true })).not.toContain("e-mail");
+  });
   it("sem insistir quando não dá", () => {
     expect(card("hidden")).toBe("");
     expect(card("quiet")).toBe("");
@@ -141,13 +147,25 @@ describe("cartão", () => {
 describe("tela do pedido enviado", () => {
   const view = (more: Partial<Placed> = {}) =>
     renderToStaticMarkup(createElement(PlacedView, { titleId: "t", placed: { number: 7, href: "/pedido/p1?t=x", whatsapp: "https://wa.me/5518999990000", order: { id: "p1", token: "x" }, ...more } }));
-  it("convida depois dos botões do pedido, com ou sem conta, sem pedir a permissão", () => {
+  it("convida logo depois do botão principal, antes dos outros, sem pedir a permissão", () => {
     device();
     for (const guest of [null, { id: "p1", token: "x" }]) {
       const h = view({ guest });
-      expect(h.indexOf("Avisar no celular")).toBeGreaterThan(h.indexOf("Acompanhar pedido"));
+      expect(h.indexOf("Avisar no celular")).toBeGreaterThan(h.indexOf("Enviar no WhatsApp"));
+      expect(h.indexOf("Avisar no celular")).toBeLessThan(h.indexOf("Acompanhar pedido"));
     }
+    // loja sem WhatsApp: o principal é acompanhar
+    const h = view({ whatsapp: null });
+    expect(h.indexOf("Avisar no celular")).toBeGreaterThan(h.indexOf("Acompanhar pedido"));
     expect(ask).not.toHaveBeenCalled();
+  });
+  it("ligando os avisos: diz para permitir, sem mostrar o convite ao mesmo tempo", () => {
+    device();
+    const alerts = { settled: new Promise<void>(() => {}), on: new Promise<boolean>(() => {}) };
+    expect(view({ alerts })).toContain("Toque em Permitir");
+    expect(view({ alerts })).not.toContain("Avisar no celular");
+    device({ permission: "granted" });
+    expect(view({ alerts })).not.toContain("Toque em Permitir");
   });
   it("pedido que já acabou: sem convite", () => {
     device();

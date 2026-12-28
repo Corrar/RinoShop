@@ -25,6 +25,8 @@ import { memoryRateLimit, rateLimit, resetRateLimit } from "./rate-limit";
 import { askText, type AskReason } from "./handoff-text";
 import { failText, type FailReason } from "./delivery-fail-text";
 import { sendOrderStatusWhatsApp } from "./whatsapp/status";
+import { emailOrderStatus, markUndelivered } from "./order-status-email";
+import { touchReach } from "./order-touch";
 import { storeKindOf, type StoreKind } from "./verticals";
 
 /**
@@ -405,13 +407,14 @@ export function orderStatusPush(o: {
 }
 
 /**
- * Pedido mudou de status: avisa os aparelhos do cliente que pediram aviso.
+ * Pedido mudou de status: avisa os aparelhos do cliente que pediram aviso e o WhatsApp da loja ligada. Não chegou
+ * por nenhum dos dois: vai para o e-mail da conta (as mudanças que valem um e-mail, em order-reach.ts).
  * O link leva o segredo do acompanhamento (refeito a partir da chave do pedido),
  * então funciona mesmo para quem pediu sem conta. Pedido encerrado apaga as inscrições (menos as que
  * esperam o "Hora de voltar", que lib/return-reminder.ts apaga).
  * `corrected`: o status é o mesmo, a loja só corrigiu o peso.
  */
-export async function notifyOrderStatus(orderId: string, { corrected = false } = {}) {
+export async function notifyOrderStatus(orderId: string, { corrected = false, mailer = sendEmail } = {}) {
   try {
     const o = await db.order.findUnique({
       where: { id: orderId },
@@ -427,6 +430,7 @@ export async function notifyOrderStatus(orderId: string, { corrected = false } =
         slotMinutes: true,
         professionalName: true,
         acceptedAt: true,
+        readyAt: true,
         cancelledBy: true,
         cancelReason: true,
         userId: true,
@@ -478,19 +482,27 @@ export async function notifyOrderStatus(orderId: string, { corrected = false } =
       pixOpen: weighed !== null && orderPixView({ ...o, items })?.state === "PAY",
       corrected,
     });
-    // WhatsApp da loja conectada (só dentro da janela grátis de 24 h; não depende do push)
-    if (msg) await sendOrderStatusWhatsApp(o.id, msg);
-    if (msg && o.watches.length) {
+    if (msg) {
       const token = o.idemKey ? orderToken(o.idemKey) : null;
-      const { dead } = await deliverPush(o.watches, {
-        ...msg,
-        // só no aparelho de quem comprou, e serve mesmo sem internet na porta. No WhatsApp não vai: a conversa é da loja
-        body: o.status === "READY" && o.handoff?.code ? `Código de entrega: ${o.handoff.code}. Diga só com o pedido na mão.\n${msg.body}` : msg.body,
-        url: `/pedido/${o.id}${token ? `?t=${encodeURIComponent(token)}` : ""}`,
-        tag: `order-${o.id}`,
-        quiet: true,
-      });
+      const url = `/pedido/${o.id}${token ? `?t=${encodeURIComponent(token)}` : ""}`;
+      // WhatsApp da loja conectada (só dentro da janela grátis de 24 h; não depende do push)
+      const talked = await sendOrderStatusWhatsApp(o.id, msg);
+      const { sent, dead } = o.watches.length
+        ? await deliverPush(o.watches, {
+            ...msg,
+            // só no aparelho de quem comprou, e serve mesmo sem internet na porta. No WhatsApp não vai: a conversa é da loja
+            body: o.status === "READY" && o.handoff?.code ? `Código de entrega: ${o.handoff.code}. Diga só com o pedido na mão.\n${msg.body}` : msg.body,
+            url,
+            tag: `order-${o.id}`,
+            quiet: true,
+          })
+        : { sent: 0, dead: [] };
       if (dead.length) await db.orderWatch.deleteMany({ where: { id: { in: dead } } });
+      const mailed = talked || sent ? null : await emailOrderStatus({ ...o, storeName: o.store.name, hasCode: Boolean(o.handoff?.code) }, msg, url, { corrected, mailer });
+      // havia aparelho inscrito e o push não chegou (serviço fora do ar): o painel passa a dizer o e-mail, ou que ninguém avisou
+      const lost = o.watches.length > 0 && !talked && !sent;
+      if (lost && o.status === "READY" && !corrected) await markUndelivered(o);
+      if (mailed !== null || dead.length || lost) await touchReach({ id: o.id });
     }
     const waits = o.status === "COMPLETED" && o.lines.some((l) => l.product?.returnDays);
     if ((o.status === "COMPLETED" && !waits) || o.status === "CANCELLED") await db.orderWatch.deleteMany({ where: { orderId: o.id } });

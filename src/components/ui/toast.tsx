@@ -6,7 +6,8 @@ import { CheckCircle2, CircleAlert, WifiOff, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type Tone = "error" | "success" | "info" | "offline";
-type ToastLink = { href: string; label: string; newTab?: boolean };
+/** `only`: o próximo aviso com `only` toma o lugar deste, em vez de empilhar */
+type ToastLink = { href: string; label: string; newTab?: boolean; only?: boolean };
 /** botão no aviso ("Desfazer") */
 type ToastAction = { label: string; run: () => void };
 type Toast = { id: number; message: string; tone: Tone; link?: ToastLink | ToastAction };
@@ -21,15 +22,22 @@ function dismiss(id: number) {
   emit();
 }
 
+const isOnly = (l: Toast["link"]) => Boolean(l && "href" in l && l.only);
+/** O aviso novo na pilha: mensagem igual não se repete, e no máximo três na tela */
+export function stackToast(list: Toast[], t: Toast): Toast[] {
+  const stays = (x: Toast) =>
+    x.message !== t.message &&
+    // só o último "Desfazer" vale: o de antes pode já ter sido desfeito por outro caminho
+    !(t.link && "run" in t.link && x.link && "run" in x.link) &&
+    !(isOnly(t.link) && isOnly(x.link));
+  return [...list.filter(stays).slice(-2), t];
+}
+
 /** Mostra um aviso flutuante. Mensagens iguais não se empilham. Com link ou botão, fica mais tempo na tela. */
 export function toast(message: string, tone: Tone = "info", link?: ToastLink | ToastAction) {
   if (typeof window === "undefined") return;
-  const same = items.find((t) => t.message === message);
-  if (same) dismiss(same.id);
-  // só o último "Desfazer" vale: o de antes pode já ter sido desfeito por outro caminho
-  if (link && "run" in link) items = items.filter((t) => !(t.link && "run" in t.link));
   const t = { id: ++seq, message, tone, link };
-  items = [...items.slice(-2), t];
+  items = stackToast(items, t);
   emit();
   window.setTimeout(() => dismiss(t.id), link ? ("href" in link ? 15000 : 8000) : tone === "error" || tone === "offline" ? 7000 : 4000);
 }
@@ -72,10 +80,10 @@ export function Toaster() {
             )}
           >
             <Icon className="mt-px size-[18px] shrink-0" />
-            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+            <span className="min-w-0 flex-1 text-pretty [overflow-wrap:anywhere]">
               {t.message}
               {t.link && "href" in t.link && (
-                <Link href={t.link.href} {...(t.link.newTab ? { target: "_blank", rel: "noopener" } : {})} onClick={() => dismiss(t.id)} className="mt-1 block w-fit font-semibold underline underline-offset-2">
+                <Link href={t.link.href} {...(t.link.newTab ? { target: "_blank", rel: "noopener" } : {})} onClick={() => dismiss(t.id)} className={cn("w-fit font-semibold outline-white", t.link.newTab ? "mt-2 flex min-h-11 items-center rounded-full border-[1.5px] border-white/80 px-4 hover:bg-white/15" : "mt-1 block underline underline-offset-2")}>
                   {t.link.label}
                 </Link>
               )}
@@ -87,7 +95,7 @@ export function Toaster() {
                   dismiss(t.id);
                   if (t.link && "run" in t.link) t.link.run();
                 }}
-                className="hit-y relative shrink-0 font-semibold underline underline-offset-2"
+                className="hit-y relative shrink-0 font-semibold underline outline-white underline-offset-2"
               >
                 {t.link.label}
               </button>
@@ -96,7 +104,7 @@ export function Toaster() {
               type="button"
               onClick={() => dismiss(t.id)}
               aria-label="Fechar aviso"
-              className="-m-1 grid size-7 shrink-0 place-items-center rounded-full text-white/80 hover:bg-white/15 hover:text-white"
+              className="hit relative -m-1 grid outline-white size-7 shrink-0 place-items-center rounded-full text-white/80 hover:bg-white/15 hover:text-white"
             >
               <X className="size-4" />
             </button>

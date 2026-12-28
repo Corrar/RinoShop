@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "./db";
+import { touchReach } from "./order-touch";
 
 /**
  * Celular perdido, conta desativada: as sessões antigas deixam de valer e os avisos (push)
@@ -17,6 +18,7 @@ export async function revokeAllSessions(userId: string, data: { active?: boolean
     // link de troca de senha ou convite pendente (pode estar no celular perdido)
     db.authToken.updateMany({ where: { userId, usedAt: null }, data: { usedAt: new Date() } }),
   ]);
+  await touchReach({ userId });
 }
 
 /** Só corta os avisos (troca de senha: a sessão é renovada à parte). */

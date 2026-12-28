@@ -463,7 +463,7 @@ describe("ação do painel e avisos", () => {
     const reach = async (id: string) => (await getBoardOrder(storeId, id))?.reach;
     // sem aviso ligado e sem conversa no WhatsApp da loja
     const o = await accepted();
-    expect(await reach(o.id)).toBe(false);
+    expect(await reach(o.id)).toBeNull();
     const res = await weighOrderAction({ orderId: o.id, weights: w(2150) });
     expect(res.told).toBe(false);
     expect(nb(res.message)).toBe("Pedido pronto: total R$ 218,50. Avise o cliente pelo WhatsApp.");
@@ -475,14 +475,14 @@ describe("ação do painel e avisos", () => {
     try {
       // conversa de mais de um dia: a mensagem não sai
       await db.whatsAppContact.create({ data: { storeId, waId, lastInboundAt: new Date(Date.now() - 48 * 3_600_000) } });
-      expect(await reach(b.id)).toBe(false);
+      expect(await reach(b.id)).toBeNull();
       await db.whatsAppContact.updateMany({ where: { storeId, waId }, data: { lastInboundAt: new Date() } });
-      expect(await reach(b.id)).toBe(true);
+      expect(await reach(b.id)).toBe("whatsapp");
       // número gravado sem o 9, como a Meta às vezes manda
       await db.whatsAppContact.updateMany({ where: { storeId, waId }, data: { waId: waId.replace(/^(55\d{2})9/, "$1") } });
-      expect(await reach(b.id)).toBe(true);
+      expect(await reach(b.id)).toBe("whatsapp");
       await db.storeWhatsApp.update({ where: { storeId }, data: { statusUpdates: false } });
-      expect(await reach(b.id)).toBe(false);
+      expect(await reach(b.id)).toBeNull();
     } finally {
       await db.whatsAppContact.deleteMany({ where: { storeId } });
       await db.storeWhatsApp.deleteMany({ where: { storeId } });

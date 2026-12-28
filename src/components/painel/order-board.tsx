@@ -12,6 +12,7 @@ import { advanceOrderAction, answerFailAction, assignCourierAction, cancelOrderA
 import { changeShort } from "@/lib/change-for";
 import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import type { FailAnswer } from "@/lib/delivery-fail-text";
+import type { OrderReach } from "@/lib/order-reach";
 import type { BoardOrder } from "@/lib/orders";
 import type { StoreZone } from "@/lib/store-zone";
 import { orderSlotText } from "@/lib/preferred-slot";
@@ -30,7 +31,8 @@ import type { QuoteDesk } from "@/lib/queries/quote-desk";
 import { useBackToClose } from "@/components/ui/use-back-to-close";
 import { dropOpenParam } from "./back-to-close";
 import { titleOnLeave } from "./board-open";
-import { boardOrder, boardTitle, bookedNote, etaPrompt, keepTitle, readyMessage } from "./order-board-text";
+import { boardOrder, boardTitle, bookedNote, etaPrompt, keepTitle, readyMessage, tellHref, toldText } from "./order-board-text";
+import { ReachSign, TellButton, readyHref } from "./order-tell";
 import { raiseSeen } from "./order-seen";
 import { calledStore, dueToCall } from "./prep-call";
 import { pollOutcome } from "./poll-outcome";
@@ -401,6 +403,12 @@ export function OrderBoard({
     setOrders((list) => list.map((o) => (o.id === id ? { ...o, ...data } : o)));
   };
 
+  /** Pedido andou: diz se o cliente foi avisado; se ele não recebe, a mensagem pronta fica a um toque */
+  function confirmStep(o: BoardOrder, told: OrderReach, later = false) {
+    const wa = told === null && !later ? tellHref(o, storeName, { service }) : null;
+    toast.success(toldText(o, told, { service, later }), wa ? { href: wa, label: "Avisar pelo WhatsApp", newTab: true, only: true } : undefined);
+  }
+
   // nunca lança erro: falha de rede, erro no servidor ou versão nova depois de um deploy
   // viram aviso (ou recarregam a página) e o botão destrava
   async function advance(o: BoardOrder, eta?: number | null, sure = false) {
@@ -437,6 +445,12 @@ export function OrderBoard({
       ...(res.status === "COMPLETED" ? { completedAt: at, handoff: o.handoff && { ...o.handoff, waiting: false, via: "STORE" as const } } : {}),
     });
     void refresh(); // o que só o servidor sabe (código Pix liberado, previsão) entra no detalhe aberto sem esperar o ciclo
+    if (res.status === "ACCEPTED" || res.status === "READY") {
+      const told = res.told ?? null;
+      const moved = { ...o, status: res.status, ...(res.status === "ACCEPTED" ? { acceptedAt: at, etaMinutes: eta ?? o.etaMinutes } : {}) } as BoardOrder;
+      // o aceite comum não vai por e-mail, mas o Pronto vai: a loja não precisa mandar nada
+      confirmStep(moved, told, !told && res.status === "ACCEPTED" && o.reach === "email");
+    }
     router.refresh();
     return true;
   }
@@ -472,8 +486,8 @@ export function OrderBoard({
       return { ok: false };
     }
     // ninguém avisou o cliente: a mensagem pronta fica a um toque
-    const wa = res.told === false && res.totalText ? whatsappLink(o.customerPhone, readyMessage(o, storeName, res.totalText)) : null;
-    toast.success(res.message, wa ? { href: wa, label: "Avisar pelo WhatsApp", newTab: true } : undefined);
+    const wa = !res.told && res.totalText ? whatsappLink(o.customerPhone, readyMessage(o, storeName, { total: res.totalText, service })) : null;
+    toast.success(res.message, wa ? { href: wa, label: "Avisar pelo WhatsApp", newTab: true, only: true } : undefined);
     router.refresh();
     return { ok: true };
   }
@@ -492,7 +506,7 @@ export function OrderBoard({
     }
     patch(o.id, { status: "CANCELLED", cancelledAt: new Date().toISOString(), cancelledBy: "STORE", cancelReason: reason });
     void refresh(); // a caixa do Pix passa a falar da devolução sem esperar o ciclo
-    toast.success(res.message);
+    confirmStep({ ...o, status: "CANCELLED", cancelReason: reason }, res.told ?? null);
     router.refresh();
     return true;
   }
@@ -756,7 +770,7 @@ export function OrderBoard({
             ) : (
               byCol[c.key].map((o) => (
                 <OrderCard
-                  key={o.id} o={o} now={now} service={service} saving={saving === o.id}
+                  key={o.id} o={o} now={now} service={service} storeName={storeName} saving={saving === o.id}
                   onOpen={() => setSelected(o.id)}
                   onPick={
                     couriers.length > 0 || callCourier
@@ -856,9 +870,10 @@ export function OrderBoard({
 
 /* --------------------------------- cartão --------------------------------- */
 
-function OrderCard({
+export function OrderCard({
   o,
   now,
+  storeName,
   onOpen,
   onPick,
   onCancel,
@@ -869,6 +884,7 @@ function OrderCard({
 }: {
   o: BoardOrder;
   now: number;
+  storeName: string;
   /** confirmando a entrega pela pergunta do quadro */
   saving: boolean;
   /** loja de serviço: "No endereço" e "No local" no lugar de entrega e retirada */
@@ -909,6 +925,7 @@ function OrderCard({
   const refused = refusedText(o);
   const changed = payChangedText(o, now);
   const returning = o.status === "READY" && o.fail?.state === "RETURN";
+  const tell = readyHref(o, storeName, service);
   const arriving = o.status === "READY" && !help && !o.fail && Boolean(o.track?.arrivingAt);
 
   async function answer(a: FailAnswer) {
@@ -960,6 +977,7 @@ function OrderCard({
               <Clock /> Agendado
             </TagPill>
           )}
+          <ReachSign reach={o.reach} iconOnly />
         </div>
         {o.mode === "DELIVERY" && o.address && <p className="truncate text-[13px] text-fg-2">{o.address}</p>}
         {o.courier && (
@@ -1023,6 +1041,8 @@ function OrderCard({
 
       {refused && <HelpStrip text={refused} onPick={onPick} className="mt-3.5" />}
       <FailBox o={o} busy={busy} onAnswer={answer} onPick={onPick} onCancel={onCancel} className="mt-3.5" />
+
+      {tell && <TellButton href={tell} className="mt-3.5 w-full" />}
 
       {o.status === "NEW" ? (
         <div className="mt-3.5 grid gap-2">
@@ -1092,7 +1112,7 @@ function OrderCard({
             type="button"
             disabled={busy}
             onClick={() => run()}
-            className="mt-3.5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border-[1.5px] border-ink text-[14px] font-semibold text-ink transition-[background-color,transform] hover:bg-sunken/60 active:scale-[.98] disabled:opacity-60"
+            className={cn(tell ? "mt-2" : "mt-3.5", "inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border-[1.5px] border-ink text-[14px] font-semibold text-ink transition-[background-color,transform] hover:bg-sunken/60 active:scale-[.98] disabled:opacity-60")}
           >
             <Check className="size-[18px]" />
             {busy ? "Salvando…" : next}

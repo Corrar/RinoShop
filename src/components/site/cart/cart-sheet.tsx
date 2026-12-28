@@ -45,6 +45,10 @@ import { useCity } from "../city-context";
 import { Block, ModeCard, CouponBlock, LoyaltyBlock, TextField, NeighborhoodField } from "./checkout-fields";
 import { deliveryCityNote, keptDataText, sentCity } from "./checkout-texts";
 import { bagConfirms, changeRuleText, placedBooking } from "./booking-texts";
+import { AlertsRow, alertsSteps, alertsStore, askAlerts, connectAlerts, useAlertsLine } from "./order-alerts";
+import { decline } from "../push-toggle";
+import { orderPushKey } from "@/app/(site)/pedido/[id]/actions";
+import { ORDER_PUSH } from "@/app/(site)/pedido/[id]/push-actions";
 import { newKey, pendingKey, setPendingKey } from "./order-key";
 import { placedOutcome, type PlacedOutcome } from "./placed-outcome";
 import { PlacedView, type Placed } from "./placed-view";
@@ -125,6 +129,9 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
   const setPart = (k: keyof AddressParts, v: string) =>
     saveAddress({ ...parts, [k]: v }, accountId, k === "street" ? (servedCityByName(store.city, store.state)?.slug ?? "") : undefined);
   const [tried, setTried] = useState(false);
+  // avisos do pedido, ligados no mesmo toque do envio
+  const alertsOn = useLocalStore(alertsStore);
+  const alertsRow = useAlertsLine();
   const router = useRouter();
   const [sending, setSending] = useState(false);
   const [placed, setPlaced] = useState<Placed | null>(null);
@@ -464,6 +471,8 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
       if (p.outcome.live) toast.success(p.outcome.toast, { href: p.href, label: "Acompanhar pedido" });
       else toast(p.outcome.toast, "info", { href: p.href, label: "Ver pedido" });
     };
+    // a pergunta do navegador só sai dentro do toque; o envio segue ao lado, sem esperar a resposta
+    const answer = alertsRow && alertsOn ? askAlerts(idemKey) : null;
     let reloading = false;
     setSending(true);
     onLock(true);
@@ -523,6 +532,8 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
       const href = trackingHref({ id: res.orderId, token: res.token });
       // sem conta: a tela do pedido enviado convida a criar uma
       const order = { id: res.orderId, token: res.token };
+      // desligou na sacola: a página do pedido não liga sozinha
+      if (alertsRow && !alertsOn) decline(order.id);
       const guest = res.linked || accountId || store.loggedIn ? null : order;
       // o primeiro envio pode ter chegado (a resposta se perdeu), a sacola pode ter mudado depois e a loja pode já
       // ter aceitado ou cancelado: a tela diz o que aconteceu com o pedido que ela recebeu
@@ -535,9 +546,10 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
         storeName: store.name,
         number: orderNumber(res.number),
       });
+      const alerts = answer && outcome.live ? connectAlerts({ answer, order, pushKey: orderPushKey, actions: ORDER_PUSH }) : null;
       const bookedTexts = booked && outcome.live ? placedBooking({ slot: booked, hours: store.changeHours, confirmed: !outcome.waiting, tz: store.tz }) : undefined;
       if (!outcome.openWhatsApp) {
-        confirmPlaced({ number: res.number, href, order, guest, whatsapp: null, outcome, booked: bookedTexts });
+        confirmPlaced({ number: res.number, href, order, guest, alerts, linked: res.linked, whatsapp: null, outcome, booked: bookedTexts });
         if (!outcome.keepBag) ctx.clearSent(ctx.cart && { ...ctx.cart, coupon: sentCoupon });
         return;
       }
@@ -557,7 +569,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
         serviceKind: store.serviceKind,
         tz: store.tz,
       });
-      confirmPlaced({ number: res.number, href, order, guest, whatsapp: whatsappLink(store.whatsapp, message), outcome, booked: bookedTexts, autoOpen: true, scheduledWhen: slotText(scheduledSlot, undefined, { tz: store.tz }) || undefined });
+      confirmPlaced({ number: res.number, href, order, guest, alerts, linked: res.linked, whatsapp: whatsappLink(store.whatsapp, message), outcome, booked: bookedTexts, autoOpen: true, scheduledWhen: slotText(scheduledSlot, undefined, { tz: store.tz }) || undefined });
       // `ctx` é o do momento do envio: o que a pessoa pôs na sacola depois continua lá
       ctx.clearSent(ctx.cart && { ...ctx.cart, coupon: sentCoupon });
     } catch (e) {
@@ -1091,6 +1103,10 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
             <span className="sr-only">. Ir para o campo</span>
             <ChevronRight className="size-4 shrink-0 text-coral" strokeWidth={2.4} aria-hidden />
           </button>
+        )}
+        {/* uma linha por vez: enquanto falta algo no pedido, é isso que importa */}
+        {!gapText && !closed && !paused && alertsRow && (
+          <AlertsRow line={alertsRow} on={alertsOn} onChange={(v) => alertsStore.set(v)} disabled={sending} steps={alertsSteps({ mode, service: store.kind === "service", booked: useTime })} />
         )}
         <button
           type="button"
