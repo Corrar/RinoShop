@@ -38,8 +38,11 @@ export function StoresCard({ stores }: { stores: AdminHome["stores"] }) {
         <ul className="mt-2">
           {stores.top.map((s) => (
             <li key={s.id}>
-              <Link href={`/admin/lojas/${s.id}`} className="flex min-h-[52px] items-center gap-3 px-5 py-2 transition-colors hover:bg-hover active:bg-hover">
-                <StoreLogo name={s.name} logoUrl={s.logoUrl} color={s.brandColor} size={34} />
+              <Link href={`/admin/lojas/${s.id}`} className="flex min-h-[52px] items-center gap-3 px-5 py-2 -outline-offset-2 transition-colors hover:bg-hover active:bg-hover">
+                {/* o nome vem ao lado: sem isto o leitor de tela diz duas vezes */}
+                <span aria-hidden className="shrink-0">
+                  <StoreLogo name={s.name} logoUrl={s.logoUrl} color={s.brandColor} size={34} />
+                </span>
                 <b className="min-w-0 flex-1 line-clamp-2 text-[15px] font-semibold leading-tight tracking-[-0.01em] text-ink">{s.name}</b>
                 <span className="grid shrink-0 gap-0.5 text-right text-[13px] leading-tight tabular-nums">
                   <span className="text-ink">{moveCount("visits", s.visits)}</span>

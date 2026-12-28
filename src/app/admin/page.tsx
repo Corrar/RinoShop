@@ -39,10 +39,10 @@ export default async function AdminHomePage({ searchParams }: PageProps<"/admin"
         <Link
           href="/admin/lojas/nova"
           aria-label="Cadastrar loja"
-          className="glass glass-flat inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full pl-3.5 pr-4 text-[14px] font-semibold text-ink transition-transform active:scale-95 max-[359px]:w-11 max-[359px]:px-0"
+          className="glass glass-flat inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full pl-3.5 pr-4 text-[14px] font-semibold text-ink transition-transform active:scale-95 max-[389px]:w-11 max-[389px]:px-0"
         >
           <Plus className="size-[18px]" strokeWidth={2.2} aria-hidden />
-          <span className="max-[359px]:hidden">Loja</span>
+          <span className="max-[389px]:hidden">Loja</span>
         </Link>
       </header>
 

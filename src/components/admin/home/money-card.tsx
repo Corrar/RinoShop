@@ -25,6 +25,9 @@ export function MoneyCard({ money }: { money: AdminHome["money"] }) {
       </Link>
     );
 
+  // a partir de "R$ 123.456" os três encostariam na divisória no celular
+  const long = v.cells.some((c) => c.value.length > 9);
+  const size = long ? "text-[15px] max-[389px]:text-[13px] max-[359px]:text-[12px] lg:text-[17px]" : "text-[17px] max-[359px]:text-[14px]";
   return (
     <Link href={href} className={cn(CARD, "group block px-5 py-[18px] transition-transform active:scale-[.985]")}>
       <span className="flex items-center justify-between gap-3">
@@ -38,7 +41,7 @@ export function MoneyCard({ money }: { money: AdminHome["money"] }) {
         {v.cells.map((c) => (
           <span key={c.label} className="grid min-w-0 flex-1 gap-1 border-line [&:not(:first-child)]:border-l [&:not(:first-child)]:pl-3.5">
             <span className="text-[13px] leading-tight text-fg-2">{c.label}</span>
-            <b className="whitespace-nowrap text-[17px] font-bold leading-tight tracking-[-0.03em] text-ink tabular-nums max-[359px]:text-[14px]">{c.value}</b>
+            <b className={cn("whitespace-nowrap font-bold leading-tight tracking-[-0.03em] text-ink tabular-nums", size)}>{c.value}</b>
           </span>
         ))}
       </span>

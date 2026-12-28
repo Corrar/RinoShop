@@ -11,7 +11,7 @@
 Todos os textos com número saem de `src/lib/admin-home.ts`. A tela não monta frase.
 
 ### 1. Cabeçalho
-- Rino pequeno (`Mascot`, 36 px), "Boa noite, {primeiro nome}" em 23 px, e à direita o botão de vidro "+ Loja" (abaixo de 360 px, só o +; `aria-label` "Cadastrar loja").
+- Rino pequeno (`Mascot`, 36 px), "Boa noite, {primeiro nome}" em 23 px, e à direita o botão de vidro "+ Loja" (abaixo de 390 px, só o +; `aria-label` "Cadastrar loja").
 - Linha de apoio, `weekMood`: "Semana melhor que a anterior", "Semana mais fraca que a anterior", "Semana parecida com a anterior", "Mais visitas, menos pedidos", "Menos visitas, mais pedidos". Quando só um dos dois mudou, diz qual: "Mais pedidos nesta semana". Sem o que comparar, a linha some.
 - Toque: "+ Loja" abre `/admin/lojas/nova`.
 
@@ -20,14 +20,14 @@ Cartão com linhas de 60 px: ícone, título, apoio e seta. Vermelho só quando 
 
 | Ordem | Título | Apoio | Abre |
 |---|---|---|---|
-| 1 | "{Loja} não respondeu" (até 2 lojas) | "1 pedido · há 45 min" | WhatsApp da loja, com o botão "Chamar". Sem WhatsApp: `/admin/lojas/[id]`, com seta |
+| 1 | "{Loja} não respondeu" (2 lojas aqui; as outras, depois da 6) | "1 pedido · há 45 min" | WhatsApp da loja, com o botão "Chamar". Sem WhatsApp: `/admin/lojas/[id]`, com seta |
 | 2 | "1 pagamento para conferir" | "{valor} · a loja avisou que pagou" | `/admin/financeiro#conferencia` |
 | 3 | "1 loja para aprovar" | "{Loja} · chegou há 2 h", ou os nomes | a loja, ou `/admin/lojas?status=PENDING` |
 | 4 | "2 destaques para analisar" | nomes das lojas | `/admin/destaques#fila` |
 | 5 | "1 pendência de motoboy" | "Cadastro, loja ou problema para ver" | `/admin/motoboys` |
 | 6 | "1 denúncia para ver", "2 fotos para conferir" ou "1 denúncia e 2 fotos" | "Alguém avisou de um problema", "De avaliações de clientes" ou "Para você conferir" | `/admin/denuncias` |
 | 7 | "5 lojas sem nenhum produto" (neutro) | "{Loja}, {Loja} e mais 3" | `/admin/lojas/ativacao?semprodutos=1` |
-| 8 | "3 lojas paradas" (neutro, só quando a 7 não existe) | "Sem pedido há mais de 14 dias" | `/admin/lojas/ativacao?paradas=1` |
+| 8 | "3 lojas paradas" (neutro, só quando a 7 não existe) | "Nenhum pedido em 14 dias" | `/admin/lojas/ativacao?paradas=1` |
 | 9 | "9 pessoas procuraram padaria" (neutro, 2 pessoas ou mais) | "Não acharam em {cidade}. Convide uma loja" | `/admin/buscas` |
 
 - Até 5 linhas, todas à vista. Com 6 ou mais, 4 à vista e "Mais N" abre o resto no próprio cartão (`<details>`).

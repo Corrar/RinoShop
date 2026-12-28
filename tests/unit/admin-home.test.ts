@@ -79,14 +79,21 @@ describe("para resolver", () => {
     expect(todoItems(EMPTY)).toEqual([]);
   });
 
-  it("no máximo duas lojas sem resposta; com WhatsApp, a mensagem vai pronta; sem, abre a loja", () => {
-    const items = todoItems({ ...EMPTY, silent: [quiet("1", { orders: 2, quotes: 1, minutes: 125 }), quiet("2", { whatsapp: null }), quiet("3")] });
-    expect(items.map((i) => i.id)).toEqual(["silent-1", "silent-2"]);
+  it("loja sem resposta: com WhatsApp, a mensagem vai pronta; sem, abre a loja", () => {
+    const items = todoItems({ ...EMPTY, silent: [quiet("1", { orders: 2, quotes: 1, minutes: 125 }), quiet("2", { whatsapp: null })] });
     expect(items[0]).toMatchObject({ title: "Loja 1 não respondeu", hint: "2 pedidos e 1 orçamento · há 2 h 5 min", action: "Chamar", urgent: true });
     expect(items[0].href).toMatch(/^https:\/\/(wa\.me|api\.whatsapp\.com)\//);
     expect(decodeURIComponent(items[0].href)).toContain(silentMessage(quiet("1", { orders: 2, quotes: 1 })));
     expect(items[1]).toMatchObject({ href: "/admin/lojas/2" });
     expect(items[1]).not.toHaveProperty("action");
+    const long = todoItems({ ...EMPTY, silent: [quiet("4", { name: "Supermercado e Atacarejo Família de Exemplo" })] })[0];
+    expect(long.title).toBe("Supermercado e Atacarejo Família de… não respondeu");
+    expect(decodeURIComponent(long.href)).toContain("Família de Exemplo!");
+  });
+
+  it("duas lojas sem resposta no topo; as outras vêm depois do que só a dona resolve, e nenhuma some", () => {
+    const items = todoItems({ ...EMPTY, silent: ["1", "2", "3", "4"].map((id) => quiet(id)), reports: 1, empty: { count: 1, names: ["Loja A"] } });
+    expect(items.map((i) => i.id)).toEqual(["silent-1", "silent-2", "reports", "silent-3", "silent-4", "empty"]);
   });
 
   it("uma loja para aprovar abre a loja; várias, a fila", () => {
@@ -103,7 +110,7 @@ describe("para resolver", () => {
 
   it("loja parada só aparece quando não há loja sem produto", () => {
     const stalled = { count: 3, days: 14 };
-    expect(todoItems({ ...EMPTY, stalled }).map((i) => [i.title, i.hint])).toEqual([["3 lojas paradas", "Sem pedido há mais de 14 dias"]]);
+    expect(todoItems({ ...EMPTY, stalled }).map((i) => [i.title, i.hint])).toEqual([["3 lojas paradas", "Nenhum pedido em 14 dias"]]);
     expect(todoItems({ ...EMPTY, stalled, empty: { count: 1, names: ["Loja A"] } }).map((i) => i.key)).toEqual(["empty"]);
   });
 

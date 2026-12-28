@@ -146,22 +146,29 @@ export function silentMessage(s: SilentStore): string {
 const waitingText = (s: Pick<SilentStore, "orders" | "quotes">) =>
   [s.orders > 0 && many(s.orders, "pedido", "pedidos"), s.quotes > 0 && many(s.quotes, "orçamento", "orçamentos")].filter(Boolean).join(" e ");
 
+/** nome longo empurraria o "não respondeu" para fora da linha em tela estreita */
+const shortName = (name: string) => (name.length > 36 ? `${name.slice(0, 35).trimEnd()}…` : name);
+
+function silentItem(s: SilentStore): TodoItem {
+  const chat = whatsappLink(s.whatsapp, silentMessage(s));
+  return {
+    id: `silent-${s.id}`,
+    key: "silent",
+    title: `${shortName(s.name)} não respondeu`,
+    hint: `${waitingText(s)} · há ${elapsedText(s.minutes)}`,
+    href: chat ?? `/admin/lojas/${s.id}`,
+    urgent: true,
+    ...(chat && { action: "Chamar" }),
+  };
+}
+
+/** Lojas sem resposta no topo; as outras vêm depois do que só a dona resolve */
+const SILENT_FIRST = 2;
+
 /** O que espera a dona, do mais urgente ao que faz crescer */
 export function todoItems(t: AdminTodo): TodoItem[] {
   const items: (TodoItem | false | null)[] = [
-    // no máximo duas: o resto aparece conforme estas são resolvidas
-    ...t.silent.slice(0, 2).map((s): TodoItem => {
-      const chat = whatsappLink(s.whatsapp, silentMessage(s));
-      return {
-        id: `silent-${s.id}`,
-        key: "silent",
-        title: `${s.name} não respondeu`,
-        hint: `${waitingText(s)} · há ${elapsedText(s.minutes)}`,
-        href: chat ?? `/admin/lojas/${s.id}`,
-        urgent: true,
-        ...(chat && { action: "Chamar" }),
-      };
-    }),
+    ...t.silent.slice(0, SILENT_FIRST).map(silentItem),
     t.claims.count > 0 && {
       id: "claims",
       key: "claims",
@@ -206,6 +213,7 @@ export function todoItems(t: AdminTodo): TodoItem[] {
       href: "/admin/denuncias",
       urgent: true,
     },
+    ...t.silent.slice(SILENT_FIRST).map(silentItem),
     t.empty.count > 0 && {
       id: "empty",
       key: "empty",
@@ -220,7 +228,8 @@ export function todoItems(t: AdminTodo): TodoItem[] {
         id: "stalled",
         key: "stalled",
         title: many(t.stalled.count, "loja parada", "lojas paradas"),
-        hint: `Sem pedido há mais de ${t.stalled.days} dias`,
+        // a conta inclui loja nova que nunca vendeu: "há mais de 14 dias" seria falso para ela
+        hint: `Nenhum pedido em ${t.stalled.days} dias`,
         href: "/admin/lojas/ativacao?paradas=1",
         urgent: false,
       },

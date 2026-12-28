@@ -43,7 +43,7 @@ export function TodoCard({ items }: { items: TodoItem[] }) {
       <Rows items={shown} className="mt-1.5" />
       {more.length > 0 && (
         <details className="group/more">
-          <summary className="ml-16 flex h-12 cursor-pointer list-none items-center gap-1 border-t border-line text-[14px] font-semibold text-ink [&::-webkit-details-marker]:hidden">
+          <summary className="ml-16 flex -outline-offset-2 h-12 cursor-pointer list-none items-center gap-1 border-t border-line text-[14px] font-semibold text-ink [&::-webkit-details-marker]:hidden">
             <span className="group-open/more:hidden">Mais {more.length}</span>
             <span className="hidden group-open/more:inline">Mostrar menos</span>
             <ChevronDown className="size-4 transition-transform group-open/more:rotate-180" aria-hidden />
@@ -68,7 +68,7 @@ function Rows({ items, className }: { items: TodoItem[]; className?: string }) {
 }
 
 function Row({ item }: { item: TodoItem }) {
-  const className = "group flex items-center gap-3 pl-4 transition-colors hover:bg-hover active:bg-hover";
+  const className = "group flex items-center gap-3 pl-4 -outline-offset-2 transition-colors hover:bg-hover active:bg-hover";
   const inside = (
     <>
       <span
@@ -80,8 +80,8 @@ function Row({ item }: { item: TodoItem }) {
       {/* a linha começa no texto, não no ícone */}
       <span data-line className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 border-line py-2.5 pr-4 group-[:not(:last-child)]/item:border-b">
         <span className="grid min-w-0 flex-1 gap-0.5">
-          {/* três linhas: com nome comprido, o "não respondeu" do fim não pode sumir */}
-          <b className="line-clamp-3 text-[15px] font-semibold leading-tight tracking-[-0.01em] text-ink">{item.title}</b>
+          {/* quatro linhas: com nome comprido, o "não respondeu" do fim não pode sumir */}
+          <b className="line-clamp-4 text-[15px] font-semibold leading-tight tracking-[-0.01em] text-ink">{item.title}</b>
           {item.hint && <span className="line-clamp-2 text-pretty text-[13px] leading-snug text-fg-2">{item.hint}</span>}
         </span>
         {item.action ? (

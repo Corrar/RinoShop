@@ -72,7 +72,8 @@ export function MovementCard({ movement, period }: { movement: Movement; period:
         }}
       />
 
-      <p aria-live="polite" className="mt-3 text-[14px] leading-snug text-fg-2">
+      {/* com um dia escolhido, quem fala é o próprio gráfico (aria-valuetext) */}
+      <p aria-live={day ? "off" : "polite"} className="mt-3 text-[14px] leading-snug text-fg-2">
         {text.strong && <b className="font-semibold text-ink">{text.strong}</b>} {text.rest}
       </p>
 
