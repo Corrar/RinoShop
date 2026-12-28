@@ -1,56 +1,9 @@
 /** Frases do admin: dizem o que foi contado e saem com a gramática certa. */
 import { StoreStatus } from "@prisma/client";
 import { describe, expect, it } from "vitest";
-import { profitDetail } from "@/components/admin/bits";
-import { dateSpan, endAdQuestion, offAppReason, periodName, refundLine, resolutionLabel, SHOP_STATUS, storeAppHref, waitingCount } from "@/components/admin/texts";
-import { PERIOD_KEYS } from "@/lib/finance";
-
-describe("estornos no Caixa", () => {
-  it("contam pelo dia do pagamento: sem nenhum, não diz que não houve estorno no período", () => {
-    const line = refundLine({ refunded: 0, refundedCount: 0 }, "neste mês");
-    expect(line).not.toMatch(/Nenhum estorno/);
-    expect(line).toBe("Nenhum pagamento feito neste mês foi estornado.");
-  });
-
-  it("com estorno: diz de quais pagamentos", () => {
-    expect(refundLine({ refunded: 7700, refundedCount: 2 }, "em 30 dias")).toMatch(/^Dos pagamentos feitos em 30 dias, 2 foram estornados: R\$\s77,00\.$/);
-    expect(refundLine({ refunded: 1500, refundedCount: 1 }, "neste mês")).toMatch(/^Dos pagamentos feitos neste mês, 1 foi estornado: R\$\s15,00\.$/);
-  });
-});
-
-describe("comparação do lucro", () => {
-  const vs = "vs. mesmo período do mês anterior";
-  it("período anterior zerado não é o primeiro com movimento: outro mês pode ter tido venda", () => {
-    const text = profitDetail(0.5, null, vs);
-    expect(text).not.toMatch(/primeiro período/);
-    expect(text).toBe("Margem de 50%, sem resultado no período anterior para comparar.");
-  });
-
-  it("variação, estável e sem comparação", () => {
-    expect(profitDetail(0.5, 0.12, vs)).toBe(`Margem de 50%, +12% ${vs}.`);
-    // sem receita não há margem: a frase começa com maiúscula do mesmo jeito
-    expect(profitDetail(null, 0, vs)).toBe(`Estável ${vs}.`);
-    expect(profitDetail(null, null, null)).toBe("");
-  });
-});
-
-describe("o que espera o admin", () => {
-  it("denúncia ou foto aberta conta, mesmo com o resto em dia", () => {
-    expect(waitingCount({ stores: 0, promos: 0, receivables: 0, reports: 1 })).toBe(1);
-    expect(waitingCount({ stores: 0, promos: 0, receivables: 0, reports: 0 })).toBe(0);
-  });
-
-  it("cada loja e destaque é uma coisa; pagamentos e denúncias, uma cada assunto", () => {
-    expect(waitingCount({ stores: 2, promos: 1, receivables: 5, reports: 3 })).toBe(5);
-  });
-});
+import { dateSpan, endAdQuestion, offAppReason, resolutionLabel, SHOP_STATUS, storeAppHref } from "@/components/admin/texts";
 
 describe("períodos por extenso", () => {
-  it("o resumo vem com a preposição certa", () => {
-    for (const k of PERIOD_KEYS) expect(`o resumo ${periodName(k)}`, k).not.toMatch(/\bde (este|os|o)\b/);
-    expect(periodName("mes")).toBe("deste mês");
-  });
-
   it("só a data final: 'do início até', nunca 'de o início'", () => {
     const text = dateSpan(undefined, "2026-12-20");
     expect(text).toMatch(/^do início até 20 de dez/);

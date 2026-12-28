@@ -5,7 +5,7 @@ import { Emoji } from "@/components/brand/emoji";
 import { ActionButton } from "@/components/admin/action-form";
 import { Attach, ChipBar, ChipLink, Composer, Feed, Line, Msg, Pill, Pills, SPEAKERS, pillClass } from "@/components/admin/chat";
 import { Pager, StatusBadge, qs, sp } from "@/components/admin/bits";
-import { DonutChart } from "@/components/admin/charts";
+import { CashflowChart, ChartLegend, DonutChart } from "@/components/admin/charts";
 import { DeleteExpense } from "@/components/admin/finance-forms";
 import { dateSpan, plural } from "@/components/admin/texts";
 import { Input } from "@/components/ui/field";
@@ -59,7 +59,7 @@ function periodIn(key: string) {
 }
 
 /**
- * Financeiro no jeito da sala do time (o mesmo do Caixa): chips das abas no
+ * Financeiro no jeito de uma sala do time: chips das abas no
  * topo, cada assunto contado numa fala com balão cinza, o extrato e as tabelas
  * como anexos claros, filtros em pílulas e a busca do extrato embaixo.
  */
@@ -557,6 +557,21 @@ async function Dre() {
           <Pill href="/admin/financeiro?tab=receitas">Ver receitas</Pill>
           <Pill href="/admin/financeiro?tab=despesas">Ver despesas</Pill>
         </Pills>
+        {active.length > 0 && (
+          <Attach className="px-2 sm:px-3">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-1.5">
+              <p className="font-semibold text-ink">Mês a mês</p>
+              <ChartLegend
+                items={[
+                  { label: "Receita", color: PALETTE.mint },
+                  { label: "Despesas", color: PALETTE.coral },
+                  { label: "Lucro", color: PALETTE.amber, line: true },
+                ]}
+              />
+            </div>
+            <CashflowChart data={months.map((m) => ({ label: m.label, revenue: m.gross, expenses: m.expenses, profit: m.profit, fees: m.fees }))} />
+          </Attach>
+        )}
         <Attach className="overflow-hidden px-0 py-0">
           <div className="overflow-x-auto py-2">
             <table className="w-full min-w-[1100px] border-collapse text-[12.5px] tabular-nums [&_td]:whitespace-nowrap [&_td]:border-t [&_td]:border-line [&_td]:px-3 [&_td]:py-2.5 [&_td]:text-right [&_th]:px-3 [&_th]:py-2 [&_th]:text-right [&_th]:text-[12px] [&_th]:font-medium [&_th]:text-fg-2">
