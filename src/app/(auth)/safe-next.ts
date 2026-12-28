@@ -22,12 +22,12 @@ export function safeNext(raw: unknown): string | null {
 
 /**
  * Destino pós-login conforme o papel. O link de um pedido ("/pedido/…", como o da estrela do
- * "Como foi?") ou de um orçamento vale para todos: dono de loja também é cliente das outras. O da equipe
+ * "Como foi?"), de um orçamento ou de uma matrícula vale para todos: dono de loja também é cliente das outras. O da equipe
  * (/equipe) e o da indicação (/indica) também, e os dos QR codes do balcão (/loja/…/avaliar e /loja/…/cartao).
  * E, em qualquer tela, o que a pessoa deixou pela metade: salvar uma loja (?favoritar=) ou a sacola (?sacola=).
  */
 export function destination(role: string, next: string | null) {
-  if (next && (/^\/(pedido|orcamento|indica|equipe)\//.test(next) || next === "/equipe" || /^\/loja\/[^/?#]+\/(avaliar|cartao)(\?|$)/.test(next) || /[?&](favoritar|sacola)=/.test(next))) return next;
+  if (next && (/^\/(pedido|orcamento|matricula|indica|equipe)\//.test(next) || next === "/equipe" || /^\/loja\/[^/?#]+\/(avaliar|cartao)(\?|$)/.test(next) || /[?&](favoritar|sacola)=/.test(next))) return next;
   if (role === "ADMIN") return next?.startsWith("/admin") ? next : "/admin";
   if (role === "MERCHANT") return next?.startsWith("/painel") ? next : "/painel";
   return next ?? "/";

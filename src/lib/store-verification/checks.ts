@@ -264,7 +264,7 @@ export async function gatherFacts(storeId: string): Promise<StoreFacts | null> {
         },
       },
       products: {
-        select: { name: true, price: true, promoPrice: true, priceType: true, options: true, measure: true, section: true, imageUrl: true },
+        select: { name: true, price: true, promoPrice: true, priceType: true, options: true, measure: true, course: true, section: true, imageUrl: true },
         orderBy: [{ featured: "desc" }, { createdAt: "asc" }],
         take: 12,
       },

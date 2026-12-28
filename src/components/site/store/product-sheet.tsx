@@ -20,6 +20,10 @@ import { pausedNotice, savesForLater } from "./save-for-later";
 import { flyToCart, reducedMotion } from "@/components/site/cart/fly-to-cart";
 import { askLabel, billOf, inBagText, priceRange, usesNewSheet, valueText } from "./by-amount";
 import { AmountPicker, BillBox, ChoiceGroup } from "./by-amount-ui";
+import { EnrollSheet } from "@/components/site/enrollment/enroll-sheet";
+import { TrialSheet } from "@/components/site/enrollment/trial-sheet";
+import type { EnrollKind } from "@/lib/enrollment";
+import { CourseBody, type CourseAsk } from "./course-body";
 import { AskBlock, NoteField, OptionGroupBlock, QuestionBlock } from "./sheet-fields";
 import { AskAboutItem, SheetBar } from "./sheet-bar";
 import { ProductInfo, StoreNotice } from "./sheet-info";
@@ -27,7 +31,7 @@ import { SheetHero, SheetTopBar, useSheetBar, useStuck } from "./sheet-top";
 import { snapAmount } from "@/lib/measure";
 import type { MenuProduct } from "./types";
 
-/** Ficha do item: tela cheia no celular, janela de duas colunas no computador */
+/** Ficha do item: tela cheia no celular, janela de duas colunas no computador. Curso tem a própria tela, no mesmo lugar */
 export function ProductSheet() {
   const { productId, productsById, closeProduct, editKey } = useStorePage();
   // mantém o último produto visível enquanto o sheet anima a saída
@@ -35,11 +39,51 @@ export function ProductSheet() {
   if (productId && productId !== shownId) setShownId(productId);
   const product = shownId ? productsById.get(shownId) : undefined;
   const titleId = useId();
+  // a folha da matrícula abre por cima e continua montada ao fechar: a resposta do envio ainda pode chegar
+  const [asked, setAsked] = useState<Partial<Record<EnrollKind, CourseAsk>>>({});
+  const [enrolling, setEnrolling] = useState<EnrollKind | null>(null);
+  const ask = (kind: EnrollKind) => (to: CourseAsk) => {
+    setAsked((a) => ({ ...a, [kind]: to }));
+    setEnrolling(kind);
+  };
 
   return (
-    <Sheet open={Boolean(productId && product)} onClose={closeProduct} labelledBy={titleId} size="lg" full>
-      {product && <ProductBody key={`${product.id}:${editKey ?? ""}`} product={product} titleId={titleId} open={Boolean(productId)} />}
-    </Sheet>
+    <>
+      <Sheet open={Boolean(productId && product)} onClose={closeProduct} labelledBy={titleId} size="lg" full>
+        {product?.course ? (
+          <CourseBody
+            key={product.id}
+            product={product}
+            offer={product.course}
+            titleId={titleId}
+            open={Boolean(productId)}
+            onTrial={ask("TRIAL")}
+            onEnroll={ask("ENROLL")}
+          />
+        ) : (
+          product && <ProductBody key={`${product.id}:${editKey ?? ""}`} product={product} titleId={titleId} open={Boolean(productId)} />
+        )}
+      </Sheet>
+      {(["ENROLL", "TRIAL"] as const).map((kind) => {
+        const a = asked[kind];
+        const Form = kind === "TRIAL" ? TrialSheet : EnrollSheet;
+        return (
+          a && (
+            <Form
+              key={`${kind}:${a.product.id}`}
+              product={a.product}
+              classId={a.classId}
+              open={enrolling === kind}
+              onClose={() => setEnrolling(null)}
+              onLeave={() => {
+                setEnrolling(null);
+                closeProduct();
+              }}
+            />
+          )
+        );
+      })}
+    </>
   );
 }
 

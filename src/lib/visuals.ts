@@ -119,6 +119,9 @@ export function categoryEmoji(category: { slug: string; icon?: string | null }):
   return CATEGORY_EMOJI[category.slug] ?? (category.icon ? ICON_EMOJI[category.icon] : undefined) ?? "🏪";
 }
 
+/** Curso não segue as regras de nome: "Inglês" cairia na ferramenta do ramo Serviços */
+export const COURSE_EMOJI = "🎓";
+
 export function productEmoji(
   product: { name: string; section?: string | null; tags?: string | null },
   category?: { slug: string; icon?: string | null } | null,

@@ -7,7 +7,8 @@ import type { EventSource } from "@/lib/constants";
 import type { StoreCardData } from "@/lib/queries/public";
 import type { HighlightPart, StoreHit } from "@/lib/search";
 import { promoLabel, promoOf } from "@/lib/price-type";
-import { productEmoji } from "@/lib/visuals";
+import { isMonthly } from "@/lib/list-price";
+import { COURSE_EMOJI, productEmoji } from "@/lib/visuals";
 import { VerifiedBadge } from "@/components/brand/verified-badge";
 import { closedByHours, unknownHours } from "@/lib/hours";
 import { cn } from "@/lib/utils";
@@ -348,7 +349,7 @@ export function StoreRow({ hit, from = "SEARCH", favorite }: { hit: StoreHit; fr
                 <ItemArt
                   name={p.name}
                   imageUrl={p.imageUrl}
-                  emoji={p.emoji ?? productEmoji(p, hit.category)}
+                  emoji={p.emoji ?? (isMonthly(p) ? COURSE_EMOJI : productEmoji(p, hit.category))}
                   className="zoom-media aspect-square w-full"
                   rounded="rounded-[10px]"
                   scale={0.58}

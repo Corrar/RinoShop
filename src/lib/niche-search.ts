@@ -11,7 +11,7 @@
  * Roda no navegador (sem servidor): a lista abaixo é a base conhecida.
  */
 import { isNoiseSearch } from "./search-noise";
-import { saysCopies, saysPhoto } from "./service-kinds";
+import { saysCopies, saysPhoto, teachingTrade } from "./service-kinds";
 import { normalize } from "./utils";
 
 export type NicheCategory = { id: string; slug?: string; name: string; keywords?: string };
@@ -66,14 +66,31 @@ function photoVerdict(q: string): boolean | null {
   return slug === "servicos" || (!slug && saysCopies(t)) ? false : null;
 }
 
-/** O aviso de foto enquanto a pessoa digita. `base`: o que valia antes desta pesquisa */
-export type PhotoTyping = { q: string; hint: boolean; base: boolean };
-/** Serviços já marcado: a pesquisa nova liga ou desliga o aviso; apagar, ou procurar outra categoria, não mexe */
-export function photoTyping(s: PhotoTyping, q: string): PhotoTyping {
+/** pesquisou "aula de violão", "curso de inglês", "autoescola"…: Serviços entra como aulas, e não como instalação */
+export function isTeachingNiche(q: string): boolean {
+  const t = normalize(q);
+  if (photoQuery(t)) return false;
+  return teachingTrade(t) !== null || (t.length >= 3 && TEACHING_NICHES.has(bestNiche(t)?.niche.name ?? ""));
+}
+const TEACHING_NICHES = new Set(["Escola de idiomas", "Escola de música", "Escola de dança", "Escola de natação", "Autoescola", "Curso preparatório", "Aulas particulares", "Cursos"]);
+
+/** O ramo de serviço que a pesquisa diz: foto e vídeo, aulas ("other") ou nada ("": vale o da categoria) */
+export type KindHint = "" | "photo" | "other";
+export const kindHint = (q: string): KindHint => (isPhotoNiche(q) ? "photo" : isTeachingNiche(q) ? "other" : "");
+/** idem, separando "é outro serviço" ("") de "não fala disso" (null) */
+const kindVerdict = (q: string): KindHint | null => kindHint(q) || (photoVerdict(q) === false ? "" : null);
+
+/** O aviso enquanto a pessoa digita. `base`: o que valia antes desta pesquisa */
+type Typing<T> = { q: string; hint: T; base: T };
+export type PhotoTyping = Typing<boolean>;
+/** Serviços já marcado: a pesquisa nova muda o aviso; apagar, ou procurar outra categoria, não mexe */
+function typing<T>(s: Typing<T>, q: string, verdict: (q: string) => T | null): Typing<T> {
   if (s.q.startsWith(q)) return { q, hint: s.hint, base: q ? s.base : s.hint };
   const base = s.q && q.startsWith(s.q) ? s.base : s.hint;
-  return { q, hint: photoVerdict(q) ?? base, base };
+  return { q, hint: verdict(q) ?? base, base };
 }
+export const kindTyping = (s: Typing<KindHint>, q: string) => typing(s, q, kindVerdict);
+export const photoTyping = (s: PhotoTyping, q: string): PhotoTyping => typing(s, q, photoVerdict);
 
 export const KNOWN_NICHES: Niche[] = [
   ...N("acai-e-doces", ["Sorveteria|sorvete|gelateria", "Açaiteria|acai", "Confeitaria|bolos|doces finos", "Doceria|doces", "Bomboniere|bombonier", "Paleteria|paleta mexicana", "Casa de bolos"]),
@@ -85,13 +102,13 @@ export const KNOWN_NICHES: Niche[] = [
   ...N("farmacias", ["Farmácia|farmacia|drogaria", "Farmácia de manipulação|manipulacao", "Perfumaria"]),
   ...N("moda", ["Loja de roupas|roupas|confeccao", "Boutique", "Moda infantil|roupa infantil", "Moda fitness|roupa fitness", "Lingerie|moda intima", "Moda praia|biquini", "Brechó|brecho", "Bolsas e acessórios|bolsas|acessorios", "Bijuteria|bijuterias|semijoias"]),
   ...N("calcados", ["Loja de calçados|calcados|sapataria|sapatos|tenis"]),
-  ...N("beleza", ["Salão de beleza|salao|cabeleireiro|cabeleireira", "Barbearia|barbeiro", "Manicure|unhas|nail designer", "Estética|estetica|clinica de estetica", "Design de sobrancelhas|sobrancelha", "Cosméticos|cosmeticos|maquiagem", "Depilação|depilacao", "Massagem|massoterapia|spa", "Extensão de cílios|cilios"]),
-  ...N("saude", ["Clínica médica|clinica|consultorio|medico", "Dentista|odontologia|consultorio odontologico", "Fisioterapia|fisioterapeuta", "Psicologia|psicologo|psicologa", "Nutricionista|nutricao", "Laboratório|laboratorio|exames", "Ótica|otica|oculos", "Fonoaudiologia|fonoaudiologo", "Pilates"]),
+  ...N("beleza", ["Salão de beleza|salao|cabeleireiro|cabeleireira", "Barbearia|barbeiro", "Manicure|unhas|nails|nail designer|manicure e pedicure|pedicure", "Esmalteria", "Estética|estetica|clinica de estetica", "Design de sobrancelhas|sobrancelha", "Cosméticos|cosmeticos|maquiagem|esmaltes", "Depilação|depilacao", "Massagem|massoterapia|spa", "Extensão de cílios|cilios|lash designer", "Micropigmentação|micropigmentacao|microblading"]),
+  ...N("saude", ["Clínica médica|clinica|consultorio|medico", "Dentista|odontologia|consultorio odontologico", "Fisioterapia|fisioterapeuta", "Psicologia|psicologo|psicologa", "Nutricionista|nutricao", "Laboratório|laboratorio|exames", "Ótica|otica|oculos", "Fonoaudiologia|fonoaudiologo", "Podologia|podologo|podologa", "Pilates"]),
   ...N("pet", ["Pet shop|petshop", "Clínica veterinária|veterinario|veterinaria", "Banho e tosa|tosa", "Casa de ração|racao"]),
   ...N("casa-e-construcao", ["Material de construção|material de construcao|construcao", "Loja de tintas|tintas", "Ferragens|ferragem|ferramentas", "Madeireira|madeira", "Marmoraria|marmore|granito", "Vidraçaria|vidracaria|vidros", "Loja de móveis|moveis|movelaria", "Colchões|colchoes|colchao", "Decoração|decoracao", "Marcenaria|marceneiro", "Serralheria|serralheiro", "Iluminação|iluminacao", "Elétrica|eletrica|materiais eletricos", "Hidráulica|hidraulica", "Cama, mesa e banho|cama mesa e banho", "Piscinas|piscina"]),
   ...N("eletronicos", ["Assistência técnica|assistencia tecnica|conserto de celular", "Loja de celulares|celular|celulares", "Informática|informatica|computadores", "Eletrodomésticos|eletrodomesticos", "Games|videogame"]),
   ...N("automotivo", ["Oficina mecânica|mecanica|oficina|mecanico", "Auto peças|autopecas|auto pecas", "Borracharia|pneus", "Lava-jato|lava jato|lava rapido|lavagem de carros", "Auto elétrica|auto eletrica", "Funilaria|funilaria e pintura", "Posto de combustível|posto|combustivel", "Moto peças|motopecas|moto pecas", "Estética automotiva|estetica automotiva|polimento", "Som automotivo", "Garagem de veículos|garagem|garagista|garagem de carros|revenda de carros|loja de carros|venda de carros|carros usados|seminovos|venda de motos|loja de motos", "Concessionária|concessionaria"]),
-  ...N("servicos", ["Eletricista", "Encanador|bombeiro hidraulico", "Contabilidade|contador|escritorio contabil", "Gráfica|grafica|impressao", "Chaveiro", "Costureira|costura|ajustes de roupa", "Fretes e mudanças|frete|mudanca|carreto", "Advocacia|advogado|advogada", "Imobiliária|imobiliaria|corretor de imoveis", "Despachante", "Fotografia|fotografo|fotografa|filmagem|videomaker|newborn", "Lavanderia", "Dedetização|dedetizacao", "Jardinagem|jardineiro|paisagismo", "Limpeza|diarista|faxina", "Seguros|corretora de seguros", "Autoescola|auto escola", "Agência de viagens|agencia de viagens|turismo", "Aulas particulares|reforco escolar", "Escola de idiomas|ingles|curso de ingles", "Cursos|curso profissionalizante", "Buffet|eventos", "Pedreiro|construtor|reformas", "Pintor", "Técnico de ar-condicionado|ar condicionado|refrigeracao", "Conserto de eletrodomésticos"]),
+  ...N("servicos", ["Eletricista", "Encanador|bombeiro hidraulico", "Contabilidade|contador|escritorio contabil", "Gráfica|grafica|impressao", "Chaveiro", "Costureira|costura|ajustes de roupa", "Fretes e mudanças|frete|mudanca|carreto", "Advocacia|advogado|advogada", "Imobiliária|imobiliaria|corretor de imoveis", "Despachante", "Fotografia|fotografo|fotografa|filmagem|videomaker|newborn", "Lavanderia", "Dedetização|dedetizacao", "Jardinagem|jardineiro|paisagismo", "Limpeza|diarista|faxina", "Seguros|corretora de seguros", "Autoescola|auto escola", "Agência de viagens|agencia de viagens|turismo", "Aulas particulares|reforco escolar", "Escola de idiomas|ingles|espanhol|curso de ingles", "Cursos|curso profissionalizante", "Curso preparatório|cursinho|pre vestibular", "Escola de música", "Escola de dança|danca|ballet", "Escola de natação|natacao", "Buffet|eventos", "Pedreiro|construtor|reformas", "Pintor", "Técnico de ar-condicionado|ar condicionado|refrigeracao", "Conserto de eletrodomésticos"]),
   ...N("agro", ["Agropecuária|agropecuaria|casa agropecuaria", "Sementes|adubo|insumos agricolas", "Selaria|selas", "Produtos rurais|produtor rural", "Hortas e mudas|mudas|viveiro de plantas"]),
   ...N("presentes", ["Papelaria", "Bazar", "Loja de presentes|presentes", "Brinquedos|loja de brinquedos", "Artigos para festa|artigos de festa|festas|decoracao de festas", "Variedades|loja de variedades|loja de 1 99", "Utilidades domésticas|utilidades domesticas", "Embalagens|loja de embalagens"]),
   // ramos reais sem categoria própria: viram "Outro"
@@ -120,9 +137,7 @@ export const KNOWN_NICHES: Niche[] = [
     "Suplementos|loja de suplementos",
     "Locação de equipamentos|locadora|aluguel de equipamentos",
     "Aluguel de trajes|aluguel de roupas|trajes",
-    "Escola de música|aula de musica",
-    "Escola de dança|danca",
-    "Escola|colegio|creche|escolinha",
+    "Escola|colegio|creche|escolinha|escola infantil|escola particular|escola de educacao infantil",
     "Antiquário|antiquario|antiguidades",
     "Personalizados|brindes|sublimacao|silk",
     "Energia solar|placas solares",
@@ -179,29 +194,89 @@ function score(q: string, form: string): number {
   if (q.length >= 3 && (f.startsWith(q) || f.split(" ").some((w) => w.length >= 3 && w.startsWith(q)))) return 2;
   // erro de digitação na frase inteira ou numa palavra dela
   const tol = tolerance(q.length);
+  // palavra curta com outra letra no começo é outra palavra: "cunha" não é "unha"
+  if (tol === 1 && singular(q).length <= 5 && q[0] !== f[0]) return 0;
   if (tol && (editDistance(singular(q), singular(f), tol) <= tol || f.split(" ").some((w) => w.length >= 5 && editDistance(singular(q), singular(w), tol) <= tol))) return 1;
   return 0;
 }
 
-/** o ramo que mais combina; `exactAlias`: a pessoa digitou um sinônimo certinho */
-function bestNiche(q: string): { niche: Niche; exactAlias: boolean } | null {
+const named = (name: string) => KNOWN_NICHES.find((n) => n.name === name)!;
+
+/** "Estúdio de unhas da Ana": o que vem antes do nome da dona ou do bairro */
+const OWNER = /\s+d[ao]s?\s+\S+(\s+\S+){0,2}$/i;
+/** "elétrica da moto", "estética do carro": é o objeto, não o dono */
+const NOT_OWNER = /\b(carros?|motos?|caminh(ao|oes)|veiculos?|cachorros?|gatos?|pets?|casa|lar|cabelo|corpo|rosto|pele)$/;
+
+/** bicho também tem unha */
+const ANIMAL = /\b(pets?|cachorr\w+|caes|cao|gat[oa]s?|anima(l|is)|cavalos?)\b/;
+/** quem vende o produto entra como cosmético */
+const BEAUTY_GOODS = /\b(lojas?|produtos?|venda|vendo|revenda|distribuidora|atacado|materia(l|is)|artigos?)\b.*\b(unhas?|nails?|cilios|sobrancelhas?|esmaltes?)\b/;
+/** o ramo de beleza ou saúde pelo miolo da frase, da mais certa para a mais geral */
+const BEAUTY: readonly (readonly [re: RegExp, niche: string, label?: string])[] = [
+  [BEAUTY_GOODS, "Cosméticos"],
+  [/\b(podolog\w*|unhas? encravadas?)\b/, "Podologia"],
+  [/\b(salao de beleza|(studio|estudio|espaco|instituto) (de )?beleza|cabelos?|cabeleireir[oa]s?|hair)\b/, "Salão de beleza"],
+  [/\b(unhas?|nails?|esmalteria|manicures?|pedicures?|alongamento (em|de) (gel|fibra))\b/, "Manicure", "Estúdio de unhas"],
+  [/\b(cilios?|lash|lashes)\b/, "Extensão de cílios"],
+  [/\b(micropigmenta\w+|microblading)\b/, "Micropigmentação"],
+  [/\bsobrancelhas?\b/, "Design de sobrancelhas"],
+  [/\bdepila\w+/, "Depilação"],
+  [/\bpilates\b/, "Pilates"],
+];
+/** a frase começa pelo ramo: dá para repetir o que a pessoa escreveu ("Ana Nails" não) */
+const STARTS_WITH_TRADE =
+  /^(studio|estudio|espaco|clinica|salao|escol|curs|aula|professor|centro|instituto|academia|auto ?escola|pre ?vestibular|reforco|unha|nail|esmalteria|manicure|pedicure|alongamento|extensao|cilios|lash|micro|sobrancelha|design|depila|podolog|loja|produtos|distribuidora|cabel)/;
+
+/** ramo de beleza ou de ensino dito no meio da frase */
+function phraseNiche(q: string): { niche: Niche; label?: string } | null {
+  const teach = teachingTrade(q);
+  if (teach) return { niche: named(teach) };
+  const hit = ANIMAL.test(q) ? undefined : BEAUTY.find(([re]) => re.test(q));
+  return hit ? { niche: named(hit[1]), label: hit[2] } : null;
+}
+
+/** `typed`: a pessoa escreveu o ramo (ou um sinônimo) certinho; `label`: o nome a mostrar quando não é o do ramo */
+type Found = { niche: Niche; typed: boolean; label?: string };
+
+/** o ramo que mais combina */
+function bestNiche(q: string): Found | null {
   // "estúdio fotográfico", "fotógrafo de casamento": a frase diz o ramo, mesmo parecendo outro
-  if (photoQuery(q)) return { niche: KNOWN_NICHES.find((n) => n.name === PHOTO_NICHE)!, exactAlias: true };
+  if (photoQuery(q)) return { niche: named(PHOTO_NICHE), typed: true };
   let best: Niche | null = null;
   let top = 0;
   let exactAlias = false;
   for (const n of KNOWN_NICHES) {
-    const named = score(q, n.name);
+    const byName = score(q, n.name);
     const alias = Math.max(0, ...(n.aka ?? []).map((a) => score(q, a)));
-    const s = Math.max(named, alias);
+    const s = Math.max(byName, alias);
     // empate: o ramo com categoria ganha (é melhor achar a categoria do que criar "Outro")
     if (s > top || (s === top && s > 0 && best && !best.slug && n.slug)) {
       top = s;
       best = n;
-      exactAlias = s === 3 && named < 3;
+      exactAlias = s === 3 && byName < 3;
     }
   }
-  return best && top > 0 ? { niche: best, exactAlias } : null;
+  if (best && top === 3) return { niche: best, typed: exactAlias };
+  const phrase = phraseNiche(q);
+  // a última palavra curta é digitação no meio ("aula de vi"): ainda não dá para repetir
+  if (phrase) return { ...phrase, typed: STARTS_WITH_TRADE.test(q) && /[a-z]{3,}$/.test(q) };
+  const mine = NOT_OWNER.test(q) ? q : q.replace(OWNER, "");
+  const owned = mine === q ? undefined : KNOWN_NICHES.find((n) => score(mine, n.name) === 3);
+  if (owned) return { niche: owned, typed: false };
+  return best && top > 0 ? { niche: best, typed: false } : null;
+}
+
+/** quem digita sem acento vê o ramo bem escrito */
+const ACCENTS: Record<string, string> = {
+  cilios: "cílios", extensao: "extensão", micropigmentacao: "micropigmentação", depilacao: "depilação", estetica: "estética", podologo: "podólogo", podologa: "podóloga", salao: "salão", estudio: "estúdio", espaco: "espaço",
+  fotografico: "fotográfico", ingles: "inglês", frances: "francês", japones: "japonês", alemao: "alemão", violao: "violão", musica: "música", danca: "dança", natacao: "natação", informatica: "informática", preparatorio: "preparatório", reforco: "reforço", pre: "pré",
+};
+/** o que a pessoa escreveu, com acento e sem o nome da dona */
+function typedLabel(raw: string): string {
+  const t = raw.trim();
+  const cut = t.replace(OWNER, "");
+  const text = cut !== t && phraseNiche(normalize(cut)) ? cut : t;
+  return nicheLabel(text.replace(/[a-zA-Z]+/g, (w) => ACCENTS[w.toLowerCase()] ?? w));
 }
 
 function categoryHits(q: string, categories: NicheCategory[]): string[] {
@@ -230,7 +305,7 @@ export function searchNiches(raw: string, categories: NicheCategory[]): NicheSea
     const target = categories.find((c) => c.slug === niche.slug);
     if (target) {
       // digitou a própria categoria ("mercad"): nada a explicar; sinônimo exato: a palavra dela
-      const via = score(q, target.name) >= 2 ? null : found!.exactAlias ? nicheLabel(raw) : niche.name;
+      const via = score(q, target.name) >= 2 ? null : found!.typed ? typedLabel(raw) : (found!.label ?? niche.name);
       return { status: "match", ids: [target.id, ...hits.filter((id) => id !== target.id)], via };
     }
   }

@@ -9,7 +9,7 @@ import { MINUTES_PER_DAY, leadBadge } from "@/lib/made-to-order";
 import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { CalendarPlus, Check, ChefHat, Clock, MapPin, Pencil, Phone, ReceiptText, Store as StoreIcon, Trash2, UserRound, X } from "lucide-react";
+import { CalendarCheck, CalendarPlus, Check, ChefHat, Clock, MapPin, Pencil, Phone, ReceiptText, Store as StoreIcon, Trash2, UserRound, X } from "lucide-react";
 import { changeText } from "@/lib/change-for";
 import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import { cancelReasons } from "@/lib/order-details";
@@ -92,7 +92,8 @@ export function OrderDialog({
   const [custom, setCustom] = useState("");
   const open = o.status === "NEW" || o.status === "ACCEPTED" || o.status === "READY";
   const off = orderDiscounts(o);
-  const next = orderNextLabel(o.status, o.mode, service);
+  const timed = service && Boolean(o.preferredSlot);
+  const next = orderNextLabel(o.status, o.mode, service, timed);
   // cancelado não vai mais ser pesado
   const openValue = o.status === "CANCELLED" && needsWeighing(o.items) ? null : openValueText(o.items);
 
@@ -484,7 +485,7 @@ export function OrderDialog({
               }}
               className="ml-auto inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-ink px-5 max-sm:order-first max-sm:h-12 max-sm:w-full text-[14.5px] font-semibold text-on-ink transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-60"
             >
-              {o.status === "NEW" ? <ChefHat className="size-4" /> : <Check className="size-4" />}
+              {o.status !== "NEW" ? <Check className="size-4" /> : timed ? <CalendarCheck className="size-4" /> : service ? <Check className="size-4" /> : <ChefHat className="size-4" />}
               {next}
             </button>
           )}

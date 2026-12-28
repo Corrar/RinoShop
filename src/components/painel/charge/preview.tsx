@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { Clock } from "lucide-react";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { ItemArt } from "@/components/site/item-art";
+import { trialLabel } from "@/components/site/store/course-text";
 import { ruleText, saleOptions } from "@/lib/addons";
 import type { OptionGroup } from "@/lib/cart";
 import { money } from "@/lib/format";
@@ -11,6 +12,7 @@ import { priceUnit } from "@/lib/list-price";
 import { daysText, leadBadge } from "@/lib/made-to-order";
 import { oneLine } from "@/lib/multiline";
 import { promoLabel, promoOf, referenceText, type ShownPrice } from "@/lib/price-type";
+import type { CourseView } from "./course";
 
 /** A linha embaixo do nome: "3 sabores · até 3 dias", "Sob encomenda · até 7 dias" ou a descrição */
 export function previewLine({ flavors, many, lead, description }: { flavors: number; many: string; lead: number | null; description: string }): string {
@@ -20,6 +22,22 @@ export function previewLine({ flavors, many, lead, description }: { flavors: num
 
 const Soft = ({ children }: { children: ReactNode }) => <span className="text-[12.5px] text-fg-2">{children}</span>;
 const Strong = ({ children }: { children: ReactNode }) => <b className="font-semibold tabular-nums text-ink">{children}</b>;
+
+/** Curso: o valor por mês e, separado, o que se paga uma vez */
+function CoursePrice({ course }: { course: CourseView }) {
+  return (
+    <>
+      {course.price ? (
+        <Strong>{course.price}</Strong>
+      ) : (
+        <Soft>O preço aparece aqui</Soft>
+      )}
+      {course.fees && <p className="mt-0.5 text-[12.5px] leading-snug tabular-nums text-fg-2">{course.fees}</p>}
+      {course.about && <p className="mt-0.5 text-[12.5px] leading-snug text-fg-2">{course.about}</p>}
+      {course.trial > 0 && <p className="mt-0.5 text-[12.5px] leading-snug text-fg-2">{trialLabel(course.trial)}</p>}
+    </>
+  );
+}
 
 function PreviewPrice({ price }: { price: ShownPrice | null }) {
   if (!price) return <Soft>O preço aparece aqui</Soft>;
@@ -99,7 +117,7 @@ function PreviewOptions({ options }: { options: readonly OptionGroup[] }) {
 }
 
 /** "Assim o cliente vê" */
-export function Preview({ name, line, image, emoji, price, available, featured, duration, options = [], className }: { name: string; line: string; image: string; emoji: string; price: ShownPrice | null; available: boolean; featured: boolean; duration: string; /** adicionais e outras escolhas, como vão ser gravados */ options?: readonly OptionGroup[]; className?: string }) {
+export function Preview({ name, line, image, emoji, price, available, featured, duration, course = null, options = [], className }: { name: string; line: string; image: string; emoji: string; price: ShownPrice | null; available: boolean; featured: boolean; duration: string; /** curso: o lugar do preço */ course?: CourseView | null; /** adicionais e outras escolhas, como vão ser gravados */ options?: readonly OptionGroup[]; className?: string }) {
   return (
     <section aria-label="Assim o cliente vê" className={`grid grid-cols-[minmax(0,1fr)] gap-2 rounded-[24px] bg-sunken p-3.5 ${className ?? ""}`}>
       <p className="px-0.5 text-[12.5px] font-semibold text-fg-2">Assim o cliente vê</p>
@@ -107,13 +125,13 @@ export function Preview({ name, line, image, emoji, price, available, featured, 
         <div className="min-w-0 flex-1">
           {(featured || !available) && (
             <TagPill size="sm" className="mb-1.5" muted={!available}>
-              {available ? "Destaque" : "Esgotado"}
+              {available ? "Destaque" : course ? "Matrículas fechadas" : "Esgotado"}
             </TagPill>
           )}
           <p className={`line-clamp-2 text-[14.5px] font-semibold ${available ? "text-ink" : "text-fg-2"}`}>{name || "Nome do item"}</p>
           {line && <p className="mt-0.5 line-clamp-1 text-[12.5px] text-fg-2">{line}</p>}
           <div className="mt-1.5 text-[14px] text-ink">
-            <PreviewPrice price={price} />
+            {course ? <CoursePrice course={course} /> : <PreviewPrice price={price} />}
           </div>
           {duration && (
             <p className="mt-1 inline-flex items-center gap-1 text-[12.5px] text-fg-2">

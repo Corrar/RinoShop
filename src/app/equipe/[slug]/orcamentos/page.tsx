@@ -8,6 +8,8 @@ import { OrderAlert } from "@/components/painel/order-alert";
 import { QuotesBoard } from "@/components/painel/quotes-board";
 import { requireUser } from "@/lib/auth";
 import { countNewOrders } from "@/lib/orders";
+import { getEnrollmentDesk } from "@/lib/enrollments";
+import { enrollmentTab } from "@/lib/queries/enrollment-tab";
 import { getQuoteDesk, quoteButtonOff } from "@/lib/queries/quote-desk";
 import { getStoreQuotes } from "@/lib/quotes";
 import { siteUrl } from "@/lib/site";
@@ -27,15 +29,15 @@ export default async function TeamQuotesPage({ params, searchParams }: PageProps
   if (!m) redirect("/equipe");
   const { store } = m;
   // a versão antes da lista: o que chegar no meio aparece na próxima consulta do aviso
-  const desk = await getQuoteDesk(store.id);
-  const [quotes, newCount] = await Promise.all([getStoreQuotes(store.id), countNewOrders(store.id)]);
+  const [desk, enrollments] = await Promise.all([getQuoteDesk(store.id), getEnrollmentDesk(store.id)]);
+  const [quotes, newCount, enrollTab] = await Promise.all([getStoreQuotes(store.id), countNewOrders(store.id), enrollmentTab(store.id)]);
   const buttonOff = quotes.length ? null : await quoteButtonOff(store);
   return (
     <>
-      <OrderAlert initialCount={newCount} slug={store.slug} lastNumber={store.orderSeq} quotes={desk} team={store.slug} />
+      <OrderAlert initialCount={newCount} slug={store.slug} lastNumber={store.orderSeq} quotes={desk} enrollments={enrollments} team={store.slug} />
       <TeamHeader store={store} subtitle={`${m.name} · Atendente`} />
       <AutoPrint slug={store.slug} {...printStore(store)} team={store.slug} />
-      <TeamTabs slug={store.slug} active="orcamentos" newCount={newCount} newQuotes={desk.newQuotes} />
+      <TeamTabs slug={store.slug} active="orcamentos" newCount={newCount} newQuotes={desk.newQuotes} enrollments={enrollTab} />
       <QuotesBoard
         quotes={quotes}
         slug={store.slug}

@@ -25,7 +25,23 @@ const NOT_SENT = "Nada foi enviado agora: sua sacola continua aqui.";
  * No reenvio (a primeira resposta se perdeu) o servidor devolve o pedido que já existia, com `status` se a loja
  * já mexeu nele e `changed` se a sacola mudou depois do primeiro envio.
  */
-export function placedOutcome({ status = "NEW", changed = false, storeName, number }: { status?: OrderStatus; changed?: boolean; storeName: string; number: string }): PlacedOutcome {
+export function placedOutcome({
+  status = "NEW",
+  changed = false,
+  auto = false,
+  when = null,
+  storeName,
+  number,
+}: {
+  status?: OrderStatus;
+  changed?: boolean;
+  /** horário marcado que nasceu confirmado agora */
+  auto?: boolean;
+  /** o horário marcado na tela: "amanhã, às 15:00 · com Ana" */
+  when?: string | null;
+  storeName: string;
+  number: string;
+}): PlacedOutcome {
   if (status === "CANCELLED")
     return {
       title: "Pedido cancelado",
@@ -47,6 +63,20 @@ export function placedOutcome({ status = "NEW", changed = false, storeName, numb
       keepBag: true,
       openWhatsApp: false,
       toast: `${storeName} já tinha recebido o pedido ${number}, e ele foi concluído. ${NOT_SENT}`,
+    };
+
+  // com a sacola mudada depois, a hora da tela pode não ser a do pedido que a loja tem
+  if (when && !changed && (auto || status === "ACCEPTED"))
+    return {
+      title: "Horário confirmado!",
+      lead: when.charAt(0).toUpperCase() + when.slice(1),
+      notice: auto ? null : `Este pedido ${FIRST_TRY}. Não precisa enviar de novo.`,
+      live: true,
+      waiting: false,
+      keepBag: false,
+      // não falta nada para a loja aceitar: ela recebe o aviso e segue trabalhando
+      openWhatsApp: false,
+      toast: `Horário confirmado: ${when}. ${storeName} já recebeu.`,
     };
 
   const waiting = status === "NEW";

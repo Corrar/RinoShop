@@ -12,6 +12,11 @@ describe("orderButtonLabel", () => {
     expect(orderButtonLabel({ ...base, viaWhatsApp: false })).toBe("Fazer pedido");
     expect(orderButtonLabel({ ...base, viaWhatsApp: false, onlyQuote: true })).toBe("Pedir orçamento");
   });
+  it("horário que confirma na hora: marca, com ou sem WhatsApp", () => {
+    expect(orderButtonLabel({ ...base, confirms: true })).toBe("Marcar horário");
+    expect(orderButtonLabel({ ...base, confirms: true, viaWhatsApp: false })).toBe("Marcar horário");
+    expect(orderButtonLabel({ ...base, confirms: true, paused: true })).toBe("Pedidos pausados");
+  });
   it("estados da loja vêm antes", () => {
     expect(orderButtonLabel({ ...base, sending: true })).toBe("Enviando pedido…");
     expect(orderButtonLabel({ ...base, paused: true })).toBe("Pedidos pausados");

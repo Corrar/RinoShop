@@ -10,7 +10,8 @@ import { checked, formToObject, invalid, type ActionState } from "@/components/p
 import { hoursSchema, imageUrl, optionalPhone, optionalText, intField, moneyField, multilineText } from "@/components/painel/schemas";
 import { parsePayments, parseZones } from "@/lib/cart";
 import { readStoreServiceFields } from "@/lib/service-product";
-import { bookingSaveError, parseBooking } from "@/lib/booking";
+import { bookingSaveError, keepProIds, parseBooking } from "@/lib/booking";
+import { renamedTeachers } from "@/lib/agenda-fixed";
 import { newCalendarToken } from "@/lib/calendar-feed-server";
 import { disconnectStore } from "@/lib/google-calendar-sync";
 import { inBackground, syncWalletPlace, syncWalletStore } from "@/lib/google-wallet-sync";
@@ -161,6 +162,7 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
 
   // ramo, agenda e horário marcado (limpos no servidor; ausentes = não mexe)
   const service = readStoreServiceFields(fd);
+  if (service.booking) service.booking.pros = keepProIds(service.booking.pros, parseBooking(store.booking).pros);
   // horário marcado sai do horário de funcionamento: sem ele não há horário para oferecer.
   // Confere com o que vai valer (o que mudou aqui junto com o que já estava gravado)
   const bookingError =
@@ -222,20 +224,26 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
   // Só vale perto da cidade da loja; fora disso o formulário é ignorado e o endereço é procurado como sempre.
   // O ponto continua no formulário depois de salvo: só conta quando o endereço mudou nesta tela
   const pin = touched("address", "neighborhood", "gps") ? gpsPinFor(fd.get("gpsLat"), fd.get("gpsLng"), store.city, store.state) : null;
-  await db.store.update({
-    // o id vem da sessão (requireMerchant), nunca do formulário
-    where: { id: store.id },
-    data: {
-      ...data,
-      // endereço mudou: o pino do mapa é procurado de novo
-      ...(pin
-        ? { latitude: pin.lat, longitude: pin.lng, geocodedAt: new Date() }
-        : moved
-          ? { latitude: null, longitude: null, geocodedAt: null }
-          : {}),
-      // o selo de verificada confere o nome com o CNPJ: trocou o nome, o selo sai até o admin conferir de novo
-      ...(store.verified && next.name !== store.name ? { verified: false } : {}),
-    },
+  await db.$transaction(async (tx) => {
+    await tx.store.update({
+      // o id vem da sessão (requireMerchant), nunca do formulário
+      where: { id: store.id },
+      data: {
+        ...data,
+        // endereço mudou: o pino do mapa é procurado de novo
+        ...(pin
+          ? { latitude: pin.lat, longitude: pin.lng, geocodedAt: new Date() }
+          : moved
+            ? { latitude: null, longitude: null, geocodedAt: null }
+            : {}),
+        // o selo de verificada confere o nome com o CNPJ: trocou o nome, o selo sai até o admin conferir de novo
+        ...(store.verified && next.name !== store.name ? { verified: false } : {}),
+      },
+    });
+    if (!data.booking) return;
+    // o professor mudou de nome: as turmas dele vão junto, senão deixam de ocupar o horário
+    const classes = await tx.courseClass.findMany({ where: { storeId: store.id, teacher: { not: "" } }, select: { id: true, teacher: true } });
+    for (const { id, teacher } of renamedTeachers(classes, parseBooking(store.booking).pros, data.booking.pros)) await tx.courseClass.update({ where: { id }, data: { teacher } });
   });
 
   // loja ainda em análise e o lojista mexeu no que a verificação confere: confere de novo

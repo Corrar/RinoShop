@@ -1,15 +1,16 @@
 import "server-only";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { takesAppOrders } from "@/lib/app-orders";
+
+/** Produto que vai para a sacola: remédio com receita e curso não vão */
+export const bagWhere = { requiresPrescription: false, course: { equals: Prisma.DbNull } } satisfies Prisma.ProductWhereInput;
 
 /** takesAppOrders para telas que não carregam o cardápio */
-export async function storeTakesAppOrders(storeId: string): Promise<boolean> {
-  return takesAppOrders(await db.product.findMany({ where: { storeId }, distinct: ["requiresPrescription"], select: { requiresPrescription: true } }));
-}
+export const storeTakesAppOrders = (storeId: string) => db.product.findFirst({ where: { storeId, ...bagWhere }, select: { id: true } }).then(Boolean);
 
 /** Tem agora algo para pôr na sacola? Sem isso nenhum cupom da loja aparece (a regra de activeCouponWhere) */
 export const storeHasBagItem = (storeId: string) =>
-  db.product.findFirst({ where: { storeId, available: true, requiresPrescription: false }, select: { id: true } }).then(Boolean);
+  db.product.findFirst({ where: { storeId, available: true, ...bagWhere }, select: { id: true } }).then(Boolean);
 
 /** "Produtos sob consulta" sem nada cadastrado: o cliente manda a lista, não monta pedido (com ofertas cadastradas, pede normalmente) */
 export const isListOnly = async (store: { id: string; catalogOnRequest: boolean }) =>

@@ -89,16 +89,16 @@ export function takesEta(o: Slotted & { leadTimeDays?: number | null; tz?: Store
   return !s || Boolean(o.leadTimeDays) || (s.time === undefined && s.day <= slotDay(now, 0, o.tz));
 }
 
-/** Cartão atrasado no quadro: esperando o aceite há 5 minutos, ou aceito e passou da hora combinada (sem hora, da previsão) */
+/** Cartão atrasado no quadro: esperando o aceite há 5 minutos (remarcado, desde a troca), ou aceito e passou da hora combinada: no atendimento, da hora de acabar; sem hora, da previsão */
 export function orderLate(
-  o: Slotted & { status: string; createdAt: string; acceptedAt: string | null; etaMinutes: number | null; leadTimeDays?: number | null; tz?: StoreZone },
+  o: Slotted & { status: string; createdAt: string; movedAt?: string | null; acceptedAt: string | null; etaMinutes: number | null; leadTimeDays?: number | null; tz?: StoreZone },
   now = new Date(),
 ): boolean {
   const minutesFrom = (iso: string) => Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000);
-  if (o.status === "NEW") return minutesFrom(o.createdAt) >= 5 && (!isScheduled(o) || scheduleDue(o, now));
+  if (o.status === "NEW") return minutesFrom(o.movedAt ?? o.createdAt) >= 5 && (!isScheduled(o) || scheduleDue(o, now));
   if (o.status !== "ACCEPTED") return false;
   const at = slotInstant(o.preferredSlot, o.tz);
-  if (at) return now > at;
+  if (at) return now.getTime() > at.getTime() + (o.slotMinutes ?? 0) * 60_000;
   return Boolean(o.etaMinutes) && takesEta(o, now) && minutesFrom(o.acceptedAt ?? o.createdAt) > o.etaMinutes!;
 }
 

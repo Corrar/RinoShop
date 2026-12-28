@@ -49,6 +49,7 @@ export type SuspectProduct = Named & {
   options?: unknown;
   comboItems?: unknown;
   durationMin?: number | null;
+  course?: unknown;
 };
 /** O que o produto vira dentro do grupo */
 export type SuspectItem = { id: string; /** como está na loja */ product: string; /** como fica no grupo */ name: string; /** centavos que o cliente paga hoje */ price: number; minutes?: number };
@@ -65,9 +66,9 @@ export type SuspectSet = {
 };
 export type Suspects = { sets: SuspectSet[]; /** quantos com sinal forte: "Estes 12 itens parecem adicionais" */ total: number; /** muda quando aparece outro: guarde no "Agora não" */ key: string };
 
-/** Vira escolha de um grupo? Preço por kg, sob orçamento, combo e item com escolhas próprias não cabem numa linha só */
+/** Vira escolha de um grupo? Preço por kg, sob orçamento, curso, combo e item com escolhas próprias não cabem numa linha só */
 export const canBeChoice = (p: Omit<SuspectProduct, "id">) =>
-  cleanPriceType(p.priceType) !== "QUOTE" && !parseMeasure(p.measure) && !parseOptionGroups(p.options).length && !(Array.isArray(p.comboItems) && p.comboItems.length);
+  p.course == null && cleanPriceType(p.priceType) !== "QUOTE" && !parseMeasure(p.measure) && !parseOptionGroups(p.options).length && !(Array.isArray(p.comboItems) && p.comboItems.length);
 
 const paid = (p: SuspectProduct) => (p.promoPrice != null && p.promoPrice < p.price ? p.promoPrice : p.price);
 /** O produto como escolha do grupo */
@@ -91,7 +92,7 @@ export function addonSuspects(products: readonly SuspectProduct[], kind: StoreKi
   const top = Math.max(...strong.map(paid));
   const maybe = kind === "food" ? bySection(products.filter((p) => !strong.includes(p) && MAYBE_SECTION.test(normalize(p.section)))).filter((list) => list.every((p) => canBeChoice(p) && paid(p) <= top * 1.5)) : [];
   const out = new Set([...strong, ...maybe.flat()].map((p) => p.id));
-  const takes = products.filter((p) => !out.has(p.id) && !looksLikeAddon(p, kind) && !isDrink(p) && !DRINK_SECTION.test(normalize(p.section)) && parseOptionGroups(p.options).length < MAX_OPTION_GROUPS);
+  const takes = products.filter((p) => !out.has(p.id) && p.course == null && !looksLikeAddon(p, kind) && !isDrink(p) && !DRINK_SECTION.test(normalize(p.section)) && parseOptionGroups(p.options).length < MAX_OPTION_GROUPS);
   if (!takes.length) return null;
 
   const make = (list: SuspectProduct[], sure: boolean): SuspectSet[] => {

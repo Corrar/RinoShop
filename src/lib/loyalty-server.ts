@@ -1,5 +1,5 @@
 import "server-only";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { localDayKey } from "@/lib/dates";
 import { storeZone } from "@/lib/store-zone";
@@ -47,6 +47,7 @@ export function rewardProductWhere(storeId: string) {
     priceType: "FIXED",
     // remédio com receita não entra na sacola (só por consulta)
     requiresPrescription: false,
+    course: { equals: Prisma.DbNull },
     OR: [{ stock: null }, { stock: { gt: 0 } }],
   } satisfies Prisma.ProductWhereInput;
 }
@@ -64,6 +65,7 @@ export const rewardProductSelect = {
   options: true,
   stock: true,
   requiresPrescription: true,
+  course: true,
 } satisfies Prisma.ProductSelect;
 
 type RewardProductRow = Prisma.ProductGetPayload<{ select: typeof rewardProductSelect }>;
@@ -75,7 +77,7 @@ export function toRewardProduct(p: RewardProductRow): RewardProduct & { imageUrl
     // preço unitário de agora: o promocional quando é menor
     price: p.promoPrice != null && p.promoPrice > 0 && p.promoPrice < p.price ? p.promoPrice : p.price,
     // "1 Bolo" de graça não diz quanto quando ele é vendido por kg ou por cento
-    usable: p.available && p.priceType === "FIXED" && !soldByAmount(p) && !p.requiresPrescription && !shortGroups(parseOptionGroups(p.options)).length && (p.stock == null || p.stock > 0),
+    usable: p.available && p.course == null && p.priceType === "FIXED" && !soldByAmount(p) && !p.requiresPrescription && !shortGroups(parseOptionGroups(p.options)).length && (p.stock == null || p.stock > 0),
     imageUrl: p.imageUrl,
   };
 }

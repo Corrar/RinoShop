@@ -112,8 +112,8 @@ describe("pedido em andamento", () => {
     expect(await follows()).toBeNull();
     const [now, later] = [await order(store, ana, { status: "ACCEPTED" }), await order(store, ana, { status: "ACCEPTED", preferredSlot: "2030-06-10|18:30" })];
     expect(await follows()).toEqual([
-      { id: later, status: "ACCEPTED", scheduledAhead: true, total: 1500 },
-      { id: now, status: "ACCEPTED", scheduledAhead: false, total: 1500 },
+      { id: later, status: "ACCEPTED", scheduledAhead: true, total: 1500, slot: null },
+      { id: now, status: "ACCEPTED", scheduledAhead: false, total: 1500, slot: null },
     ]);
   });
 });

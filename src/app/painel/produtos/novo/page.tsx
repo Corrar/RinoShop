@@ -13,6 +13,7 @@ import { storeServiceKind } from "@/lib/service-kinds";
 import { importSection } from "@/lib/product-import";
 import { cleanSectionName } from "@/lib/menu-order";
 import { listComboChoices } from "@/lib/combo-server";
+import { lessonSchool } from "@/lib/queries/lesson-school";
 import { listAddonGroups } from "@/lib/addons-server";
 import { saveGroup } from "../adicionais/actions";
 import { saveProduct } from "../actions";
@@ -36,7 +37,7 @@ export default async function NovoProdutoPage({ searchParams }: PageProps<"/pain
   const last = await db.product.findFirst({ where: { storeId: store.id }, orderBy: { createdAt: "desc" }, select: { leadTimeDays: true, section: true } });
 
   const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
-  const [comboChoices, addons] = await Promise.all([listComboChoices(store.id), listAddonGroups(store.id)]);
+  const [comboChoices, addons, school] = await Promise.all([listComboChoices(store.id), listAddonGroups(store.id), kind === "service" ? lessonSchool(store) : null]);
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
@@ -72,6 +73,7 @@ export default async function NovoProdutoPage({ searchParams }: PageProps<"/pain
           comboChoices={comboChoices}
           addons={addons}
           saveAddon={saveGroup}
+          school={school}
           kind={kind}
           trade={chargeTrade({ ...store, categorySlug: store.category.slug })}
           live={store.status === "ACTIVE"}

@@ -6,7 +6,7 @@ import { brandLogoPng, BrandBar, clip, emojiPng, INK, ogResponse, remotePng } fr
 import { listPrice, priceUnit } from "@/lib/list-price";
 import { priceText, promoOf } from "@/lib/price-type";
 import { initials, readableOn } from "@/lib/utils";
-import { productEmoji } from "@/lib/visuals";
+import { COURSE_EMOJI, productEmoji } from "@/lib/visuals";
 
 /* Prévia de um produto (link /loja/<slug>?produto=<id>): foto, nome, preço e loja */
 export const revalidate = 3600;
@@ -24,6 +24,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/og/produto/[id]">) 
       priceType: true,
       options: true,
       measure: true,
+      course: true,
       requiresPrescription: true,
       imageUrl: true,
       section: true,
@@ -43,7 +44,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/og/produto/[id]">) 
   const color = p.store.brandColor || "#EE5641";
   const [photo, art, logo] = await Promise.all([
     remotePng(p.imageUrl, 560, 630),
-    p.imageUrl ? Promise.resolve(null) : emojiPng(productEmoji(p, p.store.category, p.store.serviceKind), 280),
+    p.imageUrl ? Promise.resolve(null) : emojiPng(p.course != null ? COURSE_EMOJI : productEmoji(p, p.store.category, p.store.serviceKind), 280),
     remotePng(p.store.logoUrl, 64, 64),
   ]);
   const shown = listPrice({ ...p, promoPrice: p.requiresPrescription ? null : p.promoPrice });
@@ -95,7 +96,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/og/produto/[id]">) 
             {shown.about ? <span style={{ fontSize: 30, color: "#6B6B6B" }}>a partir de {money(shown.about)}</span> : null}
           </div>
         </div>
-        <BrandBar logo={brand} />
+        <BrandBar cta={p.course != null ? "Matrícula pelo app" : undefined} logo={brand} />
       </div>
     </div>,
   );

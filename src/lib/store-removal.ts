@@ -5,6 +5,9 @@ import { OPEN_ORDER_STATUS } from "./constants";
 import { cancelFutureDays } from "./courier/day";
 import { deliver } from "./courier/notify";
 import { pacedMailer } from "./email-pace";
+import { LIVE_ENROLL_STATUS } from "./enrollment";
+import { notifyEnrollmentCustomer } from "./enrollment-notify";
+import { closeOpenEnrollments } from "./enrollments";
 import { markHashes, saveMarks, storeMarkSelect, storeWho } from "./erased-marks";
 import { money } from "./format";
 import { disconnectStore as disconnectGoogleCalendar, syncOrderToGoogle } from "./google-calendar-sync";
@@ -158,7 +161,7 @@ export async function cancelOpenOrders(storeId: string, cancelReason = LEFT): Pr
 
 /**
  * O que vai para fora do banco quando a loja sai (depois da resposta, ou na faxina diária): cliente
- * e entregador ficam sabendo do cancelamento, o motoboy sabe que o dia caiu, os orçamentos abertos são encerrados com aviso, o atendimento sai do Google Agenda e, por último, as
+ * e entregador ficam sabendo do cancelamento, o motoboy sabe que o dia caiu, os orçamentos e as matrículas em andamento são encerrados com aviso, o atendimento sai do Google Agenda e, por último, as
  * contas ligadas (Google, WhatsApp e Instagram) são desconectadas: não fica acesso guardado de
  * ex-lojista, o robô para de responder e o número serve para outra loja. A ordem importa: o aviso
  * pelo WhatsApp usa a conexão da loja. Nunca lança.
@@ -175,6 +178,11 @@ export async function finishStoreRemoval(storeIds: string[], cancelledOrders: st
       return [];
     });
     for (const id of quotes) await notifyQuoteCustomer(id, mailer);
+    const enrolled = await closeOpenEnrollments(storeId, LEFT).catch((e) => {
+      console.error("loja fechada: matrículas em andamento", storeId, e);
+      return [];
+    });
+    for (const id of enrolled) await notifyEnrollmentCustomer(id, mailer);
   }
   for (const id of storeIds)
     for (const disconnect of [disconnectGoogleCalendar, disconnectStoreWhatsApp, disconnectInstagram])
@@ -201,7 +209,7 @@ async function daysLost(storeIds: string[]): Promise<string[]> {
 const SWEEP_AFTER_MS = 60 * 60 * 1000;
 
 /**
- * Faxina diária: loja excluída que ainda tem pedido ou orçamento aberto, dia marcado com motoboy ou conta conectada (o passo depois da
+ * Faxina diária: loja excluída que ainda tem pedido, orçamento ou matrícula em aberto, dia marcado com motoboy ou conta conectada (o passo depois da
  * resposta não rodou, ou um cancelamento falhou). Devolve quantas lojas precisaram.
  */
 export async function sweepClosedStores(now = new Date()): Promise<number> {
@@ -211,6 +219,7 @@ export async function sweepClosedStores(now = new Date()): Promise<number> {
       OR: [
         { orders: { some: { status: { in: OPEN_ORDER_STATUS } } } },
         { quotes: { some: { status: { in: OPEN_QUOTE_STATUS } } } },
+        { enrollments: { some: { status: { in: LIVE_ENROLL_STATUS } } } },
         { courierEntry: { isNot: null } },
         { courierDeals: { some: { days: { some: { cancelledAt: null, doorOkAt: null, noShowAt: null, endsAt: { gt: now } } } } } },
         { googleCalendar: { isNot: null } },

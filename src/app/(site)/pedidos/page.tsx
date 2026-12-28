@@ -4,6 +4,8 @@ import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { ChevronRight, RotateCcw, Star, UserRound } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
+import { enrollRows } from "@/lib/enroll-rows";
+import { listMyEnrollments } from "@/lib/enrollments";
 import { quoteHref } from "@/lib/quote";
 import { listMyQuotes } from "@/lib/quotes";
 import { OPEN_ORDER_STATUS, orderNumber, orderStatusLabel, type OrderStatus } from "@/lib/constants";
@@ -11,8 +13,9 @@ import { getUserOrders, ORDER_HISTORY_LIMIT } from "@/lib/orders";
 import { db } from "@/lib/db";
 import { ordersSummary, ownStoreIds, reviewsToAsk } from "@/lib/order-history";
 import { date, money } from "@/lib/format";
+import { myAgenda } from "@/lib/my-agenda-server";
 import { scheduledAhead } from "@/lib/home-personal-rules";
-import { isTimedSlot, orderSlotText, slotDay } from "@/lib/preferred-slot";
+import { isTimedSlot, orderSlotText, slotDay, slotText } from "@/lib/preferred-slot";
 import { orderTotalText } from "@/lib/price-type";
 import { itemLineText } from "@/lib/weigh-view";
 import { cn } from "@/lib/utils";
@@ -21,8 +24,10 @@ import { deliveryLabel, pickupLabel, storeKindOf } from "@/lib/verticals";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { ClearOrdersButton, DeleteOrderButton } from "@/components/site/order-buttons";
+import { AgendaLink } from "@/components/site/agenda/agenda-link";
 import { LiveRefresh } from "@/components/site/live-refresh";
 import { LinkOrders, LocalOrders } from "@/components/site/local-orders";
+import { DeviceEnrollments, EnrollSection, UnlessDeviceEnrollments } from "@/components/site/enrollment/enroll-list";
 import { DeviceQuotes, QuoteSection, UnlessDeviceQuotes } from "@/components/site/quote/quote-list";
 import { OrderSteps } from "@/components/site/home/live-order-card";
 import { storeReviewHref } from "@/app/(site)/pedido/[id]/avaliar/links";
@@ -50,6 +55,8 @@ const hhmm = (d: Date, tz: StoreZone) => date(d, { hour: "2-digit", minute: "2-d
 const kindOf = (o: Order) => storeKindOf({ categorySlug: o.store.category?.slug, offersServices: o.store.offersServices });
 /** onde o pedido é atendido; em loja de serviço não é entrega nem retirada */
 const modeText = (o: Order) => (o.mode === "DELIVERY" ? deliveryLabel(kindOf(o)) : pickupLabel(kindOf(o)));
+/** serviço com hora marcada: o horário é o que a pessoa procura no cartão */
+const bookedSlot = (o: Order) => (kindOf(o) === "service" && isTimedSlot(o.preferredSlot) ? o.preferredSlot : null);
 const itemsLine = (o: Order) => o.items.map(itemLineText).join(", ");
 
 /* ---------------------------------- página --------------------------------- */
@@ -57,7 +64,7 @@ const itemsLine = (o: Order) => o.items.map(itemLineText).join(", ");
 export default async function OrdersPage() {
   const user = await getCurrentUser();
   if (!user) return <GuestOrders />;
-  const [orders, quotes] = await Promise.all([getUserOrders(user.id), listMyQuotes(user.id)]);
+  const [orders, quotes, enrollments, agenda] = await Promise.all([getUserOrders(user.id), listMyQuotes(user.id), listMyEnrollments(user.id), myAgenda(user.id)]);
 
   const storeIds = [...new Set(orders.map((o) => o.storeId))];
   const [reviews, ownStores] = await Promise.all([
@@ -102,6 +109,8 @@ export default async function OrdersPage() {
     />
   );
 
+  const enrollSection = <EnrollSection title="Cursos e matrículas" rows={enrollRows(enrollments)} />;
+
   const summary =
     count > 1 ? (
       <Card className="rise" title="Seu resumo" caption="Somando os pedidos que não foram cancelados.">
@@ -123,13 +132,19 @@ export default async function OrdersPage() {
       // computador: resumo (ou "Como funciona") numa coluna ao lado; no celular vem depois da lista
       aside={summary ? <div className="hidden lg:grid lg:gap-5">{summary}</div> : <HowItWorks />}
     >
+      <AgendaLink own={agenda} nowIso={new Date().toISOString()} />
       {quoteFirst && quoteSection}
       {orders.length === 0 ? (
-        quotes.length > 0 ? (
-          !quoteFirst && quoteSection
+        quotes.length + enrollments.length > 0 ? (
+          <>
+            {!quoteFirst && quoteSection}
+            {enrollSection}
+          </>
         ) : (
           <UnlessDeviceQuotes>
-            <EmptyHero title="Nenhum pedido ainda" text="Monte a sacola numa loja e faça o pedido: você acompanha cada etapa por aqui e pede de novo com um toque." />
+            <UnlessDeviceEnrollments>
+              <EmptyHero title="Nenhum pedido ainda" text="Monte a sacola numa loja e faça o pedido: você acompanha cada etapa por aqui e pede de novo com um toque." />
+            </UnlessDeviceEnrollments>
           </UnlessDeviceQuotes>
         )
       ) : (
@@ -140,11 +155,12 @@ export default async function OrdersPage() {
               {live.map((o, i) => (
                 <LiveCard key={o.id} order={o} d={i} />
               ))}
-              <LiveRefresh orders={live.map((o) => ({ id: o.id, status: o.status, scheduledAhead: scheduledAhead(o), total: o.total }))} />
+              <LiveRefresh orders={live.map((o) => ({ id: o.id, status: o.status, scheduledAhead: scheduledAhead(o), total: o.total, slot: bookedSlot(o) }))} />
             </section>
           )}
 
           {!quoteFirst && quoteSection}
+          {enrollSection}
 
           {/* celular: o resumo fica entre o pedido ao vivo e o histórico */}
           {summary && <div className="grid lg:hidden">{summary}</div>}
@@ -175,6 +191,7 @@ export default async function OrdersPage() {
         </>
       )}
       <DeviceQuotes exclude={quoteIds} title="Orçamentos pedidos neste aparelho sem entrar na conta" />
+      <DeviceEnrollments exclude={enrollments.map((e) => e.id)} title="Matrículas pedidas neste aparelho sem entrar na conta" />
       <LocalOrders exclude={orders.map((o) => o.id)} title="Feitos neste aparelho sem entrar na conta" />
       <LinkOrders ids={orders.map((o) => o.id)} />
     </Page>
@@ -184,16 +201,20 @@ export default async function OrdersPage() {
 function GuestOrders() {
   return (
     <Page caption="Pedidos feitos neste aparelho" aside={<HowItWorks />}>
+      <AgendaLink own={[]} nowIso={new Date().toISOString()} />
       <DeviceQuotes title="Orçamentos" />
+      <DeviceEnrollments title="Cursos e matrículas" />
       <LocalOrders
         title="Neste aparelho"
         empty={
           <UnlessDeviceQuotes>
-            <EmptyHero
-              title="Nenhum pedido por aqui"
-              text="Faça um pedido numa loja e acompanhe cada etapa por aqui. Entrando na conta, seu histórico fica salvo em qualquer aparelho."
-              signIn
-            />
+            <UnlessDeviceEnrollments>
+              <EmptyHero
+                title="Nenhum pedido por aqui"
+                text="Faça um pedido numa loja e acompanhe cada etapa por aqui. Entrando na conta, seu histórico fica salvo em qualquer aparelho."
+                signIn
+              />
+            </UnlessDeviceEnrollments>
           </UnlessDeviceQuotes>
         }
         after={
@@ -256,6 +277,8 @@ function LiveCard({ order: o, d }: { order: Order; d: number }) {
   const service = kindOf(o) === "service";
   const madeToOrder = Boolean(o.leadTimeDays);
   const ahead = scheduledAhead(o);
+  const booked = bookedSlot(o);
+  const label = orderStatusLabel(o.status, o.mode, service, madeToOrder, ahead);
   return (
     <article
       className="rise relative overflow-hidden rounded-[20px] sm:rounded-[28px] bg-card p-3.5 shadow-float sm:p-6"
@@ -266,20 +289,23 @@ function LiveCard({ order: o, d }: { order: Order; d: number }) {
         <div className="min-w-0 flex-1 leading-tight">
           <p className="truncate text-[15px] sm:text-[16px] font-semibold text-ink">{o.store.name}</p>
           <p className="mt-0.5 text-[12.5px] sm:text-[13px] text-fg-2">
-            {orderNumber(o.number)} · {hhmm(o.createdAt, o.tz)}
+            {orderNumber(o.number)}
+            {/* a hora do envio ao lado da hora marcada confundiria */}
+            {!booked && <> · {hhmm(o.createdAt, o.tz)}</>}
             {o.mode && <> · {modeText(o)}</>}
-            {orderSlotText(o) && <> · {isTimedSlot(o.preferredSlot) ? "para" : "prefere"} {orderSlotText(o)}</>}
+            {!booked && orderSlotText(o) && <> · {isTimedSlot(o.preferredSlot) ? "para" : "prefere"} {orderSlotText(o)}</>}
           </p>
         </div>
-        <span className="inline-flex h-7 shrink-0 items-center gap-2 rounded-full bg-mint-soft px-3 text-[12px] font-semibold text-mint">
-          <span className="live-pulse" aria-hidden />
-          Ao vivo
+        <span className={cn("inline-flex h-7 shrink-0 items-center gap-2 rounded-full px-3 text-[12px] font-semibold", booked && o.status === "NEW" ? "bg-amber-soft text-amber-deep" : "bg-mint-soft text-mint")}>
+          {!(booked && o.status === "NEW") && <span className="live-pulse" aria-hidden />}
+          {!booked ? "Ao vivo" : o.status === "NEW" ? "A confirmar" : label}
         </span>
       </div>
 
       <p className="mt-3.5 sm:mt-5 text-[18px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[26px]">
-        {orderStatusLabel(o.status, o.mode, service, madeToOrder, ahead)}
+        {booked ? <span className="inline-block first-letter:uppercase">{slotText(booked, undefined, { tz: o.tz })}</span> : label}
       </p>
+      {booked && o.professionalName && <p className="mt-0.5 text-[13px] text-fg-2 sm:text-[14px]">Com {o.professionalName}</p>}
 
       <OrderSteps status={o.status} mode={o.mode} service={service} waiting={ahead && !madeToOrder} className="mt-3" />
 

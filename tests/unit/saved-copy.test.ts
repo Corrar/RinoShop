@@ -33,6 +33,7 @@ describe("endereço a guardar", () => {
     expect(pageToSave("/loja/x", "?from=QR&t=1")).toBe("/loja/x");
     expect(pageToSave("/pedido/p1", "?t=a%2Bb&guardado=sim")).toBe("/pedido/p1?t=a%2Bb");
     expect(pageToSave("/orcamento/o1", "")).toBe("/orcamento/o1");
+    expect(pageToSave("/matricula/m1", "?t=a%2Bb&x=1")).toBe("/matricula/m1?t=a%2Bb");
     expect(pageToSave("/perfil", "?aba=enderecos")).toBe("/perfil?aba=enderecos");
     expect(pageToSave("/perfil", "?aba=seguranca")).toBe("/perfil");
   });

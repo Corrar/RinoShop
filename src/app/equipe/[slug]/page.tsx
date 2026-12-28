@@ -5,6 +5,8 @@ import { requireUser } from "@/lib/auth";
 import { requireDayDesk } from "@/lib/courier/gate";
 import { deskDays, doorView } from "@/lib/courier/queries-store";
 import { getBoardOrder, getOrderBoard } from "@/lib/orders";
+import { getEnrollmentDesk } from "@/lib/enrollments";
+import { enrollmentTab } from "@/lib/queries/enrollment-tab";
 import { getQuoteDesk } from "@/lib/queries/quote-desk";
 import { acceptingNow } from "@/lib/order-pause";
 import { pushPublicKey } from "@/lib/push";
@@ -59,8 +61,8 @@ export default async function TeamStorePage(props: PageProps<"/equipe/[slug]">) 
   }
 
   const now = new Date();
-  const [orders, pushKey, couriers, quotes, desk] = await Promise.all([
-    getOrderBoard(store.id), pushPublicKey(), listCouriers(store.id, now), getQuoteDesk(store.id), deskDays(store.id, now),
+  const [orders, pushKey, couriers, quotes, desk, enrollments, enrollTab] = await Promise.all([
+    getOrderBoard(store.id), pushPublicKey(), listCouriers(store.id, now), getQuoteDesk(store.id), deskDays(store.id, now), getEnrollmentDesk(store.id), enrollmentTab(store.id),
   ]);
   const openInList = !openId || orders.some((o) => o.id === openId);
   const found = openInList ? null : await getBoardOrder(store.id, openId);
@@ -69,7 +71,7 @@ export default async function TeamStorePage(props: PageProps<"/equipe/[slug]">) 
   return (
     <>
       <TeamHeader store={store} subtitle={`${m.name} · Atendente`} />
-      <TeamTabs slug={store.slug} active="pedidos" newCount={orders.filter((o) => o.status === "NEW").length} newQuotes={quotes.newQuotes} />
+      <TeamTabs slug={store.slug} active="pedidos" newCount={orders.filter((o) => o.status === "NEW").length} newQuotes={quotes.newQuotes} enrollments={enrollTab} />
       <AutoPrint slug={store.slug} {...print} team={store.slug} />
       <DoorStrip days={desk} slug={store.slug} className="mb-5" />
       {notice && (
@@ -92,6 +94,7 @@ export default async function TeamStorePage(props: PageProps<"/equipe/[slug]">) 
         openId={openId}
         couriers={couriers}
         quotes={quotes}
+        enrollments={enrollments}
         doors={desk.filter((d) => d.arrived && !d.ok).length}
       />
       <LeaveButton slug={store.slug} />

@@ -49,6 +49,8 @@ const advanceSchema = z.object({
   from: z.enum(ORDER_STATUS),
   // minutos (pronta entrega) ou dias × 1440 (encomenda, até 60 dias)
   eta: z.number().int().min(5).max(ETA_MAX_MINUTES).nullable().optional(),
+  // o horário e a profissional que a tela mostrava: se o cliente trocou, a loja confere antes
+  seen: z.object({ slot: z.string().max(40).nullable(), pro: z.string().max(200).nullable() }).optional(),
 });
 
 /** Avança o pedido um passo (aceitar → pronto/saiu → concluído) */
@@ -58,7 +60,7 @@ export async function advanceOrderAction(raw: unknown): Promise<Result> {
   const desk = await deskOfOrder(p.data.orderId);
   if (!desk) return NO_ACCESS;
   try {
-    const status = await advanceOrder(desk.storeId, p.data.orderId, p.data.from, p.data.eta ?? null);
+    const status = await advanceOrder(desk.storeId, p.data.orderId, p.data.from, p.data.eta ?? null, null, p.data.seen);
     after(() => notifyOrderStatus(p.data.orderId));
     let message = "Pedido atualizado.";
     if (status === "ACCEPTED") {

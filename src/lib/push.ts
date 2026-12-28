@@ -277,7 +277,8 @@ export function orderStatusPush(o: {
 /**
  * Pedido mudou de status: avisa os aparelhos do cliente que pediram aviso.
  * O link leva o segredo do acompanhamento (refeito a partir da chave do pedido),
- * então funciona mesmo para quem pediu sem conta. Pedido encerrado apaga as inscrições.
+ * então funciona mesmo para quem pediu sem conta. Pedido encerrado apaga as inscrições (menos as que
+ * esperam o "Hora de voltar", que lib/return-reminder.ts apaga).
  * `corrected`: o status é o mesmo, a loja só corrigiu o peso.
  */
 export async function notifyOrderStatus(orderId: string, { corrected = false } = {}) {
@@ -312,6 +313,7 @@ export async function notifyOrderStatus(orderId: string, { corrected = false } =
           select: { name: true, city: true, state: true, offersServices: true, category: { select: { slug: true } }, ...loyaltyStoreSelect },
         },
         watches: { select: { id: true, endpoint: true, p256dh: true, auth: true } },
+        lines: { select: { product: { select: { returnDays: true } } } },
       },
     });
     if (!o) return;
@@ -357,10 +359,28 @@ export async function notifyOrderStatus(orderId: string, { corrected = false } =
       });
       if (dead.length) await db.orderWatch.deleteMany({ where: { id: { in: dead } } });
     }
-    if (o.status === "COMPLETED" || o.status === "CANCELLED") await db.orderWatch.deleteMany({ where: { orderId: o.id } });
+    const waits = o.status === "COMPLETED" && o.lines.some((l) => l.product?.returnDays);
+    if ((o.status === "COMPLETED" && !waits) || o.status === "CANCELLED") await db.orderWatch.deleteMany({ where: { orderId: o.id } });
   } catch (e) {
     console.error("push: status do pedido", e);
   }
+}
+
+/** Aviso que não chegou a nenhum aparelho da loja: vai por e-mail para o dono */
+export async function emailStoreOwner(
+  store: { name: string; owner: { email: string | null; active: boolean } },
+  m: { title: string; intro: string; button: string; url: string; key: string },
+): Promise<boolean> {
+  if (!store.owner.active || !store.owner.email) return false;
+  const mail = buttonEmail({
+    eyebrow: store.name,
+    title: m.title,
+    intro: m.intro,
+    button: m.button,
+    url: `${siteUrl()}${m.url}`,
+    outro: "Dica: ligue os avisos no início do painel para saber na hora, mesmo com a tela apagada.",
+  });
+  return sendEmail(store.owner.email, `${m.title} · ${store.name}`.replace(/\s+/g, " ").slice(0, 150), mail.html, mail.text, m.key);
 }
 
 /**
@@ -373,15 +393,33 @@ export async function notifyCustomerCancelled(orderId: string) {
   try {
     const o = await db.order.findUnique({
       where: { id: orderId },
-      select: { number: true, status: true, cancelledBy: true, customerName: true, storeId: true, store: { select: { name: true } } },
+      select: {
+        number: true,
+        status: true,
+        cancelledBy: true,
+        customerName: true,
+        acceptedAt: true,
+        preferredSlot: true,
+        slotMinutes: true,
+        professionalName: true,
+        storeId: true,
+        store: { select: { name: true, state: true, owner: { select: { email: true, active: true } } } },
+      },
     });
     if (!o || o.status !== "CANCELLED" || o.cancelledBy !== "CUSTOMER") return;
-    await sendPushToDesk(o.storeId, {
-      title: `Pedido ${orderNumber(o.number)} cancelado pelo cliente · ${o.store.name}`,
-      body: `${o.customerName} desistiu do pedido. Não precisa aceitar.`,
+    const booked = Boolean(o.slotMinutes) && isTimedSlot(o.preferredSlot);
+    const free = (when: string) => `O horário de ${when} ficou livre.`;
+    const title = booked ? `Horário ${orderNumber(o.number)} cancelado pelo cliente` : `Pedido ${orderNumber(o.number)} cancelado pelo cliente`;
+    const when = { preferredSlot: o.preferredSlot, professionalName: o.professionalName, tz: storeZone(o.store.state) };
+    const push = await sendPushToDesk(o.storeId, {
+      title: `${title} · ${o.store.name}`,
+      body: booked ? `${o.customerName} desistiu. ${free(orderSlotText(when))}` : `${o.customerName} desistiu do pedido. Não precisa aceitar.`,
       url: "/painel/pedidos",
       tag: "rinoshop-order-cancel",
     });
+    // atendimento já confirmado: sem aparelho inscrito, a loja ficaria esperando quem não vem
+    if (booked && o.acceptedAt && push.sent === 0)
+      await emailStoreOwner(o.store, { title, intro: `${o.customerName} desistiu. ${free(orderSlotDateText(when))}`, url: "/painel/pedidos", button: "Abrir o painel", key: `desistiu-${orderId}` });
   } catch (e) {
     console.error("push: pedido cancelado pelo cliente", e);
   }
@@ -409,6 +447,8 @@ async function emailNewOrder(
     /** "Agendado para sábado, 26/12, às 10:00" */
     when: string | null;
     preorder: boolean;
+    /** horário marcado que entrou confirmado sozinho */
+    confirmed: boolean;
     items: Parameters<typeof newOrderItemsText>[0];
   },
 ) {
@@ -421,7 +461,7 @@ async function emailNewOrder(
   const mail = buttonEmail({
     eyebrow: o.storeName,
     title: o.title,
-    intro: `${name} fez um pedido${o.modeText}. ${o.when ? `${o.when}. ` : ""}${o.preorder ? "É uma encomenda: abra e confirme o prazo. " : ""}Total: ${o.totalText}.`,
+    intro: `${name} ${o.confirmed ? "marcou um horário" : "fez um pedido"}${o.modeText}. ${o.when ? `${o.when}. ` : ""}${o.confirmed ? "Já está confirmado. " : ""}${o.preorder ? "É uma encomenda: abra e confirme o prazo. " : ""}Total: ${o.totalText}.`,
     ...(o.items.length ? { list: { title: "Itens do pedido", items: o.items.map((i) => ({ text: newOrderItemsText([i]) })) } } : {}),
     button: "Abrir o pedido",
     url: `${siteUrl()}${orderPanelUrl(orderId)}`,
@@ -439,6 +479,7 @@ export async function notifyNewOrder(orderId: string) {
       where: { id: orderId },
       select: {
         number: true,
+        status: true,
         total: true,
         items: true,
         mode: true,
@@ -462,12 +503,15 @@ export async function notifyNewOrder(orderId: string) {
     // vazio = o cliente não escolheu dia
     const when = orderSlotText({ ...o, tz: storeZone(o.store.state) });
     const scheduled = isScheduled(o);
-    const title = `${o.leadTimeDays ? "Encomenda nova" : scheduled ? "Pedido agendado" : "Pedido novo"} ${orderNumber(o.number)}`;
+    // a loja confirma sozinha os horários: não há o que aceitar
+    const confirmed = o.status === "ACCEPTED" && Boolean(o.slotMinutes);
+    const title = `${o.leadTimeDays ? "Encomenda nova" : confirmed ? "Horário marcado" : scheduled ? "Pedido agendado" : "Pedido novo"} ${orderNumber(o.number)}`;
     const push = await sendPushToDesk(o.storeId, {
       title: `${title} · ${o.store.name}`,
-      body: `${when ? `${scheduled ? "Para" : slotLead(o)} ${when}\n` : ""}${o.customerName} · ${mode} · ${orderTotalText({ total: o.total, items }, true)}${what ? `\n${what}` : ""}\n${o.leadTimeDays ? "Toque para confirmar o prazo." : "Toque para ver e aceitar."}`,
+      body: `${when ? `${scheduled ? "Para" : slotLead(o)} ${when}\n` : ""}${o.customerName} · ${mode} · ${orderTotalText({ total: o.total, items }, true)}${what ? `\n${what}` : ""}\n${o.leadTimeDays ? "Toque para confirmar o prazo." : confirmed ? "Já está confirmado. Toque para ver." : "Toque para ver e aceitar."}`,
       url: orderPanelUrl(orderId),
-      tag: "rinoshop-order",
+      // o confirmado não troca de lugar com um pedido que ainda espera o aceite, nem fica fixo na tela
+      ...(confirmed ? { tag: `marcou-${orderId}`, quiet: true } : { tag: "rinoshop-order" }),
     }).catch((e) => {
       console.error("push: pedido novo", e);
       return { sent: 0 };
@@ -484,6 +528,7 @@ export async function notifyNewOrder(orderId: string) {
         totalText: orderTotalText({ total: o.total, items }),
         when: when ? `${slotLead(o)} ${orderSlotDateText(o)}` : null,
         preorder: Boolean(o.leadTimeDays),
+        confirmed,
         items,
       });
     }
@@ -580,15 +625,20 @@ export const waitingTitle = (number: number | null, mins: number) => `Pedido ${o
  */
 export async function remindStoreIfWaiting(orderId: string, now = new Date()): Promise<boolean> {
   let claimedHere = false;
+  /** no remarcado, updatedAt diz desde quando o cliente espera: marcar e desmarcar não pode zerar isso */
+  let movedSince: { updatedAt?: Date } = {};
   try {
     const cutoff = new Date(now.getTime() - ORDER_WAIT_ALERT_MIN * 60_000);
     if (await remindScheduledDue(orderId, now, { retry: true })) return true;
     // encomenda feita com a loja fechada: não lembra de madrugada; o lembrete vale quando ela abrir
-    const shop = await db.order.findUnique({ where: { id: orderId }, select: { store: { select: { openingHours: true, state: true } } } });
+    const shop = await db.order.findUnique({ where: { id: orderId }, select: { slotMoves: true, updatedAt: true, store: { select: { openingHours: true, state: true } } } });
     if (!shop || storeClosedMessage(shop.store.openingHours, now, storeZone(shop.store.state))) return false;
+    // 1 ms a mais: o bastante para as telas notarem que o pedido mudou
+    if (shop.slotMoves) movedSince = { updatedAt: new Date(shop.updatedAt.getTime() + 1) };
     const claimed = await db.order.updateMany({
-      where: { id: orderId, status: "NEW", storeRemindedAt: null, createdAt: { lte: cutoff } },
-      data: { storeRemindedAt: now },
+      // horário remarcado volta a esperar o aceite: conta da troca, não de quando o pedido nasceu
+      where: { id: orderId, status: "NEW", storeRemindedAt: null, slotMoves: shop.slotMoves, createdAt: { lte: cutoff }, ...(shop.slotMoves ? { updatedAt: { lte: cutoff } } : {}) },
+      data: { storeRemindedAt: now, ...movedSince },
     });
     if (claimed.count === 0) return false;
     claimedHere = true;
@@ -603,7 +653,8 @@ export async function remindStoreIfWaiting(orderId: string, now = new Date()): P
       },
     });
     if (!o) return false;
-    const mins = Math.max(ORDER_WAIT_ALERT_MIN, Math.round((now.getTime() - o.createdAt.getTime()) / 60_000));
+    const since = shop.slotMoves ? shop.updatedAt : o.createdAt;
+    const mins = Math.max(ORDER_WAIT_ALERT_MIN, Math.round((now.getTime() - since.getTime()) / 60_000));
     const n = orderNumber(o.number);
     const title = waitingTitle(o.number, mins);
     const body = `${o.customerName} ainda aguarda a loja aceitar. Toque para abrir o pedido.`;
@@ -623,7 +674,7 @@ export async function remindStoreIfWaiting(orderId: string, now = new Date()): P
     return true;
   } catch (e) {
     console.error("push: lembrete de pedido parado", e);
-    if (claimedHere) await db.order.updateMany({ where: { id: orderId, storeRemindedAt: now }, data: { storeRemindedAt: null } }).catch(() => {});
+    if (claimedHere) await db.order.updateMany({ where: { id: orderId, storeRemindedAt: now }, data: { storeRemindedAt: null, ...movedSince } }).catch(() => {});
     return false;
   }
 }

@@ -74,6 +74,20 @@ describe("item salvo abre direto no jeito dele", () => {
     expect(html).not.toContain('name="stock"');
   });
 
+  it("serviço: quando o cliente costuma voltar fica junto da duração e some com ela", () => {
+    const html = render({ id: "p1", name: "Manicure", price: 5000, durationMin: 60, returnDays: 20 }, "service", "beleza");
+    expect(html).toContain("Quando o cliente costuma voltar?");
+    expect(html).toContain('name="returnDays" value="20"');
+    expect(html).toMatch(/aria-checked="true"[^>]*>20 dias/);
+    expect(render({ id: "p1", name: "Corte", price: 3500 }, "service", "beleza")).toMatch(/aria-checked="true"[^>]*>Sem aviso/);
+    // por hora não tem duração: o lembrete antigo sai ao salvar, em vez de continuar escondido
+    const hour = { unit: "hora", min: 1000, step: 500, weigh: false, serves: null };
+    const byHour = render({ id: "p1", name: "Aula", price: 5000, measure: hour, returnDays: 20 }, "service", "beleza");
+    expect(byHour).not.toContain("Quando o cliente costuma voltar?");
+    expect(byHour).toContain('name="returnDays" value=""');
+    expect(render({ id: "p1", name: "Bolo", price: 5000 })).not.toContain('name="returnDays"');
+  });
+
   it("serve quantas pessoas: só em comida e mercado, com preço do item inteiro", () => {
     const field = (p: Partial<ProductFormData>, kind: "food" | "retail" | "fashion" | "service", slug: string) => /name="serves"/.test(render({ id: "p1", name: "Item", price: 4000, ...p }, kind, slug));
     for (const [kind, slug] of [["food", "acai-e-doces"], ["food", "pizzarias"], ["retail", "mercados"]] as const) expect(field({}, kind, slug), slug).toBe(true);

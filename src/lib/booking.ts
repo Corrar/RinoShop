@@ -11,7 +11,20 @@ import { normalize } from "./utils";
  * elas, atende uma pessoa por vez.
  */
 export type Professional = { id: string; name: string; days: number[] };
-export type Booking = { mode: "PERIOD" | "TIME"; step: 15 | 30 | 60; pros: Professional[] };
+export type Booking = {
+  mode: "PERIOD" | "TIME";
+  step: 15 | 30 | 60;
+  pros: Professional[];
+  /** horário marcado: entra confirmado, sem a loja aceitar (ausente = a loja confirma) */
+  auto?: true;
+  /** o cliente remarca e cancela sozinho até esse tanto de horas antes (ausente = só falando com a loja) */
+  changeHours?: ChangeHours;
+};
+
+export const CHANGE_HOURS = [2, 6, 12, 24, 48] as const;
+export type ChangeHours = (typeof CHANGE_HOURS)[number];
+/** o prazo que a tela sugere ao ligar "confirmar sozinho" */
+export const SUGGESTED_CHANGE_HOURS: ChangeHours = 12;
 
 export const BOOKING_STEPS = [15, 30, 60] as const;
 export const MAX_PROFESSIONALS = 10;
@@ -51,7 +64,13 @@ export function parseBooking(v: unknown): Booking {
     if (!clean || okDays.length === 0) continue;
     pros.push({ id, name: clean, days: okDays });
   }
-  return { mode, step, pros };
+  return {
+    mode,
+    step,
+    pros,
+    ...(o.auto === true ? { auto: true as const } : {}),
+    ...((CHANGE_HOURS as readonly unknown[]).includes(o.changeHours) ? { changeHours: o.changeHours as ChangeHours } : {}),
+  };
 }
 
 /** Intervalos de atendimento do dia da semana, em minutos. Turno que vira a madrugada vale até a meia-noite. */
@@ -147,6 +166,18 @@ export function busyPros(id: string | null, name: string | null, pros: readonly 
   const key = normalize(name ?? "");
   const same = key ? pros.filter((p) => normalize(p.name) === key) : [];
   return same.length ? same.map((p) => p.id) : [id];
+}
+
+/**
+ * Tirar uma profissional e cadastrar de novo na mesma tela: ela fica com o código antigo, pelo nome. É por ele
+ * que as folgas e férias dela continuam valendo.
+ */
+export function keepProIds(next: readonly Professional[], old: readonly Professional[]): Professional[] {
+  const gone = old.filter((o) => !next.some((p) => p.id === o.id));
+  return next.map((p) => {
+    const at = old.some((o) => o.id === p.id) ? -1 : gone.findIndex((o) => normalize(o.name) === normalize(p.name));
+    return at < 0 ? p : { ...p, id: gone.splice(at, 1)[0].id };
+  });
 }
 
 export type FreeTimesOptions = {

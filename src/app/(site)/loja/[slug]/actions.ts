@@ -23,6 +23,8 @@ import { OrderError, PhoneCouponError, checkoutSchema, createAppOrder, placedBef
 import type { OrderStatus } from "@/lib/constants";
 import { rememberOrderAddress } from "@/lib/saved-addresses";
 import { notifyNewOrder } from "@/lib/push";
+import { queueReminder } from "@/lib/scheduled-queue";
+import { syncOrderToGoogle } from "@/lib/google-calendar-sync";
 
 async function findVisibleStore(storeId: string) {
   const visible = await visibleStoreWhere();
@@ -233,6 +235,8 @@ export type PlaceOrderResult =
       changed?: boolean;
       /** só no reenvio de um pedido que já andou (a loja aceitou, cancelou, concluiu) */
       status?: Exclude<OrderStatus, "NEW">;
+      /** horário marcado que nasceu confirmado agora: a tela diz "Horário confirmado!" */
+      auto?: true;
     }
   | { ok: false; message: string };
 
@@ -268,6 +272,9 @@ export async function placeOrder(raw: unknown): Promise<PlaceOrderResult> {
     revalidatePath("/pedidos");
     // avisa o celular do lojista depois de responder ao cliente (não atrasa o pedido)
     if (order.status === "NEW") after(() => notifyNewOrder(order.id));
+    // nasceu confirmado: além do aviso, faz o que o aceite da loja faria
+    const auto = created && order.status === "ACCEPTED";
+    if (auto) after(() => Promise.all([notifyNewOrder(order.id), syncOrderToGoogle(order.id), queueReminder(order.id)]).then(() => undefined));
     // entrega com conta: o endereço fica guardado na conta (endereços salvos)
     const parts = parsed.data.addressParts;
     if (user && parsed.data.mode === "DELIVERY" && parts)
@@ -280,7 +287,7 @@ export async function placeOrder(raw: unknown): Promise<PlaceOrderResult> {
       total: order.total,
       linked: order.linked,
       ...(order.changed ? { changed: true } : {}),
-      ...(order.status !== "NEW" ? { status: order.status } : {}),
+      ...(auto ? { auto: true as const } : order.status !== "NEW" ? { status: order.status } : {}),
     };
   } catch (e) {
     probe = e instanceof PhoneCouponError;

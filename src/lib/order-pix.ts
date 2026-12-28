@@ -46,6 +46,8 @@ export function orderPixView(
     paidAt: Date | string | null;
     /** aceito = o cliente já viu o código e pode ter pago sem avisar */
     acceptedAt?: Date | string | null;
+    /** trocas de horário: na loja que confirma na mão, a troca apaga o aceite, mas o código já pode ter aparecido */
+    slotMoves?: number;
     store: { name: string; city: string };
   },
 ): OrderPixView | null {
@@ -56,7 +58,7 @@ export function orderPixView(
   const weighing = toWeigh(o);
   const view = (state: OrderPixState, payload: string | null = null): OrderPixView => ({ state, payload, amount, storeName: o.store.name, ...(weighing && state === "WAITING" ? { weighing } : {}) });
   // sem pesar, o código nunca apareceu: aceito não quer dizer que pode ter pago
-  if (o.status === "CANCELLED") return o.pixClaimedAt || o.paidAt || (o.acceptedAt && !weighing) ? view("CANCELLED") : null;
+  if (o.status === "CANCELLED") return o.pixClaimedAt || o.paidAt || ((o.acceptedAt || o.slotMoves) && !weighing) ? view("CANCELLED") : null;
   if (o.paidAt) return view("PAID");
   if (o.status === "NEW" || weighing) return view("WAITING");
   const payload = buildPixPayload({

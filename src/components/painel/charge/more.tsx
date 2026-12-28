@@ -163,7 +163,7 @@ export function SaleHours({ on, onToggle, value, onChange, example, err }: { on:
 }
 
 export function Placement({
-  kind, section, onSection, sections, sectionExample, tags, onTags, tagExample, available, onAvailable, opened, featured, onFeatured, rx, onRx, pharmacy, err,
+  kind, section, onSection, sections, sectionExample, tags, onTags, tagExample, available, onAvailable, opened, featured, onFeatured, rx, onRx, pharmacy, course = false, err,
 }: {
   kind: StoreKind;
   section: string;
@@ -182,6 +182,8 @@ export function Placement({
   rx: boolean;
   onRx: (v: boolean) => void;
   pharmacy: boolean;
+  /** curso não esgota: desmarcado, para de receber matrícula */
+  course?: boolean;
   err: Err;
 }) {
   return (
@@ -223,7 +225,7 @@ export function Placement({
       <Block label="Na loja">
         <input type="hidden" name="availableBefore" value={opened ? "1" : "0"} />
         <div className="grid grid-cols-2 gap-3">
-          <OptionCard name="available" checked={available} onChange={onAvailable} icon={<Store />} title="À venda" text="Desmarque quando acabar: aparece como esgotado." />
+          <OptionCard name="available" checked={available} onChange={onAvailable} icon={<Store />} title="À venda" text={course ? "Desmarque para parar de receber matrículas." : "Desmarque quando acabar: aparece como esgotado."} />
           <OptionCard name="featured" checked={featured} onChange={(v) => onFeatured(v && !rx)} icon={<Star />} title="Destaque" text={rx ? "Remédio com receita não pode ser destaque." : "Aparece primeiro na sua página."} />
           {pharmacy && (
             <OptionCard

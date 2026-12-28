@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { ArrowRight, Banknote, Bike, CalendarClock, Check, ChevronDown, ChevronRight, ClipboardList, Clock, Gift, ImageOff, Megaphone, PackagePlus, PackageX, QrCode, Star, TicketPercent, UsersRound } from "lucide-react";
+import { ArrowRight, Banknote, Bike, CalendarClock, Check, ChevronDown, ChevronRight, ClipboardList, Clock, Gift, GraduationCap, ImageOff, Megaphone, PackagePlus, PackageX, QrCode, Star, TicketPercent, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { AcceptingSwitch } from "@/components/painel/accepting-switch";
 import { AlertsCard } from "@/components/painel/alerts-card";
 import { Ring } from "@/components/painel/ring";
 import { SalesCard, type QueueCell } from "@/components/painel/sales-card";
 import { StoreStatusBanner } from "@/components/painel/status-banner";
+import { NextUp } from "@/components/painel/agenda/next-up";
 import { DoorStrip } from "@/components/painel/courier/door-strip";
 import { SURFACE } from "@/components/painel/surface";
 import { WeekBars } from "@/components/painel/week-bars";
@@ -16,7 +17,9 @@ import { ItemArt } from "@/components/site/item-art";
 import { PilotCertificate } from "@/components/pilot/pilot";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { countStuckItems } from "@/lib/addons-server";
+import { nextToday } from "@/lib/agenda-home";
 import { requireMerchant } from "@/lib/auth";
+import { parseBooking, timeBookingOn } from "@/lib/booking";
 import { deskDays } from "@/lib/courier/queries-store";
 import { db } from "@/lib/db";
 import { date, elapsedText, money, number } from "@/lib/format";
@@ -27,6 +30,7 @@ import { promoShortcut } from "@/lib/painel-app-mode";
 import { attentionItems, type AttentionItem, type AttentionKey } from "@/lib/painel-attention";
 import { pushPublicKey } from "@/lib/push";
 import { getBestSellers, getDailySeries, getStoreChecklist, getStoreToday, getWaitingOrders, type WaitingOrder } from "@/lib/queries/merchant";
+import { getEnrollmentDesk } from "@/lib/enrollments";
 import { getQuoteDesk } from "@/lib/queries/quote-desk";
 import { validCouponWhere } from "@/lib/queries/public";
 import { rateLimit } from "@/lib/rate-limit";
@@ -73,7 +77,9 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
 
   const now = new Date();
   const tz = storeZone(store.state);
-  const [today, week, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, vehicleCount, soldOut, noPhoto, devices, pushKey, waitingOrders, bestSellers, quotes, stuck, desk] = await Promise.all([
+  // horário marcado ligado: o Início mostra quem vem agora
+  const timed = timeBookingOn(parseBooking(store.booking), store.openingHours);
+  const [today, week, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, vehicleCount, soldOut, noPhoto, devices, pushKey, waitingOrders, bestSellers, quotes, stuck, desk, enrollments, agenda] = await Promise.all([
     getStoreToday(store.id, tz, now),
     getDailySeries(store.id, 7, tz),
     getStoreChecklist(store),
@@ -94,6 +100,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     getQuoteDesk(store.id),
     countStuckItems(store.id),
     deskDays(store.id, now),
+    getEnrollmentDesk(store.id),
+    timed ? nextToday(store.id, now, tz) : null,
   ]);
 
   const hours = openState(store.openingHours, now, tz);
@@ -120,6 +128,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     pixOrderId: today.pixOrderId,
     newQuotes: quotes.newQuotes,
     quoteId: quotes.newestQuote?.id ?? null,
+    newEnrollments: enrollments.newEnrollments,
+    enrollmentId: enrollments.newestEnrollment?.id ?? null,
     noItems: live ? missingItems(store, productCount) : null,
     unanswered,
     soldOut,
@@ -133,7 +143,9 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const promo = promoShortcut(inApp, pendingPromos, activePromos);
   const shortcuts: { href: string; icon: ReactNode; label: string; caption: string; alert?: boolean }[] = [
     { href: sectionHref("horarios"), icon: <Clock />, label: "Horários", caption: hours.label },
-    service
+    agenda
+      ? { href: "/painel/agenda", icon: <CalendarClock />, label: "Agenda", caption: agenda.next ? `${agenda.after + 1} ainda hoje` : "Dias e horários" }
+      : service
       ? { href: sectionHref("servico"), icon: <CalendarClock />, label: "Agenda", caption: "Dias e vagas" }
       : { href: sectionHref("entrega"), icon: <Bike />, label: "Entrega", caption: store.deliveryAvailable ? "Taxa e tempo" : "Só retirada" },
     { href: "/painel/cupons", icon: <TicketPercent />, label: "Cupons", caption: activeCoupons ? `${activeCoupons} ${activeCoupons === 1 ? "ativo" : "ativos"}` : "Criar cupom" },
@@ -147,8 +159,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
 
   const firstName = user.name.split(" ")[0];
 
-  // "Tudo em dia" só quando é verdade: loja no ar, avisos ligados, sem passo pendente e sem pedido nem orçamento esperando
-  const allDone = live && !alertsOff && checklist.done === checklist.total && today.waiting === 0 && quotes.newQuotes === 0;
+  // "Tudo em dia" só quando é verdade: loja no ar, avisos ligados, sem passo pendente e sem pedido, orçamento nem matrícula esperando
+  const allDone = live && !alertsOff && checklist.done === checklist.total && today.waiting === 0 && quotes.newQuotes === 0 && enrollments.newEnrollments === 0;
   const cells: QueueCell[] = garageOnly
     ? [
         { label: vehicleCount === 1 ? "Veículo à venda" : "Veículos à venda", value: vehicleCount, href: "/painel/veiculos" },
@@ -156,7 +168,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
       ]
     : [
         { label: "Novos", value: today.waiting, href: "/painel/pedidos", alert: today.waiting > 0 },
-        { label: "Em preparo", value: today.preparing, href: "/painel/pedidos?aba=ACCEPTED" },
+        { label: service ? "Confirmados" : "Em preparo", value: today.preparing, href: "/painel/pedidos?aba=ACCEPTED" },
         { label: "Prontos", value: today.ready, href: "/painel/pedidos?aba=READY" },
       ];
   const hour = Number(date(now, { hour: "2-digit", hourCycle: "h23", timeZone: tz }).replace(/\D/g, ""));
@@ -179,6 +191,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
 
       {/* motoboy na porta: vem antes de tudo, porque ele está esperando */}
       <DoorStrip days={desk.filter((d) => d.arrived && !d.ok)} />
+
+      {agenda && <NextUp {...agenda} now={now} tz={tz} />}
 
       {welcome &&
         (store.pilotNumber ? (
@@ -398,6 +412,7 @@ function BestSellers({ items, category, serviceKind }: { items: Awaited<ReturnTy
 const ATTENTION_ICON: Record<AttentionKey, ReactNode> = {
   pix: <Banknote />,
   orcamento: <ClipboardList />,
+  matricula: <GraduationCap />,
   vazia: <PackagePlus />,
   avaliacoes: <Star />,
   parados: <PackageX />,

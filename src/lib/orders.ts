@@ -8,8 +8,9 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { OPEN_ORDER_STATUS, ORDER_NEXT, type OrderStatus } from "@/lib/constants";
 import { orderPixAmount, orderPixView, type OrderPixView } from "@/lib/order-pix";
+import { autoConfirms, changeOpen, MAX_OPEN_SLOTS, slotChange, type SlotChange } from "@/lib/slot-change";
 import { money } from "@/lib/format";
-import { onlyDigits, phoneDigits } from "@/lib/utils";
+import { mobileForms, onlyDigits, phoneDigits } from "@/lib/utils";
 import { retryLockConflict } from "@/lib/lock-retry";
 import { STAFF_GRACE_H } from "@/lib/store-team";
 import { containsPlain } from "@/lib/accents";
@@ -21,7 +22,7 @@ import { parseComboItems, saleRowSelect, saleView, type ComboPart, type SaleRow 
 import { onSaleAt, saleText } from "@/lib/sale-hours";
 import { orderTotalText } from "@/lib/price-type";
 import { loyaltyRules, type LoyaltyRules, type RewardProduct } from "@/lib/loyalty";
-import { cleanSlot, isTimedSlot, parseSlot, slotDay, slotPassed } from "@/lib/preferred-slot";
+import { BOOKING_DAYS_AHEAD, cleanSlot, isTimedSlot, parseSlot, slotDay, slotPassed } from "@/lib/preferred-slot";
 import { catalogWord, storeKindOf } from "@/lib/verticals";
 import { ANSWER_MAX, cleanAnswers, parseQuestions, type Answered } from "@/lib/service-questions";
 import { hasAgenda, parseAgenda, slotRefusal, type Agenda } from "@/lib/service-agenda";
@@ -233,6 +234,8 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
   // a ficha manda falar com a farmácia; aqui o pedido é recusado mesmo que chegue (sacola antiga, "pedir de novo")
   const rx = products.find((p) => p.requiresPrescription);
   if (rx) throw new OrderError(`${rx.name} precisa de receita e não é vendido pelo app. Tire da sacola e fale com a farmácia pelo WhatsApp.`);
+  // curso é mensalidade: a matrícula tem o próprio pedido (lib/enrollments.ts)
+  if (products.some((p) => p.course != null)) throw new OrderError("Curso não vai na sacola: peça a matrícula na página da loja.");
   const sectionById = new Map(products.map((p) => [p.id, cleanSection(p.section)]));
   const leadById = new Map(products.map((p) => [p.id, cleanLeadDays(p.leadTimeDays)]));
   const byId = new Map<string, CartProduct>(
@@ -676,9 +679,9 @@ function sameSlot(saved: SavedSubmission, items: OrderItem[], raw: CheckoutInput
   if (saved.preferredSlot || !sent) return key(saved.preferredSlot) === sent;
   // gravado sem horário e o reenvio traz um: só é mudança se o servidor teria guardado o horário na hora do
   // pedido. Dia fora do prazo e hora marcada numa sacola só de produtos (não ocupa a agenda) viram "sem horário".
-  if (!cleanSlot(raw, saved.createdAt, storeZone(saved.store.state))) return true;
-  const service = storeKindOf({ categorySlug: saved.store.category?.slug, offersServices: saved.store.offersServices }) === "service";
-  return service && parseSlot(raw)?.time !== undefined && bookingMinutes(items) === 0;
+  const timed = storeKindOf({ categorySlug: saved.store.category?.slug, offersServices: saved.store.offersServices }) === "service" && parseSlot(raw)?.time !== undefined;
+  if (!cleanSlot(raw, saved.createdAt, storeZone(saved.store.state), timed ? BOOKING_DAYS_AHEAD : undefined)) return true;
+  return timed && bookingMinutes(items) === 0;
 }
 
 /** Traduz as escolhas de uma linha para os ids de agora: o grupo pode ter virado da loja entre um envio e o outro */
@@ -791,6 +794,10 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   throw refusal;
 }
 
+/** Horário marcado só vale para quem presta serviço: a loja pode ter desligado a chave com a agenda gravada */
+export const bookingOf = (s: { offersServices: boolean; booking: unknown; category: { slug: string } | null }): Booking =>
+  parseBooking(storeKindOf({ categorySlug: s.category?.slug, offersServices: s.offersServices }) === "service" ? s.booking : null);
+
 /** Confere e grava um pedido novo. null = outro envio com a mesma chave já gravou (nada foi escrito aqui). */
 async function placeNew(input: CheckoutInput, userId: string | null): Promise<PlacedOrder | null> {
   const priced = await priceOrder(input, userId);
@@ -798,7 +805,9 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
   const { tz } = priced;
   // dia e período (ou hora marcada) do atendimento
   const asked = parseSlot(input.preferredSlot);
-  let slot = cleanSlot(input.preferredSlot, undefined, tz);
+  // horário marcado: liga com o funcionamento cadastrado, e só os itens com duração ocupam a agenda
+  const timeMode = timeBookingOn(priced.booking, priced.openingHours);
+  let slot = cleanSlot(input.preferredSlot, undefined, tz, timeMode && asked?.time ? BOOKING_DAYS_AHEAD : undefined);
   // sacola aberta desde cedo: o período de hoje acabou no meio do caminho (não vira "sem preferência" calado)
   // ou o dia inteiro passou (página aberta depois da meia-noite)
   if (asked && !slot && slotPassed(asked, undefined, tz))
@@ -809,8 +818,6 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
           ? "Esse horário de hoje já passou. Escolha outro."
           : "Esse período de hoje já passou. Escolha outro dia ou horário.",
     );
-  // horário marcado: liga com o funcionamento cadastrado, e só os itens com duração ocupam a agenda
-  const timeMode = timeBookingOn(priced.booking, priced.openingHours);
   const slotMinutes = timeMode ? bookingMinutes(priced.items) : 0;
   const chosen = parseSlot(slot);
   // loja que não é de serviço: a hora escolhida é um pedido agendado
@@ -902,13 +909,12 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
         : input.changeFor
       : null;
 
-  const { acceptingOrders: _a, openingHours: _h, tz: _tz, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, hasZones: _hz, rewardStatus: _rs, rewardProductName: _rn, agenda, booking: _bk, schedulable: _sc, isService: _is, windows: _w, accepted: _ac, off: agreed, ...data } = priced;
+  const { acceptingOrders: _a, openingHours: _h, tz: _tz, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, hasZones: _hz, rewardStatus: _rs, rewardProductName: _rn, agenda, booking, schedulable: _sc, isService: _is, windows: _w, accepted: _ac, off: agreed, ...data } = priced;
   void _ac;
   void _w;
   void _tz;
   void _sc;
   void _is;
-  void _bk;
   void _rs;
   void _rn;
   void _gt;
@@ -925,6 +931,8 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
   void _a;
   void _h;
   void _g;
+  // horário livre, preço certo e nada a combinar: já nasce aceito
+  const confirmed = autoConfirms({ booking, timed: timed !== null, mode: priced.mode, leadTimeDays: priced.leadTimeDays, items: priced.items });
   const token = orderToken(input.idemKey);
   const created = await retryLockConflict(() => db.$transaction(async (tx) => {
     // Ordem das travas, a mesma em todo pedido: loja, cupom, cartão fidelidade, produtos (por id).
@@ -957,6 +965,9 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
     const who = slotQuery ? pickProfessional({ ...slotQuery, busy: await busyBlocks(tx, priced.storeId, undefined, tz) }) : null;
     if (slotQuery && !who) throw new OrderError(BOOKING_TAKEN_MESSAGE);
     const pro = who && who !== "none" ? who : null;
+    // a loja não confere um por um: uma pessoa só não pode encher a agenda
+    if (timed && booking.auto && (await openSlots(tx, priced.storeId, input.customer.phone, userId, tz)) >= MAX_OPEN_SLOTS)
+      throw new OrderError(`Você já tem ${MAX_OPEN_SLOTS} horários marcados nesta loja. Para marcar mais, fale com ela pelo WhatsApp.`);
     // o combo baixa o estoque dele (se tiver) e o de cada produto que vem nele
     const stocked = await reserveStock(tx, priced.storeId, [
       // por medida não usa estoque, mesmo que o produto ainda tenha um número gravado de antes
@@ -986,7 +997,8 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
         // o cliente concorda com os termos ao enviar (aviso acima do botão da sacola)
         termsVersion: TERMS_VERSION,
         number: seq.orderSeq,
-        status: "NEW",
+        status: confirmed ? "ACCEPTED" : "NEW",
+        acceptedAt: confirmed ? new Date() : null,
         tokenHash: hashOrderToken(token),
         idemKey: input.idemKey,
         customerName: input.customer.name,
@@ -1029,6 +1041,24 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
     inBackground(() => syncWalletCardOf(priced.storeId, uid));
   }
   return created;
+}
+
+/** Horários que ainda vão acontecer desta pessoa na loja (pela conta ou pelo WhatsApp, com e sem o nono dígito) */
+async function openSlots(tx: Prisma.TransactionClient, storeId: string, phone: string, userId: string | null, tz: StoreZone): Promise<number> {
+  const rows = await tx.order.findMany({
+    where: {
+      storeId,
+      status: { in: OPEN_ORDER_STATUS },
+      slotMinutes: { not: null },
+      preferredSlot: { gte: slotDay(new Date(), 0, tz) },
+      OR: [{ customerPhone: { in: mobileForms(phone) } }, ...(userId ? [{ userId }] : [])],
+    },
+    select: { preferredSlot: true },
+  });
+  return rows.filter((r) => {
+    const s = parseSlot(r.preferredSlot);
+    return s && !slotPassed(s, undefined, tz);
+  }).length;
 }
 
 /**
@@ -1292,6 +1322,7 @@ const trackingSelect = {
   leadTimeDays: true,
   preferredSlot: true,
   slotMinutes: true,
+  slotMoves: true,
   professionalName: true,
   acceptedAt: true,
   readyAt: true,
@@ -1303,7 +1334,7 @@ const trackingSelect = {
   createdAt: true,
   updatedAt: true,
   store: {
-    select: { id: true, slug: true, name: true, city: true, state: true, logoUrl: true, brandColor: true, whatsapp: true, phone: true, address: true, openingHours: true, offersServices: true, category: { select: { slug: true } } },
+    select: { id: true, slug: true, name: true, city: true, state: true, logoUrl: true, brandColor: true, whatsapp: true, phone: true, address: true, openingHours: true, offersServices: true, booking: true, category: { select: { slug: true } } },
   },
 } satisfies Prisma.OrderSelect;
 
@@ -1317,14 +1348,18 @@ export async function getTrackedOrder(id: string, token: string | null | undefin
   if (!o || o.channel !== "APP") return null;
   const allowed = (viewerId && o.userId === viewerId) || tokenMatches(o.tokenHash, token);
   if (!allowed) return null;
-  const { tokenHash: _t, userId: _u, pixKey: _k, pixClaimedAt: _c, paidAt: _p, ...rest } = o;
-  void [_t, _u, _k, _c, _p];
+  const { tokenHash: _t, userId: _u, pixKey: _k, pixClaimedAt: _c, paidAt: _p, slotMoves: _m, ...rest } = o;
+  const { booking: _b, ...store } = o.store;
+  void [_t, _u, _k, _c, _p, _m, _b];
+  const tz = storeZone(o.store.state);
   // quem está vendo pode avaliar a loja por este pedido: ele é sem conta (liga à conta ao confirmar) ou é seu
   const claimable = o.userId === null || (!!viewerId && o.userId === viewerId);
   const items = readOrderItems(o.items);
   // Pix da loja: o que a tela mostra (a chave crua não sai daqui; vai só dentro do copia-e-cola)
   const pix = orderPixView({ ...o, items });
-  return { ...rest, tz: storeZone(o.store.state), claimable, items, pix };
+  // até quando quem pediu troca ou cancela o horário sozinho (null = só falando com a loja)
+  const change: SlotChange | null = slotChange({ ...o, tz }, bookingOf(o.store));
+  return { ...rest, store, tz, claimable, items, pix, change };
 }
 export type TrackedOrder = NonNullable<Awaited<ReturnType<typeof getTrackedOrder>>>;
 
@@ -1368,6 +1403,8 @@ export function trackingSnapshot(o: TrackedOrder) {
     scheduledSlot: isScheduled(o) ? o.preferredSlot : null,
     /** serviço com hora marcada na agenda */
     bookedSlot: isTimedSlot(o.preferredSlot) && !isScheduled(o) ? o.preferredSlot : null,
+    /** remarcar ou cancelar o horário pela tela (null = só falando com a loja) */
+    change: o.change,
     acceptedAt: o.acceptedAt?.toISOString() ?? null,
     readyAt: o.readyAt?.toISOString() ?? null,
     completedAt: o.completedAt?.toISOString() ?? null,
@@ -1396,8 +1433,16 @@ const STAMP: Partial<Record<OrderStatus, "acceptedAt" | "readyAt" | "completedAt
  * Loja avança o pedido um passo (NEW→ACCEPTED→READY→COMPLETED). A troca é
  * condicional ao status atual: dois aparelhos da loja clicando juntos não pulam etapas.
  * `courierId`: só avança se o pedido ainda estiver com este entregador.
+ * `seen`: o horário e a profissional que a tela mostrava; o cliente pode ter trocado com o quadro aberto. Tela antiga não manda.
  */
-export async function advanceOrder(storeId: string, orderId: string, from: OrderStatus, etaMinutes?: number | null, courierId?: string | null) {
+export async function advanceOrder(
+  storeId: string,
+  orderId: string,
+  from: OrderStatus,
+  etaMinutes?: number | null,
+  courierId?: string | null,
+  seen?: { slot: string | null; pro: string | null },
+) {
   const to = ORDER_NEXT[from];
   if (!to) throw new OrderError("Este pedido já foi finalizado.");
   const stamp = STAMP[to]!;
@@ -1414,14 +1459,18 @@ export async function advanceOrder(storeId: string, orderId: string, from: Order
   }
   const res = await db.order.updateMany({
     // previsão em dias só vale para pedido sob encomenda
-    where: { id: orderId, storeId, channel: "APP", status: from, ...(courierId ? { courierId } : {}), ...(etaMinutes && etaMinutes > 240 ? { leadTimeDays: { not: null } } : {}) },
+    where: { id: orderId, storeId, channel: "APP", status: from, ...(seen ? { preferredSlot: seen.slot, professionalName: seen.pro } : {}), ...(courierId ? { courierId } : {}), ...(etaMinutes && etaMinutes > 240 ? { leadTimeDays: { not: null } } : {}) },
     data: {
       status: to,
       [stamp]: new Date(),
       ...(to === "ACCEPTED" && etaMinutes ? { etaMinutes } : {}),
     },
   });
-  if (!res.count) throw new OrderError("O pedido mudou enquanto você olhava. A lista foi atualizada.");
+  if (!res.count) {
+    const o = seen && (await db.order.findFirst({ where: { id: orderId, storeId, channel: "APP" }, select: { preferredSlot: true, professionalName: true } }));
+    if (o && (o.preferredSlot !== seen.slot || o.professionalName !== seen.pro)) throw new OrderError("O cliente trocou o horário. Confira o novo antes de continuar.");
+    throw new OrderError(MOVED);
+  }
   // pedido entregue: selo no cartão fidelidade do cliente (erro aqui não desfaz a conclusão)
   if (to === "COMPLETED") {
     const r = await awardStamp(orderId).catch((e) => {
@@ -1554,13 +1603,37 @@ export async function cancelOrderByStore(storeId: string, orderId: string, reaso
   if (!done) throw new OrderError("Este pedido já foi finalizado.");
 }
 
-/** Cliente só cancela enquanto a loja ainda não aceitou */
-export async function cancelOrderByCustomer(orderId: string, token: string | null, viewerId: string | null) {
-  const o = await db.order.findUnique({ where: { id: orderId }, select: { id: true, userId: true, tokenHash: true, status: true, channel: true } });
+/**
+ * O cliente cancela enquanto a loja não aceitou. Com horário marcado já aceito, ainda cancela até o prazo da loja,
+ * sem Pix pago nem avisado (dinheiro no meio se resolve com ela).
+ */
+export async function cancelOrderByCustomer(orderId: string, token: string | null, viewerId: string | null, now = new Date()) {
+  const o = await db.order.findUnique({ where: { id: orderId }, select: { id: true, userId: true, tokenHash: true, channel: true } });
   if (!o || o.channel !== "APP" || !((viewerId && o.userId === viewerId) || tokenMatches(o.tokenHash, token)))
     throw new OrderError("Pedido não encontrado.");
-  const done = await cancelOrderWhere({ id: o.id, status: "NEW" }, { cancelledBy: "CUSTOMER", cancelReason: "Cancelado pelo cliente" });
-  if (!done) throw new OrderError("A loja já aceitou o pedido. Para cancelar, fale com ela pelo WhatsApp.");
+  const data = { cancelledBy: "CUSTOMER", cancelReason: "Cancelado pelo cliente" };
+  if (await cancelOrderWhere({ id: o.id, status: "NEW" }, data)) return;
+  // lido agora: a loja (ou o confirmar sozinho) pode ter aceito com a tela aberta
+  const at = await db.order.findUniqueOrThrow({
+    where: { id: o.id },
+    select: {
+      status: true,
+      preferredSlot: true,
+      slotMinutes: true,
+      slotMoves: true,
+      pixClaimedAt: true,
+      paidAt: true,
+      store: { select: { state: true, offersServices: true, booking: true, category: { select: { slug: true } } } },
+    },
+  });
+  const accepted = "A loja já aceitou o pedido. Para cancelar, fale com ela pelo WhatsApp.";
+  if (at.status !== "ACCEPTED") throw new OrderError(["COMPLETED", "CANCELLED"].includes(at.status) ? "Este pedido já foi finalizado." : accepted);
+  const change = slotChange({ ...at, tz: storeZone(at.store.state) }, bookingOf(at.store));
+  if (!change) throw new OrderError(accepted);
+  if (!changeOpen(change, now)) throw new OrderError(`O horário só podia ser cancelado por aqui até ${change.hours} horas antes. Fale com a loja pelo WhatsApp.`);
+  // o Pix avisado ou o horário trocado no meio do caminho mudam a resposta
+  const same = { id: o.id, status: "ACCEPTED" as const, pixClaimedAt: null, paidAt: null, preferredSlot: at.preferredSlot };
+  if (!(await cancelOrderWhere(same, data))) throw new OrderError("O pedido mudou agora há pouco. Atualize a página e tente de novo.");
 }
 
 /* ------------------------------ Pix da loja no pedido ------------------------------ */
@@ -1646,6 +1719,8 @@ const boardSelect = {
   leadTimeDays: true,
   preferredSlot: true,
   slotMinutes: true,
+  slotMoves: true,
+  updatedAt: true,
   professionalName: true,
   courierId: true,
   courier: { select: { name: true, role: true, userId: true, removedAt: true, endsAt: true } },
@@ -1662,7 +1737,7 @@ const boardSelect = {
   store: { select: { state: true } },
 } satisfies Prisma.OrderSelect;
 
-export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelect }>, "items" | "storeId" | "whatsappTo" | "userId" | "couponId" | "giftTitle" | "pixKey" | "store" | "courier" | `${string}At`> & {
+export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelect }>, "items" | "storeId" | "whatsappTo" | "userId" | "couponId" | "giftTitle" | "pixKey" | "slotMoves" | "store" | "courier" | `${string}At`> & {
   /** quem leva. `access`: "ending" = o prazo acabou, mas ele ainda termina esta entrega; "gone" = não entra mais. Sem nada, está na equipe */
   courier: { name: string; access?: "ending" | "gone" } | null;
   /** fuso da cidade da loja */
@@ -1680,6 +1755,8 @@ export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelec
   /** pedidos deste cliente nesta loja, contando este (ver customerOrderCounts); null = não dá para dizer */
   customerOrders?: number | null;
   createdAt: string;
+  /** o cliente remarcou e espera o aceite de novo: desde quando */
+  movedAt: string | null;
   acceptedAt: string | null;
   readyAt: string | null;
   completedAt: string | null;
@@ -1740,9 +1817,9 @@ function courierAccess(c: NonNullable<BoardRow["courier"]>, status: string, now 
 
 function toBoard(o: BoardRow, gifts: Map<string, string>, reach: boolean): BoardOrder {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- a tela não precisa destes dois
-  const { userId, storeId, whatsappTo, items, couponId, giftTitle, createdAt, acceptedAt, readyAt, completedAt, cancelledAt, pixKey, pixClaimedAt, paidAt, store, courier, ...rest } = o;
+  const { userId, storeId, whatsappTo, items, couponId, giftTitle, createdAt, updatedAt, slotMoves, acceptedAt, readyAt, completedAt, cancelledAt, pixKey, pixClaimedAt, paidAt, store, courier, ...rest } = o;
   const lines = readOrderItems(items);
-  const pix = orderPixView({ ...o, items: lines, pixKey, pixClaimedAt, paidAt, acceptedAt, store: { name: "", city: "" } });
+  const pix = orderPixView({ ...o, items: lines, pixKey, pixClaimedAt, paidAt, acceptedAt, slotMoves, store: { name: "", city: "" } });
   return {
     ...rest,
     courier: courier && { name: courier.name, ...courierAccess(courier, o.status) },
@@ -1754,6 +1831,7 @@ function toBoard(o: BoardRow, gifts: Map<string, string>, reach: boolean): Board
     hasAccount: Boolean(userId),
     reach,
     createdAt: createdAt.toISOString(),
+    movedAt: slotMoves && o.status === "NEW" ? updatedAt.toISOString() : null,
     acceptedAt: acceptedAt?.toISOString() ?? null,
     readyAt: readyAt?.toISOString() ?? null,
     completedAt: completedAt?.toISOString() ?? null,
@@ -1770,14 +1848,18 @@ export async function getOrderBoard(storeId: string) {
   const now = new Date();
   // pelas datas da etapa, não por updatedAt: limpar o histórico ou ligar o pedido à conta também mexe nele
   const recent = { gte: new Date(now.getTime() - 12 * 3_600_000) };
-  const list = (where: Prisma.OrderWhereInput) =>
-    db.order.findMany({ where: { storeId, channel: "APP", ...where }, orderBy: { createdAt: "desc" }, take: 150, select: boardSelect });
-  // cada parte com o seu limite: muito Pix por conferir não pode tirar do quadro um pedido por fazer
-  const [open, done] = await Promise.all([
-    list({ status: { in: OPEN_ORDER_STATUS } }),
+  const list = (where: Prisma.OrderWhereInput, orderBy: Prisma.OrderOrderByWithRelationInput = { createdAt: "desc" }) =>
+    db.order.findMany({ where: { storeId, channel: "APP", ...where }, orderBy, take: 150, select: boardSelect });
+  // o dia de ontem cobre qualquer fuso; o horário passado e não concluído fica com os pedidos comuns
+  const day = slotDay(now, -1);
+  // cada parte com o seu limite: muito Pix por conferir não pode tirar do quadro um pedido por fazer, nem uma agenda
+  // cheia de horários lá na frente (o cliente marca com até 60 dias) o atendimento de hoje, marcado há semanas
+  const [open, booked, done] = await Promise.all([
+    list({ status: { in: OPEN_ORDER_STATUS }, OR: [{ status: { not: "ACCEPTED" } }, { slotMinutes: null }, { slotMinutes: { lte: 0 } }, { preferredSlot: null }, { preferredSlot: { lt: day } }] }),
+    list({ status: "ACCEPTED", slotMinutes: { gt: 0 }, preferredSlot: { gte: day } }, { preferredSlot: "asc" }),
     list({ status: { notIn: OPEN_ORDER_STATUS }, OR: [{ completedAt: recent }, { cancelledAt: recent }, { paidAt: recent }, donePixToCheck(now)] }),
   ]);
-  return toBoardList([...open, ...done].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()), storeId);
+  return toBoardList([...open, ...booked, ...done].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()), storeId);
 }
 
 export async function getBoardOrder(storeId: string, orderId: string) {

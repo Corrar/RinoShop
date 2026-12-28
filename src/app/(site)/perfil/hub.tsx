@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { BarChart3, Bike, ChevronRight, CircleHelp, Lock, LogOut, MapPin, Pencil, Smartphone, Store, UserRound, UsersRound } from "lucide-react";
+import { BarChart3, Bike, CalendarDays, ChevronRight, CircleHelp, Lock, LogOut, MapPin, Pencil, Smartphone, Store, UserRound, UsersRound } from "lucide-react";
 import { logout } from "@/app/(auth)/actions";
 import { Mascot } from "@/components/brand/mascot";
 import { StoreLogo } from "@/components/brand/store-visuals";
@@ -46,6 +46,7 @@ export function YouTab({
   gifts,
   storeLink,
   courier,
+  agenda,
 }: {
   user: CurrentUser;
   counts: Counts;
@@ -60,6 +61,8 @@ export function YouTab({
   storeLink: boolean;
   /** já tem cadastro na rede de motoboys */
   courier: boolean;
+  /** o próximo horário marcado, escrito (null = nenhum) */
+  agenda: string | null;
 }) {
   const progress = profileProgress({ name: user.name, phone: user.phone, favorites: counts.favorites, reviews: counts.reviewCount, completed });
   const shortcuts = profileShortcuts({ orders: counts.orderCount, favorites: counts.favorites, reviews: counts.reviewCount });
@@ -111,6 +114,19 @@ export function YouTab({
           </Link>
         ))}
       </nav>
+
+      {agenda && (
+        <Link href="/agenda" data-wide className="glass glass-still glass-touch flex min-w-0 items-center gap-3 rounded-[22px] p-3 sm:gap-3.5 sm:rounded-[24px] sm:p-4">
+          <span aria-hidden className="grid size-[44px] shrink-0 place-items-center rounded-[14px] bg-coral/[.13] text-coral-deep">
+            <CalendarDays className="size-[21px]" />
+          </span>
+          <span className="grid min-w-0 flex-1 leading-tight">
+            <b className="text-[14.5px] font-semibold tracking-[-0.01em] text-ink sm:text-[16px]">Minha agenda</b>
+            <span className="mt-0.5 line-clamp-2 text-[12.5px] leading-snug text-fg-2 sm:text-[13px]">{agenda}</span>
+          </span>
+          <ChevronRight className="size-5 shrink-0 text-fg-3" aria-hidden />
+        </Link>
+      )}
 
       {panels.length > 0 && (
         <nav aria-label="Seus painéis" className={cn("grid gap-2 sm:gap-3", panels.length > 1 && "grid-cols-2")}>
@@ -172,6 +188,7 @@ export function YouTab({
         <span aria-hidden className="pf-stage-2" />
         <Group title="Conta">
           <RowLink href="/perfil?aba=dados" icon={<UserRound />} title="Dados da conta" hint={shownPhone(user.phone) || "Nome e WhatsApp"} />
+          {!agenda && <RowLink href="/agenda" icon={<CalendarDays />} title="Minha agenda" hint="Seus horários marcados" />}
           <RowLink href="/perfil?aba=enderecos" icon={<MapPin />} title="Endereços" hint={addresses === 0 ? "Nenhum salvo ainda" : addresses === 1 ? "1 salvo" : `${addresses} salvos`} />
           <RowLink href="/perfil?aba=seguranca" icon={<Lock />} title="Segurança" hint="Senha, aparelhos e exclusão" />
           <RowLink href="/perfil?aba=atividade" icon={<BarChart3 />} title="Atividade" hint="Suas compras e avaliações" />

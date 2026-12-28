@@ -5,8 +5,11 @@ import { hashPassword } from "./auth";
 import { OPEN_ORDER_STATUS } from "./constants";
 import { announce } from "./courier/notify";
 import { eraseCourier } from "./courier/purge";
+import { LIVE_ENROLL_STATUS } from "./enrollment";
+import { goodbyeEnrollments } from "./enrollment-notify";
 import { markHashes, saveMarks } from "./erased-marks";
 import { deactivateWalletCards, inBackground } from "./google-wallet-sync";
+import { seatFreed } from "./lesson-pilot";
 import { retryLockConflict } from "./lock-retry";
 import { recalcStoreRating } from "./ratings";
 import { deleteUpload } from "./storage";
@@ -66,6 +69,7 @@ function buyerMarks(user: { email: string; phone: string | null }, orders: reado
  *   acompanhamento. As respostas também saem do link da agenda (.ics), que lê o mesmo JSON.
  * - Fica por 12 meses um código embaralhado (lib/erased-marks.ts) do e-mail e do WhatsApp, por loja em que a pessoa
  *   comprou e por cupom de uma vez que usou: refazer a conta não repete o cupom. Ele não mostra o dado.
+ * - Matrículas e aulas saem inteiras. As da loja que sai também: quem estava em andamento é avisado antes.
  * - Favoritas, avaliações, cartões fidelidade, aparelhos de aviso, logins com Google/Apple
  *   e links de senha vão embora.
  * - Motoboy da rede: dias futuros desmarcados (a loja é avisada), cadastro, foto e CPF apagados. Contrato fechado
@@ -128,6 +132,8 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
   // conta sem loja some de vez; com loja, a linha fica sem nenhum dado pessoal
   const unusable = storeIds.length ? await hashPassword(randomUUID()) : "";
 
+  // lido antes: as matrículas da loja somem junto com a conta, e o aviso sai depois
+  const goodbye = await goodbyeEnrollments(storeIds);
   // cartões na Carteira do Google ficam inativos antes de os cartões sumirem do banco (nunca lança)
   await deactivateWalletCards({ userId });
   const erased = await retryLockConflict(() => db.$transaction(async (tx) => {
@@ -152,6 +158,7 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
       ...(await tx.pushSubscription.findMany({ where: { userId }, ...mine })),
       ...(await tx.orderWatch.findMany({ where: { orderId: { in: ids } }, ...mine })),
       ...(await tx.quoteWatch.findMany({ where: { quote: { userId } }, ...mine })),
+      ...(await tx.enrollmentWatch.findMany({ where: { enrollment: { userId } }, ...mine })),
       ...(opts.endpoint ? [{ endpoint: opts.endpoint }] : []),
     ].map((d) => d.endpoint);
     if (devices.length) {
@@ -189,6 +196,9 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
 
     // pedidos de orçamento: saem inteiros, com as fotos (não são venda, não há o que guardar)
     await tx.quote.deleteMany({ where: { userId } });
+    // matrículas e experimentais também, com as aulas marcadas: a vaga abre para quem está na espera
+    const seats = await tx.enrollment.findMany({ where: { userId, kind: "ENROLL", classId: { not: null }, status: { in: LIVE_ENROLL_STATUS } }, distinct: ["classId"], select: { classId: true } });
+    await tx.enrollment.deleteMany({ where: { userId } });
 
     // equipe de loja: perde o acesso e o nome sai do histórico das entregas.
     // a pessoa é travada antes dos pedidos, na ordem de quem entrega um pedido a ela (assignCourier)
@@ -228,6 +238,12 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
       await tx.order.updateMany({ where: { storeId: { in: storeIds }, pixKey: { not: null } }, data: { pixKey: null } });
       // o parecer da verificação cita nome, documento e contatos do dono
       await tx.storeVerification.deleteMany({ where: { storeId: { in: storeIds } } });
+      // o recado de um bloqueio ou de um horário fixo pode ter o nome de um cliente
+      await tx.agendaBlock.deleteMany({ where: { storeId: { in: storeIds } } });
+      await tx.agendaWeekly.deleteMany({ where: { storeId: { in: storeIds } } });
+      // quem se matriculou na escola (nome, telefone, responsável) e quem dava as aulas
+      await tx.enrollment.deleteMany({ where: { storeId: { in: storeIds } } });
+      await tx.courseClass.updateMany({ where: { storeId: { in: storeIds } }, data: { teacher: "" } });
       // garagem: cada veículo guarda o nome e o WhatsApp de quem negocia
       await tx.vehicle.deleteMany({ where: { storeId: { in: storeIds } } });
       await tx.addonGroup.deleteMany({ where: { storeId: { in: storeIds } } });
@@ -255,14 +271,16 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
       });
     }
     for (const storeId of new Set(reviewed.map((r) => r.storeId))) await recalcStoreRating(tx, storeId);
-    return { late: 0, ids, dayIds };
+    return { late: 0, ids, dayIds, classIds: seats.map((e) => e.classId as string) };
   }));
   if (erased.late) {
     // a loja dela já saiu do ar: quem depende dela é avisado mesmo com a conta esperando o pedido
     if (storeIds.length) inBackground(() => finishStoreRemoval(storeIds, cancelledOrders));
     return stillOpen(erased.late);
   }
-  const { ids: anonymizedOrders = [], dayIds = [] } = erased;
+  const { ids: anonymizedOrders = [], dayIds = [], classIds = [] } = erased;
+  if (storeIds.length) inBackground(goodbye);
+  if (classIds.length) inBackground(async () => void (await Promise.all(classIds.map((id) => seatFreed(id)))));
   // a loja fica sabendo que o motoboy combinado saiu
   for (const dayId of dayIds) announce({ kind: "DAY_CANCELLED", dayId });
   // fotos das avaliações: os arquivos saem junto com elas

@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { bagWhere } from "./app-orders";
 import { listingStoreWhere } from "@/lib/city";
 import { loyaltyRules } from "@/lib/loyalty";
 import { heldCardWhere, loyaltyLookSelect, loyaltyStoreSelect, rewardProductSelect, toRewardProduct } from "@/lib/loyalty-server";
@@ -22,7 +23,7 @@ export async function getCardOffers(userId: string, city: ServedCity): Promise<C
           staff: { none: { userId, ...activeStaff() } },
           loyaltyCards: { none: { userId, ...heldCardWhere } },
           // a regra de takesAppOrders
-          products: { some: { requiresPrescription: false } },
+          products: { some: bagWhere },
         },
       ],
     },

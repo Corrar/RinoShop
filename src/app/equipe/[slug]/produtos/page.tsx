@@ -7,6 +7,8 @@ import { requireUser } from "@/lib/auth";
 import { parseOptionGroups } from "@/lib/cart";
 import { db } from "@/lib/db";
 import { countNewOrders } from "@/lib/orders";
+import { getEnrollmentDesk } from "@/lib/enrollments";
+import { enrollmentTab } from "@/lib/queries/enrollment-tab";
 import { getQuoteDesk } from "@/lib/queries/quote-desk";
 import { memberOf } from "@/lib/staff";
 import { AvailabilityToggle } from "@/components/painel/availability-toggle";
@@ -28,7 +30,7 @@ export default async function TeamProductsPage({ params, searchParams }: PagePro
   const m = await memberOf(user.id, slug, "ATTENDANT");
   if (!m) redirect("/equipe");
   const { store } = m;
-  const [products, newCount, quotes, groups] = await Promise.all([
+  const [products, newCount, quotes, groups, enrollments, enrollTab] = await Promise.all([
     db.product.findMany({
       where: { storeId: store.id },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
@@ -37,6 +39,8 @@ export default async function TeamProductsPage({ params, searchParams }: PagePro
     countNewOrders(store.id),
     getQuoteDesk(store.id),
     listAddonGroups(store.id),
+    getEnrollmentDesk(store.id),
+    enrollmentTab(store.id),
   ]);
   const sections = [...new Set(products.map((p) => p.section))];
   // grupo que nenhum item usa não aparece para o cliente: aqui só atrapalharia
@@ -45,10 +49,10 @@ export default async function TeamProductsPage({ params, searchParams }: PagePro
   const missing = addons.reduce((n, g) => n + g.choices.filter((c) => c.off).length, 0);
   return (
     <>
-      <OrderAlert initialCount={newCount} slug={store.slug} lastNumber={store.orderSeq} quotes={quotes} team={store.slug} />
+      <OrderAlert initialCount={newCount} slug={store.slug} lastNumber={store.orderSeq} quotes={quotes} enrollments={enrollments} team={store.slug} />
       <TeamHeader store={store} subtitle={`${m.name} · Atendente`} />
       <AutoPrint slug={store.slug} {...printStore(store)} team={store.slug} />
-      <TeamTabs slug={store.slug} active="produtos" newCount={newCount} newQuotes={quotes.newQuotes} />
+      <TeamTabs slug={store.slug} active="produtos" newCount={newCount} newQuotes={quotes.newQuotes} enrollments={enrollTab} />
       <div className="mx-auto grid max-w-[640px] grid-cols-[minmax(0,1fr)] gap-6">
         {addons.length > 0 && (
           <nav aria-label="O que marcar" className="-mb-2 flex gap-2">

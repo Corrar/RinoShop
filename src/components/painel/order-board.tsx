@@ -6,7 +6,7 @@ import { splitChoiceNote } from "@/lib/choice-ask";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, BellOff, BellRing, Bike, Check, ChefHat, Clock, PackageCheck, Pause, Play, Store as StoreIcon, Volume2, VolumeX } from "lucide-react";
+import { Bell, BellOff, BellRing, Bike, CalendarCheck, Check, ChefHat, Clock, PackageCheck, Pause, Play, Store as StoreIcon, Volume2, VolumeX } from "lucide-react";
 import { MINUTES_PER_DAY, acceptDayChoices, daysText, etaText, isDaysEta } from "@/lib/made-to-order";
 import { advanceOrderAction, assignCourierAction, cancelOrderAction, deleteOrderAction, savePushSubscription, sendTestPush, setAcceptingOrders, setPixPaidAction, weighOrderAction } from "@/app/painel/pedidos/actions";
 import { changeShort } from "@/lib/change-for";
@@ -24,17 +24,19 @@ import { needsWeighing } from "@/lib/measure";
 import { byWeight, canReweigh } from "@/lib/weigh-view";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { useLocalStore } from "@/components/site/cart/local-store";
+import type { EnrollmentDesk } from "@/lib/enrollments";
 import type { QuoteDesk } from "@/lib/queries/quote-desk";
 import { useBackToClose } from "@/components/ui/use-back-to-close";
 import { dropOpenParam } from "./back-to-close";
 import { titleOnLeave } from "./board-open";
-import { boardTitle, etaPrompt, keepTitle, readyMessage } from "./order-board-text";
+import { boardOrder, boardTitle, bookedNote, etaPrompt, keepTitle, readyMessage } from "./order-board-text";
 import { raiseSeen } from "./order-seen";
 import { calledStore, dueToCall } from "./prep-call";
 import { pollOutcome } from "./poll-outcome";
 import { feedOrders } from "./printer/state";
 import { onOpenOrder } from "./printer/open-here";
 import { PrinterPill } from "./printer/printer-pill";
+import { announceEnrollment, seedEnrollments } from "./enrollments-alert";
 import { announceQuote, seedQuotes } from "./quotes-alert";
 import { iosNeedsInstall, notificationsSupported, notify, playChime, pushSupported, soundBlocked, soundStore, subscribePush, unlockSound } from "./order-sound";
 import { ETAS, PAY, ago, doneSummary, hhmm, pixBadge } from "./order-format";
@@ -55,6 +57,8 @@ const COLUMNS: { key: Column; title: string; short: string; empty: string; tone:
   { key: "ACCEPTED", title: "Em preparo", short: "Em preparo", empty: "Nada em preparo.", tone: "bg-amber", icon: <ChefHat /> },
   { key: "READY", title: "Prontos / a caminho", short: "Prontos", empty: "Nada pronto ou em entrega.", tone: "bg-mint", icon: <Bike /> },
 ];
+/** serviço não prepara nada antes: a coluna do meio é de quem já está confirmado */
+const SERVICE_COLUMNS = COLUMNS.map((c) => (c.key === "ACCEPTED" ? { ...c, title: "Confirmados", short: "Confirmados", empty: "Nenhum atendimento confirmado.", icon: <CalendarCheck /> } : c));
 // cada ciclo é leve: o servidor só manda a lista quando algo mudou (versão)
 const POLL_VISIBLE = 8000;
 const POLL_HIDDEN = 15000;
@@ -83,12 +87,14 @@ export function OrderBoard({
   callCourier,
   team,
   quotes,
+  enrollments,
   doors = 0,
 }: {
   /** motoboys que chegaram e esperam a conferência na porta quando a página foi montada: mudou, a faixa e o menu atualizam */
   doors?: number;
   /** orçamentos da loja quando a página foi montada: o quadro também avisa quando chega um */
   quotes: QuoteDesk;
+  enrollments: EnrollmentDesk;
   /** entregadores da equipe (com acesso aceito): escolhidos no pedido de entrega */
   couriers?: { id: string; name: string; until?: string }[];
   /** loja na rede de motoboys, só para o dono: "Chamar motoboy" no pedido sem entregador */
@@ -147,10 +153,15 @@ export function OrderBoard({
   const request = useRef(0);
   const pushOn = useRef(false);
   const quotesVersion = useRef(quotes.quotesVersion);
+  const enrollmentsVersion = useRef(enrollments.enrollmentsVersion);
   useEffect(() => {
     quotesVersion.current = quotes.quotesVersion;
   }, [quotes.quotesVersion]);
   useEffect(() => seedQuotes(slug, quotes.newestQuote), [slug, quotes.newestQuote]);
+  useEffect(() => {
+    enrollmentsVersion.current = enrollments.enrollmentsVersion;
+  }, [enrollments.enrollmentsVersion]);
+  useEffect(() => seedEnrollments(slug, enrollments.newestEnrollment), [slug, enrollments.newestEnrollment]);
   useEffect(() => {
     pushOn.current = push === "on";
   }, [push]);
@@ -190,7 +201,7 @@ export function OrderBoard({
         return;
       }
       if (outcome === "retry") throw new Error(String(r.status));
-      const data = (await r.json()) as QuoteDesk & { unchanged?: true; doors: number; version?: string; orders: BoardOrder[]; acceptingOrders: boolean; pausedUntil?: string | null };
+      const data = (await r.json()) as QuoteDesk & EnrollmentDesk & { unchanged?: true; doors: number; version?: string; orders: BoardOrder[]; acceptingOrders: boolean; pausedUntil?: string | null };
       if (mine !== request.current) return;
       setOffline(false);
       version.current = data.version ?? null;
@@ -211,11 +222,14 @@ export function OrderBoard({
       }
       // orçamento toca uma vez, sem o alarme repetido de pedido
       announceQuote(slug, data.newestQuote, team);
+      announceEnrollment(slug, data.newestEnrollment, team);
       const quotesMoved = data.quotesVersion !== quotesVersion.current;
       quotesVersion.current = data.quotesVersion;
+      const enrollmentsMoved = data.enrollmentsVersion !== enrollmentsVersion.current;
+      enrollmentsVersion.current = data.enrollmentsVersion;
       const doorsMoved = data.doors !== lastDoors.current;
       lastDoors.current = data.doors;
-      if (fresh.length || quotesMoved || doorsMoved) router.refresh(); // contadores do menu e das abas
+      if (fresh.length || quotesMoved || enrollmentsMoved || doorsMoved) router.refresh(); // contadores do menu e das abas
     } catch {
       if (mine === request.current) setOffline(true);
     }
@@ -346,7 +360,7 @@ export function OrderBoard({
     }
     let res: Awaited<ReturnType<typeof advanceOrderAction>>;
     try {
-      res = await advanceOrderAction({ orderId: o.id, from: o.status, eta: eta ?? null });
+      res = await advanceOrderAction({ orderId: o.id, from: o.status, eta: eta ?? null, seen: { slot: o.preferredSlot, pro: o.professionalName } });
     } catch (e) {
       reportActionFailure(e);
       version.current = null;
@@ -502,10 +516,10 @@ export function OrderBoard({
   const byCol = useMemo(() => {
     const m: Record<Column, BoardOrder[]> = { NEW: [], ACCEPTED: [], READY: [] };
     for (const o of orders) if (o.status in m) m[o.status as Column].push(o);
-    // mais antigo primeiro: quem espera há mais tempo fica no topo
-    for (const k of Object.keys(m) as Column[]) m[k].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    for (const k of Object.keys(m) as Column[]) m[k].sort((a, b) => boardOrder(a) - boardOrder(b));
     return m;
   }, [orders]);
+  const columns = service ? SERVICE_COLUMNS : COLUMNS;
   const done = orders.filter((o) => o.status === "COMPLETED" || o.status === "CANCELLED");
 
   const pill =
@@ -642,12 +656,12 @@ export function OrderBoard({
         className="lg:hidden"
         value={tab}
         onSelect={(k) => setTab(k as Column)}
-        items={COLUMNS.map((c) => ({ key: c.key, label: c.short, count: byCol[c.key].length, alert: c.key === "NEW" }))}
+        items={columns.map((c) => ({ key: c.key, label: c.short, count: byCol[c.key].length, alert: c.key === "NEW" }))}
       />
 
       {/* colunas */}
       <div className="grid items-start gap-5 lg:grid-cols-3">
-        {COLUMNS.map((c) => (
+        {columns.map((c) => (
           <section key={c.key} className={cn("grid grid-cols-[minmax(0,1fr)] gap-3", tab !== c.key && "max-lg:hidden")}>
             <h2 className="flex items-center gap-2 px-1 text-[18px] font-semibold tracking-[-0.01em] text-ink max-lg:sr-only">
               <span className={cn("size-2 rounded-full", c.tone)} aria-hidden />
@@ -765,11 +779,14 @@ function OrderCard({
   const scheduled = isScheduled(o);
   const due = scheduled && scheduleDue(o, new Date(now));
   const late = orderLate(o, new Date(now));
+  // atendimento confirmado: vale a situação dele, não há quanto tempo o pedido chegou
+  const booked = bookedNote(o, new Date(now));
   // com hora marcada ou para outro dia não há previsão a escolher
   const withEta = takesEta(o, new Date(now));
   const shown = o.items.slice(0, 3);
   const more = o.items.length - shown.length;
-  const next = orderNextLabel(o.status, o.mode, service);
+  const timed = service && Boolean(o.preferredSlot);
+  const next = orderNextLabel(o.status, o.mode, service, timed);
 
   async function run(eta?: number) {
     setBusy(true);
@@ -785,16 +802,23 @@ function OrderCard({
       <button type="button" onClick={onOpen} className="block w-full text-left">
         <div className="flex items-center gap-2">
           <b className="text-[17px] font-bold tracking-[-0.01em] tabular-nums text-ink">{orderNumber(o.number)}</b>
-          <span className={cn("inline-flex items-center gap-1 text-[13px]", late ? "font-semibold text-coral" : "text-fg-3")}>
-            <Clock className="size-3.5" /> {ago(o.createdAt, now, o.tz)}
+          <span className={cn("inline-flex min-w-0 items-center gap-1 text-[13px]", late ? "font-semibold text-coral" : "text-fg-3")}>
+            {booked && !booked.late ? <CalendarCheck className="size-3.5 shrink-0 text-mint" /> : <Clock className="size-3.5 shrink-0" />}
+            {/* uma linha só: em coluna estreita sobra "Confirmado" */}
+            <span className="h-5 overflow-hidden leading-5">{booked ? booked.text : ago(o.movedAt ?? o.createdAt, now, o.tz)}</span>
           </span>
-          <TagPill size="sm" muted className="ml-auto gap-1 [&_svg]:size-3.5">
+          <TagPill size="sm" muted className="ml-auto shrink-0 gap-1 [&_svg]:size-3.5">
             {o.mode === "DELIVERY" ? <Bike /> : <StoreIcon />}
             {o.mode === "DELIVERY" ? (service ? "No endereço" : "Entrega") : o.mode === "PICKUP" ? (service ? "No local" : "Retirada") : "Combinar"}
           </TagPill>
         </div>
         <div className="mt-2 flex items-center gap-2">
           <p className="min-w-0 flex-1 truncate text-[16px] font-semibold tracking-[-0.01em] text-ink">{o.customerName}</p>
+          {o.movedAt && (
+            <TagPill size="sm" className="shrink-0">
+              Remarcado
+            </TagPill>
+          )}
           {lead && (
             <TagPill size="sm" className="shrink-0 gap-1 [&_svg]:size-3.5">
               <PackageCheck /> Encomenda
@@ -895,8 +919,8 @@ function OrderCard({
             onClick={() => run((withEta && eta) || undefined)}
             className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-ink text-[15px] font-semibold text-on-ink transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-60"
           >
-            {lead ? <PackageCheck className="size-[18px]" /> : <ChefHat className="size-[18px]" />}
-            {busy ? "Aceitando…" : withEta && eta ? `${lead ? "Aceitar encomenda" : "Aceitar"} · ${etaChip(eta)}` : scheduled ? "Aceitar agendamento" : "Aceitar pedido"}
+            {lead ? <PackageCheck className="size-[18px]" /> : timed ? <CalendarCheck className="size-[18px]" /> : service ? <Check className="size-[18px]" /> : <ChefHat className="size-[18px]" />}
+            {busy ? "Aceitando…" : withEta && eta ? `${lead ? "Aceitar encomenda" : "Aceitar"} · ${etaChip(eta)}` : scheduled && !timed ? "Aceitar agendamento" : next}
           </button>
         </div>
       ) : (

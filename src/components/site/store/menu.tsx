@@ -18,6 +18,8 @@ import { ItemArt } from "@/components/site/item-art";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { SectionTabs, type SectionTab } from "@/components/site/section-tabs";
 import { Emoji } from "@/components/brand/emoji";
+import { CourseCardPrice } from "./course-card";
+import { courseMonthly, isCourseItem } from "./course-text";
 import { OffBadge, PriceTag } from "./product-bits";
 import { Sheet } from "./sheet";
 import { CATALOG_ANCHOR, type MenuProduct, type MenuSection } from "./types";
@@ -78,6 +80,7 @@ export function StoreMenu({ title }: { title: string }) {
   const { products, store, enabled, openProduct, qtyByProduct, add, toast: pageToast } = useStorePage();
   /** o "+" de produto simples: 1 na sacola, sem abrir a ficha (com adicionais, abre a ficha) */
   const quickAddOf = (p: MenuProduct) => {
+    if (isCourseItem(p)) return undefined;
     // fora do dia ou horário de venda com a loja aberta: a ficha explica quando dá para pedir
     if (p.offHours && !closedByHours(store)) return undefined;
     // o que vem no combo não é escolha: sem outra opção, o "+" põe direto
@@ -92,6 +95,8 @@ export function StoreMenu({ title }: { title: string }) {
       if (add(p.id, 1, "", [], undefined, flies) && flies) flyToCart(from);
     };
   };
+  // curso não vai para a sacola: sem o "+"
+  const canAdd = (p: MenuProduct) => enabled && !isCourseItem(p) && !(p.offHours && !closedByHours(store));
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [active, setActive] = useState<string | null>(null);
@@ -270,7 +275,7 @@ export function StoreMenu({ title }: { title: string }) {
           {title}
         </h2>
         <span className="text-[12.5px] text-fg-2 sm:text-[13px]">
-          {products.length} {products.length === 1 ? "item" : "itens"}
+          {products.length} {store.school ? (products.length === 1 ? "curso" : "cursos") : products.length === 1 ? "item" : "itens"}
         </span>
       </div>
 
@@ -376,7 +381,7 @@ export function StoreMenu({ title }: { title: string }) {
           <ul className="stagger grid grid-cols-3 gap-x-2.5 gap-y-4 sm:grid-cols-4 sm:gap-x-3 sm:gap-y-5 lg:grid-cols-5">
             {highlights.map((p) => (
               <li key={p.id} className="min-w-0">
-                <FeaturedCard p={p} qty={qtyByProduct.get(p.id) ?? 0} canAdd={enabled && !(p.offHours && !closedByHours(store))} onOpen={() => openProduct(p.id)} onQuickAdd={enabled ? quickAddOf(p) : undefined} fluid />
+                <FeaturedCard p={p} qty={qtyByProduct.get(p.id) ?? 0} canAdd={canAdd(p)} onOpen={() => openProduct(p.id)} onQuickAdd={enabled ? quickAddOf(p) : undefined} fluid />
               </li>
             ))}
           </ul>
@@ -393,7 +398,7 @@ export function StoreMenu({ title }: { title: string }) {
                 key={p.id}
                 p={p}
                 qty={qtyByProduct.get(p.id) ?? 0}
-                canAdd={enabled && !(p.offHours && !closedByHours(store))}
+                canAdd={canAdd(p)}
                 onOpen={() => openProduct(p.id)}
                 onQuickAdd={enabled ? quickAddOf(p) : undefined}
               />
@@ -414,7 +419,7 @@ export function StoreMenu({ title }: { title: string }) {
                   key={p.id}
                   p={p}
                   qty={qtyByProduct.get(p.id) ?? 0}
-                  canAdd={enabled && !(p.offHours && !closedByHours(store))}
+                  canAdd={canAdd(p)}
                   onOpen={() => openProduct(p.id)}
                   onQuickAdd={enabled ? quickAddOf(p) : undefined}
                 />
@@ -589,7 +594,9 @@ function ProductRow({
             </p>
           )}
           <div className="mt-auto pt-1.5 sm:pt-2.5">
-            {p.available ? (
+            {p.available && p.course ? (
+              <CourseCardPrice price={p.price} offer={p.course} />
+            ) : p.available ? (
               <span className="flex flex-wrap items-baseline gap-x-2">
                 <PriceTag {...shownPrice(p)} />
                 {comboSaves(p) > 0 && <span className="text-[12px] font-semibold text-mint sm:text-[12.5px]">economize {money(comboSaves(p))}</span>}
@@ -663,15 +670,19 @@ function FeaturedCard({
           <AddBadge className={cn("absolute", fluid ? "bottom-1.5 right-1.5" : "bottom-2 right-2")} onAdd={onQuickAdd} />
         )}
       </ItemArt>
-      <span className="mt-1.5 flex flex-wrap items-center gap-x-1.5 sm:mt-2">
-        {/* coluna estreita: com preço por sabor vai só o menor ("a partir de R$ 60,00 o kg") */}
-        {(price.priceType === "FROM" || price.max) && <span className="text-[11.5px] text-fg-2 sm:text-[12px]">a partir de</span>}
-        <b className={cn("text-[14px] font-semibold tabular-nums sm:text-[15px]", promo || free ? "text-mint" : "text-ink")}>
-          {price.priceType === "QUOTE" ? "Sob orçamento" : free ? "Grátis" : money(unitPrice(price))}
-        </b>
-        {(price.unit || price.pack) && <span className="text-[11.5px] text-fg-2 sm:text-[12px]">{price.unit ? UNIT[price.unit].price : price.pack}</span>}
-        <OffBadge label={promoLabel(promo)} />
-      </span>
+      {p.course ? (
+        <b className="mt-1.5 text-[14px] font-semibold tabular-nums text-ink sm:mt-2 sm:text-[15px]">{courseMonthly(p.price)}</b>
+      ) : (
+        <span className="mt-1.5 flex flex-wrap items-center gap-x-1.5 sm:mt-2">
+          {/* coluna estreita: com preço por sabor vai só o menor ("a partir de R$ 60,00 o kg") */}
+          {(price.priceType === "FROM" || price.max) && <span className="text-[11.5px] text-fg-2 sm:text-[12px]">a partir de</span>}
+          <b className={cn("text-[14px] font-semibold tabular-nums sm:text-[15px]", promo || free ? "text-mint" : "text-ink")}>
+            {price.priceType === "QUOTE" ? "Sob orçamento" : free ? "Grátis" : money(unitPrice(price))}
+          </b>
+          {(price.unit || price.pack) && <span className="text-[11.5px] text-fg-2 sm:text-[12px]">{price.unit ? UNIT[price.unit].price : price.pack}</span>}
+          <OffBadge label={promoLabel(promo)} />
+        </span>
+      )}
       <span className="mt-0.5 line-clamp-2 text-[13px] leading-snug sm:text-[14px] text-ink">{p.name}</span>
     </button>
   );

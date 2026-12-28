@@ -24,6 +24,11 @@ export function sheetEntryDepth(state: unknown): number {
   return typeof v === "number" && v > 0 ? v : 0;
 }
 
+/** profundidade da entrada atual quando ela é das etapas de um formulário (0 = é a página ou uma janela) */
+export function stepsEntryDepth(state: unknown): number {
+  return state && typeof state === "object" && (state as Record<string, unknown>)[STEPS] ? sheetEntryDepth(state) : 0;
+}
+
 /** cria a entrada da janela que abriu; devolve a profundidade dela */
 export function pushSheetEntry(h: Hist, { steps = false }: { steps?: boolean } = {}): number {
   const depth = sheetEntryDepth(h.state) + 1;

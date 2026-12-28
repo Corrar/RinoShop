@@ -7,6 +7,7 @@ import { orderNumber } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { date } from "@/lib/format";
 import { DEFAULT_ZONE } from "@/lib/store-zone";
+import { slotText } from "@/lib/preferred-slot";
 import { estimateText } from "@/lib/price-type";
 import { useLocalStore } from "@/components/site/cart/local-store";
 import { myOrdersStore, trackingHref, type LocalOrder } from "@/components/site/cart/my-orders";
@@ -88,10 +89,15 @@ export function LocalOrders({
                   </span>
                   <small className="mt-1 flex min-w-0 items-center gap-2 text-[12px] sm:text-[12.5px] text-fg-2">
                     <span className="truncate">
-                      {orderNumber(o.number)} · {date(new Date(o.createdAt), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: o.tz ?? DEFAULT_ZONE })}
+                      {orderNumber(o.number)}
+                      {!status[o.id]?.bookedSlot && ` · ${date(new Date(o.createdAt), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: o.tz ?? DEFAULT_ZONE })}`}
                     </span>
                     <StatusPill now={status[o.id]} />
                   </small>
+                  {/* hora marcada: é o que a pessoa procura aqui, e não a hora em que pediu */}
+                  {status[o.id]?.bookedSlot && (
+                    <small className="mt-1 text-[12.5px] font-medium text-ink first-letter:uppercase sm:text-[13px]">{slotText(status[o.id]!.bookedSlot, undefined, { tz: status[o.id]!.tz })}</small>
+                  )}
                   {status[o.id]?.measured && <small className="mt-1 truncate text-[12px] sm:text-[12.5px] text-fg-2 first-letter:uppercase">{status[o.id]!.measured}</small>}
                 </span>
                 <ChevronRight className="size-[18px] sm:size-5 shrink-0 text-fg-3" />

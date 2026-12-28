@@ -101,6 +101,8 @@ export async function getWaitingOrders(storeId: string, now = new Date(), take =
       mode: true,
       total: true,
       createdAt: true,
+      slotMoves: true,
+      updatedAt: true,
       items: true,
       lines: { select: { name: true, qty: true, product: { select: { imageUrl: true } } } },
     },
@@ -115,7 +117,8 @@ export async function getWaitingOrders(storeId: string, now = new Date(), take =
       imageUrl: o.lines.find((l) => l.product?.imageUrl)?.product?.imageUrl ?? null,
       mode: o.mode,
       total: orderTotalText({ total: o.total, items }, true),
-      minutes: Math.max(0, Math.floor((now.getTime() - o.createdAt.getTime()) / 60_000)),
+      // remarcado volta a esperar o aceite: conta da troca
+      minutes: Math.max(0, Math.floor((now.getTime() - (o.slotMoves ? o.updatedAt : o.createdAt).getTime()) / 60_000)),
     };
   });
 }

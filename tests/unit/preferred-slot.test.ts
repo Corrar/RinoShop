@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanSlot, parseSlot, periodOver, slotDay, slotDays, slotPassed, slotText, SLOT_DAYS_AHEAD } from "@/lib/preferred-slot";
+import { BOOKING_DAYS_AHEAD, cleanSlot, parseSlot, periodOver, slotDay, slotDays, slotPassed, slotText, SLOT_DAYS_AHEAD } from "@/lib/preferred-slot";
 
 // quarta, 16/12/2026, 10h em São Paulo
 const NOW = new Date("2026-12-16T13:00:00Z");
@@ -33,6 +33,27 @@ describe("dia e horário preferido", () => {
     expect(cleanSlot("2026-13-45|MORNING", NOW)).toBeNull();
     expect(cleanSlot(null, NOW)).toBeNull();
     expect(cleanSlot(42, NOW)).toBeNull();
+  });
+
+  it("horário marcado: 60 dias, virando o mês e o ano; sem dizer nada, continuam os 14", () => {
+    const days = slotDays(NOW, undefined, BOOKING_DAYS_AHEAD);
+    expect(days).toHaveLength(60);
+    expect(new Set(days.map((d) => d.day)).size).toBe(60);
+    expect(days.slice(0, SLOT_DAYS_AHEAD)).toEqual(slotDays(NOW));
+    expect(days[16]).toEqual({ day: "2027-01-01", label: "Sex 01/01" });
+    expect(days[59]).toEqual({ day: "2027-02-13", label: "Sáb 13/02" });
+    expect(cleanSlot("2027-02-13|09:00", NOW, undefined, BOOKING_DAYS_AHEAD)).toBe("2027-02-13|09:00");
+    expect(cleanSlot("2027-02-14|09:00", NOW, undefined, BOOKING_DAYS_AHEAD)).toBeNull();
+    expect(cleanSlot("2026-12-29|09:00", NOW)).toBe("2026-12-29|09:00");
+    expect(cleanSlot("2026-12-30|09:00", NOW)).toBeNull();
+  });
+  it("o último dia é contado no relógio da loja: em MS o ano ainda não virou", () => {
+    // 00h30 de 01/01 em Brasília, 23h30 de 31/12 em MS
+    const newYear = new Date("2027-01-01T03:30:00Z");
+    const last = (tz?: "America/Campo_Grande") => slotDays(newYear, tz, BOOKING_DAYS_AHEAD).at(-1)!.day;
+    expect([last(), last("America/Campo_Grande")]).toEqual(["2027-03-01", "2027-02-28"]);
+    expect(cleanSlot("2027-03-01|09:00", newYear, undefined, BOOKING_DAYS_AHEAD)).toBe("2027-03-01|09:00");
+    expect(cleanSlot("2027-03-01|09:00", newYear, "America/Campo_Grande", BOOKING_DAYS_AHEAD)).toBeNull();
   });
 
   it("período de hoje que já acabou não vale ('Hoje, Manhã' às 21h)", () => {

@@ -13,6 +13,12 @@ import { parseComboItems } from "@/lib/combo";
 import { listComboChoices } from "@/lib/combo-server";
 import { parseSaleHours } from "@/lib/sale-hours";
 import { listAddonGroups } from "@/lib/addons-server";
+import { parseCourse } from "@/lib/course";
+import { panelClasses } from "@/lib/courses-server";
+import { lessonSchool } from "@/lib/queries/lesson-school";
+import { slotDay } from "@/lib/preferred-slot";
+import { storeZone } from "@/lib/store-zone";
+import { CourseClasses } from "@/components/painel/courses/classes";
 import { saveGroup } from "../adicionais/actions";
 import { deleteProduct, saveProduct } from "../actions";
 import { SavedToast } from "@/components/painel/limit-meter";
@@ -32,7 +38,14 @@ export default async function EditarProdutoPage({ params, searchParams }: PagePr
     select: { section: true },
   });
 
-  const [comboChoices, addons] = await Promise.all([listComboChoices(store.id, product.id), listAddonGroups(store.id)]);
+  const byClass = parseCourse(product.course)?.format === "CLASS";
+  const services = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
+  const [comboChoices, addons, classes, school] = await Promise.all([
+    listComboChoices(store.id, product.id),
+    listAddonGroups(store.id),
+    byClass ? panelClasses(store.id, product.id) : null,
+    services || product.course ? lessonSchool(store) : null,
+  ]);
   // item que não pode mais entrar no combo: o formulário mostra o nome para a loja tirar
   const comboItems = parseComboItems(product.comboItems);
   const lostIds = comboItems.map((i) => i.productId).filter((x) => !comboChoices.some((c) => c.id === x));
@@ -41,13 +54,17 @@ export default async function EditarProdutoPage({ params, searchParams }: PagePr
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+      {sp.salvo === "curso" && <SavedToast message="Curso salvo. Agora crie as turmas." />}
       {sp.salvo === "foto" && <SavedToast message="Foto salva. Agora este:" />}
       <PageHeader
         eyebrow={photoRound ? `Colocando fotos · ${missing === 1 ? "falta 1" : `faltam ${missing}`}` : "Produtos"}
         title={product.name}
         description={photoRound ? "Toque na caixa da foto, escolha a foto e salve. O app já abre o próximo." : "Altere o que precisar e salve."}
       />
+      {classes && <CourseClasses productId={product.id} initial={classes} today={slotDay(new Date(), 0, storeZone(store.state))} startOpen={sp.turmas === "nova"} pros={school?.pros ?? []} />}
       <ProductForm
+        classCount={classes?.length ?? 0}
+        school={school}
         action={saveProduct}
         deleteAction={deleteProduct.bind(null, product.id)}
         sections={sections.map((s) => s.section)}

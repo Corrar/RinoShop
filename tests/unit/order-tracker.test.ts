@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { measureOption } from "@/lib/measure";
 
-vi.mock("@/app/(site)/pedido/[id]/actions", () => ({ amIWatching: null, cancelMyOrder: null, unwatchMyOrder: null, watchMyOrder: null }));
+vi.mock("@/app/(site)/pedido/[id]/actions", () => ({ amIWatching: null, cancelMyOrder: null, moveMyOrder: null, unwatchMyOrder: null, watchMyOrder: null }));
 vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({ refresh() {} }) }));
 
 const { OrderTracker, clockRuns } = await import("@/components/site/order-tracker");
@@ -86,24 +86,72 @@ describe("loja sem WhatsApp ou fora do ar", () => {
 });
 
 describe("atendimento marcado", () => {
-  it("a linha do tempo mostra o dia marcado, não uma previsão em minutos", () => {
+  it("o cartão mostra o dia marcado, não uma previsão em minutos", () => {
     const more = { service: true, preferredSlot: "2026-12-21|09:00", slotMinutes: 60 };
     const html = screen("2026-12-17T20:03:00-03:00", 3, { more, snap: { status: "ACCEPTED", acceptedAt: "2026-12-17T23:01:00.000Z", etaMinutes: 30 } });
-    expect(html).toContain("Para segunda, 21/12, às 09:00 · 1h");
+    expect(html).toContain('Segunda, 21/12<span class="block tabular-nums">09:00 às 10:00');
     expect(html).not.toContain("Previsão");
   });
 
-  it("a tela aberta de um dia para o outro: amanhã vira hoje, em cima e embaixo, no relógio da loja", () => {
+  it("a tela aberta de um dia para o outro: amanhã vira hoje, no relógio da loja", () => {
     const more = { service: true, preferredSlot: "2026-12-18|19:00", slotMinutes: 60, professionalName: "Bia" };
     const accepted = { status: "ACCEPTED", acceptedAt: "2026-12-17T23:01:00.000Z" };
     const eve = screen("2026-12-17T23:30:00-03:00", 60, { more, snap: accepted });
-    expect(eve).toContain("Para amanhã, às 19:00 · com Bia · 1h");
-    expect(eve).toContain(">amanhã, às 19:00 · com Bia · 1h<");
+    expect(eve).toContain(">Amanhã<");
+    expect(eve).toMatch(/Com <b[^>]*>Bia</);
     const day = screen("2026-12-18T07:30:00-03:00", 540, { more, snap: accepted });
-    expect(day).toContain("Para hoje, às 19:00 · com Bia · 1h");
-    expect(day).not.toContain("amanhã");
+    expect(day).toContain(">Hoje<");
+    expect(day).not.toMatch(/amanhã/i);
     // em Três Lagoas ainda falta uma hora para a meia-noite
-    expect(screen("2026-12-18T00:30:00-03:00", 60, { more, snap: { ...accepted, tz: "America/Campo_Grande" } })).toContain("Para amanhã, às 19:00");
+    expect(screen("2026-12-18T00:30:00-03:00", 60, { more, snap: { ...accepted, tz: "America/Campo_Grande" } })).toContain(">Amanhã<");
+  });
+
+  const booked = { service: true, preferredSlot: "2026-12-18|19:00", slotMinutes: 60 };
+  const change = { until: "2026-12-18T10:00:00.000Z", movesLeft: 3, hours: 12 };
+  const born = { status: "ACCEPTED", acceptedAt: "2026-12-17T23:00:00.000Z", change };
+  const times = (html: string, text: string) => html.split(text).length - 1;
+
+  it("nasceu confirmado: diz isso, e remarca ou cancela até o prazo", () => {
+    const html = screen("2026-12-17T20:03:00-03:00", 3, { more: booked, snap: born });
+    expect(html).toContain("Confirmado");
+    expect(html).toContain("Horário confirmado");
+    expect(html).toContain("Dá para mudar até amanhã, às 07:00.");
+    expect(html).toContain("Remarcar");
+    expect(html).toContain("Cancelar horário");
+    expect(html).not.toContain("Cancelar pedido");
+    expect(html).not.toMatch(/aceit|preparando/);
+  });
+  it("prazo vencido: os botões saem e o WhatsApp entra no lugar, uma vez só", () => {
+    const html = screen("2026-12-18T07:01:00-03:00", 660, { more: booked, snap: born });
+    expect(html).toContain("O prazo para mudar por aqui terminou");
+    expect(html).not.toContain("Remarcar</button>");
+    expect(html).not.toContain("Cancelar horário");
+    expect(times(html, "Falar com a loja")).toBe(1);
+    const mute = screen("2026-12-18T07:01:00-03:00", 660, { more: booked, snap: born, store: { whatsapp: null } });
+    expect(mute).toContain("fale com a loja");
+    expect(mute).not.toContain("wa.me");
+  });
+  it("esperando a loja: um cancelar só; depois de remarcar, a espera conta do novo horário", () => {
+    const html = screen("2026-12-17T20:03:00-03:00", 3, { more: booked, snap: { change } });
+    expect(html).toContain("Esperando a loja confirmar");
+    expect(html).toContain("Cancelar horário");
+    expect(html).not.toContain("Cancelar pedido");
+    const moved = { change: { ...change, movesLeft: 2 }, updatedAt: "2026-12-17T23:01:00.000Z" };
+    const fresh = screen("2026-12-17T20:03:00-03:00", 3000, { more: booked, snap: moved });
+    expect(fresh).toContain("A loja recebeu o seu novo horário");
+    expect(fresh).not.toContain(ALARM);
+    expect(screen("2026-12-17T20:08:00-03:00", 3000, { more: booked, snap: moved })).toContain("A loja ainda não viu seu novo horário");
+  });
+  it("cancelado ou concluído: sem cartão, o horário fica no resumo", () => {
+    const html = screen("2026-12-17T20:03:00-03:00", 3, { more: booked, snap: { status: "CANCELLED", cancelledBy: "CUSTOMER" } });
+    expect(html).not.toContain("Seu horário");
+    expect(html).toContain("Marcado para");
+  });
+  it("sem hora marcada, nada muda: o cancelar de sempre", () => {
+    const html = screen("2026-12-17T20:03:00-03:00", 3, { more: { service: true, preferredSlot: "2026-12-18|AFTERNOON" } });
+    expect(html).toContain("Cancelar pedido");
+    expect(html).toContain("Aguardando a loja");
+    expect(html).not.toContain("Seu horário");
   });
 
   it("agendado: a linha do tempo e o resumo dizem o mesmo dia", () => {

@@ -51,7 +51,7 @@ export function placeRows<P extends { id: string; name: string; section: string 
  * gravação na mesma transação com a loja travada (sem passar do plano se rodar duas vezes
  * ao mesmo tempo).
  *
- * Item com preço por kg, quantidade ou sabor fica com o preço dele (keepsOwnPrice) e conta em `kept`, não em `updated`.
+ * Item com preço por kg, quantidade, sabor ou mês fica com o preço dele (keepsOwnPrice) e conta em `kept`, não em `updated`.
  *
  * `bySection` (foto): mesmo nome em outra seção é outro produto (regra em product-photo/names.ts).
  */
@@ -88,7 +88,7 @@ export async function writeImportRows(
     where: { storeId },
     // a mesma ordem da tela: com dois de nome igual, muda o que ela avisou
     orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
-    select: { id: true, name: true, section: true, sortOrder: true, requiresPrescription: true, price: true, promoPrice: true, priceType: true, options: true, measure: true },
+    select: { id: true, name: true, section: true, sortOrder: true, requiresPrescription: true, price: true, promoPrice: true, priceType: true, options: true, measure: true, course: true },
   });
   const byName = new Map(existing.map((p) => [normalize(p.name), p]));
   const spots = bySection ? placeRows(existing, rows) : null;

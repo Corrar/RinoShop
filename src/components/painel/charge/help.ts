@@ -1,8 +1,8 @@
-import type { ChargeMode } from "@/lib/charge-mode";
+import type { Way } from "./course";
 
 /* "Não sei, me ajude a escolher": até 3 perguntas simples, uma por vez, que levam a um jeito de cobrar. */
 
-export type HelpAnswer = { label: string; text?: string; go: ChargeMode | "next" };
+export type HelpAnswer = { label: string; text?: string; go: Way | "next" };
 export type HelpStep = { ask: string; hint: string; answers: readonly HelpAnswer[] };
 
 export const HELP: readonly HelpStep[] = [

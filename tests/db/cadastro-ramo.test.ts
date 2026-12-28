@@ -78,6 +78,11 @@ describe("ramo no cadastro", () => {
   it("dica presa de uma pesquisa antiga não vale para gráfica", async () => {
     expect((await signUp({ categoryIds: cats.servicos, storeName: "qa-foto Gráfica Rápida", serviceKind: "photo" })).serviceKind).toBe("install");
   });
+  it("escola e aulas entram em Outros serviços, pelo nome ou pela pesquisa, e não em Instalação", async () => {
+    expect((await signUp({ categoryIds: cats.servicos, storeName: "qa-foto Escola Exemplo" })).serviceKind).toBe("other");
+    await db.store.deleteMany({ where: { id: { in: stores.splice(0) } } });
+    expect((await signUp({ categoryIds: cats.servicos, serviceKind: "other" })).serviceKind).toBe("other");
+  });
   it("salão com dica de foto continua Beleza", async () => {
     expect((await signUp({ categoryIds: cats.beleza, serviceKind: "photo" })).serviceKind).toBe("beauty");
   });

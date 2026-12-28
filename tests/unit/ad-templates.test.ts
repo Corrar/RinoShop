@@ -66,6 +66,16 @@ describe("adTemplates: modelos prontos para o anúncio", () => {
     expect(first({ name: "Doce", price: 7500, options: [{ ...packs[0], choices: [{ id: "d", name: "Dúzia", price: 0 }] }] }).title).toBe(`Doce por ${money(7500)} a dúzia`);
   });
 
+  it("curso: a mensalidade nunca aparece como preço único, e o botão não fala em pedir", () => {
+    const course = { format: "CLASS" };
+    const first = (name: string, price = 25000) => adTemplates(store, [p({ name, price, course })], [])[0];
+    expect(first("Inglês")).toMatchObject({ title: "Inglês por R$\u00a0250/mês", ctaLabel: "Ver loja" });
+    // nome comprido: o "/mês" não pode ser o que fica de fora
+    expect(first("Inglês para adolescentes").title).toBe("Inglês para adolescentes por R$\u00a0250/mês");
+    expect(first("Inglês para adolescentes e adultos").title).toBe("Inglês para adolescentes e adultos");
+    expect(first("Inglês", 0).title).toBe("Inglês");
+  });
+
   it("sob orçamento com valor de referência não vira preço no anúncio", () => {
     const [t] = adTemplates(store, [p({ priceType: "QUOTE", price: 400, promoPrice: 300 })], []);
     expect(t).toMatchObject({ title: "Bolo de pote", subtitle: "Doces caseiros feitos todo dia", ctaLabel: "Ver loja" });

@@ -139,7 +139,7 @@ export function StoreNotice({ product: p, paused, schedulable }: { product: Menu
   const when = store.openLabel.startsWith("Abre") ? ` (${store.openLabel.toLowerCase()})` : "";
   const [title, text] =
     store.timeBooking && p.durationMin
-      ? ["Loja fechada agora, mas dá para marcar.", "Escolha o dia e o horário na sacola e envie: a loja confirma quando abrir."]
+      ? ["Loja fechada agora, mas dá para marcar.", store.autoBooking && p.priceType !== "QUOTE" ? "Escolha o dia e o horário na sacola." : "Escolha o dia e o horário na sacola e envie: a loja confirma quando abrir."]
       : p.priceType === "QUOTE"
         ? ["Loja fechada, mas o pedido de orçamento pode ir agora.", `A loja responde quando abrir${when}.`]
         : p.leadTimeDays && !neverOpens(store.openingHours)

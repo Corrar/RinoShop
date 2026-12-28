@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { ServiceQuestionsEditor } from "../service-questions-editor";
 import { PRICE, newId } from "./form";
 import type { PartProps } from "./price-fields";
-import { AddLink, Block, Price, Title, Wrong } from "./ui";
+import { AddLink, Block, Price, SwitchRow, Title, Wrong } from "./ui";
 
 const text = (label: string): Omit<ServiceQuestion, "id"> => ({ label, kind: "text", required: false });
 
@@ -99,16 +99,12 @@ export function QuoteReference({ form, change, trade, err, wire }: PartProps) {
   return (
     <Block label="Valor de referência">
       <input type="hidden" name="charge" value={wire} />
-      <label className="flex cursor-pointer items-center gap-3">
-        <span className="min-w-0 flex-1">
-          <span className="block text-[14px] font-semibold text-ink">Mostrar um valor de referência?</span>
-          <span className="mt-0.5 block text-[12.5px] leading-snug text-fg-2">Ex.: “a partir de {trade === "photo" ? money(80_000) : `${money(400)} cada`}”. O cliente já tem uma ideia.</span>
-        </span>
-        <input type="checkbox" role="switch" checked={on} onChange={(e) => change((f) => ({ ...f, quote: { ...f.quote, on: e.target.checked } }))} className="peer sr-only" />
-        <span aria-hidden className={cn("flex h-7 w-12 shrink-0 items-center rounded-full px-1 transition-colors peer-focus-visible:ring-4 peer-focus-visible:ring-ink/10", on ? "bg-ink" : "bg-raised")}>
-          <i className={cn("size-5 rounded-full bg-card shadow-key transition-transform", on && "translate-x-5")} />
-        </span>
-      </label>
+      <SwitchRow
+        title="Mostrar um valor de referência?"
+        hint={<>Ex.: “a partir de {trade === "photo" ? money(80_000) : `${money(400)} cada`}”. O cliente já tem uma ideia.</>}
+        on={on}
+        onChange={(v) => change((f) => ({ ...f, quote: { ...f.quote, on: v } }))}
+      />
       {on && (
         <div className="grid gap-1 border-t border-line pt-3">
           <div className="flex items-center gap-2.5">

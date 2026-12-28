@@ -94,6 +94,13 @@ describe("orderPixView", () => {
   it("cancelado sem Pix: nada a dizer", () => expect(orderPixView({ ...base, status: "CANCELLED" })).toBeNull());
   it("cancelado depois do aceite, sem 'Já paguei': o cliente pode ter pago, lembra a devolução", () =>
     expect(orderPixView({ ...base, status: "CANCELLED", acceptedAt: new Date() })).toMatchObject({ state: "CANCELLED", payload: null }));
+  it("horário trocado volta a esperar o aceite: quem já viu o código e cancelou também é lembrado; sem pesar, nunca viu", () => {
+    const moved = { ...base, acceptedAt: null, slotMoves: 1 };
+    expect(orderPixView({ ...moved, status: "NEW" })).toMatchObject({ state: "WAITING", payload: null });
+    expect(orderPixView({ ...moved, status: "CANCELLED" })).toMatchObject({ state: "CANCELLED", payload: null });
+    expect(orderPixView({ ...moved, status: "CANCELLED", slotMoves: 0 })).toBeNull();
+    expect(orderPixView({ ...moved, status: "CANCELLED", items: [{ priceType: "ABOUT" }] })).toBeNull();
+  });
 });
 
 describe("orderPixAmount", () => {

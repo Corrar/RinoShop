@@ -4,9 +4,9 @@ import { ArrowLeft, Check, ChevronRight, Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { chargeName, chargeOptions, type ChargeMode, type ChargeTrade } from "@/lib/charge-mode";
+import type { ChargeTrade } from "@/lib/charge-mode";
 import { cn } from "@/lib/utils";
-import { HELP } from "./help";
+import { helpSteps, wayName, wayOptions, type Way } from "./course";
 import { MODE_ICON } from "./ui";
 
 /** Seta redonda e título: nas telas do cadastro a seta volta uma etapa. `data-step`: recebe o foco quando a tela troca */
@@ -39,6 +39,7 @@ const Foot = ({ children }: { children: ReactNode }) => (
 export function ChargeQuestion({
   trade,
   value,
+  course = false,
   suggested,
   help,
   onPick,
@@ -49,25 +50,28 @@ export function ChargeQuestion({
   as,
 }: {
   trade: ChargeTrade;
-  value: ChargeMode | null;
+  value: Way | null;
+  /** o item já é curso: a opção aparece mesmo fora de serviço */
+  course?: boolean;
   /** o jeito que a ajuda achou: vem primeiro na lista, e a tela diz o nome dele */
-  suggested: ChargeMode | null;
+  suggested: Way | null;
   /** pergunta da ajuda na tela; null = a escolha */
   help: number | null;
-  onPick: (m: ChargeMode) => void;
+  onPick: (m: Way) => void;
   onHelp: () => void;
-  onAnswer: (go: ChargeMode | "next") => void;
+  onAnswer: (go: Way | "next") => void;
   onBack?: () => void;
   onContinue: () => void;
   as?: "h1" | "h2";
 }) {
-  const step = help == null ? null : HELP[help];
+  const steps = helpSteps(trade);
+  const step = help == null ? null : steps[help];
   if (step)
     return (
       <div key={help} className="grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-3">
         <StepHeader title={step.ask} sub={step.hint} onBack={onBack} as={as} />
         <p className="text-[12.5px] font-semibold text-fg-2">
-          Pergunta {help! + 1} de {HELP.length}
+          Pergunta {help! + 1} de {steps.length}
         </p>
         <div className="grid gap-2.5">
           {step.answers.map((a) => (
@@ -89,7 +93,7 @@ export function ChargeQuestion({
     );
 
   // no celular só cabem dois jeitos na tela: o da ajuda não pode ficar lá embaixo
-  const options = chargeOptions(trade);
+  const options = wayOptions(trade, course);
   const list = suggested ? [...options.filter((o) => o.mode === suggested), ...options.filter((o) => o.mode !== suggested)] : options;
   return (
     <div key="jeitos" className="grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-3">
@@ -98,7 +102,7 @@ export function ChargeQuestion({
         <p role="status" className="flex items-center gap-2 rounded-[14px] bg-sunken px-3 py-2.5 text-[13px] leading-snug text-fg">
           <Sparkles className="size-4 shrink-0" />
           <span>
-            Pelo que você contou, o seu jeito é <b className="font-semibold text-ink">{chargeName(suggested, trade)}</b>. Se preferir, escolha outro.
+            Pelo que você contou, o seu jeito é <b className="font-semibold text-ink">{wayName(suggested, trade)}</b>. Se preferir, escolha outro.
           </span>
         </p>
       )}
@@ -141,7 +145,7 @@ export function ChargeQuestion({
 }
 
 /** "Você cobra … · Trocar" */
-export const ChosenMode = ({ mode, name, onSwap }: { mode: ChargeMode; name: string; onSwap: () => void }) => (
+export const ChosenMode = ({ mode, name, onSwap }: { mode: Way; name: string; onSwap: () => void }) => (
   <button type="button" data-step onClick={onSwap} className="flex w-full items-center gap-3 rounded-[18px] border-[1.5px] border-ink bg-card px-3 py-2.5 text-left">
     <span className="grid size-9 shrink-0 place-items-center rounded-full bg-ink text-on-ink [&_svg]:size-[18px]">{MODE_ICON[mode]}</span>
     <span className="min-w-0 flex-1 text-[14px] leading-tight text-fg-2">
