@@ -487,8 +487,10 @@ function agreedOff(
     return { pct: 100, max: rewardType === "FIXED" ? (rewardAmount ?? 0) : (reward.product?.price ?? 0) };
   }
   if (deal) {
+    // entrega grátis: nada saiu dos itens, e a entrega não muda com o peso (repriceOrder)
+    if (deal.discountType === "DELIVERY") return null;
     // em %, é refeita com o peso certo: o que não participa fica fora da conta. Se só parte do que falta pesar
-    // participa (ou nada), e na promoção em reais, continua o valor combinado
+    // participa (ou nada), e nas promoções em reais, leve e pague e preço especial, continua o valor combinado
     const others = lines.filter((l) => !inDeal(deal, l));
     if (deal.discountType === "PERCENT" && !needsWeighing(others)) {
       const except = others.reduce((sum, l) => sum + l.lineTotal, 0);

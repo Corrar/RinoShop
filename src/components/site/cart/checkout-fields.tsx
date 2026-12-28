@@ -64,8 +64,10 @@ export function ModeCard({
   /** sacola com item sob encomenda: o prazo é em dias, não o tempo de entrega da loja */
   leadDays?: number | null;
 }) {
-  const { store, neighborhood, deliveryServed, quoteFee, feeRange } = useStorePage();
+  const { store, neighborhood, deliveryServed, quoteFee, feeRange, totals } = useStorePage();
   const delivery = m === "DELIVERY";
+  // a promoção do dia pagou a taxa deste pedido: igual ao resumo, riscada
+  const paid = delivery && active && totals.deal?.delivery ? totals.deliveryFee : null;
   const Icon = delivery ? Bike : StoreIcon;
   const zoned = store.deliveryZones.length > 0;
   const fee = !zoned ? store.deliveryFee : neighborhood && deliveryServed ? quoteFee : undefined;
@@ -96,10 +98,16 @@ export function ModeCard({
             key={i}
             className={cn(
               "mt-0.5 line-clamp-2 text-[12px] leading-snug",
-              delivery && i === sub.length - 1 && fee === 0 ? "text-mint" : "text-fg-2",
+              delivery && i === sub.length - 1 && (fee === 0 || paid) ? "text-mint" : "text-fg-2",
             )}
           >
-            {line}
+            {paid && i === sub.length - 1 ? (
+              <>
+                <s className="text-fg-3">{money(paid)}</s> Grátis
+              </>
+            ) : (
+              line
+            )}
           </span>
         ))}
       </span>
@@ -397,7 +405,7 @@ export function LoyaltyBlock() {
   const loyalty = store.loyalty;
   if (!loyalty || loyalty.isOwner) return null;
   const { rules, card, rewardProduct: prize, label } = loyalty;
-  const alone = coupon ? " · não soma com cupom" : bestDeal(deals, lines) ? " · não soma com a promoção" : "";
+  const alone = coupon ? " · não soma com cupom" : bestDeal(deals, lines, totals.dealFee) ? " · não soma com a promoção" : "";
 
   if (reward.available && reward.status === "UNAVAILABLE")
     return (

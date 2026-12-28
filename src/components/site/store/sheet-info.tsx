@@ -4,13 +4,14 @@ import type { ReactNode, RefObject } from "react";
 import { Clock, FileText, Moon, PackageCheck, PauseCircle, ShoppingBag, type LucideIcon } from "lucide-react";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { comboSaves } from "@/lib/combo";
+import { dealNote } from "@/lib/deal";
 import { money } from "@/lib/format";
 import { closedByHours, neverOpens } from "@/lib/hours";
 import { daysText } from "@/lib/made-to-order";
 import { shownPrice } from "@/lib/price-type";
 import { saleText } from "@/lib/sale-hours";
 import { cn } from "@/lib/utils";
-import { dealFor } from "./deal-view";
+import { dealFor, dealPrice } from "./deal-view";
 import { DealTag, PriceTag } from "./product-bits";
 import { servesUpTo } from "./store-tag";
 import type { MenuProduct } from "./types";
@@ -54,7 +55,11 @@ export function ProductInfo({
   /** aviso da loja (fechada, pausada): antes das escolhas, para ninguém montar o pedido à toa */
   children?: ReactNode;
 }) {
-  const { todayDeals } = useStorePage();
+  const { todayDeals, store } = useStorePage();
+  const deal = dealFor(p, todayDeals);
+  const special = dealPrice(p, todayDeals);
+  // "adicionais à parte" só interessa em item com escolhas
+  const note = deal && (deal.discountType !== "PRICE" || p.options.length > 0) ? dealNote(deal) : null;
   const quote = p.priceType === "QUOTE";
   const serves = servesUpTo(p.serves);
   const saves = comboSaves(p);
@@ -67,14 +72,15 @@ export function ProductInfo({
       {p.description && <p className="mt-2 whitespace-pre-line break-words text-[14.5px] leading-normal text-fg-2">{p.description}</p>}
       {serves && <p className="mt-2 text-[14.5px] text-fg">{serves}</p>}
       <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <PriceTag {...shownPrice(p)} size="lg" />
-        <DealTag deal={dealFor(p, todayDeals)} className="py-1!" />
+        <PriceTag {...(special ?? shownPrice(p))} size="lg" />
+        <DealTag deal={deal} priced={special !== null} kind={store.kind} className="py-1!" />
         {timeText && (
           <span className="inline-flex items-center gap-1 text-[13.5px] font-medium text-fg-2">
             <Clock className="size-4" strokeWidth={2.2} aria-hidden /> {timeText}
           </span>
         )}
       </div>
+      {note && <p className="mt-1.5 text-[13px] leading-snug text-fg-2">{note}</p>}
       {p.priceType !== "FIXED" && (
         <p className="mt-1.5 text-[13px] leading-snug text-fg-2">
           {quote ? "A loja vê o que você precisa e manda o valor antes de fazer." : "O valor final depende do serviço. A loja confirma com você antes de fazer."}

@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { db } from "@/lib/db";
+import { orderDeliveryText, orderDiscounts } from "@/lib/cart";
 import { dealValue } from "@/lib/deal";
 import { TERMS_VERSION } from "@/lib/legal";
 import { clearPublicCache } from "@/lib/public-cache";
@@ -147,6 +148,122 @@ describe("o desconto entra sozinho", () => {
     await deal();
     const o = await place({ mode: "DELIVERY", customer: { name: "Cliente", phone: String(phone++), address: "Rua A, 10", reference: "" }, expectedTotal: 8200 });
     expect(await row(o.id)).toMatchObject({ discount: 500, deliveryCharged: 700, total: 8200 });
+  });
+});
+
+describe("tipos novos", () => {
+  const home = (extra: object = {}) => ({ mode: "DELIVERY" as const, customer: { name: "Cliente", phone: String(phone++), address: "Rua A, 10", reference: "" }, ...extra });
+
+  it("leve 3, pague 2: a mais barata sai de graça", async () => {
+    const id = await deal({ discountType: "PAY", minQty: 3, payQty: 2, discountValue: 0 });
+    const lines = [{ productId: pizza, qty: 2, note: "" }, { productId: pizza2, qty: 1, note: "" }];
+    expect(await row((await place({ lines, expectedTotal: 8000 })).id)).toMatchObject({ subtotal: 11000, discount: 3000, total: 8000, dealId: id });
+    expect(await row((await place({ expectedTotal: 8000 })).id)).toMatchObject({ discount: 0, dealId: null });
+  });
+
+  it("2 por R$ 60, com o adicional opcional cobrado à parte", async () => {
+    await deal({ discountType: "PRICE", discountValue: 6000 });
+    const extra = await product(shop, "Pizza com borda", 4000, "Pizzas", { options: [{ id: "borda", name: "Borda", min: 0, max: 1, choices: [{ id: "queijo", name: "Queijo", price: 800 }] }] });
+    const o = await place({ lines: [{ productId: extra, qty: 1, note: "", options: ["queijo"] }, { productId: pizza, qty: 1, note: "" }], expectedTotal: 6800 });
+    expect(await row(o.id)).toMatchObject({ subtotal: 8800, discount: 2000, total: 6800 });
+  });
+
+  it("entrega grátis: a taxa zera, o nome fica no pedido e na etiqueta, e na retirada não vale", async () => {
+    const id = await deal({ title: "Segunda sem taxa", discountType: "DELIVERY", discountValue: 0, minQty: 1, sections: [], minTotal: 8000 });
+    const o = await place(home({ expectedTotal: 8000 }));
+    const saved = await row(o.id);
+    expect(saved).toMatchObject({ subtotal: 8000, discount: 700, deliveryCharged: 0, total: 8000, dealId: id, dealTitle: "Segunda sem taxa", couponCode: null });
+    expect(orderDiscounts(saved)).toEqual({ items: 0, loyalty: 0, delivery: 700 });
+    const board = (await getBoardOrder(shop, o.id))!;
+    expect(orderDeliveryText(board, orderDiscounts(board).delivery, board.couponCode)).toBe("grátis (promoção Segunda sem taxa)");
+    expect(await row((await place({ expectedTotal: 8000 })).id)).toMatchObject({ discount: 0, dealId: null });
+    // abaixo do mínimo a taxa continua
+    expect(await row((await place(home({ lines: [{ productId: pizza, qty: 1, note: "" }], expectedTotal: 4700 }))).id)).toMatchObject({ discount: 0, deliveryCharged: 700 });
+  });
+
+  it("entrega grátis contra cupom: vale o que economiza mais", async () => {
+    await deal({ discountType: "DELIVERY", discountValue: 0, minQty: 1, sections: [] });
+    const small = await coupon("TRES", "FIXED", 300);
+    await coupon("NOVE", "FIXED", 900);
+    expect(await row((await place(home({ coupon: "TRES", expectedTotal: 8000 }))).id)).toMatchObject({ discount: 700, deliveryCharged: 0, couponId: null, dealTitle: "Leve dois" });
+    expect(await uses(small)).toBe(0);
+    expect(await row((await place(home({ coupon: "NOVE", expectedTotal: 7800 }))).id)).toMatchObject({ discount: 900, deliveryCharged: 700, dealId: null });
+  });
+
+  it("a promoção de entrega acabou com a sacola aberta: a recusa diz o nome dela e o total com a taxa", async () => {
+    const id = await deal({ title: "Segunda sem taxa", discountType: "DELIVERY", discountValue: 0, minQty: 1, sections: [] });
+    await db.storeDeal.update({ where: { id }, data: { active: false } });
+    await expect(place(home({ expectedTotal: 8000 }))).rejects.toThrow(/Segunda sem taxa não está mais valendo: agora o total é R\$\s87,00/);
+  });
+
+  it("pesar depois: a entrega continua grátis e nada sai dos itens; o leve e pague continua o combinado", async () => {
+    const id = await deal({ discountType: "DELIVERY", discountValue: 0, minQty: 1, sections: [] });
+    const lines = [{ productId: cake, qty: 1, amount: 2000, note: "" }, { productId: pizza, qty: 3, note: "" }];
+    const weigh = async (o: string) => {
+      await advanceOrder(shop, o, "NEW");
+      return weighOrder(shop, o, [{ index: 0, amount: 2200 }]);
+    };
+    const a = await place(home({ lines, expectedTotal: 22000 }));
+    expect(await weigh(a.id)).toMatchObject({ ok: true, total: 23000 });
+    expect(await row(a.id)).toMatchObject({ subtotal: 23000, discount: 700, deliveryCharged: 0, total: 23000 });
+    await db.storeDeal.update({ where: { id }, data: { active: false } });
+    // o bolo por quilo não completa os 3 nem sai de graça
+    await deal({ discountType: "PAY", minQty: 3, payQty: 2, discountValue: 0, sections: [] });
+    const b = await place({ lines, expectedTotal: 18000 });
+    expect(await row(b.id)).toMatchObject({ subtotal: 22000, discount: 4000 });
+    expect(await weigh(b.id)).toMatchObject({ ok: true, total: 19000 });
+  });
+
+  it("leve 3, pague 2: o suco a mais não troca a pizza grátis pelo suco", async () => {
+    await deal({ discountType: "PAY", minQty: 3, payQty: 2, discountValue: 0, sections: [] });
+    const lines = [{ productId: pizza, qty: 3, note: "" }, { productId: soda, qty: 1, note: "" }];
+    expect(await row((await place({ lines, expectedTotal: 9000 })).id)).toMatchObject({ subtotal: 13000, discount: 4000, total: 9000 });
+  });
+
+  it("pedido mínimo: vale no valor exato, conta só os itens (sem a taxa) e não vale com 1 centavo a menos", async () => {
+    const id = await deal({ discountType: "PRICE", minQty: 2, discountValue: 6000, minTotal: 8000 });
+    expect(await row((await place(home({ expectedTotal: 6700 }))).id)).toMatchObject({ discount: 2000, total: 6700, dealId: id });
+    await db.storeDeal.update({ where: { id }, data: { minTotal: 8001 } });
+    expect(await row((await place(home({ expectedTotal: 8700 }))).id)).toMatchObject({ discount: 0, total: 8700, dealId: null });
+    // a sacola do navegador dizendo que ainda vale não é aceita
+    await expect(place(home({ expectedTotal: 6700 }))).rejects.toThrow(OrderError);
+  });
+
+  it("taxa por bairro: sai a do bairro do pedido; bairro com entrega a combinar não ganha nada nem quebra", async () => {
+    await deal({ discountType: "DELIVERY", discountValue: 0, minQty: 1, sections: [] });
+    const lines = [{ productId: pizza, qty: 1, note: "" }];
+    const send = (neighborhood: string, expectedTotal: number) => place(home({ lines, neighborhood, expectedTotal }) as Partial<Input>);
+    try {
+      await db.store.update({ where: { id: shop }, data: { deliveryFee: null, deliveryZones: [{ neighborhood: "Centro", fee: 400 }] } });
+      expect(await row((await send("Centro", 4000)).id)).toMatchObject({ discount: 400, deliveryCharged: 0, total: 4000 });
+      expect(await row((await send("Vila Nova", 4000)).id)).toMatchObject({ discount: 0, total: 4000, dealId: null });
+    } finally {
+      await db.store.update({ where: { id: shop }, data: { deliveryFee: 700, deliveryZones: [] } });
+    }
+  });
+
+  it("agendado: a entrega grátis vale pelo dia marcado", async () => {
+    await deal({ title: "Terça sem taxa", days: [2], discountType: "DELIVERY", discountValue: 0, minQty: 1, sections: [] });
+    expect(await row((await place(home({ expectedTotal: 8700 }))).id)).toMatchObject({ deliveryCharged: 700, dealId: null });
+    expect(await row((await place(home({ preferredSlot: "2027-06-15|19:00", expectedTotal: 8000 }))).id)).toMatchObject({ deliveryCharged: 0, discount: 700, dealTitle: "Terça sem taxa" });
+  });
+
+  it("entrega grátis não é anunciada por loja sem taxa para tirar", async () => {
+    await deal({ discountType: "DELIVERY", discountValue: 0, minQty: 1, sections: [] });
+    const where = servedCityBySlug("rinopolis")!;
+    const listed = async () => {
+      clearPublicCache();
+      return (await getDealsToday(where)).some((d) => d.store.id === shop);
+    };
+    expect(await listed()).toBe(true);
+    try {
+      await db.store.update({ where: { id: shop }, data: { deliveryFee: 0 } });
+      expect(await listed()).toBe(false);
+      await db.store.update({ where: { id: shop }, data: { deliveryFee: 700, deliveryAvailable: false } });
+      expect(await listed()).toBe(false);
+    } finally {
+      await db.store.update({ where: { id: shop }, data: { deliveryFee: 700, deliveryAvailable: true } });
+    }
   });
 });
 

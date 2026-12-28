@@ -155,6 +155,13 @@ describe("o que sai em cada via", () => {
     // retirada não tem taxa: não é valor em aberto
     expect(words(orderTickets(order({ mode: "PICKUP", deliveryCharged: null }), cfg(), store, "full")[0].rows)).not.toContain("VALOR A CONFIRMAR");
   });
+  it("promoção de entrega grátis: a taxa sai grátis com o nome dela, e os itens não têm desconto", () => {
+    const o = order({ couponCode: null, dealTitle: "Sexta sem taxa", discount: 700, deliveryCharged: 0, total: 4600 });
+    const t = words(orderTickets(o, cfg(), store, "full")[0].rows);
+    expect(t).toContain("Entrega|grátis (promoção Sexta sem taxa)");
+    expect(t).toContain("TOTAL|46,00");
+    expect(t).not.toContain("|-7,00");
+  });
   it("Pix ainda não confirmado: manda conferir antes de cobrar", () => {
     const t = words(orderTickets(order({ payment: "PIX", pix: { state: "PAY", payload: null, amount: 4800, storeName: "" } }), cfg(), store, "delivery")[0].rows);
     expect(t).not.toMatch(/COBRAR|Cobrar:/);

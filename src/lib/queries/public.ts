@@ -2,7 +2,7 @@ import "server-only";
 
 import { publicStoreGeo, type Point } from "@/lib/distance";
 import { bagWhere } from "./app-orders";
-import { activeDealWhere, dealSelect, usableDeals } from "./deals";
+import { activeDealWhere, chargesDelivery, dealSelect, usableDeals, usefulDeal } from "./deals";
 import { cache } from "react";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -113,7 +113,7 @@ export function validCouponWhere(now = new Date(), viewerId?: string | null): Pr
       {
         OR: [
           { discountType: { not: "FREE_DELIVERY" } },
-          { store: { deliveryAvailable: true, OR: [{ deliveryZonesOnly: false, deliveryFee: { gt: 0 } }, { NOT: { deliveryZones: { equals: [] } } }] } },
+          { store: chargesDelivery },
         ],
       },
     ],
@@ -182,8 +182,8 @@ type FullCardRow = Prisma.StoreGetPayload<{ select: ReturnType<typeof storeCardS
 export type StoreCardRow = Omit<FullCardRow, "deals"> & Partial<Pick<FullCardRow, "deals">>;
 
 /** A promoção de hoje na linha verde; com os pedidos pausados não há como usar */
-const cardDeal = (deals: readonly Deal[], row: Pick<StoreCardRow, "openingHours" | "state">, paused: boolean, now: Date) =>
-  paused || !deals.length ? null : todayDealText(deals, { openingHours: row.openingHours, tz: storeZone(row.state) }, now);
+const cardDeal = (deals: readonly Deal[], row: Pick<StoreCardRow, "openingHours" | "state">, paused: boolean, now: Date, kind: StoreCardData["kind"]) =>
+  paused || !deals.length ? null : todayDealText(deals, { openingHours: row.openingHours, tz: storeZone(row.state) }, now, kind);
 
 type CardExtras = {
   tags?: string;
@@ -193,6 +193,7 @@ type CardExtras = {
 export function toStoreCard(row: StoreCardRow & CardExtras, now = new Date()): StoreCardData {
   const tz = storeZone(row.state);
   const state = openState(row.openingHours, now, tz);
+  const kind = storeKindOf({ categorySlug: row.category.slug, offersServices: row.offersServices });
   // garagem sem produto à venda não recebe pedido pelo app: não tem o que pausar nem retirar (isGarageOnly)
   const garage = row.sellsVehicles && row._count.products === 0;
   const paused = !garage && !acceptingNow(row, now) && !closedByHours({ open: state.open, openLabel: state.label });
@@ -224,10 +225,10 @@ export function toStoreCard(row: StoreCardRow & CardExtras, now = new Date()): S
     couponCount: row._count.coupons,
     pickupAvailable: row.pickupAvailable && !garage,
     sellsVehicles: row.sellsVehicles,
-    kind: storeKindOf({ categorySlug: row.category.slug, offersServices: row.offersServices }),
+    kind,
     tags: splitTags(row.tags),
     topCoupon: row.coupons ? bestCoupon(row.coupons.filter(couponHasUses)) : null,
-    todayDeal: cardDeal(usableDeals(row.deals ?? []), row, paused, now),
+    todayDeal: cardDeal(usableDeals(row.deals ?? []), row, paused, now, kind),
     geo: publicStoreGeo(row),
   };
 }
@@ -395,7 +396,7 @@ export async function cityStoreCards(city: ServedCity): Promise<StoreCardData[]>
   const cards = await memo(`store-cards:${city.slug}`, () => loadStoreCards(city));
   const now = new Date();
   // a promoção do dia vira à meia-noite, e não quando o cache vencer
-  return cards.map(({ card, deals, clock }) => (deals.length ? { ...card, todayDeal: cardDeal(deals, clock, card.paused, now) } : card));
+  return cards.map(({ card, deals, clock }) => (deals.length ? { ...card, todayDeal: cardDeal(deals, clock, card.paused, now, card.kind) } : card));
 }
 
 /** `deals` e `clock`: o que falta para refazer a promoção do dia na leitura */
@@ -628,7 +629,7 @@ export const getStorePage = cache(async (slug: string) => {
       category: { select: { id: true, slug: true, name: true, color: true, icon: true } },
       products: { where: { available: true }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
       coupons: { where: activeCouponWhere(now), orderBy: { endsAt: "asc" } },
-      deals: { where: { active: true }, orderBy: { createdAt: "asc" } },
+      deals: { where: usefulDeal, orderBy: { createdAt: "asc" } },
       reviews: {
         // oculta pela moderação não aparece
         where: { hiddenAt: null },

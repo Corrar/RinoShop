@@ -481,8 +481,13 @@ model StoreDeal {
   minQty        Int      @default(1)
   /// desconto em reais: repete a cada minQty itens
   each          Boolean  @default(false)
-  discountType  String   @default("FIXED") // PERCENT | FIXED
-  discountValue Int // % ou centavos
+  /// PERCENT | FIXED | PAY (leve minQty, pague payQty) | PRICE (minQty itens por discountValue) | DELIVERY (entrega grátis)
+  discountType  String   @default("FIXED")
+  discountValue Int // % (PERCENT) ou centavos (FIXED, PRICE); 0 em PAY e DELIVERY
+  /// PAY: quantos paga (1 <= payQty < minQty)
+  payQty        Int?
+  /// pedido mínimo em centavos, antes dos descontos (0 = sem mínimo)
+  minTotal      Int      @default(0)
   active        Boolean  @default(true)
   createdAt     DateTime @default(now())
 

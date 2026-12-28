@@ -261,7 +261,7 @@ export function GlassTabs({
   const inside = items.map((it, i) => {
     const on = it.key === active;
     const cls = cn(
-      "relative z-10 inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-semibold transition-colors duration-200",
+      "hit-y relative z-10 inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-semibold transition-colors duration-200",
       SIZES[size].box,
       fill ? "flex-auto px-1.5 max-[400px]:gap-1" : SIZES[size].pad,
       on ? "text-ink" : "text-fg-2 hover:text-ink",

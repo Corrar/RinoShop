@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { DealForm } from "@/components/painel/deal-form";
+import { dealDelivery } from "@/components/painel/deal-utils";
 import { PageHeader } from "@/components/ui/misc";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -8,6 +9,7 @@ import { parseDeal } from "@/lib/deal";
 import { getDealItems } from "@/lib/deal-items";
 import { slotDay } from "@/lib/preferred-slot";
 import { storeZone } from "@/lib/store-zone";
+import { storeKindOf } from "@/lib/verticals";
 import { productEmoji } from "@/lib/visuals";
 import { deleteDeal, saveDeal } from "../actions";
 
@@ -29,6 +31,8 @@ export default async function EditarPromocaoPage({ params }: PageProps<"/painel/
         today={slotDay(new Date(), 0, storeZone(store.state))}
         loyalty={store.loyaltyEnabled}
         openingHours={store.openingHours}
+        kind={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices })}
+        {...dealDelivery(store)}
       />
     </div>
   );

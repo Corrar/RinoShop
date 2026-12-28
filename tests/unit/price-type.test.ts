@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addLine, buildOrderMessage, computeTotals, resolveLines, type CartProduct } from "@/lib/cart";
-import { cleanLineType, cleanPriceType, estimateText, itemPriceText, orderTotalText, priceEstimate, priceText, promoLabel, promoOf, productShareText, referenceText, requiredExtra, shownPrice, showsSubtotal } from "@/lib/price-type";
+import { cleanLineType, cleanPriceType, dearestPrice, estimateText, itemPriceText, orderTotalText, priceEstimate, priceText, promoLabel, promoOf, productShareText, referenceText, requiredExtra, shownPrice, showsSubtotal } from "@/lib/price-type";
 import { deliveryFeeLabel, deliveryLabel, notePlaceholder, storeKindOf } from "@/lib/verticals";
 
 const nbsp = (s: string) => s.replace(/ /g, " ");
@@ -258,4 +258,14 @@ it("o exemplo da observação fala de doce em açaí e doces", () => {
   expect(notePlaceholder("food", true, true)).toBe("Ex.: sem granola");
   expect(notePlaceholder("food")).toContain("sem cebola");
   expect(notePlaceholder("fashion", true, true)).toContain("tamanho");
+});
+
+it("o preço mais alto do item: tamanho e sabor obrigatórios mais caros, sem os adicionais", () => {
+  const size = { min: 1, choices: [{ id: "m", price: 0 }, { id: "g", price: 2200 }] };
+  const extra = { min: 0, choices: [{ price: 900 }] };
+  expect(dearestPrice({ price: 3000, promoPrice: null, options: [] })).toBe(3000);
+  expect(dearestPrice({ price: 3000, promoPrice: 2500, options: [size, extra] })).toBe(4700);
+  // sabor cujo preço muda com a quantidade
+  const flavor = { min: 1, role: "flavor", choices: [{ price: 100, by: { g: 700 } }, { price: 0 }] };
+  expect(dearestPrice({ price: 1000, promoPrice: null, options: [{ ...size, role: "pack" }, flavor] })).toBe(1000 + 2200 + 700);
 });

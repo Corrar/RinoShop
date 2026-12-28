@@ -109,7 +109,7 @@ export async function readPhotos(images: string[], signal: AbortSignal): Promise
 const READ_WAIT = 100_000;
 const CHECK_WAIT = 130_000;
 
-async function post<T>(url: string, body: string, signal: AbortSignal, wait: number): Promise<{ ok: boolean; json: (Partial<T> & { error?: string }) | null }> {
+export async function post<T>(url: string, body: string, signal: AbortSignal, wait: number): Promise<{ ok: boolean; json: (Partial<T> & { error?: string }) | null }> {
   // AbortSignal.any ainda falta em celular de loja: junta à mão o cancelar e o tempo
   const ctrl = new AbortController();
   const stop = () => ctrl.abort();

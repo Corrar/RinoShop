@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "StoreDeal" ADD COLUMN     "minTotal" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN     "payQty" INTEGER;

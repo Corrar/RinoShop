@@ -109,7 +109,8 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
                 </span>
               </p>
             )}
-            <DealHint className="mb-3" />
+            {/* janela baixa: só a frase, para a lista de itens continuar visível */}
+            <DealHint className="mb-3 [@media(max-height:719px)]:[&>ul]:hidden" />
             <TotalsList totals={totals} mode={mode} kind={store.kind} feeHint={feeHint} weigh={weighVerb(lines)} compact />
             <button
               type="button"
