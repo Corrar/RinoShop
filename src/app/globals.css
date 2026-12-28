@@ -2295,20 +2295,21 @@ body:has([data-search-pending]) .nav-loading {
    Impressora (components/painel/printer/stage.tsx e glass-window.tsx): o palco de cor atrás da
    impressora, as ondas de quem procura e o papel que sai da boca dela.
    ========================================================================== */
-@property --palco-a { syntax: "<color>"; inherits: true; initial-value: #ff6647; }
-@property --palco-b { syntax: "<color>"; inherits: true; initial-value: #e5341f; }
-@property --palco-c { syntax: "<color>"; inherits: true; initial-value: #8f1a0c; }
+@property --palco-a { syntax: "<color>"; inherits: true; initial-value: #b8202b; }
+@property --palco-b { syntax: "<color>"; inherits: true; initial-value: #64080f; }
+@property --palco-c { syntax: "<color>"; inherits: true; initial-value: #8d151e; }
+/* o vermelho é o do fundo da foto de "Conecte sua impressora": da página para a janela, parece o mesmo lugar */
 .pr-stage {
-  --palco-a: #ff6647;
-  --palco-b: #e5341f;
-  --palco-c: #8f1a0c;
+  --palco-a: #b8202b;
+  --palco-b: #64080f;
+  --palco-c: #8d151e;
   background:
     radial-gradient(75% 62% at 50% 42%, var(--palco-a), transparent),
     linear-gradient(var(--palco-b), var(--palco-c));
 }
 .pr-stage[data-tone="ok"] { --palco-a: #4fb47c; --palco-b: #23794a; --palco-c: #0f4527; }
 .pr-stage[data-tone="off"] { --palco-a: #77736d; --palco-b: #45423e; --palco-c: #1d1c1a; }
-:root[data-theme="dark"] .pr-stage { --palco-a: #ee5438; --palco-b: #b92a18; --palco-c: #57110a; }
+:root[data-theme="dark"] .pr-stage { --palco-a: #a81c26; --palco-b: #55060c; --palco-c: #74101a; }
 :root[data-theme="dark"] .pr-stage[data-tone="ok"] { --palco-a: #3d9a67; --palco-b: #1b5f3a; --palco-c: #0a2c1a; }
 :root[data-theme="dark"] .pr-stage[data-tone="off"] { --palco-a: #6b6862; --palco-b: #3a3835; --palco-c: #1e1d1b; }
 .pr-wave {

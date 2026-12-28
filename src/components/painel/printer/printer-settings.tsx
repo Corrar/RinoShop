@@ -275,17 +275,8 @@ function Connection({ slug, board, phone, config, onFit, onTest, auto, onAuto }:
   );
 }
 
-/** Ninguém conectado ainda: os três tipos que servem (cupom de mesa, portátil e etiqueta) */
-function Trio() {
-  const photo = (m: PrinterModel | null, className: string) => m && <Image src={imageOf(m)} alt="" width={384} height={384} unoptimized className={cn("absolute h-auto object-contain", className)} />;
-  return (
-    <div aria-hidden className="relative h-full w-full max-w-[360px]">
-      {photo(modelById("goojprt-pt-210"), "bottom-[12%] left-0 w-[37%]")}
-      {photo(modelById("elgin-l42-pro"), "bottom-[12%] right-0 w-[40%]")}
-      {photo(modelById("elgin-i9"), "bottom-0 left-1/2 w-[54%] -translate-x-1/2")}
-    </div>
-  );
-}
+/** Ninguém conectado ainda: foto dos três tipos que servem (portátil, cupom de mesa e etiqueta), no palco inteiro */
+const Trio = () => <Image src="/impressoras/conectar.webp" alt="" width={1280} height={812} unoptimized loading="eager" className="absolute inset-0 size-full object-cover object-[72%_58%]" />;
 
 /* ------------------------------- automática ------------------------------- */
 

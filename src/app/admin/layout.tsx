@@ -6,6 +6,7 @@ import {
   Bug,
   CreditCard,
   Flag,
+  House,
   LayoutGrid,
   Megaphone,
   Search,
@@ -14,7 +15,6 @@ import {
   Store,
   Users,
   Wallet,
-  Gauge,
 } from "lucide-react";
 import { AppShell, ShellUser, type ShellNavGroup } from "@/components/shell/app-shell";
 import { requireAdmin } from "@/lib/auth";
@@ -67,7 +67,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   );
 
   const tabs = [
-    { href: "/admin", label: "Caixa", icon: <Gauge />, exact: true },
+    { href: "/admin", label: "Início", icon: <House />, exact: true },
     { href: "/admin/lojas", label: "Lojas", icon: <Store />, badge: badges.pendingStores || undefined },
     { href: "/admin/destaques", label: "Destaques", icon: <Megaphone />, badge: badges.pendingPromos || undefined },
     { href: "/admin/financeiro", label: "Financeiro", icon: <Wallet /> },
@@ -77,7 +77,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
     {
       title: "Visão geral",
       items: [
-        { href: "/admin", label: "Caixa", icon: <Gauge />, exact: true },
+        { href: "/admin", label: "Início", icon: <House />, exact: true },
         { href: "/admin/financeiro", label: "Financeiro", icon: <Wallet /> },
       ],
     },

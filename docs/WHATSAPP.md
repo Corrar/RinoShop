@@ -125,6 +125,8 @@ Em **Painel > WhatsApp**, toque em **Verificar com a Meta**: o Vitraa lê o `hea
   Configurações > Informações da empresa. Sem os três, a Meta não começa a análise da conta.
 - **Portfólio da empresa:** complete os dados do portfólio na Meta (nome, endereço, telefone e site) e peça a
   análise no Suporte para Empresas. Trocar de número não adianta.
+- **Só falta cartão (141006):** pelo texto da Meta, isso barra as conversas que a empresa começa. O robô só responde
+  quem chama, então mande "Oi" antes de trocar de número.
 - **Só o número ou a conta de teste:** dá para usar um chip só do Vitraa em outra conta do WhatsApp do mesmo portfólio.
 - **App:** o aviso e o pedido de análise ficam no painel do app.
 

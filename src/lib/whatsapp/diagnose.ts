@@ -22,11 +22,13 @@ type Issue = AccountReport["entities"][number]["errors"][number];
 const incomplete = (x: Issue) => x.code === 131000 && /profile is incomplete/i.test(x.why ?? "");
 /** ligação por voz (SIP): o robô só usa mensagens */
 const VOICE = new Set([138024, 138025]);
+/** sem forma de pagamento: barra só as conversas que a empresa começa */
+const CARD = 141006;
 
 function issueText(x: Issue) {
   const known = incomplete(x)
     ? "Faltam dados: nome jurídico, país e site."
-    : x.code === 141006
+    : x.code === CARD
       ? "Sem forma de pagamento válida na Meta."
       : x.code === 141010
         ? "Empresa ainda não verificada pela Meta."
@@ -63,6 +65,12 @@ export function explainReport(r: AccountReport, refused: boolean): Diagnosis {
       "Trocar de número não resolve. Complete os dados do portfólio na Meta (nome, endereço, telefone e site) e peça a análise no Suporte para Empresas.",
     );
   if (is("APP")) return done("A trava está no app da Meta", "Abra o app em developers.facebook.com e veja o aviso no painel dele. É lá que se pede a análise.");
+  const stuck = r.entities.filter((e) => e.status === "BLOCKED");
+  if (stuck.length && stuck.every((e) => e.entity === "WABA" && e.errors.length > 0 && e.errors.every((x) => x.code === CARD)))
+    return done(
+      "Pode testar: falta só o cartão",
+      "Segundo a Meta, sem cartão ficam barradas as conversas que a loja começa. O robô só responde quem chama. Mande “Oi” de um celular cadastrado e espere 1 minuto.",
+    );
   if (is("WABA") || is("PHONE_NUMBER"))
     return done("A trava está só no número de teste", "O portfólio não está bloqueado. Dá para sair do número de teste e usar um chip só do Vitraa, com outra conta do WhatsApp.");
   if (!r.entities.length) return done("A Meta não informou o motivo", "Veja se há aviso no Suporte para Empresas da Meta e tente de novo daqui a pouco.", refused);
