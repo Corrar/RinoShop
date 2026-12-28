@@ -10,6 +10,7 @@ import { promoLabel, promoOf } from "@/lib/price-type";
 import { isMonthly } from "@/lib/list-price";
 import { COURSE_EMOJI, productEmoji } from "@/lib/visuals";
 import { VerifiedBadge } from "@/components/brand/verified-badge";
+import { dealBadge } from "@/lib/deal-today";
 import { closedByHours, unknownHours } from "@/lib/hours";
 import { cn } from "@/lib/utils";
 import { pickupLabel } from "@/lib/verticals";
@@ -206,7 +207,7 @@ export function StoreCard({
             {store.todayDeal ? (
               <>
                 {/* o cartão é estreito: na tela só o valor, no leitor a frase toda */}
-                <span aria-hidden>{store.todayDeal.replace(/^.*: | OFF$/g, "")}</span>
+                <span aria-hidden>{dealBadge(store.todayDeal)}</span>
                 <span className="sr-only">{store.todayDeal}</span>
               </>
             ) : (

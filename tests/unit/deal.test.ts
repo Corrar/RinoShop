@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { computeTotals, buildOrderMessage, discountLabel, type CartCoupon, type CartLine } from "@/lib/cart";
-import { bestDeal, dealHint, dealLive, dealMoment, dealRule, dealSaves, dealWhen, inDeal, nextDealDay, parseDeal, type Deal } from "@/lib/deal";
+import { addLine, computeTotals, buildOrderMessage, dealFee, discountLabel, orderDeliveryText, orderDiscounts, resolveLines, type CartCoupon, type CartLine, type CartProduct } from "@/lib/cart";
+import { bestDeal, dealGap, dealGoal, dealHint, dealLive, dealMoment, dealNote, dealRule, dealSaves, dealTile, dealValue, dealWhen, inDeal, nextDealDay, parseDeal, type Deal } from "@/lib/deal";
 
 const deal = (o: Partial<Deal> = {}): Deal => ({
   id: "d1", title: "Segunda em dobro", description: "", imageUrl: null,
   days: [1], startDay: null, endDay: null, from: "00:00", to: "00:00",
-  sections: ["Pizza"], productIds: [], minQty: 2, each: false, discountType: "FIXED", discountValue: 500, ...o,
+  sections: ["Pizza"], productIds: [], minQty: 2, each: false, discountType: "FIXED", discountValue: 500, payQty: null, minTotal: 0, ...o,
 });
 const line = (o: Partial<CartLine> & { section?: string } = {}) =>
   ({ key: "k", productId: "p1", name: "Pizza", qty: 1, unitPrice: 3500, lineTotal: 3500 * (o.qty ?? 1), note: "", chosen: [], section: "Pizza", ...o }) as CartLine & { section?: string };
@@ -160,4 +160,207 @@ describe("na conta do pedido", () => {
     expect(discountLabel({ dealTitle: null, couponCode: "A1" })).toBe("Desconto (A1)");
     expect(discountLabel({ dealTitle: null, couponCode: null })).toBe("Desconto");
   });
+});
+
+const pay = (o: Partial<Deal> = {}) => deal({ discountType: "PAY", discountValue: 0, minQty: 3, payQty: 2, ...o });
+const price = (o: Partial<Deal> = {}) => deal({ discountType: "PRICE", discountValue: 7000, ...o });
+const free = (o: Partial<Deal> = {}) => deal({ discountType: "DELIVERY", discountValue: 0, minQty: 1, sections: [], ...o });
+/** uma linha com `qty` unidades de `unit` centavos; `extras` = adicionais opcionais em cada uma, já dentro de `unit` */
+const at1 = (unit: number, qty = 1, o: Partial<CartLine> = {}) => line({ unitPrice: unit, qty, lineTotal: unit * qty, productId: `p${unit}`, ...o });
+
+describe("leve N, pague M", () => {
+  it("a cada 3 a mais barata sai de graça; sobra não conta", () => {
+    expect(dealSaves(pay(), [at1(1000, 2)])).toBe(0);
+    expect(dealSaves(pay(), [at1(1000, 3)])).toBe(1000);
+    expect(dealSaves(pay(), [at1(1000, 5)])).toBe(1000);
+    expect(dealSaves(pay(), [at1(1000, 6)])).toBe(2000);
+    expect(dealSaves(pay(), [at1(4000), at1(3000), at1(1000)])).toBe(1000);
+    // 6 itens: dois conjuntos, cada um com o seu mais barato de graça
+    expect(dealSaves(pay(), [at1(4000, 3), at1(1000, 2), at1(500)])).toBe(4500);
+    // uma água a mais não troca a pizza grátis por uma água grátis
+    expect(dealSaves(pay(), [at1(4000, 3), at1(500)])).toBe(4000);
+    expect(dealSaves(pay({ minQty: 5, payQty: 3 }), [at1(1000, 5)])).toBe(2000);
+  });
+  it("adicional opcional não sai de graça, e item que só cobra o adicional não completa", () => {
+    expect(dealSaves(pay(), [at1(1500, 3, { extras: 500 })])).toBe(1000);
+    expect(dealSaves(pay(), [at1(3000, 2), at1(500, 1, { extras: 500 })])).toBe(0);
+  });
+  it("por peso não entra; de outra seção não conta", () => {
+    const kilo = at1(5000, 1, { measure: { unit: "kg" } as never });
+    expect(inDeal(pay(), kilo)).toBe(false);
+    expect(inDeal(deal(), kilo)).toBe(true);
+    expect(dealSaves(pay(), [at1(1000, 2), kilo])).toBe(0);
+    expect(dealSaves(pay(), [at1(1000, 2), at1(900, 1, { section: "Bebidas" })])).toBe(0);
+  });
+  it("regra estragada não dá nada de graça", () => {
+    for (const payQty of [null, 3, 4]) expect(dealSaves(pay({ payQty }), [at1(1000, 3)])).toBe(0);
+  });
+});
+
+describe("N por R$ X", () => {
+  it("2 por R$ 70: o conjunto paga o preço especial, e nunca mais do que pagaria", () => {
+    expect(dealSaves(price(), [at1(4000)])).toBe(0);
+    expect(dealSaves(price(), [at1(4000, 2)])).toBe(1000);
+    expect(dealSaves(price(), [at1(4000, 3)])).toBe(1000);
+    expect(dealSaves(price(), [at1(4000, 4)])).toBe(2000);
+    expect(dealSaves(price(), [at1(3000, 2)])).toBe(0);
+  });
+  it("junta os itens do jeito melhor para o cliente", () => {
+    // 60+50 por 70 (tira 40); 20+10 já sai mais barato e fica no preço dele
+    expect(dealSaves(price(), [at1(1000), at1(6000), at1(2000), at1(5000)])).toBe(4000);
+  });
+  it("cada item por R$ 20", () => {
+    expect(dealSaves(price({ minQty: 1, discountValue: 2000 }), [at1(2500, 2), at1(1500), at1(3000)])).toBe(2000);
+  });
+  it("adicional opcional é cobrado à parte; por peso não entra; preço zerado não dá tudo de graça", () => {
+    expect(dealSaves(price(), [at1(4500, 2, { extras: 500 })])).toBe(1000);
+    expect(dealSaves(price(), [at1(4000), at1(9000, 1, { measure: { unit: "kg" } as never })])).toBe(0);
+    expect(dealSaves(price({ discountValue: 0 }), [at1(4000, 2)])).toBe(0);
+  });
+});
+
+describe("adicionais na linha da sacola", () => {
+  const pizza: CartProduct = {
+    id: "p1", name: "Pizza", price: 3000, promoPrice: null, available: true, section: "Pizza",
+    options: [
+      { id: "tam", name: "Tamanho", min: 1, max: 1, choices: [{ id: "m", name: "Média", price: 0 }, { id: "g", name: "Grande", price: 2000 }] },
+      { id: "mol", name: "Molhos", min: 1, max: 3, choices: [{ id: "a", name: "Alho", price: 100 }, { id: "b", name: "Barbecue", price: 300 }] },
+      { id: "add", name: "Adicionais", min: 0, max: 2, choices: [{ id: "bacon", name: "Bacon", price: 500 }] },
+    ],
+  };
+  const bag = (options: string[], qty = 1) => resolveLines(addLine([], "p1", qty, "", options), new Map([["p1", pizza]]));
+  it("o tamanho faz o preço; o adicional opcional e o que passa do mínimo ficam à parte", () => {
+    expect(bag(["g", "a"])[0]).toMatchObject({ unitPrice: 5100 });
+    expect(bag(["g", "a"])[0].extras).toBeUndefined();
+    expect(bag(["g", "a", "bacon"])[0]).toMatchObject({ unitPrice: 5600, extras: 500 });
+    // um molho é obrigatório (o mais caro conta como do item); o segundo é a mais
+    expect(bag(["g", "a", "b", "bacon"])[0]).toMatchObject({ unitPrice: 5900, extras: 600 });
+  });
+  it("na conta: cada pizza por R$ 40, com bacon, sai R$ 45", () => {
+    const lines = bag(["g", "a", "bacon"], 2);
+    const t = computeTotals({ lines, mode: "PICKUP", deliveryFee: 0, coupon: null, deals: [price({ minQty: 1, discountValue: 4000 })] });
+    expect(t.total).toBe(2 * 4500);
+  });
+});
+
+describe("entrega grátis", () => {
+  const base = { lines: [line({ qty: 2 })], mode: "DELIVERY" as const, deliveryFee: 600, coupon: null, deals: [free()] };
+  it("tira a taxa, sem mexer no preço dos itens, e diz que foi a promoção", () => {
+    const t = computeTotals(base);
+    expect(t).toMatchObject({ discount: 0, deliveryFee: 600, deliveryDiscount: 600, deliveryCharged: 0, total: 7000, deal: { id: "d1", discount: 600, delivery: true } });
+    const text = buildOrderMessage({ storeName: "L", lines: base.lines, totals: t, mode: "DELIVERY", customer: { name: "A", address: "Rua A, 1" }, payment: "PIX" });
+    expect(text).toContain("Taxa de entrega: grátis (promoção Segunda em dobro)");
+    expect(text).not.toContain("Promoção Segunda em dobro: -");
+    expect(text).not.toContain("undefined");
+  });
+  it("retirada, já grátis ou taxa a combinar: não faz nada", () => {
+    expect(computeTotals({ ...base, mode: "PICKUP" })).toMatchObject({ deal: null, total: 7000 });
+    expect(computeTotals({ ...base, deliveryFee: 0 })).toMatchObject({ deal: null, total: 7000 });
+    expect(computeTotals({ ...base, deliveryFee: null })).toMatchObject({ deal: null, deliveryCharged: null });
+  });
+  it("compara em centavos com as outras promoções e com o cupom", () => {
+    const off = deal({ id: "d2" });
+    expect(computeTotals({ ...base, deals: [off, free()] }).deal).toMatchObject({ id: "d1" });
+    expect(computeTotals({ ...base, deliveryFee: 400, deals: [free(), off] })).toMatchObject({ deal: { id: "d2" }, deliveryDiscount: 0, discount: 500, total: 6900 });
+    const c = (discountValue: number) => ({ code: "A", title: "x", discountType: "FIXED", discountValue, minOrder: null }) as CartCoupon;
+    expect(computeTotals({ ...base, coupon: c(500) })).toMatchObject({ deal: { id: "d1" }, heldCoupon: "A", discount: 0, deliveryDiscount: 600 });
+    expect(computeTotals({ ...base, coupon: c(700) })).toMatchObject({ deal: null, discount: 700, deliveryDiscount: 0, deliveryCharged: 600 });
+  });
+  it("prêmio do cartão tira a promoção de entrega também", () => {
+    const reward = { rules: { enabled: true, goal: 5, rewardType: "FIXED", rewardAmount: 200, rewardPercent: 0, maxDiscount: null, minOrder: null, rewardProductId: null }, product: null } as never;
+    expect(computeTotals({ ...base, reward })).toMatchObject({ deal: null, deliveryDiscount: 0, deliveryCharged: 600 });
+  });
+  it("no pedido salvo: o desconto é da entrega, com o nome da promoção", () => {
+    const o = { subtotal: 7000, discount: 600, deliveryCharged: 0, total: 7000 };
+    expect(orderDiscounts(o)).toEqual({ items: 0, loyalty: 0, delivery: 600 });
+    expect(orderDeliveryText({ ...o, dealTitle: "Sexta" }, 600, null)).toBe("grátis (promoção Sexta)");
+    expect(orderDeliveryText(o, 600, "FRETE")).toBe("grátis (cupom FRETE)");
+    expect(orderDeliveryText({ ...o, dealTitle: "Sexta" }, 0, null)).toBe("grátis");
+  });
+  it("a taxa que ela pode tirar: falta escolher é diferente de a combinar", () => {
+    expect(dealFee({ mode: null, deliveryFee: 600 })).toBeUndefined();
+    expect(dealFee({ mode: "PICKUP", deliveryFee: 600 })).toBe(0);
+    expect(dealFee({ mode: "DELIVERY", deliveryFee: 600 })).toBe(600);
+    expect(dealFee({ mode: "DELIVERY", deliveryFee: null })).toBeNull();
+    expect(dealFee({ mode: "DELIVERY", deliveryFee: null, feePending: true })).toBeUndefined();
+    expect(computeTotals({ ...base, mode: null }).dealFee).toBeUndefined();
+    expect(computeTotals(base).dealFee).toBe(600);
+  });
+});
+
+describe("pedido mínimo", () => {
+  it("vale para qualquer tipo, contando a sacola toda antes do desconto", () => {
+    const juice = at1(1000, 1, { section: "Bebidas" });
+    const lines = [line({ qty: 2 })];
+    for (const d of [deal(), pay({ minQty: 2, payQty: 1 }), price({ discountValue: 6000 }), free()]) {
+      expect(dealSaves({ ...d, minTotal: 7100 }, lines, 600), d.discountType).toBe(0);
+      expect(dealSaves({ ...d, minTotal: 7000 }, lines, 600), d.discountType).toBeGreaterThan(0);
+      expect(dealSaves({ ...d, minTotal: 7100 }, [...lines, juice], 600), d.discountType).toBeGreaterThan(0);
+    }
+    expect(dealGap(deal({ minTotal: 7100 }), [line()])).toEqual({ items: 1, money: 3600 });
+  });
+});
+
+describe("textos dos tipos novos", () => {
+  it("regra e valor curto", () => {
+    expect(dealRule(pay({ sections: ["Esfihas"] }))).toBe("Leve 3, pague 2 em Esfihas");
+    expect(dealRule(pay({ sections: [] }))).toBe("Leve 3, pague 2 em qualquer item");
+    expect(dealRule(pay({ sections: [], productIds: ["a"] }))).toBe("Leve 3, pague 2 nos itens da promoção");
+    expect(dealRule(price())).toBe("2 de Pizza por R$ 70");
+    expect(dealRule(price({ sections: [] }))).toBe("2 itens por R$ 70");
+    expect(dealRule(price({ sections: [], productIds: ["a"] }))).toBe("2 itens da promoção por R$ 70");
+    expect(dealRule(price({ minQty: 1, discountValue: 2000, sections: ["Lanches"] }))).toBe("Cada item de Lanches por R$ 20");
+    expect(dealRule(price({ minQty: 1, discountValue: 1990, sections: [] }))).toBe("Cada item por R$ 19,90");
+    expect(dealRule(price({ minQty: 1, discountValue: 2000, sections: [], productIds: ["a"] }))).toBe("Cada item da promoção por R$ 20");
+    expect(dealRule(free())).toBe("Entrega grátis");
+    expect(dealRule(free({ minTotal: 5000 }))).toBe("Entrega grátis em pedidos a partir de R$ 50");
+    expect(dealRule(free({ minQty: 2, sections: ["Pizza"] }))).toBe("Leve 2 de Pizza e ganhe entrega grátis");
+    expect(dealRule(free(), "service")).toBe("Deslocamento grátis");
+    expect(dealRule(deal({ minTotal: 5000 }))).toBe("Leve 2 de Pizza e ganhe R$ 5 OFF em pedidos a partir de R$ 50");
+    expect([pay(), price(), price({ minQty: 1 }), free()].map((d) => dealValue(d))).toEqual(["Leve 3, pague 2", "2 por R$ 70", "Por R$ 70", "Entrega grátis"]);
+  });
+  it("quanto falta", () => {
+    const one = [line()];
+    expect(dealHint([pay()], one)!.text).toBe("Faltam 2 de Pizza para levar 3 e pagar 2");
+    expect(dealHint([price({ discountValue: 6000 })], one)!.text).toBe("Falta 1 de Pizza para levar 2 por R$ 60");
+    expect(dealHint([free({ minTotal: 4300 })], one)).toMatchObject({ missing: 0, missingMoney: 800, text: "Faltam R$ 8 para a entrega grátis" });
+    expect(dealHint([free({ minTotal: 4300 })], one, undefined, "service")!.text).toBe("Faltam R$ 8 para o deslocamento grátis");
+    expect(dealHint([free({ minTotal: 3600 })], one)!.text).toBe("Falta R$ 1 para a entrega grátis");
+    expect(dealHint([deal({ minTotal: 9000 })], one)!.text).toBe("Falta 1 de Pizza para ganhar R$ 5 OFF em pedidos a partir de R$ 90");
+    expect(dealHint([deal({ minTotal: 9000 })], [line({ qty: 2 })])!.text).toBe("Faltam R$ 20 para ganhar R$ 5 OFF");
+    expect(dealGoal(price({ minQty: 1, discountValue: 2000 }))).toBe("pagar R$ 20 em cada item");
+  });
+  it("não promete à toa", () => {
+    // retirada, entrega já grátis ou taxa a combinar
+    for (const fee of [0, null]) expect(dealHint([free({ minTotal: 9000 })], [line()], fee)).toBeNull();
+    expect(dealHint([free({ minTotal: 9000 })], [line()], 600)).not.toBeNull();
+    // duas de R$ 35 já custam R$ 70: "2 por R$ 70" não muda nada
+    expect(dealHint([price()], [line()])).toBeNull();
+    // entrega grátis sem nada faltando: só falta escolher entrega
+    expect(dealHint([free()], [line()])).toBeNull();
+  });
+  it("com mais de uma, mostra a que pede gastar menos", () => {
+    expect(dealHint([deal({ id: "a", minQty: 4 }), free({ id: "b", minTotal: 4000 })], [line()])!.deal.id).toBe("b");
+    expect(dealHint([free({ id: "b", minTotal: 20000 }), deal({ id: "a" })], [line()])!.deal.id).toBe("a");
+  });
+  it("quadro sem foto", () => {
+    expect([deal(), deal({ discountType: "PERCENT", discountValue: 20 }), pay(), price(), price({ minQty: 1 }), free()].map((d) => Object.values(dealTile(d)).join(" | "))).toEqual(["R$ 5 | OFF", "20% | OFF", "Leve 3 | pague 2", "R$ 70 | por 2 itens", "R$ 70 | cada item", "Entrega | grátis"]);
+  });
+  it("detalhe: o de menor valor sai de graça, adicionais à parte", () => {
+    expect(dealNote(pay())).toBe("A cada 3, o item de menor valor sai de graça. Adicionais são cobrados à parte.");
+    expect(dealNote(pay({ payQty: 1 }))).toMatch(/^A cada 3, os 2 itens de menor valor saem/);
+    expect(dealNote(price())).toBe("Adicionais são cobrados à parte.");
+    expect(dealNote(deal())).toBeNull();
+    expect(dealNote(free())).toBeNull();
+  });
+});
+
+it("parseDeal: tipos novos, limites e tipo desconhecido", () => {
+  expect(parseDeal(pay())).toEqual(pay());
+  expect(parseDeal(price({ minTotal: 5000 }))).toEqual(price({ minTotal: 5000 }));
+  expect(parseDeal({ ...pay(), payQty: 3 }).payQty).toBeNull();
+  expect(parseDeal({ ...deal(), payQty: 1 }).payQty).toBeNull();
+  expect(parseDeal({ ...deal(), minTotal: -5 }).minTotal).toBe(0);
+  // tipo de uma versão mais nova: não vira "R$ 70 OFF"
+  expect(dealSaves(parseDeal({ ...deal(), discountType: "OUTRO", discountValue: 7000 }), [line({ qty: 2 })])).toBe(0);
 });

@@ -69,7 +69,7 @@ export function TotalsList({
             <dd className="tabular-nums text-mint">−{money(totals.discount)}</dd>
           </div>
         )}
-        {totals.deal && (
+        {totals.deal && !totals.deal.delivery && (
           <div className={row}>
             <dt className="line-clamp-2 min-w-0 text-fg-2 [overflow-wrap:anywhere]">Promoção: {totals.deal.title}</dt>
             <dd className="shrink-0 tabular-nums text-mint">−{money(totals.deal.discount)}</dd>
@@ -85,7 +85,10 @@ export function TotalsList({
         )}
         {mode === "DELIVERY" && (
           <div className={row}>
-            <dt className="text-fg-2">{deliveryFeeLabel(kind ?? "retail")}</dt>
+            <dt className="min-w-0 text-fg-2">
+              {deliveryFeeLabel(kind ?? "retail")}
+              {totals.deal?.delivery && <span className="line-clamp-2 text-[12px] font-medium text-mint [overflow-wrap:anywhere]">Promoção: {totals.deal.title}</span>}
+            </dt>
             <dd className="tabular-nums text-ink">
               {totals.deliveryFee == null ? (
                 <span className="text-fg-3">{feeHint ?? "a combinar"}</span>

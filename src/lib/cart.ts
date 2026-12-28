@@ -11,7 +11,7 @@ import {
 import { parseSlot, slotText } from "./preferred-slot";
 import type { StoreZone } from "@/lib/store-zone";
 import { missingChoice, type ChoiceAsk } from "./choice-ask";
-import { bestDeal, type Deal } from "./deal";
+import { bestDeal, type Deal, type DealFee } from "./deal";
 import { ANSWER_MAX, answerLabel, cleanAnswers, type Answered, type ServiceQuestion } from "./service-questions";
 
 /* ==========================================================================
@@ -317,6 +317,8 @@ export type CartLine = StoredLine & {
   windows?: SaleWindow[];
   /** seção do cardápio, para a promoção do dia */
   section?: string;
+  /** centavos por unidade que são de adicional opcional (já dentro de unitPrice): a promoção de preço especial não os cobre */
+  extras?: number;
 };
 
 export type CartCoupon = {
@@ -575,6 +577,20 @@ export function removedLinesText(gone: readonly StoredLine[], products: Readonly
   return out.join(" ");
 }
 
+/**
+ * Quanto do preço da unidade é adicional opcional: o que passa do mínimo de cada grupo. O obrigatório (tamanho, sabor,
+ * quantidade, item do combo) é o preço do item; num "escolha de 1 a 3", os mais caros contam como os obrigatórios:
+ * assim juntar um molho grátis não transforma em adicional o que já estava no preço do item.
+ */
+function extrasOf(groups: readonly OptionGroup[], chosen: readonly ChosenOption[]): number {
+  const price = new Map(chosen.map((c) => [c.id, c.price]));
+  return groups.reduce((sum, g) => {
+    if (g.fixed) return sum;
+    const picked = g.choices.flatMap((c) => price.get(c.id) ?? []).sort((a, b) => b - a);
+    return sum + picked.slice(g.min).reduce((n, v) => n + v, 0);
+  }, 0);
+}
+
 /** Resolve linhas guardadas contra o catálogo: descarta produtos removidos/indisponíveis (e remédio com receita) e aplica preço atual */
 export function resolveLines(stored: StoredLine[], products: Map<string, CartProduct>): CartLine[] {
   const out: CartLine[] = [];
@@ -611,6 +627,7 @@ export function resolveLines(stored: StoredLine[], products: Map<string, CartPro
     // perguntas do serviço: se mudaram e falta resposta, a linha fica e a sacola pede a resposta
     const ans = cleanAnswers(p.questions ?? [], l.answers);
     const choice = missingChoice(p.asks, l.note);
+    const extras = measure ? 0 : extrasOf(p.options ?? [], picked);
     out.push({
       ...line,
       qty: count,
@@ -629,6 +646,7 @@ export function resolveLines(stored: StoredLine[], products: Map<string, CartPro
       ...(p.durationMin ? { durationMin: p.durationMin } : {}),
       ...(p.windows?.length ? { windows: p.windows } : {}),
       ...(p.section?.trim() ? { section: p.section } : {}),
+      ...(extras ? { extras } : {}),
     });
   }
   return out;
@@ -783,8 +801,10 @@ export type CartTotals = {
   subtotal: number;
   /** desconto nos itens: do cupom ou da promoção do dia (nunca os dois) */
   discount: number;
-  /** promoção do dia que entrou nesta sacola */
-  deal: { id: string; title: string; discount: number } | null;
+  /** promoção do dia que entrou nesta sacola; `delivery`: é entrega grátis, e o valor está em deliveryDiscount, não em discount */
+  deal: { id: string; title: string; discount: number; delivery?: true } | null;
+  /** a taxa que uma promoção de entrega grátis pode tirar aqui: é o que bestDeal, dealSaves e dealHint pedem */
+  dealFee?: DealFee;
   /** cupom que ficou de fora porque a promoção desconta mais: não é gasto */
   heldCoupon: string | null;
   /** o cupom de fora ainda não vale (falta entrar na conta, o mínimo…): o motivo; null = a promoção desconta mais */
@@ -889,6 +909,13 @@ export function deliveryFeeRange(rules: DeliveryRules): { min: number | null; ma
   return { min: Math.min(...fees), max: Math.max(...fees) };
 }
 
+/** A taxa que a promoção de entrega grátis pode tirar (ver DealFee, em lib/deal.ts) */
+export function dealFee(o: { mode: FulfillmentMode | null; deliveryFee: number | null; feePending?: boolean }): DealFee {
+  if (o.mode === "PICKUP") return 0;
+  if (!o.mode || (o.deliveryFee == null && o.feePending)) return undefined;
+  return o.deliveryFee;
+}
+
 export function computeTotals(input: {
   lines: CartLine[];
   mode: FulfillmentMode | null;
@@ -919,15 +946,20 @@ export function computeTotals(input: {
   const asked = input.coupon && rewardStatus !== "OK" ? evaluateCoupon(input.coupon, { subtotal, mode: input.mode, deliveryFee, guest: input.guest, returning: input.returning, usedCoupons: input.usedCoupons, hasItems: count > 0, feePending: input.feePending }) : null;
   const loyaltyDiscount = rewardStatus === "OK" ? (prize?.discount ?? 0) : 0;
   // a promoção não soma com prêmio nem com cupom. Cupom de brinde não tem valor para comparar: a pessoa escolheu, fica ele
-  const best = rewardStatus === "OK" || (asked?.valid && asked.gift) ? null : bestDeal(input.deals ?? [], input.lines);
-  const deal = best && best.saves >= (asked?.valid ? asked.discount + asked.deliveryDiscount : 0) ? { id: best.deal.id, title: best.deal.title, discount: best.saves } : null;
+  const fee = dealFee({ mode: input.mode, deliveryFee, feePending: input.feePending });
+  const best = rewardStatus === "OK" || (asked?.valid && asked.gift) ? null : bestDeal(input.deals ?? [], input.lines, fee);
+  const freeDelivery = best?.deal.discountType === "DELIVERY";
+  const deal: CartTotals["deal"] =
+    best && best.saves >= (asked?.valid ? asked.discount + asked.deliveryDiscount : 0)
+      ? { id: best.deal.id, title: best.deal.title, discount: best.saves, ...(freeDelivery ? { delivery: true } : {}) }
+      : null;
   const coupon = deal ? null : asked;
-  const discount = deal ? deal.discount : coupon?.valid ? coupon.discount : 0;
-  const deliveryDiscount = coupon?.valid ? Math.min(coupon.deliveryDiscount, deliveryFee ?? 0) : 0;
+  const discount = deal ? (deal.delivery ? 0 : deal.discount) : coupon?.valid ? coupon.discount : 0;
+  const deliveryDiscount = Math.min(deal?.delivery ? deal.discount : coupon?.valid ? coupon.deliveryDiscount : 0, deliveryFee ?? 0);
   const deliveryCharged = deliveryFee == null ? null : Math.max(0, deliveryFee - deliveryDiscount);
   const total = Math.max(0, subtotal - discount - loyaltyDiscount) + (deliveryCharged ?? 0);
   const estimate = priceEstimate(input.lines.map((l) => l.priceType));
-  return { count, subtotal, discount, deal, heldCoupon: deal && asked ? asked.code : null, heldReason: deal && asked && !asked.valid ? asked.reason : null, loyaltyDiscount, rewardStatus, deliveryFee, deliveryDiscount, deliveryCharged, total, coupon, estimate };
+  return { count, subtotal, discount, deal, dealFee: fee, heldCoupon: deal && asked ? asked.code : null, heldReason: deal && asked && !asked.valid ? asked.reason : null, loyaltyDiscount, rewardStatus, deliveryFee, deliveryDiscount, deliveryCharged, total, coupon, estimate };
 }
 
 /* ------------------------------ mensagem (WhatsApp) ------------------------------ */
@@ -1021,13 +1053,13 @@ export function buildOrderMessage(input: OrderMessageInput): string {
   out.push("");
   if (showsSubtotal(t.subtotal, t.estimate)) out.push(`Subtotal: ${brl(t.subtotal)}`);
   if (t.coupon?.valid && t.discount > 0) out.push(`Desconto (cupom ${t.coupon.code}): -${brl(t.discount)}`);
-  if (t.deal) out.push(`Promoção ${plain(t.deal.title)}: -${brl(t.deal.discount)}`);
+  if (t.deal && !t.deal.delivery) out.push(`Promoção ${plain(t.deal.title)}: -${brl(t.deal.discount)}`);
   if (t.loyaltyDiscount > 0) out.push(`Prêmio do cartão fidelidade: -${brl(t.loyaltyDiscount)}`);
   const feeLabel = o.kind === "service" ? "Taxa de deslocamento" : "Taxa de entrega";
   if (o.mode === "DELIVERY") {
     if (t.deliveryFee == null) out.push(`${feeLabel}: a combinar`);
     else if (t.deliveryCharged === 0)
-      out.push(t.deliveryDiscount > 0 ? `${feeLabel}: grátis (cupom ${t.coupon?.code})` : `${feeLabel}: grátis`);
+      out.push(`${feeLabel}: ${t.deliveryDiscount > 0 ? freeFeeText({ dealTitle: t.deal && plain(t.deal.title), couponCode: t.coupon?.code }) : "grátis"}`);
     else out.push(`${feeLabel}: ${brl(t.deliveryCharged ?? 0)}`);
   }
   if (t.coupon?.valid && t.coupon.gift) out.push(`Brinde (cupom ${t.coupon.code}): ${t.coupon.gift}`);
@@ -1170,7 +1202,7 @@ export const timeSlotGap = (o: { noTime: boolean; full: boolean; tooLong: boolea
 
 /**
  * Separa o desconto gravado no pedido: `discount` soma o desconto nos itens e o frete
- * que o cupom pagou (é o quanto o cliente economizou). Para mostrar a conta certa,
+ * que o cupom ou a promoção pagou (é o quanto o cliente economizou). Para mostrar a conta certa,
  * o desconto dos itens sai do total, e o resto foi a taxa de entrega.
  */
 export function orderDiscounts(o: {
@@ -1190,10 +1222,14 @@ export function orderDiscounts(o: {
 export const discountLabel = (o: { dealTitle?: string | null; couponCode?: string | null }) =>
   o.dealTitle ? `Promoção: ${o.dealTitle}` : o.couponCode ? `Desconto (${o.couponCode})` : "Desconto";
 
+/** "grátis (promoção Sexta sem taxa)", "grátis (cupom FRETE)": quem pagou a taxa */
+const freeFeeText = (o: { dealTitle?: string | null; couponCode?: string | null }) =>
+  o.dealTitle ? `grátis (promoção ${o.dealTitle})` : `grátis${o.couponCode ? ` (cupom ${o.couponCode})` : ""}`;
+
 /** Texto da linha de entrega de um pedido já feito */
-export function orderDeliveryText(o: { deliveryCharged: number | null }, deliveryDiscount: number, couponCode: string | null) {
+export function orderDeliveryText(o: { deliveryCharged: number | null; dealTitle?: string | null }, deliveryDiscount: number, couponCode: string | null) {
   if (o.deliveryCharged == null) return "a combinar";
-  if (o.deliveryCharged === 0 && deliveryDiscount > 0) return `grátis${couponCode ? ` (cupom ${couponCode})` : ""}`;
+  if (o.deliveryCharged === 0 && deliveryDiscount > 0) return freeFeeText({ dealTitle: o.dealTitle, couponCode });
   if (o.deliveryCharged === 0) return "grátis";
   return brl(o.deliveryCharged);
 }

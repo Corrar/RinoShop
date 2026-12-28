@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { parseDeal, type Deal } from "@/lib/deal";
-import { dealsOfToday, dealToday, todayDealText } from "@/lib/deal-today";
+import { dealBadge, dealEnds, dealsOfToday, dealToday, todayDealText } from "@/lib/deal-today";
 import { toStoreCard, type StoreCardRow } from "@/lib/queries/public";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push() {}, refresh() {} }), useSearchParams: () => new URLSearchParams() }));
@@ -16,9 +16,9 @@ const clock = { openingHours: hours("08:00", "22:00"), tz: "America/Sao_Paulo" a
 
 const raw = {
   id: "d1", title: "Leve dois", description: "", imageUrl: null, days: [1], startDay: null, endDay: null, from: "00:00", to: "00:00",
-  sections: [], productIds: [], minQty: 2, each: false, discountType: "FIXED", discountValue: 500,
+  sections: [], productIds: [], minQty: 2, each: false, discountType: "FIXED", discountValue: 500, payQty: null, minTotal: 0,
 };
-const deal = (over: Partial<typeof raw> = {}): Deal => parseDeal({ ...raw, ...over } as Parameters<typeof parseDeal>[0]);
+const deal = (over: object = {}): Deal => parseDeal({ ...raw, ...over } as Parameters<typeof parseDeal>[0]);
 
 describe("promoção de hoje", () => {
   it("vale agora, ou ainda começa hoje; outro dia e depois da hora não", () => {
@@ -43,6 +43,34 @@ describe("promoção de hoje", () => {
     expect(todayDealText([deal({ from: "18:00", to: "20:00", discountType: "PERCENT", discountValue: 20 })], clock, NOON)).toBe("Hoje às 18:00: 20% OFF");
     expect(todayDealText([deal({ days: [2] })], clock, NOON)).toBeNull();
     expect(todayDealText([], clock, NOON)).toBeNull();
+  });
+});
+
+describe("tipos novos em poucas letras", () => {
+  const of = (o: object, kind?: "service") => todayDealText([deal(o)], clock, NOON, kind);
+  it("a frase diz o que é, sem OFF e sem esconder a condição", () => {
+    expect(of({ discountType: "PAY", minQty: 3, payQty: 2 })).toBe("Hoje: Leve 3, pague 2");
+    expect(of({ discountType: "PRICE", discountValue: 7000 })).toBe("Hoje: 2 por R$ 70");
+    expect(of({ discountType: "PRICE", minQty: 1, discountValue: 2000 })).toBe("Hoje: itens por R$ 20");
+    expect(of({ discountType: "DELIVERY", minQty: 1 })).toBe("Hoje: Entrega grátis");
+    expect(of({ discountType: "DELIVERY", minQty: 1, minTotal: 5000 })).toBe("Hoje: Entrega grátis a partir de R$ 50");
+    expect(of({ discountType: "DELIVERY", minQty: 1 }, "service")).toBe("Hoje: Deslocamento grátis");
+  });
+  it("no selo do cartão estreito", () => {
+    expect(["Hoje: R$ 5 OFF", "Hoje às 18:00: 20% OFF", "Hoje: Leve 3, pague 2", "Hoje: 2 por R$ 70", "Hoje: itens por R$ 20", "Hoje: Entrega grátis a partir de R$ 50", "Hoje: Deslocamento grátis"].map(dealBadge)).toEqual([
+      "R$ 5", "20%", "3 por 2", "2 por R$ 70", "Por R$ 20", "Frete grátis", "Taxa grátis",
+    ]);
+  });
+});
+
+describe("hora de acabar", () => {
+  const ends = (o: object, now: Date) => dealEnds(deal(o), now, clock.tz);
+  it("só quando tem horário e termina hoje", () => {
+    expect(ends({ from: "10:00", to: "22:00" }, NOON)).toBe("22:00");
+    expect(ends({}, NOON)).toBeNull();
+    // passa da meia-noite: hoje ainda não acaba; depois da virada, acaba
+    expect(ends({ from: "10:00", to: "02:00" }, NOON)).toBeNull();
+    expect(ends({ from: "18:00", to: "02:00" }, at("01:00", "2027-06-15"))).toBe("02:00");
   });
 });
 

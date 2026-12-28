@@ -7,8 +7,9 @@ import { promoLabel, promoOf, referenceText } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
 import { Emoji } from "@/components/brand/emoji";
 import { UploadedImage } from "@/components/ui/uploaded-image";
-import type { Deal } from "@/lib/deal";
-import { dealTag } from "./deal-view";
+import { dealTile, type Deal } from "@/lib/deal";
+import type { StoreKind } from "@/lib/verticals";
+import { dealTag, glue } from "./deal-view";
 
 /* Peças visuais do cardápio (sem estado; servem a server e client components) */
 
@@ -77,13 +78,25 @@ export function OffBadge({ label, className }: { label: string; className?: stri
   );
 }
 
-/** Item da promoção do dia: "Leve 2: R$ 5 OFF" */
-export function DealTag({ deal, className }: { deal: Deal | null; className?: string }) {
+/** Item da promoção do dia: "Leve 2: R$ 5 OFF". `priced`: o preço ao lado já é o da promoção (dealPrice) */
+export function DealTag({ deal, priced = false, kind, className }: { deal: Deal | null; priced?: boolean; kind?: StoreKind; className?: string }) {
   if (!deal) return null;
   return (
-    <span className={cn("inline-flex w-fit items-center gap-1 rounded-[6px] bg-coral-soft px-1.5 py-[3px] text-[11px] font-semibold leading-none text-coral-deep sm:text-[12px]", className)}>
+    <span className={cn("inline-flex w-fit items-center gap-1 rounded-[6px] bg-coral-soft px-1.5 py-[3px] text-[11px] font-semibold leading-[1.15] text-coral-deep sm:text-[12px]", className)}>
       <BadgePercent className="size-3.5 shrink-0" strokeWidth={2.2} aria-hidden />
-      {dealTag(deal)}
+      {priced ? "Preço de hoje" : glue(dealTag(deal, kind))}
+    </span>
+  );
+}
+
+/** Promoção sem arte: a oferta faz as vezes da foto, em duas linhas ("Leve 3" + "pague 2") */
+export function DealTile({ deal, kind, className }: { deal: Deal; kind?: StoreKind; className?: string }) {
+  const { big, small } = dealTile(deal, kind);
+  const size = big.length > 10 ? "text-[13px] sm:text-[15.5px]" : big.length > 7 ? "text-[17px] sm:text-[20px]" : big.length > 5 ? "text-[21px] sm:text-[25px]" : "text-[28px] sm:text-[32px]";
+  return (
+    <span aria-hidden className={cn("grid place-content-center bg-coral text-center text-white", className)}>
+      <span className={cn("whitespace-nowrap font-extrabold leading-none tracking-[-0.03em] tabular-nums", size)}>{big}</span>
+      <span className="mt-1 text-[12px] font-semibold tracking-[.04em] text-white/85">{small}</span>
     </span>
   );
 }

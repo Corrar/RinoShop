@@ -36,6 +36,15 @@ export function requiredExtra(options: readonly RequiredGroup[]): number {
     .reduce((a, b) => a + b, 0);
 }
 
+/** O máximo que o item custa com as escolhas obrigatórias mais caras (o tamanho grande); os adicionais opcionais ficam de fora */
+export function dearestPrice(p: Priced & { options: readonly RequiredGroup[] }): number {
+  const need = p.options.filter((g) => g.min > 0 && !g.fixed);
+  const packs = need.find((g) => g.role === "pack")?.choices ?? [null];
+  const top = (q: PricedChoice | null) =>
+    need.filter((g) => g.role !== "pack").flatMap((g) => g.choices.map((c) => choicePrice(c, q?.id)).sort((a, b) => b - a).slice(0, g.min)).reduce((a, b) => a + b, q?.price ?? 0);
+  return valueOf(p) + Math.max(...packs.map(top));
+}
+
 export type ShownPrice = {
   price: number;
   promoPrice: number | null;

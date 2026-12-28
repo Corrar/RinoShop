@@ -2,7 +2,7 @@
 
 import { daysText } from "@/lib/made-to-order";
 import { durationRangeText } from "@/lib/service-questions";
-import { catalogWord } from "@/lib/verticals";
+import { catalogWord, type StoreKind } from "@/lib/verticals";
 import { toast } from "@/components/ui/toast";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bell, ChevronRight, Clock, FileText, Menu, PackageCheck, Plus, Search, SearchX, X } from "lucide-react";
@@ -10,7 +10,7 @@ import { unitPrice } from "@/lib/cart";
 import type { Deal } from "@/lib/deal";
 import { money } from "@/lib/format";
 import { UNIT } from "@/lib/measure";
-import { promoLabel, promoOf, shownPrice } from "@/lib/price-type";
+import { promoLabel, promoOf, shownPrice, type ShownPrice } from "@/lib/price-type";
 import { sectionIds } from "@/lib/section-ids";
 import { cn, normalize } from "@/lib/utils";
 import { groupBySection } from "@/lib/menu-order";
@@ -21,7 +21,7 @@ import { SectionTabs, type SectionTab } from "@/components/site/section-tabs";
 import { Emoji } from "@/components/brand/emoji";
 import { CourseCardPrice } from "./course-card";
 import { courseMonthly, isCourseItem } from "./course-text";
-import { dealFor, wholeStore } from "./deal-view";
+import { dealFor, dealPrice, wholeStore } from "./deal-view";
 import { DealTag, OffBadge, PriceTag } from "./product-bits";
 import { Sheet } from "./sheet";
 import { CATALOG_ANCHOR, type MenuProduct, type MenuSection } from "./types";
@@ -385,7 +385,7 @@ export function StoreMenu({ title }: { title: string }) {
           <ul className="stagger grid grid-cols-3 gap-x-2.5 gap-y-4 sm:grid-cols-4 sm:gap-x-3 sm:gap-y-5 lg:grid-cols-5">
             {highlights.map((p) => (
               <li key={p.id} className="min-w-0">
-                <FeaturedCard p={p} qty={qtyByProduct.get(p.id) ?? 0} canAdd={canAdd(p)} onOpen={() => openProduct(p.id)} onQuickAdd={enabled ? quickAddOf(p) : undefined} fluid />
+                <FeaturedCard p={p} special={dealPrice(p, todayDeals)} qty={qtyByProduct.get(p.id) ?? 0} canAdd={canAdd(p)} onOpen={() => openProduct(p.id)} onQuickAdd={enabled ? quickAddOf(p) : undefined} fluid />
               </li>
             ))}
           </ul>
@@ -401,6 +401,7 @@ export function StoreMenu({ title }: { title: string }) {
               <FeaturedCard
                 key={p.id}
                 p={p}
+                special={dealPrice(p, todayDeals)}
                 qty={qtyByProduct.get(p.id) ?? 0}
                 canAdd={canAdd(p)}
                 onOpen={() => openProduct(p.id)}
@@ -423,6 +424,8 @@ export function StoreMenu({ title }: { title: string }) {
                   key={p.id}
                   p={p}
                   deal={dealFor(p, tagDeals)}
+                  special={dealPrice(p, todayDeals)}
+                  kind={store.kind}
                   qty={qtyByProduct.get(p.id) ?? 0}
                   canAdd={canAdd(p)}
                   onOpen={() => openProduct(p.id)}
@@ -544,6 +547,8 @@ function QtyBadge({ qty, className }: { qty: number; className?: string }) {
 function ProductRow({
   p,
   deal,
+  special,
+  kind,
   qty,
   canAdd,
   onOpen,
@@ -552,6 +557,9 @@ function ProductRow({
   p: MenuProduct;
   /** promoção do dia de que o item participa */
   deal: Deal | null;
+  /** "cada item por R$ X" valendo agora: o preço de/por no lugar do preço do item */
+  special: ShownPrice | null;
+  kind: StoreKind;
   qty: number;
   canAdd: boolean;
   onOpen: () => void;
@@ -577,7 +585,7 @@ function ProductRow({
               {oneLine(p.description) || p.combo.map((c) => (c.qty > 1 ? `${c.qty} ${c.name}` : c.name)).join(" + ")}
             </p>
           )}
-          <DealTag deal={deal} className="mt-1.5" />
+          <DealTag deal={deal} priced={special !== null} kind={kind} className="mt-1.5" />
           {p.available && p.leadTimeDays != null && (
             <p className="mt-1 inline-flex items-center gap-1 text-[12px] font-medium sm:text-[12.5px] text-fg-2">
               <PackageCheck className="size-3.5 shrink-0" strokeWidth={2.2} aria-hidden />
@@ -607,7 +615,7 @@ function ProductRow({
               <CourseCardPrice price={p.price} offer={p.course} />
             ) : p.available ? (
               <span className="flex flex-wrap items-baseline gap-x-2">
-                <PriceTag {...shownPrice(p)} />
+                <PriceTag {...(special ?? shownPrice(p))} />
                 {comboSaves(p) > 0 && <span className="text-[12px] font-semibold text-mint sm:text-[12.5px]">economize {money(comboSaves(p))}</span>}
               </span>
             ) : p.combo.length > 0 ? (
@@ -641,6 +649,7 @@ function ProductRow({
 
 function FeaturedCard({
   p,
+  special,
   qty,
   canAdd,
   onOpen,
@@ -648,6 +657,8 @@ function FeaturedCard({
   fluid = false,
 }: {
   p: MenuProduct;
+  /** preço da promoção do dia (dealPrice) */
+  special: ShownPrice | null;
   qty: number;
   canAdd: boolean;
   onOpen: () => void;
@@ -655,7 +666,7 @@ function FeaturedCard({
   /** na grade de destaques: ocupa a coluna inteira (no trilho a largura é fixa) */
   fluid?: boolean;
 }) {
-  const price = shownPrice(p);
+  const price = special ?? shownPrice(p);
   const promo = promoOf(price);
   const free = price.priceType === "FIXED" && unitPrice(price) === 0;
   return (

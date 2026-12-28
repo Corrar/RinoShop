@@ -3,7 +3,7 @@
  * /termos ou /privacidade, troque as duas constantes: os aceites novos passam a gravar
  * a versão nova e as páginas mostram a data certa. Segunda mudança no mesmo dia: letra no fim ("b").
  */
-export const TERMS_VERSION = "2026-12-28";
+export const TERMS_VERSION = "2026-12-28b";
 export const TERMS_UPDATED = "28 de dezembro de 2026";
 
 /**

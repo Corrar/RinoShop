@@ -1,13 +1,14 @@
 /** Promoção do dia no painel: leitura do formulário, situação na lista e textos. Puro, para a tela, o servidor e os testes. */
 import { z } from "zod";
-import { DISCOUNT_TYPES } from "@/lib/constants";
 import { addDays, weekdayOf } from "@/lib/calendar-grid";
-import { DEAL_QTY_MAX, dealLive, dealSaves, inDeal, nextDealDay, type Deal } from "@/lib/deal";
+import { DEAL_QTY_MAX, DEAL_TYPES, bySet, dealGap, dealLive, dealSaves, inDeal, nextDealDay, type Deal } from "@/lib/deal";
 import { dealToday } from "@/lib/deal-today";
+import { storeFeeRange } from "@/lib/delivery-text";
 import { MAX_MONEY_CENTS, money, parseMoney } from "@/lib/format";
 import { neverOpens, parseHours } from "@/lib/hours";
 import { slotDay } from "@/lib/preferred-slot";
 import { DEFAULT_ZONE, type StoreZone } from "@/lib/store-zone";
+import { freeDeliveryIdle, type CouponIdle } from "./coupon-utils";
 import { imageUrl } from "./schemas";
 
 export const DEAL_TITLE_MAX = 60;
@@ -54,13 +55,18 @@ export const dealSchema = (today: string) =>
       timed: z.string().optional(),
       from: z.string().default(""),
       to: z.string().default(""),
-      scope: z.enum(["ALL", "SECTIONS", "ITEMS"], { message: "Escolha o que participa." }),
+      // "" = ainda sem escolha: conferido embaixo, junto com o resto, para a loja ver de uma vez tudo o que falta
+      scope: z.enum(["ALL", "SECTIONS", "ITEMS", ""], { message: "Escolha o que participa." }).default(""),
       sections: z.string().optional(),
       productIds: z.string().optional(),
       minQty: z.string().default(""),
       each: z.string().optional(),
-      discountType: z.enum(["PERCENT", "FIXED"] satisfies (typeof DISCOUNT_TYPES)[number][], { message: "Escolha R$ ou %." }),
+      discountType: z.enum([...DEAL_TYPES, ""], { message: "Escolha o tipo de promoção." }).default(""),
       discountValue: z.string().optional(),
+      /** "leve minQty, pague payQty" */
+      payQty: z.string().optional(),
+      /** pedido mínimo em reais; vazio = sem mínimo */
+      minTotal: z.string().optional(),
     })
     .transform((v, ctx) => {
       const no = (field: string, message: string) => ctx.addIssue({ code: "custom", path: [field], message });
@@ -72,6 +78,7 @@ export const dealSchema = (today: string) =>
       const timed = v.timed === "1";
       if (timed && !(TIME.test(v.from) && TIME.test(v.to))) no("from", "Diga a hora que começa e a que termina.");
       else if (timed && v.from === v.to) no("from", "A hora de começar e a de terminar precisam ser diferentes.");
+      if (!v.scope) no("scope", "Escolha o que participa.");
       const sections = v.scope === "SECTIONS" ? list(v.sections) : [];
       if (v.scope === "SECTIONS" && !sections.length) no("sections", "Escolha pelo menos uma seção.");
       const productIds = v.scope === "ITEMS" ? list(v.productIds) : [];
@@ -79,10 +86,20 @@ export const dealSchema = (today: string) =>
       if (productIds.length > DEAL_ITEMS_MAX) no("productIds", `Escolha até ${DEAL_ITEMS_MAX} itens ou use a seção.`);
       const minQty = /^\d{1,2}$/.test(v.minQty) ? Number(v.minQty) : 0;
       if (minQty < 1 || minQty > DEAL_QTY_MAX) no("minQty", `Use de 1 a ${DEAL_QTY_MAX} itens.`);
-      const value = readDiscount(v.discountType, v.discountValue);
-      if (v.discountType === "PERCENT" && !(value >= 1 && value <= 100)) no("discountValue", "Informe uma porcentagem de 1 a 100.");
+      const type = v.discountType || "FIXED";
+      if (!v.discountType) no("discountType", "Escolha o tipo de promoção.");
+      const pay = type === "PAY" && /^\d{1,2}$/.test((v.payQty ?? "").trim()) ? Number(v.payQty) : 0;
+      if (type === "PAY" && minQty === 1) no("minQty", "O cliente precisa levar pelo menos 2 itens.");
+      else if (type === "PAY" && minQty > 1 && !(pay >= 1 && pay < minQty)) no("payQty", minQty === 2 ? "Quem leva 2 paga 1." : `Quem leva ${minQty} paga de 1 a ${minQty - 1}.`);
+      const least = v.minTotal?.trim() ? parseMoney(v.minTotal) : 0;
+      if (!(least >= 0)) no("minTotal", "Informe o pedido mínimo (ex.: 50,00) ou deixe em branco.");
+      else if (least > MAX_MONEY_CENTS) no("minTotal", "Valor alto demais.");
+      // "leve e pague" e entrega grátis não têm valor: o que ficou no campo não conta
+      const value = type === "PAY" || type === "DELIVERY" ? 0 : readDiscount(type, v.discountValue);
+      if (type === "PERCENT" && !(value >= 1 && value <= 100)) no("discountValue", "Informe uma porcentagem de 1 a 100.");
       if (v.discountType === "FIXED" && !(value > 0)) no("discountValue", "Informe o valor do desconto (ex.: 5,00).");
-      else if (v.discountType === "FIXED" && value > MAX_MONEY_CENTS) no("discountValue", "Valor alto demais.");
+      if (type === "PRICE" && !(value > 0)) no("discountValue", minQty > 1 ? `Informe quanto custam os ${minQty} itens juntos (ex.: 70,00).` : "Informe por quanto sai cada item (ex.: 20,00).");
+      if (v.discountType && type !== "PERCENT" && value > MAX_MONEY_CENTS) no("discountValue", "Valor alto demais.");
       if (ctx.issues.length) return z.NEVER;
       return {
         title: v.title,
@@ -97,9 +114,11 @@ export const dealSchema = (today: string) =>
         productIds,
         minQty,
         // em % não existe "a cada N": a porcentagem já cresce com os itens
-        each: v.discountType === "FIXED" && v.each === "1",
-        discountType: v.discountType,
+        each: type === "FIXED" && v.each === "1",
+        discountType: type,
         discountValue: value,
+        payQty: type === "PAY" ? pay : null,
+        minTotal: least,
       };
     });
 
@@ -140,26 +159,78 @@ export const dealSavedText = (key: unknown): string | null => (typeof key === "s
 /* ------------------------------ itens e resumo ----------------------------- */
 
 /** Item da loja que o cliente põe na sacola. `price`: o menor preço que ele paga hoje */
-export type DealItem = { id: string; name: string; section: string; price: number; /** vendido por peso ou medida: não serve de exemplo de conta */ loose?: boolean };
+export type DealItem = { id: string; name: string; section: string; price: number; /** com o tamanho ou a escolha obrigatória mais cara, quando muda o preço */ top?: number; /** vendido por peso ou medida: não serve de exemplo de conta */ loose?: boolean };
 
-type Rule = Pick<Deal, "sections" | "productIds">;
-export const joining = <T extends DealItem>(d: Rule, items: readonly T[]): T[] => items.filter((i) => inDeal(d, { productId: i.id, section: i.section }));
+type Rule = Pick<Deal, "sections" | "productIds"> & { discountType?: string };
+/** Itens que participam; em "leve e pague" e no preço especial, o vendido por peso ou medida fica de fora */
+export const joining = <T extends DealItem>(d: Rule, items: readonly T[]): T[] => items.filter((i) => inDeal(d, { productId: i.id, section: i.section, measure: i.loose }));
 
-/** "2x Pizza calabresa: de R$ 90,00 por R$ 85,00", com o item de preço do meio; null = ainda não dá para mostrar */
-export function dealExample(d: Deal, items: readonly DealItem[]): string | null {
+/** O que a sacola teria com `qty` deste item */
+const bagOf = (item: DealItem, qty: number) => [{ productId: item.id, section: item.section, qty, lineTotal: item.price * qty }];
+const xName = (qty: number, item: DealItem) => `${qty > 1 ? `${qty}x ` : ""}${item.name}`;
+
+/**
+ * "2x Pizza calabresa: de R$ 90,00 por R$ 85,00", com o item de preço do meio (ou, se ele não ganha nada, o mais caro).
+ * Entrega grátis só tem exemplo com a taxa da loja em `fee`. null = ainda não dá para mostrar
+ */
+export function dealExample(d: Deal, items: readonly DealItem[], o: { fee?: number | null } = {}): string | null {
+  if (d.discountType === "DELIVERY") {
+    if (!o.fee || o.fee <= 0) return null;
+    const free = `entrega de ${money(o.fee)} sai de graça`;
+    return d.minTotal > 0 ? `Pedido de ${money(d.minTotal)}: a ${free}` : `A ${free}`;
+  }
   const paid = joining(d, items).filter((i) => i.price > 0 && !i.loose).sort((a, b) => a.price - b.price);
-  const item = paid[Math.floor(paid.length / 2)];
-  if (!item || !(d.discountValue > 0)) return null;
-  const full = item.price * d.minQty;
-  const saves = dealSaves(d, [{ productId: item.id, section: item.section, qty: d.minQty, lineTotal: full }]);
-  return saves > 0 ? `${d.minQty}x ${item.name}: de ${money(full)} por ${money(full - saves)}` : null;
+  for (const item of [paid[Math.floor(paid.length / 2)], paid[paid.length - 1]]) {
+    if (!item) continue;
+    // com pedido mínimo, a quantidade que chega nele
+    const qty = Math.max(d.minQty, Math.ceil(d.minTotal / item.price));
+    const bag = bagOf(item, qty);
+    const saves = qty <= DEAL_QTY_MAX && !dealGap(d, bag).items ? dealSaves(d, bag) : 0;
+    if (saves > 0) return `${qty}x ${item.name}: de ${money(bag[0].lineTotal)} por ${money(bag[0].lineTotal - saves)}`;
+  }
+  return null;
 }
 
-/** Desconto que pode ter sido um engano. Só avisa: a loja decide */
-export function dealWarning(d: Deal, items: readonly DealItem[]): string | null {
-  if (d.discountType === "PERCENT") return d.discountValue >= 100 ? "Com 100%, os itens da promoção saem de graça." : null;
-  const cheap = joining(d, items).filter((i) => i.price > 0).sort((a, b) => a.price - b.price)[0];
-  return cheap && d.discountValue > cheap.price ? `O desconto é maior que o preço do item mais barato (${cheap.name}, ${money(cheap.price)}).` : null;
+const NO_FEE: Record<CouponIdle, string> = {
+  "sem-entrega": "Sua loja não faz entrega. Ninguém vai aproveitar essa promoção.",
+  gratis: "Sua entrega já é grátis. Ninguém vai aproveitar essa promoção.",
+  "a-combinar": "Sua taxa de entrega é combinada com o cliente. Cadastre a taxa para a promoção valer.",
+};
+
+/** A entrega da loja para o formulário: por que a entrega grátis não serviria (`idle`) e uma taxa de verdade para o exemplo (`fee`, a menor que ela cobra) */
+export function dealDelivery(store: Parameters<typeof freeDeliveryIdle>[0]): { idle: CouponIdle | null; fee: number | null } {
+  const idle = freeDeliveryIdle(store);
+  const { min, max } = storeFeeRange(store);
+  return { idle, fee: idle ? null : min || max };
+}
+
+/** Regra que pode ter sido um engano. Só avisa: a loja decide. `idle` vem de freeDeliveryIdle (coupon-utils) */
+export function dealWarning(d: Deal, items: readonly DealItem[], o: { idle?: CouponIdle | null } = {}): string | null {
+  const paid = joining(d, items).filter((i) => i.price > 0).sort((a, b) => a.price - b.price);
+  const [cheap, dear] = [paid[0], paid[paid.length - 1]];
+  if (bySet(d) && !cheap && joining({ ...d, discountType: undefined }, items).some((i) => i.loose)) return "Itens vendidos por peso ou medida não entram nesse tipo de promoção.";
+  switch (d.discountType) {
+    case "PERCENT":
+      return d.discountValue >= 100 ? "Com 100%, os itens da promoção saem de graça." : null;
+    case "FIXED":
+      return cheap && d.discountValue > cheap.price ? `O desconto é maior que o preço do item mais barato (${cheap.name}, ${money(cheap.price)}).` : null;
+    case "PAY": {
+      const free = d.minQty - (d.payQty ?? d.minQty);
+      return free * 2 > d.minQty ? `De cada ${d.minQty} itens, ${free} saem de graça. Confira se é isso mesmo.` : null;
+    }
+    case "PRICE": {
+      if (!cheap || d.discountValue <= 0) return null;
+      const full = (i: DealItem) => i.price * d.minQty;
+      // o preço cobre qualquer escolha obrigatória: a pizza grande sai pelo preço da pequena
+      const sized = paid.filter((i) => i.top && i.top * d.minQty > d.discountValue).sort((a, b) => b.top! - a.top!)[0];
+      if (sized) return `O preço vale para qualquer escolha do item: ${xName(d.minQty, sized)}, que vai até ${money(sized.top! * d.minQty)}, também sai por ${money(d.discountValue)}.`;
+      if (full(dear) <= d.discountValue) return `Com esse preço ninguém ganha desconto: ${xName(d.minQty, dear)}, o item mais caro, já custa ${money(full(dear))}.`;
+      if (d.discountValue * 2 < full(dear)) return `${xName(d.minQty, dear)} sai por menos da metade: de ${money(full(dear))} por ${money(d.discountValue)}.`;
+      return full(cheap) <= d.discountValue ? `Nem todo item ganha desconto: ${xName(d.minQty, cheap)} já custa ${money(full(cheap))}.` : null;
+    }
+    case "DELIVERY":
+      return o.idle ? NO_FEE[o.idle] : null;
+  }
 }
 
 const CLOSED_ON = ["aos domingos", "às segundas", "às terças", "às quartas", "às quintas", "às sextas", "aos sábados"];

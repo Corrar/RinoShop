@@ -1,7 +1,8 @@
-import { dealLive, dealValue, nextDealDay, type Deal } from "./deal";
-import { closedByHours, openState } from "./hours";
+import { dealLive, dealValue, nextDealDay, reais, type Deal } from "./deal";
+import { closedByHours, openState, zonedClock } from "./hours";
 import { slotDay } from "./preferred-slot";
 import type { StoreZone } from "./store-zone";
+import type { StoreKind } from "./verticals";
 
 type StoreClock = { openingHours: string; tz: StoreZone };
 
@@ -13,7 +14,21 @@ export function dealToday(d: Deal, s: StoreClock, now: Date): "NOW" | "LATER" | 
   return nextDealDay(d, now, s.tz) === slotDay(now, 0, s.tz) ? "LATER" : null;
 }
 
-const weight = (d: Deal) => (d.discountType === "PERCENT" ? 1_000_000 : 0) + d.discountValue;
+/** Ordem de destaque: % e "leve e pague" (pela parte que sai de graça), preço especial, e as em reais pelo valor; a entrega grátis conta como uma taxa comum */
+function weight(d: Deal): number {
+  switch (d.discountType) {
+    case "PERCENT":
+      return 1_000_000 + d.discountValue;
+    case "PAY":
+      return 1_000_000 + Math.round((1 - (d.payQty ?? d.minQty) / d.minQty) * 100);
+    case "PRICE":
+      return 900_000;
+    case "FIXED":
+      return d.discountValue;
+    case "DELIVERY":
+      return 500;
+  }
+}
 
 /** As promoções de hoje de uma loja: a que já vale antes, e a de desconto maior primeiro */
 export function dealsOfToday(deals: readonly Deal[], s: StoreClock, now: Date): { deal: Deal; live: boolean }[] {
@@ -25,8 +40,32 @@ export function dealsOfToday(deals: readonly Deal[], s: StoreClock, now: Date): 
     .sort((a, b) => Number(b.live) - Number(a.live) || weight(b.deal) - weight(a.deal));
 }
 
-/** "Hoje: R$ 5 OFF" ou, com hora para começar, "Hoje às 18:00: R$ 5 OFF" (a linha verde do cartão da loja) */
-export function todayDealText(deals: readonly Deal[], s: StoreClock, now: Date): string | null {
-  const [best] = dealsOfToday(deals, s, now);
-  return best ? `${best.live ? "Hoje" : `Hoje às ${best.deal.from}`}: ${dealValue(best.deal)}` : null;
+/** A hora em que a promoção que vale agora termina, se for hoje: "22:00". null = o dia todo, ou só acaba depois da meia-noite */
+export function dealEnds(d: Pick<Deal, "from" | "to">, at: Date, tz: StoreZone): string | null {
+  if (d.from === d.to) return null;
+  const { minutes } = zonedClock(at, tz);
+  return minutes < Number(d.to.slice(0, 2)) * 60 + Number(d.to.slice(3)) ? d.to : null;
 }
+
+/** "Acaba às 22:00" */
+export const endsText = (to: string) => `Acaba ${to.startsWith("01:") ? "à" : "às"} ${to}`;
+
+/** "Hoje: R$ 5 OFF" ou, com hora para começar, "Hoje às 18:00: R$ 5 OFF" (a linha verde do cartão da loja) */
+export function todayDealText(deals: readonly Deal[], s: StoreClock, now: Date, kind?: StoreKind): string | null {
+  const [best] = dealsOfToday(deals, s, now);
+  if (!best) return null;
+  const { deal: d, live } = best;
+  const value = d.discountType === "PRICE" && d.minQty === 1 ? `itens por ${reais(d.discountValue)}` : dealValue(d, kind);
+  // "entrega grátis" sozinho parece valer para qualquer pedido
+  const from = d.discountType === "DELIVERY" && d.minTotal > 0 ? ` a partir de ${reais(d.minTotal)}` : "";
+  return `${live ? "Hoje" : `Hoje às ${d.from}`}: ${value}${from}`;
+}
+
+/** O mesmo no selo do cartão estreito, só a oferta: "R$ 5", "3 por 2", "Frete grátis" */
+export const dealBadge = (text: string) =>
+  text
+    .replace(/^.*: | OFF$/g, "")
+    .replace(/^Leve (\d+), pague (\d+)$/, "$1 por $2")
+    .replace(/^itens por /, "Por ")
+    .replace(/^Entrega grátis.*$/, "Frete grátis")
+    .replace(/^Deslocamento grátis.*$/, "Taxa grátis");

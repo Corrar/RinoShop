@@ -166,7 +166,7 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
         },
         {
           q: "Como faço uma promoção só na segunda?",
-          a: "No painel, abra Promoções e crie uma promoção do dia: a arte, os dias da semana (ou só uma data), os itens que participam, a quantidade e o desconto. Nesse dia ela aparece na sua loja, e o desconto entra sozinho na sacola, sem o cliente digitar nada. Ela não soma com cupom nem com o prêmio do cartão fidelidade: entre a promoção e o cupom, vale o desconto maior.",
+          a: "No painel, abra Promoções e crie uma promoção do dia. Envie a arte que você já tem ou escreva uma frase, como “toda segunda, leve 3 e pague 2”, e o app preenche os dias, os itens e o desconto. Você confere e publica. Se preferir, preencha tudo à mão. Dá para fazer desconto em reais ou em %, leve e pague, preço especial e entrega grátis, com pedido mínimo se quiser. No dia ela aparece na sua loja e o desconto entra sozinho na sacola. Ela não soma com cupom nem com o prêmio do cartão fidelidade: entre a promoção e o cupom, vale o desconto maior.",
           link: { href: "/painel/promocoes", label: "Abrir Promoções" },
         },
         {

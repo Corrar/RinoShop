@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { canSchedule } from "@/lib/scheduled-order";
-import { resolveOptions, serviceInCart, unitPrice, type OptionGroup } from "@/lib/cart";
+import { resolveLines, resolveOptions, serviceInCart, unitPrice, type OptionGroup } from "@/lib/cart";
+import { dealSaves } from "@/lib/deal";
 import { productShareText, shownPrice } from "@/lib/price-type";
 import { cleanAnswers, durationRangeText, durationText } from "@/lib/service-questions";
 import { lineMinutes } from "@/lib/booking";
@@ -29,6 +30,7 @@ import { AskAboutItem, SheetBar } from "./sheet-bar";
 import { ProductInfo, StoreNotice } from "./sheet-info";
 import { SheetHero, SheetTopBar, useSheetBar, useStuck } from "./sheet-top";
 import { snapAmount } from "@/lib/measure";
+import { dealPrice, onlyPrice } from "./deal-view";
 import type { MenuProduct } from "./types";
 
 /** Ficha do item: tela cheia no celular, janela de duas colunas no computador. Curso tem a própria tela, no mesmo lugar */
@@ -88,7 +90,7 @@ export function ProductSheet() {
 }
 
 function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titleId: string; open: boolean }) {
-  const { store, enabled, add, closeProduct, qtyByProduct, toast, cart, lines, editKey, saveEdit } = useStorePage();
+  const { store, enabled, add, closeProduct, qtyByProduct, toast, cart, lines, editKey, saveEdit, todayDeals = [] } = useStorePage();
   // "Editar" da sacola: a ficha abre com o que já estava escolhido
   const [from] = useState(() => (editKey ? (cart?.lines.find((l) => l.key === editKey) ?? null) : null));
   const [said] = useState(() => splitChoiceNote(from?.note));
@@ -172,7 +174,13 @@ function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titl
   const range = isNew ? priceRange(item, Object.values(picked).flat(), amount) : null;
   // com quantidade e sabor escolhidos aqui, outra quantidade é outro item da sacola
   const stepper = !single && !measure && (!p.options.some((g) => g.role === "pack") || !p.options.some((g) => g.role === "flavor") || (from?.qty ?? 1) > 1);
-  const value = range ? valueText(item, { lo: range.lo * qty, hi: range.hi * qty }) : quote ? (total > 0 ? `${money(total)} +` : null) : least > 0 ? `${money(least)}+` : total === 0 ? "Grátis" : p.priceType === "FROM" ? `${money(total)}+` : money(total);
+  // "cada item por R$ X": o botão acompanha o preço de cima. Quem desconta é a sacola, com os adicionais à parte
+  const priced = onlyPrice(todayDeals);
+  const special = dealPrice(p, todayDeals);
+  const [draft] = priced && !missing ? resolveLines([{ key: "ficha", productId: p.id, qty, note: "", options: opts.ids }], new Map([[p.id, p]])) : [];
+  const off = priced && draft ? dealSaves(priced, [draft]) : 0;
+  const dealText = off > 0 ? `${money(draft.lineTotal - off)}${p.priceType === "FROM" ? "+" : ""}` : special && missing ? `${money(unitPrice(special) * qty)}+` : null;
+  const value = dealText ?? (range ? valueText(item, { lo: range.lo * qty, hi: range.hi * qty }) : quote ? (total > 0 ? `${money(total)} +` : null) : least > 0 ? `${money(least)}+` : total === 0 ? "Grátis" : p.priceType === "FROM" ? `${money(total)}+` : money(total));
   const maxQty = left == null ? 99 : Math.max(1, Math.min(99, left));
 
   async function share() {

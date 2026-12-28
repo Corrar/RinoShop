@@ -1,27 +1,33 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, Clock, Plus, Search, Trash2 } from "lucide-react";
+import { CalendarDays, Clock, Plus, ScanText, Search, Trash2 } from "lucide-react";
 import { ItemArt } from "@/components/site/item-art";
 import { glue } from "@/components/site/store/deal-view";
 import { ButtonLink } from "@/components/ui/button";
 import { DraftNotice } from "@/components/ui/draft-notice";
 import { Field, Input, Switch, Textarea } from "@/components/ui/field";
 import { GlassTabs } from "@/components/ui/glass";
-import { ImageInput } from "@/components/ui/image-input";
+import { ImageInput, type ImageInputHandle } from "@/components/ui/image-input";
 import { FormMessage } from "@/components/ui/misc";
 import { useFormDraft } from "@/components/ui/use-draft";
 import { addDays } from "@/lib/calendar-grid";
-import { DEAL_QTY_MAX, dealRule, dealWhen, type Deal } from "@/lib/deal";
-import { centsToInput, money } from "@/lib/format";
+import { dealNote, dealRule, dealWhen, type Deal } from "@/lib/deal";
+import { money } from "@/lib/format";
 import { cn, normalize } from "@/lib/utils";
+import { catalogWord, type StoreKind } from "@/lib/verticals";
 import type { ActionState } from "./action-state";
 import { Box } from "./addons/items-sheet";
 import { ActionButton } from "./confirm-button";
-import { DEAL_TEXT_MAX, DEAL_TITLE_MAX, dealClosed, dealExample, dealWarning, joining, readDiscount, realDay, type DealItem } from "./deal-utils";
-import { FormSection, MoneyInput, PendingButton, useActionForm, useHiddenInputValue } from "./fields";
-import { Stepper } from "./lessons/stepper";
+import type { CouponIdle } from "./coupon-utils";
+import { ADD, Alert, DealDiscount, Wrong, chip } from "./deal-discount";
+import { DealFilled, DealReadBox, type DealReadHandle, type Reading } from "./deal-read-box";
+import { DEAL_TEXT_MAX, DEAL_TITLE_MAX, dealClosed, dealExample, dealWarning, joining, type DealItem } from "./deal-utils";
+import { EMPTY_DEAL, applyReading, dealOf, dealReady, openAsks, settled, valuesOf, type DealFill, type DealQuestion, type DealValues } from "./deal-values";
+import { FormSection, PendingButton, useActionForm, useHiddenInputValue } from "./fields";
 
+/** Valores para abrir a promoção nova já preenchida (sugestão pronta ou leitura da arte) */
+export type { DealFill } from "./deal-values";
 export type DealFormItem = DealItem & { imageUrl: string | null; emoji: string };
 
 /** segunda primeiro, como no horário da loja */
@@ -35,58 +41,8 @@ const WEEK: [number, string, string][] = [
   [0, "Dom", "Domingo"],
 ];
 
-type Values = {
-  title: string;
-  description: string;
-  when: string;
-  days: number[];
-  day: string;
-  timed: boolean;
-  from: string;
-  to: string;
-  scope: string;
-  sections: string[];
-  productIds: string[];
-  minQty: number;
-  each: boolean;
-  type: string;
-  value: string;
-};
-
-const EMPTY: Values = { title: "", description: "", when: "WEEK", days: [], day: "", timed: false, from: "18:00", to: "22:00", scope: "ALL", sections: [], productIds: [], minQty: 1, each: false, type: "FIXED", value: "" };
-
-/** O que está salvo, do jeito que os campos mostram. Seção ou item que não existe mais fica de fora */
-function valuesOf(d: Deal | null, names: string[], items: readonly DealFormItem[]): Values {
-  if (!d) return EMPTY;
-  const timed = d.from !== d.to;
-  return {
-    title: d.title,
-    description: d.description,
-    when: d.days.length ? "WEEK" : "DAY",
-    days: d.days,
-    day: d.startDay ?? "",
-    timed,
-    from: timed ? d.from : EMPTY.from,
-    to: timed ? d.to : EMPTY.to,
-    scope: d.productIds.length ? "ITEMS" : d.sections.length ? "SECTIONS" : "ALL",
-    sections: names.filter((n) => d.sections.some((s) => normalize(s.trim()) === normalize(n))),
-    productIds: d.productIds.filter((id) => items.some((i) => i.id === id)),
-    minQty: d.minQty,
-    each: d.each,
-    type: d.discountType,
-    value: d.discountType === "PERCENT" ? String(d.discountValue) : centsToInput(d.discountValue),
-  };
-}
-
-const chip = (on: boolean) =>
-  cn("h-11 rounded-full border-[1.5px] text-[14px] font-semibold transition-colors", on ? "border-ink bg-ink text-on-ink" : "border-line-2 text-ink hover:border-ink");
-
-const Wrong = ({ text }: { text?: string[] }) => (text?.length ? <p className="text-[13px] leading-snug text-danger">{text[0]}</p> : null);
-const Alert = ({ children }: { children: string }) => (
-  <p role="status" className="rounded-[16px] bg-amber-soft px-3.5 py-2.5 text-[13px] leading-snug text-amber-deep">
-    {children}
-  </p>
-);
+/** O preenchimento automático que está na tela: o que mostrar e para onde o desfazer volta */
+type Filled = { from: "read" | "idea"; found: string[]; asks: DealQuestion[]; changed: boolean; before: { v: DealValues; /** null = a imagem não mudou */ art: string | null } };
 
 export function DealForm({
   deal,
@@ -94,6 +50,11 @@ export function DealForm({
   today,
   loyalty,
   openingHours,
+  kind,
+  fee,
+  idle,
+  reads = false,
+  fill,
   action,
   deleteAction,
 }: {
@@ -106,18 +67,88 @@ export function DealForm({
   /** a loja tem cartão fidelidade ligado */
   loyalty: boolean;
   openingHours: string | null;
+  kind: StoreKind;
+  /** uma taxa de entrega que a loja cobra, em centavos, para o exemplo da entrega grátis (null = não há) */
+  fee: number | null;
+  /** por que a entrega grátis não serve nesta loja (freeDeliveryIdle) */
+  idle: CouponIdle | null;
+  /** a leitura da arte ou da frase está ligada (dealReadEnabled); só na promoção nova */
+  reads?: boolean;
+  /** abre preenchida com a sugestão escolhida */
+  fill?: Partial<DealFill> | null;
   action: (prev: ActionState, fd: FormData) => Promise<ActionState>;
   deleteAction?: () => Promise<unknown>;
 }) {
-  const { state, pending, onSubmit, err } = useActionForm(action);
+  const { state, pending, onSubmit, err: refused } = useActionForm(action);
+  // mexeu no campo recusado: o aviso vermelho sai, sem esperar o próximo envio
+  const [touched, setTouched] = useState<{ on: ActionState; fields: string[] }>({ on: null, fields: [] });
+  const err = (k: string) => (touched.on === state && touched.fields.includes(k) ? undefined : refused(k));
   const names = useMemo(() => [...new Set(items.map((i) => i.section).filter(Boolean))], [items]);
-  const [initial] = useState(() => valuesOf(deal, names, items));
+  const [initial] = useState(() => (!deal && fill ? applyReading(EMPTY_DEAL, fill, [], names, items) : valuesOf(deal, names, items)));
   const [v, setV] = useState(initial);
-  const [noting, setNoting] = useState(Boolean(initial.description));
-  const set = (next: Partial<Values>) => setV((c) => ({ ...c, ...next }));
-  // rascunho: uma ligação no meio não apaga a promoção em criação
-  const setters = Object.fromEntries((Object.keys(EMPTY) as (keyof Values)[]).map((k) => [k, (x: never) => set({ [k]: x })])) as { [K in keyof Values]: (x: Values[K]) => void };
-  const draft = useFormDraft(`promocao:${deal?.id ?? "nova"}`, v, initial, setters, state);
+  const [noting, setNoting] = useState(false);
+  const [showArt, setShowArt] = useState(false);
+  const [filled, setFilled] = useState<Filled | null>(() => (!deal && fill ? { from: "idea", found: [], asks: [], changed: false, before: { v: EMPTY_DEAL, art: null } } : null));
+  const set = (next: Partial<DealValues>) => {
+    setV((c) => ({ ...c, ...next }));
+    if (state?.errors) setTouched({ on: state, fields: [...(touched.on === state ? touched.fields : []), ...Object.keys(next).flatMap((k) => ERRORS[k as keyof DealValues] ?? [k])] });
+    if (filled?.asks.length) setFilled({ ...filled, asks: openAsks(filled.asks, next, { ...v, ...next }) });
+  };
+
+  const artRef = useRef<HTMLDivElement>(null);
+  const image = useRef<ImageInputHandle>(null);
+  const reader = useRef<DealReadHandle>(null);
+  const readerRef = useRef<HTMLDivElement>(null);
+  const saved = deal?.imageUrl ?? "";
+  const art = useHiddenInputValue(artRef, "imageUrl", saved);
+
+  // rascunho: uma ligação no meio não apaga a promoção em criação (nem a arte que já subiu)
+  const setters = {
+    ...(Object.fromEntries((Object.keys(EMPTY_DEAL) as (keyof DealValues)[]).map((k) => [k, (x: never) => set({ [k]: x })])) as { [K in keyof DealValues]: (x: DealValues[K]) => void }),
+    imageUrl: (url: string) => image.current?.set(url),
+  };
+  const [draftKey] = useState(`promocao:${deal?.id ?? (fill ? "sugestao" : "nova")}`);
+  const draft = useFormDraft(draftKey, { ...v, imageUrl: art }, { ...initial, imageUrl: saved }, setters, state);
+
+  /* a leitura termina bem depois do toque: precisa da tela como está agora, não como estava */
+  const now = useRef({ v, art });
+  useEffect(() => {
+    now.current = { v, art };
+  });
+  const [reading, setReading] = useState(false);
+  /** a imagem que estava aqui antes da arte enviada para ler */
+  const artBefore = useRef("");
+  const onArt = (file: File) => {
+    artBefore.current = now.current.art;
+    setShowArt(true);
+    image.current?.send(file);
+  };
+  const onRead = (r: Reading, sent: boolean) => {
+    const before = now.current.v;
+    const next = applyReading(before, r.fill, r.asks.map((a) => a.field), names, items);
+    const changed = (Object.keys(before) as (keyof DealValues)[]).some((k) => JSON.stringify(before[k]) !== JSON.stringify(initial[k]) && JSON.stringify(next[k]) !== JSON.stringify(before[k]));
+    setV(next);
+    setFilled({ from: "read", found: r.found, asks: r.asks, changed, before: { v: before, art: sent ? artBefore.current : null } });
+  };
+  const undo = () => {
+    if (!filled) return;
+    setV(filled.before.v);
+    if (filled.before.art !== null) image.current?.set(filled.before.art);
+    setNoting(false);
+    setShowArt(false);
+    setFilled(null);
+  };
+  /** leva a tela à pergunta, que fica logo acima do campo */
+  const goTo = (field: DealQuestion["field"]) => {
+    // sem o tipo escolhido, a quantidade ainda não está na tela: ele vem antes
+    const el = document.getElementById(askId(field)) ?? document.getElementById(askId("discount"));
+    el?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    el?.focus({ preventScroll: true });
+  };
+  const question = (field: DealQuestion["field"]) => {
+    const ask = filled?.asks.find((a) => a.field === field);
+    return ask && filled ? <Question ask={ask} onOk={settled(field, v) ? () => setFilled({ ...filled, asks: filled.asks.filter((a) => a !== ask) }) : null} /> : null;
+  };
 
   // salvar ou apagar volta para a lista sem rolar a página: sem isto o aviso fica escondido no alto
   const left = useRef(false);
@@ -128,35 +159,18 @@ export function DealForm({
     [],
   );
 
-  const artRef = useRef<HTMLDivElement>(null);
-  const art = useHiddenInputValue(artRef, "imageUrl", deal?.imageUrl ?? "");
-
+  /** a arte é pedida no alto, para ler: aqui fica só um botão discreto, senão a tela pede a mesma coisa duas vezes */
+  const noArt = reads && !deal && !art && !showArt;
+  /** perguntas de campo ainda sem resposta */
+  const missing = filled?.asks.filter((a) => !settled(a.field, v)).length ?? 0;
   const week = v.when === "WEEK";
-  const fixed = v.type === "FIXED";
-  const value = readDiscount(v.type, v.value) || 0;
   const tomorrow = addDays(today, 1);
-  const picked = v.scope === "ALL" || (v.scope === "SECTIONS" ? v.sections.length > 0 : v.productIds.length > 0);
-  // a promoção como ela vai ficar, para a frase e a conta
-  const live: Deal = {
-    id: "",
-    title: v.title,
-    description: v.description,
-    imageUrl: null,
-    days: week ? v.days : [],
-    startDay: !week && realDay(v.day) ? v.day : null,
-    endDay: !week && realDay(v.day) ? v.day : null,
-    from: v.timed ? v.from : "",
-    to: v.timed ? v.to : "",
-    sections: v.scope === "SECTIONS" ? v.sections : [],
-    productIds: v.scope === "ITEMS" ? v.productIds : [],
-    minQty: v.minQty,
-    each: fixed && v.each,
-    discountType: fixed ? "FIXED" : "PERCENT",
-    discountValue: value,
-  };
-  const ready = value > 0 && picked;
-  const example = ready ? dealExample(live, items) : null;
-  const warning = ready ? dealWarning(live, items) : null;
+  const live = dealOf(v);
+  const ready = dealReady(v);
+  const example = ready ? dealExample(live, items, { fee }) : null;
+  const note = ready ? dealNote(live) : null;
+  // loja que não entrega: o aviso não espera o resto do formulário
+  const warning = ready || v.type === "DELIVERY" ? dealWarning(live, items, { idle }) : null;
   const when = dealWhen(live);
   const closed = dealClosed(live, openingHours);
   const gone =
@@ -181,23 +195,71 @@ export function DealForm({
       <div className="lg:col-span-2 empty:hidden">
         <DraftNotice show={draft.restored} onDiscard={draft.discard} />
       </div>
+      {filled && (
+        <div className="lg:col-span-2">
+          <DealFilled
+            // sugestão: as mesmas etiquetas da leitura dizem o que veio preenchido
+            title={filled.from === "idea" ? "Sugestão pronta" : missing ? "Preenchi o que entendi" : "Preenchi para você"}
+            found={filled.from === "idea" ? [dealWhen(dealOf(initial)), glue(dealRule(dealOf(initial), kind))].filter(Boolean) : filled.found.map(glue)}
+            asks={filled.asks}
+            missing={missing}
+            changed={filled.changed}
+            onGo={goTo}
+            onUndo={undo}
+            undo={filled.from === "idea" ? "Começar do zero" : "Desfazer"}
+            onMore={reads && filled.from === "read" ? () => setFilled(null) : undefined}
+          />
+        </div>
+      )}
+      {reads && !deal && (
+        // continua montado por baixo do resumo: ao desfazer, a frase escrita ainda está lá
+        <div ref={readerRef} hidden={Boolean(filled)} className="scroll-mt-24 lg:col-span-2">
+          <DealReadBox handle={reader} example={exampleOf(names, kind)} menu={catalogWord(kind)} onArt={onArt} onRead={onRead} onBusy={setReading} />
+        </div>
+      )}
 
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
         <FormSection title="Arte e nome" className={CARD}>
           <div ref={artRef} className="grid gap-1.5">
-            <ImageInput name="imageUrl" defaultValue={deal?.imageUrl} label="Foto ou arte pronta" whole />
-            {!art && <p className="text-[13px] leading-snug text-fg-3">Opcional. Aparece inteira na página da loja, sem cortar.</p>}
+            <ImageInput name="imageUrl" defaultValue={deal?.imageUrl} label="Foto ou arte pronta" whole handle={image} className={cn("[&_img]:max-h-[184px]!", noArt && "hidden")} />
+            {noArt && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowArt(true);
+                  image.current?.open();
+                }}
+                className={ADD}
+              >
+                <Plus className="size-4" aria-hidden /> Foto ou arte
+              </button>
+            )}
+            {reads && !deal && art && !filled && !reading && (
+              // pôs a arte aqui embaixo, ou a leitura dela parou no meio
+              <button
+                type="button"
+                onClick={() => {
+                  reader.current?.readArt(art);
+                  readerRef.current?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+                }}
+                className="inline-flex h-11 items-center gap-2 justify-self-start rounded-full bg-ink px-5 text-[14px] font-semibold text-on-ink"
+              >
+                <ScanText className="size-[18px]" aria-hidden /> Preencher com esta arte
+              </button>
+            )}
+            {!art && !noArt && <p className="text-[13px] leading-snug text-fg-3">Opcional. Aparece inteira na página da loja, sem cortar.</p>}
             <Wrong text={err("imageUrl")} />
           </div>
+          {question("title")}
           <Field label="Nome da promoção" htmlFor="title" error={err("title")}>
             <Input id="title" name="title" value={v.title} onChange={(e) => set({ title: e.target.value })} maxLength={DEAL_TITLE_MAX} placeholder="Ex.: Segunda em dobro" autoComplete="off" required className={TALL} />
           </Field>
-          {noting ? (
+          {noting || v.description || err("description") ? (
             <Field label="Observação (opcional)" htmlFor="description" error={err("description")} hint={`${v.description.length}/${DEAL_TEXT_MAX}`}>
-              <Textarea id="description" name="description" value={v.description} onChange={(e) => set({ description: e.target.value })} maxLength={DEAL_TEXT_MAX} rows={2} placeholder="Ex.: vale para qualquer sabor" />
+              <Textarea id="description" name="description" value={v.description} onChange={(e) => (setNoting(true), set({ description: e.target.value }))} maxLength={DEAL_TEXT_MAX} rows={2} placeholder="Ex.: vale para qualquer sabor" />
             </Field>
           ) : (
-            <button type="button" onClick={() => setNoting(true)} className="-my-1.5 inline-flex h-11 w-fit items-center gap-1.5 text-[14px] font-semibold text-fg-2 hover:text-ink">
+            <button type="button" onClick={() => setNoting(true)} className={ADD}>
               <Plus className="size-4" aria-hidden /> Observação
             </button>
           )}
@@ -207,12 +269,13 @@ export function DealForm({
           <input type="hidden" name="when" value={v.when} />
           <input type="hidden" name="days" value={v.days.join(",")} />
           <input type="hidden" name="timed" value={v.timed ? "1" : ""} />
+          {question("days")}
           <GlassTabs
             kind="radio"
             fill
             label="Quando vale"
             value={v.when}
-            onSelect={(when) => set({ when })}
+            onSelect={(when) => set({ when: when as DealValues["when"] })}
             items={[
               { key: "WEEK", label: "Toda semana" },
               { key: "DAY", label: "Só um dia" },
@@ -244,6 +307,7 @@ export function DealForm({
           )}
           <Wrong text={err("days") ?? err("day")} />
           {closed && <Alert>{closed.text}</Alert>}
+          {question("time")}
           <Switch label="Só em um horário" checked={v.timed} onChange={(e) => set({ timed: e.target.checked })} className="min-h-11 items-center! border-t border-line pt-3.5" />
           {v.timed && (
             <div className="grid grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 text-[14px] text-fg-2">
@@ -260,12 +324,13 @@ export function DealForm({
           <input type="hidden" name="scope" value={v.scope} />
           <input type="hidden" name="sections" value={JSON.stringify(v.sections)} />
           <input type="hidden" name="productIds" value={JSON.stringify(v.productIds)} />
+          {question("scope")}
           <GlassTabs
             kind="radio"
             fill
             label="O que participa"
-            value={v.scope}
-            onSelect={(scope) => set({ scope })}
+            value={v.scope || null}
+            onSelect={(scope) => set({ scope: scope as DealValues["scope"] })}
             items={[
               { key: "ALL", label: "Loja toda" },
               { key: "SECTIONS", label: "Uma seção" },
@@ -294,49 +359,7 @@ export function DealForm({
         </FormSection>
 
         <FormSection title="Desconto" className={CARD}>
-          <input type="hidden" name="minQty" value={v.minQty} />
-          <input type="hidden" name="discountType" value={v.type} />
-          <input type="hidden" name="each" value={fixed && v.each ? "1" : ""} />
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-[15px] font-medium text-ink">A partir de</span>
-            <Stepper label="itens na sacola" text={`${v.minQty} ${v.minQty === 1 ? "item" : "itens"}`} less={v.minQty > 1 ? () => set({ minQty: v.minQty - 1 }) : null} more={v.minQty < DEAL_QTY_MAX ? () => set({ minQty: v.minQty + 1 }) : null} />
-          </div>
-          <Wrong text={err("minQty")} />
-          <div className="flex items-center gap-2.5 border-t border-line pt-4">
-            <GlassTabs
-              kind="radio"
-              label="Tipo de desconto"
-              value={v.type}
-              onSelect={(type) => type !== v.type && set({ type, value: "" })}
-              className="shrink-0"
-              items={[
-                { key: "FIXED", label: "R$" },
-                { key: "PERCENT", label: "%" },
-              ]}
-            />
-            {fixed ? (
-              <MoneyInput id="discountValue" name="discountValue" aria-label="Desconto em reais" aria-invalid={Boolean(err("discountValue"))} placeholder="5,00" value={v.value} onChange={(e) => set({ value: e.target.value })} className="min-w-0 flex-1" />
-            ) : (
-              <span className="relative min-w-0 flex-1">
-                <Input id="discountValue" name="discountValue" inputMode="numeric" aria-label="Desconto em porcentagem" aria-invalid={Boolean(err("discountValue"))} placeholder="10" value={v.value} onChange={(e) => set({ value: e.target.value.replace(/\D/g, "").slice(0, 3) })} className="pr-9" />
-                <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-fg-3">%</span>
-              </span>
-            )}
-          </div>
-          <Wrong text={err("discountValue") ?? err("discountType")} />
-          {fixed && (
-            <GlassTabs
-              kind="radio"
-              fill
-              label="Quantas vezes o desconto entra"
-              value={v.each ? "EACH" : "ONCE"}
-              onSelect={(k) => set({ each: k === "EACH" })}
-              items={[
-                { key: "ONCE", label: "Uma vez por pedido" },
-                { key: "EACH", label: v.minQty === 1 ? "Em cada item" : `A cada ${v.minQty} itens` },
-              ]}
-            />
-          )}
+          <DealDiscount v={v} set={set} err={err} kind={kind} question={question("discount")} askQty={question("minQty")} />
           {warning && <Alert>{warning}</Alert>}
         </FormSection>
       </div>
@@ -345,7 +368,7 @@ export function DealForm({
         <p className="text-[13px] font-medium text-fg-3">O cliente lê assim</p>
         <h2 className={cn("mt-2 text-[20px] font-bold leading-tight tracking-[-0.02em] [overflow-wrap:anywhere]", v.title.trim() ? "text-ink" : "text-fg-3")}>{v.title.trim() || "Nome da promoção"}</h2>
         <p aria-live="polite" className={cn("mt-1 text-[16px] font-semibold leading-snug [overflow-wrap:anywhere]", ready ? "text-coral" : "text-fg-3")}>
-          {ready ? glue(dealRule(live)) : "Escolha os itens e o desconto"}
+          {ready ? glue(dealRule(live, kind)) : settled("scope", v) ? "Escolha o desconto" : "Escolha o que participa"}
         </p>
         {when && (
           <p className="mt-2 flex items-start gap-1.5 text-[14px] leading-snug text-fg-2">
@@ -353,9 +376,10 @@ export function DealForm({
             {when}
           </p>
         )}
+        {note && <p className="mt-2 text-[13px] leading-snug text-fg-2">{note}</p>}
         {example && <p className="mt-3.5 rounded-[14px] bg-sunken px-3.5 py-2.5 text-[14px] leading-snug text-ink">{example}</p>}
         <p className="mt-3.5 text-[13px] leading-snug text-fg-2">
-          Entra sozinho na sacola. Não soma com cupom: vale o maior desconto.{loyalty && " Com o prêmio do cartão fidelidade, vale só o prêmio."}
+          Entra sozinho na sacola. Cada pedido leva uma promoção só, sem somar com outra nem com cupom: vale o maior desconto.{loyalty && " Com o prêmio do cartão fidelidade, vale só o prêmio."}
         </p>
       </aside>
 
@@ -389,6 +413,35 @@ export function DealForm({
       </div>
     </form>
   );
+}
+
+/** Os avisos que cada campo responde, quando o nome no servidor é outro */
+const [DAYS, HOURS, SCOPE] = [["days", "day"], ["from", "to"], ["scope", "sections", "productIds"]];
+const ERRORS: Partial<Record<keyof DealValues, string[]>> = {
+  when: DAYS, days: DAYS, day: DAYS, timed: [...HOURS, "day"], from: [...HOURS, "day"], to: HOURS, scope: SCOPE, sections: SCOPE, productIds: SCOPE,
+  type: ["discountType", "discountValue", "minQty", "payQty"], value: ["discountValue"], minQty: ["minQty", "payQty", "discountValue"], payQty: ["payQty"],
+};
+
+const askId = (field: DealQuestion["field"]) => `pergunta-${field}`;
+/** A pergunta da leitura, logo acima do campo. `onOk`: o campo já tem resposta, e ela só pede uma olhada */
+function Question({ ask, onOk }: { ask: DealQuestion; onOk: (() => void) | null }) {
+  return (
+    <div id={askId(ask.field)} tabIndex={-1} className="flex items-center gap-3 rounded-[16px] bg-amber-soft px-3.5 py-1 text-amber-deep outline-none focus:ring-2 focus:ring-amber-deep/40 has-[button]:pr-1">
+      <p className="min-w-0 flex-1 py-1.5 text-[14px] font-medium leading-snug [overflow-wrap:anywhere]">{ask.text}</p>
+      {onOk && (
+        <button type="button" onClick={onOk} className="inline-flex h-11 shrink-0 items-center rounded-full bg-card px-4 text-[14px] font-semibold text-ink">
+          Está certo
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** O exemplo da frase usa uma seção da própria loja; nome comprido não cabe no campo */
+function exampleOf(names: string[], kind: StoreKind): string {
+  const name = names.find((n) => n.length <= 18);
+  const rule = kind === "service" ? "20% de desconto" : "leve 3 pague 2";
+  return `Ex.: toda sexta ${rule} ${name ? `em ${name}` : "na loja toda"}`;
 }
 
 const CARD = "grid-cols-[minmax(0,1fr)] max-sm:p-4!";

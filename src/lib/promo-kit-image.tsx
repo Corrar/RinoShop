@@ -5,6 +5,8 @@ import QRCode from "qrcode";
 import sharp from "sharp";
 import { brandLogoPng, clip, INK, pngResponse, RED, remoteImage, remotePng } from "./og";
 import { QR_HOLE, qrSvg, storeMark } from "./store-qr";
+import { glue } from "@/components/site/store/deal-view";
+import { dealNote, dealRule, dealTile, dealWhen, type Deal } from "./deal";
 import { KIT_PIECES, cardDisplayUrl, cardUrl, fitFont, kitCopy, kitDisplayUrl, kitFilename, kitUrl, reviewUrl, type KitCardCopy, type KitPiece } from "./promo-kit";
 import { initials, readableOn } from "./utils";
 import type { StoreKind } from "./verticals";
@@ -300,21 +302,26 @@ async function toPng(piece: KitPiece, store: KitStore, node: ReactElement): Prom
 }
 
 /**
+ * Letra que a fonte das peças não tem sairia como um quadradinho: fica só a parte que dá para ler
+ * ("Sushi Yama 寿司" sai "Sushi Yama")
+ */
+function legible(text: string): string {
+  const foreign = /(?!\p{Script=Latin})\p{L}/u;
+  if (!foreign.test(text)) return text;
+  return text
+    .split(/\s+/)
+    .filter((w) => !foreign.test(w))
+    .join(" ")
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N})!.]+$/gu, "");
+}
+
+/**
  * A peça pronta em PNG. Alguns nomes (certas escritas, como o árabe ligado) o gerador de
  * imagens não sabe desenhar: nesse caso a peça sai sem o nome, só com as iniciais, em vez
  * de o lojista ficar sem cartaz.
  */
 export async function kitImage(piece: KitPiece, store: KitStore, base: string): Promise<Response> {
-  // letra que a fonte das peças não tem sairia como um quadradinho: fica só a parte que dá para ler
-  // ("Sushi Yama 寿司" sai "Sushi Yama")
-  const foreign = /(?!\p{Script=Latin})\p{L}/u;
-  const name = foreign.test(store.name)
-    ? store.name
-        .split(/\s+/)
-        .filter((w) => !foreign.test(w))
-        .join(" ")
-        .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N})!.]+$/gu, "")
-    : store.name;
+  const name = legible(store.name);
   try {
     return await render(piece, { ...store, name }, base, name !== "");
   } catch (e) {
@@ -322,4 +329,90 @@ export async function kitImage(piece: KitPiece, store: KitStore, base: string): 
     const latin = (s: string) => s.replace(/[^\p{Script=Latin}\p{N}\s.,%$&'-]/gu, "").trim();
     return render(piece, { ...store, name: latin(store.name), ...(store.card ? { card: { ...store.card, prize: latin(store.card.prize) || "um prêmio" } } : {}) }, base, false);
   }
+}
+
+/* ------------------------------ promoção do dia ------------------------------ */
+
+const DEAL_SIZE = { width: 1080, height: 1920 };
+const PHOTO_WIDTH = 940;
+
+/** Imagem em pé para o status, só com o que a promoção já diz: a oferta grande, a foto do item (se houver), a regra e quando vale */
+async function renderDeal(store: KitStore, d: Deal, o: { photo: string | null; items?: readonly string[] }, base: string): Promise<ReactElement> {
+  const color = validColor(store.brandColor);
+  const on = readableOn(color);
+  // emoji: o gerador buscaria o desenho fora do site
+  const text = (s: string, max: number) => clip(legible(s.replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, "")), max);
+  const name = text(store.name, 60);
+  const title = text(d.title, 60);
+  const rule = glue(text(dealRule(d, store.kind) + (o.items?.length ? `: ${o.items.join(", ")}` : ""), 150));
+  const { big, small } = dealTile(d, store.kind);
+  const note = dealNote(d);
+  // texto comprido: a foto cede o lugar, senão o endereço sairia da imagem
+  const long = title.length + rule.length + (note?.length ?? 0) / 2 > 100;
+  const photoHeight = long ? 560 : 780;
+  const [photo, logo, brand] = await Promise.all([remotePng(o.photo, PHOTO_WIDTH, photoHeight), remotePng(store.logoUrl, 112, 112), brandLogoPng("vermelho")]);
+  const display = kitDisplayUrl(base, store.slug);
+  const room = photo ? 560 : 820;
+  const offer = (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        flexShrink: 0,
+        background: "#FFFFFF",
+        color: INK,
+        borderRadius: 48,
+        padding: photo ? "30px 48px 36px" : "0 60px",
+        boxShadow: "0 18px 50px rgba(0,0,0,.22)",
+        ...(photo ? { position: "absolute" as const, left: 36, bottom: -96, transform: "rotate(-3deg)" } : { width: PHOTO_WIDTH, height: long ? 600 : 880, alignItems: "center", justifyContent: "center" }),
+      }}
+    >
+      <div style={{ display: "flex", whiteSpace: "nowrap", fontSize: fitFont(big, room, photo ? 150 : long ? 250 : 330, 60), fontWeight: 800, letterSpacing: -5, lineHeight: 1 }}>{big}</div>
+      <div style={{ display: "flex", whiteSpace: "nowrap", marginTop: photo ? 6 : 18, fontSize: photo ? 66 : long ? 104 : 130, fontWeight: 800, letterSpacing: -2, lineHeight: 1.05 }}>{small}</div>
+    </div>
+  );
+  return (
+    <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: color, color: on, fontFamily: "Inter", padding: "120px 70px 96px" }}>
+      <div style={{ display: "flex", flexShrink: 0, alignItems: "center" }}>
+        <Logo src={logo} name={store.name} size={112} color={color} onColor={on} />
+        <div style={{ display: "flex", marginLeft: 26, whiteSpace: "nowrap", fontSize: fitFont(name, 790, 46, 24), fontWeight: 600 }}>{name}</div>
+      </div>
+      <div style={{ display: "flex", flexShrink: 0, position: "relative", marginTop: 52 }}>
+        {photo ? <img src={photo} width={PHOTO_WIDTH} height={photoHeight} alt="" style={{ borderRadius: 56 }} /> : null}
+        {offer}
+      </div>
+      <div style={{ display: "flex", flexShrink: 0, marginTop: photo ? 150 : 84, fontSize: title.length <= 22 ? 92 : title.length <= 40 ? 74 : 60, fontWeight: 800, letterSpacing: -2, lineHeight: 1.05 }}>{title}</div>
+      <div style={{ display: "flex", flexShrink: 0, marginTop: 24, fontSize: rule.length <= 70 ? 46 : 38, lineHeight: 1.25 }}>{rule}</div>
+      {note ? <div style={{ display: "flex", flexShrink: 0, marginTop: 14, fontSize: 30, lineHeight: 1.3, opacity: 0.86 }}>{note}</div> : null}
+      <div style={{ display: "flex", flexShrink: 0, marginTop: 30, fontSize: 44, fontWeight: 800, lineHeight: 1.2 }}>{dealWhen(d)}</div>
+      <div style={{ display: "flex", flex: 1 }} />
+      <div style={{ display: "flex", flexShrink: 0, alignItems: "center", justifyContent: "space-between", padding: "26px 40px", borderRadius: 60, background: "#FFFFFF", boxShadow: "0 6px 24px rgba(0,0,0,.12)" }}>
+        <span style={{ whiteSpace: "nowrap", fontSize: fitFont(display, 640, 36, 18), fontWeight: 800, color: INK }}>{display}</span>
+        {brand ? <img src={brand} width={157} height={40} alt="vitraa" /> : <span style={{ fontSize: 34, fontWeight: 800, color: RED }}>vitraa</span>}
+      </div>
+    </div>
+  );
+}
+
+const jpeg = (body: Buffer, slug: string) =>
+  new Response(new Uint8Array(body), {
+    headers: {
+      "Content-Type": "image/jpeg",
+      "Cache-Control": "private, no-store",
+      "Content-Disposition": `inline; filename="vitraa-promocao-${slug.replace(/[^a-z0-9-]/gi, "")}.jpg"`,
+    },
+  });
+
+/** A imagem que o app faz para a promoção sem arte, em JPEG (é o que o WhatsApp e o Instagram aceitam sem converter) */
+export async function dealImage(store: KitStore, d: Deal, o: { photo: string | null; items?: readonly string[] }, base: string): Promise<Response> {
+  const drawn = await pngResponse(await renderDeal(store, d, o, base), DEAL_SIZE, {});
+  return jpeg(await sharp(Buffer.from(await drawn.arrayBuffer())).jpeg({ quality: 88 }).toBuffer(), store.slug);
+}
+
+/** A arte da loja como ela enviou, em JPEG; null = não abriu */
+export async function dealArt(slug: string, url: string): Promise<Response | null> {
+  const file = await remoteImage(url);
+  if (!file) return null;
+  const body = await sharp(file).rotate().flatten({ background: "#FFFFFF" }).resize(2000, 2000, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 90 }).toBuffer().catch(() => null);
+  return body && jpeg(body, slug);
 }

@@ -3,7 +3,7 @@
 import { failureMessage } from "@/lib/safe-action";
 import { toast } from "@/components/ui/toast";
 /* eslint-disable @next/next/no-img-element */
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { Camera, ImagePlus, Loader2, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ImageCropDialog } from "./image-crop-dialog";
@@ -37,6 +37,16 @@ function revokeSmart(s: Smart) {
   if (s.result) URL.revokeObjectURL(s.result.url);
 }
 
+/** Para quem recebe a imagem por outro caminho da tela (a arte que a loja mandou ler) não pedir de novo */
+export type ImageInputHandle = {
+  /** abre a escolha do arquivo */
+  open: () => void;
+  /** envia este arquivo, como se a pessoa tivesse escolhido aqui; passa na frente do envio em andamento */
+  send: (file: File) => void;
+  /** volta para esta imagem (vazio = sem imagem) e larga o envio em andamento */
+  set: (url: string) => void;
+};
+
 const fileName = (b: Blob) => `recorte.${b.type.split("/")[1] ?? "webp"}`;
 
 export function ImageInput({
@@ -48,6 +58,7 @@ export function ImageInput({
   className,
   art,
   whole = false,
+  handle,
 }: {
   name: string;
   defaultValue?: string | null;
@@ -60,6 +71,7 @@ export function ImageInput({
   art?: ReactNode;
   /** arte com texto: a prévia mostra a imagem inteira, no formato dela, sem cortar */
   whole?: boolean;
+  handle?: Ref<ImageInputHandle>;
 }) {
   const [url, setUrl] = useState(defaultValue ?? "");
   const [busy, setBusy] = useState(false);
@@ -68,6 +80,8 @@ export function ImageInput({
   /** foto escolhida: sendo ajustada, na prévia ou na janela de ajuste */
   const [smart, setSmart] = useState<Smart | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  /** muda quando outra imagem passa na frente: o envio antigo termina sem mexer na tela */
+  const turn = useRef(0);
 
   // saiu da tela com a prévia aberta (ex.: formulário recarregado): solta as imagens da memória
   const smartRef = useRef<Smart | null>(null);
@@ -149,7 +163,10 @@ export function ImageInput({
 
   function onFile(file: File | undefined) {
     if (ref.current) ref.current.value = "";
-    if (!file || busy) return;
+    if (file && !busy) take(file);
+  }
+
+  function take(file: File) {
     setError(null);
     // GIF não é recortado nem reduzido (perderia a animação); foto grande sem recorte é reduzida aqui
     const plan = uploadPlan(file, crop);
@@ -162,21 +179,42 @@ export function ImageInput({
     else void upload(file);
   }
 
+  const skip = () => {
+    turn.current++;
+    setBusy(false);
+    setError(null);
+  };
+  useImperativeHandle(handle, () => ({
+    open: () => ref.current?.click(),
+    send: (file) => {
+      skip();
+      take(file);
+    },
+    set: (to) => {
+      skip();
+      setUrl(to);
+      announceChange();
+    },
+  }));
+
   /** foto de celular acima do limite: reduz no navegador (o servidor guardaria do mesmo tamanho) */
   async function shrinkThenUpload(file: File) {
+    const mine = turn.current;
     setBusy(true);
     let blob: Blob;
     try {
       blob = await shrinkForUpload(file);
     } catch {
+      if (mine !== turn.current) return;
       setBusy(false);
       return fail("Não foi possível preparar esta foto. Tente outra (JPG ou PNG).");
     }
-    await upload(blob, fileName(blob));
+    if (mine === turn.current) await upload(blob, fileName(blob));
   }
 
   /** envia a imagem; true quando deu certo */
   async function upload(file: Blob, filename?: string): Promise<boolean> {
+    const mine = turn.current;
     setBusy(true);
     setError(null);
     try {
@@ -201,14 +239,15 @@ export function ImageInput({
                 : "Não foi possível enviar a imagem. Tente de novo."),
         );
       }
+      if (mine !== turn.current) return false;
       setUrl(json.url);
       announceChange();
       return true;
     } catch (e) {
-      fail(e instanceof Error ? e.message : "Não foi possível enviar a imagem.");
+      if (mine === turn.current) fail(e instanceof Error ? e.message : "Não foi possível enviar a imagem.");
       return false;
     } finally {
-      setBusy(false);
+      if (mine === turn.current) setBusy(false);
     }
   }
 
