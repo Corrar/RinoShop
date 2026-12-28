@@ -13,6 +13,7 @@ export async function revokeAllSessions(userId: string, data: { active?: boolean
     // avisos de "seu pedido mudou" ficam por pedido: também param no aparelho perdido
     db.orderWatch.deleteMany({ where: { order: { userId } } }),
     db.quoteWatch.deleteMany({ where: { quote: { userId } } }),
+    db.enrollmentWatch.deleteMany({ where: { enrollment: { userId } } }),
     // link de troca de senha ou convite pendente (pode estar no celular perdido)
     db.authToken.updateMany({ where: { userId, usedAt: null }, data: { usedAt: new Date() } }),
   ]);

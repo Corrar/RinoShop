@@ -81,7 +81,9 @@ describe("GET /api/loja/[slug]/agenda com horário marcado", () => {
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     const body = await res.json();
     expect(body).toMatchObject({ agenda: true, mode: "time", pros: [{ id: "ana", name: "Ana" }, { id: "bia", name: "Bia" }] });
-    expect(body.days).toHaveLength(14);
+    // mês de verdade no seletor: 60 dias seguidos, também os sem horário
+    expect(body.days).toHaveLength(60);
+    expect(body.days[59].times.every((t: string) => /^\d\d:\d\d$/.test(t))).toBe(true);
     const sat = saturday(body.days);
     expect(sat.times).toContain("08:00");
     expect(sat.times).toContain("17:00");

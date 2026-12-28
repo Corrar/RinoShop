@@ -33,7 +33,7 @@ const PERIOD_HOURS = { MORNING: [8, 12], AFTERNOON: [13, 18], EVENING: [18, 21] 
 const LINK_DETAILS_MAX = 600;
 
 const pad = (n: number, len = 2) => String(n).padStart(len, "0");
-const utcStamp = (d: Date) =>
+export const utcStamp = (d: Date) =>
   `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`;
 const dateStamp = (d: Date) => `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}`;
 
@@ -95,7 +95,7 @@ export function slotTimes(slot: string | null | undefined, minutes?: number | nu
  * Texto digitado por loja ou cliente numa linha só. "<" e ">" viram aspas angulares: o Google
  * Agenda mostra HTML na descrição, e um cliente não pode plantar um link disfarçado ali.
  */
-const oneLine = (s: string) => s.replace(/</g, "‹").replace(/>/g, "›").replace(/\s+/g, " ").trim();
+export const oneLine = (s: string) => s.replace(/</g, "‹").replace(/>/g, "›").replace(/\s+/g, " ").trim();
 
 /** "#0012 Lavagem completa +1 — Ana" */
 export function eventTitle(o: Omit<CalendarOrder, "updatedAt">): string {

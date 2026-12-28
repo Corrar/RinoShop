@@ -1,4 +1,5 @@
 import "server-only";
+import { Prisma } from "@prisma/client";
 import { cache } from "react";
 import { db } from "@/lib/db";
 import { getStoreLimits } from "@/lib/billing";
@@ -37,6 +38,7 @@ export const getStoreMenu = cache(async (storeId: string) => {
       requiresPrescription: true,
       comboItems: true,
       saleHours: true,
+      course: true,
     },
   });
 });
@@ -44,12 +46,17 @@ export const getStoreMenu = cache(async (storeId: string) => {
 /** Quantas vezes cada produto foi enviado em pedidos pelo WhatsApp nos últimos 30 dias */
 export const getProductOrderCounts = cache(async (storeId: string) => {
   const since = new Date(Date.now() - 30 * 86_400_000);
-  const rows = await db.storeEvent.groupBy({
-    by: ["refId"],
-    where: { storeId, type: "PRODUCT_ORDER", createdAt: { gte: since }, refId: { not: null } },
-    _count: { _all: true },
-  });
-  return new Map(rows.map((r) => [r.refId as string, r._count._all]));
+  const [rows, courses] = await Promise.all([
+    db.storeEvent.groupBy({
+      by: ["refId"],
+      where: { storeId, type: "PRODUCT_ORDER", createdAt: { gte: since }, refId: { not: null } },
+      _count: { _all: true },
+    }),
+    // o que virou curso não se pede mais
+    db.product.findMany({ where: { storeId, NOT: { course: { equals: Prisma.DbNull } } }, select: { id: true } }),
+  ]);
+  const out = new Set(courses.map((c) => c.id));
+  return new Map(rows.filter((r) => !out.has(r.refId!)).map((r) => [r.refId as string, r._count._all]));
 });
 
 export type StoreMenuRow = Awaited<ReturnType<typeof getStoreMenu>>[number];

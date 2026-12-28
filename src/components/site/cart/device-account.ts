@@ -6,6 +6,8 @@ import { addressMetaStore, clearAddress } from "@/components/site/address-store"
 import { forgetAccept } from "@/components/motoboy-app/accept-store";
 import { orderStore } from "@/components/motoboy-app/deliveries/order-store";
 import { clearSignupDrafts } from "@/components/motoboy/signup-draft";
+import { clearEnrollDrafts } from "@/components/site/enrollment/enroll-draft";
+import { ownEnrollments } from "@/components/site/enrollment/my-enrollments";
 import { clearQuoteDrafts } from "@/components/site/quote/quote-draft";
 import { ownQuotes } from "@/components/site/quote/my-quotes";
 import { RECENT_KEY } from "@/components/site/search-box";
@@ -41,6 +43,7 @@ function forgetPerson() {
   orderStore.remove();
   forgetAccept();
   clearQuoteDrafts();
+  clearEnrollDrafts();
   try {
     localStorage.removeItem(RECENT_KEY);
   } catch {
@@ -51,7 +54,10 @@ function forgetPerson() {
 function settleTab(account: string) {
   try {
     // outra aba pode já ter registrado a saída no aparelho
-    if (accountChange(sessionStorage.getItem(TAB_KEY) ?? "", account) === "left") clearQuoteDrafts();
+    if (accountChange(sessionStorage.getItem(TAB_KEY) ?? "", account) === "left") {
+      clearQuoteDrafts();
+      clearEnrollDrafts();
+    }
     if (account) sessionStorage.setItem(TAB_KEY, account);
     else sessionStorage.removeItem(TAB_KEY);
   } catch {
@@ -71,6 +77,7 @@ export function settleAccount(now: SeedProfile) {
   if (owner) {
     ownOrders(owner);
     ownQuotes(owner);
+    ownEnrollments(owner);
   }
   if (left) forgetPerson();
   // confere sempre, e não só na troca: o que venceu também sai

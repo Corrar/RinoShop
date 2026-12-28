@@ -6,7 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowUpLeft, CircleX, Clock, CornerDownLeft, Loader2, Search, TrendingUp } from "lucide-react";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { money } from "@/lib/format";
-import { priceUnit } from "@/lib/list-price";
+import { isMonthly, monthlyText, priceUnit } from "@/lib/list-price";
 import type { Suggestions } from "@/lib/search";
 import { cn, initials } from "@/lib/utils";
 import { Highlight } from "./bits";
@@ -379,7 +379,8 @@ export function SuggestionRow({ item }: { item: Item }) {
   const p = item.data;
   const promo = p.promoPrice != null && p.promoPrice < p.price;
   const price = promo ? (p.promoPrice as number) : p.price;
-  const per = priceUnit(p);
+  const monthly = isMonthly(p);
+  const per = monthly ? null : priceUnit(p);
   const from = price > 0 && (p.priceType === "FROM" || (p.max ?? 0) > price);
   return (
     <>
@@ -397,10 +398,10 @@ export function SuggestionRow({ item }: { item: Item }) {
         <Highlight parts={p.parts} className="truncate" />
         <span className="truncate text-[11.5px] text-fg-2 md:text-[12px]">{p.store.name}</span>
       </span>
-      <span className={cn("grid shrink-0 justify-items-end text-[13px] font-semibold leading-tight", p.priceType !== "QUOTE" && p.priceType !== "ASK" && (promo || price === 0) ? "text-mint" : "text-ink")}>
+      <span className={cn("grid shrink-0 justify-items-end text-[13px] font-semibold leading-tight", p.priceType !== "QUOTE" && p.priceType !== "ASK" && !monthly && (promo || price === 0) ? "text-mint" : "text-ink")}>
         {/* coluna estreita: com preço por sabor vai o menor, escrito como no resto do app */}
         {from && <span className="text-[11.5px] font-normal text-fg-2 md:text-[12px]">a partir de</span>}
-        {p.priceType === "ASK" ? "A combinar" : p.priceType === "QUOTE" ? "Sob orçamento" : price === 0 ? "Grátis" : money(price)}
+        {p.priceType === "ASK" ? "A combinar" : p.priceType === "QUOTE" ? "Sob orçamento" : monthly ? monthlyText(price) : price === 0 ? "Grátis" : money(price)}
         {p.priceType === "QUOTE" && p.about ? <span className="text-[11.5px] font-normal text-fg-2 md:text-[12px]">a partir de {money(p.about)}</span> : null}
         {per && price > 0 && <span className="max-w-[110px] truncate text-[11.5px] font-normal text-fg-2 md:text-[12px]">{per}</span>}
       </span>

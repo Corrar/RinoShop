@@ -3,6 +3,7 @@
 import { Plus, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MAX_PROFESSIONALS, PROFESSIONAL_NAME_MAX, type Booking, type Professional } from "@/lib/booking";
+import { AutoAgenda } from "./auto-agenda";
 import { PillRadio } from "./fields";
 
 const DAYS = [
@@ -22,7 +23,7 @@ const MODES: { id: Booking["mode"]; title: string; text: string }[] = [
 
 /**
  * Como o cliente escolhe o horário: por período (a agenda de vagas, logo abaixo) ou
- * horário marcado, com intervalo e profissionais opcionais. Grava o campo "booking".
+ * horário marcado, com intervalo, confirmação sozinha e profissionais opcionais. Grava o campo "booking".
  */
 export function BookingEditor({
   value,
@@ -127,6 +128,8 @@ export function BookingEditor({
               Os horários começam na abertura. A duração vem do cadastro de cada serviço; serviço sem duração não ocupa a agenda.
             </p>
           </div>
+
+          <AutoAgenda value={value} onChange={onChange} />
 
           <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
             <p className="text-[13.5px] font-semibold text-ink">Profissionais (opcional)</p>

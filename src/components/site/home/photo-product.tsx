@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { money } from "@/lib/format";
 import { photoName } from "@/lib/home-shelves";
+import { isMonthly, monthlyText } from "@/lib/list-price";
 import { promoOf } from "@/lib/price-type";
 import { closedByHours } from "@/lib/hours";
 import type { PhotoTile as Item } from "@/lib/queries/public";
@@ -22,6 +23,7 @@ function PriceLine({ item, unit, className }: { item: Item; unit: string | null;
   const promo = item.promoPrice;
   const now = promo ?? item.price;
   if (item.priceType === "QUOTE") return <span className={cn("block font-bold text-ink", className)}>Sob orçamento</span>;
+  if (isMonthly(item)) return <span className={cn("block font-bold tracking-[-0.02em] text-ink", className)}>{monthlyText(now)}</span>;
   if (now === 0) return <span className={cn("block font-bold text-mint", className)}>Grátis</span>;
   return (
     <span className={cn("flex min-w-0 flex-wrap items-baseline gap-x-1.5 leading-[1.25] tracking-[-0.02em]", className)}>
@@ -35,6 +37,8 @@ function PriceLine({ item, unit, className }: { item: Item; unit: string | null;
 }
 
 function PlusLink({ item, className }: { item: Item; className?: string }) {
+  // curso não vai para a sacola: o cartão já abre
+  if (isMonthly(item)) return null;
   const adds = !closedByHours(item.store) && !item.off && item.priceType !== "QUOTE";
   return (
     <Link

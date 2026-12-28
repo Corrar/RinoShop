@@ -1,4 +1,4 @@
-import { popOutcome, pushSheetEntry, sheetEntryDepth } from "@/lib/sheet-history";
+import { popOutcome, pushSheetEntry, stepsEntryDepth } from "@/lib/sheet-history";
 
 type Steps = { step: number; busy: boolean; onBack: () => void };
 
@@ -15,8 +15,8 @@ export const newStepHold = (): StepHold => ({ depth: null, coming: false, now: n
  */
 export function holdSteps(hold: StepHold, now: Steps, win: Window = window) {
   hold.now = now;
-  // recarregou no meio: a entrada da vez passada continua ali, marcada, e serve para esta
-  hold.depth ??= sheetEntryDepth(win.history.state);
+  // recarregou no meio: a entrada da vez passada continua ali, marcada, e serve para esta (a de uma folha aberta, não)
+  hold.depth ??= stepsEntryDepth(win.history.state);
   if (now.step > 0 && !hold.depth) hold.depth = pushSheetEntry(win.history, { steps: true });
 }
 
@@ -36,8 +36,8 @@ export function listenSteps(hold: StepHold, win: Window = window): () => void {
     const samePage = win.location.pathname === page;
     const outcome = popOutcome(hold.depth ?? 0, win.history.state, { busy: busy || step > 1, samePage });
     if (outcome === "stay") {
-      // o Avançar do navegador caiu de novo na entrada das etapas: ela volta a contar
-      if (!hold.depth && samePage) hold.depth = sheetEntryDepth(win.history.state);
+      // o Avançar do navegador caiu de novo na entrada das etapas: ela volta a contar (a de uma janela, não)
+      if (!hold.depth && samePage) hold.depth = stepsEntryDepth(win.history.state);
       return;
     }
     if (outcome === "hold") {

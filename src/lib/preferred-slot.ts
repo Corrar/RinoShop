@@ -1,3 +1,4 @@
+import { addDays } from "@/lib/calendar-grid";
 import { DEFAULT_ZONE, type StoreZone } from "@/lib/store-zone";
 
 /**
@@ -16,15 +17,15 @@ export type SlotPeriod = (typeof SLOT_PERIODS)[number]["id"];
 
 /** quantos dias à frente o cliente pode escolher (hoje + 13) */
 export const SLOT_DAYS_AHEAD = 14;
+/** horário marcado (serviço com duração): o calendário mostra o mês e o seguinte (hoje + 59) */
+export const BOOKING_DAYS_AHEAD = 60;
 
 const isPeriod = (v: unknown): v is SlotPeriod => SLOT_PERIODS.some((p) => p.id === v);
 
 /** "AAAA-MM-DD" do dia `offset` dias depois de `now`, no fuso das lojas */
 export function slotDay(now: Date, offset = 0, tz: StoreZone = DEFAULT_ZONE): string {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-  const d = new Date(`${today}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + offset);
-  return d.toISOString().slice(0, 10);
+  return offset ? addDays(today, offset) : today;
 }
 
 const WEEKDAY = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
@@ -33,9 +34,10 @@ const dayOf = (day: string) => new Date(`${day}T12:00:00Z`);
 const ddmm = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
 
 /** Dias que o cliente pode escolher: "Hoje", "Amanhã", "Qui 18/12"… */
-export function slotDays(now = new Date(), tz: StoreZone = DEFAULT_ZONE): { day: string; label: string }[] {
-  return Array.from({ length: SLOT_DAYS_AHEAD }, (_, i) => {
-    const day = slotDay(now, i, tz);
+export function slotDays(now = new Date(), tz: StoreZone = DEFAULT_ZONE, count = SLOT_DAYS_AHEAD): { day: string; label: string }[] {
+  const today = slotDay(now, 0, tz);
+  return Array.from({ length: count }, (_, i) => {
+    const day = addDays(today, i);
     return { day, label: i === 0 ? "Hoje" : i === 1 ? "Amanhã" : `${WEEKDAY[dayOf(day).getUTCDay()]} ${ddmm(day)}` };
   });
 }
@@ -88,11 +90,12 @@ export function periodOver(day: string, period: SlotPeriod, now = new Date(), tz
 /**
  * Valida o que veio do aparelho: dia entre hoje e o limite, período conhecido e que
  * ainda não acabou. Devolve o valor a gravar, ou null (sem preferência / inválido).
+ * `count`: quantos dias valem (horário marcado: BOOKING_DAYS_AHEAD).
  */
-export function cleanSlot(raw: unknown, now = new Date(), tz: StoreZone = DEFAULT_ZONE): string | null {
+export function cleanSlot(raw: unknown, now = new Date(), tz: StoreZone = DEFAULT_ZONE, count = SLOT_DAYS_AHEAD): string | null {
   const s = parseSlot(typeof raw === "string" ? raw : null);
   if (!s) return null;
-  if (s.day < slotDay(now, 0, tz) || s.day > slotDay(now, SLOT_DAYS_AHEAD - 1, tz)) return null;
+  if (s.day < slotDay(now, 0, tz) || s.day > slotDay(now, count - 1, tz)) return null;
   if (slotPassed(s, now, tz)) return null;
   return `${s.day}|${s.time ?? s.period}`;
 }

@@ -2,6 +2,7 @@ import "server-only";
 import { purgeOffers } from "./courier/offer";
 import { purgeCourier } from "./courier/purge";
 import { db } from "./db";
+import { purgeEnrollments } from "./enrollments";
 import { purgeFails } from "./delivery-fail";
 import { purgeHandoffs } from "./handoff";
 import { purgeMarks } from "./erased-marks";
@@ -22,6 +23,9 @@ import { pruneContacts } from "./whatsapp/store";
  *   contados do último pedido (pedir de novo renova a data);
  * - pedidos de orçamento (com as fotos): parado ou encerrado sai em QUOTE_KEEP_DAYS; aceito, em
  *   QUOTE_ACCEPTED_KEEP_DAYS, contados da última mudança;
+ * - matrículas recusadas ou canceladas e aulas experimentais: ENROLL_KEEP_DAYS depois da última mudança. A de quem
+ *   estuda ou estudou fica com a escola, até a pessoa apagar a conta ou a escola apagar o pedido.
+ *   Quando a pessoa pode fazer as aulas sai antes, assim que o pedido termina (runLessonPilot, em lesson-pilot.ts);
  * - entrega deixada com outra pessoa: o nome de quem recebeu sai em HANDOFF_KEEP_DAYS;
  * - posição do entregador: some ao fim da entrega; a que sobrou de entrega sem fim, depois de um dia;
  * - "não consegui entregar": some com o pedido; a sobra, em FAIL_KEEP_DAYS;
@@ -62,6 +66,7 @@ export async function purgeOldData(now = new Date()) {
   });
   const errorsDeleted = await db.errorLog.deleteMany({ where: { lastAt: { lt: new Date(t - ERROR_KEEP_DAYS * DAY_MS) } } });
   const quotes = await purgeQuotes(now);
+  const enrollments = await purgeEnrollments(now);
   const handoffs = await purgeHandoffs(now);
   const tracks = await purgeTracks(now);
   const offers = await purgeOffers(now);
@@ -79,6 +84,7 @@ export async function purgeOldData(now = new Date()) {
     reportsUnlinked: reportsUnlinked.count,
     errorsDeleted: errorsDeleted.count,
     quotes,
+    enrollments,
     handoffs,
     tracks,
     fails,

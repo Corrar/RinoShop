@@ -23,7 +23,7 @@ describe("destination", () => {
   });
 
   it("cartão fidelidade do balcão e orçamento de outra loja: dono de loja também é cliente", () => {
-    for (const role of ["CUSTOMER", "MERCHANT", "ADMIN"]) for (const to of ["/loja/x/cartao", "/loja/x/cartao?a=1", "/orcamento/abc?t=1"]) expect(destination(role, to), `${role} ${to}`).toBe(to);
+    for (const role of ["CUSTOMER", "MERCHANT", "ADMIN"]) for (const to of ["/loja/x/cartao", "/loja/x/cartao?a=1", "/orcamento/abc?t=1", "/matricula/abc?t=1"]) expect(destination(role, to), `${role} ${to}`).toBe(to);
     expect(destination("MERCHANT", "/loja/x/cartaox")).toBe("/painel");
     expect(destination("ADMIN", "/orcamentos")).toBe("/admin");
   });

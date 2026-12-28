@@ -85,11 +85,11 @@ export function followOrders(list: readonly { id: string; token: string | null }
 }
 
 /** O que um cartão montado no servidor está mostrando */
-export type ShownOrder = { id: string; status: string; scheduledAhead: boolean; total?: number };
+export type ShownOrder = { id: string; status: string; scheduledAhead: boolean; total?: number; /** hora marcada do serviço (remarcar troca só isto) */ slot?: string | null };
 
-/** O cartão ficou para trás: o status ou o total (peso corrigido) mudou, ou chegou a hora de preparar o agendado */
+/** O cartão ficou para trás: o status, a hora marcada ou o total (peso corrigido) mudou, ou chegou a hora de preparar o agendado */
 export const cardMoved = (shown: readonly ShownOrder[], now: OrdersNow, at = new Date()) =>
   shown.some((o) => {
     const n = now[o.id];
-    return n !== undefined && (n.status !== o.status || aheadNow(n, at) !== o.scheduledAhead || (o.total !== undefined && n.total !== undefined && n.total !== o.total));
+    return n !== undefined && (n.status !== o.status || aheadNow(n, at) !== o.scheduledAhead || Boolean(o.slot && n.bookedSlot && n.bookedSlot !== o.slot) || (o.total !== undefined && n.total !== undefined && n.total !== o.total));
   });

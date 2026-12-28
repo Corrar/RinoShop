@@ -37,6 +37,8 @@ import { setProductAvailable } from "@/lib/product-availability";
 import { nextWithoutPhoto } from "@/lib/photo-queue";
 import { alertBackInStockLater } from "@/lib/stock-alert";
 import { availableNow } from "@/lib/stock-return";
+import { parseCourse, type Course } from "@/lib/course";
+import { liveEnrollments } from "@/lib/courses-server";
 import { PRODUCT_DESCRIPTION_MAX } from "@/lib/multiline";
 
 
@@ -105,6 +107,23 @@ async function inOtherCombo(storeId: string, productId: string) {
 const isReward = (s: { loyaltyEnabled: boolean; loyaltyRewardType: string; loyaltyRewardProductId: string | null }, productId: string) =>
   s.loyaltyEnabled && s.loyaltyRewardType === "PRODUCT" && s.loyaltyRewardProductId === productId;
 
+/** O curso do formulário: o que passa do limite é erro na tela, em vez de sumir calado em parseCourse. null = não é curso */
+function readCourseField(v: FormDataEntryValue | null): { course: Course | null } | { error: ActionState } {
+  if (v === "") return { course: null };
+  const sent = readJson(v) as Record<string, unknown> | null;
+  const course = parseCourse(sent);
+  if (!sent || !course) return { error: { ok: false, message: "Não deu para ler o curso. Recarregue a página e tente de novo." } };
+  const wrong: Record<string, string[]> = {};
+  if (sent.enrollFee != null && course.enrollFee === null) wrong["course:matricula"] = ["Confira o valor da matrícula."];
+  if (sent.material != null && course.material === null) wrong["course:material"] = ["Confira o valor do material."];
+  if (course.format === "FLEX" && course.lessonsMonth !== sent.lessonsMonth) wrong["course:aulas"] = ["Diga quantas aulas o aluno tem por mês."];
+  return Object.keys(wrong).length ? { error: wrongFields(wrong) } : { course };
+}
+
+/** Recusa decidida com a loja travada: a mensagem vai para a tela */
+class Refused extends Error {}
+const enrolledText = (n: number, what: string) => `Este curso tem ${n === 1 ? "uma matrícula" : `${n} matrículas`} em andamento. Encerre em Pedidos antes de ${what}.`;
+
 /** Vários campos com erro: a mensagem diz o primeiro e avisa que há outros */
 function wrongFields(errors: Record<string, string[]>): ActionState {
   const all = [...new Set(Object.values(errors).flat())];
@@ -131,7 +150,18 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
   const id = String(fd.get("id") ?? "");
   const { product: before } = id ? await ownedProduct(id) : { product: null };
   if (id && !before) return { ok: false, message: "Produto não encontrado." };
-  const { options: sentOptions, share, any, error: optionsError } = await readOptions(fd.get("options"), store.id, before?.options);
+  // curso (mensalidade): sem o campo na tela, continua como está
+  const courseField = fd.has("course") ? readCourseField(fd.get("course")) : null;
+  if (courseField && "error" in courseField) return courseField.error;
+  const isCourse = courseField ? courseField.course !== null : before?.course != null;
+  const kind = storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices });
+  if (isCourse && before?.course == null && kind !== "service") return { ok: false, message: "Curso é para loja que presta serviço. Ligue essa opção em Minha loja e tente de novo." };
+  if (isCourse && before && before.course == null) {
+    if (isReward(store, id)) return { ok: false, message: "Este produto é o prêmio do cartão fidelidade. Escolha outro prêmio antes de cobrar por mês." };
+    if (await inOtherCombo(store.id, id)) return { ok: false, message: "Este produto faz parte de um combo. Tire ele do combo antes de cobrar por mês." };
+  }
+  // curso não tem opções: o que a tela ainda mandar não vale
+  const { options: sentOptions, share, any, error: optionsError } = await readOptions(isCourse ? null : fd.get("options"), store.id, before?.options);
   // "Como você cobra?": o servidor refaz a conta com o que foi digitado. Sem o campo é uma aba antiga (ou outro
   // envio), que só conhece preço, tipo e opções
   const wire = fd.has("charge") ? readWire(fd.get("charge")) : null;
@@ -140,7 +170,7 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
   // sob orçamento não tem promoção, e o preço é 0 ou o valor de referência (a loja manda o valor depois)
   const priceType = charge ? (charge.ok ? charge.priceType : "FIXED") : cleanPriceType(fd.get("priceType"));
   // quantidade tem um preço em cada uma: não há "o preço normal" para riscar
-  const noPromo = priceType === "QUOTE" || wire?.mode === "qty";
+  const noPromo = isCourse || priceType === "QUOTE" || wire?.mode === "qty";
   const raw = {
     ...formToObject(fd),
     ...(charge ? { price: charge.ok ? centsToInput(charge.price) : "0" } : priceType === "QUOTE" ? { price: "0" } : {}),
@@ -154,10 +184,14 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
   }
   if (!parsed.success) return invalid(parsed.error);
   const v = parsed.data;
-  const kind = storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices });
+  if (isCourse && (priceType !== "FIXED" || charge?.measure)) return { ok: false, message: "Não deu para ler o valor por mês. Recarregue a página e tente de novo." };
+  if (isCourse && v.price <= 0) {
+    const message = "O valor por mês precisa ser maior que zero.";
+    return { ok: false, message, errors: { price: [message] } };
+  }
   // serviço não tem estoque nem encomenda; duração e perguntas vêm limpas do servidor
   const svc = readServiceFields(fd, kind === "service");
-  if (svc.clearStock) {
+  if (svc.clearStock || isCourse) {
     v.stock = null;
     v.leadTimeDays = null;
   }
@@ -216,11 +250,12 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     // por medida, quantidade ou orçamento depende do que o cliente pede. Sem o campo na tela, não mexe
     ...(byAmount || priceType === "QUOTE" ? { serves: null } : fd.has("serves") ? { serves: v.serves } : {}),
     ...(svc.durationMin !== undefined ? { durationMin: svc.durationMin } : {}),
+    ...(svc.returnDays !== undefined ? { returnDays: svc.returnDays } : {}),
     ...(svc.questions !== undefined ? { questions: svc.questions } : {}),
   };
 
   // combo e horário de venda: só quando a tela mostrou os campos (aba antiga aberta não apaga nada)
-  const extra: { comboItems?: ComboItem[]; saleHours?: SaleWindow | typeof Prisma.DbNull } = {};
+  const extra: { comboItems?: ComboItem[]; saleHours?: SaleWindow | typeof Prisma.DbNull; course?: Course | typeof Prisma.DbNull } = {};
   if (fd.has("saleHoursShown")) {
     const when = checked(fd, "saleHoursOn") ? readJson(fd.get("saleHours")) : null;
     const message = saleHoursError(when);
@@ -243,12 +278,14 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     }
     extra.comboItems = items;
   }
-  Object.assign(data, extra);
+  if (courseField) extra.course = courseField.course ?? Prisma.DbNull;
+  Object.assign(data, extra, isCourse ? { measure: Prisma.DbNull, comboItems: [], saleHours: Prisma.DbNull, questions: [], durationMin: null, serves: null, requiresPrescription: false } : {});
 
   let saved = id;
   // o grupo da loja pode mudar enquanto este item é salvo: a loja fica travada e o conteúdo dele é lido de novo aqui
   const opened = readJson(fd.get("linksBefore"));
   const readAgain = async (tx: Prisma.TransactionClient, current: unknown) => {
+    if (isCourse) return;
     // ligado em outro aparelho com esta tela aberta: ela não mostrava o grupo, então ninguém pediu para tirar
     const now = parseOptionGroups(current);
     const later = Array.isArray(opened) ? now.filter((g) => g.lib && !opened.includes(g.lib) && !options.some((o) => o.lib === g.lib || o.id === g.id)) : [];
@@ -265,10 +302,20 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
         // de novo: entre a primeira leitura e aqui um pedido pode ter baixado o estoque
         const product = await tx.product.findFirst({ where: { id, storeId: store.id } });
         if (!product) return false;
+        // virou outra coisa: quem está matriculado ficaria sem o curso
+        if (courseField && !isCourse && product.course != null) {
+          const n = await liveEnrollments(tx, store.id, id);
+          if (n) throw new Refused(enrolledText(n, "mudar o jeito de cobrar"));
+        }
+        // de turmas para horário livre: as turmas e a fila sumiriam do painel com gente dentro
+        if (courseField?.course?.format === "FLEX" && parseCourse(product.course)?.format === "CLASS") {
+          const n = await liveEnrollments(tx, store.id, id);
+          if (n) throw new Refused(enrolledText(n, "trocar turmas por horário livre"));
+        }
         await readAgain(tx, product.options);
         // estoque igual ao de quando abriu o formulário: não regrava (pedidos que baixaram o
         // estoque nesse meio-tempo não voltam). Só o número digitado de novo substitui.
-        const untouched = !svc.clearStock && !byAmount && !v.leadTimeDays && String(fd.get("stockBefore") ?? "") === String(v.stock ?? "");
+        const untouched = !svc.clearStock && !isCourse && !byAmount && !v.leadTimeDays && String(fd.get("stockBefore") ?? "") === String(v.stock ?? "");
         // a ordem é arrumada em "Organizar cardápio": editar o produto não mexe nela. Só quando ele
         // troca de seção vai para o fim (senão cairia num ponto qualquer da seção nova)
         if (sectionOf(product) === sectionOf(data)) data.sortOrder = product.sortOrder;
@@ -304,6 +351,7 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     }
   } catch (e) {
     if (e instanceof AddonError) return wrongOptions(e.message);
+    if (e instanceof Refused) return { ok: false, message: e.message };
     if (isTooBusy(e)) return { ok: false, message: STORE_BUSY };
     throw e;
   }
@@ -322,6 +370,8 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     const note = v.imageUrl ? "&salvo=foto" : "";
     redirect(next ? `/painel/produtos/${next}?proximo=semfoto${note}` : `/painel/produtos?salvo=${v.imageUrl ? "fotos" : "editado"}`);
   }
+  // curso sem turma não recebe matrícula: salvar leva para criar a primeira
+  if (saved && courseField?.course?.format === "CLASS" && !(await db.courseClass.count({ where: { productId: saved } }))) redirect(`/painel/produtos/${saved}?turmas=nova&salvo=curso`);
   // "Salvar e ver na loja": abre o item como o cliente vê (loja fora do ar não tem página)
   const shop = fd.get("ver") === "loja" && saved ? publicStoreHref(store) : null;
   redirect(shop ? `${shop}?produto=${saved}` : `/painel/produtos?salvo=${id ? "editado" : "novo"}`);
@@ -352,7 +402,19 @@ export async function deleteProduct(id: string): Promise<{ ok: false; message: s
   // sem o prêmio, quem está juntando selos completaria o cartão e não ganharia nada
   if (isReward(store, product.id))
     return { ok: false, message: "Este produto é o prêmio do cartão fidelidade. Escolha outro prêmio antes." };
-  await db.product.delete({ where: { id: product.id } });
+  try {
+    await db.$transaction(async (tx) => {
+      // travada: uma matrícula não entra entre a conta e a exclusão
+      await lockStore(tx, store.id);
+      const n = await liveEnrollments(tx, store.id, product.id);
+      if (n) throw new Refused(enrolledText(n, "excluir"));
+      await tx.product.deleteMany({ where: { id: product.id, storeId: store.id } });
+    }, STORE_TX);
+  } catch (e) {
+    if (e instanceof Refused) return { ok: false, message: e.message };
+    if (isTooBusy(e)) return { ok: false, message: STORE_BUSY };
+    throw e;
+  }
   revalidate(store.slug);
   redirect("/painel/produtos?salvo=removido");
 }

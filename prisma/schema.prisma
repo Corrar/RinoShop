@@ -43,6 +43,7 @@ model User {
   orders            Order[]
   handoffs          OrderHandoff[]
   quotes            Quote[]
+  enrollments       Enrollment[]
   authTokens        AuthToken[]
   pushSubscriptions PushSubscription[]
   loyaltyCards      LoyaltyCard[]
@@ -144,8 +145,11 @@ model Store {
   /// vagas por dia da semana e período: { "6": { "MORNING": 2 } }. {} = sem agenda (qualquer dia e período)
   serviceAgenda          Json        @default("{}")
   /// horário marcado: { mode: "PERIOD" | "TIME", step: 15|30|60, pros: [{ id, name, days }] }.
-  /// "TIME" troca a agenda por período por horários exatos, tirados do openingHours
+  /// "TIME" troca a agenda por período por horários exatos, tirados do openingHours.
+  /// `auto: true` confirma sozinho; `changeHours` (2|6|12|24|48) deixa o cliente remarcar e cancelar até esse tanto antes
   booking                Json        @default("{}")
+  /// limites das aulas marcadas e chaves do piloto automático da escola (parseLessonRules, em lib/lesson-rules.ts)
+  lessonRules            Json        @default("{}")
   /// segredo do link da agenda (.ics) que o lojista assina no Google Agenda; null = desativado
   calendarToken          String?     @unique
   /// segredo do QR code de avaliação que fica no balcão (só quem esteve na loja vê); trocar invalida os cartazes antigos
@@ -256,6 +260,11 @@ model Store {
   courierJobs          CourierJob[]
   courierDeals         CourierDeal[]
   courierMutes         CourierMute[]
+  agendaBlocks         AgendaBlock[]
+  agendaWeekly         AgendaWeekly[]
+  courseClasses        CourseClass[]
+  enrollments          Enrollment[]
+  courseLessons        CourseLesson[]
 
   @@index([categoryId])
   @@index([extraCategoryId])
@@ -355,6 +364,11 @@ model Product {
   priceType            String   @default("FIXED")
   /// serviço: duração aproximada em minutos (15 a 480, de 15 em 15); null = não informada
   durationMin          Int?
+  /// serviço: de quanto em quanto tempo o cliente costuma voltar (dias); null = sem aviso de "hora de voltar"
+  returnDays           Int?
+  /// curso com mensalidade (`price` = valor por mês): { format: "CLASS"|"FLEX", enrollFee, material, months, trial, lessonMin, lessonsMonth }
+  /// (lib/course.ts). Não vai para a sacola: o cliente pede matrícula ou aula experimental
+  course               Json?
   /// serviço: até 3 perguntas ao cliente [{ id, label, kind: text|yesno|choice, required, choices? }]
   questions            Json     @default("[]")
   featured             Boolean  @default(false)
@@ -383,6 +397,8 @@ model Product {
   /// "Avise-me quando voltar": aparelhos esperando o produto voltar à venda
   stockAlerts    StockAlert[]
   reports        Report[]
+  courseClasses  CourseClass[]
+  enrollments    Enrollment[]
 
   @@index([storeId])
 }
@@ -813,87 +829,94 @@ model RateLimit {
 /// (NEW → ACCEPTED → READY → COMPLETED, ou CANCELLED); WHATSAPP = registro antigo,
 /// só histórico de quem estava logado. Preços sempre recalculados no servidor.
 model Order {
-  id               String      @id @default(cuid())
+  id                 String      @id @default(cuid())
   /// versão dos termos aceita ao enviar o pedido (o aceite é no momento de createdAt)
-  termsVersion     String?
+  termsVersion       String?
   /// null = pedido sem conta (acompanhado pelo link com `token`)
-  userId           String?
+  userId             String?
   /// o cliente tirou do histórico: some da lista dele, mas segue ligado à conta (LGPD:
   /// ao excluir a conta, é anonimizado junto com os outros)
-  hiddenAt         DateTime?
-  storeId          String
-  channel          String      @default("WHATSAPP") // APP | WHATSAPP
+  hiddenAt           DateTime?
+  storeId            String
+  channel            String      @default("WHATSAPP") // APP | WHATSAPP
   /// número sequencial na loja (#12); só pedidos APP
-  number           Int?
-  status           OrderStatus @default(NEW)
+  number             Int?
+  status             OrderStatus @default(NEW)
   /// SHA-256 do segredo do link de acompanhamento (/pedido/[id]?t=…); o segredo puro não é salvo
-  tokenHash        String?     @unique
+  tokenHash          String?     @unique
   /// chave gerada no aparelho a cada envio: dois toques não viram dois pedidos
-  idemKey          String?     @unique
+  idemKey            String?     @unique
   /// cópia dos itens como foram enviados [{ productId, name, qty, unitPrice, note }]
   /// (as mesmas linhas ficam em OrderItem, para relatórios e consultas)
-  items            Json
-  itemCount        Int
-  subtotal         Int // centavos
-  discount         Int         @default(0)
-  deliveryCharged  Int? // null = a combinar
-  total            Int
-  mode             String? // DELIVERY | PICKUP
-  couponCode       String?
+  items              Json
+  itemCount          Int
+  subtotal           Int // centavos
+  discount           Int         @default(0)
+  deliveryCharged    Int? // null = a combinar
+  total              Int
+  mode               String? // DELIVERY | PICKUP
+  couponCode         String?
   /// título do brinde no momento do pedido (cupom GIFT): apagar ou editar o cupom depois não tira o brinde da comanda
-  giftTitle        String?
-  couponId         String?
+  giftTitle          String?
+  couponId           String?
   /// desconto do prêmio do cartão fidelidade (centavos, já somado em `discount`); 0 = sem prêmio
-  loyaltyDiscount  Int         @default(0)
+  loyaltyDiscount    Int         @default(0)
   /// este pedido já deu selo no cartão (não conta duas vezes)
-  loyaltyStamped   Boolean     @default(false)
-  customerName     String      @default("")
-  customerPhone    String      @default("")
-  address          String      @default("")
+  loyaltyStamped     Boolean     @default(false)
+  customerName       String      @default("")
+  customerPhone      String      @default("")
+  address            String      @default("")
   /// bairro de entrega (da lista da cidade), para a taxa e relatórios
-  neighborhood     String      @default("")
-  reference        String      @default("")
-  payment          String? // PIX | CARD | CASH
-  changeFor        Int? // troco para (centavos)
+  neighborhood       String      @default("")
+  reference          String      @default("")
+  payment            String? // PIX | CARD | CASH
+  changeFor          Int? // troco para (centavos)
   /// o cliente mudou a forma na entrega: a que valia antes da última troca, quando, e quem mudou (StoreStaff.id,
   /// sem ligação: o nome sai da equipe da loja). `payment` é sempre a forma atual
-  payFrom          String?
-  payChangedAt     DateTime?
-  payChangedById   String?
+  payFrom            String?
+  payChangedAt       DateTime?
+  payChangedById     String?
   /// Pix pelo app: chave da loja congelada no pedido (só com payment PIX e loja com chave)
-  pixKey           String?
+  pixKey             String?
   /// cliente tocou "Já paguei" (só avisa a loja; não confirma nada)
-  pixClaimedAt     DateTime?
+  pixClaimedAt       DateTime?
   /// a loja confirmou que o Pix caiu na conta
-  paidAt           DateTime?
+  paidAt             DateTime?
   /// previsão informada pela loja ao aceitar (minutos)
-  etaMinutes       Int?
+  etaMinutes         Int?
   /// pedido com item sob encomenda: maior prazo (dias) entre os itens; null = pronta entrega.
   /// No aceite, a previsão (etaMinutes) vem em dias × 1440.
-  leadTimeDays     Int?
+  leadTimeDays       Int?
   /// serviço: dia e horário que o cliente prefere, no horário de Brasília ("2026-12-20" ou "2026-12-20T14:00")
-  preferredSlot    String?
+  preferredSlot      String?
   /// horário marcado ("AAAA-MM-DD|HH:MM"): quanto tempo o atendimento ocupa na agenda
-  slotMinutes      Int?
+  slotMinutes        Int?
   /// horário marcado: quem atende (null = loja sem profissionais; ocupa o horário de todas)
-  professionalId   String?
+  professionalId     String?
   /// nome de quem atende, gravado no pedido (sobrevive à profissional sair do cadastro)
-  professionalName String?
-  acceptedAt       DateTime?
-  readyAt          DateTime?
-  completedAt      DateTime?
-  cancelledAt      DateTime?
-  cancelledBy      String? // STORE | CUSTOMER
-  cancelReason     String?
+  professionalName   String?
+  acceptedAt         DateTime?
+  readyAt            DateTime?
+  completedAt        DateTime?
+  cancelledAt        DateTime?
+  cancelledBy        String? // STORE | CUSTOMER
+  cancelReason       String?
   /// quando a loja foi lembrada de um pedido parado sem aceite (um lembrete por pedido)
-  storeRemindedAt  DateTime?
+  storeRemindedAt    DateTime?
+  /// horário marcado: quantas vezes o cliente já remarcou
+  slotMoves          Int         @default(0)
+  /// lembretes do atendimento ao cliente (véspera e 2 horas antes); remarcar zera os dois
+  slotDayRemindedAt  DateTime?
+  slotHourRemindedAt DateTime?
+  /// "hora de voltar" já enviado (um por pedido)
+  returnRemindedAt   DateTime?
   /// WhatsApp (wa_id) de quem mandou a mensagem deste pedido no WhatsApp da loja conectada:
   /// os avisos de status vão para ele (pode ser outro número que o digitado)
-  whatsappTo       String?
+  whatsappTo         String?
   /// entregador da equipe que leva este pedido
-  courierId        String?
-  createdAt        DateTime    @default(now())
-  updatedAt        DateTime    @default(now()) @updatedAt
+  courierId          String?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @default(now()) @updatedAt
 
   user    User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
   // Restrict: apagar a loja de vez não leva os pedidos junto (use a exclusão lógica)
@@ -1746,6 +1769,193 @@ model ErasedMark {
   expiresAt DateTime
 
   @@index([expiresAt])
+}
+
+/// Bloqueio na agenda da loja (folga, almoço, feriado, cliente marcado por fora). Vale em cada dia de `day` a `endDay`
+model AgendaBlock {
+  id        String   @id @default(cuid())
+  storeId   String
+  /// id da profissional em Store.booking.pros (null = a loja toda)
+  proId     String?
+  /// "AAAA-MM-DD", no relógio da cidade da loja
+  day       String
+  endDay    String
+  /// minutos do dia (0 a 1440)
+  start     Int
+  end       Int
+  note      String   @default("")
+  createdAt DateTime @default(now())
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, endDay])
+}
+
+/// Ocupado toda semana: aula ou compromisso fixo fora do app. Ocupa a agenda como um bloqueio que se repete
+model AgendaWeekly {
+  id        String   @id @default(cuid())
+  storeId   String
+  /// id da profissional em Store.booking.pros (null = a escola toda)
+  proId     String?
+  /// dias da semana (0 = domingo)
+  days      Int[]
+  /// minutos do dia (0 a 1440)
+  start     Int
+  end       Int
+  /// primeiro e último dia "AAAA-MM-DD", no relógio da loja (null = já começou / sem fim)
+  startsOn  String?
+  endsOn    String?
+  note      String   @default("")
+  createdAt DateTime @default(now())
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId])
+}
+
+/// Turma de um curso: dias da semana, horário e vagas
+model CourseClass {
+  id        String   @id @default(cuid())
+  storeId   String
+  productId String
+  name      String
+  /// dias da semana (0 = domingo)
+  days      Int[]
+  /// minutos do dia
+  start     Int
+  end       Int
+  seats     Int
+  teacher   String   @default("")
+  /// primeiro dia de aula "AAAA-MM-DD" (null = já começou)
+  startsOn  String?
+  /// false = não recebe matrícula nova
+  open      Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  store       Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  product     Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  enrollments Enrollment[]
+
+  @@index([productId])
+  @@index([storeId])
+}
+
+/// Pedido de matrícula (ENROLL) ou de aula experimental (TRIAL). A escola cobra direto do aluno: aqui não há pagamento
+model Enrollment {
+  id               String    @id @default(cuid())
+  storeId          String
+  productId        String?
+  classId          String?
+  userId           String? // null = sem conta (acompanha pelo link)
+  kind             String // ENROLL | TRIAL
+  /// NEW | WAITLIST | CONFIRMED | DECLINED | CANCELLED | DONE
+  status           String    @default("NEW")
+  /// segredo do link do cliente: só o hash fica no banco (o segredo sai de idemKey + AUTH_SECRET)
+  tokenHash        String
+  idemKey          String    @unique
+  /// curso e turma como estavam no envio
+  courseName       String
+  classText        String    @default("")
+  studentName      String
+  /// responsável, quando o aluno é menor de 18
+  guardianName     String    @default("")
+  customerPhone    String
+  note             String    @default("")
+  /// valores no envio, em centavos (só informação)
+  monthly          Int?
+  enrollFee        Int?
+  material         Int?
+  /// aulas por mês do pacote flexível, no envio
+  lessonsMonth     Int?
+  lessonMin        Int?
+  /// aula experimental: "AAAA-MM-DD|HH:MM". `slotMinutes` só quando ocupa a agenda (curso flexível)
+  slot             String?
+  slotMinutes      Int?
+  professionalId   String?
+  professionalName String?
+  /// resposta da escola (motivo da recusa, recado)
+  reply            String    @default("")
+  answeredAt       DateTime?
+  cancelledBy      String? // STORE | CUSTOMER
+  storeRemindedAt  DateTime?
+  /// experimental, como estava no envio: quantas aulas, prazo em dias desde a primeira (null = sem prazo) e se falta conta
+  lessonsTotal     Int?
+  trialDays        Int?
+  missCounts       Boolean   @default(true)
+  /// quando o aluno pode: [{ day, start, end }] em minutos, no relógio da loja; some quando o pedido termina
+  availability     Json?
+  /// quantas aulas por semana o aluno quer (null = tanto faz)
+  perWeek          Int?
+  availabilityNote String    @default("")
+  /// o aluno disse quando pode e espera a escola marcar (null = nada pendente)
+  askedAt          DateTime?
+  /// horários que a escola mandou para o aluno escolher: [{ slot, professionalId, professionalName }]
+  offers           Json?
+  offersAt         DateTime?
+  /// lista de espera: a vaga fica guardada até aqui (conta como ocupada); passou o prazo, `holdMissedAt`
+  holdUntil        DateTime?
+  holdMissedAt     DateTime?
+  /// as experimentais acabaram e o convite para a matrícula já saiu
+  trialEndedAt     DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  store   Store             @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  product Product?          @relation(fields: [productId], references: [id], onDelete: SetNull)
+  class   CourseClass?      @relation(fields: [classId], references: [id], onDelete: SetNull)
+  user    User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lessons CourseLesson[]
+  watches EnrollmentWatch[]
+
+  @@index([storeId, status, createdAt])
+  @@index([classId, status])
+  @@index([userId])
+  @@index([storeId, slot])
+  @@index([holdUntil])
+}
+
+/// Aparelhos do aluno que pediram aviso da matrícula
+model EnrollmentWatch {
+  id           String   @id @default(cuid())
+  enrollmentId String
+  endpoint     String
+  p256dh       String
+  auth         String
+  createdAt    DateTime @default(now())
+
+  enrollment Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+
+  @@unique([enrollmentId, endpoint])
+}
+
+/// Aula marcada de uma matrícula (pacote ou experimental); a individual ocupa a mesma agenda dos atendimentos
+model CourseLesson {
+  id               String    @id @default(cuid())
+  storeId          String
+  enrollmentId     String
+  /// "AAAA-MM-DD|HH:MM"
+  slot             String
+  minutes          Int
+  professionalId   String?
+  professionalName String?
+  /// BOOKED | DONE | MISSED | CANCELLED
+  status           String    @default("BOOKED")
+  /// experimental dentro de uma turma: não ocupa a agenda nem conta nos limites. Sem ligação de propósito: apagada a turma, continua sendo aula de turma
+  classId          String?
+  /// lembretes que já saíram para o aluno (véspera e 2 horas antes)
+  dayRemindedAt    DateTime?
+  hourRemindedAt   DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  store      Store      @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  enrollment Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, slot])
+  @@index([enrollmentId])
+  @@index([status, slot])
 }
 
 /// Anotações de dinheiro do entregador (gasto ou ganho por fora do app). Só ele vê. Serve ao da rede e ao fixo da loja

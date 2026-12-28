@@ -9,7 +9,7 @@ import { MINUTES_PER_DAY, leadBadge } from "@/lib/made-to-order";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { BellRing, Bike, CalendarPlus, Check, ChefHat, Clock, MapPin, Pencil, Phone, ReceiptText, Store as StoreIcon, Trash2, Undo2, UserRound, X } from "lucide-react";
+import { BellRing, Bike, CalendarCheck, CalendarPlus, Check, ChefHat, Clock, MapPin, Pencil, Phone, ReceiptText, Store as StoreIcon, Trash2, Undo2, UserRound, X } from "lucide-react";
 import { changeText } from "@/lib/change-for";
 import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import { cancelReasons } from "@/lib/order-details";
@@ -196,6 +196,7 @@ export function OrderDialog({
   const [custom, setCustom] = useState("");
   const open = o.status === "NEW" || o.status === "ACCEPTED" || o.status === "READY";
   const off = orderDiscounts(o);
+  const timed = service && Boolean(o.preferredSlot);
   const help = askedHelp(o);
   const waiting = waitingFor(o);
   const changed = payChangedText(o, now);
@@ -203,7 +204,7 @@ export function OrderDialog({
   const canPick = Boolean(onCourier && open && (couriers.length > 0 || o.courier || callCourier));
   const confirmed = o.status === "COMPLETED" && o.handoff ? confirmedText(o.handoff) : null;
   const returning = o.status === "READY" && o.fail?.state === "RETURN";
-  const next = help ? "Confirmar entrega" : orderNextLabel(o.status, o.mode, service);
+  const next = help ? "Confirmar entrega" : orderNextLabel(o.status, o.mode, service, timed);
   // cancelado não vai mais ser pesado
   const openValue = o.status === "CANCELLED" && needsWeighing(o.items) ? null : openValueText(o.items);
 
@@ -655,7 +656,7 @@ export function OrderDialog({
                 failWaits(o) ? "border-[1.5px] border-ink text-ink hover:bg-sunken/60" : "bg-ink text-on-ink hover:opacity-90",
               )}
             >
-              {o.status === "NEW" ? <ChefHat className="size-4" /> : <Check className="size-4" />}
+              {o.status !== "NEW" ? <Check className="size-4" /> : timed ? <CalendarCheck className="size-4" /> : service ? <Check className="size-4" /> : <ChefHat className="size-4" />}
               {returning ? "Recebi de volta" : next}
             </button>
           )}

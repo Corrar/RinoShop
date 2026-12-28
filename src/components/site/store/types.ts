@@ -2,6 +2,7 @@ import type { StoreZone } from "@/lib/store-zone";
 import type { StoreSocialLink } from "@/lib/socials";
 import type { LoyaltyRules, RewardProduct } from "@/lib/loyalty";
 import type { CardLook } from "@/lib/loyalty-look";
+import type { ChangeHours } from "@/lib/booking";
 import type { StoreKind } from "@/lib/verticals";
 import type { DeliveryZone, GoneChoice, OptionGroup, PaymentMethod } from "@/lib/cart";
 import type { CartCoupon } from "@/lib/cart";
@@ -10,6 +11,7 @@ import type { EventSource } from "@/lib/constants";
 import type { ServiceQuestion } from "@/lib/service-questions";
 import type { ChoiceAsk } from "@/lib/choice-ask";
 import type { SaleWindow } from "@/lib/sale-hours";
+import type { StoreCourse } from "@/lib/courses-server";
 
 /* Tipos serializáveis passados do servidor para os componentes da página da loja */
 
@@ -56,6 +58,8 @@ export type MenuProduct = {
   asks: ChoiceAsk[];
   /** remédio de venda sob prescrição: o cliente precisa apresentar a receita */
   requiresPrescription: boolean;
+  /** curso com mensalidade: `price` é o valor por mês, e ele nunca vai para a sacola */
+  course?: StoreCourse;
 };
 
 export type MenuSection = { id: string; label: string; items: MenuProduct[] };
@@ -116,12 +120,18 @@ export type StoreBasics = {
   sweets?: boolean;
   /** garagem sem produtos: não tem sacola, entrega nem retirada; é tudo por conversa */
   garage?: boolean;
+  /** só tem cursos: nada de sacola, entrega ou retirada; a pessoa pede matrícula */
+  school?: boolean;
   /** recebe pedido de orçamento pelo app agora ("O que você precisa?"); calculado no servidor */
   quoteRequest?: boolean;
   /** ramo do serviço (service-kinds.ts), para o exemplo do pedido de orçamento */
   serviceKind?: string | null;
   /** loja de serviço com horário marcado ligado: serviço com duração pode ser marcado com a loja fechada */
   timeBooking?: boolean;
+  /** horário marcado que entra confirmado, sem a loja aceitar */
+  autoBooking?: boolean;
+  /** até quantas horas antes o cliente remarca e cancela pelo app (null = só falando com a loja) */
+  changeHours?: ChangeHours | null;
   /** formas de pagamento que a loja aceita */
   payments: PaymentMethod[];
   /** a loja recebe Pix pelo app (só o sim/não: a chave nunca vai para a página) */

@@ -89,6 +89,7 @@ export async function getCartPreview(storeId: string, lines: PreviewLine[]): Pro
         priceType: p.priceType,
         measure: views.get(p.id)!.measure,
         requiresPrescription: p.requiresPrescription,
+        course: p.course,
       },
     ]),
   );

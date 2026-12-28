@@ -89,6 +89,34 @@ export function saysPhoto(text: string): boolean {
   return PHOTO.test(t) || (PHOTO_WORK.test(t) && !COPIES.test(t) && !OTHER_TRADE.test(t));
 }
 
+/* ------------------------------ cursos e aulas pelo texto ------------------------------ */
+
+const TEACH = "(escolas?|escolinhas?|cursos?|aulas?|professor(a|es|as)?|ensino)";
+/** quem vende para a escola, ou leva o aluno, não ensina: só conta quando vem antes ("Uniformes para escola de futebol") */
+const SELLS_TO_SCHOOL = new RegExp(`\\b(lojas?|vend[ao]s? de|vendo|revenda|distribuidora|fabrica|materia(l|is)|equipamentos?|uniformes?|livros?|livraria|papelaria|apostilas?|roupas?|moveis|instrumentos|aluguel|produtos?|transporte|van|vans)\\b.*\\b${TEACH}\\b`);
+/** da mais certa para a mais geral; o nome é o do ramo em niche-search */
+const TEACHING: readonly (readonly [name: string, re: RegExp])[] = [
+  ["Escola de idiomas", new RegExp(`\\b(${TEACH}|centro|instituto|estudio|studio)\\b.*\\b(idiomas?|linguas|ingles|espanhol|frances|italiano|alemao|japones|coreano|mandarim|libras)\\b`)],
+  ["Escola de música", new RegExp(`\\b${TEACH}\\b.*\\b(musica|violao|guitarra|piano|teclado|bateria|canto|violino|viola|ukulele|cavaquinho|sanfona|acordeon|saxofone|flauta)\\b`)],
+  ["Escola de dança", new RegExp(`\\b(${TEACH}|estudio|studio|academia|espaco)\\b.*\\b(dancas?|bale|ballet|balet|zumba|sapateado|forro)\\b`)],
+  ["Escola de natação", new RegExp(`\\b(${TEACH}|academia)\\b.*\\b(natacao|hidroginastica)\\b`)],
+  ["Autoescola", /\bauto ?escolas?\b/],
+  ["Curso preparatório", /\b(cursinhos?|pre ?vestibular|(cursos?|aulas?) preparatori[oa]s?)\b/],
+  ["Aulas particulares", /\b(reforco escolar|acompanhamento escolar|(aulas?|professora?|professores) particular(es)?)\b/],
+  ["Cursos", /\b(aulas?|cursos?) (d|de|para|em)( |$)|\b(aulas?|cursos?) (on ?line|livres?|tecnicos?|profissionalizantes?)\b|\bescol(a|inha)s? (tecnica|profissionalizante)s?\b|\bescol(a|inha)s? de (?!samba|ensino|educacao)[a-z]{3,}/],
+];
+
+/** O texto diz que ensina (curso, aula, escola de algo)? Devolve o nome do ramo. "Escola" sozinha não diz o quê */
+export function teachingTrade(text: string): string | null {
+  const t = normalize(text);
+  return SELLS_TO_SCHOOL.test(t) ? null : (TEACHING.find(([, re]) => re.test(t))?.[0] ?? null);
+}
+/** No nome de quem presta serviço, "Escola", "Cursos" e "Idiomas" já bastam */
+export const teachesByName = (name: string): boolean => {
+  const t = normalize(name);
+  return !SELLS_TO_SCHOOL.test(t) && (teachingTrade(t) !== null || /\b(escol(a|inha)s?|colegio|creche|cursos?|idiomas)\b/.test(t));
+};
+
 type AboutStore = { categorySlug?: string | null; name?: string | null; tagline?: string | null; description?: string | null; tags?: string | null; categoryOther?: string | null };
 
 /** "Ana Fotos" é fotógrafa; "Loja de Fotos" e "Canecas e Fotos", não */
@@ -99,11 +127,16 @@ function photoStore(s: AboutStore): boolean {
   return saysPhoto(all) || (named(s.name ?? "") && !saysCopies(all));
 }
 
-/** O ramo da categoria, ou foto e vídeo quando a loja (ou a pesquisa do cadastro) diz. Beleza, saúde, pet e carro já dizem o ramo */
-export const kindOrPhoto = (base: ServiceKind, s: AboutStore, hint?: unknown): ServiceKind =>
-  (base === "install" || base === "other") && (photoStore(s) || (cleanServiceKind(hint) === "photo" && !saysCopies(`${s.name ?? ""} . ${s.categoryOther ?? ""}`))) ? "photo" : base;
+/** O ramo da categoria, ou foto e vídeo, ou aulas, quando a loja (ou a pesquisa do cadastro) diz. Beleza, saúde, pet e carro já dizem o ramo */
+export function kindOrPhoto(base: ServiceKind, s: AboutStore, hint?: unknown): ServiceKind {
+  if (base !== "install" && base !== "other") return base;
+  const said = `${s.name ?? ""} . ${s.categoryOther ?? ""}`;
+  if (photoStore(s) || (hint === "photo" && !saysCopies(said))) return "photo";
+  // Serviços começa em instalação: quem ensina não troca chuveiro
+  return s.categorySlug === "servicos" && (hint === "other" || teachesByName(said)) ? "other" : base;
+}
 
-/** Ramo de quem ainda não escolheu. `hint`: o que a tela do cadastro mandou (só "photo" conta, e só onde faz sentido) */
+/** Ramo de quem ainda não escolheu. `hint`: o que a tela do cadastro mandou (só "photo" e "other" contam, e só onde fazem sentido) */
 export const guessServiceKind = ({ hint, ...s }: AboutStore & { hint?: unknown }): ServiceKind => kindOrPhoto(defaultServiceKind(s.categorySlug), s, hint);
 
 /** Ramo da loja: o gravado vale sempre; sem ele, o que o texto e a categoria dizem */
@@ -124,7 +157,7 @@ export type ServiceSuggestion = {
   questions?: readonly Omit<ServiceQuestion, "id">[];
 };
 
-/* foto e vídeo: a sacola só deixa escolher os próximos 14 dias, e festa se marca com meses. A data vai na pergunta */
+/* foto e vídeo: a sacola só deixa escolher até 14 dias (60 com horário marcado), e festa se marca com meses. A data vai na pergunta */
 const ask = (label: string, required = true): Omit<ServiceQuestion, "id"> => ({ label, kind: "text", required });
 const PHOTO_WHAT = ask("Qual é a ocasião e a data?");
 const PHOTO_PEOPLE = ask("Quantas pessoas?", false);
@@ -212,6 +245,22 @@ const NAILS: ServiceSuggestion[] = [
   from("Manutenção do gel", "Alongamento", 8000, 90),
   fixed("Esmaltação em gel", "Unhas", 6000, 60),
 ];
+const LASHES: ServiceSuggestion[] = [
+  from("Extensão de cílios fio a fio", "Cílios", 12_000, 120),
+  from("Extensão de cílios volume", "Cílios", 15_000, 150),
+  from("Manutenção dos cílios", "Cílios", 8000, 90),
+  fixed("Lash lifting", "Cílios", 10_000, 60),
+  fixed("Design de sobrancelha", "Sobrancelha", 3000, 30),
+  fixed("Sobrancelha com henna", "Sobrancelha", 4500, 45),
+];
+/** o nome não diz o ramo ("Ana Silva"): cabelo, barba e também o mais pedido de unhas */
+const BEAUTY: ServiceSuggestion[] = [...SUGGESTIONS.beauty, ...NAILS.filter((s) => s.section === "Alongamento")];
+const CLASSES: ServiceSuggestion[] = [
+  fixed("Aula particular", "Aulas", 6000, 60),
+  fixed("Aula em grupo", "Aulas", 4000, 60),
+  { name: "Pacote de aulas", section: "Aulas", price: 22_000, priceType: "FIXED", durationMin: 60, packs: [["4 aulas", 22_000], ["8 aulas", 40_000]] },
+  { name: "Curso completo", section: "Cursos", price: 0, priceType: "QUOTE", durationMin: null },
+];
 const REPAIR: ServiceSuggestion[] = [
   from("Troca de tela", "Celular", 20_000, 60),
   from("Troca de bateria", "Celular", 12_000, 45),
@@ -221,15 +270,18 @@ const REPAIR: ServiceSuggestion[] = [
   { name: "Conserto de placa", section: "Celular", price: 0, priceType: "QUOTE", durationMin: null },
 ];
 
-/** `text`: nome e descrição da loja, já sem acento (barbearia, salão e unhas são o mesmo ramo, com listas diferentes) */
+/** `text`: nome e descrição da loja, já sem acento (barbearia, salão, unhas e cílios são o mesmo ramo, com listas diferentes) */
 export function serviceMenu(kind: ServiceKind, { categorySlug, text = "" }: { categorySlug?: string | null; text?: string } = {}): { title: string; list: ServiceSuggestion[] } {
   if (kind === "beauty") {
-    const hair = /\b(salao|cabel\w*)\b/.test(text);
+    const hair = /\b(salao|cabel\w*|hair)\b/.test(text);
     if (/\bbarb(a|er\w*|ear\w*|eir\w*)\b/.test(text)) return { title: "Comece pelos serviços da barbearia", list: BARBER };
-    if (!hair && /\b(unhas?|manicures?|nails?|esmalteria)\b/.test(text)) return { title: "Comece pelos serviços de unhas", list: NAILS };
-    return { title: hair ? "Comece pelos serviços do salão" : "Comece pelos serviços que você faz", list: SUGGESTIONS.beauty };
+    const lashes = /\b(cilios?|lash\w*|sobrancelhas?|micropigmenta\w*)\b/.test(text);
+    if (!hair && /\b(unhas?|manicures?|pedicures?|nails?|esmalteria|alongamento em gel)\b/.test(text)) return { title: "Comece pelos serviços de unhas", list: lashes ? [...NAILS, ...LASHES] : NAILS };
+    if (!hair && lashes) return { title: "Comece pelos serviços de cílios e sobrancelhas", list: LASHES };
+    return hair ? { title: "Comece pelos serviços do salão", list: SUGGESTIONS.beauty } : { title: "Comece pelos serviços que você faz", list: BEAUTY };
   }
   if (kind === "other" && categorySlug === "eletronicos") return { title: "Comece pelos consertos", list: REPAIR };
+  if (kind === "other" && teachesByName(text)) return { title: "Comece pelas aulas e cursos", list: CLASSES };
   const title: Record<Exclude<ServiceKind, "beauty">, string> = {
     pet: "Comece pelos serviços de banho e tosa",
     auto: "Comece pelos serviços para o carro",

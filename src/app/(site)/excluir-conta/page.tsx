@@ -74,10 +74,14 @@ export default async function DeleteAccountPage() {
         <li>Cadastro: nome, e-mail, telefone e senha; também os logins com Google ou Apple ligados à conta.</li>
         <li>Lojas favoritas, avaliações, cartões fidelidade e os avisos no celular (notificações).</li>
         <li>Seus pedidos de orçamento, com as fotos, inclusive os que a loja já respondeu.</li>
+        <li>
+          Suas matrículas e aulas marcadas, inclusive as confirmadas. Se você ainda estuda na escola, avise direto com ela: a vaga
+          fica livre para outra pessoa.
+        </li>
         <li>As buscas feitas com a conta deixam de ficar ligadas a você.</li>
         <li>
           <b>Lojista:</b> a loja sai do app e são apagados CPF ou CNPJ, razão social, telefone, WhatsApp, e-mail, redes sociais,
-          endereço, o link da agenda e o resultado da verificação do cadastro. A conexão com o Google Agenda é desfeita.
+          endereço, o link da agenda, o resultado da verificação do cadastro e, em escola, as matrículas recebidas. A conexão com o Google Agenda é desfeita.
         </li>
       </ul>
 

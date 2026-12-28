@@ -1,6 +1,7 @@
 import "server-only";
 
 import { publicStoreGeo, type Point } from "@/lib/distance";
+import { bagWhere } from "./app-orders";
 import { cache } from "react";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -80,10 +81,10 @@ export type StoreCardData = {
 
 /**
  * Cupom que o cliente consegue usar agora (o limite de usos é checado em memória com couponHasUses): válido, em
- * loja com algo para pôr na sacola. Só veículos, tudo sob consulta ou só remédio com receita: não há onde usar.
+ * loja com algo para pôr na sacola. Só veículos, tudo sob consulta, só curso ou só remédio com receita: não há onde usar.
  */
 export function activeCouponWhere(now = new Date(), viewerId?: string | null): Prisma.CouponWhereInput {
-  const bag: Prisma.CouponWhereInput = { store: { products: { some: { available: true, requiresPrescription: false } } } };
+  const bag: Prisma.CouponWhereInput = { store: { products: { some: { available: true, ...bagWhere } } } };
   const valid = validCouponWhere(now, viewerId);
   // `startsAt` fica solto, fora do AND: o anúncio tira só ele (ver adCoupons)
   return { ...valid, AND: [{ AND: valid.AND }, bag] };

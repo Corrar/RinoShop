@@ -37,9 +37,9 @@ export const WARM_EVERY_MS = 24 * 60 * 60 * 1000;
 const PROFILE_PAGES = ["/perfil?aba=dados", "/perfil?aba=enderecos"];
 export const warmPaths = (signedIn: boolean) => ["/", "/buscar", "/cupons", "/pedidos", ...(signedIn ? ["/favoritos", "/perfil", ...PROFILE_PAGES] : [])];
 
-/** O endereço que a tela aberta pede para guardar: limpo, e com o ?t= que abre pedido e orçamento de quem não tem conta */
+/** O endereço que a tela aberta pede para guardar: limpo, e com o ?t= que abre pedido, orçamento e matrícula de quem não tem conta */
 export function pageToSave(pathname: string, search: string): string {
   if (PROFILE_PAGES.includes(pathname + search)) return pathname + search;
-  const t = /^\/(?:pedido|orcamento)\//.test(pathname) ? new URLSearchParams(search).get("t") : null;
+  const t = /^\/(?:pedido|orcamento|matricula)\//.test(pathname) ? new URLSearchParams(search).get("t") : null;
   return t ? `${pathname}?t=${encodeURIComponent(t)}` : pathname;
 }

@@ -69,6 +69,20 @@ describe("quadro cheio", () => {
   });
 });
 
+describe("agenda cheia de horários marcados lá na frente", () => {
+  const booked = (day: number, time = "09:00") => ({ status: "ACCEPTED" as const, preferredSlot: `${slotDay(new Date(), day)}|${time}`, slotMinutes: 60 });
+  it("o atendimento de hoje, marcado há semanas, e o pedido novo continuam no quadro", async () => {
+    const today = await order(days(40), { ...booked(0, "23:00"), acceptedAt: days(40) });
+    const waiting = await order(days(3), { preferredSlot: `${slotDay(new Date(), 9)}|10:00`, slotMinutes: 60 });
+    const common = await order(days(5), { status: "ACCEPTED", acceptedAt: days(5) });
+    const at = hoursAgo(1);
+    await db.order.createMany({ data: Array.from({ length: 170 }, (_, i) => ({ storeId, channel: "APP" as const, items: [], itemCount: 1, subtotal: 1000, total: 1000, createdAt: at, updatedAt: at, acceptedAt: at, ...booked(20 + (i % 30)) })) });
+    const ids = await board();
+    expect(ids).toEqual(expect.arrayContaining([today, waiting, common]));
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
 describe("previsão ao aceitar", () => {
   it("em minutos não é gravada em atendimento marcado nem em pedido para outro dia, mesmo que a tela mande", async () => {
     const eta = async (data: object) => {

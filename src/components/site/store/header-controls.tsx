@@ -13,6 +13,7 @@ import { shareLink } from "@/components/site/share";
 import { VerifiedBadge } from "@/components/brand/verified-badge";
 import { COVER_BUTTON, FavoriteButton } from "@/components/site/favorite-button";
 import { deliveryTime, feeRangeText } from "@/components/site/cart/cart-ui";
+import { schoolPlace } from "./store-tag";
 
 /** Botões escuros e translúcidos sobre a capa: voltar, favoritar e compartilhar */
 export function CoverControls({ favorite }: { favorite: boolean }) {
@@ -139,7 +140,8 @@ export function ClosedNotice({ className }: { className?: string }) {
   // sem produtos não há o que agendar nem o que ver
   const empty = !store.garage && productsById.size === 0;
   if (store.open || store.openLabel === "Horário não informado") return null;
-  const agendable = !store.garage && !empty && store.acceptingOrders && canSchedule({ kind: store.kind, acceptsScheduled: Boolean(store.acceptsScheduled), hasMadeToOrder: false });
+  const enrolls = Boolean(store.school) && store.acceptingOrders;
+  const agendable = !store.garage && !store.school && !empty && store.acceptingOrders && canSchedule({ kind: store.kind, acceptsScheduled: Boolean(store.acceptsScheduled), hasMadeToOrder: false });
   const when = store.openLabel.replace(/^Abre hoje/, "Abre hoje").replace(/^abre/, "Abre");
   return (
     <button
@@ -151,9 +153,9 @@ export function ClosedNotice({ className }: { className?: string }) {
         <MoonStar className="size-4 sm:size-[18px]" strokeWidth={2} />
       </span>
       <span className="min-w-0 flex-1">
-        <b className="block text-[13px] font-semibold text-ink sm:text-[14px]">{agendable ? "Fechada, mas dá para agendar" : store.quoteRequest ? "Fechada, mas recebe pedido de orçamento" : "Loja fechada no momento"}</b>
+        <b className="block text-[13px] font-semibold text-ink sm:text-[14px]">{enrolls ? "Fechada, mas recebe matrícula" : agendable ? "Fechada, mas dá para agendar" : store.quoteRequest ? "Fechada, mas recebe pedido de orçamento" : "Loja fechada no momento"}</b>
         <span className="block truncate text-[12.5px] text-fg-2 sm:text-[13px]">{when}
-          {!agendable && !empty && ` · veja ${store.garage ? "os veículos" : `o ${catalogWord(store.kind)}`}`}
+          {!agendable && !empty && ` · veja ${store.garage ? "os veículos" : store.school ? "os cursos" : `o ${catalogWord(store.kind)}`}`}
         </span>
       </span>
       <ChevronRight className="size-4 shrink-0 text-fg-3" />
@@ -193,7 +195,7 @@ export function InfoPills({ className, flat = false }: { className?: string; /**
 
   return (
     <div className={className}>
-      {!store.garage && modes.length > 1 && (
+      {!store.garage && !store.school && modes.length > 1 && (
         <div role="radiogroup" aria-label="Como você quer receber" className="mb-2 inline-flex rounded-full bg-sunken p-1 sm:mb-2.5">
           {modes.map((m) => {
             const on = m === mode;
@@ -223,7 +225,7 @@ export function InfoPills({ className, flat = false }: { className?: string; /**
         )}
       >
         <button type="button" onClick={openInfo} className={row}>
-          {pickup || store.garage ? (
+          {pickup || store.garage || store.school ? (
             <StoreIcon className="size-[18px] shrink-0 text-fg-2 sm:size-5" strokeWidth={2} />
           ) : (
             <Bike className="size-[18px] shrink-0 text-fg-2 sm:size-5" strokeWidth={2} />
@@ -233,6 +235,11 @@ export function InfoPills({ className, flat = false }: { className?: string; /**
             {store.garage ? (
               <>
                 <span className="font-medium text-ink">Visite a loja</span>
+                <span className="text-fg-2"> • {store.neighborhood}</span>
+              </>
+            ) : store.school ? (
+              <>
+                <span className="font-medium text-ink">{schoolPlace(store)}</span>
                 <span className="text-fg-2"> • {store.neighborhood}</span>
               </>
             ) : pickup ? (

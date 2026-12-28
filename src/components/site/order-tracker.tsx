@@ -26,14 +26,19 @@ import { cn, whatsappLink } from "@/lib/utils";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { runAction } from "@/lib/safe-action";
+import { afterWindows } from "@/lib/sheet-history";
+import type { SlotChange } from "@/lib/slot-change";
 import type { OrderPixView } from "@/lib/order-pix";
 import type { ItemMeasure } from "@/lib/measure";
 import { choicesOf, measureLine, openValueText } from "@/lib/weigh-view";
 import { saveHref } from "@/app/(site)/pedido/[id]/guardar/links";
+import { reminderText } from "@/components/site/cart/booking-texts";
 import { OrderTrack } from "@/components/site/order-track";
 import type { OrderTrackView } from "@/lib/track-text";
 import { AccountInvite } from "@/components/site/account-invite";
 import { OrderPixCard } from "@/components/site/order-pix-card";
+import { SlotCard } from "@/components/site/slot/slot-card";
+import { servicesText, slotView, waitingSince } from "@/components/site/slot/view";
 import { useSaveOnChange } from "@/components/pwa/offline-copy";
 import { useSavedCopy } from "@/components/pwa/saved-copy-store";
 import { PushButton, PushInvite, usePush } from "@/components/site/push-toggle";
@@ -50,6 +55,10 @@ type Snapshot = {
   leadTimeDays?: number | null;
   /** pedido agendado: dia e hora combinados (null = para agora) */
   scheduledSlot?: string | null;
+  /** atendimento marcado (o de agora: pode ter sido trocado em outro aparelho) */
+  bookedSlot?: string | null;
+  /** remarcar ou cancelar o horário por aqui (null = só falando com a loja) */
+  change?: SlotChange | null;
   /** fuso da cidade da loja */
   tz: StoreZone;
   acceptedAt: string | null;
@@ -140,6 +149,9 @@ export const clockRuns = (o: { status: string; preferredSlot?: string | null }) 
 const PAY: Record<string, string> = { PIX: "Pix", CARD: "Cartão", CASH: "Dinheiro" };
 const OPEN = ["NEW", "ACCEPTED", "READY"];
 
+/** quanto falta, em ms (negativo = já passou) */
+const msUntil = (at: string) => new Date(at).getTime() - Date.now();
+
 export function OrderTracker({
   order,
   initial,
@@ -195,6 +207,10 @@ export function OrderTracker({
   const openValue = snap.status === "CANCELLED" && order.items.every((i) => !i.priceType || i.priceType === "ABOUT") ? null : openValueText(order.items);
   // vendido por peso: os itens e o total vêm da página, e a consulta só diz que algo mudou
   const measured = order.items.some((i) => i.measure);
+  // atendimento marcado: enquanto o pedido anda, o horário fica num cartão no alto, com remarcar e cancelar
+  const booked = !snap.scheduledSlot && isTimedSlot(order.preferredSlot) ? (snap.bookedSlot ?? order.preferredSlot!) : null;
+  const slotCard = booked !== null && open;
+  const shownSlot = order.preferredSlot ?? null;
   const shownAt = useRef(initial.updatedAt);
   useEffect(() => {
     shownAt.current = initial.updatedAt;
@@ -222,6 +238,16 @@ export function OrderTracker({
     };
   }, [ticking]);
 
+  // no minuto em que o prazo vence, remarcar e cancelar saem da tela sem esperar o relógio de 20 s
+  const until = slotCard ? snap.change?.until : undefined;
+  useEffect(() => {
+    if (!until) return;
+    const left = msUntil(until);
+    if (left < 0) return;
+    const t = window.setTimeout(() => setNow(Date.now()), left + 50);
+    return () => window.clearTimeout(t);
+  }, [until]);
+
   useEffect(() => {
     if (!live) return;
     let stop = false;
@@ -240,7 +266,8 @@ export function OrderTracker({
             if (!stop && run === gen) {
               setSnap((prev) => (sameSnapshot(prev, next) ? prev : next));
               // a loja pesou: a página busca o peso e o total certos (depois de uma resposta boa: sem rede, o refresh vira navegação)
-              if (measured && shownAt.current !== next.updatedAt) router.refresh();
+              // o horário trocado em outro aparelho muda também quem atende, que vem da página
+              if ((measured && shownAt.current !== next.updatedAt) || (next.bookedSlot && next.bookedSlot !== shownSlot)) router.refresh();
             }
           }
         } catch {
@@ -262,7 +289,7 @@ export function OrderTracker({
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [live, order.id, token, measured, router]);
+  }, [live, order.id, token, measured, shownSlot, router]);
 
   /** o pedido de agora, sem esperar o próximo ciclo */
   async function reload() {
@@ -272,6 +299,13 @@ export function OrderTracker({
     } catch {
       /* sem rede: o ciclo de 8 s atualiza */
     }
+  }
+
+  /** o cliente cancelou: mostra já, sem esperar o próximo ciclo */
+  function cancelled() {
+    // pedido que a loja não chegou a aceitar não tem Pix a pagar: o cartão do código some junto
+    setSnap((s) => ({ ...s, status: "CANCELLED", cancelledBy: "CUSTOMER", cancelledAt: new Date().toISOString(), pix: null }));
+    afterWindows(() => router.refresh());
   }
 
   // encomenda: a loja ainda vai fazer (ou buscar); a previsão é uma data, não minutos
@@ -285,7 +319,7 @@ export function OrderTracker({
   const due = scheduled !== null && scheduleDue({ preferredSlot: scheduled, tz }, new Date(now));
   // hora marcada de serviço também vale mais que uma previsão em minutos
   const timed = isTimedSlot(order.preferredSlot);
-  const slotWhen = orderSlotText({ preferredSlot: order.preferredSlot ?? null, slotMinutes: order.slotMinutes, professionalName: order.professionalName, tz }, new Date(now));
+  const slotWhen = orderSlotText({ preferredSlot: booked ?? order.preferredSlot ?? null, slotMinutes: order.slotMinutes, professionalName: order.professionalName, tz }, new Date(now));
   const when = goingBack ? null : scheduled ? slotText(scheduled, new Date(now), { tz }) : timed ? slotWhen : null;
   const onTheWay = snap.status === "READY" && delivery;
   const track = onTheWay && !goingBack && snap.track ? { ...snap.track, arrivingAt: fail ? null : snap.track.arrivingAt } : null;
@@ -297,10 +331,10 @@ export function OrderTracker({
     { key: "NEW", label: lead ? "Encomenda enviada" : scheduled ? "Pedido agendado enviado" : "Pedido enviado", at: order.createdAt, icon: ReceiptText },
     {
       key: "ACCEPTED",
-      label: goingBack ? "Loja aceitou o pedido" : lead ? "A loja confirmou e está preparando" : order.service || (scheduled && !due) ? "Loja confirmou o pedido" : "Loja aceitou e está preparando",
+      label: goingBack ? "Loja aceitou o pedido" : slotCard ? (snap.status === "NEW" ? "A loja confirma o horário" : "Horário confirmado") : lead ? "A loja confirmou e está preparando" : order.service || (scheduled && !due) ? "Loja confirmou o pedido" : "Loja aceitou e está preparando",
       at: snap.acceptedAt,
       icon: lead ? PackageCheck : order.service ? Clock : ChefHat,
-      hint: when && !lead ? `Para ${when}` : eta && !goingBack ? `Previsão: ${eta}` : undefined,
+      hint: slotCard ? undefined : when && !lead ? `Para ${when}` : eta && !goingBack ? `Previsão: ${eta}` : undefined,
     },
     {
       key: "READY",
@@ -310,7 +344,8 @@ export function OrderTracker({
     },
     { key: "COMPLETED", label: order.service ? "Concluído" : delivery ? "Entregue" : "Retirado", at: snap.completedAt, icon: Check, note: snap.status === "COMPLETED" && snap.leftWith ? `Ficou com: ${snap.leftWith}` : undefined },
   ];
-  const waitedMin = Math.floor((now - new Date(order.createdAt).getTime()) / 60_000);
+  const waiting = waitingSince({ createdAt: order.createdAt, updatedAt: snap.updatedAt, change: snap.change });
+  const waitedMin = Math.floor((now - new Date(waiting.at).getTime()) / 60_000);
   // fechada pelo horário, a loja só vê quando abrir, e o servidor também não lembra ela até lá (sem alarme)
   const shop = openState(order.store.openingHours, new Date(now), tz);
   const closed = closedByHours({ open: shop.open, openLabel: shop.label });
@@ -320,10 +355,17 @@ export function OrderTracker({
 
   const waText = `Olá! Sobre o meu pedido ${order.number} feito pelo Vitraa (${order.customerName}).`;
   const wa = whatsappLink(order.store.whatsapp, waText);
+  const slotInfo = slotCard ? slotView({ slot: booked, minutes: order.slotMinutes, status: snap.status, change: snap.change, tz }, new Date(now)) : null;
+  const waSlot = whatsappLink(order.store.whatsapp, `Olá! Quero falar sobre o meu horário de ${slotText(booked, new Date(now), { professional: order.professionalName, tz })} (pedido ${order.number}, ${order.customerName}).`);
   const waNudge = whatsappLink(
     order.store.whatsapp,
     `Olá! Fiz o pedido ${order.number} pelo Vitraa há ${elapsedText(waitedMin)} (${order.customerName}) e ainda aparece como não aceito. Vocês conseguem conferir no painel?`,
   );
+
+  // o WhatsApp aparece uma vez só: no cartão do horário quando é com a loja que se resolve; senão, embaixo
+  const waInCard = Boolean(slotInfo?.contact && waSlot && !stalled && !old);
+  const bottomRow = !slotCard || (wa && !waInCard) || order.store.phone || (open && pushKey && !invitePush);
+  const statusLabel = orderStatusLabel(snap.status, order.mode, order.service, Boolean(lead), scheduled !== null && !due);
 
   const logo = <StoreLogo name={order.store.name} logoUrl={order.store.logoUrl} color={order.store.brandColor} size={52} className="max-sm:!size-11" />;
 
@@ -346,6 +388,28 @@ export function OrderTracker({
           <p className="text-[12.5px] sm:text-[13px] text-fg-2">Feito {date(order.createdAt, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: tz })}</p>
         </div>
       </header>
+
+      {slotInfo && booked && (
+        <SlotCard
+          orderId={order.id}
+          token={token}
+          slot={booked}
+          minutes={order.slotMinutes}
+          view={slotInfo}
+          professional={order.professionalName}
+          services={servicesText(order.items)}
+          status={snap.status}
+          statusLabel={statusLabel}
+          change={snap.change}
+          tz={tz}
+          now={new Date(now)}
+          wa={stalled ? null : waSlot}
+          readOnly={old}
+          onMoved={() => afterWindows(() => router.refresh())}
+          onCancelled={cancelled}
+          onStale={() => void reload()}
+        />
+      )}
 
       {fail && <FailCard fail={fail} wa={wa} phone={order.store.phone} />}
 
@@ -377,7 +441,7 @@ export function OrderTracker({
         />
       )}
 
-      {open && pushKey && invitePush && <PushInvite push={push} strong saved={!accountInvite && !stampOffer} />}
+      {open && pushKey && invitePush && <PushInvite push={push} strong saved={!accountInvite && !stampOffer} reminder={slotCard ? reminderText({ slot: booked, confirmed: snap.status !== "NEW", tz }, new Date(now)) : undefined} />}
 
       {!onTheWay && codeCard}
 
@@ -398,25 +462,27 @@ export function OrderTracker({
         ) : (
           <>
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[18px] sm:text-[19px] font-semibold tracking-[-0.01em] text-ink">{goingBack ? (fail.state === "BACK" ? "De volta à loja" : "Voltando para a loja") : orderStatusLabel(snap.status, order.mode, order.service, Boolean(lead), scheduled !== null && !due)}</p>
+              <p className="text-[18px] sm:text-[19px] font-semibold tracking-[-0.01em] text-ink">{goingBack ? (fail.state === "BACK" ? "De volta à loja" : "Voltando para a loja") : slotCard ? "Andamento" : statusLabel}</p>
               {open && <span className="live-pulse mr-1" role="img" aria-label="Atualizando ao vivo" title="Atualizando ao vivo" />}
             </div>
             {snap.status === "NEW" && !stalled && (
               <p className="mt-1 text-[12.5px] sm:text-[13.5px] text-fg-2">
-                {lead
-                  ? `A loja confirma a encomenda assim que puder (se estiver fechada, quando abrir). Depois disso, fica pronta em até ${daysText(lead)}.`
-                  : scheduled
-                    ? `Seu pedido está agendado para ${slotText(scheduled, new Date(now), { tz })}. A loja confirma quando abrir.`
-                    : closed
-                      ? "A loja está fechada agora e confirma quando abrir."
-                      : "A loja já recebeu e vai confirmar em instantes."}
+                {waiting.moved
+                  ? `A loja recebeu o seu novo horário e ${closed ? "confirma quando abrir" : "vai confirmar"}.`
+                  : lead
+                    ? `A loja confirma a encomenda assim que puder (se estiver fechada, quando abrir). Depois disso, fica pronta em até ${daysText(lead)}.`
+                    : scheduled
+                      ? `Seu pedido está agendado para ${slotText(scheduled, new Date(now), { tz })}. A loja confirma quando abrir.`
+                      : closed
+                        ? "A loja está fechada agora e confirma quando abrir."
+                        : "A loja já recebeu e vai confirmar em instantes."}
               </p>
             )}
             {stalled && (
               <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-amber-soft p-3 sm:p-3.5 text-[12.5px] sm:text-[13.5px] leading-snug text-fg" role="status">
                 <Clock className="mt-px size-4 shrink-0 text-amber-deep" />
                 <span>
-                  <b className="font-semibold text-ink">A loja ainda não viu seu pedido.</b> Ele chegou há {elapsedText(waitedMin)} e{" "}
+                  <b className="font-semibold text-ink">{waiting.moved ? "A loja ainda não viu seu novo horário." : "A loja ainda não viu seu pedido."}</b> Ele chegou há {elapsedText(waitedMin)} e{" "}
                   {snap.storeReminded ? "já avisamos a loja de novo" : "estamos avisando a loja de novo"}.{wa && " Se preferir, chame no WhatsApp."}
                 </span>
               </p>
@@ -462,55 +528,55 @@ export function OrderTracker({
           </>
         )}
 
-        <div className="mt-4 sm:mt-5 flex flex-wrap gap-2 border-t border-line pt-3.5 sm:pt-4">
-          {wa && (
-            <a
-              href={stalled && waNudge ? waNudge : wa}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={cn(
-                "hit relative press inline-flex h-9 sm:h-10 items-center gap-2 rounded-full px-4 text-[13px] sm:text-[13.5px] font-semibold",
-                stalled ? "bg-ink text-on-ink hover:bg-ink/90" : "bg-sunken text-ink hover:bg-raised",
-              )}
-            >
-              <WhatsAppIcon className="size-4 text-[#25D366]" /> {stalled ? "Chamar a loja" : "Falar com a loja"}
-            </a>
-          )}
-          {order.store.phone && (
-            <a
-              href={`tel:${order.store.phone.replace(/\D/g, "")}`}
-              className="hit relative press inline-flex h-9 sm:h-10 items-center gap-2 rounded-full bg-sunken px-4 text-[13px] sm:text-[13.5px] font-semibold text-ink hover:bg-raised"
-            >
-              <Phone className="size-4" /> Ligar
-            </a>
-          )}
-          {open && pushKey && !invitePush && <PushButton push={push} />}
-          {snap.status === "NEW" && (
-            <button
-              type="button"
-              disabled={pending}
-              onClick={() => {
-                if (!confirm(`Cancelar este pedido? A loja ainda não ${order.service ? "confirmou" : "começou a preparar"}.`)) return;
-                start(async () => {
-                  // runAction mostra o aviso (sucesso ou erro) e nunca joga a tela no erro
-                  const r = await runAction(() => cancelMyOrder(order.id, token));
-                  if (!r) return;
-                  if (r.ok) {
-                    // pedido que a loja não chegou a aceitar não tem Pix a pagar: o cartão do código some junto
-                    setSnap((s) => ({ ...s, status: "CANCELLED", cancelledBy: "CUSTOMER", cancelledAt: new Date().toISOString(), pix: null }));
-                    router.refresh();
-                  } else {
-                    // a loja mudou o pedido antes: mostra o status de agora, sem esperar o próximo ciclo
-                    await reload();
-                  }
-                })
-              }}
-              className="hit relative press ml-auto inline-flex h-9 sm:h-10 items-center gap-1.5 rounded-full px-4 text-[13px] sm:text-[13.5px] font-semibold text-coral hover:bg-coral-soft disabled:opacity-50"
-            >
-              Cancelar pedido
-            </button>
-          )}
-        </div>
+        {bottomRow && (
+          <div className="mt-4 sm:mt-5 flex flex-wrap gap-2 border-t border-line pt-3.5 sm:pt-4">
+            {wa && !waInCard && (
+              <a
+                href={stalled && waNudge ? waNudge : wa}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={cn(
+                  "hit relative press inline-flex h-9 sm:h-10 items-center gap-2 rounded-full px-4 text-[13px] sm:text-[13.5px] font-semibold",
+                  stalled ? "bg-ink text-on-ink hover:bg-ink/90" : "bg-sunken text-ink hover:bg-raised",
+                )}
+              >
+                <WhatsAppIcon className="size-4 text-[#25D366]" /> {stalled ? "Chamar a loja" : "Falar com a loja"}
+              </a>
+            )}
+            {order.store.phone && (
+              <a
+                href={`tel:${order.store.phone.replace(/\D/g, "")}`}
+                className="hit relative press inline-flex h-9 sm:h-10 items-center gap-2 rounded-full bg-sunken px-4 text-[13px] sm:text-[13.5px] font-semibold text-ink hover:bg-raised"
+              >
+                <Phone className="size-4" /> Ligar
+              </a>
+            )}
+            {open && pushKey && !invitePush && <PushButton push={push} />}
+            {snap.status === "NEW" && !slotCard && (
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => {
+                  if (!confirm(`Cancelar este pedido? A loja ainda não ${order.service ? "confirmou" : "começou a preparar"}.`)) return;
+                  start(async () => {
+                    // runAction mostra o aviso (sucesso ou erro) e nunca joga a tela no erro
+                    const r = await runAction(() => cancelMyOrder(order.id, token));
+                    if (!r) return;
+                    if (r.ok) {
+                      cancelled();
+                    } else {
+                      // a loja mudou o pedido antes: mostra o status de agora, sem esperar o próximo ciclo
+                      await reload();
+                    }
+                  })
+                }}
+                className="hit relative press ml-auto inline-flex h-9 sm:h-10 items-center gap-1.5 rounded-full px-4 text-[13px] sm:text-[13.5px] font-semibold text-coral hover:bg-coral-soft disabled:opacity-50"
+              >
+                Cancelar pedido
+              </button>
+            )}
+          </div>
+        )}
       </section>
 
       {snap.pix && !pixPending && <OrderPixCard pix={snap.pix} orderId={order.id} token={token} onClaimed={() => undefined} onRefused={() => undefined} />}
@@ -570,7 +636,7 @@ export function OrderTracker({
               )}
             </span>
           </p>
-          {slotWhen && (
+          {slotWhen && !slotCard && (
             <p className="flex items-start gap-2">
               <Clock className="mt-0.5 size-4 shrink-0 text-fg-3" />
               <span>

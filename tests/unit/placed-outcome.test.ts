@@ -56,6 +56,28 @@ describe("placedOutcome", () => {
   });
 });
 
+describe("horário marcado que confirma sozinho", () => {
+  const booked = (o: object) => placedOutcome({ storeName: "Studio Exemplo", number: "#12", when: "amanhã, às 15:00 · com Ana", ...o });
+  it("nasceu confirmado: diz o dia e a hora, limpa a sacola e não chama a loja no WhatsApp", () => {
+    const o = booked({ auto: true });
+    expect(o).toMatchObject({ title: "Horário confirmado!", lead: "Amanhã, às 15:00 · com Ana", notice: null, live: true, waiting: false, keepBag: false, openWhatsApp: false });
+    expect(o.toast).toBe("Horário confirmado: amanhã, às 15:00 · com Ana. Studio Exemplo já recebeu.");
+  });
+  it("reenvio do mesmo pedido: continua confirmado e explica que já tinha chegado", () => {
+    const o = booked({ status: "ACCEPTED" });
+    expect(o).toMatchObject({ title: "Horário confirmado!", lead: "Amanhã, às 15:00 · com Ana", keepBag: false });
+    expect(o.notice).toContain("Não precisa enviar de novo");
+  });
+  it("a sacola mudou depois: a hora da tela pode não ser a do pedido", () => {
+    const o = booked({ status: "ACCEPTED", changed: true });
+    expect(o.title).toBe("Pedido aceito");
+    expect(JSON.stringify(o)).not.toContain("15:00");
+  });
+  it("esperando a loja: segue como todo pedido", () => {
+    expect(booked({})).toMatchObject({ title: "Pedido enviado!", waiting: true, openWhatsApp: true });
+  });
+});
+
 describe("tela do pedido", () => {
   const show = (placed: Partial<Placed>, back = false) =>
     renderToStaticMarkup(createElement(PlacedView, { titleId: "t", placed: { number: 12, href: "/pedido/p1?t=x", whatsapp: null, ...placed }, ...(back ? { onBack: () => undefined } : {}) }));
@@ -66,6 +88,17 @@ describe("tela do pedido", () => {
     expect(h).toContain("Voltar para a sacola");
     expect(h).toContain('href="/pedido/p1?t=x"');
     expect(h).not.toMatch(/Pedido enviado|já recebeu|Assim que a loja aceitar|\/cadastro|WhatsApp/);
+  });
+
+  it("horário confirmado: diz até quando muda, sem falar em esperar a loja", () => {
+    const h = show({
+      outcome: placedOutcome({ auto: true, when: "amanhã, às 15:00", storeName: "Loja X", number: "#12" }),
+      booked: { note: "Dá para remarcar ou cancelar pelo app até amanhã, às 03:00.", reminder: "Lembramos 2 horas antes." },
+    });
+    expect(h).toContain("Horário confirmado!");
+    expect(h).toContain("até amanhã, às 03:00");
+    expect(h).toContain("Ver meu horário");
+    expect(h).not.toMatch(/Assim que a loja|WhatsApp|combinar o atendimento/);
   });
 
   it("aceito: acompanha por aqui, sem esperar um aceite que já veio", () => {

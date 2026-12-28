@@ -3,6 +3,7 @@ import Link from "next/link";
 import {
   ArrowUpRight,
   Bike,
+  CalendarDays,
   Car,
   ChartNoAxesColumn,
   ChevronRight,
@@ -28,6 +29,7 @@ import type { ReactNode } from "react";
 import { AppShell, ShellUser, type ShellNavGroup } from "@/components/shell/app-shell";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { parseBooking } from "@/lib/booking";
 import { panelStatusNow } from "@/lib/panel-status";
 import { publicStoreHref } from "@/lib/store-live";
 import { cn, whatsappLink } from "@/lib/utils";
@@ -39,6 +41,7 @@ import { whatsappOpenFor } from "@/lib/whatsapp/config";
 import { DeviceAccount } from "@/components/site/cart/customer-seed";
 import { OrderAlert } from "@/components/painel/order-alert";
 import { AutoPrint } from "@/components/painel/printer/auto-print";
+import { getEnrollmentDesk } from "@/lib/enrollments";
 import { countNewOrders } from "@/lib/orders";
 import { printStore } from "@/lib/printer/store";
 import { getQuoteDesk } from "@/lib/queries/quote-desk";
@@ -55,18 +58,19 @@ export const metadata: Metadata = {
 
 export default async function PainelLayout({ children }: LayoutProps<"/painel">) {
   const { user, store } = await requireMerchant();
-  const [unanswered, pendingPayments, newOrders, quotes, settings, takesOrders, [couriers, doors]] = await Promise.all([
+  const [unanswered, pendingPayments, newOrders, quotes, enrollments, settings, takesOrders, [couriers, doors]] = await Promise.all([
     db.review.count({ where: { storeId: store.id, reply: null, comment: { not: "" }, hiddenAt: null } }),
     db.promotion.count({ where: { storeId: store.id, status: "PENDING_PAYMENT" } }),
     countNewOrders(store.id),
     getQuoteDesk(store.id),
+    getEnrollmentDesk(store.id),
     getSettings(),
     store.sellsVehicles ? db.product.findFirst({ where: { storeId: store.id }, select: { id: true } }).then(Boolean) : true,
     // sem a rede e sem contrato, ninguém está na porta
     courierMenu(store.id, store).then(async (on) => [on, on ? await arrivedCount(store.id, new Date()) : 0] as const),
   ]);
-  // o selo de Pedidos soma os orçamentos sem resposta, que ficam numa aba dele
-  const ordersBadge = newOrders + quotes.newQuotes || undefined;
+  // o selo de Pedidos soma os orçamentos e as matrículas sem resposta, que ficam em abas dele
+  const ordersBadge = newOrders + quotes.newQuotes + enrollments.newEnrollments || undefined;
   // app da Play Store: sem Destaques e sem selo de pagamento pendente (ver lib/painel-app-mode.ts)
   const inApp = await isAndroidApp();
   const navHint: Record<string, string> = {
@@ -75,6 +79,8 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
     "/painel/plano": "Seu plano e quanto já usou",
   };
   const isService = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
+  // quem já marca hora tem Agenda mesmo que o ramo não seja de serviço
+  const hasAgenda = isService || parseBooking(store.booking).mode === "TIME";
   const navIcon: Record<string, ReactNode> = {
     "/painel/divulgar": <QrCode />,
     "/painel/destaques": <Megaphone />,
@@ -89,6 +95,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
       items: [
         { href: "/painel", label: "Início", icon: <LayoutDashboard />, exact: true, hint: "Hoje na loja e o que resolver" },
         { href: "/painel/pedidos", label: "Pedidos", icon: <ReceiptText />, badge: ordersBadge, hint: "Pedidos do app e orçamentos" },
+        ...(hasAgenda ? [{ href: "/painel/agenda", label: "Agenda", icon: <CalendarDays />, hint: "Quem vem hoje e os seus horários" }] : []),
         ...(store.sellsVehicles ? [{ href: "/painel/veiculos", label: "Veículos", icon: <Car />, hint: "Carros, motos e caminhões à venda" }] : []),
         { href: "/painel/produtos", label: "Produtos", icon: <Package />, hint: "O que você vende, com fotos e preços" },
       ],
@@ -281,7 +288,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
       logoSuffix="empresas"
       logoHref="/painel"
     >
-      <OrderAlert initialCount={newOrders} slug={store.slug} lastNumber={store.orderSeq} quotes={quotes} pause={pauseKey(acceptingNow(store), store.pausedUntil?.toISOString() ?? null)} doors={doors} />
+      <OrderAlert initialCount={newOrders} slug={store.slug} lastNumber={store.orderSeq} quotes={quotes} enrollments={enrollments} pause={pauseKey(acceptingNow(store), store.pausedUntil?.toISOString() ?? null)} doors={doors} />
       <DeviceAccount user={{ id: user.id, name: user.name, phone: user.phone }} />
       <AutoPrint slug={store.slug} {...printStore(store)} />
       {children}

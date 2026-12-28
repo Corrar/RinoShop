@@ -14,6 +14,7 @@ import { SocialIcon, WhatsAppIcon } from "@/components/site/icons";
 import { copyText } from "@/components/site/copy-code-button";
 import { track, type TrackPayload } from "@/components/site/track";
 import { StoreMap } from "./store-map";
+import { schoolPlace } from "./store-tag";
 import { Sheet, SheetHeader } from "./sheet";
 import type { StoreContacts, StoreInfoData } from "./types";
 
@@ -54,7 +55,7 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
             title={store.open ? "Aberto agora" : unknownHours(store) ? "Horário não informado" : "Fechado agora"}
             text={unknownHours(store) ? `A loja ainda não informou.${c.whatsapp ? " Chame no WhatsApp para confirmar." : c.phone ? " Ligue para confirmar." : ""}` : store.openLabel}
           />
-          {store.garage ? null : store.deliveryAvailable ? (
+          {store.garage || store.school ? null : store.deliveryAvailable ? (
             <InfoTile
               icon={<Bike className="size-[17px] sm:size-[18px]" />}
               tone={!store.deliveryZones.length && store.deliveryFee === 0 ? "mint" : "default"}
@@ -73,13 +74,15 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
           )}
           {store.garage ? (
             <InfoTile icon={<StoreIcon className="size-[17px] sm:size-[18px]" />} title="Visite a loja" text="Veja os veículos de perto" />
+          ) : store.school ? (
+            <InfoTile icon={<StoreIcon className="size-[17px] sm:size-[18px]" />} title={schoolPlace(store)} text={store.neighborhood} />
           ) : (
             store.pickupAvailable && <InfoTile icon={<StoreIcon className="size-[17px] sm:size-[18px]" />} title={pickupLabel(store.kind)} text={pickupHint(store.kind)} />
           )}
           <InfoTile
             icon={<CreditCard className="size-[17px] sm:size-[18px]" />}
             title="Pagamento"
-            text={store.garage ? "As condições estão em cada veículo" : `${paymentsText(store.payments)} — direto com a loja`}
+            text={store.garage ? "As condições estão em cada veículo" : store.school ? "A mensalidade é paga direto para a escola" : `${paymentsText(store.payments)} — direto com a loja`}
           />
         </div>
 

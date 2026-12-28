@@ -8,7 +8,7 @@ import { SESSION_COOKIE, verifySession } from "./session";
  * da conta, a inscrição dele é apagada: o celular emprestado para de receber os pedidos.
  */
 export const PUSH_DEVICE_COOKIE = "rs_push";
-/** O mesmo para o aviso de um orçamento da conta. Separado: rs_push é a inscrição da loja no painel */
+/** O mesmo para o aviso de um orçamento ou matrícula da conta. Separado: rs_push é a inscrição da loja no painel */
 export const WATCH_DEVICE_COOKIE = "rs_watch";
 
 const remember = (cookie: string) => async (endpoint: string) => {
@@ -36,6 +36,7 @@ export async function forgetPushDevice() {
     // rs_watch fica: é do aparelho, e vale para a próxima conta que sair dele
     if (userId && watching) {
       await db.quoteWatch.deleteMany({ where: { endpoint: watching, quote: { userId } } });
+      await db.enrollmentWatch.deleteMany({ where: { endpoint: watching, enrollment: { userId } } });
       await db.orderWatch.deleteMany({ where: { endpoint: watching, order: { userId } } });
     }
   } catch (e) {

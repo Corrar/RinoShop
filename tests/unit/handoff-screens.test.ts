@@ -271,7 +271,7 @@ describe("loja", () => {
   const board = (...orders: Props["o"][]) =>
     plain(
       renderToStaticMarkup(
-        createElement(OrderBoard, { couriers: [{ id: "b", name: "Rosa" }], initial: orders, quotes: { newQuotes: 0, newestQuote: null, quotesVersion: "" } as never, acceptingOrders: true, tz: TZ, slug: "x", storeName: "X", storeOpen: true, pushKey: null, renderedAt: Date.parse("2027-01-08T21:10:00.000Z") }),
+        createElement(OrderBoard, { couriers: [{ id: "b", name: "Rosa" }], initial: orders, quotes: { newQuotes: 0, newestQuote: null, quotesVersion: "" } as never, enrollments: { newQuotes: 0, newestQuote: null, quotesVersion: "" } as never, acceptingOrders: true, tz: TZ, slug: "x", storeName: "X", storeOpen: true, pushKey: null, renderedAt: Date.parse("2027-01-08T21:10:00.000Z") }),
       ),
     );
 

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Star } from "lucide-react";
 import { deliveryTimeText, feeRangeText, freeDelivery, type FeeRange } from "@/lib/delivery-text";
 import { money } from "@/lib/format";
-import { priceUnit, type PriceExtra } from "@/lib/list-price";
+import { isMonthly, monthlyText, priceUnit, type PriceExtra } from "@/lib/list-price";
 import { promoOf } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
 import { deliveryLabel, freeDeliveryName, type StoreKind } from "@/lib/verticals";
@@ -181,6 +181,7 @@ export function Price({
         Sob orçamento{about ? <span className="text-[11.5px] font-normal text-fg-2 sm:text-[12px]"> · a partir de {money(about)}</span> : null}
       </span>
     );
+  if (isMonthly({ pack })) return <span className={cn("font-semibold text-ink", className)}>{monthlyText(price)}</span>;
   if (price === 0 && !promo) return <span className={cn("font-semibold text-mint", className)}>Grátis</span>;
   return (
     <span className={cn("inline-flex flex-wrap items-baseline gap-x-1.5", className)}>

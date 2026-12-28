@@ -255,6 +255,8 @@ export type CartProduct = {
   durationMin?: number | null;
   /** remédio com receita: só por consulta na farmácia, nunca entra na sacola */
   requiresPrescription?: boolean;
+  /** curso: tem pedido de matrícula, nunca entra na sacola */
+  course?: unknown;
   /** dias e horários de venda (ausente = sempre); combo soma os dos itens */
   windows?: SaleWindow[];
   /** adicionais que acabaram: já saíram de `options`, servem só para a sacola dizer o nome */
@@ -480,7 +482,7 @@ export function setLineNote(lines: StoredLine[], key: string, note: string): Sto
 
 /** A linha guardada ainda pode ir no pedido? (à venda, com as mesmas opções e sem ter passado a exigir receita) */
 export const lineStillSold = (line: Pick<StoredLine, "options">, p: CartProduct | undefined): boolean =>
-  p !== undefined && p.available && !p.requiresPrescription && resolveOptions(p.options ?? [], line.options).ok;
+  p !== undefined && p.available && !p.requiresPrescription && p.course == null && resolveOptions(p.options ?? [], line.options).ok;
 
 /** Linha com adicional que acabou: `options` = o que ainda vale; `again` = era de um grupo obrigatório e falta escolher outro */
 type Settled = { options: string[]; names: string[]; again: boolean };
@@ -574,7 +576,7 @@ export function resolveLines(stored: StoredLine[], products: Map<string, CartPro
   for (const l of stored) {
     const p = products.get(l.productId);
     const qty = clampQty(l.qty);
-    if (!p || !p.available || p.requiresPrescription || qty <= 0) continue;
+    if (!p || !p.available || p.requiresPrescription || p.course != null || qty <= 0) continue;
     // opções mudaram no cardápio (escolha sumiu, virou obrigatória…): a linha sai
     const fix = settleLine(l, p);
     const opt = resolveOptions(p.options ?? [], fix ? fix.options : l.options);

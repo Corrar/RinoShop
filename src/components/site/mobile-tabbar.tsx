@@ -45,7 +45,7 @@ export function MobileTabBar({ user }: { user: SiteUser }) {
       key: "orders",
       href: "/pedidos",
       label: "Pedidos",
-      match: (p) => p.startsWith("/pedidos"),
+      match: (p) => p.startsWith("/pedidos") || p === "/agenda",
       icon: (on) => <ReceiptLineIcon className={iconCls} strokeWidth={on ? 2.3 : 1.9} />,
     },
     {

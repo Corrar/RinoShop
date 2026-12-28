@@ -12,6 +12,7 @@ describe("proxy nas rotas do motoboy", () => {
     expect(runs("/api/motoboy/arquivo")).toBe(true);
     expect(runs("/api/motoboy/cmabc/arquivo/PHOTO")).toBe(true);
     expect(runs("/api/orcamento/cmabc/foto/x")).toBe(true);
+    expect(runs("/api/matricula/cmabc")).toBe(true);
     for (const path of ["/api/upload", "/api/cron/agendados", "/api/queues/motoboy", "/_next/static/a.js"]) expect(runs(path), path).toBe(false);
   });
   it("byte nulo no id responde 400; endereço normal segue", async () => {

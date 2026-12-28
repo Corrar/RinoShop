@@ -290,7 +290,8 @@ export function photoNotes(r: Pick<PhotoSaved, "removed" | "stayed" | "full" | "
 /** Os produtos da loja que parecem adicionais (addonSuspects) e os itens que podem receber, para a página Adicionais */
 export async function storeConvert(storeId: string, kind: StoreKind, category?: Parameters<typeof productEmoji>[1]): Promise<{ suspects: Suspects | null; items: ConvertItem[] }> {
   const products = await db.product.findMany({
-    where: { storeId },
+    // curso não vira adicional nem recebe um
+    where: { storeId, course: { equals: Prisma.DbNull } },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
     select: { id: true, name: true, section: true, tags: true, imageUrl: true, available: true, price: true, promoPrice: true, priceType: true, measure: true, options: true, comboItems: true, durationMin: true },
   });
@@ -466,7 +467,7 @@ async function undoOne(tx: Tx, storeId: string, u: Undo, cur: Row | undefined): 
     data: u.products.map(({ updatedAt: _updatedAt, ...p }) => {
       void _updatedAt;
       const json = (v: unknown) => v as Prisma.InputJsonValue;
-      return { ...p, storeId, available: p.available && !over.has(addonKey(asChoice(p).name)), createdAt: new Date(p.createdAt), questions: json(p.questions), options: json(p.options), comboItems: json(p.comboItems), measure: p.measure == null ? Prisma.DbNull : json(p.measure), saleHours: p.saleHours == null ? Prisma.DbNull : json(p.saleHours) };
+      return { ...p, storeId, available: p.available && !over.has(addonKey(asChoice(p).name)), createdAt: new Date(p.createdAt), questions: json(p.questions), options: json(p.options), comboItems: json(p.comboItems), measure: p.measure == null ? Prisma.DbNull : json(p.measure), saleHours: p.saleHours == null ? Prisma.DbNull : json(p.saleHours), course: p.course == null ? Prisma.DbNull : json(p.course) };
     }),
   });
   if (u.orders.length)

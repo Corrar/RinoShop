@@ -16,8 +16,8 @@ import type { MenuProduct } from "./types";
 /* Barra de baixo da ficha: cartão que flutua sobre a tela, com a quantidade e o botão. No fim do conteúdo, a pergunta pelo WhatsApp */
 
 /** botão principal dentro do cartão: os cantos acompanham os dele. O aperto (@max) segue a largura da barra, que no tablet também é estreita */
-const MAIN = "press flex h-12 w-full min-w-0 items-center justify-center gap-2 rounded-[14px] bg-coral px-4 text-[15px] font-semibold text-white transition-[filter,transform] hover:brightness-95";
-const NOTE = "grid min-h-12 place-items-center rounded-[14px] bg-bone px-4 py-2 text-center text-[13.5px] font-medium leading-snug text-fg-2";
+export const MAIN = "press flex h-12 w-full min-w-0 items-center justify-center gap-2 rounded-[14px] bg-coral px-4 text-[15px] font-semibold text-white transition-[filter,transform] hover:brightness-95";
+export const NOTE = "grid min-h-12 place-items-center rounded-[14px] bg-bone px-4 py-2 text-center text-[13.5px] font-medium leading-snug text-fg-2";
 
 export function SheetBar({
   product: p,
@@ -72,17 +72,22 @@ export function SheetBar({
         </button>
       </div>
     );
+  return <BarCard>{content}</BarCard>;
+}
+
+/** O cartão que flutua no pé da ficha */
+export function BarCard({ children }: { children: ReactNode }) {
   return (
     <div className="@container pointer-events-none sticky bottom-0 z-20">
       <div className="px-4 pb-[max(16px,calc(env(safe-area-inset-bottom)+8px))] pt-2 sm:px-5 sm:pb-5 @max-[380px]:px-3!">
-        <div className="pointer-events-auto rounded-[24px] bg-card p-2.5 shadow-[var(--shadow-pop),0_3px_12px_rgb(0_0_0/.1)]">{content}</div>
+        <div className="pointer-events-auto rounded-[24px] bg-card p-2.5 shadow-[var(--shadow-pop),0_3px_12px_rgb(0_0_0/.1)]">{children}</div>
       </div>
     </div>
   );
 }
 
 /** "Perguntar sobre este item": abre o WhatsApp da loja com o item e o link dele. Vale também quando não dá para pedir */
-export function AskAboutItem({ product: p }: { product: MenuProduct }) {
+export function AskAboutItem({ product: p, label = "Perguntar sobre este item" }: { product: MenuProduct; label?: string }) {
   const { store } = useStorePage();
   // com receita, a barra já tem "Falar com a farmácia"; esgotado, não tem
   if (p.requiresPrescription && p.available) return null;
@@ -97,7 +102,7 @@ export function AskAboutItem({ product: p }: { product: MenuProduct }) {
       onClick={() => track({ storeId: store.id, type: "WHATSAPP_CLICK", source: store.source, refId: ITEM_ASK_REF })}
       className="press inline-flex h-11 items-center gap-2 justify-self-start rounded-full border-[1.5px] border-line-2 px-4 text-[14px] font-semibold text-ink transition-colors hover:border-ink"
     >
-      <WhatsAppIcon className="size-[18px] shrink-0 text-[#25D366]" /> Perguntar sobre este item
+      <WhatsAppIcon className="size-[18px] shrink-0 text-[#25D366]" /> {label}
     </a>
   );
 }

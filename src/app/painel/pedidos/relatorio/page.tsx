@@ -5,6 +5,7 @@ import { BellRing, Bike, Clock, ReceiptText, ShoppingBag, Store as StoreIcon, Ti
 import { requireMerchant } from "@/lib/auth";
 import { date, money, number, percent } from "@/lib/format";
 import { countNewOrders } from "@/lib/orders";
+import { enrollmentTab } from "@/lib/queries/enrollment-tab";
 import { countNewQuotes } from "@/lib/quotes";
 import { estimateText } from "@/lib/price-type";
 import { publicStoreHref } from "@/lib/store-live";
@@ -33,13 +34,13 @@ export default async function PainelPedidosRelatorioPage({ searchParams }: PageP
   const tz = storeZone(store.state);
   // loja de serviço: as mesmas palavras do quadro e do histórico
   const service = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
-  const [data, newCount, newQuotes] = await Promise.all([getOrderInsights(store.id, period.days, tz), countNewOrders(store.id), countNewQuotes(store.id)]);
+  const [data, newCount, newQuotes, enrollments] = await Promise.all([getOrderInsights(store.id, period.days, tz), countNewOrders(store.id), countNewQuotes(store.id), enrollmentTab(store.id)]);
   const periodText = period.days ? `nos últimos ${period.days} dias` : "desde o início";
   const hrefFor = (key: string) => (key === "30" ? "/painel/pedidos/relatorio" : `/painel/pedidos/relatorio?periodo=${key}`);
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
-      <OrdersHeader active="relatorio" newCount={newCount} newQuotes={newQuotes} />
+      <OrdersHeader active="relatorio" newCount={newCount} newQuotes={newQuotes} enrollments={enrollments} />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h2 className="px-1 text-[20px] font-semibold tracking-[-0.02em] text-ink">

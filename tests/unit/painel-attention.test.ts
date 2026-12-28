@@ -28,6 +28,11 @@ describe("Para resolver (início do painel)", () => {
     expect(attentionItems({ ...calm, newQuotes: 3, quoteId: "q1" })[0]).toMatchObject({ label: "Responder 3 orçamentos", href: "/painel/pedidos/orcamentos" });
   });
 
+  it("matrícula sem resposta: com uma só, abre direto nela", () => {
+    expect(attentionItems({ ...calm, newEnrollments: 1, enrollmentId: "m1" })[0]).toMatchObject({ label: "Responder 1 pedido de aluno", href: "/painel/pedidos/matriculas?matricula=m1", urgent: true });
+    expect(attentionItems({ ...calm, newEnrollments: 2, enrollmentId: "m1" })[0]).toMatchObject({ label: "Responder 2 pedidos de alunos", href: "/painel/pedidos/matriculas" });
+  });
+
   it("loja no ar sem nenhum produto: leva ao cadastro, com a palavra do tipo de loja", () => {
     expect(attentionItems({ ...calm, noItems: "produtos" })).toEqual([
       { key: "vazia", label: "Cadastre seus primeiros produtos", hint: "Sua loja ainda não tem nenhum produto para o cliente ver.", href: "/painel/produtos", urgent: true },

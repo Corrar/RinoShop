@@ -82,6 +82,8 @@ async function readRow(tx: Tx, storeId: string, id: unknown): Promise<Row> {
   return { ...g, rev: r.rev };
 }
 
+/** curso não tem adicional */
+const noCourse = { course: { equals: Prisma.DbNull } } satisfies Prisma.ProductWhereInput;
 const itemSelect = { id: true, name: true, price: true, priceType: true, options: true } as const;
 type ItemRow = { id: string; name: string; price: number; priceType: string; options: unknown };
 /** Itens da loja que usam o grupo */
@@ -174,7 +176,7 @@ export async function addonBoard(storeId: string): Promise<AddonBoard> {
   const [rows, products] = await Promise.all([
     readRows(db, storeId),
     db.product.findMany({
-      where: { storeId },
+      where: { storeId, ...noCourse },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
       select: { id: true, name: true, section: true, available: true, imageUrl: true, options: true },
     }),
@@ -302,7 +304,7 @@ type LinkOptions = { sure?: boolean; /** itens em que o grupo só deles, de mesm
 export async function link(tx: Tx, storeId: string, g: Row, add: string[], remove: string[], { sure = false, swap = [], places = new Map() }: LinkOptions = {}): Promise<LinkResult> {
   const out = new Set(remove);
   const change = new Set(swap);
-  const all = add.length + remove.length ? await tx.product.findMany({ where: { storeId, id: { in: [...add, ...remove] } }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }], select: itemSelect }) : [];
+  const all = add.length + remove.length ? await tx.product.findMany({ where: { storeId, ...noCourse, id: { in: [...add, ...remove] } }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }], select: itemSelect }) : [];
   const [full, own, was]: [string[], string[], ItemPlace[]] = [[], [], []];
   const changes = all.flatMap((item): Change[] => {
     const place = places.get(item.id);

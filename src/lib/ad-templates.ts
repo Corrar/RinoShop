@@ -1,7 +1,7 @@
 /** Modelos prontos para o anúncio do destaque: o lojista toca e o anúncio se monta. */
 
 import { money } from "@/lib/format";
-import { listPrice, priceUnit } from "@/lib/list-price";
+import { isMonthly, listPrice, monthlyText, priceUnit } from "@/lib/list-price";
 import { priceText, promoOf } from "@/lib/price-type";
 
 export type TemplateProduct = {
@@ -14,6 +14,7 @@ export type TemplateProduct = {
   /** opções e medida como vêm do banco: o preço pode ser do tamanho, da quantidade ou do kg (listPrice) */
   options?: unknown;
   measure?: unknown;
+  course?: unknown;
 };
 export type TemplateCoupon = { id: string; code: string; title: string };
 
@@ -49,6 +50,8 @@ function productTemplate(store: { tagline: string }, product: TemplateProduct): 
   const promo = p.promoPrice != null && p.promoPrice < p.price ? p.promoPrice : null;
   const now = promo ?? p.price;
   const quote = p.priceType === "QUOTE";
+  // curso: "R$ 250/mês" inteiro ou só o nome. O valor sozinho pareceria o do curso todo
+  if (isMonthly(p)) return { id: `p:${p.id}`, kind: "product", label: p.name, title: fit(TITLE_MAX, ...(p.price > 0 ? [`${p.name} por ${monthlyText(p.price)}`] : []), p.name), subtitle: about(store), ctaLabel: "Ver loja", couponId: null, imageUrl: p.imageUrl };
   const text = priceText(p);
   const priced = quote ? p.name : p.priceType === "FROM" ? `${p.name} ${text}` : now === 0 ? `${p.name} grátis` : p.pack?.startsWith("por ") || p.max ? `${p.name} ${text}` : `${p.name} por ${text}`;
   // sem lugar para "o meio cento", o preço ainda é verdade; "R$ 60,00" sem "o kg" pareceria o do item inteiro

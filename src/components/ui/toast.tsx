@@ -7,7 +7,9 @@ import { cn } from "@/lib/utils";
 
 type Tone = "error" | "success" | "info" | "offline";
 type ToastLink = { href: string; label: string; newTab?: boolean };
-type Toast = { id: number; message: string; tone: Tone; link?: ToastLink };
+/** botão no aviso ("Desfazer") */
+type ToastAction = { label: string; run: () => void };
+type Toast = { id: number; message: string; tone: Tone; link?: ToastLink | ToastAction };
 
 let seq = 0;
 let items: Toast[] = [];
@@ -19,18 +21,20 @@ function dismiss(id: number) {
   emit();
 }
 
-/** Mostra um aviso flutuante. Mensagens iguais não se empilham. Com link, fica mais tempo na tela. */
-export function toast(message: string, tone: Tone = "info", link?: ToastLink) {
+/** Mostra um aviso flutuante. Mensagens iguais não se empilham. Com link ou botão, fica mais tempo na tela. */
+export function toast(message: string, tone: Tone = "info", link?: ToastLink | ToastAction) {
   if (typeof window === "undefined") return;
   const same = items.find((t) => t.message === message);
   if (same) dismiss(same.id);
+  // só o último "Desfazer" vale: o de antes pode já ter sido desfeito por outro caminho
+  if (link && "run" in link) items = items.filter((t) => !(t.link && "run" in t.link));
   const t = { id: ++seq, message, tone, link };
   items = [...items.slice(-2), t];
   emit();
-  window.setTimeout(() => dismiss(t.id), link ? 15000 : tone === "error" || tone === "offline" ? 7000 : 4000);
+  window.setTimeout(() => dismiss(t.id), link ? ("href" in link ? 15000 : 8000) : tone === "error" || tone === "offline" ? 7000 : 4000);
 }
 toast.error = (m: string) => toast(m, "error");
-toast.success = (m: string, link?: ToastLink) => toast(m, "success", link);
+toast.success = (m: string, link?: ToastLink | ToastAction) => toast(m, "success", link);
 
 const ICONS = { error: CircleAlert, success: CheckCircle2, info: CircleAlert, offline: WifiOff };
 
@@ -70,12 +74,24 @@ export function Toaster() {
             <Icon className="mt-px size-[18px] shrink-0" />
             <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
               {t.message}
-              {t.link && (
+              {t.link && "href" in t.link && (
                 <Link href={t.link.href} {...(t.link.newTab ? { target: "_blank", rel: "noopener" } : {})} onClick={() => dismiss(t.id)} className="mt-1 block w-fit font-semibold underline underline-offset-2">
                   {t.link.label}
                 </Link>
               )}
             </span>
+            {t.link && "run" in t.link && (
+              <button
+                type="button"
+                onClick={() => {
+                  dismiss(t.id);
+                  if (t.link && "run" in t.link) t.link.run();
+                }}
+                className="hit-y relative shrink-0 font-semibold underline underline-offset-2"
+              >
+                {t.link.label}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => dismiss(t.id)}

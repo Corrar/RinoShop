@@ -68,7 +68,8 @@ export function LiveOrderCard(p: LiveOrderCardProps) {
           </span>
           <small className="mt-0.5 truncate text-[12px] text-fg-2 sm:text-[12.5px]">
             {orderNumber(p.number)}
-            {p.mode && <> · {p.mode === "DELIVERY" ? deliveryLabel(kind) : pickupLabel(kind)}</>}
+            {/* hora marcada: em tela estreita ela não pode ser o pedaço cortado */}
+            {p.mode && !(p.service && p.scheduledWhen) && <> · {p.mode === "DELIVERY" ? deliveryLabel(kind) : pickupLabel(kind)}</>}
             {p.scheduledWhen && <> · {p.scheduledWhen}</>}
           </small>
         </span>

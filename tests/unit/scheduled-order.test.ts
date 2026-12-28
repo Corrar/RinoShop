@@ -102,11 +102,16 @@ describe("previsão em minutos ao aceitar", () => {
   it("atendimento marcado atrasa pela hora dele, não pela previsão nem pela hora do aceite", () => {
     const b = { status: "ACCEPTED", createdAt: at("09:00", "2026-12-26").toISOString(), acceptedAt: at("09:05", "2026-12-26").toISOString(), etaMinutes: 30, preferredSlot: "2026-12-28|09:00", slotMinutes: 60 };
     expect(orderLate(b, now)).toBe(false);
-    expect(orderLate(b, at("09:01", "2026-12-28"))).toBe(true);
+    // durante o atendimento a pessoa está na cadeira: só atrasa depois que ele acaba
+    expect(orderLate(b, at("09:01", "2026-12-28"))).toBe(false);
+    expect(orderLate(b, at("10:01", "2026-12-28"))).toBe(true);
+    expect(orderLate({ ...b, slotMinutes: null }, at("09:01", "2026-12-28"))).toBe(true);
     expect(orderLate({ ...b, preferredSlot: null, slotMinutes: null }, now)).toBe(true);
     // esperando a loja aceitar: 5 minutos, menos no agendado que ainda está longe
     expect(orderLate({ ...b, status: "NEW", acceptedAt: null }, now)).toBe(true);
     expect(orderLate({ ...b, status: "NEW", acceptedAt: null, slotMinutes: null }, now)).toBe(false);
+    // remarcado: a espera conta da troca, não de quando o pedido nasceu
+    expect(orderLate({ ...b, status: "NEW", acceptedAt: null, movedAt: new Date(now.getTime() - 60_000).toISOString() }, now)).toBe(false);
   });
 });
 
@@ -135,6 +140,9 @@ describe("textos", () => {
       expect(orderNextLabel("READY", mode, true)).toBe("Marcar como concluído");
     }
     expect(orderNextLabel("COMPLETED", "DELIVERY", true)).toBeNull();
+    // com dia ou hora marcada, a loja aceita o horário
+    expect(orderNextLabel("NEW", "PICKUP", true, true)).toBe("Aceitar horário");
+    expect(orderNextLabel("ACCEPTED", "PICKUP", true, true)).toBe(orderStatusLabel("READY", "PICKUP", true));
   });
   it("aviso ao cliente fala do dia e da hora", () => {
     const p = orderStatusPush({ status: "ACCEPTED", mode: "PICKUP", storeName: "Pastelaria", etaMinutes: null, cancelledBy: null, cancelReason: null, scheduledWhen: "amanhã, às 18:30" });

@@ -37,7 +37,7 @@ describe("loja", () => {
   const text = (o: O, more: Partial<Props> = {}) => plain(html(o, more));
   const boardHtml = (orders: O[], couriers = people.couriers) =>
     renderToStaticMarkup(
-      createElement(OrderBoard, { couriers, initial: orders, quotes: { newQuotes: 0, newestQuote: null, quotesVersion: "" } as never, acceptingOrders: true, tz: TZ, slug: "x", storeName: "X", storeOpen: true, pushKey: null, renderedAt: NOW }),
+      createElement(OrderBoard, { couriers, initial: orders, quotes: { newQuotes: 0, newestQuote: null, quotesVersion: "" } as never, enrollments: { newQuotes: 0, newestQuote: null, quotesVersion: "" } as never, acceptingOrders: true, tz: TZ, slug: "x", storeName: "X", storeOpen: true, pushKey: null, renderedAt: NOW }),
     );
   const board = (...orders: O[]) => plain(boardHtml(orders));
 

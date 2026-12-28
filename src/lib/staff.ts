@@ -203,6 +203,24 @@ export async function deskOfQuote(quoteId: unknown): Promise<{ storeId: string }
   return q && (await worksAtDesk(user.id, q.storeId)) ? { storeId: q.storeId } : null;
 }
 
+/** E para a matrícula (ou aula experimental) */
+export async function deskOfEnrollment(enrollmentId: unknown): Promise<{ storeId: string } | null> {
+  if (typeof enrollmentId !== "string" || !enrollmentId || enrollmentId.length > 40) return null;
+  const user = await getCurrentUser();
+  if (!user) return null;
+  const e = await db.enrollment.findUnique({ where: { id: enrollmentId }, select: { storeId: true } });
+  return e && (await worksAtDesk(user.id, e.storeId)) ? { storeId: e.storeId } : null;
+}
+
+/** E para uma aula do pacote */
+export async function deskOfLesson(lessonId: unknown): Promise<{ storeId: string } | null> {
+  if (typeof lessonId !== "string" || !lessonId || lessonId.length > 40) return null;
+  const user = await getCurrentUser();
+  if (!user) return null;
+  const l = await db.courseLesson.findUnique({ where: { id: lessonId }, select: { storeId: true } });
+  return l && (await worksAtDesk(user.id, l.storeId)) ? { storeId: l.storeId } : null;
+}
+
 /* ------------------------------ entregas ------------------------------ */
 
 const OPEN: OrderStatus[] = ["NEW", "ACCEPTED", "READY"];

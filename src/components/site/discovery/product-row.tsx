@@ -5,9 +5,9 @@ import { closedByHours, openWord } from "@/lib/hours";
 import type { EventSource } from "@/lib/constants";
 import type { CategoryLite } from "@/lib/queries/public";
 import type { HighlightPart } from "@/lib/search";
-import type { PriceExtra } from "@/lib/list-price";
+import { isMonthly, type PriceExtra } from "@/lib/list-price";
 import { promoLabel, promoOf } from "@/lib/price-type";
-import { productEmoji } from "@/lib/visuals";
+import { COURSE_EMOJI, productEmoji } from "@/lib/visuals";
 import { cn } from "@/lib/utils";
 import { Dot, Highlight, OffPill, Price } from "../bits";
 import { ItemArt } from "../item-art";
@@ -66,14 +66,14 @@ export function ProductRow({ product: p, from = "SEARCH" }: { product: ProductRo
       <ItemArt
         name={p.name}
         imageUrl={p.imageUrl}
-        emoji={p.emoji ?? productEmoji(p, p.store.category)}
+        emoji={p.emoji ?? (isMonthly(p) ? COURSE_EMOJI : productEmoji(p, p.store.category))}
         className="zoom-media size-[88px] sm:size-[116px]"
         rounded="rounded-[12px]"
         dim={closedByHours(p.store)}
       />
     </Link>
     {/* "+" abre o produto direto na loja (fora do link da linha: nada de link dentro de link) */}
-    {!p.vehicle && !closedByHours(p.store) && (
+    {!p.vehicle && !isMonthly(p) && !closedByHours(p.store) && (
       <Link
         href={storeHref(p.store.slug, from, `add-${p.id}`)}
         aria-label={`Adicionar ${p.name}`}

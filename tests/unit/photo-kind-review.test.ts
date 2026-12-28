@@ -111,7 +111,7 @@ describe("a data e o lugar chegam ao fotógrafo", () => {
     expect((p.questions ?? []).length).toBeLessThanOrEqual(MAX_QUESTIONS);
     return p.questions?.map((q) => [q.label, q.required]);
   };
-  it("a sacola só oferece 14 dias: a pergunta leva a data", () => {
+  it("a sacola não vai longe o bastante para uma festa: a pergunta leva a data", () => {
     expect(startQuestions("photo").map((q) => [q.label, q.required])).toEqual([["Qual é a ocasião e a data?", true], ["Quantas pessoas?", false], ["Em qual cidade e local vai ser?", true]]);
   });
   it("casamento pergunta a data dele; festa e cobertura por hora também perguntam data e lugar", () => {

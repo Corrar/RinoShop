@@ -6,6 +6,7 @@ import { Input, Textarea } from "@/components/ui/field";
 import { ImageInput } from "@/components/ui/image-input";
 import { LEAD_DAY_OPTIONS, LEAD_DAYS_MAX, daysText } from "@/lib/made-to-order";
 import { PRODUCT_DESCRIPTION_MAX } from "@/lib/multiline";
+import { RETURN_DAYS } from "@/lib/service-product";
 import { durationText } from "@/lib/service-questions";
 import { Block, Pills, Title, TwoWay, Wrong } from "./ui";
 
@@ -117,8 +118,10 @@ export function SavedLead({ lead, onRemove }: { lead: number; onRemove: () => vo
 /** durações que o lojista escolhe (minutos); null = não informar */
 const DURATIONS: readonly (number | null)[] = [null, 15, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480];
 
-/** Serviço: quanto tempo leva, no lugar de estoque e encomenda */
-export function Duration({ value, onChange }: { value: number | null; onChange: (v: number | null) => void }) {
+const RETURN_OPTIONS = [{ value: 0, text: "Sem aviso" }, ...RETURN_DAYS.map((d) => ({ value: d as number, text: `${d} dias` }))];
+
+/** Serviço: quanto tempo leva e de quanto em quanto tempo o cliente volta, no lugar de estoque e encomenda */
+export function Duration({ value, onChange, returns, onReturns }: { value: number | null; onChange: (v: number | null) => void; /** dias até o lembrete de voltar (null = sem aviso) */ returns: number | null; onReturns: (v: number | null) => void }) {
   const list = value && !DURATIONS.includes(value) ? [...DURATIONS, value].sort((a, b) => (a ?? 0) - (b ?? 0)) : DURATIONS;
   return (
     <Block label="Quanto tempo leva">
@@ -127,6 +130,13 @@ export function Duration({ value, onChange }: { value: number | null; onChange: 
         Quanto tempo leva?
       </Title>
       <Pills label="Quanto tempo leva?" options={list.map((d) => ({ value: d ?? 0, text: d ? durationText(d).replace("≈ ", "") : "Não informar" }))} value={value ?? 0} onPick={(v) => onChange(v || null)} />
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 border-t border-line pt-3.5">
+        <input type="hidden" name="returnDays" value={returns ?? ""} />
+        <Title hint="Passados esses dias do atendimento, quem ligou os avisos recebe um lembrete para marcar de novo.">
+          Quando o cliente costuma voltar?
+        </Title>
+        <Pills label="Quando o cliente costuma voltar?" options={RETURN_OPTIONS} value={returns ?? 0} onPick={(v) => onReturns(v || null)} />
+      </div>
     </Block>
   );
 }

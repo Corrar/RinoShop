@@ -8,7 +8,7 @@ import type { StoreBasics } from "./types";
 
 type TagStore = Pick<
   StoreBasics,
-  "name" | "kind" | "garage" | "neighborhood" | "open" | "openLabel" | "acceptingOrders" | "deliveryAvailable" | "pickupAvailable" | "deliveryTimeMin" | "deliveryTimeMax" | "ratingAvg" | "ratingCount"
+  "name" | "kind" | "garage" | "school" | "neighborhood" | "open" | "openLabel" | "acceptingOrders" | "deliveryAvailable" | "pickupAvailable" | "deliveryTimeMin" | "deliveryTimeMax" | "ratingAvg" | "ratingCount"
 >;
 
 /** A entrega como a página da loja já calcula */
@@ -32,6 +32,10 @@ export type StoreTagInfo = {
   rating: { value: string; count: number } | null;
   facts: TagFact[];
 };
+
+/** Onde são as aulas. Só serviço vai até a pessoa: a entrega de uma papelaria não é aula em casa */
+export const schoolPlace = (s: { kind: string; deliveryAvailable: boolean; pickupAvailable: boolean }) =>
+  s.kind !== "service" || !s.deliveryAvailable ? "Aulas na escola" : s.pickupAvailable ? "Aulas na escola ou a domicílio" : "Aulas a domicílio";
 
 /** Nota só com avaliação de verdade */
 export function tagRating(s: Pick<StoreBasics, "ratingAvg" | "ratingCount">): StoreTagInfo["rating"] {
@@ -62,7 +66,8 @@ export function storeTag(s: TagStore, d: TagDelivery): StoreTagInfo {
   if (s.garage) facts.push({ text: "Visite a loja" });
   else {
     if (stopped) facts.push({ text: stopped });
-    if (d.pickup || (!s.deliveryAvailable && s.pickupAvailable)) facts.push({ text: pickupLabel(s.kind) }, ...(stopped ? [] : [{ text: s.neighborhood }]));
+    if (s.school) facts.push({ text: schoolPlace(s) });
+    else if (d.pickup || (!s.deliveryAvailable && s.pickupAvailable)) facts.push({ text: pickupLabel(s.kind) }, ...(stopped ? [] : [{ text: s.neighborhood }]));
     else if (s.deliveryAvailable) {
       const time = s.kind === "service" ? deliveryLabel(s.kind) : deliveryTimeText(s.deliveryTimeMin, s.deliveryTimeMax);
       if (!stopped && time) facts.push({ text: time });

@@ -1,5 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
+import { remindUnansweredEnrollments } from "@/lib/enrollment-notify";
+import { runLessonPilot } from "@/lib/lesson-pilot";
 import { sendDailySummaries } from "@/lib/queries/daily-summary";
 import { remindUnansweredQuotes } from "@/lib/quote-notify";
 
@@ -12,7 +14,8 @@ const digest = (s: string) => createHash("sha256").update(s).digest();
  * Cron da Vercel (vercel.json, todo dia às 8h37 de Brasília): resumo de ontem por push para o
  * lojista que teve pedido, com quantos pedidos, quanto vendeu e o item mais pedido
  * (lib/queries/daily-summary.ts). O lojista desliga em Pedidos › Relatório.
- * Antes dele, lembra a loja (uma vez) do pedido de orçamento que ficou sem resposta.
+ * Antes dele, lembra a loja (uma vez) do pedido de orçamento ou de matrícula que ficou sem resposta e passa o piloto
+ * da escola (lib/lesson-pilot.ts): aulas de ontem, lembretes do dia, convites e filas de espera.
  * A Vercel manda `Authorization: Bearer <CRON_SECRET>`; sem o segredo configurado, recusa tudo.
  */
 export async function GET(req: Request) {
@@ -25,7 +28,12 @@ export async function GET(req: Request) {
     console.error("cron: orçamentos sem resposta", e);
     return 0;
   });
-  // folga para o banco e a resposta; o tempo dos orçamentos sai da conta
+  const enrollments = await remindUnansweredEnrollments().catch((e) => {
+    console.error("cron: matrículas sem resposta", e);
+    return 0;
+  });
+  const lessons = await runLessonPilot();
+  // folga para o banco e a resposta; o tempo dos lembretes sai da conta
   const result = await sendDailySummaries({ budgetMs: (maxDuration - 20) * 1000 - (Date.now() - started) });
-  return NextResponse.json({ ok: true, ...result, quotes }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ ok: true, ...result, quotes, enrollments, lessons }, { headers: { "Cache-Control": "no-store" } });
 }

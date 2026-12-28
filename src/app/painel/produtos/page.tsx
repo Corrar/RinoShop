@@ -14,10 +14,13 @@ import { productPhotoEnabled } from "@/lib/product-photo/enabled";
 import { db } from "@/lib/db";
 import { priceText, promoLabel, promoOf, referenceText, shownPrice } from "@/lib/price-type";
 import { cn, normalize } from "@/lib/utils";
-import { productEmoji } from "@/lib/visuals";
+import { COURSE_EMOJI, productEmoji } from "@/lib/visuals";
 import { ConvertAddons } from "@/components/painel/addons/convert";
 import { PhotoWaiting } from "@/components/painel/photo/waiting";
 import { ItemArt } from "@/components/site/item-art";
+import { courseSummary } from "@/components/painel/courses/class-form";
+import { courseMonthly } from "@/components/site/store/course-text";
+import { parseCourse } from "@/lib/course";
 import { AvailabilityToggle } from "@/components/painel/availability-toggle";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { LimitMeter, SavedToast } from "@/components/painel/limit-meter";
@@ -55,7 +58,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
   const sp = await searchParams;
   const { store } = await requireMerchant();
   const inApp = await isAndroidApp();
-  const [products, limits, addons] = await Promise.all([
+  const [products, limits, addons, classRows] = await Promise.all([
     db.product.findMany({
       where: { storeId: store.id },
       // a mesma ordem da vitrine: o lojista vê aqui o que o cliente vê lá
@@ -64,7 +67,9 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
     }),
     getStoreLimits(store.id),
     db.addonGroup.findMany({ where: { storeId: store.id }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }], select: { name: true, choices: true } }),
+    db.courseClass.groupBy({ by: ["productId"], where: { storeId: store.id }, _count: { _all: true } }),
   ]);
+  const classCount = new Map(classRows.map((c) => [c.productId, c._count._all]));
   const reached = limits.maxProducts != null && products.length >= limits.maxProducts;
   const storeKind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
   const byId = new Map(products.map((p) => [p.id, p]));
@@ -299,7 +304,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
                 </h2>
                 <ul className={cn(SURFACE, "divide-y divide-line px-4 sm:px-5")}>
                   {items.map((p) => (
-                    <ProductRow key={p.id} product={p} sale={sales.get(p.id)!} emoji={productEmoji(p, store.category, store.serviceKind)} />
+                    <ProductRow key={p.id} product={p} classes={classCount.get(p.id) ?? 0} sale={sales.get(p.id)!} emoji={p.course != null ? COURSE_EMOJI : productEmoji(p, store.category, store.serviceKind)} />
                   ))}
                 </ul>
               </section>
@@ -384,7 +389,9 @@ function AddonsLink({ groups, stuck, stuckIn, example }: { groups: { name: strin
   );
 }
 
-function ProductRow({ product: p, sale, emoji }: { product: Product; sale: SaleView; emoji: string }) {
+function ProductRow({ product: p, sale, emoji, classes }: { product: Product; sale: SaleView; emoji: string; /** turmas, quando é curso */ classes: number }) {
+  const course = parseCourse(p.course);
+  const noClass = course?.format === "CLASS" && classes === 0;
   const combo = parseComboItems(p.comboItems).length > 0;
   // o mesmo preço que o cliente lê, em todos os jeitos de cobrar (p já traz a medida)
   const price = shownPrice({ ...p, options: priceOptions(p.options) });
@@ -407,7 +414,8 @@ function ProductRow({ product: p, sale, emoji }: { product: Product; sale: SaleV
           </span>
           <span className="flex flex-wrap items-baseline gap-x-1.5 text-[14px]">
             {/* o texto da medida e da quantidade vem junto ("o kg", "o cento"), também na promoção */}
-            <b className="font-semibold text-ink">{priceText(price)}</b>
+            <b className="font-semibold text-ink">{course ? courseMonthly(p.price) : priceText(price)}</b>
+            {course && !noClass && <span className="text-[13px] text-fg-2">{courseSummary(course, classes)}</span>}
             {promo && (
               <>
                 <s className="text-[12.5px] text-fg-3">{promo.was}</s>
@@ -416,11 +424,12 @@ function ProductRow({ product: p, sale, emoji }: { product: Product; sale: SaleV
             )}
             {reference && <span className="text-[12.5px] text-fg-2">{reference}</span>}
           </span>
-          {(p.featured || !p.available || p.stock != null || p.leadTimeDays != null || combo || sale.short.length > 0 || sale.windows.length > 0) && (
+          {(noClass || p.featured || !p.available || p.stock != null || p.leadTimeDays != null || combo || sale.short.length > 0 || sale.windows.length > 0) && (
             <span className="mt-1 flex flex-wrap gap-1.5">
+              {noClass && <span className="inline-flex items-center rounded-full bg-amber-soft px-2.5 py-[3px] text-[12px] font-semibold leading-[16px] text-amber-deep">Falta criar as turmas</span>}
               {p.featured && <TagPill size="sm">Destaque</TagPill>}
               {combo && <TagPill size="sm">Combo</TagPill>}
-              {!p.available && <TagPill size="sm" muted>Esgotado</TagPill>}
+              {!p.available && <TagPill size="sm" muted>{course ? "Matrículas fechadas" : "Esgotado"}</TagPill>}
               {/* à venda aqui, mas o cliente vê esgotado: um dos itens acabou ou não pode mais entrar */}
               {combo && p.available && !sale.available && <TagPill size="sm" muted>Falta item do combo</TagPill>}
               {!combo && isStuck(p, sale) && (
@@ -446,7 +455,7 @@ function ProductRow({ product: p, sale, emoji }: { product: Product; sale: SaleV
           )}
         </span>
       </Link>
-      <AvailabilityToggle compact available={p.available} action={toggleProductAvailable.bind(null, p.id)} name={p.name} />
+      <AvailabilityToggle compact available={p.available} action={toggleProductAvailable.bind(null, p.id)} name={p.name} {...(course ? { onLabel: "Matrículas abertas", offLabel: "Matrículas fechadas" } : {})} />
     </li>
   );
 }

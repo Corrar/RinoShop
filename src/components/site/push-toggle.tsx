@@ -168,9 +168,10 @@ export function PushButton({ push, tall = false }: { push: OrderPush; tall?: boo
 /**
  * Convite em cartão para ligar os avisos do pedido. Navegador sem avisos ou permissão negada: nada.
  * `strong`: em destaque, no alto da página do pedido, e dá para dispensar · `saved`: o pedido está na conta de quem vê.
+ * `reminder`: serviço com hora marcada, o que os avisos lembram.
  * O app instalado no iPhone não enxerga o que está no Safari: sem conta, o pedido não aparece lá.
  */
-export function PushInvite({ push, strong = false, saved = false, onNavigate, className }: { push: OrderPush; strong?: boolean; saved?: boolean; onNavigate?: () => void; className?: string }) {
+export function PushInvite({ push, strong = false, saved = false, reminder, onNavigate, className }: { push: OrderPush; strong?: boolean; saved?: boolean; reminder?: string; onNavigate?: () => void; className?: string }) {
   const { state, busy, toggle, dismiss, answered, takeFocus } = push;
   if (state === "hidden" || state === "quiet") return null;
   const box = cn("flex items-start gap-3 text-left", strong ? "rounded-[20px] sm:rounded-[22px] p-3.5 sm:p-5 shadow-float" : "rounded-[14px] p-3 sm:p-3.5", state === "on" ? "bg-mint-soft" : strong ? "bg-card" : "bg-sunken", className);
@@ -188,8 +189,8 @@ export function PushInvite({ push, strong = false, saved = false, onNavigate, cl
     <div className={box}>
       <Bell className="mt-0.5 size-[18px] sm:size-5 shrink-0 text-fg-2" aria-hidden />
       <div className="min-w-0 flex-1 text-[13px] sm:text-[13.5px] leading-snug text-fg-2">
-        <p className="font-semibold text-ink">Receba os avisos deste pedido</p>
-        <p>{state === "install" ? saved ? "No iPhone, os avisos chegam pelo app instalado. Instale e entre nele com a mesma conta." : "No iPhone, os avisos chegam pelo app instalado. Guarde antes o pedido na sua conta: é por ela que ele aparece no app." : "Avisamos neste aparelho a cada passo do pedido."}</p>
+        <p className="font-semibold text-ink">{reminder ? "Receba os avisos do seu horário" : "Receba os avisos deste pedido"}</p>
+        <p>{state === "install" ? saved ? "No iPhone, os avisos chegam pelo app instalado. Instale e entre nele com a mesma conta." : "No iPhone, os avisos chegam pelo app instalado. Guarde antes o pedido na sua conta: é por ela que ele aparece no app." : (reminder ?? "Avisamos neste aparelho a cada passo do pedido.")}</p>
         <div className="flex flex-wrap items-center gap-x-1">
           {state === "install" ? (
             <Link href="/baixar" onClick={onNavigate} className={action}>

@@ -18,6 +18,7 @@ vi.mock("@/lib/store-verification/run", () => ({ verificationEnabled: () => true
 vi.mock("@/lib/auth", () => ({ requireMerchant: async () => ({ store: await db.store.findUniqueOrThrow({ where: { id: storeId } }) }) }));
 
 const { updateStore } = await import("@/app/painel/loja/actions");
+const { busyBlocks } = await import("@/lib/booking-server");
 
 const TAG = `salvar-${randomUUID().slice(0, 8)}`;
 const cats: Record<"own" | "hidden" | "open", string> = { own: "", hidden: "", open: "" };
@@ -243,5 +244,26 @@ describe("tela aberta desde cedo: grava só o que a pessoa mudou nela", () => {
     await db.store.update({ where: { id: storeId }, data: { serviceKind: null } });
     expect(await send("cover", { coverUrl: COVER, serviceKind: "auto" })).toMatchObject({ ok: true });
     expect((await saved()).serviceKind).toBe("auto");
+  });
+});
+
+describe("mudar o nome do professor na agenda", () => {
+  const pros = (...names: string[]) => ({ mode: "TIME", step: 30, pros: names.map((name, i) => ({ id: `p${i}`, name, days: [0, 1, 2, 3, 4, 5, 6] })) });
+  const send = (booking: object, changed = "booking") => updateStore(null as never, form({ categoryId: cats.open, offersServices: "on", booking: JSON.stringify(booking), changed }));
+  const busy = async () => [...new Set((await busyBlocks(db, storeId)).map((b) => `${b.start} ${b.pro}`))].sort();
+  it("as turmas dele continuam ocupando o horário; uma troca de nomes não mistura as pessoas", async () => {
+    await db.store.update({ where: { id: storeId }, data: { categoryId: cats.open, offersServices: true, openingHours: '{"1":[["08:00","18:00"]]}', booking: pros("Ana", "Leo") } });
+    const { id: productId } = await db.product.create({ data: { storeId, name: "Inglês", section: "Cursos", price: 25000, course: { format: "CLASS" } }, select: { id: true } });
+    const klass = (name: string, start: number, teacher: string) => db.courseClass.create({ data: { storeId, productId, name, days: [1, 2, 3, 4, 5], start, end: start + 60, seats: 5, teacher } });
+    await klass("Kids", 840, "ana");
+    await klass("Básico", 960, "Leo");
+    expect(await busy()).toEqual(["840 p0", "960 p1"]);
+    expect(await send(pros("Ana Paula", "Leo"))).toMatchObject({ ok: true });
+    expect(await busy()).toEqual(["840 p0", "960 p1"]);
+    expect(await send(pros("Leo", "Ana Paula"))).toMatchObject({ ok: true });
+    expect(await busy()).toEqual(["840 p0", "960 p1"]);
+    // mexeu em outra coisa, com a agenda antiga na tela: nada muda
+    expect(await send(pros("Ana", "Leo"), "tagline")).toMatchObject({ ok: true });
+    expect((await db.courseClass.findMany({ where: { storeId }, orderBy: { start: "asc" } })).map((c) => c.teacher)).toEqual(["Leo", "Ana Paula"]);
   });
 });

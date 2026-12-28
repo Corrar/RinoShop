@@ -2630,3 +2630,28 @@ main:has(> .fixed .vf-liquid) { min-height: 100dvh; }
   }
 }
 @keyframes top-over-stage { to { background-color: color-mix(in srgb, var(--color-bg) 90%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); } }
+
+/* ==========================================================================
+   Agenda: os 8 tons de profissional e de loja (src/lib/agenda-colors.ts).
+   --ag = ponto, barra e avatar; --ag-soft = fundo do bloco; --ag-ink = texto.
+   Contraste conferido em tests/unit/agenda-colors.test.ts.
+   ========================================================================== */
+[data-agenda="1"] { --ag: #c3513d; --ag-soft: #fde5e0; --ag-ink: #6e2a1e; } /* coral */
+[data-agenda="2"] { --ag: #a17003; --ag-soft: #fae9ce; --ag-ink: #593c00; } /* mel */
+[data-agenda="3"] { --ag: #438f31; --ag-soft: #def2d9; --ag-ink: #214f16; } /* folha */
+[data-agenda="4"] { --ag: #008c8c; --ag-soft: #cdf4f3; --ag-ink: #024d4d; } /* água */
+[data-agenda="5"] { --ag: #337bd0; --ag-soft: #dfedfe; --ag-ink: #174276; } /* azul */
+[data-agenda="6"] { --ag: #8663c6; --ag-soft: #ede7fe; --ag-ink: #4a3470; } /* uva */
+[data-agenda="7"] { --ag: #bb4e7f; --ag-soft: #fde3ec; --ag-ink: #692845; } /* rosa */
+[data-agenda="8"] { --ag: #6a6763; --ag-soft: #e8e7e4; --ag-ink: #2c2b29; } /* grafite */
+:root[data-theme="dark"] [data-agenda="1"] { --ag: #ea8470; --ag-soft: #45231c; --ag-ink: #fecec4; }
+:root[data-theme="dark"] [data-agenda="2"] { --ag: #d19936; --ag-soft: #3d2a08; --ag-ink: #f1d7af; }
+:root[data-theme="dark"] [data-agenda="3"] { --ag: #77b868; --ag-soft: #1e3419; --ag-ink: #c6e5c0; }
+:root[data-theme="dark"] [data-agenda="4"] { --ag: #10bcbc; --ag-soft: #003636; --ag-ink: #ade8e7; }
+:root[data-theme="dark"] [data-agenda="5"] { --ag: #6aa7f4; --ag-soft: #1a2f49; --ag-ink: #c3ddff; }
+:root[data-theme="dark"] [data-agenda="6"] { --ag: #af92eb; --ag-soft: #312746; --ag-ink: #dfd3fe; }
+:root[data-theme="dark"] [data-agenda="7"] { --ag: #e380a9; --ag-soft: #43212f; --ag-ink: #fccbdd; }
+:root[data-theme="dark"] [data-agenda="8"] { --ag: #a19e97; --ag-soft: #353531; --ag-ink: #ecebe7; }
+/* horário bloqueado: listras, para não depender só da cor */
+.agenda-note { background-color: var(--color-card); background-image: repeating-linear-gradient(135deg, var(--ag-soft) 0 7px, color-mix(in srgb, var(--ag-soft) 60%, transparent) 7px 14px); }
+.agenda-stripes { background-color: var(--color-sunken); background-image: repeating-linear-gradient(135deg, var(--color-raised) 0 3px, transparent 3px 8px); }

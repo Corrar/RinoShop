@@ -124,6 +124,14 @@ describe("cartão", () => {
     expect(card("install")).toContain("No iPhone");
     expect(card("install")).not.toContain("<button");
   });
+  it("horário marcado: promete o lembrete, não os passos do pedido", () => {
+    const reminder = "Lembramos na véspera e 2 horas antes, e avisamos se algo mudar.";
+    expect(card("off", { reminder })).toContain("Receba os avisos do seu horário");
+    expect(card("off", { reminder })).toContain(reminder);
+    expect(card("off", { reminder })).not.toContain("a cada passo");
+    // no iPhone, o caminho até o app continua dito
+    expect(card("install", { reminder })).toContain("No iPhone");
+  });
   it("sem insistir quando não dá", () => {
     expect(card("hidden")).toBe("");
     expect(card("quiet")).toBe("");

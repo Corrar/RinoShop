@@ -166,6 +166,15 @@ describe("o cartão mudou?", () => {
     // sem resposta ainda (ou apagado): nada a atualizar
     expect(cardMoved(shown, {}, at("20:45"))).toBe(false);
   });
+  it("remarcado em outra tela: o cartão pede o horário novo", () => {
+    const booked = "2026-12-30|15:00";
+    const shown = [{ id: "a", status: "ACCEPTED", scheduledAhead: false, slot: booked }];
+    expect(cardMoved(shown, { a: snap({ status: "ACCEPTED", bookedSlot: booked }) })).toBe(false);
+    expect(cardMoved(shown, { a: snap({ status: "ACCEPTED", bookedSlot: "2026-12-31|09:00" }) })).toBe(true);
+    // pedido sem hora marcada, ou resposta de antes desta versão
+    expect(cardMoved([{ ...shown[0], slot: null }], { a: snap({ status: "ACCEPTED" }) })).toBe(false);
+    expect(cardMoved(shown, { a: snap({ status: "ACCEPTED" }) })).toBe(false);
+  });
   it("a palavra é a mesma da tela do pedido", () => {
     const o = snap({ status: "ACCEPTED", scheduledSlot: slot });
     expect(orderNowText(o, at("20:44"))).toBe("Agendado");

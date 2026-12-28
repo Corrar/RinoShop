@@ -1,4 +1,7 @@
 import { storeZone } from "@/lib/store-zone";
+import { parseCourse } from "@/lib/course";
+import { storeCourses } from "@/lib/courses-server";
+import { bagless, courseMonthly } from "@/components/site/store/course-text";
 import { parseBooking, serviceMinutes, timeBookingOn } from "@/lib/booking";
 import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
@@ -37,7 +40,7 @@ import { getStoreVehicles } from "@/lib/queries/vehicles";
 import { vehiclePriceText, visibleVehicles } from "@/lib/vehicles";
 import { StoreInstagram } from "@/components/site/store/instagram";
 import { cn, mapsLink, onlyDigits, splitTags, whatsappLink } from "@/lib/utils";
-import { categoryEmoji, productEmoji } from "@/lib/visuals";
+import { categoryEmoji, COURSE_EMOJI, productEmoji } from "@/lib/visuals";
 import { FOOD_CATEGORIES, storeKindOf } from "@/lib/verticals";
 import { Rail, SectionHeader } from "@/components/site/bits";
 import { StoreActions } from "@/components/site/store-actions";
@@ -87,7 +90,8 @@ export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promis
   const pid = typeof sp.produto === "string" ? sp.produto : null;
   const product = pid ? store.products.find((p) => p.id === pid) : undefined;
   if (product) {
-    const price = priceText(listPrice({ ...product, promoPrice: product.requiresPrescription ? null : product.promoPrice }));
+    const course = parseCourse(product.course);
+    const price = course ? courseMonthly(product.price) : priceText(listPrice({ ...product, promoPrice: product.requiresPrescription ? null : product.promoPrice }));
     const title = `${product.name} · ${price} — ${store.name}`;
     const text = cutText(oneLine(product.description) || `${product.name} · ${store.name}, em ${store.city}.`, 160);
     // a versão muda com o preço, a foto e o estoque: a imagem guardada na rede não fica velha
@@ -161,7 +165,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   if (!store) notFound();
 
   const source = parseSource(Array.isArray(sp.from) ? sp.from[0] : sp.from);
-  const [user, h, similar, menu, dist, orderCounts, portfolioRows, extraCategory, instagram, vehicleRows] = await Promise.all([
+  const [user, h, similar, menu, dist, orderCounts, portfolioRows, extraCategory, instagram, vehicleRows, courses] = await Promise.all([
     getCurrentUser(),
     headers(),
     getSimilarStores(store),
@@ -172,6 +176,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     store.extraCategoryId ? db.category.findUnique({ where: { id: store.extraCategoryId }, select: { slug: true } }) : null,
     getStoreInstagramSection(store.id),
     store.sellsVehicles ? getStoreVehicles(store.id) : [],
+    storeCourses(store.id),
   ]);
   const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
   const isServiceStore = kind === "service";
@@ -230,12 +235,12 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   // prêmio de produto sem escolha obrigatória: "Adicionar e usar" põe 1 direto na sacola
   const quickAddable = (id: string) => {
     const p = menu.find((m) => m.id === id);
-    if (!p) return false;
+    if (!p || courses[id]) return false;
     const { options, asks, measure } = views.get(id)!;
     return !measure && !options.some((g) => g.min > 0 && !g.fixed) && !parseQuestions(p.questions).some((q) => q.required) && !asks.length;
   };
-  // sem pedido pelo app ninguém junta selo (o prêmio já ganho segue valendo)
-  const canOrder = takesAppOrders(menu);
+  // sem pedido pelo app ninguém junta selo (o prêmio já ganho segue valendo). Curso não vira pedido
+  const canOrder = takesAppOrders(menu.filter((p) => !courses[p.id]));
   const loyalty =
     (loyaltyOn.enabled && canOrder) || (loyaltyCard?.rewards ?? 0) > 0
       ? {
@@ -290,7 +295,10 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   const waPhone = onlyDigits(store.whatsapp) ? store.whatsapp : null;
 
   // "Pedir orçamento": a mesma regra que createQuote confere no envio
+  // só cursos: a pessoa pede matrícula, e a página não fala de pedido, entrega nem orçamento
+  const school = !garage && !store.catalogOnRequest && menu.length > 0 && menu.every((p) => courses[p.id]);
   const quoteRequest =
+    !school &&
     acceptingNow(store) &&
     acceptsQuotes({
       kind,
@@ -303,6 +311,9 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
       priceTypes: [...menu.filter((p) => p.available), ...store.products].map((p) => p.priceType),
       hasProducts: menu.length > 0,
     });
+
+  const booking = parseBooking(store.booking);
+  const timeBooking = kind === "service" && timeBookingOn(booking, store.openingHours);
 
   const basics: StoreBasics = {
     id: store.id,
@@ -340,11 +351,12 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     kind: storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }),
     sweets: store.category.slug === "acai-e-doces",
     garage,
+    school,
     quoteRequest,
     serviceKind: store.serviceKind,
-    timeBooking:
-      storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service" &&
-      timeBookingOn(parseBooking(store.booking), store.openingHours),
+    timeBooking,
+    autoBooking: timeBooking && booking.auto === true,
+    changeHours: timeBooking ? (booking.changeHours ?? null) : null,
     payments: parsePayments(store.payments),
     pixEnabled: Boolean(store.pixKey),
     loggedIn: Boolean(user),
@@ -410,17 +422,19 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
       leadTimeDays: p.leadTimeDays,
       featured: p.featured && !p.requiresPrescription,
       topRank: topIds.includes(p.id) ? topIds.indexOf(p.id) + 1 : null,
-      emoji: productEmoji(p, store.category, store.serviceKind),
+      emoji: courses[p.id] ? COURSE_EMOJI : productEmoji(p, store.category, store.serviceKind),
       options: sale.options,
       ...(sale.gone.length ? { gone: sale.gone } : {}),
       combo: sale.parts.map(({ name, qty }) => ({ name, qty })),
       apart: sale.apart,
       windows: sale.windows,
       offHours: !onSaleAt(sale.windows, now, tz),
-      durationMin: isServiceStore ? serviceMinutes(p) : cleanDuration(p.durationMin),
+      // no curso, a duração da aula vai em `course`
+      durationMin: courses[p.id] ? null : isServiceStore ? serviceMinutes(p) : cleanDuration(p.durationMin),
       questions: parseQuestions(p.questions),
       asks: sale.asks,
       requiresPrescription: p.requiresPrescription,
+      ...(courses[p.id] ? { course: courses[p.id] } : {}),
     };
   });
 
@@ -438,14 +452,14 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     endsAt: c.endsAt ? c.endsAt.toISOString() : null,
   }));
 
-  const coverEmoji = categoryEmoji(store.category);
+  const coverEmoji = school ? COURSE_EMOJI : categoryEmoji(store.category);
   const extraEmojis = [...new Set(products.map((p) => p.emoji))].filter((e) => e !== coverEmoji).slice(0, 2);
 
-  const menuTitle = FOOD_CATEGORIES.has(store.category.slug) ? "Cardápio" : "Catálogo";
+  const menuTitle = school ? "Cursos" : FOOD_CATEGORIES.has(store.category.slug) ? "Cardápio" : "Catálogo";
   const loginHref = `/entrar?next=${encodeURIComponent(`/loja/${store.slug}`)}`;
 
   // sem nada para pôr na sacola: nem o aviso nem o painel lateral falam dela
-  const noBag = !garage && products.length === 0;
+  const noBag = !garage && bagless(products);
 
   const contactCard = (
     <div className="sticky top-[calc(var(--rs-header,72px)+16px)] rounded-[18px] bg-card shadow-float p-5">
@@ -529,13 +543,13 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
               />
             )}
 
-            {sp.ganhou === "1" && !returning && mine.some((c) => c.firstOrderOnly) && (
+            {!school && sp.ganhou === "1" && !returning && mine.some((c) => c.firstOrderOnly) && (
               <p role="status" className="mt-5 rounded-[14px] bg-mint-soft px-3.5 py-2.5 text-[13.5px] font-medium leading-snug text-mint">
                 Seu desconto está guardado aqui embaixo. Toque no cupom, aplique e monte seu pedido.
               </p>
             )}
-            <CouponStrip />
-            {invite && <ReferralCard offer={invite} className="mt-5" />}
+            {!school && <CouponStrip />}
+            {!school && invite && <ReferralCard offer={invite} className="mt-5" />}
 
             {store.sellsVehicles && <StoreVehicles vehicles={vehicles} siteUrl={siteUrl()} />}
 

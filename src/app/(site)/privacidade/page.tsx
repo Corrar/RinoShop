@@ -50,6 +50,11 @@ export default async function PrivacyPage() {
           apagada.
         </li>
         <li>
+          <b>Matrículas e aulas:</b> nome de quem vai estudar, seu WhatsApp, o recado, o curso, a turma, as aulas marcadas, as
+          faltas e a resposta da escola. Se você disser em que dias e horários pode fazer as aulas, a escola usa isso só para
+          marcar, e apagamos quando o pedido é recusado ou cancelado, ou quando as aulas terminam. Se quem vai estudar tem menos de 18 anos, quem pede é o responsável, e guardamos também o nome dele.
+        </li>
+        <li>
           <b>Localização (opcional):</b> só se você permitir. Ao tocar em &ldquo;Usar minha localização&rdquo; no endereço de
           entrega, o celular informa a posição exata (GPS), que usamos para achar a rua e o bairro e preencher o endereço. Com a
           permissão dada, o app também lê a posição ao mostrar as lojas, para dizer a que distância elas estão. Essa conta é
@@ -114,7 +119,8 @@ export default async function PrivacyPage() {
         <li>
           <b>Avisos no celular:</b> se você permitir as notificações, guardamos o endereço de entrega dos avisos que o seu
           navegador cria (um identificador do aparelho no serviço de notificações do Google, da Apple ou da Mozilla). Os avisos
-          de um pedido ou de um orçamento param quando ele termina. Com as notificações permitidas, guardamos também a loja e a
+          de um pedido, de um orçamento ou de uma matrícula param quando ele termina; se o serviço costuma se repetir, guardamos esse endereço por
+          mais uns dias, até o lembrete “Hora de voltar?” (no máximo 104 dias). Com as notificações permitidas, guardamos também a loja e a
           quantidade de itens da sacola que ficou esperando, por até 30 dias, para lembrar você dela.
         </li>
         <li>
@@ -138,7 +144,7 @@ export default async function PrivacyPage() {
 
       <h2>Para que usamos</h2>
       <ul>
-        <li>Enviar o seu pedido ou pedido de orçamento à loja escolhida e mostrar o andamento a você.</li>
+        <li>Enviar o seu pedido, orçamento ou matrícula à loja escolhida e mostrar o andamento a você.</li>
         <li>Manter sua conta, histórico, favoritas, cupons e cartões fidelidade.</li>
         <li>
           Dar o desconto de “Indique um amigo”: quem convida e quem aceita veem o primeiro nome um do outro, e a loja vê os dois.
@@ -171,6 +177,10 @@ export default async function PrivacyPage() {
         <li>
           Com a loja a que você pede orçamento: ela e o atendente dela veem o texto, as fotos, seu nome e seu WhatsApp para
           responder.
+        </li>
+        <li>
+          Com a escola em que você pede matrícula ou aula experimental: ela e o atendente dela veem esses dados para responder e
+          organizar as aulas.
         </li>
         <li>
           Com a agenda da loja: se a loja liga a agenda de atendimentos (Google Agenda ou link de agenda), os pedidos que ela
@@ -338,7 +348,10 @@ export default async function PrivacyPage() {
       <p>
         Enquanto sua conta estiver ativa e pelo tempo necessário para obrigações legais. Pedidos feitos sem conta ficam
         acessíveis só por quem tem o link do pedido. Pedidos de orçamento são apagados com as fotos depois de 90 dias sem
-        mudança; os aceitos, depois de 1 ano. Os prazos menores (IP, erros, localização, entrega) e os da rede de motoboys estão descritos acima.
+        mudança; os aceitos, depois de 1 ano. Matrículas recusadas ou canceladas e aulas experimentais são apagadas depois de 1
+        ano; os dias e horários em que você pode fazer as aulas saem antes, assim que o pedido termina. O pedido de matrícula
+        ainda sem resposta, ou na lista de espera, fica até a escola responder ou você cancelar, pela sua conta ou pelo link
+        do pedido. A matrícula de quem estuda ou já estudou fica com a escola até ela apagar ou você excluir a conta. Os prazos menores (IP, erros, localização, entrega) e os da rede de motoboys estão descritos acima.
         Depois que a conta é excluída, em alguns casos fica por 12 meses um{" "}
         <a href="#codigo" className="font-medium text-coral hover:underline">
           código que não mostra os seus dados
@@ -379,7 +392,7 @@ export default async function PrivacyPage() {
       <p>
         Você pode corrigir seus dados em Perfil, tirar pedidos do seu histórico em Meus pedidos e excluir a conta você
         mesmo em Perfil › Segurança (lojista também em Minha conta, no painel). Ao excluir, apagamos cadastro, favoritas,
-        avaliações, cartões fidelidade, pedidos de orçamento (com as fotos) e avisos no celular; os pedidos ficam no histórico da loja (obrigação fiscal e
+        avaliações, cartões fidelidade, pedidos de orçamento (com as fotos), matrículas e avisos no celular; os pedidos ficam no histórico da loja (obrigação fiscal e
         financeira), mas sem seu nome, telefone, endereço, observações e respostas. O perfil de motoboy também é
         apagado; os contratos fechados ficam cifrados até o prazo deles. Em alguns casos fica, por 12 meses, um{" "}
         <a href="#codigo" className="font-medium text-coral hover:underline">

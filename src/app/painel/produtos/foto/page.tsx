@@ -26,7 +26,7 @@ export default async function CadastrarPorFotoPage() {
     db.product.findMany({
       where: { storeId: store.id },
       orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
-      select: { id: true, name: true, section: true, price: true, promoPrice: true, priceType: true, options: true, measure: true, comboItems: true },
+      select: { id: true, name: true, section: true, price: true, promoPrice: true, priceType: true, options: true, measure: true, comboItems: true, course: true },
     }),
     db.addonGroup.findMany({ where: { storeId: store.id }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }] }),
   ]);

@@ -1,14 +1,14 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Boxes, FileText, Plus, Scale, Tag, TrendingUp, X } from "lucide-react";
-import type { ChargeMode } from "@/lib/charge-mode";
+import { Boxes, FileText, GraduationCap, Plus, Scale, Tag, TrendingUp, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MoneyInput } from "../fields";
+import type { Way } from "./course";
 
 /* Peças do cadastro "Como você cobra?" */
 
-export const MODE_ICON: Record<ChargeMode, ReactNode> = { qty: <Boxes />, measure: <Scale />, fixed: <Tag />, from: <TrendingUp />, quote: <FileText /> };
+export const MODE_ICON: Record<Way, ReactNode> = { qty: <Boxes />, measure: <Scale />, fixed: <Tag />, from: <TrendingUp />, quote: <FileText />, course: <GraduationCap /> };
 
 export const Block = ({ children, className, label }: { children: ReactNode; className?: string; label?: string }) => (
   <section aria-label={label} className={cn("grid scroll-mt-24 grid-cols-[minmax(0,1fr)] gap-3 rounded-[24px] bg-card p-4 shadow-float", className)}>
@@ -94,6 +94,20 @@ export function TwoWay({ options, value, onPick, label, tall }: { options: reado
     </div>
   );
 }
+
+/** Pergunta de sim ou não, com a chave à direita */
+export const SwitchRow = ({ title, hint, on, onChange }: { title: string; hint: ReactNode; on: boolean; onChange: (v: boolean) => void }) => (
+  <label className="flex cursor-pointer items-center gap-3">
+    <span className="min-w-0 flex-1">
+      <span className="block text-[14px] font-semibold text-ink">{title}</span>
+      <span className="mt-0.5 block text-[12.5px] leading-snug text-fg-2">{hint}</span>
+    </span>
+    <input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
+    <span aria-hidden className={cn("flex h-7 w-12 shrink-0 items-center rounded-full px-1 transition-colors peer-focus-visible:ring-4 peer-focus-visible:ring-ink/10", on ? "bg-ink" : "bg-raised")}>
+      <i className={cn("size-5 rounded-full bg-card shadow-key transition-transform", on && "translate-x-5")} />
+    </span>
+  </label>
+);
 
 /** Preço digitado, com o R$ mais perto do número para caber em linha */
 export function Price({ name, value, onChange, label, wrong, className, id }: { name: string; value: string; onChange: (v: string) => void; label?: string; wrong?: boolean; className?: string; id?: string }) {

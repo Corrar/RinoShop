@@ -55,6 +55,8 @@ export type SaleRow = {
   questions: unknown;
   comboItems: unknown;
   saleHours: unknown;
+  /** curso com mensalidade (null/ausente = não é) */
+  course?: unknown;
 };
 
 /** campos do Prisma para montar um SaleRow */
@@ -74,14 +76,16 @@ export const saleRowSelect = {
   questions: true,
   comboItems: true,
   saleHours: true,
+  course: true,
 } as const;
 
 /** Vendido por kg, medida ou quantidade: não entra em combo e não pode ser um */
 export const soldByAmount = (p: { measure?: unknown; options: unknown }) =>
   p.measure != null || (Array.isArray(p.options) && p.options.some((g) => g?.role === "pack"));
 
-/** Produto que pode entrar num combo: preço fechado, pronta entrega, sem receita, vendido por item e que não é outro combo */
-export const comboEligible = (p: Pick<SaleRow, "priceType" | "leadTimeDays" | "requiresPrescription" | "measure" | "options" | "questions" | "comboItems">) =>
+/** Produto que pode entrar num combo: preço fechado, pronta entrega, sem receita, vendido por item e que não é curso nem outro combo */
+export const comboEligible = (p: Pick<SaleRow, "priceType" | "leadTimeDays" | "requiresPrescription" | "measure" | "options" | "questions" | "comboItems" | "course">) =>
+  p.course == null &&
   cleanPriceType(p.priceType) === "FIXED" &&
   !soldByAmount(p) &&
   !p.leadTimeDays &&

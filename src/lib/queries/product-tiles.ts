@@ -56,6 +56,7 @@ export const tileSelect = {
   priceType: true,
   // preço zero com o valor no tamanho: mostra o tamanho mais barato (listPrice)
   options: true,
+  course: true,
   measure: true,
   // combo: some da vitrine quando falta um item (brokenCombos)
   comboItems: true,

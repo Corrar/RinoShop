@@ -2,7 +2,9 @@ import { storeZone } from "@/lib/store-zone";
 import { acceptingNow } from "@/lib/order-pause";
 import type { Metadata } from "next";
 import { requireMerchant } from "@/lib/auth";
+import { getEnrollmentDesk } from "@/lib/enrollments";
 import { getBoardOrder, getOrderBoard } from "@/lib/orders";
+import { enrollmentTab } from "@/lib/queries/enrollment-tab";
 import { getQuoteDesk } from "@/lib/queries/quote-desk";
 import { printStore } from "@/lib/printer/store";
 import { pushPublicKey } from "@/lib/push";
@@ -27,8 +29,8 @@ export default async function PainelPedidosPage(props: { searchParams: Promise<R
   const startTab = (["NEW", "ACCEPTED", "READY"] as const).find((s) => s === sp.aba);
   const now = new Date();
   const tz = storeZone(store.state);
-  const [orders, pushKey, gcal, couriers, quotes, hire, desk] = await Promise.all([
-    getOrderBoard(store.id), pushPublicKey(), googleCalendarStatus(store.id), listCouriers(store.id, now), getQuoteDesk(store.id), storeCanHire(store.id, now), deskDays(store.id, now),
+  const [orders, pushKey, gcal, couriers, quotes, hire, desk, enrollments, enrollTab] = await Promise.all([
+    getOrderBoard(store.id), pushPublicKey(), googleCalendarStatus(store.id), listCouriers(store.id, now), getQuoteDesk(store.id), storeCanHire(store.id, now), deskDays(store.id, now), getEnrollmentDesk(store.id), enrollmentTab(store.id),
   ]);
   const newCount = orders.filter((o) => o.status === "NEW").length;
   // só quem já está na porta: o resto do dia fica em Motoboys
@@ -40,7 +42,7 @@ export default async function PainelPedidosPage(props: { searchParams: Promise<R
   const renderedAt = now.getTime();
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
-      <OrdersHeader active="ao-vivo" newCount={newCount} newQuotes={quotes.newQuotes} />
+      <OrdersHeader active="ao-vivo" newCount={newCount} newQuotes={quotes.newQuotes} enrollments={enrollTab} />
       <DoorStrip days={atDoor} />
       {/* Google Agenda parou de receber: o lojista precisa saber aqui, onde ele trabalha, e não só nas configurações */}
       {gcal && (gcal.needsReconnect || gcal.failing) && (
@@ -71,6 +73,7 @@ export default async function PainelPedidosPage(props: { searchParams: Promise<R
         couriers={couriers}
         callCourier={hire.ok ? "/painel/motoboys/nova?agora=1" : undefined}
         quotes={quotes}
+        enrollments={enrollments}
         doors={atDoor.length}
       />
     </div>

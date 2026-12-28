@@ -8,7 +8,11 @@ import { z } from "zod";
 import { OrderError, cancelOrderByCustomer, claimOrderPix, isWatchingOrder, unwatchOrder, watchOrder } from "@/lib/orders";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { after } from "next/server";
-import { syncOrderToGoogle } from "@/lib/google-calendar-sync";
+import type { OrderStatus } from "@/lib/constants";
+import { removeDeletedOrderFromGoogle, syncOrderToGoogle } from "@/lib/google-calendar-sync";
+import { orderSlotText } from "@/lib/preferred-slot";
+import { queueReminder } from "@/lib/scheduled-queue";
+import { moveSlot, notifySlotMoved } from "@/lib/slot-move";
 import { notifyCourier, notifyCustomerCancelled, notifyPixClaimed, pushPublicKey } from "@/lib/push";
 
 export async function cancelMyOrder(orderId: string, token: string | null): Promise<{ ok: boolean; message: string }> {
@@ -29,6 +33,34 @@ export async function cancelMyOrder(orderId: string, token: string | null): Prom
   revalidatePath("/pedidos");
   revalidatePath(`/pedido/${orderId}`);
   return { ok: true, message: "Pedido cancelado. A loja foi avisada no painel." };
+}
+
+/** Troca o horário marcado, sozinho, dentro do prazo da loja (lib/slot-move.ts) */
+export async function moveMyOrder(orderId: string, token: string | null, slot: string, professionalId: string | null): Promise<{ ok: boolean; message: string; status?: OrderStatus }> {
+  if (!validId(orderId) || !validToken(token)) return { ok: false, message: "Pedido inválido." };
+  if (typeof slot !== "string" || slot.length > 24 || (professionalId != null && (typeof professionalId !== "string" || professionalId.length > 40)))
+    return { ok: false, message: "Escolha o dia e o horário." };
+  const user = await getCurrentUser();
+  const limit = await rateLimit(`order-move:${user?.id ?? (await clientIp())}`, 20, 60 * 60);
+  if (!limit.ok) return { ok: false, message: "Muitas tentativas. Tente daqui a pouco." };
+  try {
+    const { status, storeId, from, to, tz } = await moveSlot({ orderId, token: token ?? null, viewerId: user?.id ?? null, slot, professionalId: professionalId ?? null });
+    after(() =>
+      Promise.all([
+        notifySlotMoved(orderId, from),
+        // esperando a loja de novo: o horário antigo não pode continuar no Google Agenda dela
+        status === "ACCEPTED" ? syncOrderToGoogle(orderId) : removeDeletedOrderFromGoogle({ id: orderId, storeId, preferredSlot: from.slot }),
+        queueReminder(orderId),
+      ]).then(() => undefined),
+    );
+    revalidatePath("/pedidos");
+    revalidatePath(`/pedido/${orderId}`);
+    const when = orderSlotText({ preferredSlot: to.slot, professionalName: to.professional, tz });
+    return { ok: true, status, message: status === "ACCEPTED" ? `Pronto! Seu novo horário é ${when}.` : `Pedimos ${when}. A loja ainda vai confirmar.` };
+  } catch (e) {
+    if (e instanceof OrderError) return { ok: false, message: e.message };
+    throw e;
+  }
 }
 
 /** "Já paguei" do Pix da loja: só avisa a loja (uma vez); quem confirma é ela. `seen`: o valor na tela (null = a combinar) */

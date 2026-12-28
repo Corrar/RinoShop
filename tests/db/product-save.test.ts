@@ -102,6 +102,16 @@ describe("saveProduct: a equipe marcou Esgotado com a tela aberta", () => {
   });
 });
 
+it("saveProduct: 'costuma voltar' grava o prazo; tela sem o campo não mexe; vazio tira", async () => {
+  const days = async () => (await db.product.findUniqueOrThrow({ where: { id }, select: { returnDays: true } })).returnDays;
+  await save({ returnDays: "30" });
+  expect(await days()).toBe(30);
+  await save({});
+  expect(await days()).toBe(30);
+  await save({ returnDays: "" });
+  expect(await days()).toBeNull();
+});
+
 describe("saveProduct: seção em branco", () => {
   it("fica com o mesmo nome da planilha e da foto: Cardápio em loja de comida, Catálogo nas outras", async () => {
     const section = async () => (await db.product.findUniqueOrThrow({ where: { id }, select: { section: true } })).section;

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { pushSheetEntry } from "@/lib/sheet-history";
 import { holdSteps, listenSteps, newStepHold } from "@/lib/step-history";
 
 /** navegador de mentira: anda no histórico depois do código, uma ida de cada vez, e avisa quem escuta */
@@ -196,5 +197,31 @@ describe("Voltar do celular no cadastro da loja", () => {
     expect(readFileSync("src/components/admin/launch-flow.tsx", "utf8")).toContain("busy: pending, onBack: back })");
     // um ouvinte só, do começo ao fim: trocar a cada mudança perdia o Voltar
     expect(readFileSync("src/components/ui/use-step-back.ts", "utf8")).toContain("useEffect(() => listenSteps(hold.current), [])");
+  });
+});
+
+describe("folha que já abre junto com o formulário", () => {
+  it("fechar a folha não sai da página: a entrada é dela, não das etapas", () => {
+    const b = browser("/lista", "/curso");
+    // a folha das turmas abre antes de o formulário olhar o histórico
+    pushSheetEntry(b.win.history);
+    const hold = newStepHold();
+    holdSteps(hold, { step: 0, busy: false, onBack: () => {} }, b.win);
+    const stop = listenSteps(hold, b.win);
+    b.press();
+    expect(b.page()).toBe("/curso");
+    stop();
+  });
+  it("pergunta por cima da folha (apagar a turma): fechar as duas também não sai da página", () => {
+    const b = browser("/lista", "/curso");
+    const hold = newStepHold();
+    holdSteps(hold, { step: 0, busy: false, onBack: () => {} }, b.win);
+    const stop = listenSteps(hold, b.win);
+    pushSheetEntry(b.win.history);
+    pushSheetEntry(b.win.history);
+    b.press(); // respondeu a pergunta: a entrada dela sai
+    b.press(); // apagou: a folha fecha
+    expect(b.page()).toBe("/curso");
+    stop();
   });
 });

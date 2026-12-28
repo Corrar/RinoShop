@@ -1,3 +1,4 @@
+import { enrollPanelUrl } from "./enrollment";
 import { orderPanelUrl } from "./order-details";
 import { quotePanelUrl } from "./quote";
 
@@ -16,6 +17,9 @@ export type AttentionInput = {
   newQuotes: number;
   /** um deles: com um só, o toque já abre esse */
   quoteId: string | null;
+  /** pedidos de matrícula e de aula experimental sem resposta, e um deles */
+  newEnrollments?: number;
+  enrollmentId?: string | null;
   /** loja no ar sem nenhum item: o que ela cadastra (ver missingItems em store-readiness.ts) */
   noItems?: "produtos" | "serviços" | null;
   unanswered: number;
@@ -28,7 +32,7 @@ export type AttentionInput = {
   inApp: boolean;
 };
 
-export type AttentionKey = "pix" | "orcamento" | "vazia" | "avaliacoes" | "parados" | "esgotados" | "pagamento" | "fotos";
+export type AttentionKey = "pix" | "orcamento" | "matricula" | "vazia" | "avaliacoes" | "parados" | "esgotados" | "pagamento" | "fotos";
 export type AttentionItem = { key: AttentionKey; label: string; hint: string; href: string; urgent?: boolean };
 
 const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
@@ -47,6 +51,13 @@ export function attentionItems(c: AttentionInput): AttentionItem[] {
       label: `Responder ${many(c.newQuotes, "orçamento", "orçamentos")}`,
       hint: "O cliente espera seu preço e o prazo para decidir.",
       href: c.newQuotes === 1 && c.quoteId ? quotePanelUrl(c.quoteId) : "/painel/pedidos/orcamentos",
+      urgent: true,
+    },
+    (c.newEnrollments ?? 0) > 0 && {
+      key: "matricula",
+      label: `Responder ${many(c.newEnrollments!, "pedido de aluno", "pedidos de alunos")}`,
+      hint: "Quem quer estudar com você espera a confirmação.",
+      href: c.newEnrollments === 1 && c.enrollmentId ? enrollPanelUrl(c.enrollmentId) : "/painel/pedidos/matriculas",
       urgent: true,
     },
     c.noItems && {

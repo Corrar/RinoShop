@@ -8,6 +8,8 @@ import { showsStoreLink } from "@/lib/account-links";
 import { ownsActiveStore } from "@/lib/stores";
 import { visibleStoreWhere } from "@/lib/billing";
 import { db } from "@/lib/db";
+import { enrollRows } from "@/lib/enroll-rows";
+import { listMyEnrollments } from "@/lib/enrollments";
 import { relative } from "@/lib/format";
 import { zonedClock } from "@/lib/hours";
 import { storeZone } from "@/lib/store-zone";
@@ -15,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { logoutEverywhere } from "@/app/(auth)/actions";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { Mascot } from "@/components/brand/mascot";
+import { DeviceEnrollments, EnrollSection } from "@/components/site/enrollment/enroll-list";
 import { InstallCard } from "@/components/pwa/install-card";
 import { getUserLoyaltyCards } from "@/lib/loyalty-server";
 import { currentCity } from "@/lib/city";
@@ -33,6 +36,8 @@ import { network } from "@/lib/courier/gate";
 import { storePending } from "@/lib/courier/queries-store";
 import { leavingLines } from "@/components/painel/courier/leaving";
 import { savingsInsight } from "@/lib/order-history";
+import { isOver, nextHint } from "@/lib/my-agenda";
+import { myAgenda } from "@/lib/my-agenda-server";
 import { myCoupons } from "@/lib/referral";
 import { listSavedAddresses, MAX_SAVED_ADDRESSES } from "@/lib/saved-addresses";
 import { ThemePicker } from "@/components/theme/theme-picker";
@@ -78,7 +83,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
   const tab = profileTab(sp);
 
   const [visible, city] = await Promise.all([visibleStoreWhere(), currentCity()]);
-  const [favorites, reviewCount, orderCount, cards, offers, addresses, teams, gifts, completed] = await Promise.all([
+  const [favorites, reviewCount, orderCount, cards, offers, addresses, teams, gifts, completed, agenda] = await Promise.all([
     // só as que /favoritos mostra: loja que saiu do app não conta
     db.favorite.count({ where: { userId: user.id, store: visible } }),
     db.review.count({ where: { userId: user.id } }),
@@ -90,6 +95,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
     tab === "voce" ? myCoupons(user.id) : Promise.resolve([]),
     // só estes pedem nota em /pedidos
     tab === "voce" ? db.order.count({ where: { userId: user.id, hiddenAt: null, channel: "APP", status: "COMPLETED" } }) : Promise.resolve(0),
+    tab === "voce" ? myAgenda(user.id) : Promise.resolve([]),
   ]);
   // admin dono de loja (ex.: a loja de teste) também ganha o atalho para o painel do lojista
   const storeLink = showsStoreLink(user.role, user.role === "ADMIN" && (tab === "voce" || tab === "app") ? await ownsActiveStore(user.id) : user.role === "MERCHANT");
@@ -101,6 +107,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
   const leaving = tab === "seguranca" && courier ? await courierPending(courier.id, new Date()) : null;
   const shopLeaving = tab === "seguranca" && user.role === "MERCHANT" ? leavingLines(await storePending(user.id, new Date())) : [];
   const counts = { favorites, reviewCount, orderCount };
+  const now = new Date();
   const current = TABS.find((t) => t.key === tab)!;
 
   return (
@@ -133,7 +140,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
           )}
 
           <div key={tab} className="mt-3.5 grid grid-cols-[minmax(0,1fr)] gap-3 sm:mt-5 sm:gap-4 md:mt-6">
-            {tab === "voce" && <YouTab user={user} counts={counts} completed={completed} cards={cards} offers={{ list: offers, city: city.name }} addresses={addresses.length} teams={teams} gifts={gifts} storeLink={storeLink} courier={Boolean(courier)} />}
+            {tab === "voce" && <YouTab user={user} counts={counts} completed={completed} cards={cards} offers={{ list: offers, city: city.name }} addresses={addresses.length} teams={teams} gifts={gifts} storeLink={storeLink} courier={Boolean(courier)} agenda={agenda.some((i) => !isOver(i, now)) ? nextHint(agenda, now) : null} />}
             {tab === "dados" && (
               <Card className="rise">
                 <AccountForm name={user.name} email={user.email} phone={user.phone} />
@@ -190,7 +197,7 @@ async function ActivityTab({
   const when = since ? { createdAt: { gte: since } } : {};
 
   const storeSel = { id: true, name: true, slug: true, logoUrl: true, brandColor: true, category: { select: { name: true } } } as const;
-  const [groups, favStores, orders, reviews, avg] = await Promise.all([
+  const [groups, favStores, orders, reviews, avg, enrollments] = await Promise.all([
     por === "pedidos"
       ? db.order.groupBy({ by: ["storeId"], where: { userId: user.id, hiddenAt: null, status: { not: "CANCELLED" }, ...when }, _count: { _all: true } })
       : db.review.groupBy({ by: ["storeId"], where: { userId: user.id, ...when }, _count: { _all: true } }),
@@ -208,6 +215,7 @@ async function ActivityTab({
       select: { id: true, rating: true, comment: true, reply: true, createdAt: true, store: { select: storeSel } },
     }),
     db.review.aggregate({ where: { userId: user.id }, _avg: { rating: true } }),
+    listMyEnrollments(user.id),
   ]);
 
   // ranking de lojas
@@ -313,6 +321,8 @@ async function ActivityTab({
 
   return (
     <>
+      <EnrollSection title="Cursos e matrículas" rows={enrollRows(enrollments)} />
+      <DeviceEnrollments exclude={enrollments.map((e) => e.id)} title="Matrículas pedidas neste aparelho sem entrar na conta" />
       <Card
         className="rise"
         title="Onde você mais compra"

@@ -8,7 +8,7 @@ import { availability, hasAgenda, parseAgenda } from "@/lib/service-agenda";
 import { countSlots } from "@/lib/service-agenda-server";
 import { freeTimes, MAX_BOOKING_MINUTES as MAX_MINUTES, parseBooking, timeBookingOn } from "@/lib/booking";
 import { busyBlocks } from "@/lib/booking-server";
-import { slotDays } from "@/lib/preferred-slot";
+import { BOOKING_DAYS_AHEAD, slotDays } from "@/lib/preferred-slot";
 
 const noStore = { headers: { "Cache-Control": "no-store" } };
 
@@ -16,8 +16,8 @@ const noStore = { headers: { "Cache-Control": "no-store" } };
  * Vagas da agenda do prestador nos próximos dias, para o seletor da sacola.
  * Sem agenda (ou loja que não presta serviço): { agenda: false, days: [] } e o
  * cliente escolhe qualquer dia. O envio do pedido confere tudo de novo no servidor.
- * Agenda por período: { agenda: true, days: [{ day, label, periods: { MORNING, AFTERNOON, EVENING, ANY } }] }
- * Horário marcado (?min=<duração da sacola>&pro=<profissional>):
+ * Agenda por período (14 dias): { agenda: true, days: [{ day, label, periods: { MORNING, AFTERNOON, EVENING, ANY } }] }
+ * Horário marcado (?min=<duração da sacola>&pro=<profissional>), 60 dias seguidos, também os sem horário (times: []):
  *   { agenda: true, mode: "time", pros: [{ id, name }], days: [{ day, label, times: ["09:00", ...] }] }
  */
 export async function GET(req: Request, ctx: RouteContext<"/api/loja/[slug]/agenda">) {
@@ -40,7 +40,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/loja/[slug]/agen
     if (!minutes) return NextResponse.json({ agenda: false, mode: "time", pros, days: [] }, noStore);
     const pro = params.get("pro")?.slice(0, 40) || null;
     const busy = await busyBlocks(db, store.id, undefined, tz);
-    const days = slotDays(undefined, tz).map(({ day, label }) => ({
+    const days = slotDays(undefined, tz, BOOKING_DAYS_AHEAD).map(({ day, label }) => ({
       day,
       label,
       times:

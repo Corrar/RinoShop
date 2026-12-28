@@ -63,7 +63,8 @@ export function SiteSidebar({ user, categories }: { user: SiteUser; categories: 
       <div className="thin-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-8">
         <nav aria-label="Navegação principal" className="grid gap-px">
           {NAV.map((n) => {
-            const on = pathname.startsWith(n.href);
+            // a agenda é a de Pedidos vista em calendário
+            const on = pathname.startsWith(n.href) || (n.href === "/pedidos" && pathname === "/agenda");
             return (
               <Link
                 key={n.href}

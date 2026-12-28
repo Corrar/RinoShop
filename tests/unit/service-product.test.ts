@@ -27,6 +27,11 @@ describe("readServiceFields (formulário do serviço)", () => {
     expect(readServiceFields(form({ durationMin: "90" }), true).durationMin).toBe(90);
     expect(readServiceFields(form({ durationMin: "" }), true).durationMin).toBeNull();
   });
+  it("quando o cliente costuma voltar: só os prazos da lista", () => {
+    for (const d of ["15", "20", "30", "45", "60", "90"]) expect(readServiceFields(form({ returnDays: d }), true).returnDays).toBe(Number(d));
+    for (const d of ["", "0", "7", "31", "-15", "abc"]) expect(readServiceFields(form({ returnDays: d }), true).returnDays).toBeNull();
+    expect(readServiceFields(form({}), true)).not.toHaveProperty("returnDays");
+  });
 });
 
 import { readStoreServiceFields } from "@/lib/service-product";

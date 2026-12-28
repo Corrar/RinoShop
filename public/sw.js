@@ -99,10 +99,10 @@ const PAGE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 const SLOW_MS = 8000;
 const MAX_IMAGES = 250;
 
-const SAVED_PATH = /^\/(?:(?:buscar|cupons|favoritos|pedidos|perfil|ajuda)?|(?:categoria|loja|pedido|orcamento)\/[^/]+)$/;
+const SAVED_PATH = /^\/(?:(?:buscar|cupons|favoritos|pedidos|perfil|ajuda)?|(?:categoria|loja|pedido|orcamento|matricula)\/[^/]+)$/;
 const isSavedPath = (path) => SAVED_PATH.test(path);
-/** pedido e orçamento de quem não tem conta só abrem com o código do link (?t=) */
-const NEEDS_TOKEN = /^\/(?:pedido|orcamento)\//;
+/** pedido, orçamento e matrícula de quem não tem conta só abrem com o código do link (?t=) */
+const NEEDS_TOKEN = /^\/(?:pedido|orcamento|matricula)\//;
 const onlyParams = (url, ok) => [...url.searchParams.keys()].every((k) => ok.test(k));
 /** O nome da cópia é o endereço limpo. Dados da conta e endereços são telas do Perfil, cada uma com a sua */
 const pageKey = (url) => (url.pathname === "/perfil" && /^\?aba=(?:dados|enderecos)$/.test(url.search) ? url.pathname + url.search : url.pathname);
@@ -114,11 +114,11 @@ const isSavedUrl = (url) => pageKey(url) !== url.pathname || (isSavedPath(url.pa
  */
 const servesQuery = (url) =>
   pageKey(url) !== url.pathname ||
-  (/^\/(?:loja|pedido|orcamento)\//.test(url.pathname)
+  (/^\/(?:loja|pedido|orcamento|matricula)\//.test(url.pathname)
     ? !["pedido", "avaliar", "mudar", "nota"].some((k) => url.searchParams.has(k))
     : onlyParams(url, /^(?:app|conta|from|origem|intro|t|utm_\w+|fbclid|gclid)$/));
 /** o que muda rápido é guardado de novo antes */
-const freshFor = (path) => (/^\/(?:pedidos|pedido|orcamento)/.test(path) ? 2 : 30) * 60 * 1000;
+const freshFor = (path) => (/^\/(?:pedidos|pedido|orcamento|matricula)/.test(path) ? 2 : 30) * 60 * 1000;
 
 /** Uma gravação de cada vez: sair da conta no meio de uma não pode deixar página da conta antiga para trás */
 let queue = Promise.resolve();

@@ -1,6 +1,6 @@
 import { cutText } from "./cut-text";
 import { parseHours } from "./hours";
-import { listPrice } from "./list-price";
+import { isMonthly, listPrice } from "./list-price";
 import type { MeasureUnit } from "./measure";
 import type { ShownPrice } from "./price-type";
 import { onlyDigits } from "./utils";
@@ -21,6 +21,8 @@ type SeoProduct = {
   options?: unknown;
   /** por kg ou medida, como está no banco */
   measure?: unknown;
+  /** curso com mensalidade, como está no banco */
+  course?: unknown;
   imageUrl: string | null;
   section: string;
   requiresPrescription: boolean;
@@ -75,6 +77,10 @@ function offerPrice(shown: ShownPrice) {
   const price = shown.promoPrice != null && shown.promoPrice < shown.price ? shown.promoPrice : shown.price;
   const from = shown.priceType === "FROM";
   const max = !from && shown.max != null && shown.max > price ? shown.max : null;
+  if (isMonthly(shown)) {
+    if (!shown.price) return {};
+    return { priceSpecification: { "@type": "UnitPriceSpecification", price: reais(price), priceCurrency: "BRL", referenceQuantity: { "@type": "QuantitativeValue", value: 1, unitCode: "MON" } } };
+  }
   if (!shown.unit && !from) return { price: reais(price) };
   return {
     priceSpecification: {
@@ -120,8 +126,9 @@ export function storeJsonLd(store: SeoStore, base: string) {
   const menuItem = (p: SeoProduct) => {
     const shown = listPrice(p);
     return {
-      "@type": food ? "MenuItem" : "Product",
+      "@type": food ? "MenuItem" : p.course != null ? "Course" : "Product",
       name: p.name,
+      ...(p.course != null ? { provider: { "@type": "Organization", name: store.name, url } } : {}),
       ...(p.description ? { description: cutText(p.description, 300) } : {}),
       ...(p.imageUrl ? { image: abs(base, p.imageUrl) } : {}),
       // sob orçamento: sem preço para anunciar (R$ 0 pareceria grátis)

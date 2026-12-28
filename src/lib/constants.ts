@@ -119,7 +119,7 @@ export type EventType = (typeof EVENT_TYPES)[number];
  * refId do WHATSAPP_CLICK quando o WhatsApp abre para mandar um pedido ou orçamento feito no app: já conta
  * como pedido, não é contato com a loja. Botão novo que mande o pedido entra aqui.
  */
-export const ORDER_WHATSAPP_REFS = ["order", "order-auto", "quote"] as const;
+export const ORDER_WHATSAPP_REFS = ["order", "order-auto", "quote", "enroll"] as const;
 /** refId do "Perguntar sobre este item": é contato com a loja, então fica fora da lista acima */
 export const ITEM_ASK_REF = "item-ask";
 /** Filtro dos eventos para contar contatos. O `null` vai à parte: só com `notIn` o SQL descarta quem não tem refId */
@@ -189,11 +189,11 @@ export const ORDER_NEXT: Partial<Record<OrderStatus, OrderStatus>> = {
   READY: "COMPLETED",
 };
 
-/** Botão do próximo passo; em serviço, com as mesmas palavras que o cliente vê no pedido */
-export function orderNextLabel(status: string, mode?: string | null, service = false): string | null {
+/** Botão do próximo passo; em serviço, com as mesmas palavras que o cliente vê no pedido. `booked`: atendimento com dia ou hora marcada */
+export function orderNextLabel(status: string, mode?: string | null, service = false, booked = false): string | null {
   switch (status) {
     case "NEW":
-      return "Aceitar pedido";
+      return booked ? "Aceitar horário" : "Aceitar pedido";
     case "ACCEPTED":
       return orderStatusLabel("READY", mode, service);
     case "READY":
