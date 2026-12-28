@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import Link from "next/link";
-import { ArrowUpRight, Clock, Copy, Gift, Plus, RotateCcw, Ticket } from "lucide-react";
+import type { ReactNode } from "react";
+import { ArrowUpRight, BadgePercent, Clock, Copy, Gift, Plus, RotateCcw, Ticket } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { getStoreLimits } from "@/lib/billing";
 import { db } from "@/lib/db";
@@ -97,18 +98,16 @@ export default async function CuponsPage({ searchParams }: PageProps<"/painel/cu
         </div>
       )}
 
-      <Link href="/painel/cupons/indicacao" className={cn(SURFACE, "flex items-center gap-3.5 p-4 transition-shadow hover:shadow-[0_0_0_1px_var(--color-line-2)] sm:p-5")}>
-        <span className="grid size-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink text-ink">
-          <Gift className="size-[18px]" />
-        </span>
-        <span className="grid min-w-0 flex-1 leading-tight">
-          <b className="text-[16px] font-semibold text-ink">Indique um amigo</b>
-          <span className="mt-0.5 text-[13.5px] text-fg-2">
-            {store.referralEnabled ? "Ligado: seu cliente e o amigo ganham desconto." : "Seu cliente chama um amigo e os dois ganham desconto."}
-          </span>
-        </span>
-        <ArrowUpRight className="size-5 shrink-0 text-fg-3" />
-      </Link>
+      {/* outros jeitos de dar desconto */}
+      <div className="grid gap-3 md:grid-cols-2">
+        <OtherOffer href="/painel/promocoes" icon={<BadgePercent />} title="Promoção do dia" text="Desconto que entra sozinho na sacola, sem código." />
+        <OtherOffer
+          href="/painel/cupons/indicacao"
+          icon={<Gift />}
+          title="Indique um amigo"
+          text={store.referralEnabled ? "Ligado: seu cliente e o amigo ganham desconto." : "Seu cliente chama um amigo e os dois ganham desconto."}
+        />
+      </div>
 
       {rows.length === 0 ? (
         <EmptyCoupons models={ideas} />
@@ -207,6 +206,19 @@ export default async function CuponsPage({ searchParams }: PageProps<"/painel/cu
 }
 
 const SURFACE = "rounded-[28px] bg-card shadow-float";
+
+function OtherOffer({ href, icon, title, text }: { href: string; icon: ReactNode; title: string; text: string }) {
+  return (
+    <Link href={href} className={cn(SURFACE, "flex items-center gap-3.5 p-4 transition-shadow hover:shadow-[0_0_0_1px_var(--color-line-2)] sm:p-5")}>
+      <span className="grid size-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink text-ink [&_svg]:size-[18px]">{icon}</span>
+      <span className="grid min-w-0 flex-1 leading-tight">
+        <b className="text-[16px] font-semibold text-ink">{title}</b>
+        <span className="mt-0.5 text-[13.5px] text-fg-2">{text}</span>
+      </span>
+      <ArrowUpRight className="size-5 shrink-0 text-fg-3" />
+    </Link>
+  );
+}
 
 /** Botão em pílula: escuro (principal) ou contornado */
 function btn(kind: "dark" | "line") {

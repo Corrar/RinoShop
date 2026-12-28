@@ -33,6 +33,7 @@ import { Sheet, SheetHeader } from "@/components/site/store/sheet";
 import { useStorePage } from "./cart-context";
 import { CartLineRow, lineMaxQty, TotalsList } from "./cart-ui";
 import { weighVerb } from "@/components/site/store/by-amount";
+import { DealHint, DealSlotNote } from "@/components/site/store/deal-card";
 import type { DayAvailability } from "@/lib/service-agenda";
 import { rememberOrder, trackingHref } from "./my-orders";
 import { orderNumber } from "@/lib/constants";
@@ -246,6 +247,12 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
         : slotDayPick && slotOk
           ? `${slotDayPick}|${slotPeriod}`
           : null;
+  // promoção do dia: vale pelo dia e hora do pedido. Sem a sacola aberta, volta a valer a hora de agora
+  const { setDealSlot } = ctx;
+  useEffect(() => {
+    setDealSlot(preferredSlot);
+    return () => setDealSlot(null);
+  }, [preferredSlot, setDealSlot]);
   // horário livre, no local e com preço: entra confirmado, sem esperar a loja (o servidor confere no envio)
   const confirms = bagConfirms({ auto: store.autoBooking, timed: useTime, mode, leadDays, lines });
   const timeProName = useTime && timePro ? (timePros.find((p) => p.id === timePro)?.name ?? null) : null;
@@ -446,7 +453,8 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
     // mesma chave enquanto o servidor não confirmar: dois toques, ou o app fechado no meio do envio = um pedido
     const idemKey = pendingKey(store.id) || newKey();
     setPendingKey(store.id, idemKey);
-    const sentCoupon = couponToSend(ctx.cart?.coupon, { rewardApplied, unpriced });
+    // a promoção do dia não soma com cupom: ele fica na sacola para outro pedido
+    const sentCoupon = totals.deal ? null : couponToSend(ctx.cart?.coupon, { rewardApplied, unpriced });
     // a mensagem usa os itens como estão agora (antes de limpar a sacola)
     const paid = onlyQuote ? null : payment;
     const draft = { lines, totals, mode, payment: paid, changeFor: paid === "CASH" ? customer.changeFor : null };
@@ -693,6 +701,8 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
           >
             <Plus className="size-4" /> Adicionar mais itens
           </button>
+          {/* perto dos itens e do "Adicionar", onde dá para resolver */}
+          <DealHint confirm className="mt-1.5" />
         </Block>
 
         {/* loja fechada: a sacola fica guardada e o checkout só aparece quando ela abrir */}
@@ -728,6 +738,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
               }}
             />
             {scheduledSlot && <PickedSlot slot={scheduledSlot} tz={store.tz} at={at} />}
+            <DealSlotNote />
             {!closedNow && (
               <button type="button" onClick={() => setTimePick(null)} className="hit relative mt-2 inline-flex h-9 sm:h-10 items-center text-[13px] sm:text-[14px] font-semibold text-coral hover:underline">
                 A loja já abriu: pedir para agora
@@ -865,6 +876,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
             />
             {/* loja que não ligou nada na agenda: nada muda na sacola dela */}
             {timeOk && <PickedSlot slot={preferredSlot} tz={store.tz} at={at} minutes={bookMinutes} professional={timeProName} />}
+            <DealSlotNote />
             {(store.autoBooking || store.changeHours) && !timeFull && !timeLong && (
               <p className={cn("flex items-start gap-2 text-[12.5px] sm:text-[13px] leading-snug text-fg-2", timeOk ? "mt-2 px-1" : "mt-3")}>
                 {!timeOk && <CalendarCheck className={cn("mt-px size-4 shrink-0", confirms ? "text-mint" : "text-fg-3")} strokeWidth={2.2} aria-hidden />}
@@ -947,6 +959,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
                 })}
               </div>
             )}
+            <DealSlotNote />
           </Block>
         )}
 

@@ -96,7 +96,7 @@ function useCoupon(c: StoreCoupon) {
     apply() {
       const res = applyCoupon(c.code);
       track({ storeId: store.id, type: "COUPON_COPY", source: store.source, refId: c.id });
-      if (res.ok) toast(totals.count && !nothingPriced(lines) ? `${c.code} aplicado na sacola` : `${c.code} guardado. Ele vale quando a sacola tiver um item com preço.`, "ok");
+      if (res.ok) toast(totals.count && !nothingPriced(lines) ? (totals.deal ? `${c.code} na sacola. Vale o maior desconto: ele ou a promoção do dia.` : `${c.code} aplicado na sacola`) : `${c.code} guardado. Ele vale quando a sacola tiver um item com preço.`, "ok");
       return res;
     },
     remove() {
@@ -113,6 +113,8 @@ function CouponCardlet({ c, onOpen }: { c: StoreCoupon; onOpen: () => void }) {
   const applied = coupon?.id === c.id;
   // aplicado, mas ainda sem valer (falta o mínimo ou entrar na conta): a condição continua à vista
   const pending = applied && !totals.coupon?.valid;
+  // a promoção do dia desconta mais: o cupom fica para outro pedido
+  const held = applied && totals.heldCoupon === c.code;
   return (
     <button
       type="button"
@@ -130,7 +132,7 @@ function CouponCardlet({ c, onOpen }: { c: StoreCoupon; onOpen: () => void }) {
         <span className="line-clamp-2 text-[13px] font-semibold leading-[1.2] text-mint">{couponName(c, store.kind)}</span>
         <span className="sr-only">, </span>
         <span className={cn("mt-0.5 line-clamp-2 text-[11.5px] leading-tight", applied && !pending ? "font-semibold text-mint" : "text-fg-2")}>
-          {!applied ? shortRule(c) : !pending ? "Aplicado" : totals.count > 0 && totals.coupon?.needsLogin ? "Aplicado • falta entrar" : `Aplicado • ${shortRule(c).replace(/^./, (l) => l.toLowerCase())}`}
+          {!applied ? shortRule(c) : held ? "Guardado para outro pedido" : !pending ? "Aplicado" : totals.count > 0 && totals.coupon?.needsLogin ? "Aplicado • falta entrar" : `Aplicado • ${shortRule(c).replace(/^./, (l) => l.toLowerCase())}`}
         </span>
         <span className="sr-only">. {c.title}. Ver regras do cupom {c.code}</span>
       </span>

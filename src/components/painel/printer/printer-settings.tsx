@@ -81,6 +81,7 @@ function sampleOrder(products: SampleProduct[], tz: BoardOrder["tz"]): TicketOrd
     total: subtotal + 500,
     mode: "DELIVERY",
     couponCode: null,
+    dealTitle: null,
     gift: null,
     loyaltyDiscount: 0,
     customerName: "Cliente de exemplo",

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Tag } from "lucide-react";
+import { BadgePercent, Tag } from "lucide-react";
 import { StoreDistance } from "./store-distance";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import type { EventSource } from "@/lib/constants";
@@ -158,9 +158,10 @@ export function DeliveryLine({ store, className }: { store: StoreCardData; class
   );
 }
 
-/** Pílula verde "🏷 Cupom de R$ 8 disponível" */
-export function CouponPill({ store, className }: { store: StoreCardData; className?: string }) {
-  if (!store.couponCount) return null;
+/** Pílula verde: a promoção do dia ("Hoje: R$ 5 OFF") ou, sem ela, "Cupom de R$ 8 disponível" */
+export function OfferPill({ store, className }: { store: StoreCardData; className?: string }) {
+  if (!store.couponCount && !store.todayDeal) return null;
+  const Icon = store.todayDeal ? BadgePercent : Tag;
   return (
     <span
       className={cn(
@@ -169,8 +170,8 @@ export function CouponPill({ store, className }: { store: StoreCardData; classNa
         className,
       )}
     >
-      <Tag className="size-3 shrink-0 sm:size-3.5" strokeWidth={2} />
-      <span className="truncate">{couponPillText(store.topCoupon, store.couponCount, store.kind)}</span>
+      <Icon aria-hidden className="size-3 shrink-0 sm:size-3.5" strokeWidth={2} />
+      <span className="truncate">{store.todayDeal ?? couponPillText(store.topCoupon, store.couponCount, store.kind)}</span>
     </span>
   );
 }
@@ -199,10 +200,18 @@ export function StoreCard({
         href={storeHref(store.slug, sponsored ? "AD" : from)}
         className="press lift group relative flex h-full flex-col items-center rounded-[20px] bg-card px-1.5 pb-2.5 pt-3.5 text-center shadow-float sm:px-2.5 sm:pb-3 sm:pt-4"
       >
-        {store.topCoupon && (
+        {(store.todayDeal || store.topCoupon) && (
           <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-mint-soft py-[3px] pl-1.5 pr-2 text-[11px] font-semibold leading-none text-mint">
-            <Tag className="size-3" strokeWidth={2.2} />
-            {couponShort(store.topCoupon.discountType, store.topCoupon.discountValue, store.kind)}
+            {store.todayDeal ? <BadgePercent aria-hidden className="size-3" strokeWidth={2.2} /> : <Tag aria-hidden className="size-3" strokeWidth={2.2} />}
+            {store.todayDeal ? (
+              <>
+                {/* o cartão é estreito: na tela só o valor, no leitor a frase toda */}
+                <span aria-hidden>{store.todayDeal.replace(/^.*: | OFF$/g, "")}</span>
+                <span className="sr-only">{store.todayDeal}</span>
+              </>
+            ) : (
+              store.topCoupon && couponShort(store.topCoupon.discountType, store.topCoupon.discountValue, store.kind)
+            )}
           </span>
         )}
         {sponsored && <SponsoredTag className="absolute right-2 top-1.5 max-sm:text-[11px] sm:!text-[10px]" />}
@@ -247,7 +256,7 @@ export function StoreCard({
 
 /**
  * Linha estilo iFood (tela de busca): logo redondo (52px no celular, 64px no computador), nome, ★ • categoria •
- * bairro, tempo • taxa (Grátis em verde), pílula verde de cupom e coração.
+ * bairro, tempo • taxa (Grátis em verde), pílula verde da promoção do dia ou do cupom e coração.
  */
 export function StoreListRow({
   store,
@@ -294,11 +303,11 @@ export function StoreListRow({
             </div>
             <MetaLine store={store} />
             <DeliveryLine store={store} />
-            {(store.couponCount > 0 || sponsored || newTag) && (
+            {(store.couponCount > 0 || store.todayDeal || sponsored || newTag) && (
               <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:mt-1.5">
-                <CouponPill store={store} />
-                {/* uma etiqueta por vez: cupom vale mais que "novidade" */}
-                {newTag && !sponsored && !store.couponCount && (
+                <OfferPill store={store} />
+                {/* uma etiqueta por vez: promoção e cupom valem mais que "novidade" */}
+                {newTag && !sponsored && !store.couponCount && !store.todayDeal && (
                   <span className="text-[12px] font-medium leading-none text-lavender sm:text-[12.5px]">
                     Novidade
                   </span>

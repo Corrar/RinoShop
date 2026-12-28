@@ -21,7 +21,7 @@ import { ORDER_WAIT_ALERT_MIN, orderStatusLabel } from "@/lib/constants";
 import { date, elapsedText, money } from "@/lib/format";
 import { closedByHours, openState } from "@/lib/hours";
 import { itemPriceText, orderTotalText, priceEstimate, showsSubtotal } from "@/lib/price-type";
-import { orderDeliveryText, orderDiscounts, quoteOnly } from "@/lib/cart";
+import { discountLabel, orderDeliveryText, orderDiscounts, quoteOnly } from "@/lib/cart";
 import { cn, whatsappLink } from "@/lib/utils";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { WhatsAppIcon } from "@/components/site/icons";
@@ -119,6 +119,7 @@ type OrderView = {
   deliveryCharged: number | null;
   total: number;
   couponCode: string | null;
+  dealTitle?: string | null;
   customerName: string;
   address: string;
   reference: string;
@@ -614,7 +615,7 @@ export function OrderTracker({
         </ul>
         <dl className="mt-4 grid gap-1.5 border-t border-line pt-3 text-[12.5px] sm:text-[13.5px]">
           {showsSubtotal(order.subtotal, priceEstimate(order.items.map((i) => i.priceType))) && <Row label="Subtotal" value={money(order.subtotal)} />}
-          {off.items > 0 && <Row label={`Desconto${order.couponCode ? ` (${order.couponCode})` : ""}`} value={`-${money(off.items)}`} tone="mint" />}
+          {off.items > 0 && <Row label={discountLabel(order)} value={`-${money(off.items)}`} tone="mint" />}
           {off.loyalty > 0 && <Row label="Prêmio do cartão fidelidade" value={`-${money(off.loyalty)}`} tone="mint" />}
           {delivery && <Row label={order.service ? "Deslocamento" : "Entrega"} value={orderDeliveryText(order, off.delivery, order.couponCode)} />}
           <Row label="Total" value={orderTotalText(order)} strong />

@@ -2,6 +2,7 @@ import "server-only";
 
 import { publicStoreGeo, type Point } from "@/lib/distance";
 import { bagWhere } from "./app-orders";
+import { activeDealWhere, dealSelect, usableDeals } from "./deals";
 import { cache } from "react";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -13,6 +14,8 @@ import { freeDelivery, storeFeeRange, type FeeRange } from "@/lib/delivery-text"
 import { closedByHours, openNow, openState } from "@/lib/hours";
 import { acceptingNow, resumeText } from "@/lib/order-pause";
 import { storeZone } from "@/lib/store-zone";
+import type { Deal } from "@/lib/deal";
+import { todayDealText } from "@/lib/deal-today";
 import { storeKindOf, type StoreKind } from "@/lib/verticals";
 import { brokenCombos } from "@/lib/combo-server";
 import { EVENT_SOURCES, type AdType, type EventSource } from "@/lib/constants";
@@ -75,6 +78,8 @@ export type StoreCardData = {
   tags: string[];
   /** melhor cupom ativo (para o selo da linha/card) */
   topCoupon: { discountType: string; discountValue: number } | null;
+  /** promoção do dia que vale hoje, para a linha verde: "Hoje: R$ 5 OFF" */
+  todayDeal: string | null;
   /** ponto da loja, arredondado (~100 m), só com endereço público: "1,2 km" no cartão */
   geo: Point | null;
 };
@@ -150,6 +155,8 @@ export function storeCardSelect(now = new Date()) {
     address: true,
     latitude: true,
     longitude: true,
+    // as ligadas, de qualquer dia: a de hoje é escolhida na leitura (o cartão fica guardado em cache)
+    deals: { where: activeDealWhere, select: dealSelect },
     _count: { select: { coupons: { where: activeCouponWhere(now) }, products: { where: { available: true } } } },
   } satisfies Prisma.StoreSelect;
 }
@@ -171,7 +178,12 @@ export function storeCardSelectFull(now = new Date()) {
   } satisfies Prisma.StoreSelect;
 }
 
-export type StoreCardRow = Prisma.StoreGetPayload<{ select: ReturnType<typeof storeCardSelect> }>;
+type FullCardRow = Prisma.StoreGetPayload<{ select: ReturnType<typeof storeCardSelect> }>;
+export type StoreCardRow = Omit<FullCardRow, "deals"> & Partial<Pick<FullCardRow, "deals">>;
+
+/** A promoção de hoje na linha verde; com os pedidos pausados não há como usar */
+const cardDeal = (deals: readonly Deal[], row: Pick<StoreCardRow, "openingHours" | "state">, paused: boolean, now: Date) =>
+  paused || !deals.length ? null : todayDealText(deals, { openingHours: row.openingHours, tz: storeZone(row.state) }, now);
 
 type CardExtras = {
   tags?: string;
@@ -215,6 +227,7 @@ export function toStoreCard(row: StoreCardRow & CardExtras, now = new Date()): S
     kind: storeKindOf({ categorySlug: row.category.slug, offersServices: row.offersServices }),
     tags: splitTags(row.tags),
     topCoupon: row.coupons ? bestCoupon(row.coupons.filter(couponHasUses)) : null,
+    todayDeal: cardDeal(usableDeals(row.deals ?? []), row, paused, now),
     geo: publicStoreGeo(row),
   };
 }
@@ -374,13 +387,19 @@ async function loadCategories(city: ServedCity): Promise<CategoryWithCount[]> {
  */
 export const getAllStoreCards = cache(async (where?: Prisma.StoreWhereInput): Promise<StoreCardData[]> => {
   const city = await currentCity();
-  return where ? loadStoreCards(city, where) : cityStoreCards(city);
+  return where ? (await loadStoreCards(city, where)).map((c) => c.card) : cityStoreCards(city);
 });
 
 /** Os cartões das lojas de uma cidade, mesmo que não seja a escolhida no app */
-export const cityStoreCards = (city: ServedCity) => memo(`store-cards:${city.slug}`, () => loadStoreCards(city));
+export async function cityStoreCards(city: ServedCity): Promise<StoreCardData[]> {
+  const cards = await memo(`store-cards:${city.slug}`, () => loadStoreCards(city));
+  const now = new Date();
+  // a promoção do dia vira à meia-noite, e não quando o cache vencer
+  return cards.map(({ card, deals, clock }) => (deals.length ? { ...card, todayDeal: cardDeal(deals, clock, card.paused, now) } : card));
+}
 
-async function loadStoreCards(city: ServedCity, where?: Prisma.StoreWhereInput): Promise<StoreCardData[]> {
+/** `deals` e `clock`: o que falta para refazer a promoção do dia na leitura */
+async function loadStoreCards(city: ServedCity, where?: Prisma.StoreWhereInput): Promise<{ card: StoreCardData; deals: Deal[]; clock: Pick<StoreCardRow, "openingHours" | "state"> }[]> {
   const now = new Date();
   const visible = await listingStoreWhere(city);
   const rows = await db.store.findMany({
@@ -389,7 +408,7 @@ async function loadStoreCards(city: ServedCity, where?: Prisma.StoreWhereInput):
     orderBy: [{ ratingAvg: "desc" }, { ratingCount: "desc" }],
     take: 500,
   });
-  return rows.map((r) => toStoreCard(r, now));
+  return rows.map((r) => ({ card: toStoreCard(r, now), deals: usableDeals(r.deals), clock: { openingHours: r.openingHours, state: r.state } }));
 }
 
 export type StoreSort = "relevancia" | "avaliacao" | "nome" | "rapida" | "taxa";
@@ -473,7 +492,7 @@ export function popularTags(stores: StoreCardData[], take = 10): { tag: string; 
 /** Ranking "bom para mostrar": verificada, aberta e bem avaliada sobem */
 export function storeQuality(s: StoreCardData) {
   return (
-    s.ratingAvg * Math.log2(2 + s.ratingCount) + (s.verified ? 1.2 : 0) + (openNow(s) ? 1.5 : 0) + (s.couponCount ? 0.6 : 0)
+    s.ratingAvg * Math.log2(2 + s.ratingCount) + (s.verified ? 1.2 : 0) + (openNow(s) ? 1.5 : 0) + (s.couponCount || s.todayDeal ? 0.6 : 0)
   );
 }
 
@@ -609,6 +628,7 @@ export const getStorePage = cache(async (slug: string) => {
       category: { select: { id: true, slug: true, name: true, color: true, icon: true } },
       products: { where: { available: true }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
       coupons: { where: activeCouponWhere(now), orderBy: { endsAt: "asc" } },
+      deals: { where: { active: true }, orderBy: { createdAt: "asc" } },
       reviews: {
         // oculta pela moderação não aparece
         where: { hiddenAt: null },

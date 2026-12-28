@@ -20,7 +20,7 @@ import { money } from "@/lib/format";
 import { itemPriceText, orderTotalText, priceEstimate, showsSubtotal } from "@/lib/price-type";
 import { byWeight, canReweigh, openValueText, optionPriceText } from "@/lib/weigh-view";
 import { needsWeighing } from "@/lib/measure";
-import { orderDeliveryText, orderDiscounts } from "@/lib/cart";
+import { discountLabel, orderDeliveryText, orderDiscounts } from "@/lib/cart";
 import { cn, whatsappLink } from "@/lib/utils";
 import { askText, confirmedText } from "@/lib/handoff-text";
 import { WhatsAppIcon } from "@/components/site/icons";
@@ -459,7 +459,7 @@ export function OrderDialog({
             </ul>
             <dl className="mt-3 grid gap-1 border-t border-line pt-2.5 text-[13.5px]">
               {showsSubtotal(o.subtotal, priceEstimate(o.items.map((i) => i.priceType))) && <Line label="Subtotal" value={money(o.subtotal)} />}
-              {off.items > 0 && <Line label={`Desconto${o.couponCode ? ` (${o.couponCode})` : ""}`} value={`-${money(off.items)}`} />}
+              {off.items > 0 && <Line label={discountLabel(o)} value={`-${money(off.items)}`} />}
               {off.loyalty > 0 && <Line label="Prêmio do cartão fidelidade" value={`-${money(off.loyalty)}`} />}
               {o.mode === "DELIVERY" && <Line label={service ? "Deslocamento" : "Entrega"} value={orderDeliveryText(o, off.delivery, o.couponCode)} />}
               {o.gift && <Line label={`Brinde${o.couponCode ? ` (${o.couponCode})` : ""}`} value={o.gift} />}

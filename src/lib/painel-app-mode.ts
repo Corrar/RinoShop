@@ -30,6 +30,7 @@ export function painelCreateActions(inApp: boolean, garage = false): { href: str
   return [
     ...(garage ? [{ href: "/painel/veiculos/novo", label: "Novo veículo", description: "Fotos, preço e se aceita troca" }] : []),
     { href: "/painel/produtos/novo", label: "Novo produto", description: "Foto, preço e descrição" },
+    { href: "/painel/promocoes/novo", label: "Promoção do dia", description: "Desconto que entra sozinho na sacola" },
     { href: "/painel/cupons/novo", label: "Novo cupom", description: "Desconto para atrair clientes" },
     ...(inApp ? [] : [{ href: "/painel/destaques/novo", label: "Novo destaque", description: "Apareça primeiro no app" }]),
     { href: "/painel/divulgar", label: "Divulgar loja", description: "QR code, status e link" },

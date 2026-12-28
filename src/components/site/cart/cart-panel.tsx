@@ -13,6 +13,7 @@ import { quoteOnly } from "@/lib/cart";
 import { cn } from "@/lib/utils";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { weighVerb } from "@/components/site/store/by-amount";
+import { DealHint } from "@/components/site/store/deal-card";
 import { useStorePage } from "./cart-context";
 import { CartLineRow, lineMaxQty, TotalsList } from "./cart-ui";
 import { useLandBounce, useLandedValue } from "./use-cart-land";
@@ -108,6 +109,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
                 </span>
               </p>
             )}
+            <DealHint className="mb-3" />
             <TotalsList totals={totals} mode={mode} kind={store.kind} feeHint={feeHint} weigh={weighVerb(lines)} compact />
             <button
               type="button"

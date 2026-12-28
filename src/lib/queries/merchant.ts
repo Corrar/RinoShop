@@ -370,6 +370,9 @@ export type OrderInsights = {
   pickup: number;
   withCoupon: number;
   coupons: { code: string; count: number }[];
+  /** pedidos em que a promoção do dia entrou (pelo nome gravado no pedido) */
+  withDeal: number;
+  deals: { title: string; count: number }[];
   byHour: number[];
   byWeekday: number[];
   top: {
@@ -392,6 +395,7 @@ export type OrderInsights = {
     total: number;
     mode: string | null;
     couponCode: string | null;
+    dealTitle: string | null;
     deliveryPending: boolean;
   }[];
 };
@@ -422,6 +426,7 @@ export async function getOrderInsights(storeId: string, days: number | null, tz:
         total: true,
         mode: true,
         couponCode: true,
+        dealTitle: true,
         deliveryCharged: true,
         createdAt: true,
       },
@@ -456,11 +461,13 @@ export async function getOrderInsights(storeId: string, days: number | null, tz:
   // itens e valores (pedidos de quem tem conta)
   const perProduct = new Map<string, { name: string; qty: number; revenue: number; orders: number; unit: MeasureUnit | null; amount: number }>();
   const couponCount = new Map<string, number>();
+  const dealCount = new Map<string, number>();
   let revenue = 0;
   let items = 0;
   let delivery = 0;
   let pickup = 0;
   let withCoupon = 0;
+  let withDeal = 0;
   const parsed = orders.map((o) => {
     const list = readOrderItems(o.items);
     revenue += o.total;
@@ -470,6 +477,10 @@ export async function getOrderInsights(storeId: string, days: number | null, tz:
     if (o.couponCode) {
       withCoupon++;
       couponCount.set(o.couponCode, (couponCount.get(o.couponCode) ?? 0) + 1);
+    }
+    if (o.dealTitle) {
+      withDeal++;
+      dealCount.set(o.dealTitle, (dealCount.get(o.dealTitle) ?? 0) + 1);
     }
     const seen = new Set<string>();
     for (const it of list) {
@@ -529,6 +540,8 @@ export async function getOrderInsights(storeId: string, days: number | null, tz:
     pickup,
     withCoupon,
     coupons: [...couponCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([code, count]) => ({ code, count })),
+    withDeal,
+    deals: [...dealCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([title, count]) => ({ title, count })),
     byHour,
     byWeekday,
     top: ranked,
@@ -541,6 +554,7 @@ export async function getOrderInsights(storeId: string, days: number | null, tz:
       total: o.total,
       mode: o.mode,
       couponCode: o.couponCode,
+      dealTitle: o.dealTitle,
       deliveryPending: o.mode === "DELIVERY" && o.deliveryCharged == null,
     })),
   };

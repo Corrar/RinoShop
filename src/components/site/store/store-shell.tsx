@@ -3,6 +3,7 @@
 import { useId, type ReactNode } from "react";
 import { Check, Info, ShoppingBag } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { Deal } from "@/lib/deal";
 import { StorePageProvider, useStorePage, type ReorderInput } from "@/components/site/cart/cart-context";
 import { CartBar, CartBarSpacer } from "@/components/site/cart/cart-bar";
 import { CartSheet } from "@/components/site/cart/cart-sheet";
@@ -30,6 +31,7 @@ export function StoreShell({
   store,
   products,
   coupons,
+  deals,
   info,
   tags,
   reorder,
@@ -38,13 +40,15 @@ export function StoreShell({
   store: StoreBasics;
   products: MenuProduct[];
   coupons: StoreCoupon[];
+  /** promoções do dia ligadas (as de hoje e as dos outros dias) */
+  deals: Deal[];
   info: StoreInfoData;
   tags: string[];
   reorder?: ReorderInput | null;
   children: ReactNode;
 }) {
   return (
-    <StorePageProvider store={store} products={products} coupons={coupons} reorder={reorder}>
+    <StorePageProvider store={store} products={products} coupons={coupons} deals={deals} reorder={reorder}>
       <style href="rs-store-page" precedence="default">
         {CSS}
       </style>

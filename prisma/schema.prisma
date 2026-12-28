@@ -230,6 +230,7 @@ model Store {
   products             Product[]
   addonGroups          AddonGroup[]
   coupons              Coupon[]
+  deals                StoreDeal[]
   googleCalendar       StoreGoogleCalendar?
   whatsappApi          StoreWhatsApp?
   whatsappContacts     WhatsAppContact[]
@@ -456,6 +457,39 @@ model Coupon {
   @@unique([storeId, code])
   @@index([storeId])
   @@index([userId])
+}
+
+/// Promoção do dia: desconto que entra sozinho na sacola nos dias que a loja escolheu (sem código)
+model StoreDeal {
+  id            String   @id @default(cuid())
+  storeId       String
+  title         String
+  description   String   @default("")
+  /// arte da promoção, mostrada na página da loja nos dias em que vale
+  imageUrl      String?
+  /// dias da semana [0 = domingo … 6]; vazio = só entre startDay e endDay
+  days          Json     @default("[]")
+  /// "AAAA-MM-DD" no relógio da loja; só um dia = os dois iguais
+  startDay      String?
+  endDay        String?
+  /// "HH:MM"; from igual a to = o dia todo
+  from          String   @default("00:00")
+  to            String   @default("00:00")
+  /// nomes de seções e ids de produtos que participam; os dois vazios = loja toda
+  sections      Json     @default("[]")
+  productIds    Json     @default("[]")
+  minQty        Int      @default(1)
+  /// desconto em reais: repete a cada minQty itens
+  each          Boolean  @default(false)
+  discountType  String   @default("FIXED") // PERCENT | FIXED
+  discountValue Int // % ou centavos
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  store  Store   @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  orders Order[]
+
+  @@index([storeId])
 }
 
 /// "Indique um amigo": o link de um cliente em uma loja
@@ -859,6 +893,9 @@ model Order {
   /// título do brinde no momento do pedido (cupom GIFT): apagar ou editar o cupom depois não tira o brinde da comanda
   giftTitle          String?
   couponId           String?
+  /// promoção do dia que deu o desconto nos itens; o nome é copiado (editar ou apagar depois não muda o pedido)
+  dealId             String?
+  dealTitle          String?
   /// desconto do prêmio do cartão fidelidade (centavos, já somado em `discount`); 0 = sem prêmio
   loyaltyDiscount    Int         @default(0)
   /// este pedido já deu selo no cartão (não conta duas vezes)
@@ -922,6 +959,7 @@ model Order {
   // Restrict: apagar a loja de vez não leva os pedidos junto (use a exclusão lógica)
   store   Store          @relation(fields: [storeId], references: [id], onDelete: Restrict)
   coupon  Coupon?        @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  deal    StoreDeal?     @relation(fields: [dealId], references: [id], onDelete: SetNull)
   courier StoreStaff?    @relation(fields: [courierId], references: [id], onDelete: SetNull)
   lines   OrderItem[]
   review  Review?
@@ -937,6 +975,7 @@ model Order {
   @@unique([storeId, number])
   @@index([courierId, status])
   @@index([couponId, customerPhone])
+  @@index([dealId])
   @@index([userId, createdAt])
   @@index([storeId, createdAt])
   @@index([storeId, channel, status])

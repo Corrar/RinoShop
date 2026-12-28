@@ -11,6 +11,7 @@ import {
 import { parseSlot, slotText } from "./preferred-slot";
 import type { StoreZone } from "@/lib/store-zone";
 import { missingChoice, type ChoiceAsk } from "./choice-ask";
+import { bestDeal, type Deal } from "./deal";
 import { ANSWER_MAX, answerLabel, cleanAnswers, type Answered, type ServiceQuestion } from "./service-questions";
 
 /* ==========================================================================
@@ -261,6 +262,8 @@ export type CartProduct = {
   windows?: SaleWindow[];
   /** adicionais que acabaram: já saíram de `options`, servem só para a sacola dizer o nome */
   gone?: GoneChoice[];
+  /** seção do cardápio (a promoção do dia pode valer só para uma) */
+  section?: string | null;
 };
 export type GoneChoice = Pick<OptionChoice, "id" | "name" | "was">;
 
@@ -312,6 +315,8 @@ export type CartLine = StoredLine & {
   durationMin?: number | null;
   /** só vende em alguns dias ou horários */
   windows?: SaleWindow[];
+  /** seção do cardápio, para a promoção do dia */
+  section?: string;
 };
 
 export type CartCoupon = {
@@ -623,6 +628,7 @@ export function resolveLines(stored: StoredLine[], products: Map<string, CartPro
       ...(changed ? { needsAmount: true } : {}),
       ...(p.durationMin ? { durationMin: p.durationMin } : {}),
       ...(p.windows?.length ? { windows: p.windows } : {}),
+      ...(p.section?.trim() ? { section: p.section } : {}),
     });
   }
   return out;
@@ -775,8 +781,14 @@ export const couponAfterSend = (current: string | null, sent: string | null | un
 export type CartTotals = {
   count: number;
   subtotal: number;
-  /** desconto do cupom nos itens */
+  /** desconto nos itens: do cupom ou da promoção do dia (nunca os dois) */
   discount: number;
+  /** promoção do dia que entrou nesta sacola */
+  deal: { id: string; title: string; discount: number } | null;
+  /** cupom que ficou de fora porque a promoção desconta mais: não é gasto */
+  heldCoupon: string | null;
+  /** o cupom de fora ainda não vale (falta entrar na conta, o mínimo…): o motivo; null = a promoção desconta mais */
+  heldReason: string | null;
   /** desconto do prêmio do cartão fidelidade (não soma com cupom) */
   loyaltyDiscount: number;
   /** prêmio pedido: OK = vale; NEEDS_PRODUCT = falta o produto na sacola; UNAVAILABLE = produto sumiu. null = sem prêmio */
@@ -893,6 +905,8 @@ export function computeTotals(input: {
   returning?: boolean;
   /** cupons de uso único que o cliente já usou nesta loja */
   usedCoupons?: readonly string[];
+  /** promoções do dia que valem agora (dealLive); entra a que desconta mais */
+  deals?: readonly Deal[];
 }): CartTotals {
   const count = itemCount(input.lines);
   const subtotal = subtotalOf(input.lines);
@@ -902,14 +916,18 @@ export function computeTotals(input: {
     : null;
   const rewardStatus = prize?.status ?? null;
   // prêmio que não vale neste pedido (falta o produto, produto sumiu) não derruba o cupom
-  const coupon = input.coupon && rewardStatus !== "OK" ? evaluateCoupon(input.coupon, { subtotal, mode: input.mode, deliveryFee, guest: input.guest, returning: input.returning, usedCoupons: input.usedCoupons, hasItems: count > 0, feePending: input.feePending }) : null;
+  const asked = input.coupon && rewardStatus !== "OK" ? evaluateCoupon(input.coupon, { subtotal, mode: input.mode, deliveryFee, guest: input.guest, returning: input.returning, usedCoupons: input.usedCoupons, hasItems: count > 0, feePending: input.feePending }) : null;
   const loyaltyDiscount = rewardStatus === "OK" ? (prize?.discount ?? 0) : 0;
-  const discount = coupon?.valid ? coupon.discount : 0;
+  // a promoção não soma com prêmio nem com cupom. Cupom de brinde não tem valor para comparar: a pessoa escolheu, fica ele
+  const best = rewardStatus === "OK" || (asked?.valid && asked.gift) ? null : bestDeal(input.deals ?? [], input.lines);
+  const deal = best && best.saves >= (asked?.valid ? asked.discount + asked.deliveryDiscount : 0) ? { id: best.deal.id, title: best.deal.title, discount: best.saves } : null;
+  const coupon = deal ? null : asked;
+  const discount = deal ? deal.discount : coupon?.valid ? coupon.discount : 0;
   const deliveryDiscount = coupon?.valid ? Math.min(coupon.deliveryDiscount, deliveryFee ?? 0) : 0;
   const deliveryCharged = deliveryFee == null ? null : Math.max(0, deliveryFee - deliveryDiscount);
   const total = Math.max(0, subtotal - discount - loyaltyDiscount) + (deliveryCharged ?? 0);
   const estimate = priceEstimate(input.lines.map((l) => l.priceType));
-  return { count, subtotal, discount, loyaltyDiscount, rewardStatus, deliveryFee, deliveryDiscount, deliveryCharged, total, coupon, estimate };
+  return { count, subtotal, discount, deal, heldCoupon: deal && asked ? asked.code : null, heldReason: deal && asked && !asked.valid ? asked.reason : null, loyaltyDiscount, rewardStatus, deliveryFee, deliveryDiscount, deliveryCharged, total, coupon, estimate };
 }
 
 /* ------------------------------ mensagem (WhatsApp) ------------------------------ */
@@ -1003,6 +1021,7 @@ export function buildOrderMessage(input: OrderMessageInput): string {
   out.push("");
   if (showsSubtotal(t.subtotal, t.estimate)) out.push(`Subtotal: ${brl(t.subtotal)}`);
   if (t.coupon?.valid && t.discount > 0) out.push(`Desconto (cupom ${t.coupon.code}): -${brl(t.discount)}`);
+  if (t.deal) out.push(`Promoção ${plain(t.deal.title)}: -${brl(t.deal.discount)}`);
   if (t.loyaltyDiscount > 0) out.push(`Prêmio do cartão fidelidade: -${brl(t.loyaltyDiscount)}`);
   const feeLabel = o.kind === "service" ? "Taxa de deslocamento" : "Taxa de entrega";
   if (o.mode === "DELIVERY") {
@@ -1166,6 +1185,10 @@ export function orderDiscounts(o: {
   const loyalty = Math.max(0, Math.min(o.loyaltyDiscount ?? 0, onItems));
   return { items: onItems - loyalty, loyalty, delivery: Math.max(0, o.discount - onItems) };
 }
+
+/** Nome da linha do desconto nos itens de um pedido já feito */
+export const discountLabel = (o: { dealTitle?: string | null; couponCode?: string | null }) =>
+  o.dealTitle ? `Promoção: ${o.dealTitle}` : o.couponCode ? `Desconto (${o.couponCode})` : "Desconto";
 
 /** Texto da linha de entrega de um pedido já feito */
 export function orderDeliveryText(o: { deliveryCharged: number | null }, deliveryDiscount: number, couponCode: string | null) {

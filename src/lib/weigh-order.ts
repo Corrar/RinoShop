@@ -19,17 +19,18 @@ export const soldByText = (unit: MeasureUnit) => `por ${UNIT[unit].short.slice(1
  * O desconto combinado na hora do pedido, para refazer a conta depois de pesar: `pct`% dos itens, até `max`.
  * Fica gravado no pedido porque a loja pode mudar ou apagar o cupom no meio do caminho.
  * Valor fixo (cupom em reais, prêmio em reais ou produto) é 100% até o valor dele.
+ * `except`: centavos do pedido que ficam fora da conta (itens que não participam da promoção do dia).
  */
-export type AgreedOff = { pct: number; max?: number };
+export type AgreedOff = { pct: number; max?: number; except?: number };
 
 export function readAgreedOff(raw: unknown): AgreedOff | null {
   const o = raw as Record<string, unknown> | null;
   if (!o || typeof o !== "object" || typeof o.pct !== "number" || !(o.pct >= 0 && o.pct <= 100)) return null;
-  return { pct: o.pct, ...(typeof o.max === "number" && o.max >= 0 ? { max: o.max } : {}) };
+  return { pct: o.pct, ...(typeof o.max === "number" && o.max >= 0 ? { max: o.max } : {}), ...(typeof o.except === "number" && o.except > 0 ? { except: o.except } : {}) };
 }
 
 /** Quanto este desconto tira de `subtotal` (a mesma conta do cupom e do prêmio) */
-export const agreedOffValue = (off: AgreedOff, subtotal: number) => Math.max(0, Math.min(subtotal, Math.round((subtotal * off.pct) / 100), off.max ?? Infinity));
+export const agreedOffValue = (off: AgreedOff, subtotal: number) => Math.max(0, Math.min(subtotal, Math.round((Math.max(0, subtotal - (off.except ?? 0)) * off.pct) / 100), off.max ?? Infinity));
 
 type Money = { subtotal: number; discount: number; loyaltyDiscount: number; deliveryCharged: number | null; total: number };
 

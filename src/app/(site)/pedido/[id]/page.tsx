@@ -85,6 +85,7 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
           slotMinutes: order.slotMinutes,
           professionalName: order.professionalName,
           couponCode: order.couponCode,
+          dealTitle: order.dealTitle,
           customerName: order.customerName,
           address: order.address,
           reference: order.reference,

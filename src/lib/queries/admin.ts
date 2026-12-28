@@ -428,7 +428,7 @@ export async function getStoreDetail(id: string, now: Date = new Date()) {
         include: { adProduct: { select: { name: true, type: true } }, transactions: { where: { status: "PAID" }, select: { amount: true } } },
       },
       transactions: { orderBy: { createdAt: "desc" }, take: 12 },
-      _count: { select: { products: true, vehicles: true, coupons: { where: { userId: null } }, reviews: true, favorites: true } },
+      _count: { select: { products: true, vehicles: true, coupons: { where: { userId: null } }, deals: true, reviews: true, favorites: true } },
     },
   });
   if (!store) return null;

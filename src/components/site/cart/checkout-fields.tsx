@@ -7,6 +7,7 @@ import { Bike, Check, Gift, Plus, Store as StoreIcon, TicketPercent, X } from "l
 import { ItemArt } from "@/components/site/item-art";
 import { StampRow } from "@/components/site/loyalty/stamp-card";
 import { couponHeadline, deliveryQuote, hoodKey, type FulfillmentMode } from "@/lib/cart";
+import { bestDeal } from "@/lib/deal";
 import { continueCartHref } from "@/lib/cart-reminder-rules";
 import { money } from "@/lib/format";
 import { needsWeighing } from "@/lib/measure";
@@ -122,6 +123,10 @@ export function CouponBlock() {
   const [code, setCode] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const r = totals.coupon;
+  // a promoção do dia desconta mais: o cupom não entra neste pedido nem é gasto
+  const held = coupon !== null && totals.heldCoupon === coupon.code;
+  // de fora porque falta entrar na conta: pode até descontar mais que a promoção
+  const heldLogin = held && Boolean(totals.heldReason) && store.loggedIn === false && Boolean(coupon.oncePerCustomer || coupon.firstOrderOnly);
 
   function apply(c: string, couponId?: string) {
     const res = applyCoupon(c);
@@ -138,10 +143,10 @@ export function CouponBlock() {
         <div
           className={cn(
             "flex items-center gap-3 rounded-[8px] border p-3",
-            r?.valid ? "border-mint bg-mint-soft" : "border-amber bg-amber-soft",
+            held ? "border-line-2 bg-card" : r?.valid ? "border-mint bg-mint-soft" : "border-amber bg-amber-soft",
           )}
         >
-          <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", r?.valid ? "bg-mint text-white" : "theme-light bg-amber text-ink")}>
+          <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", held ? "bg-sunken text-fg-2" : r?.valid ? "bg-mint text-white" : "theme-light bg-amber text-ink")}>
             <TicketPercent className="size-4 sm:size-[18px]" />
           </span>
           <div className="min-w-0 flex-1 leading-tight">
@@ -149,8 +154,10 @@ export function CouponBlock() {
               <span className="tracking-[.03em]">{coupon.code}</span>
               <span className="text-fg-2"> · {couponHeadline(coupon, store.kind)}</span>
             </p>
-            <p className={cn("mt-0.5 text-[12px]", r?.valid ? "text-mint" : "text-amber-deep")}>
-              {r?.valid
+            <p className={cn("mt-0.5 text-[12px]", held ? "leading-snug text-fg-2" : r?.valid ? "text-mint" : "text-amber-deep")}>
+              {held
+                ? (totals.heldReason ?? "Não soma com a promoção de hoje. Fica guardado para outro pedido.")
+                : r?.valid
                 ? r.discount > 0
                   ? `Você economiza ${savedText(lines, r.discount, coupon.discountType === "PERCENT")} no pedido`
                   : r.deliveryDiscount > 0
@@ -162,7 +169,7 @@ export function CouponBlock() {
                   ? "Não soma com o prêmio do cartão fidelidade. Fica guardado para outro pedido."
                   : r?.reason}
             </p>
-            {r?.needsLogin && !reward.applied && (
+            {(r?.needsLogin || heldLogin) && !reward.applied && (
               <Link
                 href={`/entrar?next=${encodeURIComponent(continueCartHref(store.slug))}`}
                 className="mt-1.5 inline-flex text-[12.5px] sm:text-[13px] font-semibold text-ink underline underline-offset-2"
@@ -386,10 +393,11 @@ export function NeighborhoodField({ value, onChange, error }: { value: string; o
  * sem prêmio, quanto falta e se este pedido vale selo.
  */
 export function LoyaltyBlock() {
-  const { store, reward, totals, coupon, add, openProduct, productsById, lines } = useStorePage();
+  const { store, reward, totals, coupon, add, openProduct, productsById, lines, deals = [] } = useStorePage();
   const loyalty = store.loyalty;
   if (!loyalty || loyalty.isOwner) return null;
   const { rules, card, rewardProduct: prize, label } = loyalty;
+  const alone = coupon ? " · não soma com cupom" : bestDeal(deals, lines) ? " · não soma com a promoção" : "";
 
   if (reward.available && reward.status === "UNAVAILABLE")
     return (
@@ -418,7 +426,7 @@ export function LoyaltyBlock() {
         <span className="min-w-0 flex-1 leading-tight">
           <span className="block text-[14px] sm:text-[14.5px] font-semibold text-ink">Seu prêmio: 1 {prize.name}</span>
           <span className="mt-0.5 block text-[12px] sm:text-[12.5px] text-fg-2">
-            Grátis neste pedido{coupon ? " · não soma com cupom" : ""}
+            Grátis neste pedido{alone}
           </span>
         </span>
         <button
@@ -453,7 +461,7 @@ export function LoyaltyBlock() {
             <span className="block text-[14px] sm:text-[14.5px] font-semibold">Usar prêmio do cartão: {label}</span>
             <span className={cn("mt-0.5 block text-[12px] sm:text-[12.5px]", reward.on ? "text-on-ink/70" : "text-fg-2")}>
               {reward.on ? `Você economiza ${saved} nos itens` : `Economize ${saved} neste pedido`}
-              {coupon ? " · não soma com cupom" : ""}
+              {alone}
             </span>
           </span>
           <span

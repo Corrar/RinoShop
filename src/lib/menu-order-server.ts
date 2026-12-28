@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { cleanSectionName, renumber } from "@/lib/menu-order";
+import { cleanSectionName, followRenamedSections, renumber } from "@/lib/menu-order";
 
 /** bem acima de qualquer cardápio real; só barra requisição abusiva */
 export const MAX_ORDER_IDS = 5000;
@@ -31,6 +31,9 @@ export async function saveMenuOrderFor(storeId: string, ids: string[], edits: Me
   return db.$transaction(async (tx) => {
     // trava a loja: cadastro de produto e outra gravação de ordem ao mesmo tempo esperam a vez
     await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${storeId} FOR UPDATE`;
+    // promoção do dia que vale para uma seção: precisa saber onde cada produto estava
+    const deals = renames.length ? (await tx.storeDeal.findMany({ where: { storeId }, select: { id: true, sections: true } })).filter((d) => Array.isArray(d.sections) && d.sections.length) : [];
+    const was = deals.length ? await tx.product.findMany({ where: { storeId }, select: { id: true, section: true } }) : [];
     if (renames.length)
       await tx.$executeRaw`
         UPDATE "Product" AS p SET "section" = v.section
@@ -45,6 +48,14 @@ export async function saveMenuOrderFor(storeId: string, ids: string[], edits: Me
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
       select: { id: true, section: true, sortOrder: true },
     });
+    if (deals.length) {
+      const now = new Map(current.map((p) => [p.id, p.section]));
+      const moves = was.map((p) => ({ before: p.section, after: now.get(p.id) ?? p.section }));
+      for (const d of deals) {
+        const sections = followRenamedSections(d.sections as string[], moves);
+        if (sections) await tx.storeDeal.update({ where: { id: d.id }, data: { sections } });
+      }
+    }
     const next = renumber(current, ids);
     if (next.length)
       await tx.$executeRaw`

@@ -359,9 +359,9 @@ function runSearch(idx: SearchIndex, query: string, opts: SearchOptions, now: Da
   let list = scored;
   const fullCount = n >= 2 ? scored.filter((s) => s.coverage === 1).length : 0;
   if (fullCount >= 3) list = scored.filter((s) => s.coverage === 1);
-  // só "promoção", "ofertas", "barato": quem tem item em promoção ou cupom, se houver alguém
+  // só "promoção", "ofertas", "barato": quem tem item em promoção, promoção do dia ou cupom, se houver alguém
   if (n === 0 && intents.cheap) {
-    const deals = scored.filter((s) => s.doc.hasPromo || s.card.couponCount > 0);
+    const deals = scored.filter((s) => s.doc.hasPromo || s.card.couponCount > 0 || s.card.todayDeal);
     if (deals.length) list = deals;
   }
 

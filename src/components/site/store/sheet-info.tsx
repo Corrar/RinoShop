@@ -10,7 +10,8 @@ import { daysText } from "@/lib/made-to-order";
 import { shownPrice } from "@/lib/price-type";
 import { saleText } from "@/lib/sale-hours";
 import { cn } from "@/lib/utils";
-import { PriceTag } from "./product-bits";
+import { dealFor } from "./deal-view";
+import { DealTag, PriceTag } from "./product-bits";
 import { servesUpTo } from "./store-tag";
 import type { MenuProduct } from "./types";
 
@@ -53,6 +54,7 @@ export function ProductInfo({
   /** aviso da loja (fechada, pausada): antes das escolhas, para ninguém montar o pedido à toa */
   children?: ReactNode;
 }) {
+  const { todayDeals } = useStorePage();
   const quote = p.priceType === "QUOTE";
   const serves = servesUpTo(p.serves);
   const saves = comboSaves(p);
@@ -66,6 +68,7 @@ export function ProductInfo({
       {serves && <p className="mt-2 text-[14.5px] text-fg">{serves}</p>}
       <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <PriceTag {...shownPrice(p)} size="lg" />
+        <DealTag deal={dealFor(p, todayDeals)} className="py-1!" />
         {timeText && (
           <span className="inline-flex items-center gap-1 text-[13.5px] font-medium text-fg-2">
             <Clock className="size-4" strokeWidth={2.2} aria-hidden /> {timeText}

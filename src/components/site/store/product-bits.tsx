@@ -1,5 +1,5 @@
 /* eslint-disable @next/next/no-img-element */
-import { Minus, Plus, Trash2 } from "lucide-react";
+import { BadgePercent, Minus, Plus, Trash2 } from "lucide-react";
 import { unitPrice } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { UNIT, type MeasureUnit } from "@/lib/measure";
@@ -7,6 +7,8 @@ import { promoLabel, promoOf, referenceText } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
 import { Emoji } from "@/components/brand/emoji";
 import { UploadedImage } from "@/components/ui/uploaded-image";
+import type { Deal } from "@/lib/deal";
+import { dealTag } from "./deal-view";
 
 /* Peças visuais do cardápio (sem estado; servem a server e client components) */
 
@@ -71,6 +73,17 @@ export function OffBadge({ label, className }: { label: string; className?: stri
       )}
     >
       {label}
+    </span>
+  );
+}
+
+/** Item da promoção do dia: "Leve 2: R$ 5 OFF" */
+export function DealTag({ deal, className }: { deal: Deal | null; className?: string }) {
+  if (!deal) return null;
+  return (
+    <span className={cn("inline-flex w-fit items-center gap-1 rounded-[6px] bg-coral-soft px-1.5 py-[3px] text-[11px] font-semibold leading-none text-coral-deep sm:text-[12px]", className)}>
+      <BadgePercent className="size-3.5 shrink-0" strokeWidth={2.2} aria-hidden />
+      {dealTag(deal)}
     </span>
   );
 }

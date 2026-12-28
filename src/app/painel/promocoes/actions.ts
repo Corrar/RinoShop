@@ -1,0 +1,97 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { checked, formToObject, invalid, type ActionState } from "@/components/painel/action-state";
+import { dealOver, dealSchema, dealState, type DealSaved } from "@/components/painel/deal-utils";
+import { requireMerchant } from "@/lib/auth";
+import { visibleStoreWhere } from "@/lib/billing";
+import { db } from "@/lib/db";
+import { MAX_DEALS, parseDeal } from "@/lib/deal";
+import { dealItemWhere } from "@/lib/deal-items";
+import { slotDay } from "@/lib/preferred-slot";
+import { lockStore } from "@/lib/product-import-save";
+import { revalidatePath } from "@/lib/public-cache";
+import { storeZone } from "@/lib/store-zone";
+import { normalize } from "@/lib/utils";
+
+/** A promoção, só se for da loja de quem está no painel */
+async function ownedDeal(id: string) {
+  const { store } = await requireMerchant();
+  const deal = typeof id === "string" && id ? await db.storeDeal.findFirst({ where: { id, storeId: store.id } }) : null;
+  return { store, deal };
+}
+
+function revalidate(slug: string) {
+  revalidatePath("/painel/promocoes");
+  revalidatePath("/painel");
+  revalidatePath(`/loja/${slug}`);
+}
+
+const wrong = (field: string, message: string): ActionState => ({ ok: false, message, errors: { [field]: [message] } });
+
+export async function saveDeal(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const id = String(fd.get("id") ?? "");
+  const { store, deal: existing } = await ownedDeal(id);
+  if (id && !existing) return { ok: false, message: "Promoção não encontrada." };
+  const tz = storeZone(store.state);
+  const now = new Date();
+  const parsed = dealSchema(slotDay(now, 0, tz)).safeParse(formToObject(fd));
+  if (!parsed.success) return invalid(parsed.error);
+  const data = parsed.data;
+  // hoje, num horário que já acabou: nasceria terminada
+  if (dealOver(parseDeal({ id, ...data }), now, tz, store.openingHours)) return wrong(checked(fd, "timed") ? "from" : "day", "Esse horário já passou hoje. Escolha outro.");
+
+  const res = await db.$transaction(async (tx): Promise<ActionState> => {
+    // com a loja travada: a contagem não passa do limite e a seção não muda de nome no meio
+    await lockStore(tx, store.id);
+    if (data.sections.length) {
+      const names = (await tx.product.findMany({ where: dealItemWhere(store.id), distinct: ["section"], select: { section: true } })).map((p) => p.section.trim()).filter(Boolean);
+      const real = data.sections.map((s) => names.find((n) => normalize(n) === normalize(s)));
+      const lost = data.sections.filter((_, i) => !real[i]);
+      if (lost.length) return wrong("sections", `A seção ${lost[0].slice(0, 40)} não existe mais. Escolha outra.`);
+      data.sections = [...new Set(real as string[])];
+    }
+    if (data.productIds.length && (await tx.product.count({ where: { ...dealItemWhere(store.id), id: { in: data.productIds } } })) !== data.productIds.length)
+      return wrong("productIds", "Um dos itens não está mais na sua loja. Confira a lista.");
+    if (existing) {
+      // apagada em outra aba enquanto esta estava aberta
+      const { count } = await tx.storeDeal.updateMany({ where: { id: existing.id, storeId: store.id }, data });
+      return count ? null : { ok: false, message: "Promoção não encontrada." };
+    }
+    if ((await tx.storeDeal.count({ where: { storeId: store.id } })) >= MAX_DEALS)
+      return { ok: false, message: `Você já tem ${MAX_DEALS} promoções. Apague uma antiga para criar outra.` };
+    await tx.storeDeal.create({ data: { ...data, storeId: store.id } });
+    return null;
+  });
+  if (res) return res;
+
+  revalidate(store.slug);
+  let key: DealSaved = existing ? (existing.active ? "editada" : "pausada") : "marcada";
+  if (!existing) {
+    const seen = (await db.store.count({ where: { AND: [await visibleStoreWhere(), { id: store.id, isTest: false }] } })) > 0;
+    if (!seen) key = "criada";
+    else if (dealState(parseDeal({ id, ...data }), true, now, tz, store.openingHours).key === "LIVE") key = "nova";
+  }
+  redirect(`/painel/promocoes?salvo=${key}`);
+}
+
+/** Liga ou pausa. `next`: o estado desejado (dois toques rápidos não se anulam) */
+export async function setDealActive(id: string, next: boolean): Promise<{ ok: boolean; message?: string }> {
+  const { store, deal } = await ownedDeal(id);
+  if (!deal) return { ok: false, message: "Promoção não encontrada." };
+  const active = next === true;
+  if (active && dealOver(parseDeal(deal), new Date(), storeZone(store.state), store.openingHours)) return { ok: false, message: "Essa promoção já terminou. Edite e escolha outro dia." };
+  if (active === deal.active) return { ok: true };
+  await db.storeDeal.updateMany({ where: { id: deal.id, storeId: store.id }, data: { active } });
+  revalidate(store.slug);
+  return { ok: true };
+}
+
+/** Apaga de vez. Os pedidos feitos com ela guardam o nome e o desconto */
+export async function deleteDeal(id: string) {
+  const { store, deal } = await ownedDeal(id);
+  if (!deal) return { ok: false, message: "Promoção não encontrada." };
+  await db.storeDeal.deleteMany({ where: { id: deal.id, storeId: store.id } });
+  revalidate(store.slug);
+  redirect("/painel/promocoes?salvo=apagada");
+}

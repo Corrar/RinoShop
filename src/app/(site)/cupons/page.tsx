@@ -2,6 +2,8 @@ import { currentCity } from "@/lib/city";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getActiveCoupons, getCategories, type CouponCardData } from "@/lib/queries/public";
+import { getDealsToday } from "@/lib/queries/deals";
+import { TodayDeals } from "@/components/site/today-deals";
 import { CouponCard, CouponSpotlight, endsSoon } from "@/components/site/coupon-card";
 import { CategoryChips } from "@/components/site/category-grid";
 import { chip } from "@/components/site/bits";
@@ -11,7 +13,7 @@ import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "Cupons ativos",
-  description: "Todos os cupons de desconto ativos das lojas da Região, num só lugar.",
+  description: "Os cupons ativos e as promoções do dia das lojas da Região, num só lugar.",
   alternates: { canonical: "/cupons" },
 };
 
@@ -37,12 +39,15 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
   const sp = await props.searchParams;
   const categoria = typeof sp.categoria === "string" && sp.categoria ? sp.categoria : null;
   const tipo = TYPES.find((t) => t.key === sp.tipo) ?? null;
-  const [inCategory, all, categories, city] = await Promise.all([
+  const [inCategory, all, categories, city, today] = await Promise.all([
     getActiveCoupons(200, categoria ?? undefined),
     categoria ? getActiveCoupons(500) : Promise.resolve(null),
     getCategories(),
     currentCity(),
+    getDealsToday(),
   ]);
+  // o tipo (frete, brinde…) é de cupom: com ele escolhido, só cupom na tela
+  const deals = tipo ? [] : today.filter((d) => !categoria || d.store.categorySlugs.includes(categoria));
   const everything = all ?? inCategory;
   const coupons = tipo ? inCategory.filter(tipo.test) : inCategory;
   // principal e segunda categoria, como no filtro; a escolhida pelo link sempre aparece marcada
@@ -56,6 +61,9 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
   const best = [...everything].sort((a, b) => weight(b) - weight(a))[0];
   const spotlight = !filtered && everything.length >= 3 && best && weight(best) > 0 ? best : null;
   const grid = spotlight ? coupons.filter((c) => c.id !== spotlight.id) : coupons;
+
+  // promoção sem cupom nenhum: a página não diz que está vazia
+  const showList = grid.length > 0 || deals.length === 0;
 
   const href = (patch: { tipo?: string | null; categoria?: string | null }) => {
     const qs = new URLSearchParams();
@@ -75,13 +83,17 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
           id="cupons-title"
           className="mx-auto text-[21px] font-bold leading-[1.15] tracking-[-0.04em] text-muted sm:max-w-[18ch] sm:text-[34px] sm:leading-[1.02] sm:tracking-[-0.05em] md:mt-6 md:text-[52px]"
         >
-          Cupons para <span className="text-ink">economizar</span> na Região.
+          {today.length === 0 ? "Cupons" : everything.length === 0 ? "Promoções" : "Promoções e cupons"} para <span className="text-ink">economizar</span> na Região.
         </h1>
         <p className="mx-auto mt-1 max-w-[42ch] text-[13px] text-fg-2 sm:mt-3 sm:text-[14px] md:text-[15px]">
           {everything.length > 0 ? (
             <>
               <b className="font-semibold text-ink">{everything.length}</b> {everything.length === 1 ? "cupom ativo" : "cupons ativos"} em{" "}
               <b className="font-semibold text-ink">{stores}</b> {stores === 1 ? "loja" : "lojas"} de {city.name}. Copie e use na sacola.
+            </>
+          ) : today.length > 0 ? (
+            <>
+              <b className="font-semibold text-ink">{today.length}</b> {today.length === 1 ? "promoção" : "promoções"} hoje em {city.name}.
             </>
           ) : (
             "Os cupons das lojas da Região ficam aqui."
@@ -116,6 +128,8 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
         )}
       </section>
 
+      <TodayDeals deals={deals} className="rise mt-4 sm:mt-7 md:mt-10" />
+
       {/* DESTAQUE + COMO USAR */}
       {spotlight && (
         <section className="rise mt-3 grid gap-3 sm:mt-6 md:mt-10 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]" style={{ "--d": 1 } as React.CSSProperties}>
@@ -141,17 +155,19 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
       )}
 
       {/* LISTA */}
-      <div className="mt-6 flex items-baseline justify-between gap-3 sm:mt-9 md:mt-12">
-        <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-ink sm:text-[22px] sm:tracking-[-0.03em] md:text-[26px]">
-          {tipo ? tipo.label : spotlight ? "Mais cupons" : "Todos os cupons"}
-          {activeCat && <span className="text-muted"> em {activeCat.name}</span>}
-        </h2>
-        {filtered && (
-          <Link href="/cupons" scroll={false} className="shrink-0 text-[12.5px] max-sm:-mb-1 max-sm:-mt-[21px] max-sm:pb-1 max-sm:pt-[21px] font-medium text-fg-2 underline-offset-4 hover:text-ink hover:underline sm:text-[13.5px]">
-            Limpar filtros
-          </Link>
-        )}
-      </div>
+      {showList && (
+        <div className="mt-6 flex items-baseline justify-between gap-3 sm:mt-9 md:mt-12">
+          <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-ink sm:text-[22px] sm:tracking-[-0.03em] md:text-[26px]">
+            {tipo ? tipo.label : spotlight ? "Mais cupons" : "Todos os cupons"}
+            {activeCat && <span className="text-muted"> em {activeCat.name}</span>}
+          </h2>
+          {filtered && (
+            <Link href="/cupons" scroll={false} className="shrink-0 text-[12.5px] max-sm:-mb-1 max-sm:-mt-[21px] max-sm:pb-1 max-sm:pt-[21px] font-medium text-fg-2 underline-offset-4 hover:text-ink hover:underline sm:text-[13.5px]">
+              Limpar filtros
+            </Link>
+          )}
+        </div>
+      )}
 
       {(chips.length > 1 || activeCat) && (
         <div className="sticky top-[var(--site-header-h,108px)] z-30 -mx-4 bg-bg/90 px-4 pb-2 pt-1 backdrop-blur-md sm:-mx-6 sm:px-6 sm:pb-3 sm:pt-3 md:top-[var(--site-header-h,72px)]">
@@ -165,7 +181,7 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
         </div>
       )}
 
-      {grid.length === 0 ? (
+      {!showList ? null : grid.length === 0 ? (
         <IllustratedEmpty
           emoji="🎟️"
           side={["💸", "⏳"]}

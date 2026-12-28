@@ -102,6 +102,8 @@ export type StoreBasics = {
   openingHours?: string | null;
   /** fuso da cidade da loja: aberta, "hoje" e os horários são no relógio dela */
   tz: StoreZone;
+  /** a hora (ms) em que o servidor montou a página: a primeira pintura usa a mesma no aparelho */
+  renderedAt?: number;
   /** com a loja fechada, o cliente pode agendar o pedido para quando ela abrir */
   acceptsScheduled?: boolean;
   deliveryAvailable: boolean;
