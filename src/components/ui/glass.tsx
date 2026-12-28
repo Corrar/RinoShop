@@ -226,6 +226,7 @@ export function GlassTabs({
   kind = "tabs",
   size = "md",
   fill,
+  replace,
   className,
 }: {
   items: GlassItem[];
@@ -235,6 +236,8 @@ export function GlassTabs({
   kind?: "tabs" | "radio";
   size?: keyof typeof SIZES;
   fill?: boolean;
+  /** links: filtro da mesma tela, que não conta como página nova para o Voltar */
+  replace?: boolean;
   className?: string;
 }) {
   // link tocado: a pílula já vai para ele, sem esperar a página nova
@@ -287,6 +290,7 @@ export function GlassTabs({
           key={it.key}
           href={it.href ?? "#"}
           scroll={false}
+          replace={replace}
           draggable={false}
           data-glass={it.key}
           data-on={on}

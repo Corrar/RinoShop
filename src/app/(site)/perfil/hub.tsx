@@ -22,6 +22,7 @@ import type { myCoupons } from "@/lib/referral";
 import type { membershipsOf } from "@/lib/staff";
 import { storeZone } from "@/lib/store-zone";
 import { cn } from "@/lib/utils";
+import { GlassLight } from "./glass-light";
 import { KeepScroll } from "./keep-scroll";
 import { Card, RowLink, TagPill } from "./parts";
 
@@ -72,7 +73,10 @@ export function YouTab({
   return (
     <>
       <KeepScroll />
-      <section className="rise rounded-[24px] bg-card p-4 shadow-float sm:rounded-[28px] sm:p-6 md:mt-4">
+      <GlassLight />
+      <section className="glass rounded-[26px] p-4 sm:rounded-[30px] sm:p-6 md:mt-16">
+        {/* atrás do vidro: é ele que mostra que o cartão é transparente */}
+        <Mascot className="pointer-events-none absolute! -top-[42px] right-[58px] z-[-2] w-[104px] sm:-top-[58px] sm:right-[84px] sm:w-[140px]" />
         <div className="flex items-center gap-3.5 sm:gap-5">
           <ProgressAvatar name={user.name} ratio={progress.done / progress.total} />
           <div className="min-w-0 flex-1">
@@ -86,7 +90,7 @@ export function YouTab({
           <Link
             href="/perfil?aba=dados"
             aria-label="Editar meus dados"
-            className="hit relative grid size-10 shrink-0 place-items-center self-start rounded-full bg-sunken text-ink transition-[background-color,transform] hover:bg-raised active:scale-95"
+            className="glass glass-still glass-in glass-touch grid size-10 shrink-0 place-items-center self-start rounded-full text-ink"
           >
             <Pencil className="size-[17px]" aria-hidden />
           </Link>
@@ -94,9 +98,9 @@ export function YouTab({
         {progress.next && <NextStep step={progress.next} done={progress.done} total={progress.total} />}
       </section>
 
-      <nav aria-label="Atalhos" className="stagger grid grid-cols-4 gap-2 sm:gap-3">
+      <nav aria-label="Atalhos" className="grid grid-cols-4 gap-2 sm:gap-3">
         {shortcuts.map((s) => (
-          <Link key={s.label} href={s.href} aria-label={s.count ? `${s.label}, ${s.count}` : undefined} className="press group relative grid min-w-0 justify-items-center gap-1 rounded-[20px] bg-card px-1 pb-2.5 pt-2.5 shadow-float sm:gap-1.5 sm:rounded-[24px] sm:pb-4 sm:pt-4">
+          <Link key={s.label} href={s.href} aria-label={s.count ? `${s.label}, ${s.count}` : undefined} className="glass glass-still glass-touch group grid min-w-0 justify-items-center gap-1 rounded-[22px] px-1 pb-2.5 pt-2.5 sm:gap-1.5 sm:rounded-[24px] sm:pb-4 sm:pt-4">
             <Art src={s.art} className="size-[48px] group-hover:scale-105 sm:size-[64px]" />
             <span className="max-w-full truncate text-[12px] font-medium text-ink max-[359px]:text-[11px] sm:text-[13.5px]">{s.label}</span>
             {s.count && (
@@ -109,13 +113,13 @@ export function YouTab({
       </nav>
 
       {panels.length > 0 && (
-        <nav aria-label="Seus painéis" className={cn("rise grid gap-2 sm:gap-3", panels.length > 1 && "grid-cols-2")}>
+        <nav aria-label="Seus painéis" className={cn("grid gap-2 sm:gap-3", panels.length > 1 && "grid-cols-2")}>
           {panels.map((p) => (
-            <Link key={p.href} href={p.href} className="press group flex min-w-0 items-center gap-2.5 rounded-[20px] bg-card p-3 shadow-float sm:gap-3.5 sm:rounded-[24px] sm:p-4">
+            <Link key={p.href} href={p.href} data-wide className="glass glass-still glass-touch group flex min-w-0 items-center gap-2.5 rounded-[22px] p-3 sm:gap-3.5 sm:rounded-[24px] sm:p-4">
               {p.art ? (
                 <Art src={p.art} className="size-[44px] group-hover:scale-105 sm:size-[54px]" />
               ) : (
-                <span aria-hidden className="grid size-[44px] shrink-0 place-items-center rounded-[14px] bg-sunken text-ink sm:size-[54px] [&_svg]:size-[21px]">
+                <span aria-hidden className="grid size-[44px] shrink-0 place-items-center rounded-[14px] bg-ink/[.07] text-ink sm:size-[54px] [&_svg]:size-[21px]">
                   {p.icon}
                 </span>
               )}
@@ -164,7 +168,8 @@ export function YouTab({
       )}
 
       {/* celular: as outras abas viram uma lista; no computador elas estão no menu ao lado */}
-      <div className="grid gap-3 md:hidden">
+      <div className="relative isolate grid gap-3 md:hidden">
+        <span aria-hidden className="pf-stage-2" />
         <Group title="Conta">
           <RowLink href="/perfil?aba=dados" icon={<UserRound />} title="Dados da conta" hint={shownPhone(user.phone) || "Nome e WhatsApp"} />
           <RowLink href="/perfil?aba=enderecos" icon={<MapPin />} title="Endereços" hint={addresses === 0 ? "Nenhum salvo ainda" : addresses === 1 ? "1 salvo" : `${addresses} salvos`} />
@@ -214,7 +219,7 @@ function ProgressAvatar({ name, ratio }: { name: string; ratio: number }) {
     <span className="relative grid size-[68px] shrink-0 place-items-center sm:size-[88px]">
       {ratio < 1 && (
         <svg aria-hidden viewBox="0 0 100 100" className="absolute inset-0 -rotate-90">
-          <circle cx="50" cy="50" r={r} fill="none" stroke="var(--color-sunken)" strokeWidth="5" />
+          <circle cx="50" cy="50" r={r} fill="none" stroke="var(--glass-pill)" strokeWidth="5" />
           <circle cx="50" cy="50" r={r} fill="none" stroke="var(--color-coral)" strokeWidth="5" strokeLinecap="round" strokeDasharray={`${ratio * c} ${c}`} />
         </svg>
       )}
@@ -223,11 +228,10 @@ function ProgressAvatar({ name, ratio }: { name: string; ratio: number }) {
   );
 }
 
-/** Um passo por vez para completar o perfil, com o mascote */
+/** Um passo por vez para completar o perfil */
 function NextStep({ step, done, total }: { step: ProfileStep; done: number; total: number }) {
   return (
-    <Link href={step.href} className="press mt-4 flex items-center gap-2.5 overflow-hidden rounded-[18px] bg-coral-soft py-2.5 pl-2.5 pr-2.5 sm:mt-5 sm:gap-3.5 sm:pl-3.5">
-      <Mascot className="-mb-4 w-[46px] shrink-0 self-end sm:w-[56px]" />
+    <Link href={step.href} data-wide className="glass glass-still glass-in glass-touch mt-4 flex items-center gap-3 rounded-[18px] py-2.5 pl-3.5 pr-2.5 sm:mt-5">
       <span className="grid min-w-0 flex-1 leading-tight">
         <b className="text-[14px] font-semibold tracking-[-0.01em] text-ink sm:text-[15px]">{step.title}</b>
         <span className="mt-0.5 text-[12px] leading-snug text-fg-2 sm:text-[13px]">
@@ -246,7 +250,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
       <h2 className="mb-2 mt-2 px-1 text-[15px] font-bold tracking-[-0.02em] text-ink">{title}</h2>
-      <div className="divide-y divide-line overflow-hidden rounded-[20px] bg-card shadow-float">{children}</div>
+      <div className="glass glass-still divide-y divide-ink/[.07] overflow-hidden rounded-[22px]">{children}</div>
     </section>
   );
 }
@@ -254,7 +258,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 export function LogoutButton({ className }: { className?: string }) {
   return (
     <LogoutForm action={logout} className={className}>
-      <button type="submit" className="press inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-sunken px-5 text-[14px] font-semibold text-ink transition-colors hover:bg-raised">
+      <button type="submit" data-wide className="glass glass-still glass-touch inline-flex h-11 w-full items-center justify-center gap-2 rounded-full px-5 text-[14px] font-semibold text-ink">
         <LogOut className="size-4" aria-hidden /> Sair da conta
       </button>
     </LogoutForm>

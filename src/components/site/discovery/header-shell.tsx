@@ -133,6 +133,7 @@ export function HeaderShell({
         className={cn(
           "fixed inset-x-0 top-0 z-40 bg-bg/90 pt-[env(safe-area-inset-top)] backdrop-blur-md lg:left-[232px]",
           mode === "none" && "max-md:hidden",
+          mode === "top" && "top-over-stage",
           mode === "home" && isCollapsed && "shadow-[0_1px_0_var(--color-line)]",
         )}
       >

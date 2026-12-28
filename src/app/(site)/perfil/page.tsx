@@ -16,13 +16,14 @@ import { logoutEverywhere } from "@/app/(auth)/actions";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { Mascot } from "@/components/brand/mascot";
 import { InstallCard } from "@/components/pwa/install-card";
-import { Segmented } from "@/components/ui/segmented";
+import { GlassTabs } from "@/components/ui/glass";
 import { getUserLoyaltyCards } from "@/lib/loyalty-server";
 import { currentCity } from "@/lib/city";
 import { getCardOffers } from "@/lib/queries/card-offers";
 import { AccountForm, CreatePasswordForm, DeleteAccountForm, PasswordForm } from "./profile-forms";
-import { Card, Insight, NavItem, Peek, RowLink, UsageRow } from "./parts";
+import { Card, Insight, Peek, RowLink, Stage, UsageRow } from "./parts";
 import { Art, LogoutButton, YouTab, type Counts } from "./hub";
+import { ProfileNav } from "./profile-nav";
 import { ScrollToHash } from "@/components/site/scroll-to-hash";
 import { SavedAddressesList } from "./saved-addresses-card";
 import { BackLink } from "@/components/ui/back-link";
@@ -109,22 +110,12 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
         <aside className="hidden md:block">
           <div className="sticky top-24 pt-10">
             <h1 className="px-3 text-[22px] font-bold tracking-[-0.02em] text-ink">Perfil</h1>
-            <nav aria-label="Seções do perfil" className="mt-4 grid gap-1">
-              {TABS.map((t) => (
-                <NavItem
-                  key={t.key}
-                  href={href({ aba: t.key })}
-                  icon={t.icon}
-                  label={t.label}
-                  active={t.key === tab}
-                  count={t.key === "atividade" ? orderCount + reviewCount : undefined}
-                />
-              ))}
-            </nav>
+            <ProfileNav value={tab} items={TABS.map((t) => ({ key: t.key, href: href({ aba: t.key }), icon: t.icon, label: t.label, count: t.key === "atividade" ? orderCount + reviewCount : 0 }))} />
           </div>
         </aside>
 
-        <div className="min-w-0">
+        <div className="pf relative isolate min-w-0">
+          <Stage low={tab !== "voce"} />
           {/* celular: o Perfil é uma lista; cada item abre a sua tela, com a volta no topo */}
           {tab === "voce" ? (
             <h1 className="pt-3 text-[22px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[28px] md:hidden">Perfil</h1>
@@ -132,7 +123,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
             <header className="pt-3 md:pt-10">
               <h1 className="sr-only md:hidden">Perfil</h1>
               <div className="flex items-center gap-2.5">
-                <BackLink exact href="/perfil" aria-label="Voltar para o Perfil" className="hit relative -ml-1 grid size-9 shrink-0 place-items-center rounded-full bg-card text-ink shadow-float transition-transform active:scale-95 md:hidden">
+                <BackLink exact href="/perfil" aria-label="Voltar para o Perfil" className="glass glass-still glass-touch -ml-1 grid size-10 shrink-0 place-items-center rounded-full text-ink md:hidden">
                   <ChevronLeft className="size-5" aria-hidden />
                 </BackLink>
                 <h2 className="text-[20px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[24px] md:text-[30px]">{current.label}</h2>
@@ -326,20 +317,20 @@ async function ActivityTab({
         className="rise"
         title="Onde você mais compra"
         action={
-          <div className="flex flex-wrap gap-2">
-            <Segmented
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+            <GlassTabs
               replace
+              fill
+              className="min-w-[168px] flex-1"
               size="sm"
+              label="Contar por"
+              value={por}
               items={[
-                { label: "Pedidos", href: href({ aba: "atividade", por: "pedidos", periodo }), active: por === "pedidos" },
-                { label: "Avaliações", href: href({ aba: "atividade", por: "avaliacoes", periodo }), active: por === "avaliacoes" },
+                { key: "pedidos", label: "Pedidos", href: href({ aba: "atividade", por: "pedidos", periodo }) },
+                { key: "avaliacoes", label: "Avaliações", href: href({ aba: "atividade", por: "avaliacoes", periodo }) },
               ]}
             />
-            <Segmented
-              replace
-              size="sm"
-              items={periods.map((p) => ({ label: p.label, href: href({ aba: "atividade", por, periodo: p.key }), active: p.key === periodo }))}
-            />
+            <GlassTabs replace fill className="min-w-[168px] flex-1" size="sm" label="Período" value={periodo} items={periods.map((p) => ({ key: p.key, label: p.label, href: href({ aba: "atividade", por, periodo: p.key }) }))} />
           </div>
         }
       >
@@ -572,11 +563,12 @@ function GuestProfile() {
     { art: PROFILE_ART.avaliacoes, title: "Conte como foi", caption: "Sua nota aparece na página da loja" },
   ];
   return (
-    <div className="mx-auto grid max-w-[620px] gap-3 sm:gap-4 px-4 md:pb-12 pt-3 sm:px-6 md:pt-10">
+    <div className="mx-auto max-w-[620px] px-4 pt-3 sm:px-6 md:pb-12 md:pt-10">
+      <div className="pf relative isolate grid gap-3 sm:gap-4">
+        <Stage guest />
       <h1 className="text-[22px] sm:text-[28px] font-bold leading-tight tracking-[-0.03em] text-ink md:text-[32px]">Perfil</h1>
 
-      <section className="rise relative overflow-hidden rounded-[20px] sm:rounded-[28px] bg-card px-4 pb-4 pt-5 text-center shadow-float sm:px-8 sm:pb-8 sm:pt-7">
-        <div aria-hidden className="dots pointer-events-none absolute inset-x-0 top-0 h-28 opacity-60 [mask-image:linear-gradient(#000,transparent)]" />
+      <section className="glass glass-still rounded-[24px] px-4 pb-4 pt-5 text-center sm:rounded-[28px] sm:px-8 sm:pb-8 sm:pt-7">
         <span className="relative inline-block">
           <Mascot priority className="w-[104px] drop-shadow-[0_14px_14px_rgb(120_40_10/.18)] sm:w-[148px]" />
         </span>
@@ -593,7 +585,7 @@ function GuestProfile() {
           </Link>
           <Link
             href="/cadastro?next=%2Fperfil"
-            className="inline-flex h-11 sm:h-12 items-center justify-center rounded-full bg-sunken text-[14.5px] sm:text-[15px] font-semibold text-ink transition-[background-color,transform] hover:bg-raised active:scale-[.97]"
+            className="glass glass-still glass-in glass-touch inline-flex h-11 sm:h-12 items-center justify-center rounded-full text-[14.5px] sm:text-[15px] font-semibold text-ink"
           >
             Criar conta grátis
           </Link>
@@ -634,6 +626,7 @@ function GuestProfile() {
           Excluir conta
         </Link>
       </p>
+      </div>
     </div>
   );
 }

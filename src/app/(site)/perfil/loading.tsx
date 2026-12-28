@@ -1,3 +1,4 @@
+import { Stage } from "./parts";
 import { Bone, SkeletonStyles } from "@/components/site/discovery/skeleton";
 
 /** Sem isto o toque em "Perfil" esperava o servidor responder antes de trocar de aba */
@@ -12,7 +13,8 @@ export default function ProfileLoading() {
             <Bone key={i} className="h-10 rounded-[12px]" />
           ))}
         </div>
-        <div className="min-w-0">
+        <div className="pf relative isolate min-w-0">
+          <Stage />
           <Bone className="mt-3 h-7 w-20 rounded-[10px] sm:h-8 md:hidden" />
           <Bone className="mt-3.5 h-[164px] rounded-[24px] sm:mt-5 sm:h-[212px] md:mt-10" />
           <div className="mt-3 grid grid-cols-4 gap-2 sm:mt-4 sm:gap-3">

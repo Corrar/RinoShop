@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { Moon } from "lucide-react";
+import { GlassTabs } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
 import { THEME_KEY, THEME_OPTIONS, applyTheme, savedTheme, type ThemeChoice } from "@/lib/theme";
 
@@ -42,32 +43,13 @@ export function ThemePicker({ className }: { className?: string }) {
           <Moon />
         </span>
         <span className="min-w-0">
-          <span id="tema-label" className="block text-[14px] font-semibold text-ink sm:text-[15px]">
+          <span className="block text-[14px] font-semibold text-ink sm:text-[15px]">
             Tema
           </span>
           <span className="block text-[12.5px] text-fg-2 sm:text-[13px]">Vale para este aparelho</span>
         </span>
       </span>
-      <div role="radiogroup" aria-labelledby="tema-label" className="flex w-full items-center gap-0.5 rounded-full bg-sunken p-1">
-        {THEME_OPTIONS.map((o) => {
-          const on = choice === o.value;
-          return (
-            <button
-              key={o.value}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              onClick={() => pick(o.value)}
-              className={cn(
-                "hit relative inline-flex h-9 min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-full px-2 text-[13px] font-medium sm:text-[13.5px] transition-colors",
-                on ? "bg-card text-ink shadow-[0_1px_3px_rgb(0_0_0/.12)]" : "text-fg-2 hover:text-ink",
-              )}
-            >
-              {o.label}
-            </button>
-          );
-        })}
-      </div>
+      <GlassTabs kind="radio" size="sm" fill label="Tema" value={choice} onSelect={(k) => pick(k as ThemeChoice)} items={THEME_OPTIONS.map((o) => ({ key: o.value, label: o.label }))} />
     </div>
   );
 }

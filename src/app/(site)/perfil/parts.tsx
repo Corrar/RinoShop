@@ -181,37 +181,6 @@ export function RowLink({ href, icon, title, hint }: { href: string; icon: React
   );
 }
 
-/** Item do menu lateral (desktop) */
-export function NavItem({
-  href,
-  icon,
-  label,
-  count,
-  active,
-}: {
-  href: string;
-  icon: ReactNode;
-  label: string;
-  count?: number;
-  active?: boolean;
-}) {
-  return (
-    <Link
-      href={href}
-      scroll={false}
-      aria-current={active ? "page" : undefined}
-      className={cn(
-        "flex h-10 items-center gap-3 rounded-[12px] px-3 text-[14.5px] transition-colors [&_svg]:size-[17px]",
-        active ? "bg-card font-medium text-ink shadow-float" : "text-fg hover:bg-hover",
-      )}
-    >
-      <span className={active ? "text-ink" : "text-fg-2"}>{icon}</span>
-      <span className="flex-1">{label}</span>
-      {count != null && count > 0 && <span className="text-[12px] tabular-nums text-fg-2">{count}</span>}
-    </Link>
-  );
-}
-
 /** Cartão de estado vazio com o Rino no centro, título forte e até dois botões (escuro e claro) */
 export function MascotHero({
   title,
@@ -250,4 +219,9 @@ export function MascotHero({
       </div>
     </section>
   );
+}
+
+/** As manchas de cor atrás do vidro. `low`: telas de formulário, só no topo */
+export function Stage({ low, guest }: { low?: boolean; guest?: boolean }) {
+  return <span aria-hidden data-low={low || undefined} data-guest={guest || undefined} className="pf-stage" />;
 }
