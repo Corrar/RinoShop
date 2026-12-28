@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { Loader2, Stethoscope } from "lucide-react";
 import { checkWhatsApp, type CheckResult } from "@/app/painel/whatsapp/actions";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { runAction } from "@/lib/safe-action";
 import { cn } from "@/lib/utils";
 
@@ -40,6 +40,11 @@ export function WhatsAppCheck() {
             <div>
               <p className="text-[16px] font-semibold text-ink">{result.diagnosis.title}</p>
               <p className="mt-1 text-[14px] leading-snug text-fg-2">{result.diagnosis.next}</p>
+              {result.diagnosis.link && (
+                <a href={result.diagnosis.link.href} target="_blank" rel="noopener noreferrer" className={buttonClass("ink", "md", "mt-3 w-full sm:w-auto")}>
+                  {result.diagnosis.link.label}
+                </a>
+              )}
             </div>
             {result.diagnosis.lines.length > 0 && (
               <ul className="grid gap-2.5 border-t border-line pt-3">

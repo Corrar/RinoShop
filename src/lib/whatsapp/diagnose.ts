@@ -6,6 +6,7 @@ export type Diagnosis = {
   blocked: boolean;
   title: string;
   next: string;
+  link?: { href: string; label: string };
   lines: { label: string; state: string; tone: "ok" | "warn" | "bad"; detail: string }[];
 };
 
@@ -16,12 +17,29 @@ const STATE: Record<string, { state: string; tone: "ok" | "warn" | "bad" }> = {
   BLOCKED: { state: "Bloqueado", tone: "bad" },
 };
 
+type Issue = AccountReport["entities"][number]["errors"][number];
+
+const incomplete = (x: Issue) => x.code === 131000 && /profile is incomplete/i.test(x.why ?? "");
+/** ligação por voz (SIP): o robô só usa mensagens */
+const VOICE = new Set([138024, 138025]);
+
+function issueText(x: Issue) {
+  const known = incomplete(x)
+    ? "Faltam dados: nome jurídico, país e site."
+    : x.code === 141006
+      ? "Sem forma de pagamento válida na Meta."
+      : x.code === 141010
+        ? "Empresa ainda não verificada pela Meta."
+        : null;
+  return [...(known ? [known] : [x.why, x.fix]), x.code ? `(código ${x.code})` : ""].filter(Boolean).join(" ");
+}
+
 /** `refused`: o último envio foi barrado pela Meta (131031 ou 368) */
 export function explainReport(r: AccountReport, refused: boolean): Diagnosis {
   const lines: Diagnosis["lines"] = r.entities.map((e) => ({
     label: LABEL[e.entity] ?? (e.entity || "Conta"),
     ...(STATE[e.status] ?? { state: e.status || "Sem resposta", tone: "warn" as const }),
-    detail: [...e.errors.map((x) => [x.why, x.fix, x.code ? `(código ${x.code})` : ""].filter(Boolean).join(" ")), ...e.notes].join(" "),
+    detail: [...e.errors.filter((x) => !VOICE.has(x.code ?? 0)).map(issueText), ...e.notes].join(" "),
   }));
   if (r.review && r.review !== "APPROVED") lines.push({ label: "Análise da conta", state: r.review, tone: "warn", detail: "" });
   if (r.verification) {
@@ -31,6 +49,14 @@ export function explainReport(r: AccountReport, refused: boolean): Diagnosis {
   const is = (entity: string) => r.entities.some((e) => e.entity === entity && e.status === "BLOCKED");
   const done = (title: string, next: string, blocked = true): Diagnosis => ({ blocked, title, next, lines });
 
+  if (r.entities.some((e) => e.status === "BLOCKED" && e.errors.some(incomplete)))
+    return {
+      ...done(
+        "Faltam dados no portfólio da empresa",
+        "Na Meta, preencha os três: nome jurídico, país e site. Sem eles a Meta nem começa a análise da conta. Depois espere alguns minutos e verifique de novo.",
+      ),
+      link: { href: "https://business.facebook.com/latest/settings/business_info", label: "Abrir os dados da empresa na Meta" },
+    };
   if (is("BUSINESS"))
     return done(
       "A trava está no portfólio da empresa",
