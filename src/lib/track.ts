@@ -24,7 +24,8 @@ type Tx = Prisma.TransactionClient;
 
 /** Entrega a caminho, com esta pessoa, agora */
 const mineNow = (userId: string, orderId: string, now: Date) =>
-  ({ id: orderId, channel: "APP", mode: "DELIVERY", status: "READY", courier: { userId, role: "COURIER", ...workingStaff(now) } }) satisfies Prisma.OrderWhereInput;
+  // voltando para a loja com o pedido, a posição não interessa mais ao cliente
+  ({ id: orderId, channel: "APP", mode: "DELIVERY", status: "READY", courier: { userId, role: "COURIER", ...workingStaff(now) }, NOT: { fail: { answer: "RETURN" } } }) satisfies Prisma.OrderWhereInput;
 const NO_SPOT = { lat: null, lng: null, accuracy: null, spotAt: null };
 
 /** Trava os pedidos sempre na mesma ordem, e antes da linha do acompanhamento: é a ordem de quem conclui e cancela */

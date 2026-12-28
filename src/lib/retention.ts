@@ -2,6 +2,7 @@ import "server-only";
 import { purgeOffers } from "./courier/offer";
 import { purgeCourier } from "./courier/purge";
 import { db } from "./db";
+import { purgeFails } from "./delivery-fail";
 import { purgeHandoffs } from "./handoff";
 import { purgeMarks } from "./erased-marks";
 import { ERROR_KEEP_DAYS } from "./monitoring";
@@ -23,6 +24,7 @@ import { pruneContacts } from "./whatsapp/store";
  *   QUOTE_ACCEPTED_KEEP_DAYS, contados da última mudança;
  * - entrega deixada com outra pessoa: o nome de quem recebeu sai em HANDOFF_KEEP_DAYS;
  * - posição do entregador: some ao fim da entrega; a que sobrou de entrega sem fim, depois de um dia;
+ * - "não consegui entregar": some com o pedido; a sobra, em FAIL_KEEP_DAYS;
  * - pedido oferecido ao entregador (com o ponto do endereço): some com o pedido; a sobra sai aqui;
  * - limite de tentativas: janelas vencidas saem;
  * - marca de conta apagada (lib/erased-marks.ts): sai no fim dos 12 meses. Também roda em /api/cron/agendados;
@@ -63,6 +65,7 @@ export async function purgeOldData(now = new Date()) {
   const handoffs = await purgeHandoffs(now);
   const tracks = await purgeTracks(now);
   const offers = await purgeOffers(now);
+  const fails = await purgeFails(now);
   const routes = await purgeRoutes(now);
   const windows = await db.rateLimit.deleteMany({ where: { resetAt: { lt: now } } });
   const erasedMarks = await purgeMarks(now);
@@ -78,6 +81,7 @@ export async function purgeOldData(now = new Date()) {
     quotes,
     handoffs,
     tracks,
+    fails,
     offers,
     routes,
     rateWindows: windows.count,

@@ -165,6 +165,7 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
       await tx.orderWatch.deleteMany({ where: { orderId: { in: ids } } });
       await tx.orderItem.updateMany({ where: { orderId: { in: ids } }, data: { note: "" } });
       await tx.orderHandoff.updateMany({ where: { orderId: { in: ids } }, data: { code: null, leftWith: null } });
+      await tx.deliveryFail.updateMany({ where: { orderId: { in: ids } }, data: { note: null } });
       // a cópia dos itens no pedido também leva as observações e as respostas em texto livre
       // às perguntas do serviço (ex.: alergia); é dela que saem o quadro, o histórico e o .ics
       await tx.$executeRaw`

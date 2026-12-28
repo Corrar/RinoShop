@@ -908,6 +908,7 @@ model Order {
   handoff OrderHandoff?
   track   OrderTrack?
   offer   DeliveryOffer?
+  fail    DeliveryFail?
   routes  OrderRoute[]
 
   @@unique([storeId, number])
@@ -1792,6 +1793,25 @@ model OrderRoute {
 
   @@id([orderId, side])
   @@index([lastAt])
+}
+
+/// "Não consegui entregar": uma linha por pedido, apagada quando ele termina, sai de novo ou troca de entregador
+model DeliveryFail {
+  orderId    String    @id
+  /// quem contou (StoreStaff); mudou o entregador, o relato antigo não vale
+  staffId    String
+  reason     String // NO_ANSWER | ADDRESS | REFUSED | OTHER
+  /// nas palavras do entregador; só a loja lê
+  note       String?
+  /// quantas vezes não deu, contando esta
+  tries      Int       @default(1)
+  failedAt   DateTime  @default(now())
+  /// o que a loja respondeu; null = ainda não. BACK = o pedido voltou para a loja
+  answer     String? // RETRY | RETURN | BACK
+  answeredAt DateTime?
+  order      Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([failedAt])
 }
 
 /// Acompanhamento da entrega em curso. A posição só existe com permissão, enquanto o pedido está a caminho:

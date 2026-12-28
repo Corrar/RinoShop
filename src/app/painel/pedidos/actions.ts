@@ -17,10 +17,12 @@ import { WEIGHT_MAX } from "@/lib/weigh-order";
 import { totalLabel } from "@/lib/weigh-view";
 import { OrderError, advanceOrder, cancelOrderByStore, deleteOrderByStore, getBoardOrder, setOrderPixPaid, weighOrder } from "@/lib/orders";
 import { locateOffer } from "@/lib/courier/offer";
+import { FailError, answerFail } from "@/lib/delivery-fail";
+import { FAIL_ANSWERS } from "@/lib/delivery-fail-text";
 import { orderIdSchema } from "@/lib/order-id";
 import { after } from "next/server";
 import { cleanPauseMinutes, pauseUntil, resumeText } from "@/lib/order-pause";
-import { notifyCourier, notifyOrderStatus, sendPushToUser } from "@/lib/push";
+import { notifyCourier, notifyFailAnswer, notifyOrderStatus, sendPushToUser } from "@/lib/push";
 import { queueReminder } from "@/lib/scheduled-queue";
 import { assignCourier, deskOfOrder, memberOf, membershipsOf } from "@/lib/staff";
 import { rateLimit, waitText } from "@/lib/rate-limit";
@@ -138,6 +140,28 @@ export async function cancelOrderAction(raw: unknown): Promise<Result> {
     return { ok: true, message: "Pedido cancelado. O cliente vê o motivo na tela do pedido.", status: "CANCELLED" };
   } catch (e) {
     if (e instanceof OrderError) return { ok: false, message: e.message };
+    throw e;
+  }
+}
+
+const failSchema = z.object({ orderId: orderIdSchema, answer: z.enum(FAIL_ANSWERS) });
+const FAIL_DONE = { RETRY: "Pronto: pedimos para tentar de novo.", RETURN: "Pronto: pedimos para voltar com o pedido.", BACK: "O pedido está de volta na loja. Escolha quem leva ou cancele." };
+
+/** Quem entrega não conseguiu: tentar de novo, voltar com o pedido, ou "recebi de volta" */
+export async function answerFailAction(raw: unknown): Promise<Result> {
+  const p = failSchema.safeParse(raw);
+  if (!p.success) return { ok: false, message: "Pedido inválido." };
+  const { orderId, answer } = p.data;
+  const desk = await deskOfOrder(orderId);
+  if (!desk) return NO_ACCESS;
+  try {
+    const { changed } = await answerFail(desk.storeId, orderId, answer);
+    if (changed && answer !== "BACK") after(() => notifyFailAnswer(orderId));
+    revalidatePath("/painel", "layout");
+    revalidatePath("/equipe", "layout");
+    return { ok: true, message: FAIL_DONE[answer], ...(answer === "BACK" ? { status: "ACCEPTED" } : {}) };
+  } catch (e) {
+    if (e instanceof FailError) return { ok: false, message: e.message };
     throw e;
   }
 }

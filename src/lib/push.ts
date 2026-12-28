@@ -15,7 +15,7 @@ import { orderTotalText } from "./price-type";
 import { orderPixView } from "./order-pix";
 import { weighedText } from "./weigh-order";
 import { siteUrl } from "./site";
-import { STAFF_GRACE_H, activeStaff } from "./store-team";
+import { STAFF_GRACE_H, activeStaff, workingStaff } from "./store-team";
 import { loyaltyRules, progressText, rewardLabel } from "./loyalty";
 import { getRewardProduct, loyaltyStoreSelect } from "./loyalty-server";
 import { elapsedText, money } from "./format";
@@ -23,6 +23,7 @@ import { buttonEmail, emailEnabled, sendEmail } from "./email";
 import { newOrderItemsText, orderPanelUrl } from "./order-details";
 import { memoryRateLimit, rateLimit, resetRateLimit } from "./rate-limit";
 import { askText, type AskReason } from "./handoff-text";
+import { failText, type FailReason } from "./delivery-fail-text";
 import { sendOrderStatusWhatsApp } from "./whatsapp/status";
 import { storeKindOf, type StoreKind } from "./verticals";
 
@@ -242,6 +243,56 @@ export async function notifyRefused(orderId: string) {
     });
   } catch (e) {
     console.error("push: não pode levar", e);
+  }
+}
+
+const failSelect = { reason: true, note: true, tries: true, answer: true } as const;
+
+/** Quem entrega não conseguiu: a loja decide o que fazer, e o cliente sabe se pode ajudar. Nunca lança */
+export async function notifyFailed(orderId: string) {
+  try {
+    const o = await db.order.findUnique({
+      where: { id: orderId },
+      select: { number: true, storeId: true, status: true, idemKey: true, store: { select: { name: true } }, courier: { select: { name: true } }, fail: { select: failSelect }, watches: { select: { id: true, endpoint: true, p256dh: true, auth: true } } },
+    });
+    // a loja já respondeu, ou o pedido andou
+    if (o?.status !== "READY" || !o.fail || o.fail.answer) return;
+    const reason = o.fail.reason as FailReason;
+    await sendPushToDesk(o.storeId, {
+      title: `Entrega ${orderNumber(o.number)}: responda ao entregador`,
+      body: failText(o.courier?.name ?? "O entregador", { ...o.fail, reason }),
+      url: `/painel/pedidos?pedido=${orderId}`,
+      tag: `rinoshop-nao-entregue-${orderId}`,
+    });
+    if ((reason !== "NO_ANSWER" && reason !== "ADDRESS") || !o.watches.length) return;
+    const token = o.idemKey ? orderToken(o.idemKey) : null;
+    const { dead } = await deliverPush(o.watches, {
+      title: reason === "ADDRESS" ? "Quem entrega não achou o endereço" : "Quem entrega não conseguiu falar com você",
+      body: `Atenda o telefone ou fale com a loja.\nPedido ${orderNumber(o.number)} · ${o.store.name}`,
+      url: `/pedido/${orderId}${token ? `?t=${encodeURIComponent(token)}` : ""}`,
+      tag: `order-${orderId}`,
+    });
+    if (dead.length) await db.orderWatch.deleteMany({ where: { id: { in: dead } } });
+  } catch (e) {
+    console.error("push: não conseguiu entregar", e);
+  }
+}
+
+/** A loja respondeu a quem não conseguiu entregar. Nunca lança */
+export async function notifyFailAnswer(orderId: string) {
+  try {
+    const o = await db.order.findFirst({ where: { id: orderId, status: "READY", courier: workingStaff() }, select: { number: true, store: { select: { name: true } }, courier: { select: { userId: true } }, fail: { select: failSelect } } });
+    const answer = o?.fail?.answer;
+    if (!o?.courier?.userId || (answer !== "RETRY" && answer !== "RETURN")) return;
+    await sendPushToUser(o.courier.userId, {
+      title: answer === "RETRY" ? `Tente entregar de novo ${orderNumber(o.number)}` : `Volte com o pedido ${orderNumber(o.number)}`,
+      body: `${o.store.name} respondeu. Toque para ver.`,
+      url: `/motoboy/entregas?pedido=${orderId}`,
+      tag: `rinoshop-entrega-${orderId}`,
+      quiet: true,
+    });
+  } catch (e) {
+    console.error("push: resposta da loja", e);
   }
 }
 

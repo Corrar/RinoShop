@@ -11,6 +11,8 @@ import { boardHandoff, boardHandoffSelect, closeHandoff, openHandoff, type Confi
 import type { BoardHandoff } from "./handoff-text";
 import { closeTrack, orderTrackView, trackSelect } from "./track";
 import { boardOffer, closeOffer, leftWithOrder, offerSelect } from "./courier/offer";
+import { boardFail, closeFail, customerFail, failSelect } from "./delivery-fail";
+import type { BoardFail } from "./delivery-fail-text";
 import type { BoardOffer } from "./courier/offer-text";
 import type { OrderTrackView } from "./track-text";
 import { OPEN_ORDER_STATUS, ORDER_NEXT, type OrderStatus } from "@/lib/constants";
@@ -1239,6 +1241,7 @@ export async function cancelOrderWhere(where: Prisma.OrderWhereInput, data: Pris
     if (!res.count) return false;
     await closeTrack(tx, { orderId: o.id });
     await closeOffer(tx, { orderId: o.id });
+    await closeFail(tx, { orderId: o.id });
     undone = await undoOrder(tx, o);
     return true;
   });
@@ -1319,6 +1322,7 @@ const trackingSelect = {
   handoff: { select: { code: true, leftWith: true } },
   courierId: true,
   track: { select: trackSelect },
+  fail: { select: failSelect },
   store: {
     select: { id: true, slug: true, name: true, city: true, state: true, logoUrl: true, brandColor: true, whatsapp: true, phone: true, address: true, openingHours: true, offersServices: true, category: { select: { slug: true } } },
   },
@@ -1341,7 +1345,7 @@ export async function getTrackedOrder(id: string, token: string | null | undefin
   const items = readOrderItems(o.items);
   // Pix da loja: o que a tela mostra (a chave crua não sai daqui; vai só dentro do copia-e-cola)
   const pix = orderPixView({ ...o, items });
-  return { ...rest, tz: storeZone(o.store.state), claimable, items, pix, payChange: payChangeOf(o), track: orderTrackView(o) };
+  return { ...rest, tz: storeZone(o.store.state), claimable, items, pix, payChange: payChangeOf(o), track: orderTrackView(o), fail: customerFail(o) };
 }
 /** Só a posição da entrega, com a mesma permissão de getTrackedOrder. null = sem acesso. `viewer` só é lido se o link não bastar */
 export async function readOrderTrack(id: string, token: string | null, viewer: () => Promise<string | null>) {
@@ -1414,6 +1418,8 @@ export function trackingSnapshot(o: TrackedOrder) {
     leftWith: o.status === "COMPLETED" ? (o.handoff?.leftWith ?? null) : null,
     /** "Estou chegando" e onde está a entrega (null = nada a mostrar). A posição nova não muda updatedAt */
     track: o.track,
+    /** quem entrega não conseguiu, ou o pedido voltou para a loja (null = nada a mostrar) */
+    fail: o.fail,
     /** fuso da cidade da loja: as horas do pedido são no relógio dela */
     tz: o.tz,
     updatedAt: o.updatedAt.toISOString(),
@@ -1469,11 +1475,15 @@ export async function advanceOrder(storeId: string, orderId: string, from: Order
     // no aceite; e ao sair, para o pedido aceito antes de o código existir
     if (to !== "COMPLETED") {
       await openHandoff(tx, orderId);
-      if (to === "READY") await leftWithOrder(tx, orderId);
+      if (to === "READY") {
+        await leftWithOrder(tx, orderId);
+        await closeFail(tx, { orderId });
+      }
     } else {
       if (by) await closeHandoff(tx, orderId, by);
       await closeTrack(tx, { orderId });
       await closeOffer(tx, { orderId });
+      await closeFail(tx, { orderId });
     }
   });
   // pedido entregue: selo no cartão fidelidade do cliente (erro aqui não desfaz a conclusão)
@@ -1718,6 +1728,7 @@ const boardSelect = {
   handoff: { select: boardHandoffSelect },
   track: { select: trackSelect },
   offer: { select: offerSelect },
+  fail: { select: failSelect },
   acceptedAt: true,
   readyAt: true,
   completedAt: true,
@@ -1731,7 +1742,7 @@ const boardSelect = {
   store: { select: { state: true } },
 } satisfies Prisma.OrderSelect;
 
-export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelect }>, "items" | "storeId" | "whatsappTo" | "userId" | "couponId" | "giftTitle" | "pixKey" | "store" | "courier" | "handoff" | "track" | "offer" | "payFrom" | "payChangedById" | `${string}At`> & {
+export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelect }>, "items" | "storeId" | "whatsappTo" | "userId" | "couponId" | "giftTitle" | "pixKey" | "store" | "courier" | "handoff" | "track" | "offer" | "fail" | "payFrom" | "payChangedById" | `${string}At`> & {
   /** quem leva. `access`: "ending" = o prazo acabou, mas ele ainda termina esta entrega; "gone" = não entra mais. Sem nada, está na equipe */
   courier: { name: string; access?: "ending" | "gone" } | null;
   /** confirmação da entrega; null = este pedido não pede código. O código não vem: só o cliente vê */
@@ -1740,6 +1751,8 @@ export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelec
   track: OrderTrackView | null;
   /** quem foi escolhido já respondeu? null = nada a mostrar */
   offer: BoardOffer | null;
+  /** quem leva não conseguiu entregar, ou o pedido voltou (null = nada a mostrar) */
+  fail: BoardFail | null;
   /** fuso da cidade da loja */
   tz: StoreZone;
   items: OrderItem[];
@@ -1820,7 +1833,7 @@ function courierAccess(c: NonNullable<BoardRow["courier"]>, status: string, now 
 
 function toBoard(o: BoardRow, gifts: Map<string, string>, reach: boolean, names: Map<string, string>): BoardOrder {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- a tela não precisa destes dois
-  const { userId, storeId, whatsappTo, items, couponId, giftTitle, createdAt, acceptedAt, readyAt, completedAt, cancelledAt, pixKey, pixClaimedAt, paidAt, store, courier, handoff, track, offer, payFrom, payChangedAt, payChangedById, ...rest } = o;
+  const { userId, storeId, whatsappTo, items, couponId, giftTitle, createdAt, acceptedAt, readyAt, completedAt, cancelledAt, pixKey, pixClaimedAt, paidAt, store, courier, handoff, track, offer, fail, payFrom, payChangedAt, payChangedById, ...rest } = o;
   const payChange = payChangeOf({ payFrom, payChangedAt });
   const lines = readOrderItems(items);
   const pix = orderPixView({ ...o, items: lines, pixKey, pixClaimedAt, paidAt, acceptedAt, store: { name: "", city: "" } });
@@ -1830,6 +1843,7 @@ function toBoard(o: BoardRow, gifts: Map<string, string>, reach: boolean, names:
     handoff: boardHandoff(handoff),
     track: orderTrackView({ ...o, track }),
     offer: boardOffer({ ...o, offer }, (id) => names.get(id)),
+    fail: boardFail({ ...o, fail }),
     tz: storeZone(store.state),
     items: lines,
     off: savedOff(items),

@@ -7,6 +7,8 @@ import { createHash, randomBytes } from "node:crypto";
 import type { OrderStatus, Prisma, StaffRole } from "@prisma/client";
 import { getCurrentUser } from "./auth";
 import { db } from "./db";
+import { closeFail, deliveryFail, failSelect } from "./delivery-fail";
+import type { DeliveryFailView } from "./delivery-fail-text";
 import { doorPays } from "./door-payment";
 import type { PayWay } from "./door-payment-text";
 import { checkCode, deliveryHandoff, deliverySelect } from "./handoff";
@@ -243,6 +245,8 @@ export async function assignCourier(storeId: string, orderId: string, courierId:
     // o que o entregador anterior contou à loja não vale para o novo; as tentativas do código continuam contadas
     await tx.orderHandoff.updateMany({ where: { orderId, via: null }, data: { askedAt: null, askReason: null, leftWith: null } });
     await closeTrack(tx, { orderId, ...(courierId ? { staffId: { not: courierId } } : {}) });
+    // o do pedido que já voltou fica: o cliente continua sabendo até ele sair de novo
+    await closeFail(tx, { orderId, ...(courierId ? { staffId: { not: courierId } } : {}), OR: [{ answer: null }, { answer: { not: "BACK" } }] });
     await offerTo(tx, { orderId, staffId: courierId, before: was.courierId, status: was.status });
   });
   return (await db.order.count({ where: { id: orderId, status: "NEW" } })) === 0;
@@ -275,6 +279,8 @@ export type Delivery = {
   track: DeliveryTrack | null;
   /** pedido novo para ele: aceitou? quanto vale? onde fica? null = não pergunta nada */
   ask: DeliveryAsk | null;
+  /** contou que não conseguiu entregar, e o que a loja respondeu */
+  fail: DeliveryFailView | null;
   itemCount: number;
   items: { qty: number; name: string }[];
 };
@@ -295,7 +301,7 @@ export async function courierDeliveries(memberId: string, storeId: string): Prom
       select: {
         id: true, number: true, status: true, customerName: true, customerPhone: true, address: true, neighborhood: true, reference: true, payment: true,
         changeFor: true, total: true, deliveryCharged: true, paidAt: true, pixClaimedAt: true, preferredSlot: true, slotMinutes: true, itemCount: true, items: true, store: { select: { state: true, latitude: true, longitude: true, payments: true } },
-        handoff: { select: deliverySelect }, track: { select: deliveryTrackSelect }, offer: { select: offerSelect },
+        handoff: { select: deliverySelect }, track: { select: deliveryTrackSelect }, offer: { select: offerSelect }, fail: { select: failSelect },
       },
     }),
     db.order.findMany({
@@ -306,9 +312,10 @@ export async function courierDeliveries(memberId: string, storeId: string): Prom
     }),
   ]);
   return {
-    open: await Promise.all(open.map(async ({ paidAt, pixClaimedAt, items, store, deliveryCharged, handoff, track, offer, ...o }) => {
+    open: await Promise.all(open.map(async ({ paidAt, pixClaimedAt, items, store, deliveryCharged, handoff, track, offer, fail, ...o }) => {
+      const told = deliveryFail({ status: o.status, courierId: memberId, fail });
       const lines = readOrderItems(items);
-      return { ...o, pays: doorPays({ ...o, paidAt, pixClaimedAt }, store.payments), ask: await deliveryAsk(o.status, memberId, offer, store), handoff: deliveryHandoff(handoff), track: deliveryTrack(o.status, memberId, track), tz: storeZone(store.state), paid: paidAt !== null, openPrice: lines.some((l) => l.priceType) || deliveryCharged === null, items: lines.map((l) => ({ qty: l.qty, name: nameWithAmount(l) })) };
+      return { ...o, pays: doorPays({ ...o, paidAt, pixClaimedAt }, store.payments), ask: await deliveryAsk(o.status, memberId, offer, store), handoff: deliveryHandoff(handoff), fail: told, track: told?.state === "RETURN" ? null : deliveryTrack(o.status, memberId, track), tz: storeZone(store.state), paid: paidAt !== null, openPrice: lines.some((l) => l.priceType) || deliveryCharged === null, items: lines.map((l) => ({ qty: l.qty, name: nameWithAmount(l) })) };
     })),
     done: done.map(({ store, ...o }) => ({ ...o, tz: storeZone(store.state), completedAt: o.completedAt!.toISOString() })),
   };
@@ -366,6 +373,8 @@ export async function askStoreToConfirm(userId: string, orderId: string, reason:
     const said = { askReason: reason, leftWith: reason === "LEFT_WITH" ? who : null };
     const first = await tx.orderHandoff.updateMany({ where: { orderId, via: null, askedAt: null }, data: { ...said, askedAt: new Date() } });
     if (!first.count && !(await tx.orderHandoff.updateMany({ where: { orderId, via: null }, data: said })).count) throw new OrderError("Este pedido não pede código. Toque em Marcar como entregue.");
+    // o pacote já ficou com alguém: o "não consegui entregar" de antes não vale mais
+    await closeFail(tx, { orderId });
     return { first: first.count > 0 };
   });
 }
