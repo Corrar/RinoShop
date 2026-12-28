@@ -11,27 +11,19 @@ import { useAuthForm } from "@/app/(auth)/auth-forms";
 import { requestPasswordReset } from "@/app/(auth)/password-actions";
 import type { AuthState } from "@/app/(auth)/actions";
 import { safeAction } from "@/lib/safe-action";
-import { phoneDigits } from "@/lib/utils";
+import { shownPhone } from "@/lib/profile-hub";
 
 const safeUpdateAccount = safeAction(updateAccount);
 const safeChangePassword = safeAction(changePassword);
 const safeRequestReset = safeAction(requestPasswordReset);
 const safeDeleteAccount = safeAction(deleteAccount);
 
-/** (18) 99999-0000 */
-function formatPhone(digits: string | null) {
-  const d = phoneDigits(digits);
-  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
-  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
-  return d;
-}
-
 export function AccountForm({ name, email, phone }: { name: string; email: string; phone: string | null }) {
   const [state, action] = useActionState<ProfileState, FormData>(safeUpdateAccount, null);
   // Campos controlados: o React limpa o formulário depois da action, e um erro de validação
   // não pode apagar o que a pessoa digitou.
   const [nameValue, setNameValue] = useState(name);
-  const [phoneValue, setPhoneValue] = useState(() => formatPhone(phone));
+  const [phoneValue, setPhoneValue] = useState(() => shownPhone(phone));
   return (
     <form action={action} className="grid gap-3 sm:gap-4" noValidate>
       <FormMessage state={state} />

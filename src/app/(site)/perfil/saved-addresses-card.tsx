@@ -6,18 +6,24 @@ import { servedCityBySlug } from "@/lib/served-cities";
 import type { SavedAddressView } from "@/lib/saved-addresses";
 import { runAction } from "@/lib/safe-action";
 import { formatAddress } from "@/components/site/address-store";
+import { CityPicker } from "@/components/site/city-picker";
 import { deleteMyAddress, renameMyAddress } from "./address-actions";
 
-/** Endereços da conta no perfil: renomear e apagar (adicionar é pelo endereço no topo do app) */
+/** Endereços da conta: adicionar (a folha do endereço no topo do app), renomear e apagar */
 export function SavedAddressesList({ addresses }: { addresses: SavedAddressView[] }) {
-  if (!addresses.length)
-    return <p className="text-[13px] sm:text-[14px] leading-snug text-fg-2">Seus endereços aparecem aqui depois do primeiro pedido com entrega.</p>;
   return (
-    <ul className="grid gap-2">
-      {addresses.map((a) => (
-        <Row key={a.id} a={a} />
-      ))}
-    </ul>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5 sm:justify-items-start">
+      {addresses.length > 0 ? (
+        <ul className="grid w-full grid-cols-[minmax(0,1fr)] gap-2">
+          {addresses.map((a) => (
+            <Row key={a.id} a={a} />
+          ))}
+        </ul>
+      ) : (
+        <p className="text-[13.5px] leading-snug text-fg-2 sm:text-[14px]">Você ainda não salvou nenhum. O endereço de um pedido com entrega também aparece aqui.</p>
+      )}
+      <CityPicker variant="add" />
+    </div>
   );
 }
 
