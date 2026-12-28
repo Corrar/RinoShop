@@ -1,7 +1,7 @@
 import { storeZone, type StoreZone } from "@/lib/store-zone";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BellRing, Bike, Clock, ReceiptText, ShoppingBag, Store as StoreIcon, TicketPercent } from "lucide-react";
+import { BadgePercent, BellRing, Bike, Clock, ReceiptText, ShoppingBag, Store as StoreIcon, TicketPercent } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { date, money, number, percent } from "@/lib/format";
 import { countNewOrders } from "@/lib/orders";
@@ -307,6 +307,30 @@ function Fulfillment({ data, modes }: { data: OrderInsights; modes: Modes }) {
             Cupons
           </Link>
         </div>
+        {data.withDeal > 0 && (
+          <div className="-mt-2.5 flex items-center gap-3 rounded-[20px] bg-sunken/70 p-3.5">
+            <span className="grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] border-ink text-ink">
+              <BadgePercent className="size-[18px]" />
+            </span>
+            <p className="min-w-0 flex-1 text-[13px] text-fg-2 [overflow-wrap:anywhere]">
+              <b className="font-semibold text-ink">{percent(data.withDeal / data.valued)}</b> dos pedidos usaram promoção:{" "}
+              {data.deals.map((d, i) => (
+                <span key={d.title}>
+                  {i > 0 && ", "}
+                  <b className="font-semibold text-ink">{d.title}</b> ({d.count})
+                </span>
+              ))}
+              .
+            </p>
+            <Link
+              href="/painel/promocoes"
+              aria-label="Ver promoções"
+              className="inline-flex h-8 shrink-0 items-center rounded-full border-[1.5px] border-ink px-3 text-[12.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-on-ink"
+            >
+              Ver
+            </Link>
+          </div>
+        )}
     </section>
   );
 }
@@ -349,6 +373,12 @@ function RecentOrders({ data, publicHref, tz, modes }: { modes: Modes; data: Ord
                     <>
                       {" · "}
                       <span className="font-mono font-medium text-ink">{o.couponCode}</span>
+                    </>
+                  )}
+                  {o.dealTitle && (
+                    <>
+                      {" · "}
+                      <span className="font-medium text-ink">{o.dealTitle}</span>
                     </>
                   )}
                 </p>

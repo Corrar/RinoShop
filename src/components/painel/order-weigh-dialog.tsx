@@ -8,6 +8,7 @@ import { WhatsAppIcon } from "@/components/site/icons";
 import { useBackToClose } from "@/components/ui/use-back-to-close";
 import { useModal } from "@/components/ui/use-modal";
 import { orderNumber } from "@/lib/constants";
+import { discountLabel } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { UNIT, amountInput, amountText, parseAmount } from "@/lib/measure";
 import { FIELD_UNIT, byWeight, choicesOf, farFromAsked, totalLabel, weighItems, weighLines, weighPrice, weighTotals, weighTypo, type WeighLine, type Weights } from "@/lib/weigh-view";
@@ -135,7 +136,7 @@ export function OrderWeighDialog({
             <section className="rounded-[24px] bg-card p-4 shadow-float">
               <dl className="grid gap-2 text-[14px] text-fg-2">
                 {totals.others > 0 && <Row label="Outros itens" value={money(totals.others)} />}
-                {cut > 0 && <Row label={`Desconto${o.couponCode ? ` (${o.couponCode})` : ""}`} value={`-${money(cut)}`} />}
+                {cut > 0 && <Row label={discountLabel(o)} value={`-${money(cut)}`} />}
                 {fee > 0 && <Row label="Entrega" value={money(fee)} />}
                 <Total label={totals.items !== null && totals.total === null ? "Total antes do desconto" : finalLabel} value={totals.items === null ? null : estimateText(totals.total ?? totals.items + fee, estimate)} line={totals.others > 0 || cut > 0 || fee > 0} />
               </dl>

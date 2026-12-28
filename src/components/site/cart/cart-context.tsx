@@ -39,8 +39,11 @@ import {
 import { COUPON_NOT_FOUND, pendingFeeText } from "./checkout-texts";
 import { useLocalStore } from "./local-store";
 import { useNow } from "./use-now";
+import { atServer, syncServerClock } from "./server-clock";
 import { savedCopy, useSavedCopy } from "@/components/pwa/saved-copy-store";
 import { onSaleAt } from "@/lib/sale-hours";
+import { dealLive, dealMoment, type Deal } from "@/lib/deal";
+import { dealsOfToday } from "@/lib/deal-today";
 import { takeUrlParam } from "@/lib/url-param";
 import { addressStore, checkoutAddressParts } from "../address-store";
 import { amountText, snapAmount } from "@/lib/measure";
@@ -73,6 +76,14 @@ type Ctx = {
   products: MenuProduct[];
   productsById: Map<string, MenuProduct>;
   coupons: StoreCoupon[];
+  /** promoções do dia que valem agora (ou na hora marcada, com o agendamento escolhido na sacola) */
+  deals: Deal[];
+  /** as que valem agora, sem olhar a hora marcada na sacola: cartão e etiquetas da página da loja */
+  todayDeals: Deal[];
+  /** as que ainda começam hoje: o cartão avisa a hora, sem etiqueta nos itens */
+  laterDeals: Deal[];
+  /** sacola: a hora marcada ou o dia preferido, para a promoção valer pelo dia do pedido (null = agora) */
+  setDealSlot: (slot: string | null) => void;
   cart: StoredCart | null;
   lines: CartLine[];
   qtyByProduct: Map<string, number>;
@@ -154,16 +165,42 @@ export function useStorePage() {
   return ctx;
 }
 
+/** As promoções que valem na hora do pedido; a lista só muda quando alguma começa ou acaba */
+function useLiveDeals(all: Deal[], slot: string | null, now: number | null, store: StoreBasics): Deal[] {
+  const ids = useMemo(() => {
+    const at = dealMoment(slot, new Date(atServer(now, store.renderedAt)), store.tz);
+    return all.filter((d) => dealLive(d, at, store.tz, store.openingHours)).map((d) => d.id).join(" ");
+  }, [all, slot, now, store]);
+  return useMemo(() => {
+    const live = new Set(ids.split(" "));
+    return all.filter((d) => live.has(d.id));
+  }, [all, ids]);
+}
+
+/** As de hoje para mostrar na página: as que já valem e as que ainda começam. Loja que não abre mais hoje não promete nada */
+function useDealsOfToday(all: Deal[], now: number | null, store: StoreBasics): { todayDeals: Deal[]; laterDeals: Deal[] } {
+  const ids = useMemo(
+    () => dealsOfToday(all, { openingHours: store.openingHours ?? "", tz: store.tz }, new Date(atServer(now, store.renderedAt))).map((x) => `${x.live ? "" : "+"}${x.deal.id}`).join(" "),
+    [all, now, store],
+  );
+  return useMemo(() => {
+    const seen = new Set(ids.split(" "));
+    return { todayDeals: all.filter((d) => seen.has(d.id)), laterDeals: all.filter((d) => seen.has(`+${d.id}`)) };
+  }, [all, ids]);
+}
+
 export function StorePageProvider({
   store: initialStore,
   products: initialProducts,
   coupons,
+  deals: allDeals,
   reorder,
   children,
 }: {
   store: StoreBasics;
   products: MenuProduct[];
   coupons: StoreCoupon[];
+  deals: Deal[];
   reorder?: ReorderInput | null;
   children: ReactNode;
 }) {
@@ -242,9 +279,15 @@ export function StorePageProvider({
     }),
     [rewardAvailable, useReward, prize, rewardApplied],
   );
+  // a promoção começa e acaba com a página aberta; `now` anda de minuto em minuto (null = primeira pintura), no relógio do servidor
+  useEffect(() => syncServerClock(initialStore.renderedAt), [initialStore.renderedAt]);
+  const [dealSlot, setDealSlot] = useState<string | null>(null);
+  const { todayDeals, laterDeals } = useDealsOfToday(allDeals, now, initialStore);
+  const deals = useLiveDeals(allDeals, dealSlot, now, initialStore);
   const totals = useMemo(
     () =>
       computeTotals({
+        deals,
         lines,
         mode,
         deliveryFee: feePending ? null : quote.fee,
@@ -255,7 +298,7 @@ export function StorePageProvider({
         returning: store.returning === true,
         usedCoupons: store.usedCoupons,
       }),
-    [lines, mode, quote.fee, feePending, coupon, rewardApplied, loyalty, store.loggedIn, store.returning, store.usedCoupons],
+    [deals, lines, mode, quote.fee, feePending, coupon, rewardApplied, loyalty, store.loggedIn, store.returning, store.usedCoupons],
   );
 
   const write = useCallback(
@@ -534,6 +577,10 @@ export function StorePageProvider({
     products,
     productsById,
     coupons: shownCoupons,
+    deals,
+    todayDeals,
+    laterDeals,
+    setDealSlot,
     cart,
     lines,
     qtyByProduct,

@@ -68,9 +68,10 @@ describe("aviso do plano no cadastro de empresa", () => {
 });
 
 describe("painelCreateActions: botão central Criar da barra do celular", () => {
-  it("no site: produto, cupom, destaque e divulgar", () =>
+  it("no site: produto, promoção do dia, cupom, destaque e divulgar", () =>
     expect(painelCreateActions(false).map((a) => a.href)).toEqual([
       "/painel/produtos/novo",
+      "/painel/promocoes/novo",
       "/painel/cupons/novo",
       "/painel/destaques/novo",
       "/painel/divulgar",
@@ -79,6 +80,7 @@ describe("painelCreateActions: botão central Criar da barra do celular", () => 
     const hrefs = painelCreateActions(true).map((a) => a.href);
     expect(hrefs).not.toContain("/painel/destaques/novo");
     expect(hrefs).toContain("/painel/produtos/novo");
+    expect(hrefs).toContain("/painel/promocoes/novo");
   });
   it("todo atalho tem nome e explicação curta", () => {
     for (const a of painelCreateActions(false)) {

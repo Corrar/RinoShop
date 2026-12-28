@@ -45,6 +45,12 @@ describe("página de ajuda: perguntas frequentes", () => {
     expect(answer(base, /Como peço um orçamento/)).toMatch(/boa parte/);
   });
 
+  it("promoção do dia: explica ao lojista que o desconto entra sozinho e não soma com cupom", () => {
+    expect(answer(base, /promoção só na segunda/)).toMatch(/entra sozinho/);
+    expect(answer(base, /promoção só na segunda/)).toMatch(/não soma com cupom/);
+    expect(all(base).find((i) => /promoção só na segunda/.test(i.q))?.link?.href).toBe("/painel/promocoes");
+  });
+
   it("usa o nome da plataforma das configurações", () => {
     expect(answer({ ...base, platformName: "Rino" }, /Como pago/i)).toMatch(/O Rino não/);
   });

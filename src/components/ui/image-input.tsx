@@ -3,7 +3,7 @@
 import { failureMessage } from "@/lib/safe-action";
 import { toast } from "@/components/ui/toast";
 /* eslint-disable @next/next/no-img-element */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Camera, ImagePlus, Loader2, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ImageCropDialog } from "./image-crop-dialog";
@@ -47,6 +47,7 @@ export function ImageInput({
   crop = false,
   className,
   art,
+  whole = false,
 }: {
   name: string;
   defaultValue?: string | null;
@@ -57,6 +58,8 @@ export function ImageInput({
   className?: string;
   /** miniatura com o selo de câmera, para ficar ao lado do nome; sem foto mostra esta ilustração */
   art?: ReactNode;
+  /** arte com texto: a prévia mostra a imagem inteira, no formato dela, sem cortar */
+  whole?: boolean;
 }) {
   const [url, setUrl] = useState(defaultValue ?? "");
   const [busy, setBusy] = useState(false);
@@ -280,8 +283,21 @@ export function ImageInput({
       <div
         className={cn(
           "group relative grid cursor-pointer place-items-center overflow-hidden rounded-2xl border-[.5px] border-dashed border-line-2 bg-sunken text-fg-3 transition-colors hover:border-fg-3 hover:text-fg-2",
-          ratio,
+          whole ? (url ? "w-fit max-w-full border-0!" : "h-32 w-full outline-none focus-visible:border-ink focus-visible:ring-4 focus-visible:ring-ink/10") : ratio,
         )}
+        // sem o botão de texto embaixo, o próprio espaço vazio recebe o teclado
+        {...(whole && !url
+          ? {
+              role: "button",
+              tabIndex: 0,
+              "aria-label": label,
+              onKeyDown: (e: KeyboardEvent) => {
+                if (e.key !== "Enter" && e.key !== " ") return;
+                e.preventDefault();
+                ref.current?.click();
+              },
+            }
+          : {})}
         onClick={() => ref.current?.click()}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
@@ -290,9 +306,9 @@ export function ImageInput({
         }}
       >
         {url ? (
-          <img src={url} alt="" className="absolute inset-0 size-full object-cover" />
+          <img src={url} alt="" className={whole ? "block max-h-[280px] w-auto max-w-full" : "absolute inset-0 size-full object-cover"} />
         ) : (
-          <span className="grid justify-items-center gap-1 p-2 text-center text-xs">
+          <span className={cn("grid justify-items-center gap-1 p-2 text-center", whole ? "text-[14px] font-medium" : "text-xs")}>
             <ImagePlus className="size-5" />
             {label}
           </span>
@@ -313,8 +329,8 @@ export function ImageInput({
         onChange={(e) => onFile(e.target.files?.[0])}
         onInput={(e) => e.stopPropagation()}
       />
-      {(art === undefined || url || error) && <div className={cn("flex items-center gap-3 text-xs", art !== undefined && "max-w-[92px] flex-wrap gap-y-0! pt-0.5")}>
-        {art === undefined && (
+      {((art === undefined && !whole) || url || error) && <div className={cn("flex items-center gap-3 text-xs", whole && "text-[14px]! font-medium [&_button]:min-h-11", art !== undefined && "max-w-[92px] flex-wrap gap-y-0! pt-0.5")}>
+        {art === undefined && (!whole || url) && (
           <button type="button" className="inline-flex min-h-8 items-center text-fg-2 hover:text-fg" onClick={() => ref.current?.click()}>
             {url ? "Trocar foto" : "Escolher foto"}
           </button>

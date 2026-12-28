@@ -1,6 +1,6 @@
 import type { BoardOrder } from "@/lib/orders";
 import { changeShort } from "@/lib/change-for";
-import { isComboPart, orderDeliveryText, orderDiscounts } from "@/lib/cart";
+import { discountLabel, isComboPart, orderDeliveryText, orderDiscounts } from "@/lib/cart";
 import { splitChoiceNote } from "@/lib/choice-ask";
 import { isMeasurePart, needsWeighing } from "@/lib/measure";
 import { orderNumber } from "@/lib/constants";
@@ -59,6 +59,7 @@ export type TicketOrder = Pick<
   | "total"
   | "mode"
   | "couponCode"
+  | "dealTitle"
   | "gift"
   | "loyaltyDiscount"
   | "customerName"
@@ -233,7 +234,7 @@ function moneyRows(o: TicketOrder, service: boolean): Row[] {
   // e, sem desconto, os itens que já dão o total também não se repetem
   const same = o.subtotal === o.total && (Boolean(estimate) || off.items + off.loyalty === 0);
   const rows: Row[] = showsSubtotal(o.subtotal, estimate) && !same ? [{ k: "pair", l: "Total dos itens", r: plain(estimateText(o.subtotal, estimate)), s: "sm" }] : [];
-  if (off.items > 0) rows.push({ k: "pair", l: `Desconto${o.couponCode ? ` ${o.couponCode}` : ""}`, r: `-${amount(off.items)}`, s: "sm" });
+  if (off.items > 0) rows.push({ k: "pair", l: o.dealTitle ? discountLabel(o) : `Desconto${o.couponCode ? ` ${o.couponCode}` : ""}`, r: `-${amount(off.items)}`, s: "sm" });
   if (off.loyalty > 0) rows.push({ k: "pair", l: "Prêmio do cartão fidelidade", r: `-${amount(off.loyalty)}`, s: "sm" });
   if (o.mode === "DELIVERY") rows.push({ k: "pair", l: feeName(service), r: plain(orderDeliveryText(o, off.delivery, o.couponCode)), s: "sm" });
   // com algo por combinar, "TOTAL" passaria por valor fechado

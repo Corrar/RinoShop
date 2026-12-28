@@ -2,7 +2,7 @@ import { currentCity } from "@/lib/city";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
-import { TicketPercent } from "lucide-react";
+import { BadgePercent, TicketPercent } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import { freeDelivery } from "@/lib/delivery-text";
 import { closedByHours, openNow, unknownHours } from "@/lib/hours";
@@ -107,9 +107,13 @@ export default async function FavoritesPage(props: PageProps<"/favoritos">) {
                 >
                   <StoreAvatar store={s} size={56} dim={closedByHours(s)} className="max-sm:size-[46px]! max-sm:text-[16.5px]!" />
                 </span>
-                {s.couponCount > 0 && (
+                {(s.couponCount > 0 || s.todayDeal) && (
                   <span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-card shadow-[0_2px_6px_rgb(0_0_0/.18)] sm:size-6">
-                    <TicketPercent aria-label="Tem cupom" className="size-3 sm:size-3.5 text-mint" />
+                    {s.todayDeal ? (
+                      <BadgePercent aria-label={s.todayDeal} className="size-3 sm:size-3.5 text-mint" />
+                    ) : (
+                      <TicketPercent aria-label="Tem cupom" className="size-3 sm:size-3.5 text-mint" />
+                    )}
                   </span>
                 )}
               </span>

@@ -69,6 +69,12 @@ export function TotalsList({
             <dd className="tabular-nums text-mint">−{money(totals.discount)}</dd>
           </div>
         )}
+        {totals.deal && (
+          <div className={row}>
+            <dt className="line-clamp-2 min-w-0 text-fg-2 [overflow-wrap:anywhere]">Promoção: {totals.deal.title}</dt>
+            <dd className="shrink-0 tabular-nums text-mint">−{money(totals.deal.discount)}</dd>
+          </div>
+        )}
         {totals.loyaltyDiscount > 0 && (
           <div className={row}>
             <dt className="inline-flex items-center gap-1.5 text-fg-2">

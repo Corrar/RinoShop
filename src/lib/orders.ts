@@ -85,6 +85,7 @@ import {
   parsePayments,
   paymentRefused,
   type CartCoupon,
+  type CartLine,
   type ChosenOption,
   type OptionRole,
   type CartProduct,
@@ -93,6 +94,7 @@ import {
 import { changeShort } from "@/lib/change-for";
 import { reachableOrders } from "@/lib/whatsapp/reach";
 import { choiceAsks } from "@/lib/choice-ask";
+import { dealLive, dealMoment, inDeal, parseDeal, type Deal } from "@/lib/deal";
 import {
   AMOUNT_MAX, MEASURE_UNITS, amountText, isMeasurePart, needsWeighing, readItemMeasure, validAmount, weighsTooLittle, weighsTooMuch,
   type ItemMeasure, type MeasureUnit,
@@ -183,7 +185,7 @@ export class PhoneCouponError extends OrderError {}
 export const GUEST_STOCK_MAX = 10;
 
 /** Monta o pedido com preços do servidor (sem gravar) */
-export async function priceOrder(input: OrderInput, userId: string | null = null) {
+export async function priceOrder(input: OrderInput & { preferredSlot?: string | null; expectedTotal?: number }, userId: string | null = null) {
   const visible = await visibleStoreWhere();
   const store = await db.store.findFirst({
     where: { AND: [visible, { id: input.storeId }] },
@@ -265,6 +267,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
         questions: parseQuestions(p.questions),
         asks: views.get(p.id)!.asks,
         windows: views.get(p.id)!.windows,
+        section: p.section,
       },
     ]),
   );
@@ -350,18 +353,6 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     { deliveryFee: store.deliveryFee, deliveryZones: parseZones(store.deliveryZones), deliveryZonesOnly: store.deliveryZonesOnly },
     neighborhood,
   );
-  const totals = computeTotals({
-    lines,
-    mode,
-    deliveryFee: quote.fee,
-    coupon,
-    reward: hasReward ? { rules, product: rewardProduct } : null,
-    guest: !userId,
-    returning,
-  });
-  // por medida, preço alto × quantidade grande passaria do que o banco guarda
-  if (totals.subtotal > ORDER_VALUE_MAX || totals.total > ORDER_VALUE_MAX)
-    throw new OrderError("O valor passou do máximo de um pedido pelo app. Diminua a quantidade ou combine direto com a loja.");
   const items: OrderItem[] = lines.map((l) => ({
     productId: l.productId,
     name: l.name,
@@ -377,6 +368,25 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     ...(l.durationMin ? { durationMin: l.durationMin } : {}),
     ...(views.get(l.productId)?.parts.length ? { parts: views.get(l.productId)!.parts } : {}),
   }));
+  // promoção do dia: vale pela hora do pedido (ou a marcada), no relógio da loja
+  const tz = storeZone(store.state);
+  const slot = dealSlot(input.preferredSlot, { isService, items, tz, timeMode: timeBookingOn(booking, store.openingHours) });
+  const now = new Date();
+  const moment = dealMoment(slot, now, tz);
+  const storeDeals = await db.storeDeal.findMany({ where: { storeId: store.id }, orderBy: { createdAt: "asc" } });
+  const isLive = (r: (typeof storeDeals)[number]) => r.active && dealLive(parseDeal(r), moment, tz, store.openingHours);
+  const deals = storeDeals.filter(isLive).map(parseDeal);
+  const priceWith = (list: readonly Deal[], c: CartCoupon | null) =>
+    computeTotals({ deals: list, lines, mode, deliveryFee: quote.fee, coupon: c, reward: hasReward ? { rules, product: rewardProduct } : null, guest: !userId, returning });
+  // cupom de uso único que a conta já gastou: a sacola não o conta, e a promoção entra no lugar dele
+  const spent = deals.length > 0 && coupon?.oncePerCustomer && userId ? await couponUsedBy(db, { id: coupon.id, oncePerCustomer: true, firstOrderOnly: false }, store.id, { userId }) : false;
+  const noCoupon = spent ? priceWith(deals, null) : null;
+  const totals = noCoupon?.deal ? noCoupon : priceWith(deals, coupon);
+  // a sacola contou com uma promoção que não vale (mais): a recusa diz o nome dela, em vez de "os preços mudaram"
+  const over = input.expectedTotal == null || input.expectedTotal === totals.total ? undefined : storeDeals.find((d) => !isLive(d) && priceWith([parseDeal(d)], coupon).total === input.expectedTotal);
+  // por medida, preço alto × quantidade grande passaria do que o banco guarda
+  if (totals.subtotal > ORDER_VALUE_MAX || totals.total > ORDER_VALUE_MAX)
+    throw new OrderError("O valor passou do máximo de um pedido pelo app. Diminua a quantidade ou combine direto com a loja.");
   return {
     storeId: store.id,
     /** chave Pix da loja (o pedido com Pix guarda uma cópia) */
@@ -386,7 +396,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     acceptingOrders: acceptingNow(store),
     openingHours: store.openingHours,
     /** fuso da cidade da loja: "hoje", aberta e horários são no relógio dela */
-    tz: storeZone(store.state),
+    tz,
     /** com a loja fechada, dá para agendar esta sacola */
     schedulable: canSchedule({ kind, acceptsScheduled: store.acceptsScheduled, hasMadeToOrder: orderLeadDays(items) !== null }),
     /** dias e horários de venda de cada item (só os que têm regra) */
@@ -397,7 +407,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     booking,
     items,
     /** falta pesar algum item: o desconto combinado, para refazer a conta depois (null = nada a guardar) */
-    off: needsWeighing(items) ? agreedOff(totals, coupon, { rules, product: rewardProduct }) : null,
+    off: needsWeighing(items) ? agreedOff(totals, coupon, { rules, product: rewardProduct }, deals.find((d) => d.id === totals.deal?.id), lines) : null,
     /** encomenda: maior prazo entre os itens (vai gravado no pedido) */
     leadTimeDays: orderLeadDays(items),
     itemCount: totals.count,
@@ -416,10 +426,15 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     served: mode !== "DELIVERY" || quote.served,
     couponCode: totals.coupon?.valid && coupon ? coupon.code : null,
     couponId: totals.coupon?.valid && coupon ? coupon.id : null,
+    /** promoção do dia que entrou: o nome vai copiado no pedido */
+    dealId: totals.deal?.id ?? null,
+    dealTitle: totals.deal?.title ?? null,
+    /** promoção que a sacola mostrava e não entrou: acabou, foi pausada ou não vale no dia escolhido */
+    dealOver: over ? { title: over.title, otherDay: moment.getTime() !== now.getTime() } : null,
     /** cupom de brinde: o que a loja prometeu, copiado para o pedido (apagar o cupom depois não tira) */
     giftTitle: totals.coupon?.valid ? totals.coupon.gift : null,
     /** pediu um cupom que não existe mais (esgotou, venceu ou foi pausado) */
-    couponGone: Boolean(input.coupon) && !coupon && totals.rewardStatus !== "OK",
+    couponGone: Boolean(input.coupon) && !coupon && totals.rewardStatus !== "OK" && !totals.deal,
     /** cupom de uso único pedido sem conta (o WhatsApp digitado é fácil de trocar) */
     couponNeedsLogin: Boolean(totals.coupon?.needsLogin),
     /** o motivo dito na sacola (boas-vindas e uso único têm textos diferentes) */
@@ -438,6 +453,14 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
   };
 }
 
+/** O dia ou a hora que o pedido vai mesmo guardar (as regras de placeNew): fora do prazo, ou sem agenda para ocupar, a promoção vale por agora */
+function dealSlot(raw: string | null | undefined, o: { isService: boolean; timeMode: boolean; items: OrderItem[]; tz: StoreZone }): string | null {
+  const s = parseSlot(raw);
+  if (!s) return null;
+  if (s.time ? o.isService && bookingMinutes(o.items) === 0 : !o.isService) return null;
+  return cleanSlot(raw, undefined, o.tz, o.timeMode && s.time ? BOOKING_DAYS_AHEAD : undefined);
+}
+
 /** A quantidade pedida combina com o jeito que o item é vendido agora? null = combina */
 function amountError(p: CartProduct, l: { qty: number; amount?: number; unit?: MeasureUnit }): string | null {
   if (!p.measure) return l.amount == null ? null : `${p.name}: a loja mudou o jeito de vender este item. Tire da sacola e escolha de novo.`;
@@ -453,11 +476,23 @@ function agreedOff(
   t: { discount: number; loyaltyDiscount: number },
   coupon: Pick<CartCoupon, "discountType" | "discountValue"> | null,
   reward: { rules: LoyaltyRules; product: RewardProduct | null },
+  deal: Deal | undefined,
+  lines: readonly CartLine[],
 ): AgreedOff | null {
   if (t.loyaltyDiscount > 0) {
     const { rewardType, rewardPercent, maxDiscount, rewardAmount } = reward.rules;
     if (rewardType === "PERCENT") return { pct: rewardPercent, ...(maxDiscount != null ? { max: maxDiscount } : {}) };
     return { pct: 100, max: rewardType === "FIXED" ? (rewardAmount ?? 0) : (reward.product?.price ?? 0) };
+  }
+  if (deal) {
+    // em %, é refeita com o peso certo: o que não participa fica fora da conta. Se só parte do que falta pesar
+    // participa (ou nada), e na promoção em reais, continua o valor combinado
+    const others = lines.filter((l) => !inDeal(deal, l));
+    if (deal.discountType === "PERCENT" && !needsWeighing(others)) {
+      const except = others.reduce((sum, l) => sum + l.lineTotal, 0);
+      return { pct: Math.min(100, deal.discountValue), ...(except ? { except } : {}) };
+    }
+    return { pct: 100, max: t.discount };
   }
   if (t.discount <= 0 || !coupon) return null;
   return coupon.discountType === "PERCENT" ? { pct: Math.max(0, Math.min(100, coupon.discountValue)) } : { pct: 100, max: coupon.discountValue };
@@ -604,6 +639,7 @@ const submissionSelect = {
   deliveryCharged: true,
   total: true,
   couponCode: true,
+  dealTitle: true,
   status: true,
   userId: true,
   items: true,
@@ -894,6 +930,10 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
     throw new OrderError(`Adicione 1 ${priced.rewardProductName} na sacola para usar o prêmio.`);
   if (priced.rewardStatus === "UNAVAILABLE")
     throw new OrderError("O prêmio desta loja está indisponível no momento. Envie o pedido sem o prêmio.");
+  if (priced.dealOver)
+    throw new OrderError(
+      `A promoção ${priced.dealOver.title} ${priced.dealOver.otherDay ? "não vale no dia ou horário escolhido" : "não está mais valendo"}: agora o total é ${orderTotalText(priced)}. Confira a sacola e envie de novo.`,
+    );
   // preço, taxa ou cupom mudaram entre a sacola e o envio: avisa em vez de cobrar outro valor
   if (input.expectedTotal != null && input.expectedTotal !== priced.total)
     throw new OrderError(`Os preços da loja mudaram: agora o total é ${orderTotalText(priced)}. Confira a sacola e envie de novo.`);
@@ -921,7 +961,8 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
         : input.changeFor
       : null;
 
-  const { acceptingOrders: _a, openingHours: _h, tz: _tz, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, hasZones: _hz, rewardStatus: _rs, rewardProductName: _rn, agenda, booking, schedulable: _sc, isService: _is, windows: _w, accepted: _ac, off: agreed, ...data } = priced;
+  const { acceptingOrders: _a, openingHours: _h, tz: _tz, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, hasZones: _hz, rewardStatus: _rs, rewardProductName: _rn, agenda, booking, schedulable: _sc, isService: _is, windows: _w, accepted: _ac, off: agreed, dealOver: _do, ...data } = priced;
+  void _do;
   void _ac;
   void _w;
   void _tz;
@@ -961,6 +1002,9 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
     // reenvio que esperou a trava enquanto o primeiro gravava: sai antes de gastar cupom, prêmio, vaga ou estoque
     if (await tx.order.findUnique({ where: { idemKey: input.idemKey }, select: { id: true } })) return null;
     if (data.couponId) await consumeCoupon(tx, data.couponId, priced.storeId, userId);
+    // a loja apagou ou pausou a promoção enquanto o pedido entrava
+    if (data.dealId && !(await tx.$queryRaw<unknown[]>`SELECT 1 FROM "StoreDeal" WHERE "id" = ${data.dealId} AND "active" FOR SHARE`).length)
+      throw new OrderError(`A promoção ${data.dealTitle} não está mais valendo. Confira a sacola e envie de novo.`);
     if (data.loyaltyDiscount > 0 && !(userId && (await spendReward(tx, priced.storeId, userId))))
       throw new OrderError("O prêmio do cartão fidelidade acabou de ser usado em outro pedido. Confira a sacola e envie de novo.");
     // agenda do prestador: o período pode ter lotado enquanto a sacola estava aberta
@@ -1324,6 +1368,7 @@ const trackingSelect = {
   total: true,
   mode: true,
   couponCode: true,
+  dealTitle: true,
   loyaltyDiscount: true,
   customerName: true,
   address: true,
@@ -1779,6 +1824,7 @@ const boardSelect = {
   total: true,
   mode: true,
   couponCode: true,
+  dealTitle: true,
   couponId: true,
   giftTitle: true,
   loyaltyDiscount: true,

@@ -1,3 +1,5 @@
+import { normalize } from "./utils";
+
 /**
  * Ordem do cardápio. Não existe tabela de seções: a seção é um texto no produto e a ordem é um
  * número só (`sortOrder`) por loja. A vitrine percorre os produtos por esse número e abre cada
@@ -117,4 +119,23 @@ export function moveItems<I extends { id: string }, G extends { section: string;
 /** Tira da tela uma seção sem produtos (seção com produto não se apaga por aqui) */
 export function removeEmptySection<G extends { section: string; items: unknown[] }>(groups: G[], name: string): G[] {
   return groups.some((g) => g.section === name && g.items.length === 0) ? groups.filter((g) => g.section !== name) : groups;
+}
+
+const sectionKey = (s: string) => normalize(s.trim());
+
+/**
+ * Seções da promoção depois de mexer no cardápio (null = nada muda). A promoção acompanha a seção quando TODOS os
+ * produtos dela foram para um nome só, e esse nome não traz item de fora: o desconto nunca passa a valer para algo
+ * que a loja não escolheu.
+ */
+export function followRenamedSections(sections: readonly string[], products: readonly { before: string; after: string }[]): string[] | null {
+  const mine = new Set(sections.map(sectionKey));
+  const next = sections.map((s) => {
+    const was = products.filter((p) => sectionKey(p.before) === sectionKey(s));
+    const to = was[0]?.after.trim();
+    if (!to || was.some((p) => sectionKey(p.after) !== sectionKey(to))) return s;
+    return products.every((p) => sectionKey(p.after) !== sectionKey(to) || mine.has(sectionKey(p.before))) ? to : s;
+  });
+  const out = next.filter((s, i) => next.findIndex((x) => sectionKey(x) === sectionKey(s)) === i);
+  return out.length !== sections.length || out.some((s, i) => s !== sections[i]) ? out : null;
 }

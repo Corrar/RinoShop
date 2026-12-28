@@ -92,7 +92,7 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
       items: [
         {
           q: "Como uso um cupom?",
-          a: "Os cupons aparecem na página de cada loja e na aba Cupons. Na sacola, escolha o cupom antes de enviar o pedido. A loja define as regras de cada um, como valor mínimo e validade.",
+          a: "Os cupons aparecem na página de cada loja e na aba Cupons. Na sacola, escolha o cupom antes de enviar o pedido. A loja define as regras de cada um, como valor mínimo e validade. Já a promoção do dia não precisa de nada: o desconto entra sozinho.",
           link: { href: "/cupons", label: "Ver cupons" },
         },
         {
@@ -159,6 +159,11 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
           q: "Como recebo os pedidos?",
           a: "No painel da loja, em Pedidos. Ative as notificações no painel para ser avisado na hora em que um pedido chega.",
           link: { href: "/painel", label: "Abrir o painel" },
+        },
+        {
+          q: "Como faço uma promoção só na segunda?",
+          a: "No painel, abra Promoções e crie uma promoção do dia: a arte, os dias da semana (ou só uma data), os itens que participam, a quantidade e o desconto. Nesse dia ela aparece na sua loja, e o desconto entra sozinho na sacola, sem o cliente digitar nada. Ela não soma com cupom nem com o prêmio do cartão fidelidade: entre a promoção e o cupom, vale o desconto maior.",
+          link: { href: "/painel/promocoes", label: "Abrir Promoções" },
         },
         {
           q: "Como sei que o pagamento mudou na entrega?",

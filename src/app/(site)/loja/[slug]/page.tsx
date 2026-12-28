@@ -31,6 +31,7 @@ import { oneLine } from "@/lib/multiline";
 import { saleView } from "@/lib/combo";
 import { onSaleAt } from "@/lib/sale-hours";
 import { storeCityNeighborhoods } from "@/lib/neighborhoods";
+import { dealLive, nextDealDay, parseDeal } from "@/lib/deal";
 import { activeCouponWhere, getFavoriteIds, getSimilarStores, getStorePage, parseSource, recordStoreView } from "@/lib/queries/public";
 import { getProductOrderCounts, getRatingDistribution, getStoreInstagramSection, getStoreMenu, getStorePortfolio } from "@/lib/queries/store-page";
 import { isHealthStore, portfolioSectionTitle, visiblePortfolio } from "@/lib/portfolio";
@@ -47,6 +48,7 @@ import { StoreActions } from "@/components/site/store-actions";
 import { StoreCard } from "@/components/site/store-card";
 import { CartPanel } from "@/components/site/cart/cart-panel";
 import { CouponStrip } from "@/components/site/store/coupon-strip";
+import { DealCards } from "@/components/site/store/deal-card";
 import { EmptyStore } from "@/components/site/store/empty-store";
 import { QuoteButton } from "@/components/site/quote/quote-button";
 import { StoreMenu } from "@/components/site/store/menu";
@@ -290,6 +292,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   const servedBar = await servedBarColor(slug);
   const coverBar = servedBar && (await storeBarColor(store, 0));
 
+  const now = new Date();
   const state = openState(store.openingHours, undefined, tz);
   const todayIdx = zonedClock(new Date(), tz).day;
   const waPhone = onlyDigits(store.whatsapp) ? store.whatsapp : null;
@@ -336,6 +339,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     open: state.open,
     openLabel: state.label,
     openingHours: store.openingHours,
+    renderedAt: now.getTime(),
     tz,
     acceptsScheduled: store.acceptsScheduled && !neverOpens(store.openingHours),
     deliveryAvailable: store.deliveryAvailable,
@@ -401,7 +405,6 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     .sort((a, b) => (orderCounts.get(b.id) ?? 0) - (orderCounts.get(a.id) ?? 0))
     .slice(0, 5)
     .map((p) => p.id);
-  const now = new Date();
   const products: MenuProduct[] = menu.map((p) => {
     const sale = views.get(p.id)!;
     // o valor está no obrigatório em que acabou tudo: fora de venda, mas não "Grátis"
@@ -452,6 +455,9 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     endsAt: c.endsAt ? c.endsAt.toISOString() : null,
   }));
 
+  // encerrada não vai para o aparelho; a de outro dia vai, para começar sozinha com a página aberta
+  const deals = store.deals.map(parseDeal).filter((d) => nextDealDay(d, now, tz) !== null || dealLive(d, now, tz, store.openingHours));
+
   const coverEmoji = school ? COURSE_EMOJI : categoryEmoji(store.category);
   const extraEmojis = [...new Set(products.map((p) => p.emoji))].filter((e) => e !== coverEmoji).slice(0, 2);
 
@@ -489,6 +495,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
       store={basics}
       products={products}
       coupons={coupons}
+      deals={deals}
       info={info}
       tags={splitTags(store.tags)}
       reorder={reorder}
@@ -523,6 +530,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
                 Esta loja ainda não tem WhatsApp no Vitraa. Faça o pedido pela sacola e acompanhe por aqui, ou use os contatos acima.
               </p>
             )}
+
+            {!garage && <DealCards className="mt-5" />}
 
             {loyalty && (
               <StoreLoyaltyCard

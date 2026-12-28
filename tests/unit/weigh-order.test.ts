@@ -39,6 +39,9 @@ describe("conta de pesar", () => {
     const o = { subtotal: 20000, discount: 3000, loyaltyDiscount: 3000, deliveryCharged: 0, total: 17000 };
     expect(repriceOrder(o, 10000, { pct: 20, max: 3000 })).toEqual({ subtotal: 10000, discount: 2000, loyaltyDiscount: 2000, total: 8000 });
     expect(agreedOffValue({ pct: 20, max: 3000 }, 50000)).toBe(3000);
+    // promoção do dia em parte dos itens: o que não participa sai da conta
+    expect(agreedOffValue({ pct: 10, except: 1000 }, 12000)).toBe(1100);
+    expect(agreedOffValue({ pct: 10, except: 1000 }, 800)).toBe(0);
   });
 
   it("desconto sem a regra gravada fica como está, sem passar dos itens", () => {

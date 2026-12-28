@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowUpRight,
+  BadgePercent,
   Bike,
   CalendarDays,
   Car,
@@ -120,6 +121,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
       title: "Atrair clientes",
       items: [
         ...growth.filter((l) => l.href !== "/painel/plano"),
+        { href: "/painel/promocoes", label: "Promoção do dia", icon: <BadgePercent />, hint: "Desconto que entra sozinho na sacola" },
         { href: "/painel/cupons", label: "Cupons", icon: <TicketPercent />, hint: "Descontos para trazer clientes" },
         { href: "/painel/fidelidade", label: "Cartão fidelidade", icon: <Gift />, hint: "Selos que fazem o cliente voltar" },
         { href: "/painel/instagram", label: "Instagram", icon: <InstagramIcon />, hint: "Seus posts na página da loja" },
@@ -229,6 +231,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
   const createIcon: Record<string, ReactNode> = {
     "/painel/veiculos/novo": <Car />,
     "/painel/produtos/novo": <Package />,
+    "/painel/promocoes/novo": <BadgePercent />,
     "/painel/cupons/novo": <TicketPercent />,
     "/painel/destaques/novo": <Megaphone />,
     "/painel/divulgar": <QrCode />,
