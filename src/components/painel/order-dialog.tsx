@@ -24,7 +24,6 @@ import { cn, whatsappLink } from "@/lib/utils";
 import { askText, confirmedText } from "@/lib/handoff-text";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { OrderTrack } from "@/components/site/order-track";
-import type { OrderTrackView } from "@/lib/track-text";
 import { useBackToClose } from "@/components/ui/use-back-to-close";
 import { useModal } from "@/components/ui/use-modal";
 import { PAY, ago, hhmm, payChangedText, pixBadge } from "./order-format";
@@ -309,7 +308,7 @@ export function OrderDialog({
                 )}
                 {!open && o.courier && <p className="mt-2 text-[13px] text-fg-2">Entregador: {o.courier.name}</p>}
                 {confirmed && <p className="mt-1 text-[13px] text-fg-2">{confirmed}</p>}
-                {o.status === "READY" && o.track && <LiveTrack orderId={o.id} track={o.track} tz={o.tz} />}
+                {o.status === "READY" && o.track && <OrderTrack track={o.track} tz={o.tz} feed={`/api/painel/pedidos/${o.id}/posicao`} className="mt-4" />}
               </>
             ) : (
               <p className="text-[14px] text-fg-2">{o.mode === "PICKUP" ? (service ? "O cliente vem até você." : "O cliente vem buscar na loja.") : "Combine com o cliente."}</p>
@@ -551,34 +550,6 @@ export function OrderDialog({
     </div>,
     document.body,
   );
-}
-
-const TRACK_MS = 15_000;
-
-/** Onde está o entregador, com o pedido aberto: a posição nova não muda a versão do quadro, então é buscada à parte */
-function LiveTrack({ orderId, track, tz }: { orderId: string; track: OrderTrackView; tz: BoardOrder["tz"] }) {
-  const [live, setLive] = useState<{ from: OrderTrackView; track: OrderTrackView | null } | null>(null);
-  useEffect(() => {
-    let stop = false;
-    const id = window.setInterval(async () => {
-      if (document.visibilityState !== "visible") return;
-      try {
-        const r = await fetch(`/api/painel/pedidos/${orderId}/posicao`, { cache: "no-store" });
-        if (!r.ok) return;
-        const data = (await r.json()) as { track: OrderTrackView | null };
-        if (!stop) setLive({ from: track, track: data.track });
-      } catch {
-        // sem internet: fica a última posição, que já vem com a hora
-      }
-    }, TRACK_MS);
-    return () => {
-      stop = true;
-      window.clearInterval(id);
-    };
-  }, [orderId, track]);
-  // o quadro trouxe a lista de novo: vale a dele até a próxima busca
-  const shown = live?.from === track ? live.track : track;
-  return shown && <OrderTrack track={shown} tz={tz} className="mt-4" />;
 }
 
 /**

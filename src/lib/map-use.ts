@@ -5,67 +5,44 @@ import { APP_TIME_ZONE } from "./format";
 import { rateLimitStoreKey } from "./rate-limit";
 
 /**
- * Conta do uso do Google Maps, para ficar na faixa grátis (10.000 por mês de cada tipo) e para poucas contas não gastarem
- * a parte de todos. Reserva antes de usar, tudo ou nada: pedidos juntos não passam de teto nenhum, e a recusa não gasta
- * os outros. Não usa rateLimit porque ele, sem banco, conta na memória; aqui, sem conseguir contar, não se usa o Google.
+ * Conta do uso da Geoapify, para ficar no plano grátis (3.000 créditos por dia; passar pode suspender a conta) e para
+ * poucas contas não gastarem a parte de todos. Reserva antes de usar, tudo ou nada: pedidos juntos não passam de teto
+ * nenhum, e a recusa não gasta os outros. Não usa rateLimit porque ele, sem banco, conta na memória; aqui, sem
+ * conseguir contar, não se chama ninguém.
  */
-export const MONTH_MAX = 9_000;
-/** Por dia. A loja soma quem entrega e os clientes dela. SITE é igual à cota diária posta no console do Google: mude as duas juntas */
-export const DAY_MAX = {
-  ROUTE: { PERSON: 80, STORE: 100, SITE: 300 },
-  MAP: { PERSON: 30, ORDER: 30, STORE: 100, SITE: 300 },
-} as const;
-type Kind = keyof typeof DAY_MAX;
-type DayCap = { key: string; max: number };
+export const SITE_CREDITS = 2_500;
+/**
+ * Créditos por dia, como os do site: uma rota gasta 1, mais 1 por endereço a buscar. A loja soma quem entrega e os
+ * clientes dela. Cabe um dia cheio: 25 entregas por pessoa e 40 por loja, com duas rotas refeitas no caminho.
+ */
+export const DAY_MAX = { PERSON: 150, STORE: 300 } as const;
 type Tx = Prisma.TransactionClient;
 class Full extends Error {}
 /** rotas por pedido, de cada lado */
 const SIDES = { RIDER: 40, CUSTOMER: 15 } as const;
 export type RouteSide = keyof typeof SIDES;
-const ROUTE_EVERY_MS = 20_000;
+/** entre duas do mesmo pedido: outro trecho não pode deixar a pessoa sem a linha. As telas esperam 20 s para refazer o mesmo */
+const ROUTE_EVERY_MS = 5_000;
 const KEEP_DAYS = 30;
-const KEEP_MONTHS = 12;
 
-const GOOGLE_ZONE = "America/Los_Angeles";
-/** "2027-02" no horário do Pacífico, que é como o Google conta o mês */
-export function googleMonth(now = new Date()): string {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: GOOGLE_ZONE, year: "numeric", month: "2-digit" }).formatToParts(now);
-  const of = (type: string) => parts.find((p) => p.type === type)!.value;
-  return `${of("year")}-${of("month")}`;
-}
+/** Chaves da conta do dia, na tabela dos limites: um código, sem o id de ninguém. O dia do site é o UTC */
+const keyOn = (name: string, timeZone: string, now: Date) => rateLimitStoreKey(`map-day:${name}:${now.toLocaleDateString("en-CA", { timeZone })}`);
+export const creditsKey = (now = new Date()) => keyOn("SITE", "UTC", now);
+export const dayKey = (scope: keyof typeof DAY_MAX, id: string, now = new Date()) => keyOn(`${scope}:${id}`, APP_TIME_ZONE, now);
 
-/** Chave da conta do dia, na tabela dos limites: um código, sem o id de ninguém. O dia do site é o do Google; os outros, o de São Paulo */
-export const dayKey = (kind: Kind, scope: string, id: string, now = new Date()) =>
-  rateLimitStoreKey(`map-day:${kind}:${scope}:${id}:${now.toLocaleDateString("en-CA", { timeZone: scope === "SITE" ? GOOGLE_ZONE : APP_TIME_ZONE })}`);
-
-/** Do mais específico para o site: todos travam na mesma ordem, e a linha de todos fica presa o mínimo */
-function dayCaps(kind: Kind, ids: { userId?: string | null; orderId?: string | null; storeId?: string | null }, now: Date): DayCap[] {
-  const max: Record<string, number> = DAY_MAX[kind];
-  const scopes = [["PERSON", ids.userId], ["ORDER", ids.orderId], ["STORE", ids.storeId], ["SITE", ""]] as const;
-  return scopes.flatMap(([scope, id]) => (id == null || !(scope in max) ? [] : [{ key: dayKey(kind, scope, id, now), max: max[scope] }]));
-}
-
-/** Soma 1 em cada conta do dia e na do mês. Alguma cheia: lança Full, e a transação desfaz as outras */
-async function take(tx: Tx, kind: Kind, caps: DayCap[], now: Date): Promise<void> {
-  const reset = new Date(now.getTime() + 86_400_000);
-  for (const { key, max } of caps) {
-    const rows = await tx.$queryRaw<unknown[]>`
-      INSERT INTO "RateLimit" ("key", "count", "resetAt") VALUES (${key}, 1, ${reset})
-      ON CONFLICT ("key") DO UPDATE SET "count" = "RateLimit"."count" + 1 WHERE "RateLimit"."count" < ${max}
-      RETURNING 1`;
-    if (!rows.length) throw new Full();
-  }
-  const month = await tx.$queryRaw<unknown[]>`
-    INSERT INTO "MapUse" ("month", "kind", "count") VALUES (${googleMonth(now)}, ${kind}, 1)
-    ON CONFLICT ("month", "kind") DO UPDATE SET "count" = "MapUse"."count" + 1 WHERE "MapUse"."count" < ${MONTH_MAX}
+/** Soma `n` na conta do dia. Não cabe: lança Full, e a transação desfaz as outras */
+async function take(tx: Tx, key: string, n: number, max: number, now: Date): Promise<void> {
+  const rows = await tx.$queryRaw<unknown[]>`
+    INSERT INTO "RateLimit" ("key", "count", "resetAt") SELECT ${key}, ${n}::int, ${new Date(now.getTime() + 86_400_000)}::timestamp WHERE ${n}::int <= ${max}::int
+    ON CONFLICT ("key") DO UPDATE SET "count" = "RateLimit"."count" + ${n}::int WHERE "RateLimit"."count" + ${n}::int <= ${max}::int
     RETURNING 1`;
-  if (!month.length) throw new Full();
+  if (!rows.length) throw new Full();
 }
 
-type RouteAsk = { orderId: string; side: RouteSide; storeId: string; /** quem entrega; null na rota do cliente */ userId: string | null };
+type RouteAsk = { orderId: string; side: RouteSide; storeId: string; /** quem entrega; null na rota do cliente */ userId: string | null; /** a rota e cada endereço a buscar */ credits: number };
 
-/** Reserva uma rota, na conta do pedido (os dois trechos juntos), nas do dia e na do mês. null = pode chamar o Google */
-export async function reserveRoute({ orderId, side, storeId, userId }: RouteAsk, now = new Date()): Promise<"limit" | "wait" | null> {
+/** Reserva uma rota, na conta do pedido (os dois trechos juntos) e nas do dia. null = pode chamar */
+export async function reserveRoute({ orderId, side, storeId, userId, credits }: RouteAsk, now = new Date()): Promise<"limit" | "wait" | null> {
   const max = SIDES[side];
   try {
     return await db.$transaction(async (tx) => {
@@ -78,7 +55,10 @@ export async function reserveRoute({ orderId, side, storeId, userId }: RouteAsk,
         const row = await tx.orderRoute.findUnique({ where: { orderId_side: { orderId, side } }, select: { count: true } });
         return row && row.count >= max ? "limit" : "wait";
       }
-      await take(tx, "ROUTE", dayCaps("ROUTE", { userId, storeId }, now), now);
+      // do mais específico para o site: todos travam na mesma ordem, e a linha de todos fica presa o mínimo
+      if (userId) await take(tx, dayKey("PERSON", userId, now), credits, DAY_MAX.PERSON, now);
+      await take(tx, dayKey("STORE", storeId, now), credits, DAY_MAX.STORE, now);
+      await take(tx, creditsKey(now), credits, SITE_CREDITS, now);
       return null;
     });
   } catch (e) {
@@ -87,34 +67,9 @@ export async function reserveRoute({ orderId, side, storeId, userId }: RouteAsk,
   }
 }
 
-/** De quem é a abertura do mapa. Sem conta, só o pedido e a loja; motoboy sem pedido, só a pessoa */
-export type MapAsk = { userId?: string | null; orderId?: string | null; storeId?: string | null };
-
-/** Conta uma abertura do mapa. false = passou de algum limite */
-export async function openMap(ask: MapAsk, now = new Date()): Promise<boolean> {
-  try {
-    await db.$transaction((tx) => take(tx, "MAP", dayCaps("MAP", ask, now), now));
-    return true;
-  } catch (e) {
-    if (e instanceof Full) return false;
-    throw e;
-  }
-}
-
-/** Ainda cabe abrir o mapa? Só lê */
-export async function mapsLeft(ask: MapAsk, now = new Date()): Promise<boolean> {
-  const caps = dayCaps("MAP", ask, now);
-  const [rows, month] = await Promise.all([
-    db.rateLimit.findMany({ where: { key: { in: caps.map((c) => c.key) } }, select: { key: true, count: true } }),
-    db.mapUse.findUnique({ where: { month_kind: { month: googleMonth(now), kind: "MAP" } }, select: { count: true } }),
-  ]);
-  return (month?.count ?? 0) < MONTH_MAX && caps.every((c) => (rows.find((r) => r.key === c.key)?.count ?? 0) < c.max);
-}
-
-/** Faxina: conta de pedido terminado ou esquecido, e a dos meses antigos. As do dia saem com as janelas vencidas */
+/** Faxina: conta de pedido terminado ou esquecido. As do dia saem com as janelas vencidas */
 export async function purgeRoutes(now: Date): Promise<number> {
   const old = new Date(now.getTime() - KEEP_DAYS * 86_400_000);
   const { count } = await db.orderRoute.deleteMany({ where: { OR: [{ order: { status: { in: ["COMPLETED", "CANCELLED"] } } }, { lastAt: { lt: old } }] } });
-  await db.mapUse.deleteMany({ where: { month: { lt: googleMonth(new Date(now.getTime() - KEEP_MONTHS * 31 * 86_400_000)) } } });
   return count;
 }

@@ -61,11 +61,11 @@ export function OpenCase({ caseInfo: c }: { caseInfo: CaseInfo }) {
 const dayIn = (iso: string, tz: StoreZone) => dayText(localDayKey(new Date(iso), tz));
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** Mudança recusada, com o motivo, ou ainda na fila. `on`: com a rede desligada, documento e dado novo não são recebidos */
+/** Mudança recusada sem um pedido que dê para resolver ali (verification.tsx), ou ainda na fila. `on`: com a rede desligada, documento e dado novo não são recebidos */
 export function ChangeNotes({ view: v, on, at = "site" }: { view: CourierProfilePage; on: boolean; at?: Place }) {
   return (
     <>
-      {v.changeAnswer && (
+      {v.changeAnswer && !v.asks.length && (
         <section className={`${card} grid gap-3`}>
           <Note>{v.changeAnswer}</Note>
           {on && (
@@ -76,7 +76,7 @@ export function ChangeNotes({ view: v, on, at = "site" }: { view: CourierProfile
           {on && v.canAskPerson && <AskPerson />}
         </section>
       )}
-      {v.checking && <Note tone="plain">{v.situation.soon ? "Estamos conferindo o que você mandou. Costuma levar poucos minutos." : `Uma pessoa do Vitraa vai conferir o que você mandou, ${ANSWER_BY}.`} Você continua na rede enquanto isso.</Note>}
+      {v.checking && !v.check && <Note tone="plain">{v.situation.soon ? "Estamos conferindo o que você mandou. Costuma levar poucos minutos." : `Uma pessoa do Vitraa vai conferir o que você mandou, ${ANSWER_BY}.`} Você continua na rede enquanto isso.</Note>}
     </>
   );
 }
@@ -92,7 +92,7 @@ export function ProfileCard({ view: v, tag }: { view: CourierProfilePage; tag?: 
           {v.photo ? (
             // foto fechada: a rota confere quem está logado, e o otimizador de imagens não tem a sessão
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={v.photo} alt="" width={64} height={64} className="size-full object-cover" />
+            <img data-glass-skip="" src={v.photo} alt="" width={64} height={64} className="size-full object-cover" />
           ) : (
             <span aria-hidden>{v.name.trim()[0]?.toUpperCase() ?? "?"}</span>
           )}

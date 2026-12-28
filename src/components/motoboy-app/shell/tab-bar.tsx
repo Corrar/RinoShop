@@ -26,7 +26,7 @@ export function RiderTabBar() {
   const { track, pill, lens, handlers } = useGlassPill<HTMLDivElement>(active);
   if (!now) return null;
   return (
-    <nav aria-label="Vitraa Entrega" data-abas="sempre" className="pointer-events-none fixed inset-x-0 bottom-0 z-40 bg-gradient-to-t from-bg from-35% to-transparent px-3.5 pb-[max(14px,env(safe-area-inset-bottom))] pt-6">
+    <nav aria-label="Vitraa Entrega" data-abas="sempre" className="[html:has([data-navegando])_&]:hidden pointer-events-none fixed inset-x-0 bottom-0 z-40 bg-gradient-to-t from-bg from-35% to-transparent px-3.5 pb-[max(14px,env(safe-area-inset-bottom))] pt-6">
       <div className="glass pointer-events-auto mx-auto h-[60px] max-w-[520px] rounded-full">
         <div ref={track} className="glass-track flex h-full items-stretch rounded-full p-[5px]" {...handlers}>
           <GlassPill pill={pill} lens={lens} />

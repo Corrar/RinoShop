@@ -18,6 +18,7 @@ const NOW = "2026-12-27T15:00:00.000Z";
 const TITLES: Record<string, string> = { APPROVED: "Na rede", PENDING: "Em conferência", FIX: "Falta corrigir", PAUSED: "Pausado", CNH_EXPIRED: "CNH vencida", DRAFT: "Rascunho" };
 const view = (key: string, more: Partial<CourierProfilePage> = {}): CourierProfilePage => ({
   id: "p1", name: "Ivo", photo: null, situation: { key, title: TITLES[key], text: "Texto da situação.", canAccept: key === "APPROVED", soon: false, answered: false }, canAskPerson: false, checking: false, changeAnswer: null,
+  check: null, asks: key === "FIX" ? [{ text: "O nome não é o da CNH.", files: [], field: "name" }] : [], selfieCode: null,
   city: "Rinópolis", alsoServes: ["Tupã"], available: true, checkedAt: null, cnhExpires: "2029-05-10", items: [], missing: [], missingText: "Falta: curso de motofrete.", hasBike: true, bikeModel: "Honda CG 160", plate: "EXE1P01", hasBag: true,
   dailyFrom: 8000, deliveryFrom: null, pixSet: true, pixChangedAt: null, record: { days: 0, stores: 0, again: 0, reviewed: 0 } as unknown as CourierProfilePage["record"], absences: [], ...more,
 });
@@ -41,7 +42,7 @@ describe("quem é da rede", () => {
   });
   it("a corrigir: um botão só para corrigir", () => {
     expect(plain(screen("FIX"))).toContain("Corrigir agora");
-    expect(screen("FIX").match(/href="\/motoboy\/cadastro"/g)).toHaveLength(1);
+    expect(screen("FIX").match(/href="\/motoboy\/cadastro[^"]*"/g)).toHaveLength(1);
   });
   it("pausado: até quando, e o lado dele na própria tela", () => {
     const html = screen("PAUSED", {}, { pausedUntil: "2026-12-29T20:54:00.000Z", caseInfo: { id: "c1", due: "03/01 às 12h", said: false, appeal: null } });

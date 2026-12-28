@@ -6,6 +6,7 @@ export const metadata: Metadata = { title: "Cadastro" };
 export const maxDuration = 300;
 
 /** O mesmo cadastro de /motoboys/cadastro, dentro do app. Não usa requireRider: quem chega aqui ainda não é entregador */
-export default async function RiderSignupPage({ searchParams }: { searchParams: Promise<{ loja?: string | string[] }> }) {
-  return <SignupPage at="app" loja={(await searchParams).loja} />;
+export default async function RiderSignupPage({ searchParams }: { searchParams: Promise<{ loja?: string | string[]; passo?: string | string[] }> }) {
+  const { loja, passo } = await searchParams;
+  return <SignupPage at="app" loja={loja} passo={passo} />;
 }

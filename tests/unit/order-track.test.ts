@@ -2,15 +2,16 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { keepView } from "@/components/site/map-pins";
 import { mapTiles, project, viewOf } from "@/components/site/map-tiles";
-import { arrivingText, keepCenter, mapLink, OrderTrack, retryIn, routeAsker, spotAge, spotNote, spotTime } from "@/components/site/order-track";
+import { arrivingText, mapLink, OrderTrack, retryIn, routeAsker, spotAge, spotLine, spotTime } from "@/components/site/order-track";
 import type { OrderTrackView } from "@/lib/track-text";
 
 const SP = "America/Sao_Paulo";
 const at = "2027-01-08T23:12:00.000Z";
 const later = (min: number) => Date.parse(at) + min * 60_000;
 const spot = { lat: -21.7253, lng: -50.7225, at };
-const html = (track: OrderTrackView) => renderToStaticMarkup(createElement(OrderTrack, { track, tz: SP }));
+const html = (track: OrderTrackView) => renderToStaticMarkup(createElement(OrderTrack, { track, tz: SP, feed: "/x" }));
 const plain = (s: string) => s.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
 
 describe("frases", () => {
@@ -34,12 +35,12 @@ describe("frases", () => {
     expect(spotAge(at, later(70))).toBe("há 1 h 10 min");
   });
 
-  it("nunca parece ao vivo; passados 3 minutos avisa que pode ter mudado", () => {
-    for (const now of [null, later(1), later(2.9)]) {
-      expect(spotNote(at, now)).toContain("Não é ao vivo");
-      expect(spotNote(at, now)).not.toContain("mudado");
-    }
-    expect(spotNote(at, later(3))).toMatch(/^Já pode ter mudado\. Não é ao vivo/);
+  it("menos de 40 s é ao vivo; mais velha diz a hora e há quanto tempo, e com 3 minutos avisa que pode ter mudado", () => {
+    expect(spotLine(at, later(0.6), SP)).toEqual({ live: true, text: "Ao vivo", age: null, note: null });
+    expect(spotLine(at, later(0.7), SP)).toEqual({ live: false, text: "Posição das 20:12", age: "agora há pouco", note: null });
+    expect(spotLine(at, later(2), SP)).toEqual({ live: false, text: "Posição das 20:12", age: "há 2 min", note: null });
+    expect(spotLine(at, later(3), SP)).toMatchObject({ live: false, age: "há 3 min", note: "Já pode ter mudado." });
+    expect(spotLine(at, null, SP)).toEqual({ live: false, text: "Posição das 20:12", age: null, note: null });
   });
 });
 
@@ -70,12 +71,13 @@ describe("contas do mapa", () => {
     for (const t of mapTiles(viewOf(spot, 15), size)) expect(t.src).not.toContain("21.7");
   });
 
-  it("andou pouco: o mapa fica no lugar; perto da borda: centraliza de novo", () => {
-    const near = { ...spot, lng: spot.lng + 0.001 };
-    const far = { ...spot, lng: spot.lng + 0.02 };
-    expect(keepCenter(spot, near, size)).toBe(spot);
-    expect(keepCenter(spot, far, size)).toBe(far);
-    expect(keepCenter(spot, far, { w: 0, h: 0 })).toBe(spot);
+  it("sem trajeto, só a moto: andou pouco, o mapa fica no lugar; perto da borda, centraliza de novo", () => {
+    const cover = { top: 0, bottom: 0 };
+    const bike = (lng: number) => [{ id: "eu", kind: "me" as const, lat: spot.lat, lng }];
+    const first = keepView(null, bike(spot.lng), size, cover);
+    expect(first.z).toBe(15);
+    expect(keepView(first, bike(spot.lng + 0.001), size, cover)).toBe(first);
+    expect(keepView(first, bike(spot.lng + 0.02), size, cover).x).toBeGreaterThan(first.x);
   });
 
   it("o link abre o ponto no mapa", () => {
@@ -94,11 +96,13 @@ describe("tela", () => {
     expect(out).not.toMatch(/OpenStreetMap|Posição|role="img"/);
   });
 
-  it("com posição: hora, aviso de que não é ao vivo, texto do mapa, link e crédito", () => {
+  it("com posição: hora, texto do mapa, link e crédito", () => {
     const out = html({ arrivingAt: null, spot });
     expect(plain(out)).toContain("Posição das 20:12");
-    expect(plain(out)).toContain("Não é ao vivo");
+    expect(plain(out)).not.toMatch(/ao vivo/i);
     expect(plain(out)).toContain("© OpenStreetMap");
+    // sem trajeto na tela, nada veio da Geoapify
+    expect(out).not.toContain("Geoapify");
     expect(plain(out)).toContain("Abrir no mapa");
     expect(out).toMatch(/role="img" aria-label="Mapa com a posição de quem entrega às 20:12"/);
     expect(plain(out)).not.toContain("chegando");
@@ -150,6 +154,37 @@ describe("trajeto do cliente", () => {
     expect(urls).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1_000);
     expect(urls).toHaveLength(2);
+  });
+
+  it("sem rota, avisa onde fica a casa, quando se sabe", async () => {
+    const to = { lat: -21.73, lng: -50.71 };
+    setup([{ route: null, why: "limit", to }, { route: null, why: "limit" }]);
+    const home = vi.fn();
+    for (let i = 0; i < 2; i++) {
+      routeAsker({ orderId: "p1", token: null }, vi.fn(), home).ask();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(home.mock.calls).toEqual([[to]]);
+  });
+
+  it("internet que caiu tenta de novo em 20 s; erro do servidor, em 60 s; sem acesso, para", async () => {
+    vi.useFakeTimers();
+    const tries = async (reply: () => Promise<unknown>, ms: number) => {
+      const urls: string[] = [];
+      vi.stubGlobal("fetch", async (url: string) => (urls.push(url), reply()));
+      const a = routeAsker({ orderId: "p1", token: null }, vi.fn());
+      a.ask();
+      await vi.advanceTimersByTimeAsync(ms);
+      a.stop();
+      return urls.length;
+    };
+    const down = async () => { throw new TypeError("sem internet"); };
+    const status = (n: number) => async () => ({ ok: false, status: n, json: async () => ({}) });
+    expect(await tries(down, 19_000)).toBe(1);
+    expect(await tries(down, 21_000)).toBe(2);
+    expect(await tries(status(502), 59_000)).toBe(1);
+    expect(await tries(status(502), 61_000)).toBe(2);
+    expect(await tries(status(404), 600_000)).toBe(1);
   });
 
   it("no limite para de pedir; tela fechada também", async () => {

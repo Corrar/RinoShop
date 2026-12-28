@@ -53,11 +53,17 @@ export type Typed = {
 type Mark = "MATCH" | "NO" | "UNABLE";
 export type AutoSheet = Record<ItemKey, Mark>;
 /** Por que o cadastro foi para uma pessoa */
-export type Why = "TAMPER" | "ORDERS" | "CPF" | "STRANGE" | "FAILED" | "NO_KEY" | "LIMIT" | "REVIEW" | "SUSPECT" | "FIXES" | "RULE";
+export type Why = "TAMPER" | "ORDERS" | "CPF" | "STRANGE" | "FAILED" | "NO_KEY" | "LIMIT" | "REVIEW" | "SUSPECT" | "BARRED" | "RETURN" | "FIXES" | "RULE";
+/**
+ * A CNH lida mostrou algo que a lei não deixa passar. Só o sinal, nunca o que foi lido: sem o valor não dá para comparar
+ * com a próxima CNH, então quem decide depois é uma pessoa (held, em state.ts).
+ * AGE sem a idade · TIME sem o tempo de habilitação · DOC vencida, sem EAR ou sem categoria A · WHO como DOC, e o CPF ou o nascimento não era o digitado
+ */
+export type Bar = "AGE" | "TIME" | "WHO" | "DOC";
 export type Verdict =
   | { action: "APPROVE"; sheet: AutoSheet; cnhExpires?: string; catADeclared: boolean; earDeclared: boolean }
-  | { action: "FIX"; sheet: AutoSheet; reason: string; badFiles: FileKey[]; asks: FixAsk[] }
-  | { action: "PERSON"; sheet: AutoSheet; why: Why; signs: { file: FileKey; signs: Sign[] }[] };
+  | { action: "FIX"; sheet: AutoSheet; reason: string; badFiles: FileKey[]; asks: FixAsk[]; bar?: Bar }
+  | { action: "PERSON"; sheet: AutoSheet; why: Why; bar?: Bar; signs: { file: FileKey; signs: Sign[] }[] };
 
 export const cityDay = (at: Date, uf: string | undefined) => localDayKey(at, storeZone(uf));
 
@@ -98,7 +104,8 @@ type Problem = { text: string; bad: FileKey[]; want?: FileKey };
 
 export function decide(r: Reading, t: Typed): Verdict {
   const sheet = Object.fromEntries(Object.keys(ITEM_LABEL).map((k) => [k, "UNABLE"])) as AutoSheet;
-  const person = (why: Why): Verdict => ({ action: "PERSON", sheet, why, signs: r.files.filter((f) => f.signs.length).map((f) => ({ file: f.file, signs: f.signs })) });
+  let bar: Bar | undefined;
+  const person = (why: Why): Verdict => ({ action: "PERSON", sheet, why, ...(bar ? { bar } : {}), signs: r.files.filter((f) => f.signs.length).map((f) => ({ file: f.file, signs: f.signs })) });
 
   // suspeita vem antes de tudo: quem tem outra coisa para corrigir também vai para uma pessoa
   if (r.files.some((f) => f.signs.length)) return person("TAMPER");
@@ -121,13 +128,22 @@ export function decide(r: Reading, t: Typed): Verdict {
 
   /* CNH */
   const back = file("CNH_BACK");
+  const cpf = digits(r.cnh.cpf), birth = dayOf(r.cnh.birth), expires = dayOf(r.cnh.expires);
+  const cats = r.cnh.categories.toUpperCase().replace(/ACC/g, "").replace(/[\s,/+]/g, "");
+  const catsRead = r.cnh.categories.trim() !== "" && /^[A-E]*$/.test(cats);
+  // campo ilegível não é igual ao digitado: não dá para saber de quem é a CNH
+  const doc: Bar = cpf === t.cpf && birth === t.birth ? "DOC" : "WHO";
   if (file("CNH")) {
+    if (file("CNH")!.right) {
+      // vale mesmo com outra coisa ilegível, ou com a idade digitada diferente: o que barra é o que a CNH mostra
+      const under = (text: string, years: number) => dayOf(text) !== "" && dayOf(text) <= t.today && fullYears(dayOf(text), t.today) < years;
+      if (under(r.cnh.birth, t.minAge)) bar = "AGE";
+      else if (under(r.cnh.catA, t.yearsA) || under(r.cnh.first, t.yearsA)) bar = "TIME";
+      else if ((expires && expires < t.today) || (catsRead && !cats.includes("A"))) bar = doc;
+    }
     if (usable("CNH", "O arquivo da CNH não parece uma CNH. Mande a sua CNH.")) {
       const c = r.cnh;
-      const cpf = digits(c.cpf);
-      const birth = dayOf(c.birth), expires = dayOf(c.expires);
-      const cats = c.categories.toUpperCase().replace(/ACC/g, "").replace(/[\s,/+]/g, "");
-      const unread = [!validCpf(cpf) && "o CPF", words(c.name).length < 2 && "o nome", !birth && "o nascimento", !expires && "a validade", (!c.categories.trim() || !/^[A-E]*$/.test(cats)) && "a categoria"].filter((x) => x !== false);
+      const unread = [!validCpf(cpf) && "o CPF", words(c.name).length < 2 && "o nome", !birth && "o nascimento", !expires && "a validade", !catsRead && "a categoria"].filter((x) => x !== false);
       if (unread.length) add(`Não deu para ler ${and(unread)} na CNH. Mande outra foto, inteira e nítida.`, "CNH");
       else {
         const same = { cpf: cpf === t.cpf, name: sameName(c.name, t.name), birth: birth === t.birth };
@@ -172,8 +188,14 @@ export function decide(r: Reading, t: Typed): Verdict {
           sheet.ear = "NO";
           add("Sua CNH não mostra a observação EAR (exerce atividade remunerada). Peça a inclusão no Detran e mande a CNH nova.", "CNH", "CNH_BACK");
         }
-        // digitado e lido iguais, e mesmo assim sem a idade: não é erro de foto nem de digitação
-        if (same.birth && fullYears(birth, t.today) < t.minAge) return person("RULE");
+        if (sheet.ear === "NO") bar ??= doc;
+        // digitado e lido iguais, e mesmo assim sem a idade: não é erro de foto nem de digitação, só o tempo resolve
+        if (same.birth && fullYears(birth, t.today) < t.minAge) {
+          // quem já está na rede não deveria chegar aqui: uma pessoa olha
+          if (!t.first) return person("RULE");
+          sheet.cnh = "NO";
+          add(`Pela CNH, você tem menos de ${t.minAge} anos. A lei pede ${t.minAge} anos. Mande de novo quando completar.`, "CNH", "CNH_BACK");
+        }
       }
     }
   } else if (back) problems.push({ text: "Mande também a frente da CNH: o verso sozinho não mostra seus dados.", bad: [], want: "CNH" });
@@ -225,7 +247,7 @@ export function decide(r: Reading, t: Typed): Verdict {
   if (problems.length) {
     const texts = [...new Set(problems.map((p) => p.text))];
     const asks = texts.map((text) => ({ text, files: [...new Set(problems.filter((p) => p.text === text).flatMap((p) => (p.want ? [p.want] : p.bad)))] }));
-    return { action: "FIX", sheet, reason: texts.join(" "), badFiles: [...new Set(problems.flatMap((p) => p.bad))], asks };
+    return { action: "FIX", sheet, reason: texts.join(" "), badFiles: [...new Set(problems.flatMap((p) => p.bad))], asks, ...(bar ? { bar } : {}) };
   }
   // o que precisava bater e não havia arquivo para conferir
   if (t.need.some((k) => sheet[k] !== "MATCH")) return person("RULE");

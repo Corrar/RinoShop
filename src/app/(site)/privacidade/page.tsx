@@ -6,6 +6,7 @@ import { network } from "@/lib/courier/gate";
 import { NotOpenYet } from "@/components/site/legal/network-off";
 import { getSettings } from "@/lib/settings";
 import { APPEAL_DAYS } from "@/lib/courier/cases";
+import { MAX_FIXES } from "@/lib/courier/check-view";
 import { ANSWER_BY } from "@/lib/courier/rules";
 import { HANDOFF_KEEP_DAYS } from "@/lib/handoff";
 import { AI_CHECK_TEXT, DB_HISTORY_TEXT, DOCS_DELETE_TEXT, TERMS_UPDATED } from "@/lib/legal";
@@ -55,11 +56,12 @@ export default async function PrivacyPage() {
           logo abaixo.
         </li>
         <li>
-          <b>Posição de quem entrega:</b> só se a pessoa que entrega permitir, só do pedido que ela escolheu acompanhar e só
-          enquanto ele está a caminho, com o app aberto. Só o cliente daquele pedido (ou quem tiver o link dele) e a loja veem, sempre com
-          a hora. Guardamos apenas a última posição, não o trajeto. Ela é apagada quando a pessoa para de compartilhar e quando
+          <b>Posição de quem entrega:</b> o cliente só vê se a pessoa que entrega permitir a localização e ligar isso, que começa desligado. Quem liga uma vez não precisa repetir:
+          nas próximas entregas, a posição liga sozinha quando ela sai para entregar, e um aviso com o botão de desligar fica à vista. Desligar vale também para as próximas. É
+          um pedido por vez, só enquanto ele está a caminho e com o app aberto. Só o cliente daquele pedido (ou quem tiver o link dele) e a loja veem, sempre com
+          a hora. A posição se atualiza a cada poucos segundos, e guardamos apenas a última, não o trajeto. Ela é apagada quando a pessoa para de compartilhar e quando
           o pedido é entregue, é cancelado ou troca de entregador. O que sobrar por alguma falha sai em até 2 dias.
-          Ver a própria posição no mapa é outra coisa: só com permissão, e não mostra nada ao cliente nem à loja. Ela pode ir ao Google para
+          Ver a própria posição no mapa é outra escolha: só com permissão, e não mostra nada ao cliente nem à loja. Ela pode ir à Geoapify para
           traçar o trajeto (veja &ldquo;Rota no mapa da entrega&rdquo;, abaixo), e dá para tirar a permissão no navegador quando quiser.
         </li>
         <li>
@@ -102,7 +104,7 @@ export default async function PrivacyPage() {
           <a href="#motoboys" className="font-medium text-coral hover:underline">
             rede de motoboys
           </a>
-          , em que o IP fica cifrado, como prova. O limite diário do mapa do Google e da rota não usa o IP:
+          , em que o IP fica cifrado, como prova. O limite diário da rota no mapa não usa o IP:
           guarda códigos derivados da sua conta, do pedido e da loja, com a quantidade de usos, apagados em até 2 dias.
           Erros
           do app são registrados (página e mensagem do erro) e apagados em 30 dias.
@@ -126,6 +128,7 @@ export default async function PrivacyPage() {
         <li>
           <b>No aparelho:</b> um cookie de sessão para manter você conectado e, no próprio navegador, a sacola, seu nome, WhatsApp
           e endereço para o próximo pedido, as buscas recentes e preferências da tela. Ao sair da conta, a sacola, seus dados e as buscas saem deste aparelho. Não usamos cookies de publicidade.
+          No app de quem entrega, ficam a ordem das entregas (só os códigos dos pedidos), o app de rota escolhido e se a voz está ligada. Ficam também as escolhas sobre a posição, que são apagadas ao sair da conta, junto com essa ordem.
           No cadastro de motoboy, o que você ainda não enviou fica neste aparelho por 24 horas, para continuar de onde parou: nome, nascimento, WhatsApp, cidades, validade da CNH, moto, placa, valores e as respostas de sim ou não.
           Sai ao enviar o cadastro e ao sair da conta; vencido, não é mais usado e é apagado na próxima vez que o app abrir. CPF, CNPJ do MEI, fotos e documentos não ficam no aparelho.
         </li>
@@ -187,24 +190,26 @@ export default async function PrivacyPage() {
           Mapas e endereços: a posição do &ldquo;Usar minha localização&rdquo; e o endereço das lojas são enviados ao serviço
           de mapas do OpenStreetMap (Nominatim) para achar a rua ou o ponto no mapa; os mapas das lojas são carregados do
           OpenStreetMap; a busca de bairro consulta os Correios pelo ViaCEP (só cidade e nome do bairro). Os mapas da
-          entrega (na tela do cliente, da loja e de quem entrega) também podem vir do OpenStreetMap, que recebe do aparelho de quem olha o endereço IP e a região mostrada, sem a posição exata, o nome ou o
-          pedido. Para mostrar a entrega no mapa de quem entrega, o nosso servidor manda ao OpenStreetMap a rua, o número, a cidade e o
+          entrega na tela do cliente e da loja vêm do OpenStreetMap, que recebe do aparelho de quem olha o endereço IP e a região mostrada, sem a posição exata, o nome ou o
+          pedido. O mapa do app de quem entrega vem do OpenFreeMap (Hyperknot Software, da Hungria) ou, se ele não carregar ou a economia de dados estiver ligada, do OpenStreetMap, e quem fornece recebe
+          esses mesmos dados. Para mostrar no mapa um pedido oferecido a quem entrega, o nosso servidor manda ao OpenStreetMap a rua, o número, a cidade e o
           estado da entrega. O bairro e os campos de nome, telefone, complemento e referência não vão.
         </li>
         <li>
-          Google Maps: quando quem entrega toca na rota, o Google Maps abre com o endereço da entrega. Quando o cliente ou a
-          loja toca em &ldquo;Abrir no mapa&rdquo;, ele abre com a última posição de quem entrega. Sem o toque, esses links não mandam nada.
+          Google Maps e Waze: quando quem entrega toca na rota, o Google Maps ou o Waze, o que a pessoa escolher, abre com o endereço da entrega. Quando o cliente ou a
+          loja toca em &ldquo;Abrir no mapa&rdquo;, o Google Maps abre com a última posição de quem entrega. Sem o toque, esses links não mandam nada.
         </li>
         <li>
-          <b>Rota no mapa da entrega:</b> na tela de quem entrega e na do cliente, o mapa pode vir do Google, com o trajeto pelas ruas. Para isso, o
-          nosso servidor manda ao Google a rua, o número, a cidade e o estado da entrega, o ponto da loja no mapa (ou o endereço dela) e, se a pessoa permitiu, a posição exata de quem entrega,
-          só para calcular o trajeto. Não vão os campos de nome, telefone, bairro, complemento e referência. Não guardamos o trajeto nem a
-          posição usada só para ele: de cada pedido fica quantas vezes a rota foi pedida e a hora da última, por no máximo 30 dias. O mapa é carregado no aparelho de quem entrega ou do cliente direto do Google, que recebe o endereço IP, dados do navegador
-          e a região mostrada, e trata tudo isso conforme a{" "}
-          <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className="font-medium text-coral hover:underline">
-            Política de Privacidade do Google
+          <b>Rota no mapa da entrega:</b> para mostrar o trajeto pelas ruas a quem entrega e ao cliente, o nosso servidor manda à Geoapify a rua,
+          o número, a cidade e o estado da entrega, o ponto da loja no mapa (ou o endereço dela) e, se a pessoa permitiu, a posição exata de
+          quem entrega. Não vão os campos de nome, telefone, bairro, complemento e referência, nem o endereço IP de quem usa o app. Não
+          guardamos o trajeto nem a posição usada só para ele. O ponto do endereço fica na memória do servidor por até 30 minutos e, de cada
+          pedido, fica quantas vezes a rota foi pedida e a hora da última, por no máximo 30 dias. A Geoapify é da empresa KEPTAGO LTD, do
+          Chipre. Segundo ela, os dados de cada consulta ficam guardados em geral por até 24 horas e, em caso de uso suspeito, por até 2 meses. Veja a{" "}
+          <a href="https://www.geoapify.com/privacy-policy/" target="_blank" rel="noopener noreferrer" className="font-medium text-coral hover:underline">
+            Política de Privacidade da Geoapify
           </a>
-          . Quando não vem do Google, o mapa é o do OpenStreetMap, sem o trajeto.
+          . Quando a rota não vem, o mapa aparece sem o trajeto.
         </li>
         <li>
           Inteligência artificial da Anthropic (Claude), que não usa esses dados para treinar seus modelos, nestes casos:
@@ -253,7 +258,7 @@ export default async function PrivacyPage() {
         </li>
         <li>
           Alguns desses prestadores guardam ou processam dados fora do Brasil (principalmente nos Estados Unidos e, no caso do
-          OpenStreetMap, no Reino Unido e na União Europeia), com as medidas de segurança exigidas pela LGPD.
+          OpenStreetMap, do OpenFreeMap e da Geoapify, no Reino Unido e na União Europeia), com as medidas de segurança exigidas pela LGPD.
         </li>
         <li>Com autoridades, quando a lei ou uma ordem judicial exigir.</li>
       </ul>
@@ -268,13 +273,13 @@ export default async function PrivacyPage() {
         <li>
           <b>Documentos:</b> CNH, selfie e, se mandar, o certificado do curso e o documento da moto. Ficam cifrados. Só o
           sistema de conferência e, quando precisa, uma pessoa do {s.platformName} abrem, e cada abertura por uma pessoa fica registrada. {DOCS_DELETE_TEXT} {DB_HISTORY_TEXT} A loja nunca recebe esses arquivos, e não
-          guardamos o número da CNH.
+          guardamos o número da CNH. Antes do envio, o próprio aparelho avisa se a foto parece escura, clara demais, pequena ou tremida. Essa conta não sai dele, e quem decide enviar é você.
         </li>
         <li>
           <b>Conferência:</b> {AI_CHECK_TEXT} As imagens vão para a Anthropic só para essa leitura. O sistema compara CPF, nome,
           nascimento, validade, categoria A, EAR e o código da selfie com o que você digitou, e então aprova ou pede correção. Ele não
           compara rostos nem faz reconhecimento facial, e nunca recusa ninguém: na suspeita de documento falso, decide uma pessoa;
-          quando não dá para ler, pedimos outro arquivo e, depois de 3 pedidos, decide uma pessoa. Costuma levar poucos minutos e, quando precisa de uma pessoa, {ANSWER_BY}.
+          quando não dá para ler, pedimos outro arquivo e, depois de {MAX_FIXES} pedidos, decide uma pessoa. Se só faltava mandar arquivos de novo, o cadastro volta sozinho para a conferência quando o último arquivo chega, com o aceite que você já deu. Se a CNH mostra menos de 21 anos ou menos de 2 anos de habilitação na categoria A, o sistema responde sozinho que ainda não dá para entrar e, depois disso, quem confere os próximos envios é uma pessoa. Se ela estava vencida, sem EAR ou sem categoria A, a CNH nova segue na conferência automática, a não ser que o CPF ou o nascimento tenha mudado ou não batesse com o digitado: aí confere uma pessoa. Não concorda com uma resposta dele? Toque em &ldquo;Quero que uma pessoa confira&rdquo;. A conferência costuma levar poucos minutos e, quando precisa de uma pessoa, {ANSWER_BY}.
         </li>
         <li>
           <b>Na Anthropic:</b> ela não usa essas imagens para treinar seus modelos e apaga em até 30 dias. Pode guardar por mais tempo se a lei
@@ -282,7 +287,7 @@ export default async function PrivacyPage() {
         </li>
         <li>
           <b>O que fica guardado da conferência:</b> o resultado de cada item (bateu, não bateu, não deu para ler), o motivo, sinais de que
-          um arquivo parece alterado, a data, o nome do sistema e a validade da CNH. O resto do que foi lido não é guardado.
+          um arquivo parece alterado, a data da conferência, o nome do sistema e a validade da CNH. Se for o caso, também qual exigência a CNH não cumpria (idade, tempo de habilitação ou documento), sem a data de nascimento nem a da habilitação. O resto do que foi lido não é guardado.
         </li>
         <li>
           <b>Antes de contratar:</b> as lojas liberadas na rede veem nome, foto, cidades, validade da CNH, se tem moto e bolsa, os valores
@@ -309,6 +314,15 @@ export default async function PrivacyPage() {
             <li>Queixa e defesa: 2 anos depois de encerradas.</li>
             <li>Registro de quem abriu um documento: 12 meses.</li>
             <li>Fraude: só um código do CPF, por 2 anos, para impedir novo cadastro.</li>
+            <li>
+              Conta excluída com documento sob suspeita ou caso grave em aberto: só um código do CPF, por até 90 dias, e nesse prazo ele não
+              entra em um novo cadastro. Se era caso grave, o código sai antes se o caso for encerrado sem fraude.
+            </li>
+            <li>
+              Conta excluída com uma exigência da CNH em aberto (idade, tempo de habilitação ou CPF e nascimento que não batiam ou mudaram):
+              só um código do CPF, por até 90 dias. Ele não diz qual era a exigência e não impede um novo cadastro: só faz uma pessoa
+              conferir. Se ela aprovar, o código é apagado.
+            </li>
             <li>O resto do cadastro: até você excluir a conta.</li>
           </ul>
         </li>

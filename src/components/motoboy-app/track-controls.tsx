@@ -2,16 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Loader2, MapPin, Navigation } from "lucide-react";
-import { arrivingAction, startShareAction, stopShareAction } from "@/app/motoboy/track-actions";
+import { arrivingAction } from "@/app/motoboy/track-actions";
 import { inkButton, softButton, textButton } from "@/components/motoboy/ui";
 import { runAction } from "@/lib/safe-action";
 import type { DeliveryTrack } from "@/lib/track-text";
 import { cn } from "@/lib/utils";
-import { browserEnv, createSharer, usePosition, type IssueKind } from "./use-position";
+import { acceptStore, rememberClient } from "./accept-store";
+import { sharer } from "./share";
+import { usePosition, type IssueKind } from "./use-position";
 
 /* "Estou chegando" e a posição, no cartão da entrega a caminho. Os dois são opcionais: a entrega anda igual sem eles. */
-
-const sharer = createSharer(browserEnv({ start: startShareAction, stop: stopShareAction }));
 
 const ISSUE: Record<IssueKind, string> = {
   denied: "O celular não deixou usar a localização. Para liberar, abra as permissões deste site no navegador e permita Localização. Se preferir, siga sem isso.",
@@ -24,14 +24,11 @@ const ISSUE: Record<IssueKind, string> = {
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
-// pedidos em que a pessoa já leu e aceitou, enquanto a página está aberta
-const agreed = new Set<string>();
-
 /** O que a pessoa lê antes de o celular pedir a permissão */
 export function ShareAsk({ onYes, onNo }: { onYes: () => void; onNo: () => void }) {
   return (
     <div className="grid gap-2.5">
-      <p>Só o cliente deste pedido e a loja veem, só até a entrega e só com esta tela aberta. Para traçar o caminho, sua posição também pode ir ao Google, sem o seu nome. É opcional e dá para desligar quando quiser. O celular vai pedir a sua permissão.</p>
+      <p>Só o cliente deste pedido e a loja veem, só até a entrega e só com esta tela aberta. Para traçar o caminho, sua posição também pode ir à Geoapify, sem o seu nome. É opcional e dá para desligar quando quiser. A escolha fica neste celular para as próximas entregas: a posição liga sozinha quando você navega até o cliente. O celular vai pedir a sua permissão.</p>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" onClick={onYes} className={inkButton}>Mostrar</button>
         <button type="button" onClick={onNo} className={softButton}>Agora não</button>
@@ -75,10 +72,13 @@ export function TrackControls({ orderId, track, onChanged }: { orderId: string; 
 
   async function toggle() {
     if (!on) {
-      if (!agreed.has(orderId)) return setAsking(!asking);
+      // já leu o que isto faz, aqui ou no primeiro "Navegar"
+      if (acceptStore.get().client === null) return setAsking(!asking);
+      rememberClient(true);
       return sharer.turnOn(orderId, track.sharing);
     }
     setAsking(false);
+    rememberClient(false);
     setStopping(true);
     await sharer.turnOff(orderId);
     await onChanged().catch(() => {});
@@ -86,7 +86,7 @@ export function TrackControls({ orderId, track, onChanged }: { orderId: string; 
   }
 
   function accept() {
-    agreed.add(orderId);
+    rememberClient(true);
     setAsking(false);
     sharer.turnOn(orderId, track.sharing);
   }
@@ -141,7 +141,7 @@ export function TrackControls({ orderId, track, onChanged }: { orderId: string; 
             ) : (
               !issue && <p className="font-medium text-ink">{share.sentAt ? `O cliente vê onde você está. Último envio às ${clock(share.sentAt)}.` : "Procurando onde você está…"}</p>
             )}
-            <p>Com a tela apagada ou no Google Maps, a posição para de atualizar: o cliente vê a última, com a hora, por até 15 minutos. Ao voltar aqui, ela atualiza.</p>
+            <p>Com a tela apagada ou no Google Maps, a posição para de atualizar: o cliente vê a última, com a hora, por até 15 minutos. Ao voltar aqui, ela atualiza. Desligou, ela não liga sozinha nas próximas entregas.</p>
           </>
         ) : asking ? (
           <ShareAsk onYes={accept} onNo={() => setAsking(false)} />

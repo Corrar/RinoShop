@@ -2,9 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLocator, usable, type LocatorEnv } from "@/components/motoboy-app/deliveries/locator";
 import { AGAIN_MS, ERROR_MS, createRouter, readAnswer, tripFor, wayText, type RouterEnv, type Trip } from "@/components/motoboy-app/deliveries/route";
+import { positionText } from "@/components/motoboy-app/deliveries/live-map";
 import type { RouteAnswer } from "@/lib/route-text";
 
-const ME = { lat: -21.72, lng: -50.72 };
+const ME = { lat: -21.72, lng: -50.72, accuracy: 10, heading: null, speed: null, at: 0 };
 const PATH = { path: "abc", meters: 2310, to: { lat: -21.73, lng: -50.71 }, exact: true };
 beforeEach(() => void vi.useFakeTimers({ now: 1_000_000 }));
 afterEach(() => void vi.useRealTimers());
@@ -39,26 +40,12 @@ function server(...answers: RouteAnswer[]) {
     visible: () => true,
   };
   const router = createRouter(env);
-  router.engine(true);
   return { asked, router, env };
 }
 const shop = (orderId: string): Trip => ({ orderId, leg: "door", from: null });
-const mine = (orderId: string, leg: Trip["leg"] = "door", from = ME): Trip => ({ orderId, leg, from });
+const mine = (orderId: string, leg: Trip["leg"] = "door", from: Trip["from"] = ME): Trip => ({ orderId, leg, from });
 
 describe("createRouter: quando pedir", () => {
-  it("só depois que o mapa do Google está na tela; se ele cair, a rota some", async () => {
-    const { asked, env } = server({ route: PATH });
-    const router = createRouter(env);
-    router.want(shop("a"));
-    await settle();
-    expect(asked).toEqual([]);
-    router.engine(true);
-    await settle();
-    expect(asked).toHaveLength(1);
-    expect(router.route("a")).toEqual(PATH);
-    router.engine(false);
-    expect(router.route("a")).toBeNull();
-  });
   it("a moto anda e a lista se lê de novo: não pede outra vez", async () => {
     const { asked, router } = server({ route: PATH });
     router.want(mine("a"));
@@ -78,16 +65,24 @@ describe("createRouter: quando pedir", () => {
     expect(asked.map((t) => t.orderId)).toEqual(["a", "b"]);
     expect(router.route("a")).toEqual(PATH);
   });
-  it("outro trecho do mesmo pedido espera 20 segundos, e a linha do trecho velho não fica", async () => {
+  it("outro trecho do mesmo pedido (aceitou, ligou a posição, saiu da loja) vem em 5 segundos, não em 20, e a linha do trecho velho não fica", async () => {
     const { asked, router } = server({ route: PATH });
     router.want(mine("a", "store"));
     await settle();
     router.want(mine("a", "door"));
     expect(router.route("a")).toBeNull();
-    await vi.advanceTimersByTimeAsync(AGAIN_MS - 1);
+    await vi.advanceTimersByTimeAsync(4_999);
     expect(asked).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(asked.map((t) => t.leg)).toEqual(["store", "door"]);
+  });
+  it("resposta lenta: os 5 segundos contam da resposta, porque o servidor só marcou a hora depois de receber", async () => {
+    const at: number[] = [];
+    const slow = createRouter({ ask: (t) => (at.push(Date.now()), new Promise((r) => setTimeout(() => r({ route: PATH }), t.leg === "store" ? 2_000 : 0))), now: () => Date.now(), visible: () => true });
+    slow.want(mine("a", "store"));
+    slow.want(mine("a", "door"));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(at[1] - at[0]).toBe(7_000);
   });
   it("saiu do trajeto: pede outro da posição de agora, respeitando os 20 segundos; a linha antiga fica até chegar", async () => {
     const { asked, router } = server({ route: PATH }, { route: { ...PATH, meters: 900 } });
@@ -115,7 +110,6 @@ describe("createRouter: quando pedir", () => {
     let visible = false;
     const { asked, env } = server({ route: PATH });
     const router = createRouter({ ...env, visible: () => visible });
-    router.engine(true);
     router.want(shop("a"));
     await vi.advanceTimersByTimeAsync(60_000);
     expect(asked).toEqual([]);
@@ -127,7 +121,6 @@ describe("createRouter: quando pedir", () => {
   it("trocou de cartão com um pedido no ar: a resposta fica no cartão certo", async () => {
     const answers: ((a: RouteAnswer) => void)[] = [];
     const router = createRouter({ ask: () => new Promise((r) => void answers.push(r)), now: () => Date.now(), visible: () => true });
-    router.engine(true);
     router.want(shop("a"));
     router.want(shop("b"));
     answers[0]({ route: PATH });
@@ -216,7 +209,7 @@ describe("createLocator: a posição no próprio mapa", () => {
     loc.turnOn();
     expect(p.watching).toBe(1);
     p.ok({ ...ME, accuracy: 12 });
-    expect(loc.get()).toMatchObject({ status: "on", fix: ME });
+    expect(loc.get()).toMatchObject({ status: "on", fix: { lat: ME.lat, lng: ME.lng, accuracy: 12 } });
   });
   it("quem já ligou aqui e deu a permissão: liga sozinho; se o celular for perguntar de novo, espera o toque", async () => {
     const yes = phone();
@@ -256,6 +249,16 @@ describe("createLocator: a posição no próprio mapa", () => {
     expect(loc.get()).toMatchObject({ status: "off", issue: "denied" });
     expect(p.watching).toBe(0);
   });
+  it("duas telas abertas: fechar uma não desliga a outra", () => {
+    const { p, loc } = phone();
+    const [one, two] = [loc.open(), loc.open()];
+    loc.turnOn();
+    one();
+    one(); // fechar de novo não conta
+    expect(p.watching).toBe(1);
+    two();
+    expect(p.watching).toBe(0);
+  });
   it("sair da tela solta o GPS", () => {
     const { p, loc } = phone();
     const close = loc.open();
@@ -265,16 +268,22 @@ describe("createLocator: a posição no próprio mapa", () => {
   });
 });
 
-describe("aviso antes de a posição ir ao Google", () => {
+describe("aviso antes de a posição ir à Geoapify", () => {
   const on = { status: "on" as const, fix: ME, issue: null };
   const d = { id: "a", status: "READY" };
   it("sem aceitar o aviso, nenhuma posição vai: a rota é da loja ao cliente, mesmo com o GPS já ligado", () => {
-    // null = ainda não se sabe se o mapa do Google vai abrir
-    for (const engine of ["google", null] as const) {
-      expect(usable(on, engine, false)).toEqual({ status: "off", fix: null, issue: null });
-      expect(tripFor(d, false, usable(on, engine, false))).toEqual({ orderId: "a", leg: "door", from: null });
-    }
+    expect(usable(on, true, false)).toEqual({ status: "off", fix: null, issue: null });
+    expect(tripFor(d, false, usable(on, true, false))).toEqual({ orderId: "a", leg: "door", from: null });
   });
-  it("aceito uma vez, vale nas próximas", () => expect(tripFor(d, false, usable(on, "google", true))).toEqual({ orderId: "a", leg: "door", from: ME }));
-  it("com o Google desligado, a moto aparece sem esse aviso, porque nada sai do aparelho", () => expect(usable(on, "osm", false)).toEqual(on));
+  it("abrindo a tela, antes de ler o aceite no aparelho, espera: não gasta a rota da loja à toa", () => {
+    const start = { status: "checking" as const, fix: null, issue: null };
+    expect(tripFor(d, false, usable(start, true, false))).toBeNull();
+  });
+  it("aceito uma vez, vale nas próximas", () => expect(tripFor(d, false, usable(on, true, true))).toEqual({ orderId: "a", leg: "door", from: ME }));
+  it("com a rota desligada, a moto aparece sem esse aviso, porque a posição não vai a ninguém", () => expect(usable(on, false, false)).toEqual(on));
+  it("o aviso diz o nome certo, e só quando há rota", () => {
+    expect(positionText(true)).toContain("Para traçar a rota, sua posição vai à Geoapify, sem o seu nome.");
+    expect(positionText(false)).not.toMatch(/Geoapify|rota/);
+    expect(positionText(true) + positionText(false)).not.toContain("Google");
+  });
 });

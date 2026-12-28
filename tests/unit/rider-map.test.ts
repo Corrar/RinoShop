@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { mapTiles, place, unproject, viewOf } from "@/components/site/map-tiles";
 import { frame, inView, keepView, mapLabel, placeLabels, type RiderPin } from "@/components/site/map-pins";
 import { RiderMap } from "@/components/motoboy-app/rider-map";
+import { encodePath } from "@/lib/route-text";
 
 const store: RiderPin = { id: "l", kind: "store", label: "Coleta", lat: -21.7253, lng: -50.7225 };
 const door: RiderPin = { id: "e", kind: "door", label: "Entrega", lat: -21.7312, lng: -50.7168 };
@@ -205,6 +206,14 @@ describe("tela", () => {
 
   it("sem linha entre a loja e o endereço: linha é só trajeto de verdade", () => {
     expect(html([store, door])).not.toMatch(/<line|dasharray/);
+  });
+
+  it("com trajeto, o crédito da Geoapify com link fica junto do OpenStreetMap; sem trajeto, só o do mapa", () => {
+    const route = { path: encodePath([store, door]), meters: 900, to: door, exact: true };
+    const out = renderToStaticMarkup(createElement(RiderMap, { pins: [door], route }));
+    expect(out).toMatch(/Powered by <a href="https:\/\/www\.geoapify\.com\/"[^>]*>Geoapify<\/a>/);
+    expect(out).toMatch(/<a href="https:\/\/www\.openstreetmap\.org\/copyright"[^>]*>© OpenStreetMap<\/a>/);
+    expect(html([store, door])).not.toContain("Geoapify");
   });
 
   it("sem pinos mostra o centro da cidade, se ele vier", () => {

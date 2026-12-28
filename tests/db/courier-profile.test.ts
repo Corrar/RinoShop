@@ -391,12 +391,12 @@ describe("envio", () => {
     expect(await db.courierProfile.count({ where: { cpfHash: cpfHash(CPF) } })).toBe(1);
   });
 
-  it("CPF: 5 tentativas por dia por conta e por IP", async () => {
+  it("CPF: 6 tentativas por dia por conta e por IP", async () => {
     const owner = await ready();
     ok(await s.submitProfile(owner.u.id, boxes, ip(), now()));
     const { u } = await ready();
     const same = ip();
-    for (let i = 0; i < 5; i++) expect(await s.submitProfile(u.id, boxes, same, now())).toMatchObject({ message: CLASH });
+    for (let i = 0; i < 6; i++) expect(await s.submitProfile(u.id, boxes, same, now())).toMatchObject({ message: CLASH });
     expect(await s.submitProfile(u.id, boxes, ip(), now())).toMatchObject({ ok: false, code: "LIMIT" });
     const other = await ready(CPF_2);
     expect(await s.submitProfile(other.u.id, boxes, same, now())).toMatchObject({ ok: false, code: "LIMIT" });

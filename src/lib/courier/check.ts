@@ -4,7 +4,8 @@ import { localDayKey } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { servedCityBySlug } from "@/lib/served-cities";
 import { storeZone } from "@/lib/store-zone";
-import { approvedByAgent, canAskPerson } from "./auto-check/state";
+import type { Bar } from "./auto-check/decide";
+import { approvedByAgent, canAskPerson, LOOK } from "./auto-check/state";
 import { fraudUntil } from "./cases";
 import { cancelFutureDays, storeUnpaidLock } from "./day";
 import { AGAIN_EVENT, dealUntil } from "./deal-view";
@@ -50,6 +51,8 @@ type Decision = {
   badFiles?: CourierFileKind[];
   /** FIX do agente: qual arquivo responde a cada frase de `reason` */
   asks?: FixAsk[];
+  /** FIX do agente: a CNH lida não passava pela lei. Só o sinal */
+  bar?: Bar;
   /** a CNH não mostra a data da categoria A: vale a declaração, e a loja lê "ele declarou" */
   catADeclared?: boolean;
   /** a EAR estava num verso sem o número da CNH: vale a declaração, e a loja lê "ele declarou" */
@@ -189,6 +192,8 @@ async function decide(who: Who, i: Decision, now: Date): Promise<Result> {
         items = a.items;
         kept = (Object.keys(PROOF) as ItemKey[]).filter((k) => sheet[k] === "MATCH" && items[k] !== "CHECKED");
         await tx.courierProfile.update({ where: { id: p.id }, data: a.data });
+        // uma pessoa conferiu: a marca de quem saiu com uma exigência em aberto já serviu
+        if (!agent && p.cpfHash) await tx.courierBan.deleteMany({ where: { cpfHash: p.cpfHash, reason: LOOK } });
         if (rows.some((f) => f.kind === "PHOTO_NEW")) await promotePhoto(tx, p.id, now);
         await tx.courierFile.deleteMany({ where: { profileId: p.id, kind: { in: [...DOC_KINDS] } } });
       } else if (i.action === "FIX") {
@@ -213,7 +218,7 @@ async function decide(who: Who, i: Decision, now: Date): Promise<Result> {
           // "REJECTED": é deste registro que cases.ts conta o prazo da nova análise
           profileId: p.id, actorId: agent ? null : who.adminId, kind: first && i.action === "REJECT" ? "REJECTED" : "CHECK", createdAt: now,
           data: {
-            ...(agent ? { origin: "AGENT", model: who.model } : {}), action: i.action, first, files: rows.map((f) => f.kind).sort(), sheet, items, reason: i.action === "FIX" ? text : key ? REJECT_REASONS[key] : "", ...(asks ? { asks } : {}),
+            ...(agent ? { origin: "AGENT", model: who.model } : {}), action: i.action, first, files: rows.map((f) => f.kind).sort(), sheet, items, reason: i.action === "FIX" ? text : key ? REJECT_REASONS[key] : "", ...(asks ? { asks } : {}), ...(agent && i.bar ? { bar: i.bar } : {}),
             // quanto a pessoa esperou, para os números do dono
             waitH: Math.round((now.getTime() - p.submittedAt.getTime()) / 3_600_000),
           },

@@ -3,12 +3,21 @@ import { hoodKey } from "./cart";
 /** O Maps aceita links de até 2.048 letras, e cada acento vira 6 */
 const MAX_ADDRESS = 250;
 
+export type Place = { address: string; neighborhood: string; city: string };
+
 /**
  * Link do Google Maps com a rota traçada até o cliente, de moto, saindo de onde o celular está (sem `origin`).
  * É o link universal do Google: abre o app se houver, não usa chave e não custa nada.
  * `city`: "Rinópolis - SP". Sem ela, a rua de mesmo nome de outra cidade poderia ganhar.
  */
-export function routeLink({ address, neighborhood, city }: { address: string; neighborhood: string; city: string }): string {
+export function routeLink(at: Place): string {
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(whole(at))}&travelmode=two-wheeler`;
+}
+
+/** O mesmo endereço no Waze, já navegando. Também é só um link: abre o app se houver */
+export const wazeLink = (at: Place): string => `https://waze.com/ul?q=${encodeURIComponent(whole(at))}&navigate=yes`;
+
+function whole({ address, neighborhood, city }: Place): string {
   const parts = address
     .replace(/\s+/g, " ")
     .split(/\s+—\s+|,/)
@@ -16,8 +25,7 @@ export function routeLink({ address, neighborhood, city }: { address: string; ne
     .filter(Boolean);
   const hood = neighborhood.trim();
   if (hood && !parts.some((p) => hoodKey(p) === hoodKey(hood))) parts.push(hood);
-  const destination = `${parts.join(", ").slice(0, MAX_ADDRESS)}, ${city}`;
-  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=two-wheeler`;
+  return `${parts.join(", ").slice(0, MAX_ADDRESS)}, ${city}`;
 }
 
 /** Sem o número da casa o Maps leva só até a rua: a tela avisa para confirmar com o cliente */

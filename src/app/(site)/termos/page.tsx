@@ -47,15 +47,8 @@ export default async function TermsPage() {
           não muda, e no Pix é a loja que confirma se caiu.
         </li>
         <li>
-          O mapa da entrega pode ter recursos e conteúdo do Google Maps. O uso deles segue os{" "}
-          <a href="https://maps.google.com/help/terms_maps/" target="_blank" rel="noopener noreferrer" className="font-medium text-coral hover:underline">
-            Termos de Serviço Adicionais para Usuários Finais do Google Maps
-          </a>{" "}
-          e a{" "}
-          <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className="font-medium text-coral hover:underline">
-            Política de Privacidade do Google
-          </a>
-          , sempre na versão em vigor. O trajeto é uma sugestão: quem dirige segue a sinalização e as condições da rua.
+          O mapa da entrega é feito com dados do OpenStreetMap (no app de quem entrega, pelo OpenFreeMap), e o trajeto é calculado pela Geoapify. O trajeto é uma sugestão: quem dirige segue a
+          sinalização e as condições da rua.
         </li>
         <li>Preços, taxas de entrega e cupons são definidos pela loja e conferidos no momento do pedido.</li>
       </ul>

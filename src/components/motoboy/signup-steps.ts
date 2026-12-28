@@ -51,3 +51,9 @@ export function firstStep(p: SignupView["profile"]): number {
   if (typed.length) return /nascimento/.test(typed[0].text) && !/nome|CPF/.test(typed[0].text) ? stepNo("you") : stepNo("name");
   return stepNo("duty");
 }
+
+/** Passo pedido no endereço por quem vai corrigir (?passo=). Os dois últimos não são de corrigir; fora da correção, vale onde a pessoa parou */
+export function stepAsked(step: unknown, key: string | undefined): number | null {
+  const i = SIGNUP_STEPS.findIndex((s) => s.key === step) + 1;
+  return key === "FIX" && i > 0 && i < stepNo("duty") ? i : null;
+}

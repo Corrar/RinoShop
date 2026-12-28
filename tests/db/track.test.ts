@@ -8,11 +8,13 @@ let me: U | null = null;
 const as = (u: U | null) => void (me = u);
 const pushes: { to: string; title: string; body: string; url?: string }[] = [];
 const jobs: Promise<unknown>[] = [];
+const ended: string[] = [];
+vi.mock("next/navigation", async (orig) => ({ ...(await orig<typeof import("next/navigation")>()), redirect: (to: string) => { throw new Error(`foi para ${to}`); } }));
 const whats = vi.hoisted(() => ({ send: vi.fn(async () => undefined) }));
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("next/server", async (orig) => ({ ...(await orig<typeof import("next/server")>()), after: (fn: () => unknown) => void jobs.push(Promise.resolve().then(fn)) }));
 vi.mock("@/lib/push-device", () => ({ rememberPushDevice: async () => undefined }));
-vi.mock("@/lib/auth", async (orig) => ({ ...(await orig<typeof import("@/lib/auth")>()), getCurrentUser: async () => me, renewSession: async () => undefined, requireUser: async () => me, requireMerchant: async () => ({ user: me }) }));
+vi.mock("@/lib/auth", async (orig) => ({ ...(await orig<typeof import("@/lib/auth")>()), getCurrentUser: async () => me, destroySession: async () => void ended.push(me?.id ?? "ninguém"), renewSession: async () => undefined, requireUser: async () => me, requireMerchant: async () => ({ user: me }) }));
 vi.mock("@/lib/whatsapp/status", async (orig) => ({ ...(await orig<typeof import("@/lib/whatsapp/status")>()), sendOrderStatusWhatsApp: whats.send }));
 vi.mock("web-push", async (orig) => {
   const real = await orig<typeof import("web-push")>();
@@ -28,6 +30,7 @@ const actions = await import("@/app/motoboy/track-actions");
 const { POST } = await import("@/app/api/motoboy/posicao/route");
 const { GET: getSpot } = await import("@/app/api/painel/pedidos/[id]/posicao/route");
 const { GET: getBoard } = await import("@/app/api/painel/pedidos/route");
+const { GET: getMine } = await import("@/app/api/pedido/[id]/posicao/route");
 const { GET: getOrder } = await import("@/app/api/pedido/[id]/route");
 const { advanceOrder, cancelOrderByStore, createAppOrder, deleteOrderByStore, getOrderBoard, getTrackedOrder, orderToken, trackingSnapshot, watchOrder } = await import("@/lib/orders");
 const { cutAccess } = await import("@/lib/courier/access");
@@ -194,13 +197,13 @@ describe("a posição", () => {
     expect(await track.saveSpot(joao.id, o.id, HERE)).toBe("stopped");
     expect((await row(o.id))!.lat).toBeNull();
   });
-  it("guarda só a última; antes de 10 segundos, ignora", async () => {
+  it("guarda só a última, de 5 em 5 segundos; antes disso, ignora", async () => {
     const t = Date.now();
     const o = await shared(a, new Date(t));
-    expect(await track.saveSpot(joao.id, o.id, THERE, new Date(t + 5_000))).toBe("ignored");
+    expect(await track.saveSpot(joao.id, o.id, THERE, new Date(t + 2_000))).toBe("ignored");
     expect(await row(o.id)).toMatchObject(HERE);
-    expect(await track.saveSpot(joao.id, o.id, THERE, new Date(t + 11_000))).toBe("saved");
-    expect(await row(o.id)).toMatchObject({ ...THERE, spotAt: new Date(t + 11_000) });
+    expect(await track.saveSpot(joao.id, o.id, THERE, new Date(t + 5_000))).toBe("saved");
+    expect(await row(o.id)).toMatchObject({ ...THERE, spotAt: new Date(t + 5_000) });
     expect(await db.orderTrack.count({ where: { orderId: o.id } })).toBe(1);
   });
   it("ligar de novo no mesmo pedido não perde a posição", async () => {
@@ -330,6 +333,36 @@ describe("a posição some com o fim da entrega", () => {
   });
 });
 
+describe("sair da conta", () => {
+  const outs = async () => {
+    const [auth, painel] = [await import("@/app/(auth)/actions"), await import("@/app/painel/conta/actions")];
+    return { sair: auth.logout, "sair de todos": auth.logoutEverywhere, "sair pelo painel": painel.logout, "trocar de conta": (await import("@/app/motoboy/comecar/actions")).switchAccountAction };
+  };
+  it("apaga a posição no servidor antes de encerrar a sessão", async () => {
+    for (const [name, out] of Object.entries(await outs())) {
+      const o = await shared();
+      as(joao);
+      ended.length = 0;
+      await expect(out(), name).rejects.toThrow(/foi para/);
+      expect(ended, name).toEqual([joao.id]);
+      expect(await row(o.id), name).toMatchObject({ lat: null, spotAt: null });
+    }
+  });
+  it("se apagar falhar, ou sem conta, a pessoa sai do mesmo jeito", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const broken = vi.spyOn(db, "$transaction").mockRejectedValueOnce(new Error("banco fora"));
+    as(joao);
+    ended.length = 0;
+    await expect((await outs()).sair()).rejects.toThrow("foi para /");
+    expect(broken).toHaveBeenCalled();
+    broken.mockRestore();
+    as(null);
+    await expect((await outs()).sair()).rejects.toThrow("foi para /");
+    expect(ended).toEqual([joao.id, "ninguém"]);
+    log.mockRestore();
+  });
+});
+
 describe("quem vê", () => {
   it("o cliente e a loja, com a hora; o entregador só sabe que está ligado", async () => {
     const o = await shared();
@@ -384,7 +417,45 @@ describe("quem vê", () => {
     expect(r.headers.get("cache-control")).toContain("no-store");
     expect((await r.json()).track.spot.lat).toBe(HERE.lat);
     await advanceOrder(a.id, o.id, "READY");
-    expect(await (await get()).json()).toEqual({ track: null });
+    expect(await (await get()).json()).toEqual({ track: null, now: expect.any(String) });
+  });
+  it("o cliente busca só a posição: ponto, hora e a hora do servidor; quem não pode ver o pedido não vê nada", async () => {
+    const o = await shared();
+    const get = async (t: string | null, id = o.id) => {
+      const r = await getMine(new NextRequest(`http://x/api/pedido/x/posicao${t ? `?t=${t}` : ""}`), { params: Promise.resolve({ id }) });
+      return { status: r.status, cache: r.headers.get("cache-control"), text: await r.text() };
+    };
+    for (const [u, t] of [[null, null], [null, "errado"], [joao, null], [ze, "errado"], [client, null], [owner, null]] as const) {
+      as(u);
+      expect((await get(t)).status).toBe(404);
+    }
+    as(null);
+    expect((await get(o.token, "a\0b")).status).toBe(404);
+    const r = await get(o.token);
+    expect([r.status, r.cache]).toEqual([200, "private, no-store"]);
+    expect(JSON.parse(r.text)).toEqual({ track: { arrivingAt: null, spot: { lat: HERE.lat, lng: HERE.lng, at: expect.any(String) } }, now: expect.any(String) });
+    await db.order.update({ where: { id: o.id }, data: { userId: client.id } });
+    as(client);
+    expect((await get(null)).status).toBe(200);
+    as(null);
+    const gone = { track: null, now: expect.any(String) };
+    await track.stopShare(joao.id, o.id);
+    expect(JSON.parse((await get(o.token)).text)).toEqual(gone);
+    await track.startShare(joao.id, o.id);
+    await track.saveSpot(joao.id, o.id, THERE);
+    expect(JSON.parse((await get(o.token)).text).track.spot.lat).toBe(THERE.lat);
+    await db.orderTrack.update({ where: { orderId: o.id }, data: { spotAt: new Date(Date.now() - 16 * MIN) } });
+    expect(JSON.parse((await get(o.token)).text)).toEqual(gone);
+    await db.orderTrack.update({ where: { orderId: o.id }, data: { spotAt: new Date() } });
+    await advanceOrder(a.id, o.id, "READY");
+    expect(JSON.parse((await get(o.token)).text)).toEqual(gone);
+  });
+  it("a posição voltou depois de vencida: o quadro da loja busca a lista de novo", async () => {
+    const o = await shared();
+    await db.orderTrack.update({ where: { orderId: o.id }, data: { spotAt: new Date(Date.now() - 16 * MIN) } });
+    const before = await stamp(o.id);
+    await track.saveSpot(joao.id, o.id, THERE);
+    expect(await stamp(o.id)).toBeGreaterThan(before);
   });
 });
 
@@ -441,12 +512,41 @@ describe("POST /api/motoboy/posicao", () => {
     expect((await send(body)).status).toBe(401);
     expect((await row(o.id))!.lat).toBeNull();
   });
+  it("guarda a hora da leitura, não a da chegada; idade sem sentido é recusada", async () => {
+    const o = await order(a);
+    await track.startShare(joao.id, o.id);
+    const t = Date.now();
+    expect((await send({ orderId: o.id, ...HERE, age: 8_000 })).status).toBe(200);
+    const at = (await row(o.id))!.spotAt!.getTime();
+    expect(at - (t - 8_000)).toBeGreaterThanOrEqual(0);
+    expect(at - (t - 8_000)).toBeLessThan(5_000);
+    for (const age of [-1, 60_001, "1", null]) expect((await send({ orderId: o.id, ...HERE, age })).status).toBe(400);
+  });
+  it("a hora da leitura não estica o acesso de quem já saiu", async () => {
+    const o = await order(a);
+    await track.startShare(joao.id, o.id);
+    try {
+      await db.storeStaff.update({ where: { id: a.joao }, data: { endsAt: new Date(Date.now() - 12 * 60 * MIN - 30_000) } });
+      expect((await send({ orderId: o.id, ...HERE, age: 55_000 })).status).toBe(409);
+      expect((await row(o.id))!.lat).toBeNull();
+    } finally {
+      await db.storeStaff.update({ where: { id: a.joao }, data: { endsAt: null } });
+    }
+  });
   it("limite por pessoa", async () => {
+    // este limite conta na memória; os casos de cima já enviaram pela mesma pessoa
+    (globalThis as unknown as { __memLimits: Map<string, unknown> }).__memLimits.clear();
     const o = await order(a);
     await track.startShare(joao.id, o.id);
     const codes: number[] = [];
-    for (let i = 0; i < 14; i++) codes.push((await send({ orderId: o.id, ...HERE })).status);
-    expect(codes.slice(0, 12)).toEqual(Array(12).fill(200));
-    expect(codes.slice(12)).toEqual([429, 429]);
+    for (let i = 0; i < 26; i++) codes.push((await send({ orderId: o.id, ...HERE })).status);
+    expect(codes.slice(0, 24)).toEqual(Array(24).fill(200));
+    expect(codes.slice(24)).toEqual([429, 429]);
+  });
+  it("o limite não grava no banco: cada envio é uma escrita só", async () => {
+    as(await user("Rui"));
+    const before = await db.rateLimit.count();
+    await send({ orderId: "nao-existe", ...HERE });
+    expect(await db.rateLimit.count()).toBe(before);
   });
 });

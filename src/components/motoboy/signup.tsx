@@ -23,7 +23,7 @@ import { FileField, type FileKind } from "./file-field";
 import { AskPerson } from "./profile-panel";
 import { Tick } from "./sheets";
 import { clearSignupDrafts, readSignupDraft, saveSignupDraft, type One } from "./signup-draft";
-import { DutyStep, MailCode, NextUp, Summary } from "./signup-review";
+import { DutyStep, FilesGlass, MailCode, NextUp, Summary } from "./signup-review";
 import { resumeStep, SIGNUP_STEPS, stepErrors, stepNo, stepOf, type StepKey } from "./signup-steps";
 import { dateKey, FieldError, FoldPart, Help, maskCnpj, maskDate, Part, Question, said, SField, SInput, SSelect } from "./signup-kit";
 import { inkButton, Note, textButton } from "./ui";
@@ -52,7 +52,9 @@ export function Signup(props: Omit<ComponentProps<typeof Steps>, "onDevice">) {
 }
 const noChange = () => () => {};
 
-function Steps({ view, first, name, email, cities, openCities, store, supportPhone, docsText, at, account, base, onDevice }: {
+function Steps({ view, first, name, email, cities, openCities, store, supportPhone, docsText, at, account, base, onDevice, asked: chosen }: {
+  /** o botão da correção trouxe a este passo */
+  asked: boolean;
   /** `base`: quando o cadastro mudou no servidor */
   account: string; base: string; onDevice: boolean;
   at: Place; view: SignupView; first: number; name: string; email: string;
@@ -63,7 +65,7 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
   const p = view.profile;
   const router = useRouter();
   const [draft] = useState(() => (onDevice ? readSignupDraft(account, base) : null));
-  const [opened] = useState(() => (draft ? resumeStep(draft.step, p) : first));
+  const [opened] = useState(() => (draft && !chosen ? resumeStep(draft.step, p) : first));
   const [step, setStep] = useState(opened);
   const [busy, start] = useTransition();
   const [errors, setErrors] = useState<Errors>({});
@@ -83,6 +85,8 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
   // correção: o arquivo que já foi mandado de novo não é mais assunto
   const asked = openAsks(p?.asks ?? [], sent);
   const [mailOk, setMailOk] = useState(view.emailConfirmed);
+  // confirmar atualiza a página: o cartão continua à vista, agora dizendo que deu certo
+  const [mailAsked] = useState(!view.emailConfirmed);
   const [boxes, setBoxes] = useState({ truth: false, documents: false, terms: false, liability: false });
   // abriu depois dos documentos: a autorização é pedida no envio e, marcada, continua à vista
   const [direct, setDirect] = useState(opened > stepNo("files"));
@@ -211,6 +215,13 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
     if (r.errors) failAt(r);
   }
 
+  /** o cadastro está em conferência: enviado aqui, ou pelo servidor quando chegou o último arquivo da correção */
+  function finished() {
+    sending.current = true;
+    clearSignupDrafts();
+    router.replace(at === "app" ? PLACES.app.profile : "/motoboys/meu");
+  }
+
   async function submit() {
     const fd = new FormData();
     for (const [k, on] of Object.entries(boxes)) if (on) fd.set(k, "yes");
@@ -219,10 +230,7 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
       const x = (await submitAction(null, fd)) ?? { ok: false };
       return x.ok ? { ...x, message: undefined } : x;
     });
-    if (r?.ok) {
-      clearSignupDrafts();
-      return router.replace(at === "app" ? PLACES.app.profile : "/motoboys/meu");
-    }
+    if (r?.ok) return finished();
     sending.current = false;
     if (!r?.errors) return;
     setSent((s) => s.filter((k) => !r.errors?.[k]));
@@ -262,16 +270,18 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
 
   const fields = { value: about, set: (part: Partial<About>) => (setAbout((a) => ({ ...a, ...part })), clear(...Object.keys(part))), errors };
   const consent = <Consent own byPerson={p?.byPerson} checked={boxes.documents} error={e("documents")} onChange={(documents) => (setBoxes((b) => ({ ...b, documents })), clear("documents"))} />;
+  // celular simples: no máximo duas camadas de desfoque. Com os cartões de vidro, o topo e o rodapé ficam lisos
+  const solid = key === "files" || key === "review";
   const got = NEED.filter((k) => sent.includes(k)).length;
   const city = cities.find((c) => c.slug === one.citySlug)?.name;
   const file = (kind: FileKind, title: string, more: Partial<Parameters<typeof FileField>[0]> = {}) => (
-    <FileField key={kind} look="card" art={docArt(kind)} kind={kind} title={title} sent={sent.includes(kind)} error={e(kind)} onSent={() => (setSent((s) => (s.includes(kind) ? s : [...s, kind])), clear(kind))} {...more} />
+    <FileField key={kind} look="card" art={docArt(kind)} kind={kind} title={title} sent={sent.includes(kind)} error={e(kind)} onSent={(resent) => (resent ? finished() : (setSent((s) => (s.includes(kind) ? s : [...s, kind])), clear(kind)))} {...more} />
   );
 
   return (
     <div ref={root} className="fixed inset-0 z-[60] overflow-y-auto overscroll-contain bg-bg">
       <div className="flex min-h-full flex-col">
-        <header className="sticky top-0 z-30 bg-bg/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+        <header className={cn("sticky top-0 z-30 pt-[env(safe-area-inset-top)]", solid ? "bg-bg" : "bg-bg/90 backdrop-blur-md")}>
           <div className="mx-auto flex h-14 w-full max-w-[720px] items-center justify-between gap-3 px-2 sm:h-16 sm:px-5">
             {step > 1 ? (
               <button type="button" onClick={goBack} disabled={busy} aria-label={editing ? "Voltar para o resumo" : "Voltar para a tela anterior"} className="grid size-11 place-items-center rounded-full text-ink transition-colors hover:bg-sunken active:scale-[.96]">
@@ -419,17 +429,10 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
             {key === "files" && (
               <>
                 <Question id="cadastro-pergunta" title="Documentos e fotos" text="São três. Se fechar o app, o que já foi fica guardado." />
+                <FilesGlass got={sent} />
                 {consent}
                 {/* antes de autorizar, nenhum arquivo sai do celular */}
                 <div inert={!boxes.documents} className={cn("grid grid-cols-[minmax(0,1fr)] gap-3 transition-opacity", !boxes.documents && "opacity-45")}>
-                  <div className="flex items-center gap-3 px-1 pt-1.5" role="status">
-                    <p className="shrink-0 text-[13px] font-semibold text-fg-2">{got === NEED.length ? "Os três chegaram" : `${got} de ${NEED.length} enviados`}</p>
-                    <span className="flex flex-1 gap-1" aria-hidden>
-                      {NEED.map((k, i) => (
-                        <span key={k} className={cn("h-1.5 flex-1 rounded-full transition-colors duration-300", i < got ? "bg-mint" : "bg-raised")} />
-                      ))}
-                    </span>
-                  </div>
                   {file("CNH", "CNH", { pdf: true, hint: "Melhor o PDF do app da CNH. Ou foto dela aberta, com o QR. Não mande print." })}
                   {file("SELFIE", "Selfie com o papel", p?.phoneCode ? { camera: "user", sentText: `Recebido. Código ${p.phoneCode}`, children: <SelfieGuide code={p.phoneCode} /> } : { camera: "user", hint: "Rosto e papel bem visíveis." })}
                   {file("PHOTO", "Foto do perfil", { camera: "user", hint: "Só o rosto. É com ela que a loja confere você na porta." })}
@@ -470,7 +473,8 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
                   ]}
                   onEdit={(k) => go(stepNo(k), true)}
                 />
-                {!view.emailConfirmed && <MailCode email={email} done={mailOk} error={e("email")} onDone={() => (setMailOk(true), clear("email"))} />}
+                <FilesGlass got={sent} onMissing={() => go(stepNo("files"), true)} />
+                {mailAsked && <MailCode email={email} done={mailOk || view.emailConfirmed} error={e("email")} onDone={() => (setMailOk(true), clear("email"))} />}
 
                 {/* quem volta direto para esta tela com os arquivos já guardados */}
                 {direct && consent}
@@ -497,7 +501,7 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
             )}
           </div>
 
-          <div className="sticky bottom-0 z-20 -mx-4 mt-auto bg-bg/95 px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-3 backdrop-blur-md">
+          <div className={cn("sticky bottom-0 z-20 -mx-4 mt-auto px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-3", solid ? "bg-bg" : "bg-bg/95 backdrop-blur-md")}>
             <button type="submit" disabled={busy} className={cn(inkButton, "min-h-13! w-full text-[16px]!")}>
               {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
               {step === STEPS ? "Enviar cadastro" : editing ? "Guardar e voltar ao resumo" : "Continuar"}

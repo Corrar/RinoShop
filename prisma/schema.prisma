@@ -1781,7 +1781,7 @@ model DeliveryOffer {
   @@index([staffId])
 }
 
-/// Quantas rotas foram pedidas ao Google para um pedido, por lado (RIDER ou CUSTOMER). Só a conta: nem trajeto, nem posição.
+/// Quantas rotas foram pedidas para um pedido, por lado (RIDER ou CUSTOMER). Só a conta: nem trajeto, nem posição.
 /// A faxina apaga depois que o pedido termina
 model OrderRoute {
   orderId String
@@ -1792,15 +1792,6 @@ model OrderRoute {
 
   @@id([orderId, side])
   @@index([lastAt])
-}
-
-/// Uso do Google Maps no mês (ROUTE ou MAP), para não passar da faixa grátis. month: "2027-02", no horário do Pacífico
-model MapUse {
-  month String
-  kind  String
-  count Int    @default(1)
-
-  @@id([month, kind])
 }
 
 /// Acompanhamento da entrega em curso. A posição só existe com permissão, enquanto o pedido está a caminho:

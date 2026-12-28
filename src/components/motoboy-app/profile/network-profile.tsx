@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { CalendarClock, HandCoins, MapPin, Motorbike, Phone } from "lucide-react";
 import { Absences, canUpdate, ChangeNotes, OpenCase, ProfileCard, SeenByStore, Situation } from "@/components/motoboy/profile-parts";
+import { Verification } from "@/components/motoboy/verification";
+import { checkCard, checkState } from "@/components/motoboy/verification-rules";
 import { PixForm } from "@/components/motoboy/profile-panel";
 import { EmergencyForm } from "./emergency-form";
 import { keepMoney, momentText } from "@/components/motoboy/text";
@@ -28,6 +30,7 @@ export function NetworkProfile({ view: v, account, phone, bikeColor, emergency, 
   view: CourierProfilePage; account: string; phone: string | null; bikeColor: string; emergency: keyof typeof EMERGENCY; pausedUntil: string | null; caseInfo: CaseInfo; on: boolean; tz: StoreZone; now: string;
 }) {
   const s = v.situation;
+  const check = checkCard(v);
   // pausado ou fora da rede, a situação já traz o caso
   const inSituation = ["PAUSED", "REJECTED", "REMOVED"].includes(s.key);
   const title = s.key === "APPROVED" ? "Aprovado" : s.key === "PAUSED" && pausedUntil ? `Pausado até ${momentText(pausedUntil, now, tz)}` : s.title;
@@ -41,11 +44,12 @@ export function NetworkProfile({ view: v, account, phone, bikeColor, emergency, 
   const prices = [v.dailyFrom !== null && `Diária a partir de ${reais(v.dailyFrom)}`, v.deliveryFrom !== null && `Entrega a partir de ${reais(v.deliveryFrom)}`].filter((t) => t !== false);
   return (
     <>
+      <Verification card={check} at="app" on={on} now={now} />
       {/* pausado ou fora da rede, "você pode trabalhar assim mesmo" não vale */}
       <ProfileCard view={{ ...v, name: v.name || account, missingText: inSituation ? "" : v.missingText }} tag={<Tag tone={TONE[s.key] ?? "bad"} className="mt-1.5">{title}</Tag>} />
 
       <div id="relato" className="grid scroll-mt-4 grid-cols-[minmax(0,1fr)] gap-3 empty:hidden">
-        {!s.canAccept && <Situation on={on} view={v} answers caseInfo={inSituation ? caseInfo : null} at="app" />}
+        {!s.canAccept && !checkState(check) && <Situation on={on} view={v} answers caseInfo={inSituation ? caseInfo : null} at="app" />}
         {!inSituation && caseInfo.id && <OpenCase caseInfo={caseInfo} />}
       </div>
       <ChangeNotes view={v} on={on} at="app" />

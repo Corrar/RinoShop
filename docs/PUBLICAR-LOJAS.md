@@ -76,54 +76,35 @@ como *Sensitive*:
 Depois, **Redeploy** a última produção. Os botões aparecem em `/entrar` e
 `/cadastro`.
 
-### Mapa do Google com a rota (opcional)
+### Rota no mapa da entrega: Geoapify (opcional)
 
-Sem estas chaves o mapa continua funcionando com o OpenStreetMap, sem a linha do
-caminho. Siga a ordem: **a cota e o alerta vêm antes de ligar**.
+O mapa não precisa de chave: vem do OpenStreetMap e, no app de quem entrega, do
+[OpenFreeMap](https://openfreemap.org/). A linha do caminho pelas ruas vem
+da [Geoapify](https://www.geoapify.com/), com uma chave só. Sem a chave, o mapa
+aparece sem a linha.
 
-O Vitraa para sozinho em 300 rotas e 300 mapas por dia (9.000 por mês), mas esse
-limite só conta o que passa pelo Vitraa. A chave do navegador é pública por
-natureza (todo site com mapa do Google entrega a sua), então quem segura o total é
-a cota no console do Google.
+1. Abra [My projects](https://myprojects.geoapify.com/) e crie a conta (e-mail, Google
+   ou GitHub). O plano grátis não pede cartão.
+2. Clique em **Create project** e dê um nome. A primeira chave já vem criada, na aba
+   **API keys**.
+3. Não preencha **Allowed HTTP referrers** nem **Allowed origins**: quem usa a chave é
+   o servidor, não o navegador.
+4. Na Vercel, crie a variável em **Production**, do tipo *Secret* (o antigo
+   *Sensitive*), e faça **Redeploy**.
 
-Os nomes abaixo são os da documentação em inglês; no seu console podem aparecer
-traduzidos.
+| Variável | Valor |
+|---|---|
+| `GEOAPIFY_KEY` | a chave do passo 2. É secreta: nunca vai ao navegador, a uma conversa nem ao repositório |
 
-1. **Projeto:** no [Google Cloud](https://console.cloud.google.com/projectselector2/home/dashboard),
-   **Create Project**. Use um só para o mapa, separado do login.
-2. **Faturamento:** ligue uma conta de cobrança ao projeto em
-   [Billing](https://console.cloud.google.com/project/_/billing).
-3. **APIs:** na [lista de APIs de mapas](https://console.cloud.google.com/project/_/google/maps-apis/api-list),
-   abra **Maps JavaScript API** e clique em **Enable**. Repita com **Routes API**.
-4. **Cota:** em [Google Maps Platform → Quotas](https://console.cloud.google.com/project/_/google/maps-apis/quotas),
-   escolha a API, marque a cota **por dia** (não a por minuto), **Edit**, valor
-   **300**, **Submit request**. Faça nas duas APIs e confira se o valor mudou.
-   Se não houver cota por dia na lista, pare aqui e não ligue as chaves.
-5. **Alerta de gasto:** em [Billing → Budgets & alerts](https://console.cloud.google.com/billing/budgets),
-   **Create budget**, do tipo só alerta, mensal, neste projeto, com avisos por
-   e-mail em 50%, 90% e 100%. O alerta avisa, mas **não corta** o gasto.
-6. **Chave do navegador:** em [Keys & Credentials](https://console.cloud.google.com/projectselector/google/maps-apis/credentials),
-   **Create credentials → API key**. Em **API restrictions**, só **Maps JavaScript
-   API**. Em **application restriction**, **Websites**: `https://vitraa.com.br` e
-   `https://*.vitraa.com.br`.
-7. **Chave do servidor:** crie outra, só com **Routes API**. Ela é secreta: nunca vai
-   ao navegador, a uma conversa nem ao repositório. A restrição **Websites** não serve
-   para ela, porque quem chama é o servidor.
-8. **Vercel:** só agora crie as duas variáveis em **Production** e faça **Redeploy**.
-   O mapa só liga com as duas.
+**Limite:** o plano grátis dá 3.000 créditos por dia, e cada rota ou endereço gasta 1.
+O Vitraa para sozinho em 2.500 por dia. Quando acaba, o mapa fica sem a linha até o dia
+seguinte. A Geoapify não corta na hora: se o uso passar sempre do plano, ela avisa por
+e-mail e pode bloquear a conta, então use um e-mail que alguém leia.
 
-| Variável | Valor | Tipo na Vercel |
-|---|---|---|
-| `GOOGLE_MAPS_BROWSER_KEY` | chave do passo 6 | *Config* |
-| `GOOGLE_ROUTES_KEY` | chave do passo 7 | *Secret* (o antigo *Sensitive*) |
+**Crédito:** no plano grátis, "Powered by Geoapify" com link é obrigatório perto do
+mapa, junto com os créditos do próprio mapa. Não tire da tela.
 
-**Custo:** o Google dá 10.000 usos grátis por mês em cada um dos dois serviços. Com
-300 por dia o mês fica dentro da parte grátis; dá para aumentar depois, sabendo que
-passa a poder custar. O dia do Google vira à meia-noite do Pacífico, não à de
-Brasília. Quando a cota acaba, o mapa volta ao OpenStreetMap ou fica sem a linha até
-o dia seguinte.
-
-**Desligar:** apague as duas variáveis e faça **Redeploy**.
+**Desligar:** apague a variável e faça **Redeploy**.
 
 ## 4. Play Store (Android) — conta de desenvolvedor US$ 25, uma vez
 
@@ -257,10 +238,10 @@ usado para publicidade nem rastreamento entre apps; nenhum vendido)
 
 | Categoria da Play | O que é | Finalidade | Obrigatório? |
 |---|---|---|---|
-| Local › **Local exato** | GPS do "Usar minha localização" no endereço de entrega, enviado ao servidor e ao OpenStreetMap (Nominatim) e descartado. **Posição de quem entrega**: só se a pessoa permitir e ligar, em um pedido por vez, a caminho e com o app aberto (nunca em segundo plano). Fica guardada só a última, com a hora, até ela parar de compartilhar ou a entrega acabar; a que sobrar sai em até 2 dias. Quem vê é o cliente do pedido (ou quem tiver o link dele) e a loja. **Rota no mapa** (só com as chaves do Google ligadas): a posição de quem entrega, com permissão, vai ao Google Maps (Routes API) para calcular o trajeto; a posição usada só para isso e o trajeto não são guardados | Funcionalidade do app | Opcional |
+| Local › **Local exato** | GPS do "Usar minha localização" no endereço de entrega, enviado ao servidor e ao OpenStreetMap (Nominatim) e descartado. **Posição de quem entrega**: só se a pessoa permitir e ligar (a escolha vale para as próximas entregas, até ela desligar), em um pedido por vez, a caminho e com o app aberto (nunca em segundo plano). Fica guardada só a última, com a hora, até ela parar de compartilhar ou a entrega acabar; a que sobrar sai em até 2 dias. Quem vê é o cliente do pedido (ou quem tiver o link dele) e a loja. **Rota no mapa** (só com a chave da Geoapify ligada): a posição de quem entrega, com permissão, vai à Geoapify para calcular o trajeto; a posição usada só para isso e o trajeto não são guardados | Funcionalidade do app | Opcional |
 | Informações pessoais › Nome | conta e pedidos | Funcionalidade, gerenciamento da conta, comunicação | Sim |
 | Informações pessoais › E-mail, Telefone | conta e pedidos; depois da exclusão, só um código por 12 meses | Funcionalidade, gerenciamento da conta, comunicação, **prevenção de fraude, segurança e conformidade** | Sim (telefone no pedido) |
-| Informações pessoais › Endereço | endereço de entrega (rua, número, cidade e UF vão ao OpenStreetMap/Nominatim, sem o bairro e sem os campos de nome, telefone, complemento e referência, para mostrar a entrega no mapa de quem entrega; com as chaves do Google ligadas, os mesmos campos da entrega vão ao Google Maps para traçar a rota); endereço da loja (lojista) | Funcionalidade | Só na entrega / lojista |
+| Informações pessoais › Endereço | endereço de entrega (rua, número, cidade e UF vão ao OpenStreetMap/Nominatim, sem o bairro e sem os campos de nome, telefone, complemento e referência, para mostrar no mapa um pedido oferecido a quem entrega; com a chave da Geoapify ligada, os mesmos campos vão a ela para traçar a rota); endereço da loja (lojista) | Funcionalidade | Só na entrega / lojista |
 | Informações pessoais › Outras informações | CPF/CNPJ e razão social do lojista (de loja suspensa ou recusada, um código por 12 meses depois da exclusão) | Prevenção de fraude, segurança | Só lojista |
 | Fotos e vídeos › Fotos | fotos de produtos, logo, capa, banner e de cardápio (lojista); foto na avaliação e no pedido de orçamento (cliente) | Funcionalidade | Opcional |
 | Mensagens › Outras mensagens no app | mensagens ao atendimento por e-mail | Suporte | Opcional |
@@ -285,21 +266,12 @@ que tratam os dados em nome do Vitraa, mas deixe isso claro na política):
   é "processado de forma temporária", porque a última posição fica no banco.
 - Prestadores (tratamento em nome do Vitraa): Vercel (hospedagem, fotos,
   analytics), Neon (banco), Resend (e-mails), Google e Apple (login, avisos),
-  OpenStreetMap/Nominatim (localização, endereços e mapas), Anthropic (IA: atendimento
+  OpenStreetMap/Nominatim (localização, endereços e mapas), OpenFreeMap (mapa do app de
+  quem entrega; Hyperknot Software, da Hungria), Geoapify (rota da entrega;
+  KEPTAGO LTD, do Chipre, com
+  [acordo de tratamento de dados](https://www.geoapify.com/data-processing-agreement/)), Anthropic (IA: atendimento
   por e-mail, verificação de lojas, fotos de cardápio, enquadramento de imagens,
   conferência do ramo no cadastro), BrasilAPI/Minha Receita (CNPJ).
-
-- **Google Maps** (só com as chaves ligadas): recebe o endereço da entrega, o
-  ponto (ou endereço) da loja, a posição exata de quem entrega e, direto do aparelho de quem abre o mapa (quem entrega
-  e o cliente), o endereço IP, dados do navegador e a região mostrada. Pelos termos
-  dele (cláusula 4.4), o Google pode guardar e usar esses dados nos próprios produtos,
-  então não é só um prestador: declare Local exato e Endereço também como
-  **compartilhados**, finalidade **Funcionalidade do app**.
-- Os termos do Google Maps Platform (cláusula 3.2.2) exigem que os termos de uso do
-  app avisem que há conteúdo do Google Maps e apontem os
-  [Termos Adicionais](https://maps.google.com/help/terms_maps/) e a
-  [Política de Privacidade](https://policies.google.com/privacy) dele. Está em
-  `/termos`, item 2: não tire de lá enquanto o mapa do Google existir no app.
 
 **Anúncios:** o app **contém anúncios** (os "Destaques" pagos pelas lojas; veja
 a resposta do questionário em `docs/play-store/README.md`). Não há redes de

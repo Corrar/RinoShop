@@ -4,5 +4,7 @@
 export type TrackSpot = { lat: number; lng: number; /** ISO */ at: string };
 /** O que o cliente e a loja recebem enquanto o pedido está a caminho (null = nada a mostrar) */
 export type OrderTrackView = { /** ISO: tocou em "Estou chegando" */ arrivingAt: string | null; spot: TrackSpot | null };
+/** A busca só da posição. `now`: a hora do servidor (o relógio do aparelho pode estar errado) */
+export type TrackAnswer = { track: OrderTrackView | null; now: string };
 /** O que o entregador recebe de cada entrega */
 export type DeliveryTrack = { arriving: boolean; /** está mandando a posição deste pedido */ sharing: boolean };

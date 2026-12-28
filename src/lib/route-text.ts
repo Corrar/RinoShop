@@ -1,26 +1,52 @@
-/* Rota pelas ruas (Google): tipos e contas que as telas e o servidor usam, sem nada de servidor aqui */
+/* Rota pelas ruas (Geoapify): tipos e contas que as telas e o servidor usam, sem nada de servidor aqui */
 
 import type { Point } from "@/lib/distance";
 
-/** Trajeto pelas ruas. Vale só enquanto a tela está aberta: as regras do Google não deixam guardar */
+/** unknown = há uma manobra ali que não se entendeu: a tela só mostra a seguinte depois de passar dela */
+export type Turn = "start" | "straight" | "slight-left" | "left" | "sharp-left" | "slight-right" | "right" | "sharp-right" | "uturn-left" | "uturn-right" | "roundabout" | "arrive" | "unknown";
+/** Uma manobra. `at`: metros do começo do trajeto; `street`: a rua em que se entra; `exit`: a saída da rotatória */
+export type RouteStep = { at: number; turn: Turn; street: string | null; exit?: number };
+
+/** Trajeto pelas ruas. Vale só enquanto a tela está aberta: ninguém guarda por onde alguém passou */
 export type RoutePath = {
-  /** linha do trajeto, no formato compacto do Google (decodePath) */
+  /** linha do trajeto, em formato compacto (encodePath, decodePath) */
   path: string;
   meters: number;
-  /** fim do trajeto: a loja ou o endereço achado pelo Google */
+  /** fim do trajeto: a loja ou o endereço achado */
   to: Point;
   /** false = achou só a rua, sem o número */
   exact: boolean;
+  /** manobras, na ordem; só vão para quem entrega */
+  steps?: RouteStep[];
 };
-/** off = Google desligado; unfound = endereço não achado; limit = passou do limite do mês ou do pedido; wait = cedo demais; error = falha do serviço */
+/** off = rota desligada; unfound = endereço não achado; limit = passou do limite do dia ou do pedido; wait = cedo demais; error = falha do serviço */
 export type RouteMiss = "off" | "unfound" | "limit" | "wait" | "error";
-export type RouteAnswer = { route: RoutePath } | { route: null; why: RouteMiss };
+export type RouteAnswer = { route: RoutePath } | { route: null; why: RouteMiss; /** a casa, se já se sabe onde fica; só para o cliente dela */ to?: Point };
 /** store = até a loja; door = até o cliente */
 export type RouteLeg = "store" | "door";
 
-/* Contas do trajeto na tela. Tudo em metros, sobre a linha que o Google mandou */
+/* Contas do trajeto na tela. Tudo em metros, sobre a linha que o servidor mandou */
 
-/** Lê a linha no formato compacto do Google. Linha cortada ou com lixo: fica o que deu para ler */
+/** Pontos → linha em formato compacto ("encoded polyline", 5 casas) */
+export function encodePath(points: Point[]): string {
+  let out = "";
+  const put = (n: number) => {
+    let v = n < 0 ? ~(n << 1) : n << 1;
+    for (; v >= 32; v >>= 5) out += String.fromCharCode((32 | (v & 31)) + 63);
+    out += String.fromCharCode(v + 63);
+  };
+  let [lat, lng] = [0, 0];
+  for (const p of points) {
+    const [y, x] = [Math.round(p.lat * 1e5), Math.round(p.lng * 1e5)];
+    if (out && y === lat && x === lng) continue;
+    put(y - lat);
+    put(x - lng);
+    [lat, lng] = [y, x];
+  }
+  return out;
+}
+
+/** Lê a linha em formato compacto. Linha cortada ou com lixo: fica o que deu para ler */
 export function decodePath(path: string): Point[] {
   const out: Point[] = [];
   let i = 0;
@@ -75,6 +101,17 @@ export function pointAt(line: Line, meters: number): Point {
   if (i < 0) return points[points.length - 1];
   return between(points[i - 1], points[i], (meters - at[i - 1]) / (at[i] - at[i - 1] || 1));
 }
+
+/** Rumo de a para b, em graus: 0 = norte, 90 = leste */
+export function bearing(a: Point, b: Point): number {
+  const deg = (Math.atan2((b.lng - a.lng) * Math.cos((a.lat * Math.PI) / 180), b.lat - a.lat) * 180) / Math.PI;
+  return (deg + 360) % 360;
+}
+/** Quanto girar de a para b, pelo lado mais curto */
+export const turnBy = (a: number, b: number) => ((b - a + 540) % 360) - 180;
+
+/** Para onde a linha vai neste ponto */
+export const along = (line: Line, at: number) => bearing(pointAt(line, Math.min(at, line.total - 10) - 2), pointAt(line, Math.min(at + 10, line.total)));
 
 /** O trajeto que falta a partir de `meters` */
 export const restOf = (line: Line, meters: number): Point[] => (meters <= 0 ? line.points : [pointAt(line, meters), ...line.points.filter((_, i) => line.at[i] > meters)]);

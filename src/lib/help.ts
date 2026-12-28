@@ -187,11 +187,15 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
       items: [
         {
           q: "Como vejo onde estou no mapa da entrega?",
-          a: `No Vitraa Entrega, toque no botão de posição do mapa e permita a localização. Isso não mostra nada ao cliente: ele só vê onde você está se você ligar isso no pedido. Para traçar o caminho, a posição pode ir ao Google. O ${p} não guarda o trajeto.`,
+          a: `No Vitraa Entrega, toque em “Navegar” ou no botão de posição do mapa e permita a localização. Isso não mostra nada ao cliente, a não ser que você ligue isso também. Para traçar o caminho, a posição pode ir à Geoapify, o serviço que calcula a rota. O ${p} não guarda o trajeto.`,
+        },
+        {
+          q: "Como mostro ao cliente onde estou?",
+          a: "É opcional. Na primeira vez que você navega, ligue “Mostrar também ao cliente”. Nas próximas entregas, liga sozinho quando você sai para entregar, só com o app aberto. A loja também vê. Para parar, toque em “Desligar” na faixa do topo: vale também para as próximas.",
         },
         {
           q: "Como ouço as instruções do caminho?",
-          a: "Toque em “Abrir rota no Maps”. O Google Maps abre com o endereço e fala o caminho. O mapa do Vitraa Entrega só mostra o trajeto, sem voz.",
+          a: "Com a entrega em andamento, toque no alto-falante do mapa. A voz começa desligada, e o botão só aparece se o celular tiver voz em português. Se preferir, toque em “Abrir rota no Maps” ou abra no Waze: eles recebem o endereço e falam o caminho.",
         },
         {
           q: "O cliente quer pagar de outro jeito. O que faço?",
@@ -199,7 +203,7 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
         },
         {
           q: "Por que o mapa não mostra o caminho?",
-          a: "Pode faltar internet, o endereço não ter sido achado ou o mapa com trajeto não estar disponível na hora. A entrega funciona igual: use “Abrir rota no Maps” e, se o endereço estiver incompleto, confirme com o cliente.",
+          a: "Pode faltar internet, o endereço não ter sido achado ou a rota não estar disponível na hora. A entrega funciona igual: use “Abrir rota no Maps” e, se o endereço estiver incompleto, confirme com o cliente.",
         },
       ],
     },
@@ -229,6 +233,10 @@ const courierHelp = (p: string): HelpSection => ({
     {
       q: "Quem confere o cadastro do motoboy?",
       a: `${AI_CHECK_TEXT} O pedido fica na tela do seu cadastro, no botão “Quero que uma pessoa confira”. O sistema nunca recusa ninguém: isso só uma pessoa faz.`,
+    },
+    {
+      q: "A conferência pediu outro arquivo. O que faço?",
+      a: "Mande cada arquivo na tela do seu cadastro. Se só faltavam arquivos, ele volta sozinho para a conferência. Se faltava um dado, corrija e envie de novo. Com menos de 21 anos ou de 2 anos de categoria A, ainda não dá: mande de novo quando completar, e uma pessoa confere. Não concorda? Peça uma pessoa.",
     },
     {
       q: "Como o motoboy recebe?",

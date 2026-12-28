@@ -9,7 +9,7 @@ import { changeShort } from "@/lib/change-for";
 import { orderNumber } from "@/lib/constants";
 import type { DeliveryAsk } from "@/lib/courier/offer-text";
 import { money } from "@/lib/format";
-import { missingNumber, routeLink } from "@/lib/maps-route";
+import { missingNumber, routeLink, wazeLink, type Place } from "@/lib/maps-route";
 import { orderSlotText } from "@/lib/preferred-slot";
 import { runAction } from "@/lib/safe-action";
 import type { Delivery, DoneDelivery } from "@/lib/staff";
@@ -17,6 +17,7 @@ import { cn, whatsappLink } from "@/lib/utils";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { OfferCard } from "@/components/motoboy-app/deliveries/offer-card";
 import { TrackControls } from "@/components/motoboy-app/track-controls";
+import { createLocalStore, useLocalStore } from "@/components/site/cart/local-store";
 import { toast } from "@/components/ui/toast";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { startLive } from "@/components/site/quote/quote-live";
@@ -147,31 +148,44 @@ function Steps({ now }: { now: number }) {
 
 const place = "mt-3 block rounded-[16px] border-[1.5px] border-line-2 p-3";
 
-/** Aonde ir agora: o bloco inteiro abre a rota */
-function Route({ href, label, title, line, go }: { href: string; label: string; title: string; line: string | null; go: string }) {
+const APPS = { maps: { name: "Maps", link: routeLink }, waze: { name: "Waze", link: wazeLink } } as const;
+type App = keyof typeof APPS;
+/** o app de rota que a pessoa usou por último */
+const appStore = createLocalStore<App>("vt-entrega-app-rota", "maps", (v) => (v === "maps" || v === "waze" ? v : null));
+
+/** Aonde ir agora: o bloco inteiro abre a rota no app que a pessoa usa, e o outro fica ao lado */
+function Route({ to, label, title, line, shop = false }: { to: Place; label: string; title: string; line: string | null; shop?: boolean }) {
+  const app = useLocalStore(appStore);
+  const other = app === "maps" ? "waze" : "maps";
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={cn(place, "transition-colors hover:border-ink active:bg-sunken")}>
-      <span className="block text-[13px] font-medium text-fg-2">{label}</span>
-      <span className="block text-[18px] font-semibold leading-snug tracking-[-0.01em] text-ink [overflow-wrap:anywhere]">{title}</span>
-      {line && <span className="mt-0.5 block text-[14px] leading-snug text-fg-2 [overflow-wrap:anywhere]">{line}</span>}
-      <span className="mt-1.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink">
-        <Navigation className="size-4 shrink-0" /> {go}
-      </span>
-    </a>
+    <div className={cn(place, "relative p-0! transition-colors hover:border-ink active:bg-sunken")}>
+      <a href={APPS[app].link(to)} target="_blank" rel="noopener noreferrer" className="block rounded-[14px] p-3 pb-3.5">
+        <span className="block text-[13px] font-medium text-fg-2">{label}</span>
+        <span className="block text-[18px] font-semibold leading-snug tracking-[-0.01em] text-ink [overflow-wrap:anywhere]">{title}</span>
+        {line && <span className="mt-0.5 block text-[14px] leading-snug text-fg-2 [overflow-wrap:anywhere]">{line}</span>}
+        <span className="mt-1.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink">
+          <Navigation className="size-4 shrink-0" /> {shop ? (app === "maps" ? "Rota até a loja" : "Rota no Waze") : `Abrir rota no ${APPS[app].name}`}
+        </span>
+      </a>
+      <a href={APPS[other].link(to)} target="_blank" rel="noopener noreferrer" onClick={() => appStore.set(other)} aria-label={`Abrir rota no ${APPS[other].name}: ${title}`} className="absolute bottom-0 right-0 inline-flex min-h-11 items-center rounded-[14px] px-3 text-[14px] font-semibold text-fg-2 underline decoration-line-2 underline-offset-4">
+        {APPS[other].name}
+      </a>
+    </div>
   );
 }
 
 const contact = "grid size-11 shrink-0 place-items-center rounded-full border-[1.5px] border-line-2 text-ink transition-colors hover:border-ink active:bg-sunken";
 
-/** `highlight`: a entrega que a pessoa abriu pelo aviso */
-export function DeliveryCard({ d, storeCity, onChanged, store, highlight = false }: { d: Delivery; storeCity: string; onChanged: () => Promise<void>; store?: CardStore; highlight?: boolean }) {
+/** `highlight`: a entrega que a pessoa abriu pelo aviso. `bare`: sem o botão da etapa, que já está fixo embaixo na navegação; o código e o pagamento continuam aqui */
+export function DeliveryCard({ d, storeCity, onChanged, store, highlight = false, bare = false }: { d: Delivery; storeCity: string; onChanged: () => Promise<void>; store?: CardStore; highlight?: boolean; bare?: boolean }) {
   const [busy, start] = useTransition();
   const [paying, setPaying] = useState(false);
   const pay = charge(d);
   const slot = orderSlotText(d);
   const wa = whatsappLink(d.customerPhone, `Olá, ${d.customerName.split(" ")[0]}! Estou com a entrega do seu pedido ${orderNumber(d.number)} feito pelo Vitraa.`);
   const going = d.status === "READY";
-  const door = routeLink({ address: d.address, neighborhood: d.neighborhood, city: storeCity });
+  const app = useLocalStore(appStore);
+  const door = { address: d.address, neighborhood: d.neighborhood, city: storeCity };
   const ref = d.reference ? `Ref.: ${d.reference}` : null;
   return (
     <article id={`entrega-${d.id}`} aria-label={`Entrega ${orderNumber(d.number)}${store ? ` de ${store.name}` : ""}`} className={cn("scroll-mt-24 rounded-[24px] bg-card p-4 shadow-float sm:p-5", highlight && "ring-2 ring-ink")}>
@@ -187,24 +201,24 @@ export function DeliveryCard({ d, storeCity, onChanged, store, highlight = false
       <Steps now={going ? 1 : 0} />
       {slot && <p className="mt-2 text-[13px] font-medium text-ink">Combinado: {slot}</p>}
       {going ? (
-        <Route href={door} label="Entregar em" title={d.address} line={ref} go="Abrir rota no Maps" />
+        <Route to={door} label="Entregar em" title={d.address} line={ref} />
       ) : (
         <>
           {store?.address?.trim() ? (
-            <Route href={routeLink({ address: store.address, neighborhood: store.neighborhood ?? "", city: storeCity })} label="Buscar em" title={store.name} line={store.address} go="Rota até a loja" />
+            <Route shop to={{ address: store.address, neighborhood: store.neighborhood ?? "", city: storeCity }} label="Buscar em" title={store.name} line={store.address} />
           ) : (
             <p className={place}>
               <span className="block text-[13px] font-medium text-fg-2">Buscar em</span>
               <span className="block text-[18px] font-semibold leading-snug tracking-[-0.01em] text-ink">{store?.name ?? "Na loja"}</span>
             </p>
           )}
-          <a href={door} target="_blank" rel="noopener noreferrer" className="mt-1 flex min-h-11 items-center gap-2 px-1 py-1.5 text-[14px] leading-snug text-fg-2">
+          <a href={APPS[app].link(door)} target="_blank" rel="noopener noreferrer" className="mt-1 flex min-h-11 items-center gap-2 px-1 py-1.5 text-[14px] leading-snug text-fg-2">
             <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
               Depois, entregar em <b className="font-semibold text-ink">{d.address}</b>
               {ref && <span className="block">{ref}</span>}
             </span>
             <Navigation className="size-4 shrink-0 text-ink" aria-hidden />
-            <span className="sr-only">Abrir rota no Maps</span>
+            <span className="sr-only">Abrir rota no {APPS[app].name}</span>
           </a>
         </>
       )}
@@ -245,7 +259,7 @@ export function DeliveryCard({ d, storeCity, onChanged, store, highlight = false
       {going && d.track && <TrackControls orderId={d.id} track={d.track} onChanged={onChanged} />}
       {going && d.handoff ? (
         <CodeEntry orderId={d.id} handoff={d.handoff} onChanged={onChanged} />
-      ) : (
+      ) : bare ? null : (
         <button
           type="button"
           disabled={busy}

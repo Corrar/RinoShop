@@ -6,9 +6,9 @@ import { place, project, type MapView, type Size } from "@/components/site/map-t
 import type { Point } from "@/lib/distance";
 import { cn } from "@/lib/utils";
 
-/* Pinos, etiquetas e enquadramento, iguais no mapa do Google e no do OpenStreetMap */
+/* Pinos, etiquetas e enquadramento, iguais em todos os mapas de entrega */
 
-export type RiderPin = Point & { id: string; kind: "store" | "door" | "me"; label?: string };
+export type RiderPin = Point & { id: string; kind: "store" | "door" | "me"; label?: string; /** número da parada, no lugar do desenho */ n?: number };
 /** Partes do mapa cobertas pela tela, em px */
 export type Cover = { top: number; bottom: number; right?: number };
 export type Box = { x: number; y: number; w: number; h: number };
@@ -53,12 +53,12 @@ export function inView(view: MapView, points: Point[], size: Size, cover: Cover)
 
 export type Kept = MapView & { key: string };
 /** Só a moto anda: enquanto tudo estiver à vista, o mapa fica no lugar e não pede blocos */
-export function keepView(prev: Kept | null, pins: RiderPin[], size: Size, cover: Cover): Kept {
-  const key = [cover.top, cover.bottom, cover.right ?? 0, ...pins.map((p) => (p.kind === "me" ? p.id : `${p.id},${p.lat},${p.lng}`)).sort()].join("|");
-  const next = { key, ...frame(pins, size, cover) };
+export function keepView(prev: Kept | null, pins: RiderPin[], size: Size, cover: Cover, /** o trajeto que falta */ way?: { key: string; points: Point[] }): Kept {
+  const key = [way?.key ?? "", cover.top, cover.bottom, cover.right ?? 0, ...pins.map((p) => (p.kind === "me" ? p.id : `${p.id},${p.lat},${p.lng}`)).sort()].join("|");
+  const next = { key, ...frame([...pins, ...(way?.points ?? [])], size, cover) };
   if (!prev || prev.key !== key) return next;
   // chegou perto: vale aproximar, mas não a cada passo
-  if (inView(prev, pins, size, cover) && next.z < prev.z + 2) return prev;
+  if (inView(prev, pins, size, cover) && next.z < prev.z + (way ? 0.75 : 2)) return prev;
   return next.z === prev.z && next.x === prev.x && next.y === prev.y ? prev : next;
 }
 
@@ -117,7 +117,7 @@ export const mapLabel = (pins: RiderPin[]) => (pins.length ? `Mapa com ${new Int
 export const PILL = "max-w-[168px] truncate rounded-full bg-card [:root[data-theme=dark]_&]:bg-raised px-2.5 py-1 text-[12.5px] font-semibold leading-[1.45] text-ink shadow-[0_2px_8px_rgb(0_0_0/.18)]";
 
 /** Mede a etiqueta de verdade, invisível: a letra do aparelho pode estar maior */
-export function Measure({ id, text, onSize }: { id: string; text: string; onSize: (id: string, size: Size) => void }) {
+export function Measure({ id, text, className, onSize }: { id: string; text: string; className?: string; onSize: (id: string, size: Size) => void }) {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -130,18 +130,18 @@ export function Measure({ id, text, onSize }: { id: string; text: string; onSize
     return () => ro.disconnect();
   }, [id, text, onSize]);
   return (
-    <span ref={ref} className={cn("invisible absolute left-0 top-0 w-max", PILL)}>
+    <span ref={ref} className={cn("invisible absolute left-0 top-0 w-max", PILL, className)}>
       {text}
     </span>
   );
 }
 
-/** O círculo do pino. Quem usa põe no lugar */
-export function PinDot({ kind, className, ...rest }: { kind: RiderPin["kind"] } & React.ComponentProps<"span">) {
+/** O círculo do pino. Quem usa põe no lugar. Em px: as contas de lugar contam com PIN, e a letra grande não pode mudá-lo */
+export function PinDot({ kind, n, className, ...rest }: Pick<RiderPin, "kind" | "n"> & React.ComponentProps<"span">) {
   const { icon: Icon, tone } = KINDS[kind];
   return (
-    <span className={cn("absolute grid size-9 place-items-center rounded-full border-[3px] border-card shadow-[0_3px_10px_rgb(0_0_0/.3)]", tone, className)} {...rest}>
-      <Icon className="size-4" />
+    <span className={cn("absolute grid size-[36px] place-items-center rounded-full border-[3px] border-card shadow-[0_3px_10px_rgb(0_0_0/.3)]", tone, className)} {...rest}>
+      {n ? <b className="text-[16px] leading-none">{n}</b> : <Icon className="size-[16px]" />}
     </span>
   );
 }

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { agentRead, eventText, nameDiffers, FILE_LABEL, leftText, picturesText, RECORD_NONE, courierRecordText, sinceText, storeRecordText, WHY_TEXT } from "@/components/admin/courier/texts";
 import { neededRows } from "@/lib/courier/check";
+import { MAX_FIXES } from "@/lib/courier/check-view";
 import { bannedIn } from "@/lib/courier/rules";
 import type { Items } from "@/lib/courier/types";
 
@@ -50,6 +51,10 @@ describe("histórico", () => {
     expect(eventText({ kind: "CHECK", data: { action: "FIX", reason: "A selfie saiu tremida." } })).toEqual({ title: "Pedido de correção", detail: "A selfie saiu tremida." });
     expect(eventText({ kind: "CORRECTED", data: { fields: ["fullName", "publicName", "cpf"], reason: "Pedido dele." } })).toEqual({ title: "Dados corrigidos: nome, nome nas lojas e CPF", detail: "Pedido dele." });
     expect(eventText({ kind: "FILE_OPEN", data: { file: "CNH" } }).title).toBe("Documento aberto: CNH");
+    expect(eventText({ kind: "AUTO_WAIT", data: { sent: "x" } })).toEqual({ title: "Limite de leituras do dia: o agente tenta de novo depois", detail: "" });
+    expect(eventText({ kind: "TYPED", data: null })).toEqual({ title: "Mudou dados do cadastro", detail: "" });
+    expect(eventText({ kind: "SENT", data: { auto: true } }).title).toBe("Mandou o cadastro");
+    expect(WHY_TEXT.FIXES).toBe(`O agente já pediu correção ${MAX_FIXES} vezes`);
     expect(eventText({ kind: "ALGO_NOVO", data: null }).title).toBe("Registro");
   });
   it("o que o agente decidiu, item por item, e por que passou para uma pessoa", () => {

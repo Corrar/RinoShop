@@ -1,7 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp, newNonce } from "./lib/csp";
-import { googleKeys } from "./lib/google-keys";
-import { mapsPage } from "./lib/maps-policy";
 import { SESSION_COOKIE, sessionCookieOptions, shouldRenew, signSession, verifySession } from "./lib/session";
 import { normalizeBackslashes } from "./lib/url-path";
 import { safeNext } from "./app/(auth)/safe-next";
@@ -53,8 +51,8 @@ export async function proxy(request: NextRequest) {
   // O papel é conferido no banco por requireAdmin (o do token pode estar desatualizado).
 
   const nonce = newNonce();
-  // o painel pode abrir o Cadastro do WhatsApp (SDK do Facebook), e as entregas, o mapa do Google; o resto do site, não
-  const csp = buildCsp(nonce, undefined, { meta: pathname.startsWith("/painel"), maps: mapsPage(pathname) && googleKeys() !== null });
+  // o painel pode abrir o Cadastro do WhatsApp (SDK do Facebook); o resto do site, não
+  const csp = buildCsp(nonce, undefined, { meta: pathname.startsWith("/painel") });
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", csp);

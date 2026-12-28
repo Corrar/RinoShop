@@ -12,8 +12,8 @@ import type { DeliveryTrack, OrderTrackView } from "./track-text";
 
 /** posição mais velha que isso não aparece para ninguém */
 export const SPOT_MAX_AGE_MS = 15 * 60_000;
-/** uma posição a cada tanto: o que chegar antes é ignorado */
-export const SPOT_EVERY_MS = 10_000;
+/** uma posição a cada tanto: o que chegar antes é ignorado. O celular manda de 5 em 5 s; a folga é da rede */
+export const SPOT_EVERY_MS = 4_000;
 /** precisão pior que isso (metros) mostraria a pessoa no lugar errado */
 export const SPOT_MAX_ACCURACY = 500;
 const LEFTOVER_MS = 86_400_000;
@@ -95,19 +95,19 @@ export type SpotInput = { lat: number; lng: number; accuracy: number };
 export type SpotResult = "saved" | "ignored" | "imprecise" | "invalid" | "stopped";
 
 /** Guarda a posição no lugar da anterior */
-export async function saveSpot(userId: string, orderId: string, { lat, lng, accuracy }: SpotInput, now = new Date()): Promise<SpotResult> {
+export async function saveSpot(userId: string, orderId: string, { lat, lng, accuracy }: SpotInput, now = new Date(), /** quando o GPS leu */ readAt = now): Promise<SpotResult> {
   if (![lat, lng, accuracy].every(Number.isFinite) || Math.abs(lat) > 90 || Math.abs(lng) > 180 || accuracy < 0) return "invalid";
   if (accuracy > SPOT_MAX_ACCURACY) return "imprecise";
   const o = await db.order.findFirst({ where: mineNow(userId, orderId, now), select: { courierId: true, track: { select: { staffId: true, lat: true, spotAt: true } } } });
   if (!o?.courierId || !o.track?.spotAt || o.track.staffId !== o.courierId) return "stopped";
   // as condições valem de novo na gravação: envio atrasado não traz a posição de volta depois de parar ou concluir
   const { count } = await db.orderTrack.updateMany({
-    where: { orderId, staffId: o.courierId, spotAt: { not: null }, OR: [{ lat: null }, { spotAt: { lte: new Date(now.getTime() - SPOT_EVERY_MS) } }] },
-    data: { lat, lng, accuracy: Math.round(accuracy), spotAt: now },
+    where: { orderId, staffId: o.courierId, spotAt: { not: null }, OR: [{ lat: null }, { spotAt: { lte: new Date(readAt.getTime() - SPOT_EVERY_MS) } }] },
+    data: { lat, lng, accuracy: Math.round(accuracy), spotAt: readAt },
   });
   if (!count) return "ignored";
-  // só a primeira faz o quadro da loja buscar a lista; as outras, a janela do pedido consulta
-  if (o.track.lat === null) await touch(db, [orderId]);
+  // só a primeira (ou a que volta depois de vencida) faz o quadro da loja buscar a lista; as outras, a janela do pedido consulta
+  if (o.track.lat === null || now.getTime() - o.track.spotAt.getTime() > SPOT_MAX_AGE_MS) await touch(db, [orderId]);
   return "saved";
 }
 

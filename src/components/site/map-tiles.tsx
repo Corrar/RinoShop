@@ -90,11 +90,23 @@ export function useTiles(tiles: ReturnType<typeof mapTiles>) {
   };
 }
 
-/** Crédito exigido pelo OpenStreetMap */
-export function MapCredit({ className, style }: { className?: string; style?: React.CSSProperties }) {
+export const MAP_CREDIT = "© OpenStreetMap";
+export const ROUTE_CREDIT = `Powered by Geoapify · ${MAP_CREDIT}`;
+const out = { target: "_blank", rel: "noopener noreferrer", className: "hover:underline" };
+
+/** Crédito exigido pelo OpenStreetMap e, com trajeto na tela, também pela Geoapify */
+export function MapCredit({ route = false, className, style }: { route?: boolean; className?: string; style?: React.CSSProperties }) {
   return (
-    <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className={className} style={style}>
-      © OpenStreetMap
-    </a>
+    <span className={className} style={style}>
+      {route && (
+        <>
+          Powered by <a href="https://www.geoapify.com/" {...out}>Geoapify</a>
+          {" · "}
+        </>
+      )}
+      <a href="https://www.openstreetmap.org/copyright" {...out}>
+        {MAP_CREDIT}
+      </a>
+    </span>
   );
 }

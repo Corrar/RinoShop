@@ -1,4 +1,4 @@
--- Conta das rotas e dos mapas do Google, por pedido e por mês. Só acrescenta
+-- Conta das rotas pedidas, por pedido. Só acrescenta
 CREATE TABLE "OrderRoute" (
     "orderId" TEXT NOT NULL,
     "side" TEXT NOT NULL,
@@ -6,14 +6,6 @@ CREATE TABLE "OrderRoute" (
     "lastAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "OrderRoute_pkey" PRIMARY KEY ("orderId","side")
-);
-
-CREATE TABLE "MapUse" (
-    "month" TEXT NOT NULL,
-    "kind" TEXT NOT NULL,
-    "count" INTEGER NOT NULL DEFAULT 1,
-
-    CONSTRAINT "MapUse_pkey" PRIMARY KEY ("month","kind")
 );
 
 CREATE INDEX "OrderRoute_lastAt_idx" ON "OrderRoute"("lastAt");

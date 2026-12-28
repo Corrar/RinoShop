@@ -1,19 +1,26 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
+import { distanceKm } from "@/lib/distance";
 import { failureMessage, isNewVersionError } from "@/lib/safe-action";
+import { createGps, type Gps } from "./gps";
 
-/* A posição do entregador, só do pedido em que ele ligou e só com a tela aberta. Um observador de GPS por
-   página, mesmo com vários cartões. Nada fica guardado no aparelho nem em log: o último ponto vive na memória. */
+/* A posição do entregador, só do pedido em que ele ligou e só com a tela aberta. Um envio por página,
+   mesmo com vários cartões. Nada fica guardado no aparelho nem em log: o último ponto vive na memória. */
 
-/** entre um envio e outro */
+/** entre um envio e outro, parado (e entre duas tentativas, sem internet) */
 export const SEND_EVERY_MS = 15_000;
-/** depois disso o ponto não é mais "agora": não vai, e o GPS é chamado de novo (parado, o celular não avisa) */
-export const STALE_FIX_MS = 45_000;
+/** andando: este tempo e esta distância, o que vier depois */
+export const MOVING_EVERY_MS = 5_000;
+const MOVED_M = 25;
+/** GPS quieto há este tempo (parado, o celular não avisa): pede uma leitura nova, a tempo do próximo envio */
+export const QUIET_MS = 12_000;
+/** leitura mais velha que isto não vai: o cliente veria um lugar de antes como se fosse de agora */
+export const STALE_FIX_MS = QUIET_MS;
 /** erro em metros que já não ajuda o cliente a achar ninguém (o servidor recusa acima disso) */
 export const MAX_ERROR_M = 500;
 
-export type Fix = { lat: number; lng: number; accuracy: number };
+export type Fix = { lat: number; lng: number; accuracy: number; /** hora da leitura, em ms */ at: number };
 export type Reply = "ok" | "stop" | "retry";
 type ActionResult = { ok: boolean; message: string };
 export type IssueKind = "denied" | "unsupported" | "no_gps" | "rough" | "offline" | "refused";
@@ -31,12 +38,12 @@ export type ShareState = {
   waiting: string | null;
 };
 
-type Moment = { visible: boolean; fixAt: number | null; sentFixAt: number | null; sentAt: number | null; busy: boolean; now: number; urgent: boolean };
+type Moment = { visible: boolean; fixAt: number | null; sentFixAt: number | null; sentAt: number | null; busy: boolean; now: number; urgent: boolean; /** andou o bastante desde o último envio */ moved: boolean };
 
 /** Em quantos ms enviar (0 = agora; null = nada a enviar) */
-export function nextSend({ visible, fixAt, sentFixAt, sentAt, busy, now, urgent }: Moment): number | null {
+export function nextSend({ visible, fixAt, sentFixAt, sentAt, busy, now, urgent, moved }: Moment): number | null {
   if (!visible || busy || fixAt === null || fixAt === sentFixAt || now - fixAt > STALE_FIX_MS) return null;
-  return urgent || sentAt === null ? 0 : Math.max(0, sentAt + SEND_EVERY_MS - now);
+  return urgent || sentAt === null ? 0 : Math.max(0, sentAt + (moved ? MOVING_EVERY_MS : SEND_EVERY_MS) - now);
 }
 
 /** Só a recusa da nossa rota para tudo: a página de uma rede de hotel não desliga nada */
@@ -54,6 +61,8 @@ export type SharerEnv = {
   now: () => number;
   watch: (ok: (f: Fix) => void, fail: (code: number) => void) => number;
   unwatch: (id: number) => void;
+  /** pede uma leitura nova; ela chega pelo `watch` */
+  fresh: () => void;
   /** a tela apareceu, sumiu, ou a internet voltou */
   listen: (wake: () => void) => void;
   /** null = não chegou ao servidor */
@@ -62,7 +71,7 @@ export type SharerEnv = {
   send: (orderId: string, fix: Fix) => Promise<Reply>;
 };
 
-const OFF: ShareState = { orderId: null, live: false, sentAt: null, issue: null, unsaved: null, waiting: null };
+export const OFF: ShareState = { orderId: null, live: false, sentAt: null, issue: null, unsaved: null, waiting: null };
 const DENIED = 1;
 
 export function createSharer(env: SharerEnv) {
@@ -70,15 +79,20 @@ export function createSharer(env: SharerEnv) {
   let state = OFF;
   let run: Run | null = null;
   let watchId: number | null = null;
-  let watchAt = 0;
-  let fix: (Fix & { at: number }) | null = null;
+  /** a última vez que o GPS foi chamado */
+  let askedAt = 0;
+  let asked = false;
+  let fix: Fix | null = null;
   let sentFixAt: number | null = null;
+  /** o último ponto que chegou; null = nenhum, ou a última tentativa falhou */
+  let sent: Fix | null = null;
   let triedAt: number | null = null;
   let busy = false;
   let urgent = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let listening = false;
   let resuming: string | null = null;
+  let wanting: string | null = null;
   // desligados nesta página: a lista pode demorar a saber, e isso não religa sozinho
   const ended = new Set<string>();
   const listeners = new Set<() => void>();
@@ -107,15 +121,22 @@ export function createSharer(env: SharerEnv) {
   }
   function watch() {
     unwatch();
-    watchAt = env.now();
+    askedAt = env.now();
+    asked = false;
     watchId = env.watch(onFix, onFail);
+    plan();
+  }
+  function ask() {
+    askedAt = env.now();
+    asked = true;
+    env.fresh();
     plan();
   }
   /** solta o GPS e esquece o ponto */
   function release() {
     unwatch();
     run = null;
-    fix = null;
+    fix = sent = null;
     sentFixAt = triedAt = null;
     busy = urgent = false;
     set({ orderId: null, live: false, sentAt: null });
@@ -124,7 +145,10 @@ export function createSharer(env: SharerEnv) {
   function onFix(f: Fix) {
     if (!run) return;
     if (!(f.accuracy <= MAX_ERROR_M)) return issue(run.orderId, "rough");
-    fix = { ...f, at: env.now() };
+    // a mesma leitura de novo, ou uma mais velha
+    if (fix && f.at <= fix.at) return;
+    if (env.now() - f.at > STALE_FIX_MS) return asked ? undefined : ask();
+    fix = f;
     if (state.issue?.kind === "no_gps" || state.issue?.kind === "rough") set({ issue: null });
     plan();
   }
@@ -140,17 +164,21 @@ export function createSharer(env: SharerEnv) {
     }
   }
 
+  /** o salto dentro do erro do próprio GPS não é andar */
+  const hasMoved = () => Boolean(fix && sent && distanceKm(sent, fix) * 1000 >= Math.max(MOVED_M, fix.accuracy));
+
   function plan() {
     clearTimeout(timer);
     if (!run || !env.visible()) return;
     const now = env.now();
-    const wait = nextSend({ visible: true, fixAt: fix?.at ?? null, sentFixAt, sentAt: triedAt, busy, now, urgent });
+    const wait = nextSend({ visible: true, fixAt: fix?.at ?? null, sentFixAt, sentAt: triedAt, busy, now, urgent, moved: hasMoved() });
     if (wait === 0) return void send(run, fix!);
-    const staleAt = Math.max(watchAt, fix?.at ?? 0) + STALE_FIX_MS;
-    timer = setTimeout(() => (env.now() >= staleAt ? watch() : plan()), Math.max(0, Math.min(wait ?? Infinity, staleAt - now)));
+    // contado também do envio: a leitura nova chega pouco antes do próximo
+    const quietAt = Math.max(askedAt, fix?.at ?? 0, triedAt ?? 0) + QUIET_MS;
+    timer = setTimeout(() => (env.now() >= quietAt ? ask() : plan()), Math.max(0, Math.min(wait ?? Infinity, quietAt - now)));
   }
 
-  async function send(mine: Run, f: Fix & { at: number }) {
+  async function send(mine: Run, f: Fix) {
     busy = true;
     urgent = false;
     triedAt = env.now();
@@ -169,7 +197,7 @@ export function createSharer(env: SharerEnv) {
     if (reply === "ok") {
       triedAt = env.now(); // o "ligar" pode ter demorado
       set({ live: true });
-      reply = await env.send(mine.orderId, { lat: f.lat, lng: f.lng, accuracy: f.accuracy }).catch(() => "retry" as const);
+      reply = await env.send(mine.orderId, f).catch(() => "retry" as const);
     }
     if (run !== mine) return;
     busy = false;
@@ -180,8 +208,12 @@ export function createSharer(env: SharerEnv) {
     }
     if (reply === "ok") {
       sentFixAt = f.at;
+      sent = f;
       set({ sentAt: env.now(), ...(state.issue?.kind === "offline" ? { issue: null } : {}) });
-    } else issue(mine.orderId, "offline");
+    } else {
+      sent = null;
+      issue(mine.orderId, "offline");
+    }
     plan();
   }
 
@@ -239,16 +271,32 @@ export function createSharer(env: SharerEnv) {
     },
     /** reabriu a tela com o pedido ligado: continua, sem fazer o navegador perguntar */
     async resume(orderId: string) {
-      if (run || ended.has(orderId) || !env.supported()) return;
+      if (run || (wanting && wanting !== orderId) || ended.has(orderId) || !env.supported()) return;
       resuming = orderId;
       const p = await env.permission().catch(() => "prompt" as const);
-      if (resuming !== orderId || run || ended.has(orderId)) return;
+      if (resuming !== orderId || (wanting && wanting !== orderId) || run || ended.has(orderId)) return;
       if (p !== "granted") return set({ waiting: orderId });
       begin(orderId, false, true);
+    },
+    /** quem já aceitou está indo até este cliente: liga sem toque, e sem o navegador perguntar */
+    async auto(orderId: string, onServer: boolean) {
+      if (run?.orderId === orderId || ended.has(orderId) || !env.supported()) return;
+      wanting = orderId;
+      const p = await env.permission().catch(() => "prompt" as const);
+      if (wanting !== orderId) return;
+      wanting = null;
+      if (run?.orderId === orderId || ended.has(orderId) || p === "denied") return;
+      if (p === "prompt") return run ? undefined : set({ waiting: orderId });
+      begin(orderId, true, onServer);
+    },
+    /** saiu da navegação antes de ligar sozinho */
+    calm(orderId: string) {
+      if (wanting === orderId) wanting = null;
     },
     /** o cartão saiu da tela (entregue, outra aba): solta o GPS. Quem apaga a posição é o servidor */
     leave(orderId: string) {
       if (resuming === orderId) resuming = null;
+      if (state.waiting === orderId) set({ waiting: null });
       if (run?.orderId === orderId) release();
     },
   };
@@ -259,31 +307,30 @@ export type Sharer = ReturnType<typeof createSharer>;
 const failed = (e: unknown) => (isNewVersionError(e) ? { ok: false, message: failureMessage(e) } : null);
 
 /** O navegador de verdade */
-export function browserEnv(actions: Record<"start" | "stop", (input: { orderId: string }) => Promise<ActionResult>>): SharerEnv {
+export function browserEnv(actions: Record<"start" | "stop", (input: { orderId: string }) => Promise<ActionResult>>, gps: Gps = createGps()): SharerEnv {
   return {
     supported: () => "geolocation" in navigator,
-    // navegador que não sabe dizer conta como "vai perguntar": espera o toque
-    permission: async () => (navigator.permissions?.query ? (await navigator.permissions.query({ name: "geolocation" })).state : "prompt"),
     visible: () => document.visibilityState === "visible",
     now: () => Date.now(),
-    watch: (ok, fail) =>
-      navigator.geolocation.watchPosition(
-        ({ coords: c }) => ok({ lat: c.latitude, lng: c.longitude, accuracy: c.accuracy }),
-        (e) => fail(e.code),
-        { enableHighAccuracy: true, timeout: 20_000, maximumAge: 0 },
-      ),
-    unwatch: (id) => navigator.geolocation.clearWatch(id),
+    permission: gps.permission,
+    watch: (ok, fail) => gps.watch(({ lat, lng, accuracy, at }) => ok({ lat, lng, accuracy, at }), fail),
+    unwatch: gps.unwatch,
+    fresh: gps.fresh,
     listen: (wake) => {
       document.addEventListener("visibilitychange", wake);
       window.addEventListener("online", wake);
+      // página guardada inteira pelo navegador enquanto o Maps estava aberto
+      window.addEventListener("pageshow", wake);
     },
     start: (orderId) => actions.start({ orderId }).catch(failed),
     stop: (orderId) => actions.stop({ orderId }).catch(failed),
-    send: async (orderId, fix) => {
+    send: async (orderId, { at, ...fix }) => {
+      // idade, e não hora: o relógio do celular pode estar errado
+      const age = Math.max(0, Date.now() - at);
       const r = await fetch("/api/motoboy/posicao", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ orderId, ...fix }),
+        body: JSON.stringify({ orderId, ...fix, age }),
         cache: "no-store",
         signal: AbortSignal.timeout?.(10_000),
       });

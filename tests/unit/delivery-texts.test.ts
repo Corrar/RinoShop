@@ -70,8 +70,14 @@ describe("forma de pagamento trocada na entrega", () => {
 describe("posição de quem entrega", () => {
   const t = item("Posição de quem entrega:");
 
-  it("só com permissão, só do pedido escolhido, só a caminho e com o app aberto", () => {
-    for (const s of [/permiti/, /pedido que .*escolheu/, /a caminho/, /app aberto/, /a hora/, /não .*trajeto/i]) expect(t).toMatch(s);
+  it("só se a pessoa ligar, um pedido por vez, só a caminho e com o app aberto", () => {
+    for (const s of [/permiti/, /um pedido por vez/, /começa desligad/, /a caminho/, /app aberto/, /a hora/, /não .*trajeto/i]) expect(t).toMatch(s);
+  });
+
+  it("a escolha vale para as próximas entregas, dá para desligar, e fica só no aparelho", () => {
+    expect(t).toMatch(/nas próximas entregas, a posição liga sozinha quando ela sai para entregar.*aviso com o botão de desligar.*vale também para as próximas/);
+    expect(item("No aparelho:")).toMatch(/escolhas sobre a posição.*ao sair da conta/);
+    expect(answer("Como mostro ao cliente onde estou?")).toMatch(/opcional.*“Mostrar também ao cliente”.*próximas entregas.*“Desligar”/);
   });
 
   it("quem vê e quando é apagada", () => {
@@ -88,52 +94,56 @@ describe("posição de quem entrega", () => {
   });
 });
 
-describe("rota pelo Google Maps", () => {
+describe("rota pela Geoapify, no mapa do OpenStreetMap", () => {
   const t = item("Rota no mapa da entrega:");
 
-  it("privacidade: o que vai ao Google, o que não vai e o que não guardamos", () => {
-    expect(t).toMatch(/ao Google a rua, o número, a cidade e o estado da entrega, o ponto da loja no mapa \(ou o endereço dela\)/);
-    expect(t).toMatch(/a posição exata de quem entrega/);
+  it("privacidade: o que vai à Geoapify, o que não vai e o que não guardamos", () => {
+    expect(t).toMatch(/nosso servidor manda à Geoapify a rua, o número, a cidade e o estado da entrega, o ponto da loja no mapa \(ou o endereço dela\)/);
+    expect(t).toMatch(/se a pessoa permitiu, a posição exata de quem entrega/);
+    expect(t).toMatch(/não vão .*nome.*telefone.*bairro.*complemento.*referência.*nem o endereço IP/i);
     // contador por pedido, da faxina diária
     expect(t).toMatch(/quantas vezes a rota foi pedida.*hora da última.*30 dias/);
-    expect(t).toMatch(/não vão .*nome.*telefone.*bairro.*complemento.*referência/i);
-    expect(t).toMatch(/[Nn]ão guardamos .*trajeto/);
+    expect(t).toMatch(/[Nn]ão guardamos o trajeto.*memória do servidor por até 30 minutos/);
   });
 
-  it("o aparelho de quem abre o mapa também fala com o Google, que segue a política dele", () => {
-    expect(t).toMatch(/quem entrega ou do cliente.*direto do Google.*endereço IP/);
-    expect(t).toMatch(/Política de Privacidade do Google/);
+  it("diz quem é a empresa, o país e por quanto tempo ela guarda, com a política dela", async () => {
+    expect(t).toMatch(/KEPTAGO LTD, do Chipre/);
+    expect(t).toMatch(/Segundo ela.*24 horas.*2 meses/);
+    expect(await html(Privacidade)).toContain('href="https://www.geoapify.com/privacy-policy/"');
   });
 
   it("limite de uso por dia: guarda códigos da conta, do pedido e da loja, não só do IP", () => {
-    expect(privacy).toMatch(/mapa do Google e da rota.*códigos derivados da sua conta, do pedido e da loja.*quantidade de usos.*até 2 dias/);
+    expect(privacy).toMatch(/limite diário da rota no mapa.*códigos derivados da sua conta, do pedido e da loja.*quantidade de usos.*até 2 dias/);
   });
 
-  it("vale com o Google desligado ou no limite: o mapa é o do OpenStreetMap, sem o trajeto", () => {
-    expect(t).toMatch(/pode vir do Google/);
-    expect(t).toMatch(/quando não vem do Google, .*OpenStreetMap, sem o trajeto/i);
-    expect(privacy).toMatch(/OpenStreetMap, que recebe do aparelho/);
+  it("o mapa é sempre o do OpenStreetMap, com ou sem trajeto", () => {
+    expect(privacy).toMatch(/entrega na tela do cliente e da loja vêm do OpenStreetMap, que recebe do aparelho/);
+    expect(privacy).toMatch(/quem entrega.*OpenFreeMap \(Hyperknot Software, da Hungria\).*ou, se ele não carregar ou a economia de dados estiver ligada, do OpenStreetMap/);
+    expect(t).toMatch(/Quando a rota não vem, .*sem o trajeto/);
+  });
+
+  it("nenhum texto diz que o mapa ou a rota vêm do Google", async () => {
+    const all = `${privacy}\n${terms}\n${faq.map((i) => i.a).join("\n")}`;
+    expect(all).not.toMatch(/mapa do Google|posição pode ir ao Google|conteúdo do Google Maps|Usuários Finais do Google/);
+    expect(await html(Termos)).not.toContain("maps.google.com/help/terms_maps");
+    for (const f of ["docs/PUBLICAR-LOJAS.md", ".env.example"]) expect(readFileSync(f, "utf8"), f).not.toMatch(/GOOGLE_ROUTES|GOOGLE_MAPS_BROWSER|Routes API|Maps JavaScript/);
   });
 
   it("ver a própria posição não é mostrar ao cliente, e a permissão pode sair", () => {
     const mine = item("Posição de quem entrega:");
     expect(mine).toMatch(/[Vv]er a própria posição no mapa.*não mostra nada ao cliente nem à loja/);
     expect(mine).toMatch(/tirar a permissão/);
-    expect(mine).toMatch(/Google/);
+    expect(mine).toMatch(/pode ir à Geoapify para/);
   });
 
-  it("termos: avisam do conteúdo do Google e apontam os dois documentos que ele exige, com os endereços oficiais", async () => {
-    const h = await html(Termos);
-    expect(terms).toMatch(/recursos e conteúdo do Google Maps/);
-    expect(terms).toMatch(/Termos de Serviço Adicionais para Usuários Finais do Google Maps.*Política de Privacidade do Google.*versão em vigor/);
-    expect(h).toContain('href="https://maps.google.com/help/terms_maps/"');
-    expect(h).toContain('href="https://policies.google.com/privacy"');
-    expect(await html(Privacidade)).toContain('href="https://policies.google.com/privacy"');
+  it("termos: de onde vêm o mapa e o trajeto, e que ele é uma sugestão", () => {
+    expect(terms).toMatch(/mapa da entrega é feito com dados do OpenStreetMap \(no app de quem entrega, pelo OpenFreeMap\), e o trajeto é calculado pela Geoapify/);
+    expect(terms).toMatch(/trajeto é uma sugestão: quem dirige segue a sinalização/);
   });
 
-  it("ajuda: ver onde estou não mostra ao cliente, e a voz é no Google Maps", () => {
+  it("ajuda: ver onde estou não mostra ao cliente, e a voz é a do aparelho, do Google Maps ou do Waze", () => {
     expect(answer("Como vejo onde estou no mapa da entrega?")).toMatch(/botão de posição.*permita.*não mostra nada ao cliente/);
-    expect(answer("Como ouço as instruções do caminho?")).toMatch(/“Abrir rota no Maps”/);
+    expect(answer("Como ouço as instruções do caminho?")).toMatch(/alto-falante.*desligada.*“Abrir rota no Maps”.*Waze/);
     expect(answer("Por que o mapa não mostra o caminho?")).toMatch(/“Abrir rota no Maps”/);
   });
 });
@@ -144,7 +154,11 @@ describe("app de quem entrega", () => {
   });
 
   it("rota: o Google Maps recebe o endereço da entrega", () => {
-    expect(privacy).toMatch(/toca na rota.*Google Maps.*endereço da entrega/);
+    expect(privacy).toMatch(/toca na rota.*Google Maps ou o Waze.*endereço da entrega/);
+  });
+
+  it("no aparelho de quem entrega: ordem das entregas, app de rota e som", () => {
+    expect(item("No aparelho:")).toMatch(/ordem das entregas \(só os códigos dos pedidos\), o app de rota escolhido e se a voz está ligada/);
   });
 
   it("ponto da entrega no mapa: o que vai ao OpenStreetMap, o que não vai, e quando sai", () => {

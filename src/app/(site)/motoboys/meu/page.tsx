@@ -6,6 +6,8 @@ import { DayCard } from "@/components/motoboy/day-card";
 import { DealRow, InviteCard, JobRow } from "@/components/motoboy/lists";
 import { Live } from "@/components/motoboy/live";
 import { OpenCase, Profile, Situation } from "@/components/motoboy/profile-parts";
+import { Verification } from "@/components/motoboy/verification";
+import { checkCard, checkState } from "@/components/motoboy/verification-rules";
 import { PushCard } from "@/components/motoboy/push-card";
 import { asksHim } from "@/components/motoboy/text";
 import { Empty, GroupLabel, page, PageHead, ScamNote, Tag } from "@/components/motoboy/ui";
@@ -43,6 +45,7 @@ export default async function CourierMinePage({ searchParams }: { searchParams: 
   await wakeCheck(profile);
   const zone = new Map([...deals.booked, ...deals.waiting, ...deals.past].map((d) => [d.id, d.terms.tz]));
   const s = view.situation;
+  const check = checkCard(view);
   const invites = deals.waiting.filter((d) => d.state === "ANSWER");
   // o que espera um toque dele, em número: convite para hoje pode valer 30 minutos
   const toAnswer = invites.length + deals.booked.filter((d) => asksHim(d.next)).length;
@@ -67,7 +70,8 @@ export default async function CourierMinePage({ searchParams }: { searchParams: 
         ]}
       />
 
-      {!s.canAccept && <Situation on={net.mode !== "OFF"} view={view} answers={tab === "perfil"} caseInfo={inSituation ? ownCase : null} />}
+      <Verification card={check} at="site" on={net.mode !== "OFF"} now={now} />
+      {!s.canAccept && !checkState(check) && <Situation on={net.mode !== "OFF"} view={view} answers={tab === "perfil"} caseInfo={inSituation ? ownCase : null} />}
 
       {/* a loja disse que não era ele, ou a pausa já acabou: enquanto o caso está aberto, ele ainda conta o seu lado */}
       {tab === "perfil" && !inSituation && ownCase.id && <OpenCase caseInfo={ownCase} />}

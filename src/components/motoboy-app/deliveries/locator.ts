@@ -1,5 +1,7 @@
-import { createLocalStore } from "@/components/site/cart/local-store";
 import type { Point } from "@/lib/distance";
+import { choiceStore, toldStore } from "../accept-store";
+import { gps } from "../gps";
+import type { Fix } from "../nav/ride";
 
 /* A posição da pessoa no próprio mapa. É separada do "Mostrar onde estou ao cliente": daqui nada vai para a loja nem
    para o cliente. O ponto vive na memória; no aparelho ficam só as escolhas. */
@@ -11,22 +13,23 @@ const DENIED = 1;
 
 export type LocatorState = {
   status: "checking" | "off" | "finding" | "on";
-  fix: Point | null;
+  fix: Fix | null;
   issue: "denied" | "unsupported" | "no_gps" | "rough" | null;
 };
 export const CHECKING: LocatorState = { status: "checking", fix: null, issue: null };
 const OFF: LocatorState = { status: "off", fix: null, issue: null };
 
-/** mapa na tela; null = ainda não se sabe */
-export type Engine = "google" | "osm" | null;
-/** Os termos do Google exigem avisar antes do primeiro envio. Sem o aviso aceito, a posição não chega ao mapa dele nem à rota */
-export const usable = (me: LocatorState, engine: Engine, told: boolean): LocatorState => (told || engine === "osm" || !(me.fix || me.status === "finding" || me.status === "checking") ? me : OFF);
+/** Com a rota ligada (`ways`), a posição sai do aparelho. Sem o aviso aceito, ela não chega ao mapa nem à rota. "checking" passa: não tem ponto, e ao abrir a tela o aceite ainda não foi lido */
+export const usable = (me: LocatorState, ways: boolean, told: boolean): LocatorState => (told || !ways || !(me.fix || me.status === "finding") ? me : OFF);
+
+/** o que o aparelho disser: rumo e velocidade faltam em muitos, e parado */
+type Reading = Point & { accuracy: number; heading?: number | null; speed?: number | null; at?: number };
 
 export type LocatorEnv = {
   supported: () => boolean;
   permission: () => Promise<"granted" | "prompt" | "denied">;
   visible: () => boolean;
-  watch: (ok: (f: Point & { accuracy: number }) => void, fail: (code: number) => void) => number;
+  watch: (ok: (f: Reading) => void, fail: (code: number) => void) => number;
   unwatch: (id: number) => void;
   /** a tela apareceu ou sumiu; devolve como parar */
   listen: (wake: () => void) => () => void;
@@ -41,6 +44,7 @@ export function createLocator(env: LocatorEnv) {
   let watchId: number | null = null;
   let fixAt = 0;
   let opening = 0;
+  let screens = 0;
   const listeners = new Set<() => void>();
 
   function set(patch: Partial<LocatorState>) {
@@ -55,12 +59,13 @@ export function createLocator(env: LocatorEnv) {
   function watch() {
     if (watchId === null && env.visible()) watchId = env.watch(onFix, onFail);
   }
-  function onFix({ lat, lng, accuracy }: Point & { accuracy: number }) {
+  function onFix({ lat, lng, accuracy, heading, speed, at }: Reading) {
     if (!on) return;
     if (!(accuracy <= ROUGH_M)) return state.fix ? undefined : set({ issue: "rough" });
     fixAt = Date.now();
-    if (state.fix?.lat === lat && state.fix.lng === lng) return set({ issue: null });
-    set({ status: "on", fix: { lat, lng }, issue: null });
+    // parou: quem navega precisa saber, mesmo no mesmo ponto
+    if (state.fix?.lat === lat && state.fix.lng === lng && (state.fix.speed ?? 0) === (speed ?? 0)) return set({ issue: null });
+    set({ status: "on", fix: { lat, lng, accuracy, heading: heading ?? null, speed: speed ?? null, at: at ?? fixAt }, issue: null });
   }
   function onFail(code: number) {
     if (!on) return;
@@ -86,7 +91,10 @@ export function createLocator(env: LocatorEnv) {
     /** a tela abriu. Só liga sozinho para quem já ligou aqui, e sem o navegador perguntar de novo */
     open() {
       const mine = ++opening;
+      let closed = false;
+      screens++;
       const stop = env.listen(() => (env.visible() ? on && watch() : unwatch()));
+      if (on) return close;
       if (!env.wanted() || !env.supported()) set({ status: "off" });
       else
         void env.permission().catch(() => "prompt" as const).then((p) => {
@@ -94,13 +102,18 @@ export function createLocator(env: LocatorEnv) {
           if (p === "granted") begin();
           else set({ status: "off" });
         });
-      return () => {
+      return close;
+      function close() {
+        if (closed) return;
+        closed = true;
+        stop();
+        // outra tela ainda usa a posição
+        if (--screens) return;
         opening++;
         on = false;
-        stop();
         unwatch();
         set(CHECKING);
-      };
+      }
     },
     /** o toque: é aqui que o navegador pede a permissão */
     turnOn() {
@@ -118,27 +131,22 @@ export function createLocator(env: LocatorEnv) {
 }
 export type Locator = ReturnType<typeof createLocator>;
 
-const flag = (key: string) => createLocalStore<boolean>(key, false, (v) => (typeof v === "boolean" ? v : null));
-const choice = flag("vt-entrega-minha-posicao");
-/** leu e aceitou que a posição vai ao Google para traçar a rota */
-export const toldStore = flag("vt-entrega-aviso-google");
+export { toldStore };
 
 export const browserLocator = () =>
   createLocator({
     supported: () => "geolocation" in navigator,
-    permission: async () => (navigator.permissions?.query ? (await navigator.permissions.query({ name: "geolocation" })).state : "prompt"),
+    permission: gps.permission,
     visible: () => document.visibilityState === "visible",
-    watch: (ok, fail) =>
-      navigator.geolocation.watchPosition(
-        ({ coords: c }) => ok({ lat: c.latitude, lng: c.longitude, accuracy: c.accuracy }),
-        (e) => fail(e.code),
-        { enableHighAccuracy: true, timeout: 20_000, maximumAge: 5_000 },
-      ),
-    unwatch: (id) => navigator.geolocation.clearWatch(id),
+    watch: gps.watch,
+    unwatch: gps.unwatch,
     listen: (wake) => {
       document.addEventListener("visibilitychange", wake);
       return () => document.removeEventListener("visibilitychange", wake);
     },
-    wanted: choice.get,
-    remember: choice.set,
+    wanted: choiceStore.get,
+    remember: choiceStore.set,
   });
+
+/** Um por página: o aceite do "Navegar" liga a posição no próprio toque */
+export const riderLocator = browserLocator();

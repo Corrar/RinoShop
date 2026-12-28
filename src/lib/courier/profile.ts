@@ -9,18 +9,19 @@ import { buttonEmail, sendEmail } from "@/lib/email";
 import { parseMoney } from "@/lib/format";
 import { COURIER_TERMS_VERSION } from "@/lib/legal";
 import { normalizePixKey } from "@/lib/pix-key";
-import { rateLimit, waitText } from "@/lib/rate-limit";
+import { giveBackRateLimit, rateLimit, waitText } from "@/lib/rate-limit";
 import { servedCityByName, servedCityBySlug } from "@/lib/served-cities";
 import { siteUrl } from "@/lib/site";
 import { storeZone } from "@/lib/store-zone";
 import { onlyDigits, phoneDigits } from "@/lib/utils";
-import { byPerson, canAskPerson, turnOf, turnsOf } from "./auto-check/state";
+import { BLOCKS, byPerson, canAskPerson, turnOf, turnsOf } from "./auto-check/state";
 import { maskDoc } from "./contract";
 import { FILE_FRESH_MS, lockProfile, nextSent, noLeak } from "./files";
 import { inNetwork } from "./photo";
 import { confirmedBy, network } from "./gate";
 import { announce } from "./notify";
 import { CHECKING_NOW, cleanPlate, courierView, isDayKey, itemState, MONEY_LIMITS, openAsks, reais, refusedText, screenOne, sentence } from "./rules";
+import { askField, MAX_FIXES, shownFiles, type AskView, type CheckProgress, type CheckView } from "./check-view";
 import { courierSecretReady, cpfHash, emailCodeHash, open, seal } from "./secret";
 import type { Fail, FixAsk, Items, ItemState, Mode, Result, Tx } from "./types";
 
@@ -35,6 +36,8 @@ export const SEALED = { cpf: "cpf", pix: "pix", reference: "reference", phoneCod
 /** cadastros esperando uma pessoa conferir (os que estão com o agente não contam); do sexto em diante, lista de aviso */
 export const QUEUE_MAX = 5;
 const DAY_SEC = 24 * 60 * 60;
+/** o primeiro envio e cada correção que o agente pede */
+const SENDS_PER_DAY = MAX_FIXES + 1;
 const CODE_MINUTES = 15;
 const CODE_TRIES = 5;
 
@@ -197,10 +200,20 @@ async function editProfile(userId: string, step: 1 | 2, now: Date, change: (p: C
       const data = editProblem(p, step, now) ?? change(p);
       if ("ok" in data && data.ok === false) return data as Fail;
       await tx.courierProfile.update({ where: { id: p.id }, data: data as Prisma.CourierProfileUpdateInput });
+      // corrigindo, um dado novo pede declaração nova: o reenvio sozinho (resendIfDone) não vale mais
+      const typed = p.status === "FIX" ? typedOther(p, data as Record<string, unknown>) : [];
+      // `who`: mudou de quem é a CNH, e não só um detalhe (held, em auto-check/state.ts)
+      if (typed.length) await tx.courierEvent.create({ data: { profileId: p.id, actorId: userId, kind: "TYPED", createdAt: now, data: { who: typed.includes("cpfSealed") || typed.includes("birthDate") } } });
       return { ok: true, profileId: p.id, member: inNetwork(p, now), queued: Boolean((data as Prisma.CourierProfileUpdateInput).submittedAt) };
     }),
   );
 }
+
+/** Os campos que ele acabou de mudar, sem os valores. A cifra do CPF sai diferente a cada vez: compara o CPF aberto */
+const typedOther = (p: CourierProfile, data: Record<string, unknown>): string[] => {
+  const flat = (v: unknown) => JSON.stringify(v && typeof v === "object" && !Array.isArray(v) && !(v instanceof Date) ? Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)) : (v ?? null));
+  return Object.entries(data).filter(([k, v]) => (k === "phoneCode" ? false : k === "cpfSealed" ? open(v as string, SEALED.cpf) !== open(p.cpfSealed, SEALED.cpf) : flat(v) !== flat(p[k as keyof CourierProfile]))).map(([k]) => k);
+};
 
 /** Loja liberada que mandou o convite. Quem vem por loja de teste vira motoboy de teste: um mundo não vê o outro */
 const inviter = (slug: string | undefined) =>
@@ -375,11 +388,41 @@ export const oneByOne = (tx: Tx) => tx.$executeRaw`SELECT pg_advisory_xact_lock(
 
 /** Por que este CPF não pode ser usado por este cadastro; null = pode */
 export async function cpfProblem(tx: Tx, hash: string, profileId: string, now: Date): Promise<"BANNED" | "TAKEN" | null> {
-  if (await tx.courierBan.count({ where: { cpfHash: hash, until: { gt: now } } })) return "BANNED";
+  if (await tx.courierBan.count({ where: { cpfHash: hash, until: { gt: now }, ...BLOCKS } })) return "BANNED";
   return (await tx.courierProfile.count({ where: { cpfHash: hash, id: { not: profileId } } })) ? "TAKEN" : null;
 }
 
-export async function submitProfile(userId: string, input: unknown, ip: string, now: Date): Promise<Result> {
+export const submitProfile = (userId: string, input: unknown, ip: string, now: Date): Promise<Result> => send(userId, { boxes: input }, ip, now);
+
+/**
+ * Correção só de arquivos, e ele acabou de mandar o último: o cadastro volta para a conferência sozinho, pelo mesmo
+ * caminho e com as mesmas travas do botão. No lugar das caixas, vale o aceite que ele já deu, se a versão ainda é a
+ * de agora e nenhum dado digitado mudou. Qualquer dúvida, não envia e fica o botão. true = está enviado.
+ */
+export async function resendIfDone(profileId: string, ip: string, now: Date): Promise<boolean> {
+  const p = await db.courierProfile.findUnique({ where: { id: profileId } });
+  // o outro arquivo, que chegou junto, já enviou
+  if (p?.status === "PENDING") return true;
+  return p !== null && (await onlyFiles(db, p)) && (await send(p.userId, "AGAIN", ip, now)).ok;
+}
+
+/** A última resposta foi do agente, só pediu arquivos, e todos já chegaram de novo */
+async function onlyFiles(client: Tx, p: CourierProfile): Promise<boolean> {
+  if (p.status !== "FIX" || p.submittedAt || p.termsVersion !== COURIER_TERMS_VERSION || !p.termsAt) return false;
+  // sob suspeita, reaberto por uma pessoa ou com pedido de uma pessoa: só pelo botão
+  if (await byPerson(p.id, client)) return false;
+  const last = await client.courierEvent.findFirst({ where: { profileId: p.id, kind: { in: ["CHECK", "TYPED"] } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { kind: true, data: true, createdAt: true } });
+  const d = (last?.kind === "CHECK" ? last.data : null) as { origin?: string; action?: string; first?: boolean; asks?: FixAsk[] } | null;
+  if (!last || d?.origin !== "AGENT" || d.action !== "FIX" || !d.first || !d.asks?.length || d.asks.map((a) => a.text).join(" ") !== p.statusReason) return false;
+  const files = await client.courierFile.findMany({ where: { profileId: p.id, createdAt: { gte: last.createdAt } }, select: { kind: true, type: true } });
+  // o PDF do app já traz o verso
+  const pdf = files.some((f) => f.kind === "CNH" && f.type === "application/pdf");
+  return d.asks.every((a) => a.files.length > 0 && !askField(a) && a.files.every((k) => files.some((f) => f.kind === k) || (k === "CNH_BACK" && pdf && a.files.includes("CNH"))));
+}
+
+/** `AGAIN`: reenvio sozinho; senão, as caixas que ele marcou agora */
+async function send(userId: string, by: "AGAIN" | { boxes: unknown }, ip: string, now: Date): Promise<Result> {
+  const auto = by === "AGAIN";
   const net = await network();
   if (net.mode === "OFF") return OFF;
   const first = await db.courierProfile.findUnique({ where: { userId } });
@@ -392,14 +435,15 @@ export async function submitProfile(userId: string, input: unknown, ip: string, 
   const canSend = (p: CourierProfile) => p.status === "DRAFT" || p.status === "FIX";
   if (!canSend(first)) return no(courierView(first, now).text);
 
-  const boxes = boxesSchema.safeParse(input);
-  const errors = { ...(boxes.success ? {} : z.flattenError(boxes.error).fieldErrors), ...(await submitErrors(db, first, now)) } as Record<string, string[]>;
+  const boxes = by === "AGAIN" ? null : boxesSchema.safeParse(by.boxes);
+  const errors = { ...(!boxes || boxes.success ? {} : z.flattenError(boxes.error).fieldErrors), ...(await submitErrors(db, first, now)) } as Record<string, string[]>;
   if (!(await confirmedBy(userId))) errors.email = ["Confirme seu e-mail com o código."];
   if (Object.keys(errors).length) return { ...fieldsFail(errors), message: "Falta completar o cadastro. Confira o que está marcado." };
 
   // por conta e por aparelho: ninguém descobre CPFs tentando um atrás do outro
-  for (const key of [`courier-submit:${userId}`, `courier-submit-ip:${ip}`]) {
-    const limit = await rateLimit(key, 5, DAY_SEC);
+  const quota = [`courier-submit:${userId}`, `courier-submit-ip:${ip}`];
+  for (const key of quota) {
+    const limit = await rateLimit(key, SENDS_PER_DAY, DAY_SEC);
     if (!limit.ok) return no("Você já tentou enviar várias vezes hoje. Tente de novo amanhã ou fale com a gente.", "LIMIT");
   }
   type Step = { ok: true; sent: boolean } | { ok: false; fail: Fail; banned?: boolean };
@@ -410,6 +454,8 @@ export async function submitProfile(userId: string, input: unknown, ip: string, 
       if (!p) return { ok: false, fail: NO_PROFILE };
       if (p.status === "PENDING") return { ok: true, sent: false };
       if (!canSend(p)) return { ok: false, fail: no(courierView(p, now).text) };
+      // de novo, com a trava: pediram uma pessoa ou mudaram um dado enquanto isso
+      if (auto && !(await onlyFiles(tx, p))) return { ok: false, fail: no(courierView(p, now).text, "STALE") };
       const late = await submitErrors(tx, p, now);
       if (Object.keys(late).length) return { ok: false, fail: fieldsFail(late) };
       const closed = p.status === "DRAFT" ? await signupClosed(net, p, tx) : null;
@@ -420,12 +466,14 @@ export async function submitProfile(userId: string, input: unknown, ip: string, 
       const items: Items = { ...itemsOf(p), cpf: "DECLARED", cnh: "DECLARED", face: "DECLARED", phone: "DECLARED" };
       await tx.courierProfile.update({
         where: { id: p.id },
-        data: { status: "PENDING", statusReason: "", statusUntil: null, submittedAt: now, cpfHash: hash, items, termsVersion: COURIER_TERMS_VERSION, termsAt: now, ...(p.phoneCode ? {} : { phoneCode: newPhoneCode() }) },
+        data: { status: "PENDING", statusReason: "", statusUntil: null, submittedAt: now, cpfHash: hash, items, ...(auto ? {} : { termsVersion: COURIER_TERMS_VERSION, termsAt: now }), ...(p.phoneCode ? {} : { phoneCode: newPhoneCode() }) },
       });
-      await tx.courierEvent.create({ data: { profileId: p.id, actorId: userId, kind: "SENT", createdAt: now } });
+      await tx.courierEvent.create({ data: { profileId: p.id, actorId: userId, kind: "SENT", createdAt: now, ...(auto ? { data: { auto: true } } : {}) } });
       return { ok: true, sent: true };
     }),
   );
+  // não enviou nada (outro toque chegou antes, ou algo mudou no meio): a vez volta. A do CPF recusado não, senão dava para testar vários
+  if (r.ok ? !r.sent : r.fail !== CLASH) for (const key of quota) await giveBackRateLimit(key);
   if (r.ok) {
     if (r.sent) announce({ kind: "PROFILE_SENT", profileId: first.id });
     return sent();
@@ -463,6 +511,47 @@ export async function situationOf(p: CourierProfile, now: Date): Promise<ReturnT
   const soon = p.submittedAt !== null && (await turnOf(p, now))?.by === "AGENT";
   const view = courierView(p, now);
   return { ...view, ...(soon && view.key === "PENDING" ? { text: CHECKING_NOW } : {}), soon, asks: [], answered: false };
+}
+
+/** Em que pé está o que ele mandou; null = nada em conferência */
+export async function checkOf(p: CourierProfile, now: Date): Promise<(CheckView & { due: boolean }) | null> {
+  if (!p.submittedAt || !(p.status === "PENDING" || inNetwork(p, now))) return null;
+  const [turn, files] = await Promise.all([
+    turnOf(p, now),
+    // de quem já está na rede, a foto que está no ar não faz parte do envio
+    db.courierFile.findMany({ where: { profileId: p.id, ...(p.status === "PENDING" ? {} : { kind: { not: "PHOTO" as const } }) }, select: { kind: true } }),
+  ]);
+  const stage = turn?.by !== "AGENT" ? "PERSON" : turn.running ? "READING" : turn.tries || turn.waited ? "AGAIN" : "SENT";
+  return { stage, since: p.submittedAt.toISOString(), files: shownFiles(files.map((f) => f.kind)), due: turn?.by === "AGENT" && !turn.running && now.getTime() >= turn.nextAt };
+}
+
+/** O que falta corrigir, com o passo do cadastro de cada dado digitado. [] = nada pedido, ou tudo já mandado */
+export async function asksView(p: CourierProfile, now: Date): Promise<AskView[]> {
+  const withField = (list: FixAsk[]) => list.map((a) => ({ text: a.text, files: shownFiles(a.files), field: askField(a) }));
+  if (p.status === "FIX") {
+    const [asks, files] = await Promise.all([asksOf(p, now), db.courierFile.findMany({ where: { profileId: p.id }, select: { kind: true } })]);
+    return withField(openAsks(asks, files.map((f) => f.kind)));
+  }
+  // na rede: o que ele mandar de novo já volta para a conferência, então tudo o que foi pedido ainda falta
+  const text = await changeAnswerOf(p, now);
+  if (!text) return [];
+  const asks = await asksOf({ ...p, statusReason: text }, now);
+  return withField(asks.some((a) => a.files.length) ? asks : [{ text: sentence(text), files: [] }]);
+}
+
+/** O andamento, para a tela perguntar de tempos em tempos; null = sem cadastro */
+export async function checkProgress(userId: string, now: Date): Promise<CheckProgress | null> {
+  const p = await db.courierProfile.findUnique({ where: { userId } });
+  if (!p) return null;
+  const check = await checkOf(p, now);
+  return { stage: check?.stage ?? null, situation: courierView(p, now).key, due: check?.due ?? false };
+}
+
+/** A decisão anterior pode ter apagado o código, e a selfie nova precisa dele */
+export async function withPhoneCode<T extends CourierProfile>(p: T): Promise<T> {
+  if (p.phoneCode || (p.status !== "DRAFT" && p.status !== "FIX") || !courierSecretReady()) return p;
+  await db.courierProfile.updateMany({ where: { id: p.id, phoneCode: null }, data: { phoneCode: newPhoneCode() } });
+  return { ...p, phoneCode: (await db.courierProfile.findUnique({ where: { id: p.id }, select: { phoneCode: true } }))?.phoneCode ?? null };
 }
 
 export type SignupView = {
@@ -519,12 +608,7 @@ export async function signupView(userId: string, now: Date): Promise<SignupView>
     const full = net.signupPaused ? SIGNUP_PAUSED : (await waitingCount(db, false)) >= QUEUE_MAX ? QUEUE_FULL : null;
     return { ...base, closed: net.mode === "OFF" ? OFF.message : (full?.message ?? null), profile: null };
   }
-  let p = found;
-  // volta de uma nova análise: a decisão anterior apagou o código, e a selfie precisa dele
-  if (!p.phoneCode && (p.status === "DRAFT" || p.status === "FIX") && courierSecretReady()) {
-    await db.courierProfile.updateMany({ where: { id: p.id, phoneCode: null }, data: { phoneCode: newPhoneCode() } });
-    p = { ...p, phoneCode: (await db.courierProfile.findUnique({ where: { id: p.id }, select: { phoneCode: true } }))?.phoneCode ?? null };
-  }
+  const p = await withPhoneCode(found);
   const savedCpf = open(p.cpfSealed, SEALED.cpf);
   const member = inNetwork(p, now);
   return {

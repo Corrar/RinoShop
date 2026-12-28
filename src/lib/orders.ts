@@ -1343,6 +1343,14 @@ export async function getTrackedOrder(id: string, token: string | null | undefin
   const pix = orderPixView({ ...o, items });
   return { ...rest, tz: storeZone(o.store.state), claimable, items, pix, payChange: payChangeOf(o), track: orderTrackView(o) };
 }
+/** Só a posição da entrega, com a mesma permissão de getTrackedOrder. null = sem acesso. `viewer` só é lido se o link não bastar */
+export async function readOrderTrack(id: string, token: string | null, viewer: () => Promise<string | null>) {
+  const o = await db.order.findUnique({ where: { id }, select: { channel: true, userId: true, tokenHash: true, status: true, mode: true, courierId: true, track: { select: trackSelect } } });
+  if (!o || o.channel !== "APP") return null;
+  if (!tokenMatches(o.tokenHash, token) && (!o.userId || o.userId !== (await viewer()))) return null;
+  return { track: orderTrackView(o) };
+}
+
 export type TrackedOrder = NonNullable<Awaited<ReturnType<typeof getTrackedOrder>>>;
 
 /** Cliente pede aviso no celular quando o pedido mudar (só enquanto está em andamento) */

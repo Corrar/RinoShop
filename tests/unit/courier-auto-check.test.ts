@@ -187,6 +187,17 @@ describe("pede correção sozinho", () => {
     for (const categories of ["CATEGORIA B", "NADA", "B*", "A?", "AB1"]) expect(fix(cnh({ categories })), categories).toMatchObject({ badFiles: ["CNH"], reason: expect.stringContaining("a categoria") });
     for (const categories of ["A/B", "A + D", "ACC, AB"]) expect(decide(cnh({ categories }), typed()).action, categories).toBe("APPROVE");
   });
+  it("vencida ou sem categoria A deixa o sinal mesmo com outro campo ilegível; sem ler de quem é, conta como de outra pessoa", () => {
+    const old = { expires: "09/01/2020" };
+    expect(fix(cnh({ ...old, name: "" })).bar).toBe("DOC");
+    expect(fix(cnh({ categories: "B", expires: "" })).bar).toBe("DOC");
+    expect(fix(cnh({ ...old, cpf: "" })).bar).toBe("WHO");
+    expect(fix(cnh({ ...old, name: "", birth: "11/05/1995" })).bar).toBe("WHO");
+    // o que não foi lido não vira sinal
+    for (const c of [{ name: "" }, { categories: "" }, { categories: "?" }, { expires: "" }]) expect(fix(cnh(c)).bar, JSON.stringify(c)).toBeUndefined();
+    // a idade continua valendo mais
+    expect(fix(cnh({ ...old, name: "", birth: "10/05/2010" })).bar).toBe("AGE");
+  });
   it("falta a categoria A; ACC não é categoria A", () => {
     for (const categories of ["B", "ACC", "ACC B", "D"]) expect(fix(cnh({ categories })).reason, categories).toMatch(/categoria A/);
     for (const categories of ["A", "ab", "A, D", "ACC AB"]) expect(decide(cnh({ categories }), typed()).action, categories).toBe("APPROVE");
@@ -232,7 +243,12 @@ describe("meia-noite e os dois fusos", () => {
     const r = cnh({ birth: "2006-01-10", first: "2024-02-01", catA: "2024-02-01" });
     const t = (today: string) => typed({ birth: "2006-01-10", today });
     expect(decide(r, t("2027-01-10")).action).toBe("APPROVE");
-    expect(person(r, t("2027-01-09"))).toBe("RULE");
+    // lida e digitada iguais, um dia antes: a resposta é clara e sai na hora, sem dizer a data
+    expect(fix(r, t("2027-01-09"))).toMatchObject({ badFiles: ["CNH", "CNH_BACK"], sheet: { cnh: "NO" }, reason: "Pela CNH, você tem menos de 21 anos. A lei pede 21 anos. Mande de novo quando completar." });
+    // digitou errado: primeiro ele confere o que digitou
+    expect(fix(r, { ...t("2027-01-09"), birth: "2000-01-10" }).reason).not.toMatch(/21 anos/);
+    // quem já está na rede e aparece sem a idade é caso de uma pessoa
+    expect(person(r, { ...t("2027-01-09"), first: false })).toBe("RULE");
   });
 });
 
@@ -241,6 +257,8 @@ describe("fila do admin", () => {
     const d = decide({ ...file("CNH", { signs: [sign], clear: false, flaw: "blur" }), photo: "MORE" }, typed());
     expect(d).toMatchObject({ action: "PERSON", why: "TAMPER", signs: [{ file: "CNH", signs: [sign] }] });
   });
+  it("sem a idade e com sinal de montagem: uma pessoa, como sempre", () =>
+    expect(person({ ...file("CNH", { signs: ["font"] }), cnh: { ...reading().cnh, birth: "2006-01-10" } }, typed({ birth: "2006-01-10" }))).toBe("TAMPER"));
   it("texto na imagem tentando dar ordens nunca aprova", () => expect(person(reading({ orders: true }))).toBe("ORDERS"));
   it("resposta que não bate com o que foi mandado: faltou, sobrou ou repetiu arquivo", () => {
     expect(person(reading({ files: reading().files.slice(1) }))).toBe("STRANGE");

@@ -21,9 +21,10 @@ describe("TrackControls", () => {
   it("antes de pedir a permissão: quem vê, até quando, que dá para desligar, e as duas saídas", () => {
     const html = renderToStaticMarkup(createElement(ShareAsk, { onYes: () => {}, onNo: () => {} }));
     expect(html).toContain("Só o cliente deste pedido e a loja veem, só até a entrega e só com esta tela aberta");
-    expect(html).toContain("Para traçar o caminho, sua posição também pode ir ao Google, sem o seu nome.");
+    expect(html).toContain("Para traçar o caminho, sua posição também pode ir à Geoapify, sem o seu nome.");
     expect(html).toContain("dá para desligar quando quiser");
     expect(html).toContain("O celular vai pedir a sua permissão");
+    expect(html).toContain("A escolha fica neste celular para as próximas entregas");
     expect(html).toMatch(/>Mostrar<.*>Agora não</);
   });
   it("ligado: conta que com a tela apagada ou no Maps a posição para", () => {

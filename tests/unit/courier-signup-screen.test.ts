@@ -67,7 +67,7 @@ describe("quem responde pelo quê", () => {
 describe("topo do cadastro", () => {
   it.each(["app", "site"] as const)("no %s: sair, Ajuda e a barra de passos, sem marca nenhuma", (at) => {
     const view = { mode: "OPEN", cities: ["rinopolis"], emailConfirmed: true, closed: null, profile: null } as unknown as SignupView;
-    const html = renderToStaticMarkup(h(Signup, { at, account: "ivo", base: "", view, first: 1, name: "Ivo Prado", email: "ivo@exemplo.invalid", cities: [], openCities: [], store: null, supportPhone: "18900000000", docsText: "" }));
+    const html = renderToStaticMarkup(h(Signup, { at, account: "ivo", base: "", view, first: 1, asked: false, name: "Ivo Prado", email: "ivo@exemplo.invalid", cities: [], openCities: [], store: null, supportPhone: "18900000000", docsText: "" }));
     const top = html.match(/<header[\s\S]*?<\/header>/)![0];
     expect(top).toContain("Sair do cadastro");
     expect(top).toContain("Ajuda");

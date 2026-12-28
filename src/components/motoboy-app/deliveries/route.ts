@@ -2,11 +2,13 @@ import { distanceText, type Point } from "@/lib/distance";
 import type { RouteAnswer, RouteLeg, RouteMiss, RoutePath } from "@/lib/route-text";
 import type { LocatorState } from "./locator";
 
-/* Rota pelas ruas do pedido que está no mapa. A resposta vive só na memória desta tela: as regras do Google não
-   deixam guardar o trajeto. Cada pedido feito conta no limite do mês, então nada é pedido duas vezes à toa. */
+/* Rota pelas ruas do pedido que está no mapa. A resposta vive só na memória desta tela.
+   Cada pedido feito conta no limite do dia, então nada é pedido duas vezes à toa. */
 
-/** entre dois pedidos de rota da mesma entrega (o servidor exige o mesmo) */
+/** entre dois pedidos do mesmo trecho */
 export const AGAIN_MS = 20_000;
+/** outro trecho da mesma entrega (aceitou, ligou a posição, saiu da loja); é o mínimo que o servidor aceita */
+const NEXT_LEG_MS = 5_000;
 /** depois de uma falha */
 export const ERROR_MS = 60_000;
 const TRIES = 2;
@@ -52,10 +54,11 @@ export function createRouter(env: RouterEnv) {
   const entries = new Map<string, Entry>();
   /** o último trecho pedido de cada entrega */
   const legs = new Map<string, Leg>();
-  const askedAt = new Map<string, number>();
+  const askedAt = new Map<string, { leg: Leg; at: number }>();
   const listeners = new Set<() => void>();
   let cur: Trip | null = null;
-  let google = false;
+  /** pedido novo com a posição ligada: também o trecho até a loja, uma vez só */
+  let extra: Trip | null = null;
   let off = false;
   let busy = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -69,23 +72,30 @@ export function createRouter(env: RouterEnv) {
   };
   const shown = (orderId: string) => {
     const leg = legs.get(orderId);
-    return google && leg ? (entries.get(`${orderId}|${leg}`) ?? null) : null;
+    return leg ? (entries.get(`${orderId}|${leg}`) ?? null) : null;
   };
 
   function plan() {
     clearTimeout(timer);
-    if (!cur || !google || off || busy || !env.visible()) return;
-    const e = entryOf(cur.orderId, legOf(cur));
-    if (e.stop || (e.route && !e.again)) return;
-    const wait = Math.max(e.retryAt, (askedAt.get(cur.orderId) ?? -Infinity) + AGAIN_MS) - env.now();
+    if (off || busy || !env.visible()) return;
+    const needs = (t: Trip | null): t is Trip => {
+      const e = t && entryOf(t.orderId, legOf(t));
+      return e !== null && !e.stop && !(e.route && !e.again);
+    };
+    const t = [cur, extra].find(needs);
+    if (!t) return;
+    const e = entryOf(t.orderId, legOf(t));
+    const last = askedAt.get(t.orderId);
+    const wait = Math.max(e.retryAt, last ? last.at + (last.leg === legOf(t) ? AGAIN_MS : NEXT_LEG_MS) : 0) - env.now();
     if (wait > 0) timer = setTimeout(plan, wait);
-    else void ask(cur, e);
+    else void ask(t, e);
   }
 
   async function ask(t: Trip, e: Entry) {
     busy = true;
-    askedAt.set(t.orderId, env.now());
     const a = await env.ask(t).catch(() => ERROR);
+    // conta da resposta: numa rede lenta, o servidor marcou a hora depois de nós
+    askedAt.set(t.orderId, { leg: legOf(t), at: env.now() });
     busy = false;
     if (a.route) Object.assign(e, { route: a.route, left: null, again: false, tries: 0, retryAt: 0 });
     else if (a.why === "off") off = true;
@@ -101,7 +111,12 @@ export function createRouter(env: RouterEnv) {
     plan();
   }
 
+  /** o trecho até a loja, enquanto o mapa mostra o da entrega */
+  const toShop = (orderId: string) => (legs.get(orderId) === "door:shop" ? (entries.get(`${orderId}|store:me`)?.route ?? null) : null);
+
   return {
+    before: toShop,
+    metersBefore: (orderId: string) => toShop(orderId)?.meters ?? null,
     subscribe: (l: () => void) => {
       listeners.add(l);
       return () => void listeners.delete(l);
@@ -114,20 +129,14 @@ export function createRouter(env: RouterEnv) {
     },
     leg: (orderId: string) => legs.get(orderId) ?? null,
     /** o trecho que está no mapa, com a posição de agora */
-    want(t: Trip | null) {
+    want(t: Trip | null, before: Trip | null = null) {
       const moved = t && legs.get(t.orderId) !== legOf(t);
       cur = t;
+      extra = before;
       if (t && moved) {
         legs.set(t.orderId, legOf(t));
         emit();
       }
-      plan();
-    },
-    /** só o mapa do Google pode mostrar rota do Google */
-    engine(on: boolean) {
-      if (google === on) return;
-      google = on;
-      emit();
       plan();
     },
     /** a moto saiu do trajeto */

@@ -3,6 +3,8 @@
 import { accountChange } from "@/lib/device-account";
 import { NO_PROFILE, seededCustomer, type SeedProfile } from "@/lib/address-sync";
 import { addressMetaStore, clearAddress } from "@/components/site/address-store";
+import { forgetAccept } from "@/components/motoboy-app/accept-store";
+import { orderStore } from "@/components/motoboy-app/deliveries/order-store";
 import { clearSignupDrafts } from "@/components/motoboy/signup-draft";
 import { clearQuoteDrafts } from "@/components/site/quote/quote-draft";
 import { ownQuotes } from "@/components/site/quote/my-quotes";
@@ -36,6 +38,8 @@ function forgetPerson() {
   clearAddress();
   customerStore.remove();
   clearPendingKeys();
+  orderStore.remove();
+  forgetAccept();
   clearQuoteDrafts();
   try {
     localStorage.removeItem(RECENT_KEY);

@@ -32,7 +32,7 @@ const delivery = (id: string, n: number, status: "ACCEPTED" | "READY") =>
 const shop = (slug: string, open: Shop["open"] = [], done: Shop["done"] = []): Shop => ({ store: { slug, name: `Loja ${slug}`, logoUrl: null, brandColor: "#123456", city: "Rinópolis", state: "SP", phone: "18990000000", address: "Rua das Flores, 10", neighborhood: "Centro", point: slug === "a" ? A : null }, open, done });
 const day = (stage: string, slug: string | null = null) => ({ id: `d-${stage}`, stage, slug, tz: "America/Sao_Paulo", uf: "SP", dealId: "x", storeName: "Loja a", address: "", city: "Rinópolis", phone: null, point: A }) as unknown as RiderBoard["days"][number];
 const board = (stores: Shop[], days: RiderBoard["days"] = []): RiderBoard => ({ stores, days, now: "2026-12-17T20:00:00.000Z", center: B, earnedCents: 9730, available: null });
-const html = (b: RiderBoard, openId: string | null = null) => renderToStaticMarkup(createElement(RiderDeliveries, { board: b, pushKey: null, openId }));
+const html = (b: RiderBoard, openId: string | null = null) => renderToStaticMarkup(createElement(RiderDeliveries, { board: b, ways: true, pushKey: null, openId }));
 const two = board([shop("a", [delivery("a1", 1, "ACCEPTED"), delivery("a2", 2, "READY")]), shop("b", [delivery("b1", 3, "READY")])]);
 const doneRow = (id: string, n: number, h: number) => ({ id, number: n, neighborhood: `Bairro ${id}`, completedAt: `2026-12-17T${h}:00:00.000Z`, tz: "America/Sao_Paulo" }) as unknown as Shop["done"][number];
 
@@ -144,10 +144,19 @@ describe("pedido novo", () => {
     expect(hired).not.toContain("linha reta");
     expect(html(board([shop("a", [fresh("n1", 5, { cents: null })])]))).not.toContain("Na sua diária");
   });
+  it("aceitar e recusar ficam presos acima das abas; as medidas das paradas crescem com a letra", () => {
+    const page = html(b);
+    const foot = page.slice(page.indexOf("data-resposta"));
+    expect(page.match(/data-resposta/g)).toHaveLength(1);
+    expect(foot.slice(0, foot.indexOf(">"))).toMatch(/sticky/);
+    expect(foot).toMatch(/Não posso[\s\S]*Aceitar pedido/);
+    // círculo de 2,5 rem: a coluna do texto e a linha também em rem
+    expect(page).not.toMatch(/pl-\[52px\]|left-\[19px\]/);
+  });
   it("o mapa segue o primeiro pedido novo; sem ele, as entregas; sem nada, a loja do dia", () => {
-    expect(pinsOf(b)).toEqual([{ id: "loja-a", kind: "store", label: "Coleta", ...A }, { id: "n1", kind: "door", label: "Entrega", ...B }]);
+    expect(pinsOf(b)).toEqual([{ id: "loja-a", kind: "store", label: "Loja a", ...A }, { id: "n1", kind: "door", label: "Entrega", ...B }]);
     const open = board([shop("a", [fresh("n1", 5, { accepted: true }), fresh("n2", 6, { accepted: true, door: null })])]);
-    expect(pinsOf(open)).toEqual([{ id: "loja-a", kind: "store", label: "Loja a", ...A }, { id: "n1", kind: "door", label: "#0005", ...B }]);
+    expect(pinsOf(open)).toEqual([{ id: "loja-a", kind: "store", label: "Loja a", ...A }, { id: "n1", kind: "door", label: "#0005", n: 1, ...B }]);
     expect(pinsOf(board([shop("a"), shop("b")]))).toEqual([{ id: "loja-a", kind: "store", label: "Loja a", ...A }]);
     expect(pinsOf(board([], [day("ARRIVED")]))).toEqual([{ id: "loja-d-ARRIVED", kind: "store", label: "Loja a", ...A }]);
     expect(pinsOf(board([]))).toEqual([]);
@@ -171,6 +180,23 @@ describe("qual pedido está no mapa", () => {
   it("com mais de um pedido, os outros têm Ver no mapa", () => {
     expect(html(b).match(/Ver no mapa/g)).toHaveLength(2);
     expect(html(board([shop("a", [fresh("n1", 5)])]))).not.toContain("Ver no mapa");
+  });
+});
+
+describe("ordem e navegação, na lista", () => {
+  it("com mais de uma entrega, cada uma tem o número da parada e como mudar de lugar; todas têm Navegar", () => {
+    const out = html(two);
+    expect(out.match(/Parada \d/g)).toEqual(["Parada 1", "Parada 2", "Parada 3"]);
+    expect(out).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Levar #?0*2 antes"/);
+    expect(out).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Levar #?0*1 depois"/);
+    expect(out.match(/aria-label="Navegar até /g)).toHaveLength(3);
+    const one = html(board([shop("a", [delivery("a1", 1, "ACCEPTED")])]));
+    expect(one).not.toMatch(/Parada \d|Levar /);
+    expect(one).toContain('aria-label="Navegar até Loja a"');
+  });
+  it("a tela abre na lista, com o botão da etapa no cartão", () => {
+    expect(html(two)).not.toContain("data-navegando");
+    expect(html(two)).toContain("Saí para entregar");
   });
 });
 
