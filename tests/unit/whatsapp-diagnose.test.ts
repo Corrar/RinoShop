@@ -92,4 +92,37 @@ describe("explicação em português", () => {
   it("sem resposta da Meta sobre a conta não inventa motivo", () => {
     expect(explainReport(base, true).title).toBe("A Meta não informou o motivo");
   });
+
+  it("dados do portfólio faltando: diz quais e leva à página certa", () => {
+    const x = explainReport(
+      {
+        ...base,
+        entities: [
+          ent("PHONE_NUMBER", "AVAILABLE", [{ code: 138024, why: "WhatsApp Business calling cannot use SIP", fix: "Configure SIP" }]),
+          ent("WABA", "BLOCKED", [{ code: 141006, why: "There is an error with the payment method.", fix: "Add" }]),
+          ent("BUSINESS", "BLOCKED", [
+            { code: 141010, why: "The Business has not passed business verification.", fix: "Visit" },
+            { code: 131000, why: "Your business profile is incomplete. The following fields are required: Legal Name, Country, and Website.", fix: "Complete" },
+          ]),
+          ent("APP", "AVAILABLE", [{ code: 138025, why: "This app cannot use SIP", fix: "Configure" }]),
+        ],
+      },
+      true,
+    );
+    expect(x.title).toBe("Faltam dados no portfólio da empresa");
+    expect(x.next).toContain("nome jurídico, país e site");
+    expect(x.link?.href).toBe("https://business.facebook.com/latest/settings/business_info");
+    const detail = (l: string) => x.lines.find((i) => i.label === l)?.detail;
+    // ligação por voz não é usada pelo robô: não aparece
+    expect(detail("Número")).toBe("");
+    expect(detail("App da Meta")).toBe("");
+    expect(detail("Conta do WhatsApp")).toBe("Sem forma de pagamento válida na Meta. (código 141006)");
+    expect(detail("Portfólio da empresa")).toBe("Empresa ainda não verificada pela Meta. (código 141010) Faltam dados: nome jurídico, país e site. (código 131000)");
+  });
+
+  it("131000 com outro texto continua como a Meta escreveu", () => {
+    const x = explainReport({ ...base, entities: [ent("BUSINESS", "BLOCKED", [{ code: 131000, why: "Something went wrong", fix: "Retry" }])] }, true);
+    expect(x.title).toBe("A trava está no portfólio da empresa");
+    expect(x.lines[0].detail).toBe("Something went wrong Retry (código 131000)");
+  });
 });
