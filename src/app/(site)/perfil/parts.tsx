@@ -169,7 +169,7 @@ export function RowLink({ href, icon, title, hint }: { href: string; icon: React
   return (
     <Link
       href={href}
-      className="flex min-h-[56px] items-center gap-3 px-3.5 py-2.5 sm:min-h-[64px] sm:gap-3.5 sm:px-4 sm:py-3 transition-colors hover:bg-sunken/60 active:bg-sunken"
+      className="flex min-h-[56px] items-center gap-3 px-3.5 py-2.5 sm:min-h-[64px] sm:gap-3.5 sm:px-4 sm:py-3 transition-colors hover:bg-sunken/60 active:bg-sunken focus-visible:rounded-[18px] focus-visible:-outline-offset-[3px]"
     >
       <span className="grid size-9 sm:size-10 shrink-0 place-items-center rounded-full bg-sunken text-ink [&_svg]:size-[17px] sm:[&_svg]:size-[19px]">{icon}</span>
       <span className="grid min-w-0 flex-1 leading-tight">
@@ -177,37 +177,6 @@ export function RowLink({ href, icon, title, hint }: { href: string; icon: React
         {hint && <span className="mt-0.5 truncate text-[12.5px] sm:text-[13px] text-fg-2">{hint}</span>}
       </span>
       <ChevronRight className="size-[18px] sm:size-5 shrink-0 text-fg-3" />
-    </Link>
-  );
-}
-
-/** Item do menu lateral (desktop) */
-export function NavItem({
-  href,
-  icon,
-  label,
-  count,
-  active,
-}: {
-  href: string;
-  icon: ReactNode;
-  label: string;
-  count?: number;
-  active?: boolean;
-}) {
-  return (
-    <Link
-      href={href}
-      scroll={false}
-      aria-current={active ? "page" : undefined}
-      className={cn(
-        "flex h-10 items-center gap-3 rounded-[12px] px-3 text-[14.5px] transition-colors [&_svg]:size-[17px]",
-        active ? "bg-card font-medium text-ink shadow-float" : "text-fg hover:bg-hover",
-      )}
-    >
-      <span className={active ? "text-ink" : "text-fg-2"}>{icon}</span>
-      <span className="flex-1">{label}</span>
-      {count != null && count > 0 && <span className="text-[12px] tabular-nums text-fg-2">{count}</span>}
     </Link>
   );
 }
@@ -250,4 +219,9 @@ export function MascotHero({
       </div>
     </section>
   );
+}
+
+/** As manchas de cor atrás do vidro. `low`: telas de formulário, só no topo */
+export function Stage({ low, guest }: { low?: boolean; guest?: boolean }) {
+  return <span aria-hidden data-low={low || undefined} data-guest={guest || undefined} className="pf-stage" />;
 }

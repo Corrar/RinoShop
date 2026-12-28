@@ -400,6 +400,22 @@ describe("service worker: abrir sem internet", () => {
     for (const p of ["/?utm_source=insta&fbclid=1", "/loja/x?from=QR", "/loja/x?produto=9"]) expect((await a.open(p)).body, p).toContain("data-salvo");
   });
 
+  it("dados da conta e endereços abrem sem internet, cada um com a sua cópia", async () => {
+    const a = app();
+    await a.install();
+    a.site.set("/perfil", { body: "entrada" });
+    a.site.set("/perfil?aba=dados", { body: "meu nome" });
+    a.site.set("/perfil?aba=enderecos", { body: "minha rua" });
+    await a.open("/perfil?aba=dados");
+    await a.open("/perfil");
+    await a.tell({ type: "vitraa:guardar", paths: ["/perfil?aba=enderecos"], account: "", city: "a" });
+    a.state.online = false;
+    expect((await a.open("/perfil")).body).toContain("entrada");
+    expect((await a.open("/perfil?aba=dados")).body).toContain("meu nome");
+    expect((await a.open("/perfil?aba=enderecos")).body).toContain("minha rua");
+    expect((await a.open("/perfil?aba=dados&x=1")).body).toBe("tela offline");
+  });
+
   it("foto já vista não é baixada de novo por causa do formato que cada pedido aceita", async () => {
     const a = app();
     const url = "/_next/image?url=%2Fuploads%2Fa.webp&w=128&q=75";

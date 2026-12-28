@@ -2,64 +2,58 @@ import { LogoutForm } from "@/components/pwa/forget-saved-pages";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
-import { ScrollToHash } from "@/components/site/scroll-to-hash";
-import { BarChart3, Bike, FileText, Lock, LogOut, Shield, ShieldCheck, Smartphone, Star, Store, UserRound, UsersRound } from "lucide-react";
+import { BarChart3, Bike, ChevronLeft, FileText, IdCard, Lock, MapPin, Shield, ShieldCheck, Smartphone, Star, Store, UserRound, UsersRound } from "lucide-react";
 import { getCurrentUser, type CurrentUser } from "@/lib/auth";
 import { showsStoreLink } from "@/lib/account-links";
 import { ownsActiveStore } from "@/lib/stores";
 import { visibleStoreWhere } from "@/lib/billing";
 import { db } from "@/lib/db";
-import { date, money, relative } from "@/lib/format";
+import { relative } from "@/lib/format";
 import { zonedClock } from "@/lib/hours";
 import { storeZone } from "@/lib/store-zone";
 import { cn } from "@/lib/utils";
-import { logout, logoutEverywhere } from "@/app/(auth)/actions";
+import { logoutEverywhere } from "@/app/(auth)/actions";
 import { StoreLogo } from "@/components/brand/store-visuals";
-import { Emoji } from "@/components/brand/emoji";
 import { Mascot } from "@/components/brand/mascot";
-import { Avatar } from "@/components/site/user-menu";
 import { InstallCard } from "@/components/pwa/install-card";
-import { Segmented } from "@/components/ui/segmented";
 import { getUserLoyaltyCards } from "@/lib/loyalty-server";
-import { cityCardsText, STAMP_RULE, toWalletCard, walletCaption, type CardOffer } from "@/lib/loyalty-wallet";
-import { CardOffers } from "@/components/site/loyalty/card-offers";
-import { CardWallet } from "@/components/site/loyalty/card-wallet";
 import { currentCity } from "@/lib/city";
 import { getCardOffers } from "@/lib/queries/card-offers";
-import { walletOpenTo } from "@/lib/google-wallet";
 import { AccountForm, CreatePasswordForm, DeleteAccountForm, PasswordForm } from "./profile-forms";
-import { Card, Insight, Meter, NavItem, Peek, RowLink, TagPill, UsageRow } from "./parts";
+import { Card, Insight, Peek, RowLink, Stage, UsageRow } from "./parts";
+import { Art, LogoutButton, YouTab, type Counts } from "./hub";
+import { ActivityFilters } from "./activity-filters";
+import { ProfileNav } from "./profile-nav";
+import { ScrollToHash } from "@/components/site/scroll-to-hash";
 import { SavedAddressesList } from "./saved-addresses-card";
+import { BackLink } from "@/components/ui/back-link";
+import { PROFILE_ART, profileTab, type ProfileTab } from "@/lib/profile-hub";
 import { membershipsOf } from "@/lib/staff";
 import { network } from "@/lib/courier/gate";
 import { storePending } from "@/lib/courier/queries-store";
 import { leavingLines } from "@/components/painel/courier/leaving";
-import { couponHeadline } from "@/lib/cart";
 import { savingsInsight } from "@/lib/order-history";
 import { myCoupons } from "@/lib/referral";
-import { expiresLabel } from "@/components/site/coupon-stub";
-import { listSavedAddresses, type SavedAddressView } from "@/lib/saved-addresses";
+import { listSavedAddresses, MAX_SAVED_ADDRESSES } from "@/lib/saved-addresses";
 import { ThemePicker } from "@/components/theme/theme-picker";
 import { ERASED_BUYER_TEXT, ERASED_STORE_TEXT } from "@/lib/legal";
 
 export const metadata: Metadata = { title: "Perfil" };
 
-type Tab = "voce" | "atividade" | "seguranca" | "app";
+type Tab = ProfileTab;
 type Por = "pedidos" | "avaliacoes";
 type Periodo = "7d" | "30d" | "tudo";
 
 const TABS: { key: Tab; label: string; icon: ReactNode; caption: string }[] = [
   { key: "voce", label: "Você", icon: <UserRound />, caption: "" },
+  { key: "dados", label: "Dados da conta", icon: <IdCard />, caption: "Nome e WhatsApp que a loja vê quando você faz um pedido." },
+  { key: "enderecos", label: "Endereços", icon: <MapPin />, caption: "Para pedir com um toque, sem digitar de novo." },
   { key: "atividade", label: "Atividade", icon: <BarChart3 />, caption: "Onde você mais compra e o que a gente notou." },
   { key: "seguranca", label: "Segurança", icon: <Lock />, caption: "Senha, acesso e exclusão da conta." },
-  { key: "app", label: "App", icon: <Smartphone />, caption: "Instale o Vitraa e ache os atalhos do seu negócio." },
+  { key: "app", label: "App", icon: <Smartphone />, caption: "Instale o Vitraa, escolha o tema e ache os atalhos do seu negócio." },
 ];
-/** links antigos (?secao=…) continuam abrindo a aba certa */
-const LEGACY: Record<string, Tab> = { dados: "voce", senha: "seguranca", avaliacoes: "atividade" };
 
 const REVIEWS_SHOWN = 6;
-
-const ROLE: Record<string, string | undefined> = { MERCHANT: "Lojista", ADMIN: "Admin" };
 
 const pick = <T extends string>(v: unknown, allowed: readonly T[]): T | null =>
   typeof v === "string" && (allowed as readonly string[]).includes(v) ? (v as T) : null;
@@ -81,25 +75,27 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
   if (!user) return <GuestProfile />;
 
   const sp = await props.searchParams;
-  const tab: Tab = pick(sp.aba, ["voce", "atividade", "seguranca", "app"] as const) ?? LEGACY[String(sp.secao)] ?? "voce";
+  const tab = profileTab(sp);
 
   const [visible, city] = await Promise.all([visibleStoreWhere(), currentCity()]);
-  const [favorites, reviewCount, orderCount, cards, offers, addresses, teams, gifts] = await Promise.all([
+  const [favorites, reviewCount, orderCount, cards, offers, addresses, teams, gifts, completed] = await Promise.all([
     // só as que /favoritos mostra: loja que saiu do app não conta
     db.favorite.count({ where: { userId: user.id, store: visible } }),
     db.review.count({ where: { userId: user.id } }),
     db.order.count({ where: { userId: user.id, hiddenAt: null } }),
     tab === "voce" ? getUserLoyaltyCards(user.id) : Promise.resolve([]),
     tab === "voce" ? getCardOffers(user.id, city) : Promise.resolve([]),
-    tab === "voce" ? listSavedAddresses(user.id) : Promise.resolve([]),
+    tab === "voce" || tab === "enderecos" ? listSavedAddresses(user.id) : Promise.resolve([]),
     tab === "voce" || tab === "app" ? membershipsOf(user.id) : Promise.resolve([]),
     tab === "voce" ? myCoupons(user.id) : Promise.resolve([]),
+    // só estes pedem nota em /pedidos
+    tab === "voce" ? db.order.count({ where: { userId: user.id, hiddenAt: null, channel: "APP", status: "COMPLETED" } }) : Promise.resolve(0),
   ]);
   // admin dono de loja (ex.: a loja de teste) também ganha o atalho para o painel do lojista
-  const storeLink = showsStoreLink(user.role, user.role === "ADMIN" && tab === "app" ? await ownsActiveStore(user.id) : user.role === "MERCHANT");
+  const storeLink = showsStoreLink(user.role, user.role === "ADMIN" && (tab === "voce" || tab === "app") ? await ownsActiveStore(user.id) : user.role === "MERCHANT");
   // rede de motoboys: a entrada some com a rede desligada, menos para quem já tem cadastro
   const [courier, net] = await Promise.all([
-    tab === "app" || tab === "seguranca" ? db.courierProfile.findUnique({ where: { userId: user.id }, select: { id: true } }) : null,
+    tab === "voce" || tab === "app" || tab === "seguranca" ? db.courierProfile.findUnique({ where: { userId: user.id }, select: { id: true } }) : null,
     tab === "app" ? network() : null,
   ]);
   const leaving = tab === "seguranca" && courier ? await courierPending(courier.id, new Date()) : null;
@@ -107,209 +103,56 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
   const counts = { favorites, reviewCount, orderCount };
   const current = TABS.find((t) => t.key === tab)!;
 
-  // sem o rodapé do site aqui: o espaço da barra de abas (60px + área segura) fica por conta da página
   return (
-    <div className="mx-auto max-w-[1040px] px-4 pb-[calc(84px+env(safe-area-inset-bottom))] md:pb-12 sm:px-6">
+    <div className="mx-auto max-w-[1040px] px-4 md:pb-12 sm:px-6">
       <div className="md:grid md:grid-cols-[210px_minmax(0,1fr)] md:gap-10 lg:gap-14">
         {/* menu lateral (desktop), como "Configurações" do app de referência */}
         <aside className="hidden md:block">
           <div className="sticky top-24 pt-10">
             <h1 className="px-3 text-[22px] font-bold tracking-[-0.02em] text-ink">Perfil</h1>
-            <nav aria-label="Seções do perfil" className="mt-4 grid gap-1">
-              {TABS.map((t) => (
-                <NavItem
-                  key={t.key}
-                  href={href({ aba: t.key })}
-                  icon={t.icon}
-                  label={t.label}
-                  active={t.key === tab}
-                  count={t.key === "atividade" ? orderCount + reviewCount : undefined}
-                />
-              ))}
-            </nav>
+            <ProfileNav value={tab} items={TABS.map((t) => ({ key: t.key, href: href({ aba: t.key }), icon: t.icon, label: t.label, count: t.key === "atividade" ? orderCount + reviewCount : 0 }))} />
           </div>
         </aside>
 
-        <div className="min-w-0">
-          {/* celular: título + abas em pílula */}
-          <div className="pt-5 md:hidden">
-            <h1 className="text-[22px] sm:text-[28px] font-bold leading-tight tracking-[-0.03em] text-ink">Perfil</h1>
-            <Segmented
-              className="mt-3"
-              items={TABS.map((t) => ({ label: t.label, href: href({ aba: t.key }), active: t.key === tab }))}
-            />
-          </div>
-
-          {tab !== "voce" && (
-            <header className="mt-5 sm:mt-6 md:mt-10">
-              <h2 className="hidden text-[30px] font-bold leading-tight tracking-[-0.03em] text-ink md:block">{current.label}</h2>
-              <p className="text-[13px] sm:text-[14px] text-fg-2 md:mt-1">{current.caption}</p>
+        <div className="pf relative isolate min-w-0">
+          <Stage low={tab !== "voce"} />
+          {/* celular: o Perfil é uma lista; cada item abre a sua tela, com a volta no topo */}
+          {tab === "voce" ? (
+            <h1 className="pt-3 text-[22px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[28px] md:hidden">Perfil</h1>
+          ) : (
+            <header className="pt-3 md:pt-10">
+              <h1 className="sr-only md:hidden">Perfil</h1>
+              <div className="flex items-center gap-2.5">
+                <BackLink exact href="/perfil" aria-label="Voltar para o Perfil" className="glass glass-still glass-touch -ml-1 grid size-10 shrink-0 place-items-center rounded-full text-ink md:hidden">
+                  <ChevronLeft className="size-5" aria-hidden />
+                </BackLink>
+                <h2 className="text-[20px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[24px] md:text-[30px]">{current.label}</h2>
+              </div>
+              <p className="mt-2 text-[13px] leading-snug text-fg-2 sm:text-[14px] md:mt-1">{current.caption}</p>
             </header>
           )}
 
-          <div key={tab} className="mt-4 sm:mt-5 grid gap-3 sm:gap-4 md:mt-6">
-            {tab === "voce" && <YouTab user={user} counts={counts} cards={cards} offers={{ list: offers, city: city.name }} addresses={addresses} teams={teams} gifts={gifts} />}
+          <div key={tab} className="mt-3.5 grid grid-cols-[minmax(0,1fr)] gap-3 sm:mt-5 sm:gap-4 md:mt-6">
+            {tab === "voce" && <YouTab user={user} counts={counts} completed={completed} cards={cards} offers={{ list: offers, city: city.name }} addresses={addresses.length} teams={teams} gifts={gifts} storeLink={storeLink} courier={Boolean(courier)} />}
+            {tab === "dados" && (
+              <Card className="rise">
+                <AccountForm name={user.name} email={user.email} phone={user.phone} />
+              </Card>
+            )}
+            {tab === "enderecos" && (
+              <Card className="rise">
+                <SavedAddressesList addresses={addresses} max={MAX_SAVED_ADDRESSES} />
+              </Card>
+            )}
             {tab === "atividade" && <ActivityTab user={user} counts={counts} sp={sp} />}
             {tab === "seguranca" && <SecurityTab user={user} courier={leaving} shop={shopLeaving} />}
             {tab === "app" && <AppTab user={user} storeLink={storeLink} teamLink={teams.length > 0} courierLink={courier ? "MINE" : net?.mode !== "OFF" ? "JOIN" : null} />}
           </div>
 
-          <Footer logout={tab !== "seguranca"} />
+          {tab === "voce" && <LogoutButton className="mt-5 md:mt-6 md:w-fit" />}
         </div>
       </div>
     </div>
-  );
-}
-
-type Counts = { favorites: number; reviewCount: number; orderCount: number };
-
-/* ----------------------------------- você ---------------------------------- */
-
-type Gifts = Awaited<ReturnType<typeof myCoupons>>;
-type Teams = Awaited<ReturnType<typeof membershipsOf>>;
-type LoyaltyCards = Awaited<ReturnType<typeof getUserLoyaltyCards>>;
-
-type Offers = { list: CardOffer[]; city: string };
-
-function YouTab({ user, counts, cards, offers, addresses, teams, gifts }: { user: CurrentUser; counts: Counts; cards: LoyaltyCards; offers: Offers; addresses: SavedAddressView[]; teams: Teams; gifts: Gifts }) {
-  const role = ROLE[user.role];
-  const stats = [
-    { n: counts.favorites, label: counts.favorites === 1 ? "favorita" : "favoritas", href: "/favoritos" },
-    { n: counts.reviewCount, label: counts.reviewCount === 1 ? "avaliação" : "avaliações", href: href({ aba: "atividade", por: "avaliacoes" }) },
-    { n: counts.orderCount, label: counts.orderCount === 1 ? "pedido" : "pedidos", href: "/pedidos" },
-  ];
-
-  // perfil completo: o que ajuda as lojas e a própria pessoa
-  const steps = [
-    { done: user.name.trim().split(/\s+/).length >= 2, todo: "colocar seu sobrenome" },
-    { done: Boolean(user.phone), todo: "adicionar seu WhatsApp" },
-    { done: counts.favorites > 0, todo: "favoritar uma loja" },
-    { done: counts.reviewCount > 0, todo: "avaliar uma loja" },
-  ];
-  const done = steps.filter((s) => s.done).length;
-  const missing = steps.filter((s) => !s.done).map((s) => s.todo);
-
-  const shortcuts = [
-    { href: "/favoritos", emoji: "❤️", label: "Favoritos" },
-    { href: "/cupons", emoji: "🎟️", label: "Cupons" },
-    { href: "/pedidos", emoji: "🧾", label: "Pedidos" },
-    user.role === "ADMIN"
-      ? { href: "/admin", emoji: "💼", label: "Admin" }
-      : user.role === "MERCHANT"
-        ? { href: "/painel", emoji: "🏪", label: "Minha loja" }
-        : { href: "/cadastro/empresa", emoji: "🏪", label: "Minha loja" },
-  ];
-
-  return (
-    <>
-      {/* quem é você */}
-      <section className="rise relative overflow-hidden rounded-[20px] sm:rounded-[26px] bg-card p-3.5 shadow-float sm:p-7 md:mt-4">
-        <div className="flex items-center gap-3 pr-16 max-[359px]:pr-14 sm:gap-5 sm:pr-24">
-          <Avatar name={user.name} className="size-[56px] text-[22px] font-bold max-[359px]:size-[48px] max-[359px]:text-[20px] sm:size-[76px] sm:text-[32px]" />
-          <div className="min-w-0">
-            <h2 className="truncate text-[18px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[30px]">{user.name}</h2>
-            <p className="truncate text-[13px] sm:text-[14px] text-fg-2">{user.email}</p>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              {role && <TagPill size="sm">{role}</TagPill>}
-              <span className="text-[12px] sm:text-[12.5px] text-fg-3">desde {date(user.createdAt, { month: "long", year: "numeric" })}</span>
-            </div>
-          </div>
-        </div>
-        <Peek className="bottom-auto top-3 sm:top-5" />
-
-        <ul className="mt-4 sm:mt-6 grid grid-cols-3 gap-2 border-t border-line pt-3.5 sm:pt-5">
-          {stats.map((s) => (
-            <li key={s.label}>
-              <Link href={s.href} className="hit-y group relative grid gap-0.5 rounded-[14px] px-1 transition-opacity active:opacity-70">
-                <span className="text-[21px] sm:text-[26px] font-bold leading-none tracking-[-0.03em] tabular-nums text-ink">{s.n}</span>
-                <span className="text-[12.5px] sm:text-[13px] text-fg-2 group-hover:text-ink">{s.label}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {teams.length > 0 && (
-        <div className="rise overflow-hidden rounded-[20px] sm:rounded-[26px] bg-card shadow-float">
-          <RowLink href="/equipe" icon={<UsersRound />} title="Meu trabalho" hint={teams.map((t) => t.store.name).join(", ")} />
-        </div>
-      )}
-
-      <Card className="rise" title="Seu perfil" caption="Um perfil completo ajuda as lojas a te atender melhor.">
-        <Meter
-          label="Perfil completo"
-          value={`${Math.round((done / steps.length) * 100)}%`}
-          ratio={done / steps.length}
-          caption={missing.length ? `Falta ${missing.slice(0, 2).join(" e ")}.` : "Tudo certo por aqui. 🎉"}
-        />
-      </Card>
-
-      {gifts.length > 0 && (
-        <Card className="rise" title="Seus cupons" caption="Ganhos por indicação. Só a sua conta usa.">
-          <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
-            {gifts.map((c) => (
-              <li key={c.id}>
-                <Link href={`/loja/${c.store.slug}`} className="-mx-2 flex items-center gap-3 rounded-[16px] px-2 py-2 transition-colors hover:bg-sunken/60">
-                  <StoreLogo name={c.store.name} logoUrl={c.store.logoUrl} color={c.store.brandColor} size={40} />
-                  <span className="grid min-w-0 flex-1 leading-tight">
-                    <b className="truncate text-[14px] sm:text-[15px] font-semibold text-ink">{c.store.name}</b>
-                    <span className="text-[12.5px] sm:text-[13px] leading-snug text-fg-2">
-                      {c.title} · <span className="whitespace-nowrap">{expiresLabel(c.endsAt, undefined, storeZone(c.store.state)).toLowerCase()}</span>
-                    </span>
-                  </span>
-                  <span className="shrink-0 rounded-full bg-mint-soft px-3 py-1.5 text-[12.5px] sm:text-[13.5px] font-bold text-mint">{couponHeadline(c)}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-
-      {(cards.length > 0 || offers.list.length > 0) && (
-        <div>
-          <ScrollToHash id="selos" />
-          {cards.length > 0 ? (
-            <LoyaltyCardsCard cards={cards} offers={offers} userId={user.id} wallet={walletOpenTo(user.role)} />
-          ) : (
-            <Card id="selos" className="rise" title="Cartões fidelidade" caption={`${cityCardsText(offers.list.length, offers.city)} ${STAMP_RULE}`}>
-              <CardOffers offers={offers.list} city={offers.city} />
-            </Card>
-          )}
-        </div>
-      )}
-
-      {/* atalhos com ícones 3D */}
-      <nav aria-label="Atalhos" className="stagger grid grid-cols-4 gap-2 sm:gap-3">
-        {shortcuts.map((s) => (
-          <Link
-            key={s.label}
-            href={s.href}
-            className="group flex aspect-square flex-col items-center justify-center gap-1.5 rounded-[20px] sm:rounded-[22px] bg-card px-1 shadow-float transition-[box-shadow,transform] duration-200 hover:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)] active:scale-95 motion-reduce:active:scale-100 sm:aspect-auto sm:h-[112px]"
-          >
-            <Emoji char={s.emoji} className="text-[28px] drop-shadow-[0_6px_6px_rgb(0_0_0/.12)] transition-transform duration-300 ease-spring group-hover:-rotate-6 group-hover:scale-110 sm:text-[38px]" />
-            <span className="text-[12px] font-medium text-ink sm:text-[13px]">{s.label}</span>
-          </Link>
-        ))}
-      </nav>
-
-      <Card id="dados" title="Dados da conta" caption="Nome e WhatsApp que a loja vê quando você faz um pedido.">
-        <AccountForm name={user.name} email={user.email} phone={user.phone} />
-      </Card>
-
-      <Card id="enderecos" title="Seus endereços" caption="Para adicionar ou trocar, toque no endereço no topo do app.">
-        <SavedAddressesList addresses={addresses} />
-      </Card>
-    </>
-  );
-}
-
-/** Cartões fidelidade da pessoa, empilhados: prêmios prontos na frente. O toque abre a carteira com todos */
-function LoyaltyCardsCard({ cards, offers, userId, wallet }: { cards: LoyaltyCards; offers: Offers; userId: string; wallet: boolean }) {
-  const list = cards.map((c) => toWalletCard(c, userId, wallet));
-  return (
-    <Card id="selos" className="rise" title={list.length > 1 ? `Cartões fidelidade (${list.length})` : "Cartão fidelidade"} caption={walletCaption(list)}>
-      <CardWallet cards={list} google={wallet} offers={offers} />
-    </Card>
   );
 }
 
@@ -474,19 +317,7 @@ async function ActivityTab({
         className="rise"
         title="Onde você mais compra"
         action={
-          <div className="flex flex-wrap gap-2">
-            <Segmented
-              size="sm"
-              items={[
-                { label: "Pedidos", href: href({ aba: "atividade", por: "pedidos", periodo }), active: por === "pedidos" },
-                { label: "Avaliações", href: href({ aba: "atividade", por: "avaliacoes", periodo }), active: por === "avaliacoes" },
-              ]}
-            />
-            <Segmented
-              size="sm"
-              items={periods.map((p) => ({ label: p.label, href: href({ aba: "atividade", por, periodo: p.key }), active: p.key === periodo }))}
-            />
-          </div>
+          <ActivityFilters por={por} periodo={periodo} periods={periods} />
         }
       >
         {top.length ? (
@@ -540,6 +371,8 @@ async function ActivityTab({
         <Peek />
       </Card>
 
+      <div>
+        <ScrollToHash id="avaliacoes" />
       <Card id="avaliacoes" title="Minhas avaliações" caption={counts.reviewCount ? plural(counts.reviewCount, "avaliação", "avaliações") : undefined}>
         {reviews.length === 0 ? (
           <p className="rounded-[18px] bg-sunken/70 px-4 py-6 text-center text-[13px] sm:text-[14px] text-fg-2">
@@ -560,6 +393,7 @@ async function ActivityTab({
           </>
         )}
       </Card>
+      </div>
     </>
   );
 }
@@ -597,10 +431,12 @@ function SecurityTab({ user, courier, shop }: { user: CurrentUser; courier: { bo
               Conectado como <b className="block truncate font-semibold text-ink">{user.email}</b>
             </span>
           </p>
-          <LogoutButton variant="outline" />
+          <LogoutButton className="max-sm:w-full" />
         </div>
         <EverywhereForm />
       </Card>
+      <div>
+        <ScrollToHash id="excluir" />
       <Card id="excluir" className="rise" title="Excluir conta" caption="Veja o que sai e o que fica. Não dá para desfazer.">
         {user.role === "ADMIN" ? (
           <p className="text-[12.5px] sm:text-[13.5px] leading-relaxed text-fg-2">
@@ -655,6 +491,7 @@ function SecurityTab({ user, courier, shop }: { user: CurrentUser; courier: { bo
           </div>
         )}
       </Card>
+      </div>
     </>
   );
 }
@@ -687,22 +524,6 @@ function AppTab({ user, storeLink, teamLink, courierLink }: { user: CurrentUser;
 
 /* ---------------------------------- comum ---------------------------------- */
 
-function LogoutButton({ variant = "text" }: { variant?: "text" | "outline" }) {
-  return (
-    <LogoutForm action={logout}>
-      <button
-        type="submit"
-        className={cn(
-          "hit relative inline-flex h-9 sm:h-10 items-center gap-2 rounded-full px-4 text-[13px] sm:text-[14px] font-medium transition-colors",
-          variant === "outline" ? "border border-line-2 text-coral hover:bg-coral-soft" : "text-fg hover:bg-hover hover:text-ink",
-        )}
-      >
-        <LogOut className="size-4" /> Sair da conta
-      </button>
-    </LogoutForm>
-  );
-}
-
 /** Celular perdido: derruba a conta em todos os aparelhos */
 function EverywhereForm() {
   return (
@@ -718,35 +539,22 @@ function EverywhereForm() {
   );
 }
 
-function Footer({ logout: showLogout }: { logout: boolean }) {
-  return (
-    <div className="mt-6 sm:mt-8 flex items-center justify-between gap-3 border-t border-line pt-4 sm:pt-5">
-      <p className="hidden text-[12px] text-fg-3 sm:block">Vitraa · o comércio da Região num só lugar</p>
-      <div className="flex w-full items-center justify-end gap-1 whitespace-nowrap sm:w-auto">
-        {showLogout && <LogoutButton />}
-        <Link href="/" className="hit relative inline-flex h-9 sm:h-10 items-center rounded-full bg-ink px-5 text-[13px] sm:text-[14px] font-semibold text-on-ink transition-transform active:scale-[.97]">
-          Pronto
-        </Link>
-      </div>
-    </div>
-  );
-}
-
 /* --------------------------------- visitante -------------------------------- */
 
 function GuestProfile() {
   const perks = [
-    { tag: "Favoritas", title: "Guarde as lojas que você mais gosta", caption: "e ache todas num toque" },
-    { tag: "Pedidos", title: "Acompanhe cada pedido ao vivo", caption: "do envio até chegar na sua casa" },
-    { tag: "Cupons", title: "Use os cupons das lojas da Região", caption: "desconto, frete grátis e brindes" },
-    { tag: "Avaliações", title: "Conte como foi e ajude a Região", caption: "sua nota aparece na página da loja" },
+    { art: PROFILE_ART.pedidos, title: "Acompanhe cada pedido ao vivo", caption: "Do envio até chegar na sua casa" },
+    { art: PROFILE_ART.favoritas, title: "Guarde as lojas que você mais gosta", caption: "E ache todas num toque" },
+    { art: PROFILE_ART.cupons, title: "Use os cupons das lojas da Região", caption: "Desconto, frete grátis e brindes" },
+    { art: PROFILE_ART.avaliacoes, title: "Conte como foi", caption: "Sua nota aparece na página da loja" },
   ];
   return (
-    <div className="mx-auto grid max-w-[620px] gap-3 sm:gap-4 px-4 pb-[calc(84px+env(safe-area-inset-bottom))] md:pb-12 pt-5 sm:px-6 md:pt-10">
+    <div className="mx-auto max-w-[620px] px-4 pt-3 sm:px-6 md:pb-12 md:pt-10">
+      <div className="pf relative isolate grid gap-3 sm:gap-4">
+        <Stage guest />
       <h1 className="text-[22px] sm:text-[28px] font-bold leading-tight tracking-[-0.03em] text-ink md:text-[32px]">Perfil</h1>
 
-      <section className="rise relative overflow-hidden rounded-[20px] sm:rounded-[28px] bg-card px-4 pb-4 pt-5 text-center shadow-float sm:px-8 sm:pb-8 sm:pt-7">
-        <div aria-hidden className="dots pointer-events-none absolute inset-x-0 top-0 h-28 opacity-60 [mask-image:linear-gradient(#000,transparent)]" />
+      <section className="glass glass-still rounded-[24px] px-4 pb-4 pt-5 text-center sm:rounded-[28px] sm:px-8 sm:pb-8 sm:pt-7">
         <span className="relative inline-block">
           <Mascot priority className="w-[104px] drop-shadow-[0_14px_14px_rgb(120_40_10/.18)] sm:w-[148px]" />
         </span>
@@ -763,20 +571,25 @@ function GuestProfile() {
           </Link>
           <Link
             href="/cadastro?next=%2Fperfil"
-            className="inline-flex h-11 sm:h-12 items-center justify-center rounded-full bg-sunken text-[14.5px] sm:text-[15px] font-semibold text-ink transition-[background-color,transform] hover:bg-raised active:scale-[.97]"
+            className="glass glass-still glass-in glass-touch inline-flex h-11 sm:h-12 items-center justify-center rounded-full text-[14.5px] sm:text-[15px] font-semibold text-ink"
           >
             Criar conta grátis
           </Link>
         </div>
       </section>
 
-      <Card className="rise overflow-hidden" title="Com sua conta você pode">
-        <ul className="grid max-w-[420px] gap-4 sm:gap-5 pb-16 sm:pb-2">
-          {perks.map((p, i) => (
-            <Insight key={p.tag} tag={p.tag} title={p.title} caption={p.caption} d={i + 1} />
+      <Card className="rise" title="Com sua conta você pode">
+        <ul className="grid gap-3 sm:gap-4">
+          {perks.map((p) => (
+            <li key={p.title} className="flex items-center gap-3.5">
+              <Art src={p.art} className="size-[46px] sm:size-[54px]" />
+              <span className="grid min-w-0 leading-tight">
+                <b className="text-[14px] font-semibold tracking-[-0.01em] text-ink sm:text-[16px]">{p.title}</b>
+                <span className="mt-0.5 text-[12.5px] leading-snug text-fg-2 sm:text-[13.5px]">{p.caption}</span>
+              </span>
+            </li>
           ))}
         </ul>
-        <Peek />
       </Card>
 
       <div className="rise overflow-hidden rounded-[20px] sm:rounded-[26px] bg-card shadow-float" style={{ "--d": 2 } as CSSProperties}>
@@ -799,6 +612,7 @@ function GuestProfile() {
           Excluir conta
         </Link>
       </p>
+      </div>
     </div>
   );
 }
