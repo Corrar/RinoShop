@@ -2503,6 +2503,21 @@ body:has([data-search-pending]) .nav-loading {
 /* dentro de outro vidro: mais claro que ele, sem sombra de cartão */
 .pf .glass-in { --glass-tint: rgb(255 255 255 / 0.5); --glass-drop: 0 0 0 0.5px rgb(30 28 24 / 0.08); }
 :root[data-theme="dark"] .pf .glass-in { --glass-tint: rgb(255 255 255 / 0.08); }
+/* celular deitado: a página tem margem maior que a mancha, que então some para os lados */
+@media (min-width: 640px) {
+  .pf-stage, .pf-stage-2 {
+    left: -24px;
+    right: -24px;
+    -webkit-mask-image: linear-gradient(#000 52%, transparent), linear-gradient(90deg, transparent, #000 90px, #000 calc(100% - 90px), transparent);
+    mask-image: linear-gradient(#000 52%, transparent), linear-gradient(90deg, transparent, #000 90px, #000 calc(100% - 90px), transparent);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+  }
+  .pf-stage-2 {
+    -webkit-mask-image: linear-gradient(transparent, #000 90px, #000 calc(100% - 110px), transparent), linear-gradient(90deg, transparent, #000 90px, #000 calc(100% - 90px), transparent);
+    mask-image: linear-gradient(transparent, #000 90px, #000 calc(100% - 110px), transparent), linear-gradient(90deg, transparent, #000 90px, #000 calc(100% - 90px), transparent);
+  }
+}
 @media (min-width: 768px) {
   /* no computador a mancha não encosta nas bordas da tela: some para todos os lados */
   .pf-stage, .pf-stage[data-guest] {
@@ -2523,6 +2538,8 @@ body:has([data-search-pending]) .nav-loading {
 .glass-touch::after {
   content: "";
   position: absolute;
+  /* atrás do texto e da figura, por cima só da cor do vidro */
+  z-index: -1;
   inset: 0;
   border-radius: inherit;
   pointer-events: none;

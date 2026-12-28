@@ -16,7 +16,7 @@ export default function ProfileLoading() {
         <div className="pf relative isolate min-w-0">
           <Stage />
           <Bone className="mt-3 h-7 w-20 rounded-[10px] sm:h-8 md:hidden" />
-          <Bone className="mt-3.5 h-[164px] rounded-[24px] sm:mt-5 sm:h-[212px] md:mt-10" />
+          <Bone className="mt-3.5 h-[164px] rounded-[24px] sm:mt-5 sm:h-[212px] md:mt-[88px]" />
           <div className="mt-3 grid grid-cols-4 gap-2 sm:mt-4 sm:gap-3">
             {[0, 1, 2, 3].map((i) => (
               <Bone key={i} className="h-[86px] rounded-[20px] sm:h-[122px]" />

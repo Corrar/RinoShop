@@ -16,13 +16,13 @@ import { logoutEverywhere } from "@/app/(auth)/actions";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { Mascot } from "@/components/brand/mascot";
 import { InstallCard } from "@/components/pwa/install-card";
-import { GlassTabs } from "@/components/ui/glass";
 import { getUserLoyaltyCards } from "@/lib/loyalty-server";
 import { currentCity } from "@/lib/city";
 import { getCardOffers } from "@/lib/queries/card-offers";
 import { AccountForm, CreatePasswordForm, DeleteAccountForm, PasswordForm } from "./profile-forms";
 import { Card, Insight, Peek, RowLink, Stage, UsageRow } from "./parts";
 import { Art, LogoutButton, YouTab, type Counts } from "./hub";
+import { ActivityFilters } from "./activity-filters";
 import { ProfileNav } from "./profile-nav";
 import { ScrollToHash } from "@/components/site/scroll-to-hash";
 import { SavedAddressesList } from "./saved-addresses-card";
@@ -317,21 +317,7 @@ async function ActivityTab({
         className="rise"
         title="Onde você mais compra"
         action={
-          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-            <GlassTabs
-              replace
-              fill
-              className="min-w-[168px] flex-1"
-              size="sm"
-              label="Contar por"
-              value={por}
-              items={[
-                { key: "pedidos", label: "Pedidos", href: href({ aba: "atividade", por: "pedidos", periodo }) },
-                { key: "avaliacoes", label: "Avaliações", href: href({ aba: "atividade", por: "avaliacoes", periodo }) },
-              ]}
-            />
-            <GlassTabs replace fill className="min-w-[168px] flex-1" size="sm" label="Período" value={periodo} items={periods.map((p) => ({ key: p.key, label: p.label, href: href({ aba: "atividade", por, periodo: p.key }) }))} />
-          </div>
+          <ActivityFilters por={por} periodo={periodo} periods={periods} />
         }
       >
         {top.length ? (
