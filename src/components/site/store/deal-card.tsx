@@ -20,7 +20,7 @@ import { ItemArt } from "@/components/site/item-art";
 import { Rail } from "@/components/site/rail";
 import { buttonClass } from "@/components/ui/button";
 import { UploadedImage } from "@/components/ui/uploaded-image";
-import { bagGap, bagHint, buyItems, dealPrice, dealProgress, dealStands, giftItems, giftStep, glue, hoje, oneTap, slotNote, tierBar, wholeStore } from "./deal-view";
+import { amanha, bagGap, bagHint, buyItems, dealPrice, dealProgress, dealStands, giftItems, giftStep, glue, hoje, oneTap, slotNote, tierBar, wholeStore } from "./deal-view";
 import { groupMenu } from "./menu";
 import { PhotoGallery } from "./photo-gallery";
 import { DealTile } from "./product-bits";
@@ -59,23 +59,27 @@ function goToItems(d: Deal, products: MenuProduct[], gift = false) {
 }
 
 export function DealCards({ className }: { className?: string }) {
-  const { todayDeals, laterDeals = [], products, store } = useStorePage();
+  const { todayDeals, laterDeals = [], tomorrowDeals = [], products, store } = useStorePage();
   const now = useNow();
   const later = (d: Deal) => laterDeals.some((x) => x.id === d.id);
+  const next = (d: Deal) => tomorrowDeals.some((x) => x.id === d.id);
   /** acaba hoje, com hora: "22:00" */
-  const ends = (d: Deal) => (later(d) ? null : dealEnds(d, new Date(atServer(now, store.renderedAt)), store.tz));
+  const ends = (d: Deal) => (later(d) || next(d) ? null : dealEnds(d, new Date(atServer(now, store.renderedAt)), store.tz));
   const titleId = useId();
   // a promoção fica guardada ao fechar: a janela some com animação ainda mostrando a arte
   const [view, setView] = useState<Deal | null>(null);
   const [open, setOpen] = useState(false);
-  const deals = [...todayDeals, ...laterDeals].filter((d) => dealStands(d, products));
+  const deals = [...todayDeals, ...laterDeals, ...tomorrowDeals].filter((d) => dealStands(d, products));
   if (!deals.length) return null;
   const rail = deals.length > 1;
+  const ahead = deals.filter(next).length;
+  const title = !ahead ? `Promoç${rail ? "ões" : "ão"} do dia` : ahead < deals.length ? "Promoções" : `Promoç${rail ? "ões" : "ão"} de amanhã`;
   const card = (d: Deal) => (
     <DealCard
       key={d.id}
       deal={d}
       later={later(d)}
+      tomorrow={next(d)}
       ends={ends(d)}
       rail={rail}
       onItems={(gift) => goToItems(d, products, gift)}
@@ -88,7 +92,7 @@ export function DealCards({ className }: { className?: string }) {
   return (
     <section aria-labelledby={titleId} className={className}>
       <h2 id={titleId} className="mb-2 text-[16px] font-semibold text-ink sm:mb-2.5 sm:text-[18px]">
-        {rail ? "Promoções do dia" : "Promoção do dia"}
+        {title}
       </h2>
       {rail ? (
         <Rail className="gap-2.5 pb-3 pt-0.5 [&>*]:w-[90%] [&>*]:max-w-[380px] [&>*]:shrink-0 [&>*]:snap-start">{deals.map(card)}</Rail>
@@ -100,6 +104,7 @@ export function DealCards({ className }: { className?: string }) {
           <DealArtView
             deal={view}
             later={later(view)}
+            tomorrow={next(view)}
             ends={ends(view)}
             onClose={() => setOpen(false)}
             onItems={() => {
@@ -115,12 +120,12 @@ export function DealCards({ className }: { className?: string }) {
 
 const NOT_YET: ReturnType<typeof dealProgress> = { state: "idle", text: "", have: 0, need: 0, bar: null, next: null, gift: false };
 
-function DealCard({ deal: d, later, ends, rail, onItems, onArt }: { deal: Deal; /** ainda começa hoje: não acompanha a sacola */ later: boolean; /** acaba hoje, a esta hora */ ends: string | null; /** ao lado de outras: todas com a mesma forma */ rail: boolean; onItems: (gift: boolean) => void; onArt: () => void }) {
+function DealCard({ deal: d, later, tomorrow, ends, rail, onItems, onArt }: { deal: Deal; /** ainda começa hoje: não acompanha a sacola */ later: boolean; /** só vale amanhã: também não */ tomorrow: boolean; /** acaba hoje, a esta hora */ ends: string | null; /** ao lado de outras: todas com a mesma forma */ rail: boolean; onItems: (gift: boolean) => void; onArt: () => void }) {
   const { store } = useStorePage();
   const { lines, totals, names, buying } = useDealBag();
   const { box, ratio, broken } = useArt(d.imageUrl);
-  const progress = later ? NOT_YET : dealProgress(d, lines, totals, buying);
-  const { badge, when } = hoje(d, later, ends);
+  const progress = later || tomorrow ? NOT_YET : dealProgress(d, lines, totals, buying);
+  const { badge, when } = tomorrow ? amanha(d) : hoje(d, later, ends);
   const art = d.imageUrl && !broken ? d.imageUrl : null;
   // faixa deitada ocupa a largura toda, com o texto embaixo; a em pé fica ao lado do texto
   const wide = Boolean(art) && !rail && ratio > 1.55;
@@ -152,7 +157,7 @@ function DealCard({ deal: d, later, ends, rail, onItems, onArt }: { deal: Deal; 
       )}
       <div className={cn("flex min-w-0 flex-1 flex-col items-start", wide ? "px-1 pb-0.5" : "py-0.5 pr-1")}>
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] leading-tight text-fg-2 sm:text-[12.5px]">
-          <span className="inline-flex h-5 items-center rounded-full bg-coral-soft px-2 text-[11.5px] font-semibold text-coral-deep">{badge}</span>
+          <span className={cn("inline-flex h-5 items-center rounded-full px-2 text-[11.5px] font-semibold", tomorrow ? "bg-ink text-on-ink" : "bg-coral-soft text-coral-deep")}>{badge}</span>
           {when}
         </p>
         <h3 className="mt-1.5 line-clamp-2 text-[15.5px] font-semibold leading-[1.2] text-ink [overflow-wrap:anywhere] sm:text-[17px]">{d.title}</h3>
@@ -204,10 +209,10 @@ function Progress({ state, text, have, need, bar, next }: ReturnType<typeof deal
   );
 }
 
-function DealArtView({ deal: d, later, ends, onClose, onItems }: { deal: Deal; later: boolean; ends: string | null; onClose: () => void; onItems: () => void }) {
+function DealArtView({ deal: d, later, tomorrow, ends, onClose, onItems }: { deal: Deal; later: boolean; tomorrow: boolean; ends: string | null; onClose: () => void; onItems: () => void }) {
   const { store, products } = useStorePage();
   const { box, ratio } = useArt(d.imageUrl);
-  const { badge, when } = hoje(d, later, ends);
+  const { badge, when } = tomorrow ? amanha(d) : hoje(d, later, ends);
   const note = dealNote(d);
   const terms = cleanMultiline(d.description);
   return (
@@ -222,7 +227,7 @@ function DealArtView({ deal: d, later, ends, onClose, onItems }: { deal: Deal; l
         <h3 className="text-[17px] font-semibold leading-tight text-ink [overflow-wrap:anywhere] sm:text-[19px]">{d.title}</h3>
         <p className="mt-1 text-[14px] leading-snug text-fg">{glue(dealRule(d, store.kind, dealNames(products)))}</p>
         {note && <p className="mt-0.5 text-[13px] leading-snug text-fg-2">{note}</p>}
-        <p className="mt-0.5 text-[13px] leading-snug text-fg-2">{later || ends || !when ? [badge, when].filter(Boolean).join(" · ") : when}</p>
+        <p className="mt-0.5 text-[13px] leading-snug text-fg-2">{later || tomorrow || ends || !when ? [badge, when].filter(Boolean).join(" · ") : when}</p>
         {terms && <p className="mt-2 whitespace-pre-line text-[13px] leading-snug text-fg-2 [overflow-wrap:anywhere]">{terms}</p>}
         <button type="button" onClick={onItems} className={buttonClass("ink", "md", "mt-3.5 w-full")}>
           Ver itens

@@ -1,6 +1,8 @@
 import { dealCond, dealLive, dealValue, nextDealDay, reais, type Deal } from "./deal";
-import { closedByHours, openState, zonedClock } from "./hours";
+import { addDays, weekdayOf } from "./calendar-grid";
+import { closedByHours, openState, parseHours, zonedClock } from "./hours";
 import { slotDay } from "./preferred-slot";
+import { slotInstant } from "./scheduled-order";
 import type { StoreZone } from "./store-zone";
 import type { StoreKind } from "./verticals";
 
@@ -45,6 +47,15 @@ export function dealsOfToday(deals: readonly Deal[], s: StoreClock, now: Date): 
       return when ? [{ deal, live: when === "NOW" }] : [];
     })
     .sort((a, b) => Number(b.live) - Number(a.live) || weight(b.deal) - weight(a.deal));
+}
+
+/** As que valem amanhã e não estão entre as de hoje, para o cliente se programar. Loja que não abre amanhã não promete nada */
+export function dealsOfTomorrow(deals: readonly Deal[], s: StoreClock, now: Date): Deal[] {
+  const day = addDays(slotDay(now, 0, s.tz), 1);
+  const hours = parseHours(s.openingHours);
+  if (Object.keys(hours).length && !hours[String(weekdayOf(day))]?.length) return [];
+  const midnight = slotInstant(`${day}|00:00`, s.tz)!;
+  return deals.filter((d) => !dealToday(d, s, now) && nextDealDay(d, midnight, s.tz) === day).sort((a, b) => weight(b) - weight(a));
 }
 
 /** A hora em que a promoção que vale agora termina, se for hoje: "22:00". null = o dia todo, ou só acaba depois da meia-noite */

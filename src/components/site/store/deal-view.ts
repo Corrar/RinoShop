@@ -105,6 +105,12 @@ const oneDay = (d: Pick<Deal, "startDay" | "endDay">) => Boolean(d.startDay) && 
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 /** O selo do cartão e, ao lado, quando ela vale. Num dia só, a data já é hoje: fica o horário, se tiver. `later`: ainda começa hoje; `ends`: a hora em que acaba, se for hoje */
+/** A de amanhã, no cartão: { badge: "Amanhã", when: "Toda terça" } */
+export function amanha(d: Pick<Deal, "days" | "startDay" | "endDay" | "from" | "to">): { badge: string; when: string | null } {
+  const badge = d.from === d.to ? "Amanhã" : `Amanhã às ${d.from}`;
+  return oneDay(d) ? { badge: d.from === d.to ? "Só amanhã" : badge, when: null } : { badge, when: dealWhen({ ...d, to: d.from }) };
+}
+
 export function hoje(d: Pick<Deal, "days" | "startDay" | "endDay" | "from" | "to">, later = false, ends: string | null = null): { badge: string; when: string | null } {
   if (later) return { badge: `Hoje às ${d.from}`, when: oneDay(d) ? null : dealWhen({ ...d, to: d.from }) };
   if (oneDay(d)) return { badge: "Só hoje", when: ends ? endsText(ends) : d.from === d.to ? null : `Das ${d.from} às ${d.to}` };

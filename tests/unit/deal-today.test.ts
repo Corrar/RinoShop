@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { parseDeal, type Deal } from "@/lib/deal";
-import { dealBadge, dealEnds, dealsOfToday, dealToday, todayDealText } from "@/lib/deal-today";
+import { dealBadge, dealEnds, dealsOfToday, dealsOfTomorrow, dealToday, todayDealText } from "@/lib/deal-today";
 import { toStoreCard, type StoreCardRow } from "@/lib/queries/public";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push() {}, refresh() {} }), useSearchParams: () => new URLSearchParams() }));
@@ -19,6 +19,27 @@ const raw = {
   sections: [], productIds: [], minQty: 2, each: false, discountType: "FIXED", discountValue: 500, payQty: null, minTotal: 0,
 };
 const deal = (over: object = {}): Deal => parseDeal({ ...raw, ...over } as Parameters<typeof parseDeal>[0]);
+
+describe("promoção de amanhã", () => {
+  const ids = (list: Deal[], now = NOON, s = clock) => dealsOfTomorrow(list, s, now).map((d) => d.id);
+  it("só a que começa amanhã; a que vale hoje já está na de hoje", () => {
+    expect(ids([deal({ id: "ter", days: [2] }), deal({ id: "seg" }), deal({ id: "qua", days: [3] }), deal({ id: "todo", days: [], startDay: "2027-06-01" })])).toEqual(["ter"]);
+    expect(ids([deal({ days: [], startDay: "2027-06-15", endDay: "2027-06-15" })])).toHaveLength(1);
+    expect(ids([deal({ days: [2], endDay: "2027-06-14" })])).toEqual([]);
+  });
+  it("a de todo dia vira a de amanhã quando a de hoje acaba ou a loja fecha", () => {
+    const all = { days: [0, 1, 2, 3, 4, 5, 6] };
+    expect(ids([deal({ ...all, from: "11:00", to: "14:00" })], at("13:00"))).toEqual([]);
+    expect(ids([deal({ ...all, from: "11:00", to: "14:00" })], at("15:00"))).toHaveLength(1);
+    expect(ids([deal(all)], at("22:30"))).toHaveLength(1);
+  });
+  it("loja que não abre amanhã não promete; sem horário informado, mostra", () => {
+    const tue = deal({ days: [2] });
+    const shut = JSON.stringify({ ...JSON.parse(clock.openingHours), "2": [] });
+    expect(ids([tue], NOON, { ...clock, openingHours: shut })).toEqual([]);
+    expect(ids([tue], NOON, { ...clock, openingHours: "" })).toHaveLength(1);
+  });
+});
 
 describe("promoção de hoje", () => {
   it("vale agora, ou ainda começa hoje; outro dia e depois da hora não", () => {
