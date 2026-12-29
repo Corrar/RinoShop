@@ -22,6 +22,7 @@ import {
   parseZones,
   removeSent,
   resolveOptions,
+  rewardRival,
   resolveLines,
   setLineQty,
   parsePayments,
@@ -32,6 +33,7 @@ import {
   type CartProduct,
 } from "@/lib/cart";
 import { pendingFeeText } from "@/components/site/cart/checkout-texts";
+import { DEAL_PLAIN, type Deal } from "@/lib/deal";
 import { answerText } from "@/lib/service-questions";
 import type { LoyaltyRules, RewardProduct } from "@/lib/loyalty";
 
@@ -750,5 +752,33 @@ describe("limite de itens diferentes", () => {
   it("troco alto demais: pede para conferir (o servidor recusa acima de R$ 10.000)", () => {
     expect(validateCheckout({ ...base, lines: many(1), payment: "CASH", changeFor: 10_000_00 }).changeFor).toBeUndefined();
     expect(validateCheckout({ ...base, lines: many(1), payment: "CASH", changeFor: 10_000_01 }).changeFor).toBe("Confira o valor do troco.");
+  });
+});
+
+describe("prêmio do cartão: a chave nasce ligada só quando ele é o melhor", () => {
+  const two = resolveLines(addLine([], "p1", 2), new Map<string, CartProduct>([["p1", { id: "p1", name: "Pizza", price: 4000, promoPrice: null, available: true }]]));
+  const rules = loyalty({ rewardType: "FIXED", rewardAmount: 1000 });
+  const deal = (o: Partial<Deal>): Deal => ({ id: "d", title: "Promo", description: "", imageUrl: null, days: [1], startDay: null, endDay: null, from: "00:00", to: "00:00", sections: [], productIds: [], minQty: 1, each: false, discountType: "FIXED", discountValue: 0, payQty: null, minTotal: 0, ...DEAL_PLAIN, ...o });
+  const base = { lines: two, mode: "PICKUP" as const, deliveryFee: 0, coupon: null, reward: { rules, product: null } };
+  const twoForOne = deal({ minQty: 2, discountType: "PAY", payQty: 1 });
+  it("a promoção desconta mais: nasce desligada, e a tela sabe dizer por quê", () => {
+    expect(computeTotals({ ...base, deals: [twoForOne] }).total).toBe(7000);
+    expect(computeTotals({ ...base, deals: [twoForOne], reward: null }).total).toBe(4000);
+    expect(rewardRival({ ...base, deals: [twoForOne] })).toBe("DEAL");
+  });
+  it("sem promoção, com uma menor ou no empate: nasce ligada", () => {
+    expect(rewardRival(base)).toBeNull();
+    expect(rewardRival({ ...base, deals: [deal({ discountValue: 500 })] })).toBeNull();
+    expect(rewardRival({ ...base, deals: [deal({ discountValue: 1000 })] })).toBeNull();
+  });
+  it("promoção só no Pix: conta quando a forma foi escolhida", () => {
+    const pix = { ...twoForOne, payWith: ["PIX" as const] };
+    expect(rewardRival({ ...base, deals: [pix], payment: null })).toBeNull();
+    expect(rewardRival({ ...base, deals: [pix], payment: "PIX" })).toBe("DEAL");
+  });
+  it("o cupom aplicado desconta mais", () => {
+    const c: CartCoupon = { id: "c", code: "VINTE", title: "", discountType: "FIXED", discountValue: 2000, minOrder: null };
+    expect(rewardRival({ ...base, coupon: c })).toBe("COUPON");
+    expect(rewardRival({ ...base, coupon: { ...c, discountValue: 500 } })).toBeNull();
   });
 });

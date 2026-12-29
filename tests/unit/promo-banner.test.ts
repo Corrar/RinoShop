@@ -125,6 +125,28 @@ describe("banner na tela larga: o texto branco nunca fica em cima do prato branc
   });
 });
 
+describe("cartão baixo da categoria no celular: o texto não encosta nas bordas", () => {
+  const subtitle = "Só esta semana na loja da Ana";
+  const sub = (title: string, tall = false) =>
+    [...renderToStaticMarkup(createElement(PromoBannerArt, { banner: heroToBanner(slide({ title, subtitle })), sponsored: true, tall })).matchAll(/class="([^"]*)">([^<]*)</g)].find((m) => m[2] === subtitle)![1].split(" ");
+
+  it("com a linha 'por apenas' o subtítulo fica em uma linha, e em duas na tela larga", () => {
+    expect(sub("Smash Duplo por R$ 24,90")).toEqual(expect.arrayContaining(["line-clamp-1", "sm:line-clamp-2"]));
+  });
+  it("nome comprido com a linha 'por apenas': o número diminui no celular e continua grande na tela larga", () => {
+    const art = (title: string, tall = false) => renderToStaticMarkup(createElement(PromoBannerArt, { banner: heroToBanner(slide({ title, subtitle })), sponsored: true, tall }));
+    for (const offer of ["por R$ 24,90", "com 15% OFF"]) {
+      expect(art(`Hambúrguer artesanal duplo ${offer}`)).toContain("text-[27px] sm:text-[44px]");
+      expect(art(`Smash Duplo ${offer}`)).toContain("text-[36px] sm:text-[60px]");
+      expect(art(`Hambúrguer artesanal duplo ${offer}`, true)).toContain("text-[36px]");
+    }
+  });
+  it("onde cabem duas linhas, elas continuam", () => {
+    expect(sub("Smash Duplo R$ 24,90")).toContain("line-clamp-2");
+    expect(sub("Smash Duplo por R$ 24,90", true)).toContain("line-clamp-2");
+  });
+});
+
 describe("cores oferecidas para o banner", () => {
   const hue = (hex: string) => {
     const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);

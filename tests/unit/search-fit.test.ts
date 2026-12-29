@@ -177,6 +177,37 @@ describe("a loja é do tipo procurado?", () => {
     expect((await search("chaveiro centro")).fit).toBe(false);
   });
 
+  it("nome de profissão acha o ramo dela; farmácia não é médico", async () => {
+    const bakery: Fake = { name: "Pão Quente", category: "Padarias", keywords: "pao, padaria, salgado", items: ["Pão francês"] };
+    const burger: Fake = { name: "Trailer do Beto", category: "Lanches", keywords: "lanche, hamburguer", items: ["Lanche no pão"] };
+    const pharmacy: Fake = { name: "Drogaria Vida e Saúde", category: "Farmácias", keywords: "farmacia, medicamento" };
+    const clinic: Fake = { name: "Clínica Modelo", category: "Saúde", keywords: "clinica, medico" };
+    setIndex([bakery, burger, pharmacy, clinic]);
+    expect(await fits("padeiro")).toEqual({ "Pão Quente": true });
+    expect((await fits("lanchonete"))["Trailer do Beto"]).toBe(true);
+    expect((await fits("médico"))["Clínica Modelo"]).toBe(true);
+    expect((await fits("médico"))["Drogaria Vida e Saúde"]).not.toBe(true);
+    // ninguém do ramo na cidade: o botão "Quero essa loja" continua aparecendo
+    expect((await search("pedreiro")).fit).toBe(false);
+    setIndex([burger, pharmacy]);
+    expect((await search("padeiro")).fit).toBe(false);
+  });
+
+  it("bar não é barbearia: sem bar na cidade o pedido continua valendo, e o anúncio dela não vai para o topo", async () => {
+    const barber: Fake = { name: "Barber Beta", tags: ["barbearia"], category: "Beleza e Estética", keywords: BEAUTY };
+    const pub: Fake = { name: "Espetinho do Porto", tags: ["bar"], category: "Lanches", keywords: "lanche" };
+    setIndex([barber]);
+    expect((await search("bar")).fit).toBe(false);
+    expect((await search("barb")).fit).toBe(true);
+    setIndex([barber, pub]);
+    (index.value as { sponsored: Map<string, string> }).sponsored.set("0", "anuncio");
+    const r = await search("bar");
+    expect(r.fit).toBe(true);
+    expect(r.stores[0]).toMatchObject({ name: "Espetinho do Porto" });
+    expect(r.stores.some((s) => s.sponsored)).toBe(false);
+    expect((await search("barbearia")).stores[0]).toMatchObject({ name: "Barber Beta", sponsored: true });
+  });
+
   it("frete grátis é entrega, não o ramo de fretes", () => {
     expect(parseIntents("frete grátis")).toMatchObject({ rest: "", intents: { delivery: true } });
     expect(parseIntents("pizza com frete grátis").rest).toBe("pizza");

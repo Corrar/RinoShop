@@ -1,6 +1,6 @@
 /** Textos da sacola que dependem de quem pede e de onde a loja fica. */
 import { describe, expect, it } from "vitest";
-import { deliveryCityNote, keptDataText, sentCity } from "@/components/site/cart/checkout-texts";
+import { deliveryCityNote, keptDataText, payHint, sentCity } from "@/components/site/cart/checkout-texts";
 
 describe("keptDataText: o que fica guardado", () => {
   const device = "Guardamos esses dados só neste aparelho para o próximo pedido.";
@@ -74,5 +74,17 @@ describe("sentCity: a cidade que a loja lê no WhatsApp", () => {
   it("sem saber de onde é, vale a da loja só se a pessoa está vendo essa cidade; senão não afirma nada", () => {
     expect(sentCity(store, piacatu, null)).toBe("Piacatu, SP");
     expect(sentCity(store, rinopolis, null)).toBe("");
+  });
+});
+
+describe("payHint: quando se paga", () => {
+  it("Pix pelo app não promete pagar na entrega nem no atendimento", () => {
+    for (const kind of ["food", "service"] as const) expect(payHint({ kind, pixEnabled: true }, "PIX")).toBe("Pago direto para a loja, pelo app.");
+  });
+  it("nas outras formas, sem escolha, ou com Pix fora do app: como antes", () => {
+    for (const [pixEnabled, payment] of [[true, "CASH"], [true, "CARD"], [true, null], [false, "PIX"]] as const) {
+      expect(payHint({ kind: "food", pixEnabled }, payment)).toBe("Pago direto para a loja, na entrega ou retirada.");
+      expect(payHint({ kind: "service", pixEnabled }, payment)).toBe("Pago direto para a loja, no atendimento.");
+    }
   });
 });

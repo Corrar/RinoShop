@@ -450,6 +450,7 @@ export function LoyaltyBlock() {
 
   if (reward.available) {
     const saved = savedText(lines, reward.saves, rules.rewardType === "PERCENT");
+    const better = reward.rival && (reward.rival === "DEAL" ? "a promoção desconta mais" : "o cupom desconta mais");
     return (
       <section className="mt-5 sm:mt-6">
         <button
@@ -468,8 +469,11 @@ export function LoyaltyBlock() {
           <span className="min-w-0 flex-1 leading-tight">
             <span className="block text-[14px] sm:text-[14.5px] font-semibold">Usar prêmio do cartão: {label}</span>
             <span className={cn("mt-0.5 block text-[12px] sm:text-[12.5px]", reward.on ? "text-on-ink/70" : "text-fg-2")}>
-              {reward.on ? `Você economiza ${saved} nos itens` : `Economize ${saved} neste pedido`}
-              {alone}
+              {better
+                ? reward.on
+                  ? `Você economiza ${saved} nos itens, mas ${better}`
+                  : `Fica guardado para outro pedido: neste, ${better}`
+                : `${reward.on ? `Você economiza ${saved} nos itens` : `Economize ${saved} neste pedido`}${alone}`}
             </span>
           </span>
           <span

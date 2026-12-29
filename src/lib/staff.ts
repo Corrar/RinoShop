@@ -10,7 +10,7 @@ import { getCurrentUser } from "./auth";
 import { db } from "./db";
 import { GO_BACK, closeFail, deliveryFail, failSelect } from "./delivery-fail";
 import type { DeliveryFailView } from "./delivery-fail-text";
-import { doorPays } from "./door-payment";
+import { doorPays, doorPaysNote } from "./door-payment";
 import type { PayWay } from "./door-payment-text";
 import { checkCode, deliveryHandoff, deliverySelect } from "./handoff";
 import { LEFT_WITH_MAX, LOCKED_TEXT, wrongCodeText, type AskReason, type DeliveryHandoff } from "./handoff-text";
@@ -286,6 +286,8 @@ export type Delivery = {
   changeFor: number | null;
   /** formas que a loja aceita, para o cliente que muda na porta; null = não dá para mudar */
   pays: PayWay[] | null;
+  /** a loja aceita outra forma, mas o desconto deste pedido não vale nela (lista guardada antes não traz) */
+  paysNote?: string | null;
   total: number;
   /** valor em aberto (item "a partir de", sob orçamento ou sem pesar, ou taxa de entrega a combinar): a loja combina o total */
   openPrice: boolean;
@@ -321,7 +323,7 @@ export async function courierDeliveries(memberId: string, storeId: string): Prom
       take: 50,
       select: {
         id: true, number: true, status: true, customerName: true, customerPhone: true, address: true, neighborhood: true, reference: true, payment: true,
-        changeFor: true, total: true, deliveryCharged: true, paidAt: true, pixClaimedAt: true, preferredSlot: true, slotMinutes: true, itemCount: true, items: true, store: { select: { state: true, latitude: true, longitude: true, payments: true } },
+        changeFor: true, total: true, deliveryCharged: true, paidAt: true, pixClaimedAt: true, preferredSlot: true, slotMinutes: true, itemCount: true, items: true, deal: { select: { payWith: true } }, store: { select: { state: true, latitude: true, longitude: true, payments: true } },
         handoff: { select: deliverySelect }, track: { select: deliveryTrackSelect }, offer: { select: offerSelect }, fail: { select: failSelect },
       },
     }),
@@ -333,10 +335,11 @@ export async function courierDeliveries(memberId: string, storeId: string): Prom
     }),
   ]);
   return {
-    open: await Promise.all(open.map(async ({ paidAt, pixClaimedAt, items, store, deliveryCharged, handoff, track, offer, fail, ...o }) => {
+    open: await Promise.all(open.map(async ({ paidAt, pixClaimedAt, items, store, deliveryCharged, handoff, track, offer, fail, deal, ...o }) => {
       const told = deliveryFail({ status: o.status, courierId: memberId, fail });
       const lines = readOrderItems(items);
-      return { ...o, pays: doorPays({ ...o, paidAt, pixClaimedAt }, store.payments), ask: await deliveryAsk(o.status, memberId, offer, store), handoff: deliveryHandoff(handoff), fail: told, track: told?.state === "RETURN" ? null : deliveryTrack(o.status, memberId, track), tz: storeZone(store.state), paid: paidAt !== null, openPrice: lines.some((l) => l.priceType) || deliveryCharged === null, items: lines.map((l) => ({ qty: l.qty, name: nameWithAmount(l) })) };
+      const door = { ...o, paidAt, pixClaimedAt, deal };
+      return { ...o, pays: doorPays(door, store.payments), paysNote: doorPaysNote(door, store.payments), ask: await deliveryAsk(o.status, memberId, offer, store), handoff: deliveryHandoff(handoff), fail: told, track: told?.state === "RETURN" ? null : deliveryTrack(o.status, memberId, track), tz: storeZone(store.state), paid: paidAt !== null, openPrice: lines.some((l) => l.priceType) || deliveryCharged === null, items: lines.map((l) => ({ qty: l.qty, name: nameWithAmount(l) })) };
     })),
     done: done.map(({ store, ...o }) => ({ ...o, tz: storeZone(store.state), completedAt: o.completedAt!.toISOString() })),
   };

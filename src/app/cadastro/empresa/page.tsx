@@ -21,6 +21,8 @@ export const maxDuration = 300;
 export const metadata: Metadata = {
   title: "Cadastre sua empresa",
   description: `Coloque sua loja no Vitraa e seja encontrado por toda a Região.`,
+  // ?etapa=visual é a mesma página
+  alternates: { canonical: "/cadastro/empresa" },
 };
 
 

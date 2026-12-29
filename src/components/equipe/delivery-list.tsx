@@ -262,6 +262,7 @@ export function DeliveryCard({ d, storeCity, onChanged, store, storePhone, highl
         <div className={cn("mt-2 rounded-[16px] px-3 py-2.5", pay.done ? "bg-mint-soft" : "bg-sunken")}>
           <p className={cn("text-[15.5px] font-semibold", pay.done ? "text-mint" : "text-ink")}>{pay.text}</p>
           {pay.hint && <p className="text-[13.5px] leading-snug text-fg-2">{pay.hint}</p>}
+          {going && d.paysNote && <p className="mt-1 text-[13.5px] leading-snug text-fg-2">{d.paysNote}</p>}
           {canChangePay(d) && (
             <button type="button" onClick={() => setPaying(true)} className="-mb-1.5 flex min-h-11 items-center text-left text-[14px] font-semibold text-ink underline underline-offset-4">
               Cliente vai pagar de outro jeito

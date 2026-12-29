@@ -98,7 +98,7 @@ function MoveForm({ onClose, orderId, token, slot, minutes, professional, tz, no
 
   return (
     <>
-      <p className="-mt-5 shrink-0 px-4 pb-3 pr-16 text-[13px] leading-snug text-fg-2 sm:text-[13.5px]">{movesLeft === 1 ? "É a última troca que dá para fazer por aqui." : "Escolha outro dia e horário."}</p>
+      <p className="-mt-5 shrink-0 px-4 pb-3 pr-16 text-[13px] leading-snug text-fg-2 sm:text-[13.5px]">{movesLeft === 1 ? "É a última troca que dá para fazer por aqui." : "Escolha outro dia e horário."}{times.dealOnly && " Só aparecem os horários em que a promoção deste pedido vale. Para outro dia, fale com a loja."}</p>
       {/* scroll-pb: a barra do pé cobre os horários; o foco do teclado e a rolagem até eles param acima dela */}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 scroll-pb-[170px] lg:scroll-pb-[110px]">
         <div inert={busy} className={cn("min-h-[190px] flex-[1_0_auto] pt-1 transition-opacity duration-150", busy && "opacity-50")}>
@@ -123,7 +123,7 @@ function MoveForm({ onClose, orderId, token, slot, minutes, professional, tz, no
             onRetry={times.reload}
             full={
               <>
-                <p>Não há outro horário livre nos próximos dias.</p>
+                <p>{times.dealOnly ? "Não há outro horário livre em que a promoção deste pedido vale." : "Não há outro horário livre nos próximos dias."}</p>
                 {wa && (
                   <a href={wa} target="_blank" rel="noopener noreferrer" className={buttonClass("ink", "md")}>
                     <WhatsAppIcon className="size-4" /> Falar com a loja

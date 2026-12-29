@@ -97,7 +97,7 @@ import { reachableOrders } from "@/lib/whatsapp/reach";
 import type { OrderReach } from "@/lib/order-reach";
 import { touchReach } from "@/lib/order-touch";
 import { choiceAsks } from "@/lib/choice-ask";
-import { dealAsks, dealCond, dealLive, dealMoment, inDeal, parseDeal, tierNow, type Deal } from "@/lib/deal";
+import { dealAsks, dealCond, dealLiveFor, inDeal, parseDeal, tierNow, type Deal } from "@/lib/deal";
 import {
   AMOUNT_MAX, MEASURE_UNITS, amountText, isMeasurePart, needsWeighing, readItemMeasure, validAmount, weighsTooLittle, weighsTooMuch,
   type ItemMeasure, type MeasureUnit,
@@ -375,9 +375,8 @@ export async function priceOrder(input: OrderInput & { preferredSlot?: string | 
   const tz = storeZone(store.state);
   const slot = dealSlot(input.preferredSlot, { isService, items, tz, timeMode: timeBookingOn(booking, store.openingHours) });
   const now = new Date();
-  const moment = dealMoment(slot, now, tz);
   const storeDeals = await db.storeDeal.findMany({ where: { storeId: store.id }, orderBy: { createdAt: "asc" } });
-  const isLive = (r: (typeof storeDeals)[number]) => r.active && dealLive(parseDeal(r), moment, tz, store.openingHours);
+  const isLive = (r: (typeof storeDeals)[number]) => r.active && dealLiveFor(parseDeal(r), slot, now, tz, store.openingHours);
   const deals = storeDeals.filter(isLive).map(parseDeal);
   // promoção só no Pix (ou só na retirada): vale a escolha que vai gravada no pedido, nunca a que a sacola disse que contou
   const accepted = parsePayments(store.payments);
@@ -439,7 +438,7 @@ export async function priceOrder(input: OrderInput & { preferredSlot?: string | 
     dealId: totals.deal?.id ?? null,
     dealTitle: totals.deal?.title ?? null,
     /** promoção que a sacola mostrava e não entrou: acabou, foi pausada ou não vale no dia escolhido */
-    dealOver: over ? { title: over.title, otherDay: moment.getTime() !== now.getTime() } : null,
+    dealOver: over ? { title: over.title, otherDay: slot !== null } : null,
     /** promoção que a sacola mostrava e pede outra forma de pagar ou de receber */
     dealNeeds: needs ? { title: needs.title, cond: dealCond(needs, kind) } : null,
     /** cupom de brinde: o que a loja prometeu, copiado para o pedido (apagar o cupom depois não tira) */

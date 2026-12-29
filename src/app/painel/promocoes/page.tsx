@@ -5,7 +5,7 @@ import { glue } from "@/components/site/store/deal-view";
 import { AvailabilityToggle } from "@/components/painel/availability-toggle";
 import { DealShare } from "@/components/painel/deal-share";
 import { dealOf } from "@/components/painel/deal-values";
-import { dealClosed, dealSavedText, dealState, joining, taking, type DealPlace } from "@/components/painel/deal-utils";
+import { NO_FEE, dealClosed, dealDelivery, dealSavedText, dealState, joining, taking, type DealPlace } from "@/components/painel/deal-utils";
 import { SavedToast } from "@/components/painel/limit-meter";
 import { BigHeader, SURFACE, SectionHead } from "@/components/painel/surface";
 import { buttonClass } from "@/components/ui/button";
@@ -13,13 +13,14 @@ import { UploadedImage } from "@/components/ui/uploaded-image";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { parsePayments } from "@/lib/cart";
-import { MAX_DEALS, dealNames, dealReach, dealRule, dealTile, dealWhen, parseDeal, type Deal, type DealOffer } from "@/lib/deal";
+import { MAX_DEALS, dealHasItems, dealNames, dealReach, dealRule, dealTile, dealWhen, parseDeal, type Deal, type DealOffer } from "@/lib/deal";
 import { getDealItems } from "@/lib/deal-items";
 import { dealReadEnabled } from "@/lib/deal-read/enabled";
 import { dealItemNames, dealShareText } from "@/lib/deal-share";
 import { getDealSuggestions, type DealSuggestion } from "@/lib/deal-suggest";
 import { money, number } from "@/lib/format";
 import { kitUrl } from "@/lib/promo-kit";
+import { bagWhere } from "@/lib/queries/app-orders";
 import { getDealResults, type DealResult } from "@/lib/queries/deal-results";
 import { siteUrl } from "@/lib/site";
 import { storeZone } from "@/lib/store-zone";
@@ -34,9 +35,11 @@ const ORDER: Record<DealPlace, number> = { LIVE: 0, NEXT: 1, PAUSED: 2, OVER: 3 
 export default async function PromocoesPage({ searchParams }: PageProps<"/painel/promocoes">) {
   const sp = await searchParams;
   const { store } = await requireMerchant();
-  const [deals, items, results, ideas] = await Promise.all([
+  const [deals, items, onSale, results, ideas] = await Promise.all([
     db.storeDeal.findMany({ where: { storeId: store.id }, orderBy: { createdAt: "desc" } }),
     getDealItems(store.id),
+    // o que o cliente pode pôr na sacola agora (a mesma conta de usableDeals)
+    db.product.findMany({ where: { storeId: store.id, available: true, ...bagWhere }, select: { id: true, section: true, priceType: true, measure: true } }),
     getDealResults(store.id),
     getDealSuggestions(store.id),
   ]);
@@ -46,27 +49,35 @@ export default async function PromocoesPage({ searchParams }: PageProps<"/painel
   const url = kitUrl(siteUrl(), store.slug);
   const names = dealNames(items);
   const accepted = parsePayments(store.payments);
+  const { idle } = dealDelivery(store);
   const rows = deals
     .map((d) => {
       const deal = parseDeal(d);
       const closed = dealClosed(deal, store.openingHours);
-      return {
-        deal,
-        active: d.active,
-        state: dealState(deal, d.active, now, tz, store.openingHours),
-        result: results.get(d.id) ?? null,
-        message: glue(dealShareText(deal, store.name, url, { kind, items: dealItemNames(deal, items), names })),
-        // o que impede a promoção de aparecer, mesmo ligada
-        problem:
-          joining(deal, items).length === 0
-            ? "Nenhum item participa. Edite e escolha de novo."
-            : deal.discountType === "BUY" && taking(deal, items).length === 0
-              ? "O que o cliente leva não está mais à venda. Edite e escolha de novo."
+      // o que impede a promoção de aparecer, mesmo ligada
+      const problem =
+        joining(deal, items).length === 0
+          ? "Nenhum item participa. Edite e escolha de novo."
+          : deal.discountType === "BUY" && taking(deal, items).length === 0
+            ? "O que o cliente leva não está mais à venda. Edite e escolha de novo."
+            : deal.discountType === "DELIVERY" && idle
+              ? NO_FEE[idle]
               : !dealReach(deal, { ...store, payments: accepted })
                 ? "Sua loja não oferece mais o pagamento ou a entrega que ela pede. Edite a promoção."
                 : closed?.all
                   ? closed.text
-                  : null,
+                  : d.active && !dealHasItems(deal, onSale)
+                    ? "Os itens desta promoção estão esgotados ou fora de venda. Ela volta a aparecer quando voltarem."
+                    : null;
+      const state = dealState(deal, d.active, now, tz, store.openingHours);
+      return {
+        deal,
+        active: d.active,
+        // no dia e na hora dela, mas o cliente não vê: não diz "No ar"
+        state: problem && state.key === "LIVE" ? { key: "NEXT" as const, label: "Não aparece agora" } : state,
+        result: results.get(d.id) ?? null,
+        message: glue(dealShareText(deal, store.name, url, { kind, items: dealItemNames(deal, items), names })),
+        problem,
         rule: dealRule(deal, kind, names),
       };
     })

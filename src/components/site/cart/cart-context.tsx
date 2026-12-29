@@ -16,6 +16,7 @@ import {
   isUsedCoupon,
   removeSent,
   resolveLines,
+  rewardRival,
   settleBag,
   setLineAmount,
   setLineNote,
@@ -43,7 +44,7 @@ import { useNow } from "./use-now";
 import { atServer, syncServerClock } from "./server-clock";
 import { savedCopy, useSavedCopy } from "@/components/pwa/saved-copy-store";
 import { onSaleAt } from "@/lib/sale-hours";
-import { dealLive, dealMoment, type Deal } from "@/lib/deal";
+import { dealLiveFor, type Deal } from "@/lib/deal";
 import { dealsOfToday, dealsOfTomorrow } from "@/lib/deal-today";
 import { takeUrlParam } from "@/lib/url-param";
 import { addressStore, checkoutAddressParts } from "../address-store";
@@ -98,9 +99,9 @@ type Ctx = {
   /**
    * prêmio do cartão fidelidade: tem para usar? está ligado? `status` diz se ele vale nesta sacola
    * (NEEDS_PRODUCT = falta o produto do prêmio; UNAVAILABLE = produto sumiu). `applied` = ligado e valendo
-   * (só então vai no pedido e tira o cupom). `saves` = quanto desconta nesta sacola.
+   * (só então vai no pedido e tira o cupom). `saves` = quanto desconta nesta sacola. `rival` = o que descontaria mais que ele.
    */
-  reward: { available: boolean; on: boolean; setOn: (on: boolean) => void; status: RewardStatus | null; applied: boolean; saves: number };
+  reward: { available: boolean; on: boolean; setOn: (on: boolean) => void; status: RewardStatus | null; applied: boolean; saves: number; rival: "DEAL" | "COUPON" | null };
   totals: CartTotals;
   /** bairro do endereço salvo no aparelho */
   neighborhood: string;
@@ -173,8 +174,8 @@ export function useStorePage() {
 /** As promoções que valem na hora do pedido; a lista só muda quando alguma começa ou acaba */
 function useLiveDeals(all: Deal[], slot: string | null, now: number | null, store: StoreBasics): Deal[] {
   const ids = useMemo(() => {
-    const at = dealMoment(slot, new Date(atServer(now, store.renderedAt)), store.tz);
-    return all.filter((d) => dealLive(d, at, store.tz, store.openingHours)).map((d) => d.id).join(" ");
+    const at = new Date(atServer(now, store.renderedAt));
+    return all.filter((d) => dealLiveFor(d, slot, at, store.tz, store.openingHours)).map((d) => d.id).join(" ");
   }, [all, slot, now, store]);
   return useMemo(() => {
     const live = new Set(ids.split(" "));
@@ -265,11 +266,11 @@ export function StorePageProvider({
   const quote = useMemo(() => deliveryQuote(rules, neighborhood), [rules, neighborhood]);
   const feePending = deliveryFeePending(rules, neighborhood, store.cityNeighborhoods.length > 0);
   const feeRange = useMemo(() => deliveryFeeRange(rules), [rules]);
-  // prêmio guardado no cartão: vem ligado (é o melhor desconto na maioria dos pedidos)
+  // prêmio guardado no cartão: vem ligado quando é o melhor desconto desta sacola
   const loyalty = store.loyalty;
   const rewardAvailable = Boolean(loyalty && !loyalty.isOwner && (loyalty.card?.rewards ?? 0) > 0);
-  const [rewardOn, setRewardOn] = useState(true);
-  const useReward = rewardAvailable && rewardOn;
+  /** null = a pessoa não mexeu na chave: vale o que sai mais barato */
+  const [rewardOn, setRewardOn] = useState<boolean | null>(null);
   const prize = useMemo(
     () =>
       rewardAvailable && loyalty
@@ -277,7 +278,31 @@ export function StorePageProvider({
         : null,
     [rewardAvailable, loyalty, lines],
   );
-  const rewardApplied = useReward && prize?.status === "OK";
+  // a promoção começa e acaba com a página aberta; `now` anda de minuto em minuto (null = primeira pintura), no relógio do servidor
+  useEffect(() => syncServerClock(initialStore.renderedAt), [initialStore.renderedAt]);
+  const [dealSlot, setDealSlot] = useState<string | null>(null);
+  const { todayDeals, laterDeals, tomorrowDeals } = useDealsOfToday(allDeals, now, initialStore);
+  const deals = useLiveDeals(allDeals, dealSlot, now, initialStore);
+  const bag = useMemo(
+    () => ({
+      deals,
+      lines,
+      mode,
+      deliveryFee: feePending ? null : quote.fee,
+      feePending,
+      coupon,
+      guest: store.loggedIn === false,
+      returning: store.returning === true,
+      usedCoupons: store.usedCoupons,
+      payment,
+    }),
+    [deals, lines, mode, payment, quote.fee, feePending, coupon, store.loggedIn, store.returning, store.usedCoupons],
+  );
+  const prizeOk = prize?.status === "OK";
+  const withReward = useMemo(() => (prizeOk && loyalty ? { rules: loyalty.rules, product: loyalty.rewardProduct } : null), [prizeOk, loyalty]);
+  const rival = useMemo(() => rewardRival({ ...bag, reward: withReward }), [bag, withReward]);
+  const useReward = rewardAvailable && (rewardOn ?? rival === null);
+  const rewardApplied = useReward && prizeOk;
   const reward = useMemo(
     () => ({
       available: rewardAvailable,
@@ -286,31 +311,11 @@ export function StorePageProvider({
       status: prize?.status ?? null,
       applied: rewardApplied,
       saves: prize?.discount ?? 0,
+      rival,
     }),
-    [rewardAvailable, useReward, prize, rewardApplied],
+    [rewardAvailable, useReward, prize, rewardApplied, rival],
   );
-  // a promoção começa e acaba com a página aberta; `now` anda de minuto em minuto (null = primeira pintura), no relógio do servidor
-  useEffect(() => syncServerClock(initialStore.renderedAt), [initialStore.renderedAt]);
-  const [dealSlot, setDealSlot] = useState<string | null>(null);
-  const { todayDeals, laterDeals, tomorrowDeals } = useDealsOfToday(allDeals, now, initialStore);
-  const deals = useLiveDeals(allDeals, dealSlot, now, initialStore);
-  const totals = useMemo(
-    () =>
-      computeTotals({
-        deals,
-        lines,
-        mode,
-        deliveryFee: feePending ? null : quote.fee,
-        feePending,
-        coupon,
-        reward: rewardApplied && loyalty ? { rules: loyalty.rules, product: loyalty.rewardProduct } : null,
-        guest: store.loggedIn === false,
-        returning: store.returning === true,
-        usedCoupons: store.usedCoupons,
-        payment,
-      }),
-    [deals, lines, mode, payment, quote.fee, feePending, coupon, rewardApplied, loyalty, store.loggedIn, store.returning, store.usedCoupons],
-  );
+  const totals = useMemo(() => computeTotals({ ...bag, reward: rewardApplied ? withReward : null }), [bag, rewardApplied, withReward]);
 
   const write = useCallback(
     (fn: (c: StoredCart) => StoredCart) => {

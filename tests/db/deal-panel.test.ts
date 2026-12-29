@@ -74,6 +74,17 @@ async function save(over: Record<string, string> = {}) {
 const deals = () => db.storeDeal.findMany({ where: { storeId }, orderBy: { createdAt: "asc" } });
 
 describe("a dona da loja", () => {
+  it("criou uma que nenhum cliente vê: não diz que está no ar", async () => {
+    await db.store.update({ where: { id: storeId }, data: { deliveryAvailable: false } });
+    expect(await save({ scope: "ALL", discountType: "DELIVERY", discountValue: "" })).toBe("/painel/promocoes?salvo=escondida");
+    await db.store.update({ where: { id: storeId }, data: { deliveryAvailable: true } });
+    await db.product.updateMany({ where: { storeId, section: "Pizza" }, data: { available: false } });
+    expect(await save()).toBe("/painel/promocoes?salvo=escondida");
+    await db.product.updateMany({ where: { storeId, section: "Pizza" }, data: { available: true } });
+    expect(await save()).toBe("/painel/promocoes?salvo=nova");
+    await db.storeDeal.deleteMany({ where: { storeId } });
+  });
+
   it("cria, edita, pausa, liga e apaga", async () => {
     expect(await save()).toBe("/painel/promocoes?salvo=nova");
     const [d] = await deals();

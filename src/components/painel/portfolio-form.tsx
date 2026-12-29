@@ -10,6 +10,7 @@ import { DraftNotice } from "@/components/ui/draft-notice";
 import { useFormDraft } from "@/components/ui/use-draft";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { FormSection, PendingButton, useActionForm, useHiddenInputValue } from "@/components/painel/fields";
+import { OpenedMark } from "@/components/painel/opened-mark";
 import { PhotoListInput } from "@/components/painel/photo-list-input";
 import { savePortfolioItem } from "@/app/painel/trabalhos/actions";
 import { PORTFOLIO_MAX_PHOTOS, type PortfolioKind } from "@/lib/portfolio";
@@ -38,6 +39,7 @@ const PHOTO_TEXT: Record<PortfolioKind, string> = {
 /** Formulário de um trabalho realizado (criar ou editar) */
 export function PortfolioForm({
   item,
+  opened,
   products,
   health,
   isService,
@@ -45,6 +47,8 @@ export function PortfolioForm({
   storeSlug,
 }: {
   item?: PortfolioFormItem;
+  /** trabalho salvo: como ele estava quando a tela abriu (openedMark) */
+  opened?: string;
   products: { id: string; name: string }[];
   /** loja de saúde: só galeria */
   health: boolean;
@@ -112,6 +116,7 @@ export function PortfolioForm({
       noValidate
     >
       {item && <input type="hidden" name="id" value={item.id} />}
+      <OpenedMark value={opened} />
       <input type="hidden" name="kind" value={kind} />
       <DraftNotice show={draft.restored} onDiscard={draft.discard} />
 

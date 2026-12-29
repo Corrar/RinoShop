@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import { orderLimits } from "@/lib/order-limits";
+import { weekdayOf } from "@/lib/calendar-grid";
 import { rateLimitStoreKey } from "@/lib/rate-limit";
 import { slotDay } from "@/lib/preferred-slot";
 import { MAX_OPEN_SLOTS } from "@/lib/slot-change";
@@ -306,6 +307,43 @@ describe("remarcar", () => {
     const no = await call(`?t=${o.token}`);
     expect(no.status).toBe(409);
     expect(await no.json()).toMatchObject({ days: [], error: "Para trocar o horário, fale com a loja pelo WhatsApp." });
+  });
+  it("promoção do dia: só troca para quando ela vale, e a lista já vem assim", async () => {
+    const deal = await db.storeDeal.create({ data: { storeId, title: "Dia fraco", days: [weekdayOf(DAY)], sections: [], minQty: 1, discountType: "PERCENT", discountValue: 50 }, select: { id: true } });
+    try {
+      const o = await book(`${DAY}|09:00`);
+      const paid = { total: 2000, discount: 2000, dealId: deal.id };
+      expect(await row(o.id)).toMatchObject(paid);
+      await expect(move(o, `${NEXT}|14:00`)).rejects.toThrow("A promoção deste pedido não vale nesse dia ou horário. Escolha outro ou fale com a loja.");
+      expect(await row(o.id)).toMatchObject({ ...paid, preferredSlot: `${DAY}|09:00`, slotMoves: 0 });
+      const times = async () => {
+        const res = await GET(new NextRequest(`http://localhost/api/pedido/${o.id}/horarios?t=${o.token}`), { params: Promise.resolve({ id: o.id }) });
+        const { days, dealOnly } = (await res.json()) as { days: { day: string; times: string[] }[]; dealOnly?: boolean };
+        return { dealOnly, day: days.find((d) => d.day === DAY)!.times.length, next: days.find((d) => d.day === NEXT)!.times.length };
+      };
+      expect(await times()).toEqual({ dealOnly: true, day: expect.any(Number), next: 0 });
+      expect((await times()).day).toBeGreaterThan(0);
+      // no mesmo dia vale, e o desconto continua; pausada depois, o combinado segue
+      await db.storeDeal.update({ where: { id: deal.id }, data: { active: false } });
+      await move(o, `${DAY}|14:00`);
+      expect(await row(o.id)).toMatchObject({ ...paid, preferredSlot: `${DAY}|14:00` });
+      // com horário: fora da faixa não entra
+      await db.storeDeal.update({ where: { id: deal.id }, data: { from: "13:00", to: "16:00" } });
+      await expect(move(o, `${DAY}|16:00`)).rejects.toThrow("promoção");
+      await expect(move(o, `${DAY}|15:30`)).resolves.toBeTruthy();
+      // trocar só quem atende, no mesmo horário, não mexe no dia da promoção
+      await setBooking({ ...auto, pros: [ANA, BIA] });
+      await db.order.update({ where: { id: o.id }, data: { slotMoves: 0, professionalId: "ana", professionalName: "Ana" } });
+      await db.storeDeal.update({ where: { id: deal.id }, data: { days: [weekdayOf(NEXT)] } });
+      await expect(move(o, `${DAY}|15:30`, "bia")).resolves.toBeTruthy();
+      // a loja apagou a promoção: não há o que conferir
+      await db.storeDeal.delete({ where: { id: deal.id } });
+      expect((await times()).dealOnly).toBeUndefined();
+      await move(o, `${NEXT}|14:00`);
+      expect(await row(o.id)).toMatchObject({ total: 2000, preferredSlot: `${NEXT}|14:00` });
+    } finally {
+      await db.storeDeal.deleteMany({ where: { storeId } });
+    }
   });
   it("a ação avisa a loja, o Google e a fila; na loja que confirma na mão, o evento antigo sai do Google", async () => {
     await db.pushSubscription.create({ data: { userId: ownerId, endpoint: `https://fcm.googleapis.com/fcm/send/${TAG}`, p256dh: "k", auth: "a" } });

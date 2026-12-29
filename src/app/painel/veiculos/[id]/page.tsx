@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { phone } from "@/lib/format";
+import { openedMark } from "@/lib/opened-mark";
 import { vehicleTitle } from "@/lib/vehicles";
 import { BigHeader } from "@/components/painel/surface";
 import { VehicleForm } from "@/components/painel/vehicle-form";
@@ -18,7 +19,7 @@ export default async function EditVehiclePage(props: PageProps<"/painel/veiculos
   return (
     <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-6">
       <BigHeader eyebrow="Veículos" title="Editar veículo" description={vehicleTitle(row)} />
-      <VehicleForm item={toFormItem(row)} storePhone={store.whatsapp ? (phone(store.whatsapp) ?? "") : ""} storeSlug={store.slug} />
+      <VehicleForm item={toFormItem(row)} opened={openedMark("vehicle", row)} storePhone={store.whatsapp ? (phone(store.whatsapp) ?? "") : ""} storeSlug={store.slug} />
     </div>
   );
 }

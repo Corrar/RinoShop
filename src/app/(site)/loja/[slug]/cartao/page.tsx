@@ -111,7 +111,7 @@ export default async function StoreCardPage(props: PageProps<"/loja/[slug]/carta
           <Link href={storeHref} className={buttonClass("ink", "lg", "h-14 w-full text-[16px] font-semibold")}>
             {state.rewards > 0 ? "Usar meu prêmio" : isStaff ? "Ver a loja" : "Pedir e juntar selos"}
           </Link>
-          {!isOwner && !isStaff && <p className="px-2 text-center text-[13px] leading-snug text-fg-2">O cartão já é seu. Ele aparece aqui, na página da loja e no seu Perfil depois do primeiro selo.</p>}
+          {!isOwner && !isStaff && <p className="px-2 text-center text-[13px] leading-snug text-fg-2">{state.stamps > 0 || state.rewards > 0 ? "O cartão está no seu Perfil e na página da loja." : "O cartão já é seu. Ele aparece aqui, na página da loja e no seu Perfil depois do primeiro selo."}</p>}
         </div>
       )}
     </div>

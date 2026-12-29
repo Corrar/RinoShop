@@ -1,7 +1,7 @@
 import { addDays, weekdayOf } from "./calendar-grid";
 import { money } from "./format";
 import { parseHours, zonedClock } from "./hours";
-import { parseSlot, slotDay } from "./preferred-slot";
+import { PERIOD_HOURS, parseSlot, periodOver, slotDay } from "./preferred-slot";
 import { slotInstant } from "./scheduled-order";
 import { DEFAULT_ZONE, type StoreZone } from "./store-zone";
 import { normalize } from "./utils";
@@ -154,7 +154,7 @@ export function parseDeal(r: Omit<Deal, Loose> & { [K in Loose]: K extends "disc
   const buy = r.discountType === "BUY";
   // jeito de levar que este código não conhece: não vira preço nem brinde, só deixa de descontar
   const known = !buy || (GET_KINDS as readonly string[]).includes(r.getKind);
-  const payWith = PAYS.filter((p) => strings(r.payWith).includes(p));
+  const payWith = parsePayWith(r.payWith);
   const broken =
     torn(r.sections) || torn(r.productIds) || (buy && (torn(r.getSections) || torn(r.getProductIds))) ||
     // sem o campo é linha guardada antes de ele existir: não tem condição
@@ -202,6 +202,8 @@ export function dealWorks(d: Deal): boolean {
 
 /* ------------------------------ pagar e receber ----------------------------- */
 
+/** As formas de pagamento da promoção, lidas do banco; vazio = qualquer uma */
+export const parsePayWith = (v: unknown): PaymentMethod[] => PAYS.filter((p) => strings(v).includes(p));
 /** O que da forma de pagar e de receber ainda não bate com a promoção (vazio = nada; `how` ausente = não confere) */
 export function dealAsks(d: Pick<Deal, "payWith" | "receive">, how?: DealHow): ("payment" | "receive")[] {
   if (!how) return [];
@@ -229,10 +231,11 @@ function lateClose(openingHours: string | null | undefined, weekday: number): nu
  * Vale neste momento, no relógio da loja? Quem fecha depois da meia-noite termina o dia quando fecha:
  * a promoção de sábado ainda vale à 00:15 de domingo se a loja que abriu no sábado segue aberta.
  */
-export function dealLive(d: Deal, at: Date, tz: StoreZone = DEFAULT_ZONE, openingHours?: string | null): boolean {
-  const day = slotDay(at, 0, tz);
+export const dealLive = (d: Deal, at: Date, tz: StoreZone = DEFAULT_ZONE, openingHours?: string | null): boolean => liveAt(d, slotDay(at, 0, tz), zonedClock(at, tz).minutes, openingHours);
+
+/** O mesmo, já no relógio da loja: o dia ("AAAA-MM-DD") e os minutos dele */
+function liveAt(d: Deal, day: string, minutes: number, openingHours?: string | null): boolean {
   const before = addDays(day, -1);
-  const { minutes } = zonedClock(at, tz);
   const [a, b] = [min(d.from), min(d.to)];
   const allDay = a === b;
   const end = allDay ? 1440 : b > a ? b : b + 1440;
@@ -249,6 +252,23 @@ export function dealMoment(slot: string | null | undefined, now: Date, tz: Store
   const s = parseSlot(slot);
   if (!s) return now;
   return s.time ? slotInstant(slot, tz)! : slotDay(now, 0, tz) === s.day ? now : slotInstant(`${s.day}|12:00`, tz)!;
+}
+
+/**
+ * Vale para o pedido marcado neste horário? É a regra da sacola, do envio e da troca de horário. Atendimento por período
+ * não tem hora certa: vale quando a faixa da promoção cruza a do período escolhido (hoje, só o que ainda resta dele).
+ */
+export function dealLiveFor(d: Deal, slot: string | null | undefined, now: Date, tz: StoreZone = DEFAULT_ZONE, openingHours?: string | null): boolean {
+  const s = parseSlot(slot);
+  // a hora marcada já é a do relógio da loja. A lista de remarcar confere milhares delas: não passa pelo fuso
+  if (s?.time) return liveAt(d, s.day, min(s.time), openingHours);
+  if (!s?.period || periodOver(s.day, s.period, now, tz)) return dealLive(d, dealMoment(slot, now, tz), tz, openingHours);
+  if (!onDay(d, s.day)) return false;
+  const [open, close] = PERIOD_HOURS[s.period].map((h) => h * 60);
+  const start = s.day === slotDay(now, 0, tz) ? Math.max(open, zonedClock(now, tz).minutes) : open;
+  const [a, b] = [min(d.from), min(d.to)];
+  // o dia todo, ou até depois da meia-noite: neste dia vai até o fim
+  return a === b || (a < close && (b > a ? b : 1440) > start);
 }
 
 /** O próximo dia em que ela vale, contando hoje ("AAAA-MM-DD"); null = acabou */

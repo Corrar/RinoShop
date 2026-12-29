@@ -11,7 +11,7 @@ export function useMoveTimes(orderId: string, token: string | null, professional
   /** undefined = ninguém escolheu ainda: vale quem atende hoje */
   const [pro, setPro] = useState<string | null | undefined>(undefined);
   const [tick, setTick] = useState(0);
-  const [data, setData] = useState<{ req: string; pros: TimePro[]; days: TimeDay[]; auto: boolean } | null>(null);
+  const [data, setData] = useState<{ req: string; pros: TimePro[]; days: TimeDay[]; auto: boolean; dealOnly: boolean } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   /** não dá mais para remarcar: o motivo, já escrito pelo servidor */
   const [blocked, setBlocked] = useState<string | null>(null);
@@ -29,7 +29,7 @@ export function useMoveTimes(orderId: string, token: string | null, professional
     const query = new URLSearchParams({ ...(token ? { t: token } : {}), ...(asked ? { pro: asked } : {}) });
     fetch(`/api/pedido/${orderId}/horarios?${query}`, { cache: "no-store", signal: ctrl.signal })
       .then(async (r) => {
-        const d = (await r.json()) as { pros: TimePro[]; days: TimeDay[]; auto?: boolean; error?: string };
+        const d = (await r.json()) as { pros: TimePro[]; days: TimeDay[]; auto?: boolean; dealOnly?: boolean; error?: string };
         if (!alive) return;
         if (r.status === 404 || r.status === 409) return setBlocked(d.error ?? "Não dá mais para remarcar por aqui. Fale com a loja.");
         if (!r.ok) return setFailed(req);
@@ -37,7 +37,7 @@ export function useMoveTimes(orderId: string, token: string | null, professional
         if (mine) return setPro(mine);
         // saiu da agenda da loja com a folha aberta
         if (asked && !d.pros.some((p) => p.id === asked)) return setPro(null);
-        setData({ req, pros: d.pros, days: d.days, auto: d.auto === true });
+        setData({ req, pros: d.pros, days: d.days, auto: d.auto === true, dealOnly: d.dealOnly === true });
       })
       .catch(() => {
         if (alive) setFailed(req);
@@ -57,6 +57,8 @@ export function useMoveTimes(orderId: string, token: string | null, professional
     pros: data?.pros ?? [],
     /** a troca já entra confirmada (senão, a loja confirma o novo horário) */
     auto: data?.auto ?? false,
+    /** só aparecem os horários em que a promoção do pedido vale */
+    dealOnly: data?.dealOnly ?? false,
     /** null = buscando ou falhou; trocando de profissional, os de antes ficam na tela até chegar os novos */
     days: broken ? null : (data?.days ?? null),
     loading: !broken && data?.req !== req,

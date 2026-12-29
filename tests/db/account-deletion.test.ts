@@ -122,6 +122,25 @@ describe("eraseAccount", () => {
     expect((await db.order.findUniqueOrThrow({ where: { id: o.id } })).whatsappTo).toBeNull();
   });
 
+  it("cliente: o bairro da entrega e o motivo escrito pela loja também saem; quem cancelou continua no pedido", async () => {
+    const owner = await newUser("MERCHANT");
+    const store = await newStore(owner.id);
+    const u = await newUser();
+    const cancelled = async (userId: string | null, cancelledBy: "STORE" | "CUSTOMER", cancelReason: string) => {
+      const { id } = await newOrder(store.id, userId);
+      await db.order.update({ where: { id }, data: { status: "CANCELLED", neighborhood: "Vila Nova", cancelledBy, cancelReason } });
+      return id;
+    };
+    const byStore = await cancelled(u.id, "STORE", "Fulana pediu para cancelar");
+    const byCustomer = await cancelled(u.id, "CUSTOMER", "Cancelado pelo cliente");
+    const other = await cancelled(null, "STORE", "Sem entregador");
+    expect((await eraseAccount(u.id)).ok).toBe(true);
+    const read = (id: string) => db.order.findUniqueOrThrow({ where: { id }, select: { neighborhood: true, cancelledBy: true, cancelReason: true } });
+    expect(await read(byStore)).toEqual({ neighborhood: "", cancelledBy: "STORE", cancelReason: null });
+    expect(await read(byCustomer)).toEqual({ neighborhood: "", cancelledBy: "CUSTOMER", cancelReason: "Cancelado pelo cliente" });
+    expect(await read(other)).toEqual({ neighborhood: "Vila Nova", cancelledBy: "STORE", cancelReason: "Sem entregador" });
+  });
+
   it("os avisos de produto e de sacola dos aparelhos da pessoa somem; os de outro aparelho ficam", async () => {
     const owner = await newUser("MERCHANT");
     const store = await newStore(owner.id);

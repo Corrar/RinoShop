@@ -40,6 +40,8 @@ type QueryTerm = {
   stem: string;
   /** token do índice → qualidade (0..1), já incluindo sinônimos */
   matches: Map<string, number>;
+  /** palavra completa de até 3 letras: "bar" é bar, não o começo de "barbearia" */
+  short: boolean;
 };
 
 function expandTerm(idx: SearchIndex, raw: string): QueryTerm {
@@ -48,24 +50,29 @@ function expandTerm(idx: SearchIndex, raw: string): QueryTerm {
   const put = (tok: string, q: number) => {
     if (q > (matches.get(tok) ?? 0)) matches.set(tok, q);
   };
+  // palavra que existe inteira nas lojas, ou que o app conhece, está completa e escrita certo
+  const known = idx.vocabSet.has(s) || SYNONYMS.has(s);
+  const short = known && s.length <= 3;
   for (const tok of idx.vocab) {
     const q = termQuality(s, tok);
-    if (q > 0) put(tok, q);
+    if (q > 0) put(tok, short && tok !== s ? q / 2 : q);
   }
-  // sinônimos: da chave exata ou de uma chave "quase igual" (erro de digitação)
+  // sinônimos: da chave exata ou, se a palavra é desconhecida, de uma chave "quase igual" (erro de digitação)
   const alts = new Map<string, number>();
   for (const [key, list] of SYNONYMS) {
-    const q = key === s ? 1 : termQuality(s, key);
+    const q = key === s ? 1 : known ? 0 : termQuality(s, key);
     if (q < 0.7) continue;
     for (const alt of list) alts.set(alt, Math.max(alts.get(alt) ?? 0, q * 0.72));
   }
   for (const [alt, weight] of alts) {
     if (idx.vocabSet.has(alt)) put(alt, weight);
+    // sinônimo curto vale só como palavra inteira: "bar" não é o começo de "barba"
+    if (alt.length < 4) continue;
     for (const tok of idx.vocab) {
       if (tok !== alt && tok.length > alt.length && tok.startsWith(alt)) put(tok, weight * 0.85);
     }
   }
-  return { raw, stem: s, matches };
+  return { raw, stem: s, matches, short };
 }
 
 type FieldHit = { score: number; label: FieldLabel; hits: string[] };
@@ -93,8 +100,8 @@ function scoreFields(fields: Field[], term: QueryTerm): { score: number; best: F
   return { score: best ? best.score + 0.25 * second : 0, best, hits };
 }
 
-/** Mesma família: "veterinária" e "veterinário", "costureira" e "costura". "chaveiro" e "chuveiro" não são. */
-const sameFamily = (a: string, b: string) => a.length >= 5 && a.slice(0, 5) === b.slice(0, 5);
+/** Mesma família: "veterinária" e "veterinário", "costureira" e "costura". "chaveiro" e "chuveiro", "médico" e "medicamento" não são. */
+const sameFamily = (a: string, b: string) => a.length >= 5 && a.slice(0, 5) === b.slice(0, 5) && Math.abs(a.length - b.length) <= 4;
 
 /** De onde veio o acerto: ramo da loja, item à venda, bairro, carona (palavra de outro ramo) ou nada */
 type Evidence = "kind" | "item" | "place" | "ride" | "none";
@@ -103,9 +110,9 @@ function evidenceOf(doc: StoreDoc, t: QueryTerm): Evidence {
   // "centro" é o bairro, mesmo em quem se chama Mercado Centro
   if (doc.fields.some((f) => f.label === "hood" && f.tokens.includes(t.stem))) return "place";
   // palavra que existe na busca foi escrita certo: "chaveiro" não é erro de digitação de "chuveiro"
-  const known = t.matches.get(t.stem) === 1;
+  const known = t.short || t.matches.get(t.stem) === 1;
   const alts = SYNONYMS.get(t.stem) ?? [];
-  const near = (tok: string) => tok.startsWith(t.stem) || t.stem.startsWith(tok);
+  const near = (tok: string) => (t.short ? tok === t.stem : tok.startsWith(t.stem)) || t.stem.startsWith(tok);
   const hit = (tok: string) => {
     if (!t.matches.has(tok)) return false;
     if (near(tok)) return true;
@@ -125,14 +132,16 @@ function evidenceOf(doc: StoreDoc, t: QueryTerm): Evidence {
   return labels.has("keywords") ? "ride" : "none";
 }
 
+/** "serviço de chaveiro": o que importa é o chaveiro */
+const mainTerms = (terms: QueryTerm[]) => (terms.length > 1 ? terms.filter((t) => t.stem !== "servico") : terms);
+
 /**
  * A loja é mesmo o que a pessoa procurou? Na dúvida, sim. Só não é quando veio de carona numa categoria
  * que mistura ramos (chaveiro → engenheiro, os dois em Serviços) ou quando a busca é um tipo de loja e
  * ela só vende o item (pizzaria → pastelaria que tem pizza).
  */
 function fitsQuery(doc: StoreDoc, terms: QueryTerm[]): boolean {
-  // "serviço de chaveiro": o que importa é o chaveiro
-  const main = terms.length > 1 ? terms.filter((t) => t.stem !== "servico") : terms;
+  const main = mainTerms(terms);
   const found = main.map((t) => evidenceOf(doc, t));
   // um dos ramos pedidos já basta: "frete e mudança", "pizza e hambúrguer"
   if (found.includes("kind")) return true;
@@ -143,6 +152,9 @@ function fitsQuery(doc: StoreDoc, terms: QueryTerm[]): boolean {
   if (found.some((e, i) => e === "ride" || (e === "item" && shop(main[i])))) return false;
   return found.includes("item");
 }
+
+/** Anúncio de topo: a loja é do ramo procurado ou vende o item ("apareça primeiro quando buscarem pelo que você vende") */
+const sellsQuery = (doc: StoreDoc, terms: QueryTerm[]) => fitsQuery(doc, terms) || mainTerms(terms).some((t) => evidenceOf(doc, t) === "item");
 
 const MATCH_MIN = 1.5; // pontuação mínima para um termo contar como "encontrado"
 
@@ -372,10 +384,11 @@ function runSearch(idx: SearchIndex, query: string, opts: SearchOptions, now: Da
     return b.coverage - a.coverage || b.rel - a.rel;
   });
 
-  // patrocinados (SEARCH_TOP) que casaram com a busca vão para o topo: todos, porque cada vaga foi paga
+  // patrocinados (SEARCH_TOP) que vendem o que a pessoa procurou vão para o topo: todos, porque cada vaga foi paga.
+  // Quem casou só de raspão fica no lugar dele, sem a marca de patrocinado
   const sponsoredIds = new Set<string>();
   if (n > 0 && sort === "relevancia") {
-    const pinned = list.filter((s) => idx.sponsored.has(s.card.id) && s.coverage >= 0.5);
+    const pinned = list.filter((s) => idx.sponsored.has(s.card.id) && s.coverage >= 0.5 && sellsQuery(s.doc, terms));
     pinned.forEach((s) => sponsoredIds.add(s.card.id));
     list = [...pinned, ...list.filter((s) => !sponsoredIds.has(s.card.id))];
   }
@@ -450,7 +463,7 @@ function correctQuery(idx: SearchIndex, query: string): string | null {
   const words = normalize(query).split(" ").filter(Boolean);
   let changed = false;
   const out = words.map((w) => {
-    if (!kept.has(w) || w.length < 3 || STOPWORDS.has(w) || /\d/.test(w) || idx.words.has(w) || idx.vocabSet.has(stem(w))) return w;
+    if (!kept.has(w) || w.length < 3 || STOPWORDS.has(w) || /\d/.test(w) || idx.words.has(w) || idx.vocabSet.has(stem(w)) || SYNONYMS.has(stem(w))) return w;
     const max = Math.max(1, maxTypos(w.length));
     let best: { word: string; dist: number; freq: number } | null = null;
     for (const [cand, freq] of idx.words) {
