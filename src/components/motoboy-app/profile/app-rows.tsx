@@ -1,4 +1,4 @@
-import { CircleHelp, LogOut, ShieldCheck, Store, UserRound } from "lucide-react";
+import { BookOpen, CircleHelp, LogOut, ShieldCheck, Store, UserRound } from "lucide-react";
 import { logout } from "@/app/(auth)/actions";
 import { GroupLabel } from "@/components/motoboy/ui";
 import { ThemePicker } from "@/components/theme/theme-picker";
@@ -13,6 +13,7 @@ export function AppRows({ supportPhone, supportEmail }: { supportPhone: string; 
       <GroupLabel>App e conta</GroupLabel>
       <div className={list}>
         <ThemePicker />
+        <Row href="/motoboy/ajuda" icon={<BookOpen />} title="Como usar o app" hint="Pedidos, código, dinheiro e avisos" />
         <Row href={help} icon={<CircleHelp />} title="Falar com o Vitraa" hint="Dúvida ou problema no app" />
         <Row href="/perfil" icon={<UserRound />} title="Minha conta" hint="Nome, senha e exclusão da conta" />
         <Row href="/privacidade" icon={<ShieldCheck />} title="Privacidade" />

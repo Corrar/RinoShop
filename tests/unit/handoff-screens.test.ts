@@ -87,7 +87,11 @@ describe("entregador", () => {
   });
 
   it("no preparo, ou pedido de antes do código: só o botão", () => {
-    for (const more of [{ status: "ACCEPTED" }, { handoff: null }] as Partial<Delivery>[]) expect(card(more)).not.toContain("<input");
+    expect(card({})).toContain("data-codigo");
+    for (const more of [{ status: "ACCEPTED" }, { handoff: null }] as Partial<Delivery>[]) expect(card(more)).not.toContain("data-codigo");
+    // na coleta, os únicos campos são as caixas de conferir os itens
+    expect(card({ status: "ACCEPTED" }).match(/<input(?![^>]*type="checkbox")/g)).toBeNull();
+    expect(card({ handoff: null })).not.toContain("<input");
     expect(plain(card({ handoff: null }))).toContain("Marcar como entregue");
   });
 

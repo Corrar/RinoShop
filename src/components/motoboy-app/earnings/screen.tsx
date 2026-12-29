@@ -10,6 +10,7 @@ import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { list, Row } from "@/components/motoboy-app/profile/rows";
 import { toast } from "@/components/ui/toast";
+import { DayChart } from "./day-chart";
 import { EntryWindow, type EntryStart } from "./entry-window";
 import { sendMonthFile } from "./month-file";
 import { periodHref } from "./links";
@@ -70,6 +71,8 @@ export function EarningsScreen({ view: v, network, cashCents = 0 }: { view: Earn
         </dl>
         {spent.length > 0 && <p className="mt-1.5 text-[12.5px] leading-snug text-fg-2">{spent.map((k) => `${ENTRY_KINDS[k]} ${money(v.byKind[k])}`).join(", ")}</p>}
       </section>
+
+      <DayChart key={`${v.period}-${from}`} view={v} />
 
       {(network || v.dueCents > 0 || v.toSettle > 0) && <Due view={v} />}
 

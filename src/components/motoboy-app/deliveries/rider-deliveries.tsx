@@ -24,12 +24,14 @@ import { runAction } from "@/lib/safe-action";
 import { takeUrlParam } from "@/lib/url-param";
 import { cn, mapsLink, whatsappLink } from "@/lib/utils";
 import { doneOf, emptyOf, flatten, focusOf, moveStop, numbersOf, offersOf, pinsOf, placeOf, stepOf, stopsOf, summary } from "./board";
+import { BreakCard } from "./break-card";
 import { readBoard } from "./live";
 import { CardWay, LiveMap, OfferWay, useLeft } from "./live-map";
 import { MapTop } from "./map-top";
 import { OfferCard } from "./offer-card";
 import { orderStore } from "./order-store";
 import { RideFoot, RideHead } from "./ride-card";
+import { useOfferSound } from "./use-offer-sound";
 import { useRide } from "./use-ride";
 import { browserRouter } from "./route";
 
@@ -125,6 +127,7 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId }: { board:
   const done = doneOf(board);
   // chegou pedido com a pessoa lá embaixo na lista: avisa, sem tirar a tela do lugar (pode estar digitando o código)
   const offerIds = offers.map((x) => x.d.id).join();
+  useOfferSound(offerIds, ride);
   const seen = useRef(offerIds);
   useEffect(() => {
     const fresh = offerIds.split(",").some((id) => id && !seen.current.split(",").includes(id));
@@ -210,6 +213,8 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId }: { board:
                   </div>
                 ))}
 
+                {board.pause && <BreakCard pause={board.pause} onChanged={reload} />}
+
                 {gone && <Note tone="plain">{gone}</Note>}
 
                 {top.map(dayCard)}
@@ -289,6 +294,7 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId }: { board:
                     </ul>
                   </details>
                 )}
+                {!board.pause && board.stores.length > 0 && <BreakCard pause={null} onChanged={reload} />}
                 <InstallRider className="mt-0!" />
               </div>
               <EmergencyButton className={cn(!ride && "bg-card! shadow-float")} />
