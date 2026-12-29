@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, refresh: () => {}, back: () => {} }) }));
-vi.mock("@/app/painel/assistente/actions", () => ({ addGuideItems: vi.fn() }));
+vi.mock("@/app/painel/assistente/actions", () => ({ addGuideItems: vi.fn(), turnOnGuideService: vi.fn() }));
+vi.mock("@/app/painel/assistente/review-actions", () => ({ turnOffOnRequest: vi.fn(), undoOffOnRequest: vi.fn() }));
 
 import { DoneView } from "@/components/painel/guide/done";
 import { StoreGuide } from "@/components/painel/guide/guide";
@@ -21,7 +22,7 @@ const none = () => {};
 const place = { photoReading: true, vehicles: false, service: true };
 const item = (o: Partial<GuideItem> = {}): GuideItem => ({
   id: "a", name: "Fatia de bolo", description: "", section: "Bolos", why: "Fatia tem preço certo.", fix: { mode: "fixed" },
-  asks: [{ key: "price", label: "Qual é o preço de uma fatia?", kind: "money", required: true }], minutes: null, leadDays: null, exists: false, ...o,
+  asks: [{ key: "price", label: "Qual é o preço de uma fatia?", kind: "money", required: true }], minutes: null, leadDays: null, exists: false, existsId: null, ...o,
 });
 const plan = (o: Partial<GuidePlan> = {}): GuidePlan => ({ heard: "Você faz bolos por encomenda e vende fatias na sexta.", lead: "items", advice: "Cadastre a fatia com preço fixo.", asks: [], items: [item()], works: [], steps: [], asService: null, source: "ai", ...o });
 const state = (o: Partial<GuidePlan> = {}, more: Partial<GuideState> = {}): GuideState => ({ ...takePlan({ ...START, story: "faço bolo" }, { story: "faço bolo", turns: [] }, plan(o)), ...more });
@@ -33,7 +34,7 @@ describe("contar", () => {
   it("título, campo, exemplos do ramo, microfone e um botão", () => {
     const html = tell();
     const t = text(html);
-    for (const x of ["Conte o que você faz", "Bolo e fatia", "microfone do teclado", "Montar para mim"]) expect(t, x).toContain(x);
+    for (const x of ["Como posso ajudar?", "Conte o que você vende, tire uma dúvida ou peça ajuda.", "Bolo e fatia", "microfone do teclado", "Enviar"]) expect(t, x).toContain(x);
     expect(html).toMatch(/<textarea[^>]*maxLength="1200"/i);
     expect(html).not.toContain("—");
   });
@@ -47,7 +48,7 @@ describe("contar", () => {
   it("esperando: diz o que está fazendo, mostra o que a pessoa contou e deixa cancelar", () => {
     const html = tell({ story: "faço bolo de pote", waiting: true });
     expect(html).toMatch(/role="status"/);
-    for (const x of ["Lendo o que você contou", "faço bolo de pote", "Cancelar"]) expect(text(html)).toContain(x);
+    for (const x of ["Lendo o que você escreveu", "faço bolo de pote", "Cancelar"]) expect(text(html)).toContain(x);
     expect(text(html)).not.toMatch(/\d+ ?%/);
   });
   it("erro: a mensagem e tentar de novo, só quando adianta", () => {
@@ -88,7 +89,8 @@ describe("sugestão", () => {
     expect(view(state({ asks }, { replies: { q: { text: "Sim", own: false } } }))).toMatch(/aria-pressed="true"[^>]*>Sim/);
   });
   it("item que já existe: dito, desmarcado e sem campos", () => {
-    const html = view(state({ items: [item({ exists: true, name: "Torta" })] }));
+    const html = view(state({ items: [item({ exists: true, existsId: "p9", name: "Torta" })] }));
+    expect(html).toMatch(/<a[^>]*href="\/painel\/produtos\/p9"[^>]*>Editar/);
     expect(text(html)).toMatch(/Torta[\s\S]*Já está na sua loja/);
     expect(html).not.toContain('id="guia-a-price"');
     expect(html).not.toMatch(/role="checkbox"/);
@@ -98,11 +100,14 @@ describe("sugestão", () => {
     expect(view({ ...s, edits: { a: { ...s.edits.a, on: false } } })).not.toContain('id="guia-a-price"');
   });
   it("trabalhos primeiro: as ideias do que fotografar vêm antes dos itens", () => {
-    const s = state({ lead: "works", works: [{ title: "Bolo de 3 andares", kind: "GALLERY", tip: "Fotografe perto da janela." }, { title: "Sala pintada", kind: "BEFORE_AFTER", tip: "O mesmo canto, antes e depois." }] });
+    const s = state({ lead: "works", works: [{ title: "Bolo de 3 andares", kind: "GALLERY", tip: "Fotografe perto da janela.", shots: ["O bolo inteiro", "De perto, com a mão que faz"], text: "Bolo de festa." }, { title: "Sala pintada", kind: "BEFORE_AFTER", tip: "O mesmo canto, antes e depois.", shots: [], text: "" }] });
     const html = view(s);
     const t = text(html);
     expect(t.indexOf("Bolo de 3 andares")).toBeLessThan(t.indexOf("O cliente vê"));
     expect(t).toContain("Fotografe perto da janela.");
+    // as fotos para tirar, e um botão por trabalho, que abre o cadastro
+    for (const x of ["Fotos para tirar", "O bolo inteiro", "De perto, com a mão que faz"]) expect(t, x).toContain(x);
+    expect(t.match(/Mostrar este trabalho/g)).toHaveLength(2);
     expect(html).toContain(`href="${STEP_INFO.works.href}"`);
     const after = text(view(state({ works: s.plan!.works })));
     expect(after.indexOf("Bolo de 3 andares")).toBeGreaterThan(after.indexOf("O cliente vê"));
@@ -144,6 +149,16 @@ describe("sugestão", () => {
     const html = view(state({ source: "rules", items: [item({ fix: { mode: "fixed", price: 1200 }, asks: [] })] }));
     expect(html).toMatch(/id="guia-a-price"[^>]*value="12,00"|value="12,00"[^>]*id="guia-a-price"/);
   });
+  it("preço por tamanho: um campo para cada um, e uma linha para cada um no que o cliente vê", () => {
+    const sizes = item({ name: "Marmita", fix: { mode: "fixed", flavors: { title: "Tamanho", items: [{ name: "Pequena", price: 1500 }, { name: "Grande", price: 2300 }], max: 1 } }, asks: [] });
+    const html = view(state({ items: [sizes] }));
+    expect(text(html)).toMatch(/O cliente vê\|a partir de R\$ 15,00\|Pequena\|R\$ 15,00\|Grande\|R\$ 23,00\|/);
+    expect(text(html)).toContain("Quanto custa cada tamanho?");
+    for (const [id, value] of [["guia-a-opt:pequena", "15,00"], ["guia-a-opt:grande", "23,00"]]) {
+      expect(html).toContain(`for="${id}"`);
+      expect(html).toMatch(new RegExp(`<input[^>]*(id="${id}"[^>]*value="${value}"|value="${value}"[^>]*id="${id}")`));
+    }
+  });
   it("erro no campo certo", () => {
     expect(text(view(state(), { errors: { a: { price: "Coloque o preço.", name: "Dê um nome para este item." } } }))).toMatch(/Dê um nome[\s\S]*Coloque o preço\./);
   });
@@ -173,6 +188,6 @@ describe("barra e pronto", () => {
     expect(text(done({ added: 0, skipped: ["Torta", "Pudim"] }))).toMatch(/já estava/i);
   });
   it("a tela inteira abre no começo, sem aparelho", () => {
-    expect(text(renderToStaticMarkup(createElement(StoreGuide, { storeId: "s", trade: "food", place, publicHref: null, ai: true })))).toContain("Conte o que você faz");
+    expect(text(renderToStaticMarkup(createElement(StoreGuide, { storeId: "s", trade: "food", place, publicHref: null, ai: true, support: "https://exemplo.test" })))).toContain("Como posso ajudar?");
   });
 });

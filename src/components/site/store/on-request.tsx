@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { flushSync } from "react-dom";
 import { ClipboardList, Navigation, Phone } from "lucide-react";
 import { listItems, listMessage, LIST_MAX_ITEMS } from "@/lib/catalog-mode";
 import { whatsappLink } from "@/lib/utils";
@@ -12,15 +13,19 @@ import { track } from "@/components/site/track";
  * "Produtos sob consulta" (mercado, farmácia…): no lugar do catálogo, mostra como perguntar
  * e a caixa "Mande sua lista", que abre o WhatsApp da loja com a lista já escrita.
  * Não cria pedido: é a conversa de sempre, só que mais fácil de começar.
+ * `compact`: a loja já tem o cardápio pronto (menuFirst), e isto vem depois dele, só para quem não achou.
  */
-export function OnRequestPanel({ maps, phone, hasOffers }: { maps: string | null; phone: string | null; hasOffers: boolean }) {
+export function OnRequestPanel({ maps, phone, hasOffers, compact = false }: { maps: string | null; phone: string | null; hasOffers: boolean; compact?: boolean }) {
   const { store } = useStorePage();
   const [list, setList] = useState("");
+  const [open, setOpen] = useState(!compact);
   const listId = useId();
   const count = listItems(list).length;
   const ask = whatsappLink(store.whatsapp, listMessage(store.name, ""));
   const send = whatsappLink(store.whatsapp, listMessage(store.name, list));
   const ping = (refId: string) => track({ storeId: store.id, type: "WHATSAPP_CLICK", source: store.source, refId });
+  // sem nenhum jeito de perguntar, o convite não leva a lugar nenhum
+  if (compact && !ask && !phone) return null;
 
   return (
     <section className="mt-6 sm:mt-8" aria-labelledby="on-request-title">
@@ -31,11 +36,11 @@ export function OnRequestPanel({ maps, phone, hasOffers }: { maps: string | null
           </span>
           <div className="min-w-0">
             <h2 id="on-request-title" className="text-[16px] sm:text-[20px] font-semibold leading-tight text-ink">
-              Produtos sob consulta
+              {compact ? "Não achou o que procura?" : "Produtos sob consulta"}
             </h2>
             <p className="mt-1 text-[13px] sm:text-[14.5px] leading-snug text-fg-2">
-              Esta loja tem muitos itens. Pergunte se tem o que você procura ou passe lá.
-              {hasOffers && " Algumas ofertas estão logo abaixo."}
+              {compact ? "Pergunte para a loja. Ela pode ter mais do que está aqui." : "Esta loja tem muitos itens. Pergunte se tem o que você procura ou passe lá."}
+              {!compact && hasOffers && " Algumas ofertas estão logo abaixo."}
             </p>
           </div>
         </div>
@@ -61,7 +66,20 @@ export function OnRequestPanel({ maps, phone, hasOffers }: { maps: string | null
               <Phone className="size-[17px] sm:size-[18px]" /> Ligar para a loja
             </a>
           )}
-          {maps && (
+          {compact && store.whatsapp && !open && (
+            <button
+              type="button"
+              onClick={() => {
+                // o campo aparece no lugar do botão: o foco vai junto
+                flushSync(() => setOpen(true));
+                document.getElementById(listId)?.focus();
+              }}
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-sunken px-5 text-[14.5px] sm:h-12 sm:px-6 sm:text-[15px] font-semibold text-ink transition-[background-color,transform] hover:bg-raised active:scale-[.97]"
+            >
+              <ClipboardList className="size-[17px] sm:size-[18px]" aria-hidden /> Mandar uma lista
+            </button>
+          )}
+          {maps && !compact && (
             <a
               href={maps}
               target="_blank"
@@ -74,7 +92,7 @@ export function OnRequestPanel({ maps, phone, hasOffers }: { maps: string | null
           )}
         </div>
 
-        {store.whatsapp && (
+        {store.whatsapp && open && (
           <div className="mt-4 border-t border-line pt-3.5 sm:mt-6 sm:pt-5">
             <label htmlFor={listId} className="text-[15px] sm:text-[16px] font-semibold text-ink">
               Mande sua lista

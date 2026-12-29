@@ -8,7 +8,7 @@ import type { GuidePlan, GuideStore, GuideTalk } from "@/lib/store-guide/types";
    O que a pessoa escreveu, mesmo torto, precisa chegar no item. */
 
 const GOODS = ["sweets", "food", "fashion", "retail"];
-const store = (trade: ChargeTrade, over: Partial<GuideStore> = {}): GuideStore => ({ trade, category: "Loja", service: !GOODS.includes(trade), health: trade === "health", sellsVehicles: false, existing: [], sections: [], ...over });
+const store = (trade: ChargeTrade, over: Partial<GuideStore> = {}): GuideStore => ({ trade, category: "Loja", service: !GOODS.includes(trade), health: trade === "health", sellsVehicles: false, existing: [], existingIds: [], sections: [], ...over });
 const talk = (story: string, ...turns: [string, string][]): GuideTalk => ({ story, turns: turns.map(([question, answer]) => ({ question, answer })) });
 const item = (name: string, mode: string, over: Record<string, unknown> = {}) => ({ name, description: "", section: "", why: "O cliente vê e pede.", mode, unit: "", price: "", packs: [], choices: null, minutes: 0, leadDays: 0, ...over });
 const pick = (title: string, items: (string | [string, string])[], max = 1) => ({ title, max, items: items.map((x) => (typeof x === "string" ? { name: x, price: "" } : { name: x[0], price: x[1] })) });
@@ -16,7 +16,7 @@ const packs = (...list: [string, number, string][]) => list.map(([name, units, p
 const raw = (over: Record<string, unknown>) => ({ possible: true, message: "", heard: "Entendi o seu caso.", lead: "items", advice: "Comece pelo que mais sai.", service: "", asks: [], items: [], works: [], steps: [], ...over });
 const run = (t: GuideTalk, s: GuideStore, r: unknown): GuidePlan => {
   const plan = cleanPlan(t, s, r);
-  if (!plan || "nothing" in plan) throw new Error(JSON.stringify(plan));
+  if (!plan || !("items" in plan)) throw new Error(JSON.stringify(plan));
   // todo item sugerido entra na loja com o que já veio escrito
   for (const i of plan.items) {
     const answers = Object.fromEntries(i.asks.filter((a) => a.value == null).map((a) => [a.key, a.kind === "names" ? "Uva, Limão" : "10"]));

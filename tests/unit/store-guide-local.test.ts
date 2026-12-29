@@ -9,12 +9,12 @@ import type { GuideItem, GuidePlan, GuideStore, GuideTalk } from "@/lib/store-gu
 
 const GOODS = ["sweets", "food", "fashion", "retail"];
 const CHARGE_TRADES: ChargeTrade[] = ["sweets", "food", "fashion", "retail", "beauty", "pet", "auto", "install", "health", "project", "photo", "other"];
-const store = (trade: ChargeTrade = "sweets", over: Partial<GuideStore> = {}): GuideStore => ({ trade, category: "Loja", service: !GOODS.includes(trade), health: trade === "health", sellsVehicles: false, existing: [], sections: [], ...over });
+const store = (trade: ChargeTrade = "sweets", over: Partial<GuideStore> = {}): GuideStore => ({ trade, category: "Loja", service: !GOODS.includes(trade), health: trade === "health", sellsVehicles: false, existing: [], existingIds: [], sections: [], ...over });
 const talk = (story: string, ...turns: [string, string][]): GuideTalk => ({ story, turns: turns.map(([question, answer]) => ({ question, answer })) });
 const plan = (story: string, trade: ChargeTrade = "sweets", over: Partial<GuideStore> = {}) => localPlan(talk(story), store(trade, over));
-/** "Bolo: measure kg 60,00", "Brigadeiro: qty 50 100=130,00", "Camiseta: fixed 40,00 [P M]" */
+/** "Bolo: measure kg 60,00", "Brigadeiro: qty 50 100=130,00", "Camiseta: fixed 40,00 [P M]", "Marmita: fixed [Pequena=15,00 Grande=22,00]" */
 const show = (i: GuideItem) =>
-  [`${i.name}:`, i.fix.mode, i.fix.unit, i.fix.price && centsToInput(i.fix.price), ...(i.fix.packs ?? []).map((p) => `${p.units}${p.price ? `=${centsToInput(p.price)}` : ""}`), i.fix.flavors && `[${i.fix.flavors.items.map((f) => f.name).join(" ")}]`].filter(Boolean).join(" ");
+  [`${i.name}:`, i.fix.mode, i.fix.unit, i.fix.price && centsToInput(i.fix.price), ...(i.fix.packs ?? []).map((p) => `${p.units}${p.price ? `=${centsToInput(p.price)}` : ""}`), i.fix.flavors && `[${i.fix.flavors.items.map((f) => f.name + (f.price ? `=${centsToInput(f.price)}` : "")).join(" ")}]`].filter(Boolean).join(" ");
 const items = (p: GuidePlan) => p.items.map(show);
 const steps = (p: GuidePlan) => p.steps.map((s) => s.id);
 
@@ -23,7 +23,7 @@ describe("histórias de cidade pequena, sem IA", () => {
     ["sweets", "Faço bolo de festa com 3 dias de prazo, 60 o kg, e vendo fatia a 12 na sexta", ["Bolo de festa: measure kg 60,00", "Fatia: fixed 12,00"]],
     ["sweets", "Vendo brigadeiro, 130 o cento e 70 o meio cento", ["Brigadeiro: qty 50=70,00 100=130,00"]],
     ["sweets", "cento de coxinha 90 reais, cento de esfiha 95", ["Coxinha: qty 50 100=90,00", "Esfiha: qty 50 100=95,00"]],
-    ["food", "Marmita pequena 15, média 18 e grande 22. Entrego no centro por 5 reais.", ["Marmita pequena: fixed 15,00", "Marmita média: fixed 18,00", "Marmita grande: fixed 22,00"]],
+    ["food", "Marmita pequena 15, média 18 e grande 22. Entrego no centro por 5 reais.", ["Marmita: fixed [Pequena=15,00 Média=18,00 Grande=22,00]"]],
     ["food", "Pizza grande 50 reais, sabores calabresa, frango com catupiry e portuguesa", ["Pizza grande: fixed 50,00 [Calabresa Frango com catupiry Portuguesa]"]],
     ["food", "Tenho um açougue. Vendo picanha 79,90 o kg, linguiça 28 o quilo e frango assado 45", ["Picanha: measure kg 79,90", "Linguiça: measure kg 28,00", "Frango assado: fixed 45,00"]],
     ["beauty", "Sou manicure. Faço pé e mão por 50, unha em gel 120 e leva 1h30", ["Pé e mão: fixed 50,00", "Unha em gel: fixed 120,00"]],
@@ -41,7 +41,7 @@ describe("histórias de cidade pequena, sem IA", () => {
     ["other", "Faço frete a partir de 80 reais e mudança por orçamento", ["Frete: from 80,00", "Mudança: quote"]],
     ["sweets", "- Bolo de cenoura 45\n- Bolo de milho 40\n- Pudim 35", ["Bolo de cenoura: fixed 45,00", "Bolo de milho: fixed 40,00", "Pudim: fixed 35,00"]],
     ["sweets", "Vendo pão de mel 6 reais, trufa 5 reais ou 6 por 25", ["Pão de mel: fixed 6,00", "Trufa: qty 1=5,00 6=25,00"]],
-    ["food", "Açaí 300ml 12 reais, 500ml 16 reais e 700ml 20 reais com adicionais", ["Açaí 300ml: fixed 12,00", "Açaí 500ml: fixed 16,00", "Açaí 700ml: fixed 20,00"]],
+    ["food", "Açaí 300ml 12 reais, 500ml 16 reais e 700ml 20 reais com adicionais", ["Açaí: fixed [300ml=12,00 500ml=16,00 700ml=20,00]"]],
     ["food", "Vendo ovo caipira 15 a dúzia, queijo fresco 35 o quilo e frango caipira 60", ["Ovo caipira: qty 12=15,00", "Queijo fresco: measure kg 35,00", "Frango caipira: fixed 60,00"]],
     ["fashion", "Tenho loja de roupa infantil, vendo conjunto de 50 a 120 reais", ["Conjunto: from 50,00"]],
     ["retail", "Loja de celular: capinha 25, película 20 e carregador 40", ["Capinha: fixed 25,00", "Película: fixed 20,00", "Carregador: fixed 40,00"]],
@@ -51,7 +51,7 @@ describe("histórias de cidade pequena, sem IA", () => {
     ["project", "Sou engenheiro civil, faço projeto estrutural, ART 300 reais, laudo a partir de 500", ["Projeto estrutural: quote", "ART: fixed 300,00", "Laudo: from 500,00"]],
     ["photo", "Ensaio externo 1 hora 15 fotos por 350, casamento a partir de 2.500", ["Ensaio externo: fixed 350,00", "Casamento: from 2500,00"]],
     ["other", "Alugo salão de festa por 600 o dia e cama elástica 150", ["Aluguel de salão de festa: measure diaria 600,00", "Aluguel de cama elástica: fixed 150,00"]],
-    ["other", "Faço frete e mudança em toda a região. Frete pequeno 50, grande 120", ["Mudança: quote", "Frete pequeno: fixed 50,00", "Frete grande: fixed 120,00"]],
+    ["other", "Faço frete e mudança em toda a região. Frete pequeno 50, grande 120", ["Mudança: quote", "Frete: fixed [Pequeno=50,00 Grande=120,00]"]],
     ["other", "Tenho escolinha de futebol, mensalidade 90, treino terça e quinta às 18h, alunos de 6 a 14 anos", []],
     ["food", "Pizza grande 55, média 45 e broto 30. Sabores: calabresa, portuguesa e frango. Borda recheada 8 reais", ["Pizza grande: fixed 55,00 [Calabresa Portuguesa Frango]", "Pizza média: fixed 45,00 [Calabresa Portuguesa Frango]", "Pizza broto: fixed 30,00 [Calabresa Portuguesa Frango]", "Borda recheada: fixed 8,00"]],
     ["food", "Tenho uma hamburgueria. X-salada 24 e batata frita 18. Pão francês 18,90 kg", ["X-salada: fixed 24,00", "Batata frita: fixed 18,00", "Pão francês: measure kg 18,90"]],
@@ -75,7 +75,7 @@ describe("histórias de cidade pequena, sem IA", () => {
 describe("os exemplos da própria tela dão um bom começo", () => {
   const WANT: Record<ChargeTrade, string[][]> = {
     sweets: [["Bolo de festa: measure kg", "Fatia: fixed"], ["Brigadeiro: qty 50 100", "Beijinho: qty 50 100", "Coxinha: qty 50 100"], ["Pão: measure kg", "Salgado: fixed", "Bolo caseiro inteiro: fixed"], ["Mesa de doces: quote"]],
-    food: [["Marmita pequena: fixed", "Marmita média: fixed", "Marmita grande: fixed"], ["Hambúrguer: fixed", "Porção de batata: fixed", "Suco: fixed", "Refrigerante: fixed"], ["Pizza grande: fixed []", "Pizza broto: fixed []"], ["Almoço: from", "Churrasco: from"]],
+    food: [["Marmita: fixed [Pequena Média Grande]"], ["Hambúrguer: fixed", "Porção de batata: fixed", "Suco: fixed", "Refrigerante: fixed"], ["Pizza grande: fixed []", "Pizza broto: fixed []"], ["Almoço: from", "Churrasco para festa: from"]],
     fashion: [["Vestido: fixed [P M G GG]", "Blusa: fixed [P M G GG]", "Calça feminina: fixed [P M G GG]"], ["Tênis: fixed [34 35 36 37 38 39 40 41 42 43 44]", "Sandália: fixed [34 35 36 37 38 39 40 41 42 43 44]", "Chinelo: fixed [34 35 36 37 38 39 40 41 42 43 44]"], ["Barra de calça: from", "Ajuste de vestido: from"], ["Uniforme: quote"]],
     retail: [["Caneca: fixed", "Quadro: fixed", "Cesta de presente: from"], ["Caneca: fixed", "Camiseta: fixed", "Convite: qty 50 100"], ["Cimento: fixed", "Tinta: fixed", "Piso: measure m2", "Fio: measure m"], []],
     beauty: [["Corte: fixed", "Escova: from", "Luzes: from", "Progressiva: from"], ["Corte: fixed", "Barba: fixed", "Corte e barba: fixed"], ["Manicure: fixed", "Pedicure: fixed", "Sobrancelha: fixed", "Pacote de sessões: qty 4"], ["Cabelo: quote", "Maquiagem: quote"]],

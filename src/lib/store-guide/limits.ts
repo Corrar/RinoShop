@@ -16,7 +16,19 @@ export const MAX_GUIDE_WORKS = 4;
 export const MAX_GUIDE_STEPS = 4;
 /** nomes de itens da loja que vão junto, para não repetir */
 export const MAX_GUIDE_KNOWN = 60;
-/** corpo do pedido */
-export const MAX_GUIDE_BODY = 30_000;
+/** descrição de um item da sugestão que volta da tela */
+export const MAX_BEFORE_TEXT = 300;
+/**
+ * Corpo do pedido, em bytes (letra com acento ocupa 2). A maior conversa da tela: história 2,4 mil + 12 rodadas de 1 mil
+ * + 12 itens de 5,5 mil (nome, descrição, seção e 20 sabores de 60 letras com preço) = 80 mil. O resto é folga.
+ */
+export const MAX_GUIDE_BODY = 100_000;
 /** pedidos por hora de cada pessoa, com erro ou sem */
 export const MAX_GUIDE_TRIES = 60;
+/** resposta a uma dúvida, em letras, e quantos assuntos ela aponta */
+export const MAX_REPLY = 420;
+export const MAX_REPLY_TOPICS = 3;
+/** fotos sugeridas por trabalho, letras de cada uma e da legenda */
+export const MAX_SHOTS = 3;
+export const MAX_SHOT = 90;
+export const MAX_WORK_TEXT = 240;

@@ -1,5 +1,5 @@
 import "server-only";
-import { chargeTrade } from "@/lib/charge-mode";
+import { chargeMode, chargeTrade } from "@/lib/charge-mode";
 import { db } from "@/lib/db";
 import { isHealthStore } from "@/lib/portfolio";
 import { storeKindOf } from "@/lib/verticals";
@@ -20,7 +20,7 @@ export async function guideStoreOf(userId: string): Promise<GuideStore | null> {
   if (!store) return null;
   const order = [{ sortOrder: "asc" }, { createdAt: "asc" }] as const;
   const [products, sections] = await Promise.all([
-    db.product.findMany({ where: { storeId: store.id }, orderBy: [...order], take: MAX_GUIDE_KNOWN, select: { name: true } }),
+    db.product.findMany({ where: { storeId: store.id }, orderBy: [...order], take: MAX_GUIDE_KNOWN, select: { id: true, name: true, priceType: true, measure: true, options: true } }),
     db.product.findMany({ where: { storeId: store.id }, orderBy: [...order], distinct: ["section"], take: MAX_GUIDE_KNOWN, select: { section: true } }),
   ]);
   const about = { ...store, categorySlug: store.category.slug };
@@ -32,6 +32,8 @@ export async function guideStoreOf(userId: string): Promise<GuideStore | null> {
     health: isHealthStore({ serviceKind: store.serviceKind, categorySlug: store.category.slug, extraCategorySlug: store.extraCategory?.slug ?? null }),
     sellsVehicles: store.sellsVehicles,
     existing: products.map((p) => p.name),
+    existingIds: products.map((p) => p.id),
+    charges: products.map(chargeMode),
     sections: sections.map((p) => p.section.trim()).filter(Boolean),
   };
 }

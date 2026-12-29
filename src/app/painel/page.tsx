@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { ArrowRight, Banknote, Bike, CalendarClock, Check, ChevronDown, ChevronRight, ClipboardList, Clock, Gift, GraduationCap, ImageOff, Megaphone, PackagePlus, PackageX, QrCode, Star, TicketPercent, UsersRound } from "lucide-react";
+import { ArrowRight, Banknote, Bike, CalendarClock, Check, ChevronDown, ChevronRight, ClipboardList, Clock, Gift, GraduationCap, ImageOff, Megaphone, MessageCircleQuestionMark, PackagePlus, PackageX, QrCode, Star, TicketPercent, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { AcceptingSwitch } from "@/components/painel/accepting-switch";
 import { AlertsCard } from "@/components/painel/alerts-card";
@@ -38,6 +38,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { getSettings } from "@/lib/settings";
 import { publicStoreHref, welcomeKind } from "@/lib/store-live";
 import { missingItems } from "@/lib/store-readiness";
+import { onRequestReady } from "@/lib/store-review/server";
 import { sectionHref } from "@/lib/store-sections";
 import { needsVerification, verificationEnabled, verifyStore } from "@/lib/store-verification/run";
 import { storeZone } from "@/lib/store-zone";
@@ -80,7 +81,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const tz = storeZone(store.state);
   // horário marcado ligado: o Início mostra quem vem agora
   const timed = timeBookingOn(parseBooking(store.booking), store.openingHours);
-  const [today, week, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, vehicleCount, soldOut, noPhoto, devices, pushKey, waitingOrders, bestSellers, quotes, stuck, desk, enrollments, agenda] = await Promise.all([
+  const [today, week, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, vehicleCount, soldOut, noPhoto, devices, pushKey, waitingOrders, bestSellers, quotes, stuck, desk, enrollments, agenda, onRequest] = await Promise.all([
     getStoreToday(store.id, tz, now),
     getDailySeries(store.id, 7, tz),
     getStoreChecklist(store),
@@ -103,6 +104,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     deskDays(store.id, now),
     getEnrollmentDesk(store.id),
     timed ? nextToday(store.id, now, tz) : null,
+    onRequestReady(store),
   ]);
 
   const hours = openState(store.openingHours, now, tz);
@@ -134,6 +136,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     enrollmentId: enrollments.newestEnrollment?.id ?? null,
     noItems: live ? noItems : null,
     unanswered,
+    onRequest: live ? onRequest : 0,
     soldOut,
     stuck,
     // serviço vende sem foto, e os primeiros passos já pedem as fotos
@@ -420,6 +423,7 @@ const ATTENTION_ICON: Record<AttentionKey, ReactNode> = {
   vazia: <PackagePlus />,
   avaliacoes: <Star />,
   parados: <PackageX />,
+  consulta: <MessageCircleQuestionMark />,
   esgotados: <PackageX />,
   pagamento: <Megaphone />,
   fotos: <ImageOff />,

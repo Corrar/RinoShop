@@ -2,7 +2,7 @@ import { GUIDE_LEADS, type GuideReply, type GuideTalk } from "./types";
 
 /** Lado do navegador do Assistente do lojista: pede a sugestão e confere se a resposta tem o formato do plano. */
 
-const FAIL = "Não consegui montar a sugestão agora. Tente de novo.";
+const FAIL = "Não consegui responder agora. Tente de novo.";
 /** um pouco mais que os 45 s da IA na rota */
 const WAIT = 60_000;
 
@@ -12,6 +12,10 @@ function readReply(json: unknown): GuideReply | null {
   if (!json || typeof json !== "object") return null;
   const r = json as Record<string, unknown>;
   if (r.nothing === true) return isText(r.message) && r.message ? { nothing: true, message: r.message } : null;
+  if ("answer" in r) {
+    const good = isText(r.answer) && Array.isArray(r.topics) && r.topics.every(isText) && typeof r.support === "boolean" && (r.source === "ai" || r.source === "rules");
+    return good ? { answer: r.answer as string, topics: r.topics as string[], support: r.support as boolean, source: r.source as "ai" | "rules" } : null;
+  }
   const lists = [r.asks, r.items, r.works, r.steps];
   if (!isText(r.heard) || !isText(r.advice) || !GUIDE_LEADS.some((l) => l === r.lead) || (r.source !== "ai" && r.source !== "rules") || !lists.every(Array.isArray)) return null;
   return json as GuideReply;
@@ -40,7 +44,7 @@ export async function requestGuide(talk: GuideTalk, signal: AbortSignal): Promis
     return { error: isText(said) && said ? said : FAIL };
   } catch {
     if (signal.aborted) return { error: "" };
-    return { error: ctrl.signal.aborted ? "A sugestão demorou demais. Tente de novo." : "Não deu para enviar. Confira a internet e tente de novo." };
+    return { error: ctrl.signal.aborted ? "A resposta demorou demais. Tente de novo." : "Não deu para enviar. Confira a internet e tente de novo." };
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", stop);

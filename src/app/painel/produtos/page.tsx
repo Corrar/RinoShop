@@ -34,6 +34,7 @@ import { SuggestedWorks } from "@/components/painel/suggested-works";
 import { isServiceStore, readyKind, readyMenus, worksFirst } from "@/lib/ready-items";
 import { sectionIds } from "@/lib/section-ids";
 import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
+import { countForSale, menuFirst } from "@/lib/store-review/on-request";
 import { catalogWord, storeKindOf, type StoreKind } from "@/lib/verticals";
 import { parseComboItems, saleView, type SaleView } from "@/lib/combo";
 import { saleText } from "@/lib/sale-hours";
@@ -115,6 +116,9 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
     return s ? `/painel/produtos?${s}` : "/painel/produtos";
   };
 
+  // a mesma conta da página da loja: com itens suficientes, eles vêm antes da caixa de perguntar
+  const extra = store.catalogOnRequest && store.extraCategoryId ? await db.category.findUnique({ where: { id: store.extraCategoryId }, select: { slug: true } }) : null;
+  const itemsFirst = menuFirst({ catalogOnRequest: store.catalogOnRequest, categories: [store.category.slug, extra?.slug] }, countForSale(products));
   const forSale = products.filter((p) => p.available).length - stuck.length;
 
   // adicional cadastrado como produto (cardápio importado, planilha): oferece transformar
@@ -206,7 +210,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
           inline && <SuggestedReady menus={[ready.items, ready.services].filter((m) => m != null)} first={inline} serviceStore={isServiceStore(about)} />
         ))}
 
-      {store.catalogOnRequest && products.length > 0 && <OnRequestNote withOffers />}
+      {store.catalogOnRequest && products.length > 0 && <OnRequestNote withOffers first={itemsFirst} />}
 
       {products.length === 0 ? (
         store.catalogOnRequest ? <OnRequestNote withOffers={false} /> : <EmptyCatalog photoOn={productPhotoEnabled() && !photoFirst} kind={storeKind} start={byWorks || inline ? { works: !byWorks && storeKind !== "food" } : null} list={ready.first && (byWorks || !inline) ? (byWorks ? "Escolher numa lista pronta" : "Presto serviços: ver lista pronta") : null} />
@@ -474,7 +478,7 @@ function ProductRow({ product: p, sale, emoji, classes }: { product: Product; sa
 }
 
 /** Loja em "produtos sob consulta": cadastrar é opcional, só para destacar ofertas */
-function OnRequestNote({ withOffers }: { withOffers: boolean }) {
+function OnRequestNote({ withOffers, first = false }: { withOffers: boolean; /** na página da loja, os itens vêm antes da consulta */ first?: boolean }) {
   return (
     <section className={cn(SURFACE, withOffers ? "flex items-start gap-3.5 p-5" : "grid justify-items-center gap-1.5 px-6 py-12 text-center")}>
       <span className={cn("grid shrink-0 place-items-center rounded-full bg-sunken text-ink", withOffers ? "size-10" : "size-14")}>
@@ -486,7 +490,9 @@ function OnRequestNote({ withOffers }: { withOffers: boolean }) {
         </p>
         <p className="max-w-md text-[14.5px] leading-relaxed text-fg-2">
           {withOffers
-            ? "Os produtos daqui aparecem na sua página como \"Ofertas\", abaixo de \"Mande sua lista\". Não precisa cadastrar o resto do estoque."
+            ? first
+              ? "Os itens daqui aparecem primeiro na sua página. Quem não achar o que procura pergunta no WhatsApp."
+              : "Os produtos daqui aparecem na sua página como “Ofertas”, abaixo de “Mande sua lista”. Não precisa cadastrar o resto do estoque."
             : "Não precisa cadastrar o estoque: o cliente pergunta pelo WhatsApp ou manda a lista de compras. Se quiser, destaque algumas ofertas da semana."}
         </p>
         {!withOffers && (

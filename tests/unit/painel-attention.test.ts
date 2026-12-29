@@ -46,5 +46,13 @@ describe("Para resolver (início do painel)", () => {
     expect(keys({ noItems: "produtos", pixToCheck: 1, newQuotes: 1, unanswered: 1 })).toEqual(["pix", "orcamento", "vazia", "avaliacoes"]);
   });
 
+  it("“sob consulta” ligado com o cardápio pronto: leva à revisão da loja, sem pressa", () => {
+    expect(attentionItems({ ...calm, onRequest: 34 })).toEqual([
+      { key: "consulta", label: "“Sob consulta” ligado com 34 itens", hint: "Já cadastrou tudo o que vende? Então dá para desligar.", href: "/painel/assistente" },
+    ]);
+    expect(keys({ onRequest: 0 })).toEqual([]);
+    expect(keys({ onRequest: 12, stuck: 1, soldOut: 1, noPhoto: 1 })).toEqual(["parados", "consulta", "esgotados", "fotos"]);
+  });
+
   it("app da Play Store: nada de pagamento pendente", () => expect(keys({ inApp: true, pendingPayments: 2 })).toEqual([]));
 });

@@ -59,3 +59,18 @@ describe("requestGuide", () => {
     expect(await slow).toEqual({ error: expect.stringContaining("demorou") });
   });
 });
+
+describe("resposta a uma dúvida", () => {
+  const reply = { answer: "Vá em Cupons e toque em “Novo cupom”.", topics: ["cupom"], support: false, source: "ai" };
+  const got = async (body: unknown) => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status: 200 })));
+    return requestGuide({ story: "como faço um cupom?", turns: [] }, new AbortController().signal);
+  };
+  it("passa inteira, só com os campos do formato", async () => {
+    expect(await got({ ...reply, extra: 1 })).toEqual(reply);
+    expect(await got({ ...reply, answer: "", topics: [], support: true, source: "rules" })).toEqual({ answer: "", topics: [], support: true, source: "rules" });
+  });
+  it("fora do formato vira erro", async () => {
+    for (const bad of [{ ...reply, answer: 5 }, { ...reply, topics: "cupom" }, { ...reply, topics: [5] }, { ...reply, support: "sim" }, { ...reply, source: "x" }]) expect(await got(bad)).toEqual({ error: expect.any(String) });
+  });
+});

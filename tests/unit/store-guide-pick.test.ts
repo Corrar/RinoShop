@@ -107,7 +107,7 @@ describe("pickProduct: vira produto pelas regras do cadastro", () => {
 
 describe("preço lido que a loja corrige na tela", () => {
   it("cada quantidade volta com o valor do campo, corrigido ou não", () => {
-    const shown = editable({ id: "a", name: "Coxinha", description: "", section: "", why: "", exists: false, minutes: null, leadDays: null, fix: { mode: "qty", packs: [{ name: "Meio cento", units: 50, price: 7000 }, { name: "Cento", units: 100, price: 13000 }] }, asks: [] });
+    const shown = editable({ id: "a", name: "Coxinha", description: "", section: "", why: "", exists: false, existsId: null, minutes: null, leadDays: null, fix: { mode: "qty", packs: [{ name: "Meio cento", units: 50, price: 7000 }, { name: "Cento", units: 100, price: 13000 }] }, asks: [] });
     const made = good(JSON.parse(JSON.stringify(pick(shown.fix, { name: "Coxinha", asks: shown.asks, answers: { "pack:100": "120" } }))));
     // o preço do item é o da primeira; a outra guarda a diferença
     expect(made.price).toBe(7000);

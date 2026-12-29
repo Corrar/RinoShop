@@ -74,7 +74,48 @@ const EXAMPLES: Record<ChargeTrade, readonly StoryExample[]> = {
   ],
 };
 
+/* Dúvidas que todo mundo tem, no jeito de cada ramo. Tocar escreve a pergunta na caixa, como a história */
+const PHOTO: StoryExample = { label: "A foto não vai", text: "A foto do produto não vai" };
+const PHOTO_SERVICE: StoryExample = { label: "A foto não vai", text: "A foto não vai" };
+const WORKS: StoryExample = { label: "Como mostro meus trabalhos?", text: "Como mostro meus trabalhos?" };
+const HALF: StoryExample = { label: "Como coloco meio a meio?", text: "Como coloco meio a meio?" };
+const SIZES: StoryExample = { label: "Como coloco tamanho e cor?", text: "Como coloco tamanho e cor?" };
+const PERKG: StoryExample = { label: "Como vendo por quilo?", text: "Como vendo por quilo?" };
+const HOURS: StoryExample = { label: "Como marco horários?", text: "Como o cliente marca um horário?" };
+
+const VEHICLE: StoryExample = { label: "Como anuncio um carro?", text: "Como anuncio um carro ou uma moto?" };
+
+/** Duas dúvidas de exemplo, que fazem sentido para a loja. `vehicles`: a loja vende veículos */
+export function askExamples(trade: ChargeTrade, vehicles = false): readonly [StoryExample, StoryExample] {
+  if (vehicles && trade === "retail") return [VEHICLE, PHOTO_SERVICE];
+  if (trade === "food") return [HALF, PHOTO];
+  if (trade === "sweets") return [PERKG, PHOTO];
+  if (trade === "fashion" || trade === "retail") return [SIZES, PHOTO];
+  // saúde não mostra trabalho pronto como propaganda
+  return [trade === "health" ? HOURS : WORKS, PHOTO_SERVICE];
+}
+
 const VEHICLES: StoryExample = { label: "Venda de carros", text: "Vendo carros e motos usados. Aceito troca e financio." };
 
-/** `vehicles`: a loja vende veículos */
-export const storyExamples = (trade: ChargeTrade, vehicles = false): readonly StoryExample[] => (vehicles ? [VEHICLES, ...EXAMPLES[trade]].slice(0, 4) : EXAMPLES[trade]);
+const PARTS: StoryExample = { label: "Peças e acessórios", text: "Vendo pneu, bateria e acessórios para carro. O preço muda com o modelo." };
+
+/** `vehicles`: a loja vende veículos. Garagem é loja comum no cadastro, mas presente e convite não são o caso dela */
+export const storyExamples = (trade: ChargeTrade, vehicles = false): readonly StoryExample[] =>
+  vehicles ? [VEHICLES, ...(trade === "retail" ? [PARTS, EXAMPLES.auto[0]] : EXAMPLES[trade])].slice(0, 4) : EXAMPLES[trade];
+
+/* O pedido de mudança que faz sentido no ramo. Até 29 letras: cabe em uma linha no celular */
+const CHANGE: Record<ChargeTrade, string> = {
+  sweets: "também vendo por quilo",
+  food: "também vendo suco",
+  fashion: "também tenho do 34 ao 44",
+  retail: "também vendo por metro",
+  beauty: "também faço sobrancelha",
+  pet: "também faço só o banho",
+  auto: "também faço polimento",
+  install: "também cobro por diária",
+  health: "também atendo em casa",
+  project: "também cobro por hora",
+  photo: "também gravo vídeo",
+  other: "também cobro por hora",
+};
+export const changeExample = (trade: ChargeTrade, vehicles = false) => `Ex.: ${vehicles && trade === "retail" ? "também vendo peças" : CHANGE[trade]}`;

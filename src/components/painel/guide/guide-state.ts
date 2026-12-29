@@ -1,11 +1,14 @@
 import { CHARGE_MODES, chargeName, type ChargeTrade } from "@/lib/charge-mode";
-import { answeredLook } from "@/lib/item-check/live";
+import { MAX_MONEY_CENTS, parseMoney } from "@/lib/format";
+import { answerOf, answeredLook } from "@/lib/item-check/live";
 import { plain } from "@/lib/item-check/suggest";
-import { completeFix, lookAfter, packKey, type ItemAnswers, type ItemAsk, type ItemLook } from "@/lib/item-check/types";
+import { completeFix, isOptionAsk, lookAfter, optionAsks as asksOfOptions, optionKeys, optionsPriced, packKey, type ItemAnswers, type ItemAsk, type ItemFix, type ItemLook } from "@/lib/item-check/types";
 import { MEASURE_UNITS, UNIT } from "@/lib/measure";
-import { MAX_ANSWER, MAX_STORY, MAX_TURNS, MIN_STORY } from "@/lib/store-guide/limits";
+import { MAX_ANSWER, MAX_QUESTION, MAX_STORY, MAX_TURNS, MIN_STORY } from "@/lib/store-guide/limits";
 import { STEP_INFO, stepsFor, type ShownStep, type StepsContext } from "@/lib/store-guide/steps";
-import { GUIDE_LEADS, GUIDE_STEPS, type GuideItem, type GuidePick, type GuidePlan, type GuideTalk, type GuideTurn } from "@/lib/store-guide/types";
+import { GUIDE_LEADS, GUIDE_STEPS, type GuideAnswer, type GuideBefore, type GuideItem, type GuidePick, type GuidePlan, type GuideTalk, type GuideTurn, type GuideWork } from "@/lib/store-guide/types";
+import { typedMoneyError } from "@/lib/typed-money";
+import { splitNames } from "../charge/form";
 
 /* ==========================================================================
    O que a tela do Assistente guarda e as contas dela: uma sugestão nova por
@@ -18,8 +21,12 @@ export type ItemEdit = { on: boolean; name: string; answers: ItemAnswers };
 /** Resposta a uma pergunta do assistente. `own`: escrita no "Outra resposta" */
 export type Reply = { text: string; own: boolean };
 
+/** A dúvida respondida. `from`: de onde ela veio, que é para onde o Voltar leva */
+export type Answered = { question: string; reply: GuideAnswer; from: "tell" | "plan" };
+
 export type GuideState = {
-  stage: "tell" | "plan" | "done";
+  /** topics: a lista de dúvidas comuns inteira */
+  stage: "tell" | "topics" | "answer" | "plan" | "done";
   /** o campo da história */
   story: string;
   /** o que gerou a sugestão que está na tela */
@@ -35,11 +42,14 @@ export type GuideState = {
   skipAsks: boolean;
   /** ligar atendimento de serviço junto */
   asService: boolean;
+  answer: Answered | null;
+  /** o campo da tela da resposta: outra pergunta, ou o que a pessoa vende */
+  more: string;
   /** `at`: quando gravou. Passado um tempo, quem volta quer contar outra coisa */
   saved: { added: number; skipped: string[]; at: number } | null;
 };
 
-export const START: GuideState = { stage: "tell", story: "", talk: null, plan: null, edits: {}, replies: {}, change: "", skipAsks: false, asService: false, saved: null };
+export const START: GuideState = { stage: "tell", story: "", talk: null, plan: null, edits: {}, replies: {}, change: "", skipAsks: false, asService: false, answer: null, more: "", saved: null };
 
 const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
 const nameKey = (s: string) => plain(tidy(s));
@@ -50,6 +60,9 @@ const nameKey = (s: string) => plain(tidy(s));
 const samePrice = (a: GuideItem, b: GuideItem) => (a.fix.mode === "measure") === (b.fix.mode === "measure") && a.fix.unit === b.fix.unit;
 
 const PRICE_LABEL = (i: GuideItem) => (i.fix.mode === "from" ? "Menor preço" : i.fix.mode === "measure" && i.fix.unit ? `Preço de ${/^\d/.test(UNIT[i.fix.unit].label) ? "" : "1 "}${UNIT[i.fix.unit].label}` : "Preço");
+/** O campo de preço de cada opção é só da tela: quem grava recebe o preço já na opção */
+export const optionAsks = (item: GuideItem) => item.asks.filter(isOptionAsk);
+
 /** O preço que já veio escrito também vira campo, preenchido: a leitura pode ter errado, e a loja corrige ali mesmo */
 export function editable(item: GuideItem): GuideItem {
   const { fix, asks } = item;
@@ -62,8 +75,45 @@ export function editable(item: GuideItem): GuideItem {
     });
     return { ...item, fix: { ...fix, packs: fix.packs.map((p) => ({ ...p, price: undefined })) }, asks: [...own, ...asks.filter((a) => !own.some((o) => o.key === a.key))] };
   }
+  if (optionsPriced(fix)) return { ...item, asks: [...asksOfOptions(fix), ...asks.filter((a) => !isOptionAsk(a))] };
   if (fix.price == null || fix.mode === "qty" || asks.some((a) => a.key === "price")) return item;
   return { ...item, asks: [{ key: "price", label: PRICE_LABEL(item), kind: "money", value: fix.price, required: true }, ...asks] };
+}
+
+/** O valor de um campo agora; undefined = em branco ou não dá para ler */
+function centsOf(ask: ItemAsk, answers: ItemAnswers): number | undefined {
+  const text = answerOf(ask, answers);
+  const cents = parseMoney(text);
+  return !typedMoneyError(text, MAX_MONEY_CENTS) && cents > 0 ? cents : undefined;
+}
+const priced = <T extends { price?: number }>({ price: _, ...rest }: T, price: number | undefined) => ({ ...rest, ...(price != null ? { price } : {}) }) as T;
+
+/** O item com o preço que está em cada opção na tela, no formato que o conferente e quem grava conhecem */
+function settleOptions(item: GuideItem, answers: ItemAnswers): Pick<GuideItem, "fix" | "asks"> {
+  const { fix, asks } = item;
+  if (!fix.flavors || !asks.some(isOptionAsk)) return { fix, asks };
+  const keys = optionKeys(fix);
+  const items = fix.flavors.items.map((o, n) => {
+    const ask = asks.find((a) => a.key === keys[n]);
+    return ask ? priced(o, centsOf(ask, answers)) : o;
+  });
+  return { fix: { ...fix, flavors: { ...fix.flavors, items } }, asks: asks.filter((a) => !isOptionAsk(a)) };
+}
+
+/** O conserto com tudo o que já está escrito na tela. O que falta, ou não dá para ler, fica de fora */
+function fixNow(item: GuideItem, answers: ItemAnswers): ItemFix {
+  const { fix, asks } = settleOptions(item, answers);
+  const ask = (key: string) => asks.find((a) => a.key === key);
+  let out = fix;
+  const price = ask("price");
+  if (price) out = priced(out, centsOf(price, answers));
+  if (out.packs) out = { ...out, packs: out.packs.map((p) => (ask(packKey(p.units)) ? priced(p, centsOf(ask(packKey(p.units))!, answers)) : p)) };
+  const names = ask("flavors");
+  if (names && out.flavors) {
+    const seen = new Set<string>();
+    out = { ...out, flavors: { ...out.flavors, items: splitNames(answerOf(names, answers)).filter((n) => !seen.has(nameKey(n)) && seen.add(nameKey(n))).map((name) => ({ name })) } };
+  }
+  return out;
 }
 
 /** O que a pessoa já fez no item de mesmo nome (o da sugestão ou o que ela escreveu), sem as respostas que não servem mais */
@@ -88,6 +138,8 @@ export function takePlan(prev: GuideState, talk: GuideTalk, got: GuidePlan): Gui
   return {
     ...prev,
     stage: "plan",
+    // a conversa pode ter começado na tela da resposta: a caixa do começo fica com a história que valeu
+    story: talk.story,
     talk,
     plan,
     edits: Object.fromEntries(plan.items.map((i) => [i.id, carry(prev, i, used)])),
@@ -95,16 +147,53 @@ export function takePlan(prev: GuideState, talk: GuideTalk, got: GuidePlan): Gui
     change: "",
     skipAsks: false,
     asService: plan.asService !== null && plan.asService === prev.plan?.asService && prev.asService,
+    answer: null,
+    more: "",
     saved: null,
   };
 }
+
+/* ------------------------------ resposta a uma dúvida ------------------------------ */
+
+/** Chegou uma resposta. A sugestão que já existia e o que foi digitado nela continuam guardados */
+export function takeAnswer(prev: GuideState, question: string, reply: GuideAnswer, from: Answered["from"]): GuideState {
+  // a caixa fica livre para a próxima pergunta. Texto comprido pode ser uma história mal entendida: esse não some
+  const story = from === "plan" || prev.story.length > MAX_QUESTION ? prev.story : (prev.talk?.story ?? "");
+  return { ...prev, stage: "answer", answer: { question, reply, from }, story, change: from === "plan" ? "" : prev.change, more: "" };
+}
+
+/** Em que altura está, para o Voltar do celular: a dúvida que saiu da sugestão fica por cima dela */
+export const stepOf = (s: GuideState) => (s.stage === "tell" ? 0 : s.stage === "answer" && s.answer?.from === "plan" ? 2 : 1);
+/** Para onde o Voltar leva */
+export const backFrom = (s: GuideState): "tell" | "plan" => (s.stage === "answer" && s.answer?.from === "plan" && s.plan ? "plan" : "tell");
+/** O que a pessoa escreve na tela da resposta mexe na sugestão, ou começa outra conversa */
+export const moreChanges = (s: GuideState) => backFrom(s) === "plan" && !talkFull(s);
 
 /* ------------------------------ o que vai para a IA ------------------------------ */
 
 export const replyText = (r: Reply | undefined) => tidy(r?.text ?? "").slice(0, MAX_ANSWER);
 
+/** Sem a IA e sem entender o caso: o que está na tela é só a pergunta */
+export const isLost = (s: GuideState) => s.plan !== null && s.plan.source === "rules" && s.plan.asks.length > 0 && !s.skipAsks && !talkFull(s) && !s.plan.items.length && !s.plan.works.length;
+
+/** A sugestão como está na tela, com os nomes, os valores e o que foi desmarcado; null = ainda não há o que manter */
+export function beforeOf(s: GuideState): GuideBefore | null {
+  const { plan } = s;
+  if (!plan || isLost(s) || !(plan.items.length || plan.works.length || plan.steps.length)) return null;
+  return {
+    lead: plan.lead,
+    items: plan.items.map((i) => {
+      const edit = s.edits[i.id];
+      return { name: tidy(edit?.name ?? "").slice(0, MAX_ITEM_NAME) || i.name, description: i.description, section: i.section, fix: fixNow(i, edit?.answers ?? {}), minutes: i.minutes, leadDays: i.leadDays, on: i.exists || (edit?.on ?? true) };
+    }),
+    works: plan.works.map((w) => w.title),
+    steps: plan.steps.map((x) => x.id),
+  };
+}
+
 /**
- * A conversa com o que a pessoa respondeu e pediu agora. A pergunta pulada vai junto, em branco: é ela que conta a
+ * A conversa com o que a pessoa respondeu e pediu agora, e a sugestão que ela está vendo (sem ela, o assistente refaz
+ * do zero e muda o que ninguém pediu). A pergunta pulada vai junto, em branco: é ela que conta a
  * rodada. Mandando só as respondidas, quem respondia uma por vez nunca parava de ouvir perguntas.
  */
 export function nextTalk(s: GuideState): GuideTalk {
@@ -116,8 +205,11 @@ export function nextTalk(s: GuideState): GuideTalk {
   const answered = round.filter((t) => t.answer);
   // chegando no limite, o pedido escrito vale mais que uma resposta, e a resposta vale mais que a pulada
   const said = !answered.length && !change ? [] : round.length > room ? answered.slice(0, room) : round;
-  return { story: s.talk?.story ?? tidyStory(s.story), turns: [...before, ...said, ...asked] };
+  const seen = beforeOf(s);
+  return { story: s.talk?.story ?? tidyStory(s.story), turns: [...before, ...said, ...asked], ...(seen ? { before: seen } : {}) };
 }
+/** O que vai para o assistente a partir da tela da resposta */
+export const moreTalk = (s: GuideState): GuideTalk => (moreChanges(s) ? nextTalk({ ...s, change: s.more }) : { story: tidyStory(s.more), turns: [] });
 
 /** Não cabe mais pergunta nem pedido: só contando de novo */
 export const talkFull = (s: GuideState) => (s.talk?.turns.length ?? 0) >= MAX_TURNS;
@@ -132,10 +224,10 @@ export function storyError(story: string): string | null {
 /* ------------------------------ a espera ------------------------------ */
 
 const WAIT: readonly [number, string][] = [
-  [0, "Lendo o que você contou"],
-  [3500, "Escolhendo o jeito de cobrar"],
-  [9000, "Montando a sugestão"],
-  [20_000, "Falta pouco, ainda montando"],
+  [0, "Lendo o que você escreveu"],
+  [3500, "Pensando no seu caso"],
+  [9000, "Montando a resposta"],
+  [20_000, "Falta pouco, só mais um instante"],
 ];
 /** Em que etapa está depois de `ms` */
 export const waitStep = (ms: number) => WAIT.findLastIndex(([at]) => ms >= at);
@@ -179,13 +271,15 @@ export function collectPicks(s: GuideState): Picked {
     const edit = s.edits[i.id];
     const name = tidy(edit.name);
     const done = completeFix(i.fix, i.asks, edit.answers);
+    const { fix, asks } = settleOptions(i, edit.answers);
+    const answers = Object.fromEntries(Object.entries(edit.answers).filter(([key]) => !isOptionAsk({ key })));
     const found: Record<string, string> = done.ok ? {} : { ...done.errors };
     if (name.length < 2) found.name = "Dê um nome para este item.";
     else if (name.length > MAX_ITEM_NAME) found.name = `Use no máximo ${MAX_ITEM_NAME} letras.`;
     else if (seen.has(nameKey(name))) found.name = "Já tem um item com o mesmo nome aqui.";
     seen.add(nameKey(name));
     if (Object.keys(found).length) errors[i.id] = found;
-    return { name, description: i.description, section: i.section, fix: i.fix, asks: i.asks, answers: edit.answers, minutes: i.minutes, leadDays: i.leadDays };
+    return { name, description: i.description, section: i.section, fix, asks, answers, minutes: i.minutes, leadDays: i.leadDays };
   });
   return Object.keys(errors).length ? { ok: false, errors, first: firstWrong(on, errors) } : { ok: true, picks, ids: on.map((i) => i.id) };
 }
@@ -199,7 +293,8 @@ export const errorsById = (ids: readonly string[], errors: Record<number, Record
 /** O item como o cliente vê, com o que a pessoa já digitou */
 export function lookOf(item: GuideItem, trade: ChargeTrade, name: string, answers: ItemAnswers): ItemLook {
   const draft = { name: tidy(name) || item.name, description: item.description, trade, mode: item.fix.mode, price: 0, unit: null, packs: [], flavors: null, groups: [], questions: [] };
-  return answeredLook(lookAfter(draft, item.fix), item, answers);
+  const now = settleOptions(item, answers);
+  return answeredLook(lookAfter(draft, now.fix), now, answers);
 }
 
 /** "Preço fixo", "Por m²" */
@@ -237,6 +332,16 @@ const okPlan = (p: unknown): p is GuidePlan =>
   listOf(p.items, okItem) &&
   listOf(p.works, (w) => isText(w.title) && isText(w.tip)) &&
   listOf(p.steps, (x) => (GUIDE_STEPS as readonly unknown[]).includes(x.id));
+const texts = (v: unknown) => (Array.isArray(v) ? v.filter(isText) : []);
+/** De antes de existirem as fotos sugeridas e o id do item que já existe */
+const fillPlan = (p: GuidePlan): GuidePlan => ({ ...p, items: p.items.map((i) => ({ ...i, existsId: isText(i.existsId) ? i.existsId : null })), works: p.works.map((w): GuideWork => ({ ...w, shots: texts(w.shots), text: isText(w.text) ? w.text : "" })) });
+const okBefore = (b: unknown): b is GuideBefore =>
+  isRecord(b) && (GUIDE_LEADS as readonly unknown[]).includes(b.lead) && listOf(b.items, (i) => isText(i.name) && isRecord(i.fix) && typeof i.on === "boolean") && Array.isArray(b.works) && b.works.every(isText) && Array.isArray(b.steps) && b.steps.every(isText);
+function readAnswer(v: unknown, plan: boolean): Answered | null {
+  if (!isRecord(v) || !isText(v.question) || !isRecord(v.reply) || !isText(v.reply.answer)) return null;
+  const { answer, topics, support, source } = v.reply;
+  return { question: v.question, from: v.from === "plan" && plan ? "plan" : "tell", reply: { answer, topics: texts(topics), support: support === true, source: source === "ai" ? "ai" : "rules" } };
+}
 const okTalk = (t: unknown): t is GuideTalk => isRecord(t) && isText(t.story) && listOf(t.turns, (x) => isText(x.question) && isText(x.answer));
 
 /** quanto tempo os próximos passos continuam na tela para quem sai e volta (colocar foto, ver a loja) */
@@ -254,12 +359,19 @@ export function parseGuide(raw: string | null, now = Date.now()): GuideState {
   // já gravou há tempo: a história acabou, e a tela começa limpa
   if (v.stage === "done" && now - savedAt > DONE_KEEP) return START;
   const story = isText(v.story) ? v.story.slice(0, MAX_STORY) : "";
-  const { plan, talk } = v;
-  if (!okPlan(plan) || !okTalk(talk)) return { ...START, story };
+  const { plan: had, talk: said } = v;
+  const known = okPlan(had) && okTalk(said);
+  const answer = readAnswer(v.answer, known);
+  const more = isText(v.more) ? v.more : "";
+  /** a tela que não depende de sugestão */
+  const alone = v.stage === "topics" ? "topics" : v.stage === "answer" && answer ? "answer" : null;
+  if (!known) return { ...START, stage: alone ?? "tell", story, answer, more };
+  const plan = fillPlan(had);
+  const talk: GuideTalk = { story: said.story, turns: said.turns, ...(okBefore(said.before) ? { before: said.before } : {}) };
   const [edits, replies] = [isRecord(v.edits) ? v.edits : {}, isRecord(v.replies) ? v.replies : {}];
   const saved = isRecord(v.saved) && typeof v.saved.added === "number" && Array.isArray(v.saved.skipped) ? { added: v.saved.added, skipped: v.saved.skipped.filter(isText), at: savedAt } : null;
   return {
-    stage: v.stage === "done" && saved ? "done" : v.stage === "tell" ? "tell" : "plan",
+    stage: alone ?? (v.stage === "done" && saved ? "done" : v.stage === "tell" ? "tell" : "plan"),
     story,
     talk,
     plan,
@@ -274,6 +386,8 @@ export function parseGuide(raw: string | null, now = Date.now()): GuideState {
     change: isText(v.change) ? v.change : "",
     skipAsks: v.skipAsks === true,
     asService: v.asService === true && plan.asService !== null,
+    answer,
+    more,
     saved,
   };
 }

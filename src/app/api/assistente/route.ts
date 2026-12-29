@@ -6,7 +6,7 @@ import { backGuide, guideTries, takeGuide } from "@/lib/store-guide/budget";
 import { cleanPlan } from "@/lib/store-guide/clean";
 import { guideAiEnabled } from "@/lib/store-guide/enabled";
 import { handleGuide } from "@/lib/store-guide/handle";
-import { localPlan } from "@/lib/store-guide/local";
+import { localReply } from "@/lib/store-guide/local";
 import { guideStoreOf } from "@/lib/store-guide/store";
 
 // igual nas rotas de IA com cancelamento (vercel.json): assim elas dividem uma função só na Vercel, que limita o total
@@ -34,7 +34,7 @@ export async function POST(request: Request) {
       back: async (userId) => backGuide(userId, await statusOf(userId)),
       ask: (talk, store, signal) => askGuide(talk, store, { signal }),
       clean: cleanPlan,
-      local: localPlan,
+      local: localReply,
     },
   );
   return NextResponse.json(r.json, { status: r.status, headers: { "Cache-Control": "no-store" } });

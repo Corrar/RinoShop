@@ -1,4 +1,4 @@
-import type { ChargeTrade } from "@/lib/charge-mode";
+import type { ChargeMode, ChargeTrade } from "@/lib/charge-mode";
 import type { ItemAnswers, ItemAsk, ItemFix } from "@/lib/item-check/types";
 import type { PortfolioKind } from "@/lib/portfolio";
 import type { ServiceKind } from "@/lib/service-kinds";
@@ -18,7 +18,12 @@ import type { ServiceKind } from "@/lib/service-kinds";
 
 /** Uma rodada: a pergunta do assistente e a resposta. `question` vazia = pedido livre ("Mudar alguma coisa") */
 export type GuideTurn = { question: string; answer: string };
-export type GuideTalk = { story: string; turns: GuideTurn[] };
+/** Um item da sugestão que está na tela, já com o que a pessoa digitou. `on` false = ela desmarcou */
+export type GuideBeforeItem = { name: string; description: string; section: string; fix: ItemFix; minutes: number | null; leadDays: number | null; on: boolean };
+/** A sugestão que está na tela na hora do pedido: quem muda parte dela, em vez de refazer do zero */
+export type GuideBefore = { lead: GuideLead; items: GuideBeforeItem[]; works: string[]; steps: GuideStepId[] };
+/** `before` só vai quando já existe uma sugestão na tela. O servidor confere o formato antes de usar */
+export type GuideTalk = { story: string; turns: GuideTurn[]; before?: GuideBefore | null };
 
 /** Pergunta que muda a sugestão. A pessoa toca numa opção ou escreve */
 export type GuideAsk = { id: string; question: string; options: string[] };
@@ -40,10 +45,12 @@ export type GuideItem = {
   leadDays: number | null;
   /** já existe um item com este nome na loja: aparece desmarcado e não é gravado */
   exists: boolean;
+  /** id do item que já existe, para abrir a edição; null = não existe */
+  existsId: string | null;
 };
 
-/** Ideia de trabalho para fotografar em "Trabalhos realizados" */
-export type GuideWork = { title: string; kind: PortfolioKind; tip: string };
+/** Ideia de trabalho para fotografar em "Trabalhos realizados". `shots`: até 3 fotos para tirar; `text`: legenda pronta, só com o que a pessoa contou ("" = sem) */
+export type GuideWork = { title: string; kind: PortfolioKind; tip: string; shots: string[]; text: string };
 
 /** Telas do painel para onde o assistente pode mandar. O endereço e o texto do botão ficam em steps.ts */
 export const GUIDE_STEPS = ["works", "agenda", "course", "vehicles", "read-menu", "on-request", "delivery", "hours", "addons", "deals"] as const;
@@ -72,7 +79,17 @@ export type GuidePlan = {
 };
 /** Não deu para sugerir (texto sem relação, proibido): a mensagem vai para a tela */
 export type GuideNothing = { nothing: true; message: string };
-export type GuideReply = GuidePlan | GuideNothing;
+/** Resposta a uma dúvida ou problema. `topics`: ids de topics.ts, o mais importante primeiro (o botão de cada um leva à tela) */
+export type GuideAnswer = {
+  /** até 4 frases; "" = nenhum assunto serviu com certeza, a tela mostra os `topics` para tocar */
+  answer: string;
+  topics: string[];
+  /** oferecer o suporte: nada serviu, ou é um problema que a pessoa não resolve sozinha */
+  support: boolean;
+  source: "ai" | "rules";
+};
+export type GuideReply = GuidePlan | GuideNothing | GuideAnswer;
+export const isAnswer = (r: GuideReply): r is GuideAnswer => "answer" in r;
 
 /** O que se sabe da loja. Vai do servidor para as regras e para a IA; sem nome de loja nem de pessoa */
 export type GuideStore = {
@@ -86,6 +103,10 @@ export type GuideStore = {
   sellsVehicles: boolean;
   /** nomes dos itens que já existem, até MAX_GUIDE_KNOWN */
   existing: string[];
+  /** ids dos itens de `existing`, na mesma ordem (não vão para a IA) */
+  existingIds: string[];
+  /** jeito de cobrar de cada item de `existing`, na mesma ordem: a sugestão segue o que a loja já usa */
+  charges?: ChargeMode[];
   sections: string[];
 };
 

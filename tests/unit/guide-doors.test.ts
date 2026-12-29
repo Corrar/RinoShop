@@ -17,7 +17,7 @@ const ask = (over: object = {}) => renderToStaticMarkup(createElement(ChargeQues
 describe("convite do Assistente", () => {
   it("o cartão e a linha abrem a página, com o que dá para fazer lá", () => {
     const card = renderToStaticMarkup(createElement(GuideInvite));
-    for (const t of [HREF, "Não sabe como cadastrar?", "Conte o que você faz e eu monto com você."]) expect(card).toContain(t);
+    for (const t of [HREF, "Não sabe como cadastrar?", "Conte o que você faz ou tire uma dúvida."]) expect(card).toContain(t);
     const line = renderToStaticMarkup(createElement(GuideLink, null, "Pedir ideias ao Assistente"));
     expect(line).toContain(HREF);
     // alvo de toque de 44 px
