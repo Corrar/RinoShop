@@ -258,6 +258,7 @@ const SAVED = {
   nova: "Promoção no ar! O desconto já entra sozinho na sacola.",
   marcada: "Promoção criada. Ela começa sozinha no dia.",
   criada: "Promoção criada. Ela aparece quando sua loja estiver no ar.",
+  escondida: "Promoção criada, mas ainda não aparece para o cliente. Veja o motivo no cartão dela.",
   editada: "Promoção salva.",
   pausada: "Promoção salva. Ela continua pausada até você ligar.",
   apagada: "Promoção apagada.",
@@ -337,7 +338,8 @@ function buyExample(d: Deal, paid: readonly DealItem[], gifts: readonly DealItem
   return null;
 }
 
-const NO_FEE: Record<CouponIdle, string> = {
+/** Por que a promoção de entrega grátis não serve para ninguém nesta loja */
+export const NO_FEE: Record<CouponIdle, string> = {
   "sem-entrega": "Sua loja não faz entrega. Ninguém vai aproveitar essa promoção.",
   gratis: "Sua entrega já é grátis. Ninguém vai aproveitar essa promoção.",
   "a-combinar": "Sua taxa de entrega é combinada com o cliente. Cadastre a taxa para a promoção valer.",

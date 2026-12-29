@@ -918,7 +918,7 @@ export function dealFee(o: { mode: FulfillmentMode | null; deliveryFee: number |
   return o.deliveryFee;
 }
 
-export function computeTotals(input: {
+export type TotalsInput = {
   lines: CartLine[];
   mode: FulfillmentMode | null;
   /** taxa de entrega da loja (centavos); null = a combinar */
@@ -938,7 +938,9 @@ export function computeTotals(input: {
   deals?: readonly Deal[];
   /** a forma de pagamento escolhida; sem ela, a promoção que só vale no Pix não entra */
   payment?: PaymentMethod | null;
-}): CartTotals {
+};
+
+export function computeTotals(input: TotalsInput): CartTotals {
   const count = itemCount(input.lines);
   const subtotal = subtotalOf(input.lines);
   const deliveryFee = input.mode === "DELIVERY" ? input.deliveryFee : 0;
@@ -967,6 +969,12 @@ export function computeTotals(input: {
   // com prêmio ou cupom de brinde a promoção não entra mesmo: não acena com ela
   const ask = rewardStatus === "OK" || (coupon?.valid && coupon.gift) ? null : askDeal(input.deals ?? [], input.lines, fee, how, discount + deliveryDiscount);
   return { count, subtotal, discount, deal, dealFee: fee, dealAsk: ask, heldCoupon: deal && asked ? asked.code : null, heldReason: deal && asked && !asked.valid ? asked.reason : null, loyaltyDiscount, rewardStatus, deliveryFee, deliveryDiscount, deliveryCharged, total, coupon, estimate };
+}
+
+/** O que desconta mais que o prêmio nesta sacola, sem ele; null = o prêmio é o melhor (ou empata), e a chave dele nasce ligada */
+export function rewardRival(input: TotalsInput): "DEAL" | "COUPON" | null {
+  const without = computeTotals({ ...input, reward: null });
+  return computeTotals(input).total <= without.total ? null : without.deal ? "DEAL" : "COUPON";
 }
 
 /* ------------------------------ mensagem (WhatsApp) ------------------------------ */

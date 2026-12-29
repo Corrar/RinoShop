@@ -516,6 +516,14 @@ describe("a sacola mostrou o desconto e ele não vale mais", () => {
     expect(await row((await place({ storeId: service, lines, preferredSlot: "2027-06-21|MORNING" })).id)).toMatchObject({ discount: 500, preferredSlot: "2027-06-21|MORNING" });
     expect(await row((await place({ storeId: service, lines })).id)).toMatchObject({ discount: 0 });
   });
+
+  it("serviço por período e promoção com horário: vale o período escolhido", async () => {
+    await deal({ from: "08:00", to: "11:00" }, service);
+    at("12:00", "2027-06-15");
+    const lines = [{ productId: cut, qty: 2, note: "" }];
+    for (const [period, discount] of [["MORNING", 500], ["ANY", 500], ["EVENING", 0]] as const)
+      expect(await row((await place({ storeId: service, lines, preferredSlot: `2027-06-21|${period}` })).id)).toMatchObject({ discount });
+  });
 });
 
 describe("a loja mexe na promoção bem na hora do envio", () => {

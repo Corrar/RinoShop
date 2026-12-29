@@ -1,4 +1,4 @@
-import type { FulfillmentMode } from "@/lib/cart";
+import type { FulfillmentMode, PaymentMethod } from "@/lib/cart";
 import { feeRangeText, type FeeRange } from "@/lib/delivery-text";
 import type { StoreKind } from "@/lib/verticals";
 import { normalize } from "@/lib/utils";
@@ -8,6 +8,10 @@ export const keptDataText = (loggedIn: boolean, mode: FulfillmentMode | null) =>
   loggedIn && mode === "DELIVERY"
     ? "Seu nome e WhatsApp ficam neste aparelho, e o endereço fica guardado na sua conta. Você apaga quando quiser no Perfil."
     : "Guardamos esses dados só neste aparelho para o próximo pedido.";
+
+/** Embaixo de "Pagamento": quando se paga, na forma escolhida */
+export const payHint = (store: { kind: StoreKind; pixEnabled?: boolean }, payment: PaymentMethod | null) =>
+  `Pago direto para a loja, ${payment === "PIX" && store.pixEnabled ? "pelo app" : store.kind === "service" ? "no atendimento" : "na entrega ou retirada"}.`;
 
 type City = { name: string; uf: string };
 const sameCity = (store: { city: string; state: string }, c: City) => store.state.trim().toUpperCase() === c.uf && normalize(store.city.trim()) === normalize(c.name);

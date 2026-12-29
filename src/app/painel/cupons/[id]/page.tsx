@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { PageHeader } from "@/components/ui/misc";
 import { CouponForm } from "@/components/painel/coupon-form";
 import { freeDeliveryIdle } from "@/components/painel/coupon-utils";
+import { openedMark } from "@/lib/opened-mark";
 import { storeHasBagItem } from "@/lib/queries/app-orders";
 import { adsWithCoupon } from "@/lib/queries/ad-coupons";
 import { getCouponCopies, localDayKey } from "@/lib/queries/merchant";
@@ -25,6 +26,7 @@ export default async function EditarCupomPage({ params }: PageProps<"/painel/cup
       <PageHeader eyebrow="Cupons" title={c.code} description={c.title} />
       <CouponForm
         action={saveCoupon}
+        opened={openedMark("coupon", c)}
         deleteAction={deleteCoupon.bind(null, c.id)}
         store={{ name: store.name, brandColor: store.brandColor, logoUrl: store.logoUrl, tz, idle: freeDeliveryIdle(store), noBag: !hasBag }}
         copies={copies}

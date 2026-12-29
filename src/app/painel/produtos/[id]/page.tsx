@@ -14,6 +14,7 @@ import { listComboChoices } from "@/lib/combo-server";
 import { parseSaleHours } from "@/lib/sale-hours";
 import { listAddonGroups } from "@/lib/addons-server";
 import { parseCourse } from "@/lib/course";
+import { openedMark } from "@/lib/opened-mark";
 import { itemDigest } from "@/lib/item-check/digest";
 import { draftOf } from "@/lib/item-check/types";
 import { panelClasses } from "@/lib/courses-server";
@@ -72,6 +73,7 @@ export default async function EditarProdutoPage({ params, searchParams }: PagePr
         classCount={classes?.length ?? 0}
         school={school}
         action={saveProduct}
+        opened={openedMark("product", product)}
         kept={kept}
         deleteAction={deleteProduct.bind(null, product.id)}
         sections={sections.map((s) => s.section)}

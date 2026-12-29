@@ -8,6 +8,7 @@ import { parsePayments } from "@/lib/cart";
 import { db } from "@/lib/db";
 import { parseDeal } from "@/lib/deal";
 import { getDealItems } from "@/lib/deal-items";
+import { openedMark } from "@/lib/opened-mark";
 import { slotDay } from "@/lib/preferred-slot";
 import { storeZone } from "@/lib/store-zone";
 import { storeKindOf } from "@/lib/verticals";
@@ -26,6 +27,7 @@ export default async function EditarPromocaoPage({ params }: PageProps<"/painel/
       <PageHeader title="Editar promoção" />
       <DealForm
         action={saveDeal}
+        opened={openedMark("deal", deal)}
         deleteAction={deleteDeal.bind(null, deal.id)}
         deal={parseDeal(deal)}
         items={items.map((p) => ({ ...p, emoji: productEmoji(p, store.category, store.serviceKind) }))}

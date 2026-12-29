@@ -6,8 +6,8 @@ import { CheckCircle2, CircleAlert, WifiOff, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type Tone = "error" | "success" | "info" | "offline";
-/** `only`: o próximo aviso com `only` toma o lugar deste, em vez de empilhar */
-type ToastLink = { href: string; label: string; newTab?: boolean; only?: boolean };
+/** `only`: o próximo aviso com `only` toma o lugar deste, em vez de empilhar. `of`: de qual pedido ele fala */
+type ToastLink = { href: string; label: string; newTab?: boolean; only?: boolean; of?: string };
 /** botão no aviso ("Desfazer") */
 type ToastAction = { label: string; run: () => void };
 type Toast = { id: number; message: string; tone: Tone; link?: ToastLink | ToastAction };
@@ -31,6 +31,16 @@ export function stackToast(list: Toast[], t: Toast): Toast[] {
     !(t.link && "run" in t.link && x.link && "run" in x.link) &&
     !(isOnly(t.link) && isOnly(x.link));
   return [...list.filter(stays).slice(-2), t];
+}
+
+/** A pilha sem o aviso `only` que fala de outro pedido */
+export const dropOthers = (list: Toast[], id: string) => list.filter((t) => !(t.link && "href" in t.link && t.link.only && t.link.of !== id));
+/** Abriu o pedido `id`: o botão do cliente anterior não pode ficar por cima dele */
+export function dismissOthers(id: string) {
+  const left = dropOthers(items, id);
+  if (left.length === items.length) return;
+  items = left;
+  emit();
 }
 
 /** Mostra um aviso flutuante. Mensagens iguais não se empilham. Com link ou botão, fica mais tempo na tela. */

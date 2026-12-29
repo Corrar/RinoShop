@@ -81,6 +81,106 @@ describe("busca", () => {
   });
 });
 
+/** o índice novo, já com a alteração feita no banco (a primeira chamada pode servir o antigo enquanto refaz) */
+async function freshIndex() {
+  clearPublicCache();
+  await getSearchIndex();
+  await getSearchIndex();
+}
+
+describe("nome comum do comércio ou da profissão", () => {
+  const first = async (q: string) => {
+    const r = await search(q);
+    return { slug: r.stores[0]?.slug, category: r.stores[0]?.category.slug, fit: r.fit };
+  };
+
+  it("lanchonete, salgadinho e parecidos acham as lojas de lanches", async () => {
+    for (const q of ["lanchonete", "Lanchonetes", "salgadinho", "salgaderia", "lanchinho", "dogueria", "dogão"]) {
+      const r = await search(q);
+      expect(r.stores.some((s) => s.category.slug === "lanches" && s.fits), q).toBe(true);
+      expect(r.fit, q).toBe(true);
+    }
+    expect((await first("lanchonete")).category).toBe("lanches");
+  });
+
+  it("a loja certa vem primeiro, com e sem acento", async () => {
+    const cases: [string, string][] = [
+      ["barbeiro", "barbearia-navalha"], ["padeiro", "padaria-pao-nosso"], ["panificadora", "padaria-pao-nosso"],
+      ["churrascaria", "espetinho-do-tiao"], ["boteco", "espetinho-do-tiao"], ["petiscos", "espetinho-do-tiao"], ["choperia", "espetinho-do-tiao"],
+      ["açaiteria", "acai-tropical"], ["acaiteria", "acai-tropical"], ["picolé", "acai-tropical"], ["confeiteiro", "doce-encanto-confeitaria"], ["boleira", "doce-encanto-confeitaria"],
+      ["sacolão", "supermercado-bom-preco"], ["sacolao", "supermercado-bom-preco"], ["quitanda", "supermercado-bom-preco"], ["empório", "mercadinho-da-vila"],
+      ["maquiadora", "studio-bela-hair"], ["oculista", "otica-visao-clara"], ["borracheiro", "auto-center-rino"], ["lava rápido", "lava-jato-brilho"], ["lava-rapido", "lava-jato-brilho"],
+      ["sapataria", "passo-certo-calcados"], ["xerox", "grafica-rapida-rino"], ["cosméticos", "drogaria-saude-total"], ["marmiteria", "cantina-da-nonna"], ["quentinha", "cantina-da-nonna"],
+      ["esfirra", "pizzaria-forno-a-lenha"], ["estofados", "moveis-lar-doce-lar"],
+    ];
+    for (const [q, slug] of cases) expect(await first(q), q).toMatchObject({ slug, fit: true });
+  });
+
+  it("com um erro de digitação também acha, e a palavra certa não ganha correção", async () => {
+    for (const [q, slug] of [["lanchonet", "burguer-do-ze"], ["churascaria", "espetinho-do-tiao"], ["barbero", "barbearia-navalha"], ["padero", "padaria-pao-nosso"]]) expect((await first(q)).slug, q).toBe(slug);
+    for (const q of ["petiscos", "cosméticos", "estofados"]) expect(await search(q), q).toMatchObject({ didYouMean: null, correctedFrom: null });
+  });
+
+  it("não traz loja de outro ramo", async () => {
+    const slugs = async (q: string) => (await search(q)).stores.map((s) => s.slug);
+    expect(await slugs("padeiro")).not.toContain("burguer-do-ze");
+    expect(await slugs("churrascaria")).not.toContain("pizzaria-forno-a-lenha");
+    expect(await slugs("lava rápido")).not.toContain("drogaria-saude-total");
+    expect(await slugs("geladeira")).toEqual([]);
+    // palavra parecida com o nome de um comércio não vira esse comércio
+    for (const q of ["sacola", "gás", "lavadora"]) expect(await slugs(q), q).toEqual([]);
+    // sem ninguém do ramo na cidade: segue sem loja, com o botão "Quero essa loja"
+    for (const q of ["pedreiro", "vidraceiro", "serralheiro", "sushi", "brechó"]) expect(await search(q), q).toMatchObject({ stores: [], fit: false });
+  });
+
+  it("palavra curta inteira vale mais que o começo de outra: bar não é barbearia", async () => {
+    for (const q of ["bar", "cerveja", "cerveja gelada"]) {
+      const r = await search(q);
+      expect(r.stores[0]?.category.slug, q).not.toBe("beleza");
+      expect(r.categories.map((c) => c.slug), q).not.toContain("beleza");
+    }
+    expect((await search("bar")).stores[0]?.slug).toBe("espetinho-do-tiao");
+    // digitando: "barb" ainda chega na barbearia
+    expect((await search("barb")).stores[0]?.slug).toBe("barbearia-navalha");
+    expect((await search("pet")).stores[0]?.slug).toBe("pet-amigo");
+    expect((await search("pão")).stores[0]?.slug).toBe("padaria-pao-nosso");
+  });
+});
+
+describe("anúncio de topo da busca", () => {
+  let promo = "";
+  beforeAll(async () => {
+    // farmácia que também tem uma seção "Serviços" no cardápio
+    const [ad, store] = await Promise.all([
+      db.adProduct.findFirstOrThrow({ where: { type: "SEARCH_TOP" }, select: { id: true } }),
+      db.store.findUniqueOrThrow({ where: { slug: "drogaria-saude-total" }, select: { id: true, products: { select: { section: true } } } }),
+    ]);
+    expect(store.products.some((p) => p.section === "Serviços")).toBe(true);
+    const day = 86_400_000;
+    promo = (await db.promotion.create({
+      data: { storeId: store.id, adProductId: ad.id, title: "Anúncio de teste", days: 2, status: "ACTIVE", startsAt: new Date(Date.now() - day), endsAt: new Date(Date.now() + day), amount: 0 },
+      select: { id: true },
+    })).id;
+    await freshIndex();
+  });
+  afterAll(async () => {
+    await db.promotion.deleteMany({ where: { id: promo } });
+    clearPublicCache();
+  });
+
+  it("não vai para o topo no que a loja não vende", async () => {
+    for (const q of ["eletricista", "encanador", "serviço de eletricista", "médico"]) {
+      const r = await search(q);
+      expect(r.stores[0]?.slug, q).not.toBe("drogaria-saude-total");
+      expect(r.stores.find((s) => s.slug === "drogaria-saude-total")?.sponsored ?? false, q).toBe(false);
+    }
+  });
+
+  it("continua no topo no que ela vende, pelo ramo ou pelo item", async () => {
+    for (const q of ["remédio", "farmácia", "fralda", "aferição de pressão"]) expect((await search(q)).stores[0], q).toMatchObject({ slug: "drogaria-saude-total", sponsored: true });
+  });
+});
+
 describe("insights de busca", () => {
   it("ignora buscas sem sentido já gravadas", async () => {
     const rows = [

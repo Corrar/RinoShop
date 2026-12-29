@@ -175,10 +175,13 @@ export function PromoBannerArt({
   const wide = (classes: string) => (phone ? "" : classes);
   const size = wholeTitleSize(lead);
   const longPrice = big?.kind === "price" && priceWidth(big.int, big.cents) > 4;
-  // cartão baixo (categoria): o nome em duas linhas empurraria o botão para fora. No celular o subtítulo
+  // cartão baixo (categoria): o nome em duas linhas ou a linha "por apenas" empurraria o botão para a borda. No celular o subtítulo
   // fica em uma linha; na tela larga, onde a letra é maior e quebra antes, as letras diminuem
   const low = !tall && Boolean(big);
-  const oneLineSub = low && lead.length > 17;
+  const oneLineSub = low && (lead.length > 17 || Boolean(kicker));
+  // nome comprido e "por apenas" juntos: nem assim cabe, e no celular o nome e o número diminuem
+  const tight = low && lead.length > 17 && Boolean(kicker);
+  const smallNumber = longPrice || tight;
   const smallWide = longPrice || (low && lead.length > 12);
   const smallLead = (low && lead.length > 12) || longestWord(lead) > 11;
   // na tela larga o prato tem no máximo 38% da largura (o texto fica com 58%) e 84% da altura do cartão
@@ -297,7 +300,8 @@ export function PromoBannerArt({
               // shrink-0: com line-clamp o item flex podia encolher e cortar a 2ª linha no meio
               <span
                 className={cn(
-                  "shrink-0 text-[15.5px] font-extrabold leading-[1.1] tracking-[-0.02em]",
+                  "shrink-0 font-extrabold leading-[1.1] tracking-[-0.02em]",
+                  tight ? "text-[14px]" : "text-[15.5px]",
                   low ? "line-clamp-2" : "line-clamp-3",
                   wide(cn("sm:break-words", smallLead ? "sm:text-[19px]" : "sm:text-[24px]")),
                 )}
@@ -315,16 +319,16 @@ export function PromoBannerArt({
             {big.kind === "price" ? (
               <span className="mt-0.5 flex items-start font-extrabold leading-none tracking-[-0.05em]">
                 <span className={cn("mr-0.5 mt-[0.95em] text-[12px] tracking-normal", wide("sm:text-[18px]"))}>R$</span>
-                <span className={cn(longPrice ? "text-[27px]" : "text-[36px]", wide(smallWide ? "sm:text-[44px]" : "sm:text-[60px]"))}>{big.int}</span>
+                <span className={cn(smallNumber ? "text-[27px]" : "text-[36px]", wide(smallWide ? "sm:text-[44px]" : "sm:text-[60px]"))}>{big.int}</span>
                 {big.cents && (
-                  <span className={cn("mt-[0.2em]", longPrice ? "text-[14px]" : "text-[17px]", wide(smallWide ? "sm:text-[20px]" : "sm:text-[26px]"))}>
+                  <span className={cn("mt-[0.2em]", smallNumber ? "text-[14px]" : "text-[17px]", wide(smallWide ? "sm:text-[20px]" : "sm:text-[26px]"))}>
                     ,{big.cents}
                   </span>
                 )}
               </span>
             ) : (
               <span className="mt-0.5 flex items-start font-extrabold leading-none tracking-[-0.05em]">
-                <span className={cn("text-[36px]", wide(smallWide ? "sm:text-[44px]" : "sm:text-[60px]"))}>{big.n}</span>
+                <span className={cn(smallNumber ? "text-[27px]" : "text-[36px]", wide(smallWide ? "sm:text-[44px]" : "sm:text-[60px]"))}>{big.n}</span>
                 <span className={cn("ml-0.5 mt-[0.22em] grid text-[15px] leading-[0.95]", wide(smallWide ? "sm:text-[18px]" : "sm:text-[24px]"))}>
                   <span>%</span>
                   <span className={cn("text-[12px] tracking-normal", wide(smallWide ? "sm:text-[14px]" : "sm:text-[18px]"))}>OFF</span>

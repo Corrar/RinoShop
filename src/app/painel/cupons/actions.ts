@@ -12,6 +12,7 @@ import { DISCOUNT_TYPES } from "@/lib/constants";
 import { dayEnd, dayStart } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { MAX_MONEY_CENTS, parseMoney } from "@/lib/format";
+import { elsewhereText } from "@/lib/opened-mark";
 import { lockStore } from "@/lib/product-import-save";
 import { adsWithCoupon } from "@/lib/queries/ad-coupons";
 import { storeHasBagItem } from "@/lib/queries/app-orders";
@@ -101,7 +102,9 @@ export async function saveCoupon(_prev: ActionState, fd: FormData): Promise<Acti
   const parsed = schema.safeParse(formToObject(fd));
   if (!parsed.success) return invalid(parsed.error);
   const v = parsed.data;
-  const wantActive = checked(fd, "active");
+  const chosen = checked(fd, "active");
+  // a chave como estava quando a tela abriu: sem mexer nela, vale a de agora. Tela antiga não manda o campo
+  const untouched = fd.has("activeBefore") && checked(fd, "activeBefore") === chosen;
   // boas-vindas (só no primeiro pedido) sempre implica uma vez por cliente e conta
   const firstOrderOnly = checked(fd, "firstOrderOnly");
   const oncePerCustomer = checked(fd, "oncePerCustomer") || firstOrderOnly;
@@ -119,7 +122,7 @@ export async function saveCoupon(_prev: ActionState, fd: FormData): Promise<Acti
   const endsAt = v.endsAt ? dayEnd(v.endsAt, tz) : null;
   const stillValid = !endsAt || endsAt >= new Date();
   // limite de cupons ativos do plano cheio: salva pausado em vez de recusar (ver lib/plan-rules.ts)
-  const limits = wantActive && stillValid ? await getStoreLimits(store.id) : null;
+  const limits = (chosen || untouched) && stillValid ? await getStoreLimits(store.id) : null;
 
   const fields = {
     code: v.code,
@@ -134,14 +137,18 @@ export async function saveCoupon(_prev: ActionState, fd: FormData): Promise<Acti
     oncePerCustomer,
     firstOrderOnly,
   };
-  let active: boolean;
-  let paused: boolean;
+  let saved: { active: boolean; paused: boolean } | { elsewhere: string };
   try {
     // contagem e gravação juntas, com a loja travada: dois envios ao mesmo tempo não passam do limite do plano
-    ({ active, paused } = await db.$transaction(async (tx) => {
+    saved = await db.$transaction(async (tx) => {
       await lockStore(tx, store.id);
+      const now = existing ? await tx.coupon.findFirst({ where: { id: existing.id, storeId: store.id } }) : null;
+      if (existing && !now) return { elsewhere: "Cupom não encontrado." };
+      // mudou em outro aparelho com esta tela aberta: salvar devolveria o desconto antigo
+      const elsewhere = now && elsewhereText("coupon", fd.get("opened"), now, fields);
+      if (elsewhere) return { elsewhere };
       const state = couponActiveOnSave({
-        wantActive,
+        wantActive: now && untouched ? now.active : chosen,
         stillValid,
         live: limits?.maxCoupons != null ? await countLiveCoupons(tx, store.id, existing?.id) : 0,
         max: limits?.maxCoupons ?? null,
@@ -150,13 +157,15 @@ export async function saveCoupon(_prev: ActionState, fd: FormData): Promise<Acti
       if (existing) await tx.coupon.update({ where: { id: existing.id }, data });
       else await tx.coupon.create({ data: { ...data, storeId: store.id } });
       return state;
-    }));
+    });
   } catch (e) {
     // dois envios ao mesmo tempo com o mesmo código: o índice único barra o segundo
     if ((e as { code?: string }).code === "P2002")
       return { ok: false, message: "Você já tem um cupom com esse código.", errors: { code: ["Código já usado em outro cupom da sua loja."] } };
     throw e;
   }
+  if ("elsewhere" in saved) return { ok: false, message: saved.elsewhere };
+  const { active, paused } = saved;
 
   revalidate(store.slug);
   const status = couponStatus({ ...fields, active, uses: existing?.uses ?? 0 });

@@ -26,6 +26,7 @@ import { nextStep, shapeOf } from "./deal-shapes";
 import { DealTypePicker } from "./deal-type";
 import { EMPTY_DEAL, applyReading, dealOf, dealReady, openAsks, settled, valuesOf, type DealFill, type DealQuestion, type DealValues } from "./deal-values";
 import { FormSection, PendingButton, useActionForm, useHiddenInputValue } from "./fields";
+import { OpenedMark } from "./opened-mark";
 
 /** Valores para abrir a promoção nova já preenchida (sugestão pronta ou leitura da arte) */
 export type { DealFill } from "./deal-values";
@@ -50,6 +51,7 @@ type Filled = { from: "read" | "idea"; found: string[]; asks: DealQuestion[]; ch
 
 export function DealForm({
   deal,
+  opened,
   items,
   today,
   loyalty,
@@ -67,6 +69,8 @@ export function DealForm({
 }: {
   /** null = promoção nova */
   deal: Deal | null;
+  /** promoção salva: como ela estava quando a tela abriu (openedMark) */
+  opened?: string;
   /** itens da loja que podem ter desconto, na ordem do cardápio */
   items: DealFormItem[];
   /** hoje no relógio da loja */
@@ -208,6 +212,7 @@ export function DealForm({
       className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-5"
     >
       {deal && <input type="hidden" name="id" value={deal.id} />}
+      <OpenedMark value={opened} />
       <div className="lg:col-span-2 empty:hidden">
         <DraftNotice show={draft.restored} onDiscard={draft.discard} />
       </div>

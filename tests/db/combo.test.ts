@@ -16,7 +16,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 const { createAppOrder, cancelOrderByStore, priceOrder } = await import("@/lib/orders");
-const { saveProduct } = await import("@/app/painel/produtos/actions");
+const { deleteProduct, saveProduct } = await import("@/app/painel/produtos/actions");
 const { listComboChoices } = await import("@/lib/combo-server");
 
 const TAG = `combo-${randomUUID().slice(0, 8)}`;
@@ -184,4 +184,32 @@ it("preço do servidor é o do combo, mesmo com item em promoção", async () =>
   await db.product.update({ where: { id: ids.soda }, data: { promoPrice: 100 } });
   const p = await priceOrder({ storeId, lines: [{ productId: ids.combo, qty: 1, note: "", options: await picks(ids.combo) }], mode: "PICKUP", coupon: null });
   expect(p.items[0].unitPrice).toBe(5000);
+});
+
+describe("excluir um item que faz parte de um combo", () => {
+  const exists = async (id: string) => (await db.product.count({ where: { id } })) === 1;
+
+  it("recusa e diz o que fazer; tirado do combo, exclui", async () => {
+    expect(await deleteProduct(ids.soda)).toEqual({ ok: false, message: "Este produto faz parte de um combo. Tire ele do combo antes de excluir." });
+    expect(await exists(ids.soda)).toBe(true);
+    await db.product.update({ where: { id: ids.combo }, data: { comboItems: [{ productId: ids.burger, qty: 2 }] } });
+    expect(await deleteProduct(ids.soda)).toBeUndefined();
+    expect(await exists(ids.soda)).toBe(false);
+  });
+
+  it("item fora de combo e o próprio combo são excluídos normalmente", async () => {
+    await deleteProduct(ids.fries);
+    await deleteProduct(ids.combo);
+    expect(await Promise.all([exists(ids.fries), exists(ids.combo)])).toEqual([false, false]);
+  });
+
+  it("loja de serviço: a lista do combo não vale lá, então não prende o item", async () => {
+    await db.store.update({ where: { id: storeId }, data: { offersServices: true } });
+    try {
+      await deleteProduct(ids.soda);
+      expect(await exists(ids.soda)).toBe(false);
+    } finally {
+      await db.store.update({ where: { id: storeId }, data: { offersServices: false } });
+    }
+  });
 });

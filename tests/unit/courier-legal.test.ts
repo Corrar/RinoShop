@@ -225,6 +225,6 @@ describe("robots e sitemap", () => {
 
   it("banco fora do ar: as páginas fixas de sempre", async () => {
     state.dbDown = true;
-    expect(await paths()).toEqual(["/", "/buscar", "/cupons", "/baixar", "/ajuda", "/termos", "/privacidade", "/excluir-conta"]);
+    expect(await paths()).toEqual(["/", "/buscar", "/cupons", "/cadastro/empresa", "/baixar", "/ajuda", "/termos", "/privacidade", "/excluir-conta"]);
   });
 });

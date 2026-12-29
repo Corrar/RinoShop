@@ -45,6 +45,7 @@ import { QuoteQuestions, QuoteReference } from "./charge/quote";
 import { Block, Title } from "./charge/ui";
 import { ActionButton } from "./confirm-button";
 import { PendingButton, useActionForm, useHiddenInputValue } from "./fields";
+import { OpenedMark } from "./opened-mark";
 import type { ComboChoice } from "./product-combo";
 import { SharedLeaveWindow, useSharedEdit, type SaveShared, type SharedDraft } from "./shared-edit";
 import { ServiceQuestionsEditor } from "./service-questions-editor";
@@ -115,7 +116,10 @@ export function ProductForm({
   classCount = 0,
   school = null,
   kept = false,
+  opened,
 }: {
+  /** item salvo: como ele estava quando a tela abriu (openedMark) */
+  opened?: string;
   /** a loja já disse que este item está certo assim: só pergunta de novo se ele mudar */
   kept?: boolean;
   /** curso: regras das aulas, horários fixos e agenda da escola */
@@ -651,6 +655,7 @@ export function ProductForm({
         className={asking ? undefined : "grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-x-5"}
       >
         {product.id && <input type="hidden" name="id" value={product.id} />}
+        <OpenedMark value={opened} />
         {photoRound && <input type="hidden" name="proximo" value="semfoto" />}
         {save && <input type="hidden" name="ver" value="loja" />}
         {keeps && <input type="hidden" name="itemCheck" value="keep" />}

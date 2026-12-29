@@ -76,15 +76,15 @@ export function slotPassed(s: ParsedSlot, now = new Date(), tz: StoreZone = DEFA
   return s.day < today || (s.day === today && timeMinutes(s.time) < minutesNow(now, tz));
 }
 
-/** hora em que cada período termina (Noite e "qualquer horário" valem até o fim do dia) */
-const PERIOD_END_HOUR: Record<SlotPeriod, number> = { MORNING: 12, AFTERNOON: 18, EVENING: 24, ANY: 24 };
+/** hora em que cada período começa e termina (Noite e "qualquer horário" valem até o fim do dia) */
+export const PERIOD_HOURS: Record<SlotPeriod, readonly [number, number]> = { MORNING: [0, 12], AFTERNOON: [12, 18], EVENING: [18, 24], ANY: [0, 24] };
 
 /** O período já acabou? ("Hoje, Manhã" às 21h, ou o dia de ontem numa sacola que passou da meia-noite), no fuso das lojas */
 export function periodOver(day: string, period: SlotPeriod, now = new Date(), tz: StoreZone = DEFAULT_ZONE): boolean {
   const today = slotDay(now, 0, tz);
   if (day !== today) return day < today;
   const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", hourCycle: "h23" }).format(now));
-  return hour >= PERIOD_END_HOUR[period];
+  return hour >= PERIOD_HOURS[period][1];
 }
 
 /**

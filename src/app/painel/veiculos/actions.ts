@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "@/lib/public-cache";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { elsewhereText } from "@/lib/opened-mark";
 import { lockStore } from "@/lib/product-import-save";
 import { checked, formToObject, invalid, type ActionState } from "@/components/painel/action-state";
 import { vehicleInput } from "@/lib/vehicle-input";
@@ -27,8 +28,16 @@ export async function saveVehicle(_: ActionState, fd: FormData): Promise<ActionS
 
   const id = raw.id?.trim();
   if (id) {
-    const { count } = await db.vehicle.updateMany({ where: { id, storeId: store.id }, data });
-    if (count === 0) return { ok: false, message: "Esse veículo não existe mais. Volte para a lista." };
+    const refused = await db.$transaction(async (tx) => {
+      // travada: dois aparelhos salvando juntos, o segundo já vê o que o primeiro gravou
+      await lockStore(tx, store.id);
+      const now = await tx.vehicle.findFirst({ where: { id, storeId: store.id } });
+      if (!now) return "Esse veículo não existe mais. Volte para a lista.";
+      const elsewhere = elsewhereText("vehicle", fd.get("opened"), now, data);
+      if (!elsewhere) await tx.vehicle.updateMany({ where: { id, storeId: store.id }, data });
+      return elsewhere;
+    });
+    if (refused) return { ok: false, message: refused };
   } else {
     const created = await db.$transaction(async (tx) => {
       // dois envios juntos: um espera o outro e o limite vale de verdade

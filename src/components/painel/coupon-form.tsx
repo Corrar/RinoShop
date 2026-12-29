@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import type { ActionState } from "./action-state";
 import { FormSection, MoneyInput, OptionCard, PendingButton, useActionForm } from "./fields";
 import { ActionButton } from "./confirm-button";
+import { OpenedMark } from "./opened-mark";
 import {
   COUPON_IDLE,
   COUPON_TEMPLATES,
@@ -71,6 +72,7 @@ const shortDay = (day: string) => date(`${day}T12:00:00`, { day: "2-digit", mont
 
 export function CouponForm({
   coupon,
+  opened,
   store,
   copies,
   adTitles = [],
@@ -79,6 +81,8 @@ export function CouponForm({
   deleteAction,
 }: {
   coupon: CouponFormData;
+  /** cupom salvo: como ele estava quando a tela abriu (openedMark) */
+  opened?: string;
   /** tz: os dias do cupom são contados no relógio da loja; idle: por que a entrega grátis não serve aqui (freeDeliveryIdle); noBag: nada para pôr na sacola, nenhum cupom aparece */
   store: { name: string; brandColor: string; logoUrl: string | null; tz: StoreZone; idle: CouponIdle | null; noBag: boolean };
   /** quantas vezes o código foi copiado no app (só ao editar) */
@@ -101,6 +105,8 @@ export function CouponForm({
   const [endsAt, setEndsAt] = useState(coupon.endsAt);
   const [maxUses, setMaxUses] = useState(coupon.maxUses == null ? "" : String(coupon.maxUses));
   const [active, setActive] = useState(coupon.active);
+  // ligado ou pausado quando a tela abriu: sem mexer na chave, o servidor mantém o de agora
+  const [openedActive] = useState(coupon.active);
   const [oncePerCustomer, setOncePerCustomer] = useState(coupon.oncePerCustomer);
   const [firstOrderOnly, setFirstOrderOnly] = useState(coupon.firstOrderOnly);
   const [template, setTemplate] = useState<string | null>(initialTemplate ?? null);
@@ -178,6 +184,8 @@ export function CouponForm({
       className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start"
     >
       {coupon.id && <input type="hidden" name="id" value={coupon.id} />}
+      {coupon.id && <input type="hidden" name="activeBefore" value={openedActive ? "1" : "0"} />}
+      <OpenedMark value={opened} />
       <div className="grid gap-3 lg:col-span-2 empty:hidden">
         {store.noBag && (
           <p role="status" className="rounded-[16px] bg-amber-soft px-3.5 py-2.5 text-[13px] leading-snug text-amber-deep">
