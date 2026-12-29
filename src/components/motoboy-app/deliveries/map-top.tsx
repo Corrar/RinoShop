@@ -2,14 +2,17 @@
 
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
-import { Bell, Eye, EyeOff } from "lucide-react";
+import { Bell, Eye, EyeOff, Volume2 } from "lucide-react";
 import { availableAction } from "@/app/(site)/motoboys/actions";
 import { PushCard } from "@/components/equipe/delivery-list";
 import { ActSheet, MainButton } from "@/components/motoboy/sheets";
+import { softButton } from "@/components/motoboy/ui";
 import { useAct } from "@/components/motoboy/use-act";
+import { soundStore } from "@/components/painel/order-sound";
 import { createLocalStore, useLocalStore } from "@/components/site/cart/local-store";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { ringOffer } from "./use-offer-sound";
 
 /* O que flutua sobre o mapa: ganho de hoje, Disponível, avisos e o botão de posição */
 
@@ -84,6 +87,7 @@ function AlertBell({ pushKey }: { pushKey: string | null }) {
   const ready = useOnDevice();
   const granted = ready && "Notification" in window && Notification.permission === "granted";
   const close = () => setOpen(false);
+  const sound = useLocalStore(soundStore);
   return (
     <>
       <button type="button" aria-label={ready && !granted ? "Avisos: desligados neste aparelho" : "Avisos"} onClick={() => setOpen(true)} className={cn(pill, "relative w-11 justify-center")}>
@@ -95,6 +99,19 @@ function AlertBell({ pushKey }: { pushKey: string | null }) {
           {granted ? "Os avisos estão ligados. Quando a loja te passar um pedido, o celular avisa." : "Com os avisos ligados, o celular te chama quando a loja passar um pedido, mesmo com o app fechado."}
         </p>
         {!granted && <PushCard pushKey={pushKey} />}
+        <button type="button" role="switch" aria-checked={sound} onClick={() => soundStore.set(!sound)} className="flex min-h-12 w-full items-center gap-3 text-left text-[14.5px] font-semibold leading-snug text-ink">
+          <span className="min-w-0 flex-1">
+            Som de pedido novo <span className="block text-[13px] font-normal text-fg-2">Toca com o app aberto. Se não ouvir, aumente o volume do celular.</span>
+          </span>
+          <span aria-hidden className={cn("relative h-7 w-12 shrink-0 rounded-full transition-colors", sound ? "bg-mint" : "bg-line-2")}>
+            <span className={cn("absolute left-0.5 top-0.5 size-6 rounded-full bg-white shadow-key transition-transform", sound && "translate-x-5")} />
+          </span>
+        </button>
+        {sound && (
+          <button type="button" onClick={ringOffer} className={cn(softButton, "w-full")}>
+            <Volume2 className="size-4" aria-hidden /> Ouvir o som
+          </button>
+        )}
       </ActSheet>
     </>
   );

@@ -169,7 +169,7 @@ export function OrderDialog({
   onDelete?: (o: BoardOrder) => Promise<boolean>;
   /** entregadores da equipe; sem nenhum, a escolha só aparece se o pedido ficou com quem perdeu o acesso */
   /** `until`: contratado por dia, "até 1h" */
-  couriers?: { id: string; name: string; until?: string }[];
+  couriers?: { id: string; name: string; until?: string; pause?: string }[];
   /** loja na rede de motoboys, só para o dono: chamar alguém quando não há entregador */
   callCourier?: string;
   onCourier?: (o: BoardOrder, courierId: string | null) => Promise<void>;
@@ -394,7 +394,7 @@ export function OrderDialog({
                       </p>
                     )}
                     <div className={cn("mt-2 flex flex-wrap gap-1.5", !couriers.length && !o.courier && "hidden")}>
-                      {[...couriers, { id: null, name: "Ninguém ainda", until: undefined }].map((c) => (
+                      {[...couriers, { id: null, name: "Ninguém ainda", until: undefined, pause: undefined }].map((c) => (
                         <button
                           key={c.id ?? "ninguem"}
                           type="button"
@@ -415,7 +415,7 @@ export function OrderDialog({
                           )}
                         >
                           {c.name}
-                          {c.until && <span className="font-normal opacity-75"> · {c.until}</span>}
+                          {(c.pause || c.until) && <span className="font-normal opacity-75"> · {c.pause ?? c.until}</span>}
                         </button>
                       ))}
                     </div>

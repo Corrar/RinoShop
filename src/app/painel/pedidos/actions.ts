@@ -24,6 +24,7 @@ import { after } from "next/server";
 import { cleanPauseMinutes, pauseUntil, resumeText } from "@/lib/order-pause";
 import { notifyCourier, notifyFailAnswer, notifyOrderStatus, sendPushToUser } from "@/lib/push";
 import { queueReminder } from "@/lib/scheduled-queue";
+import { pausedNote } from "@/lib/courier/break";
 import { assignCourier, deskOfOrder, memberOf, membershipsOf } from "@/lib/staff";
 import { rateLimit, waitText } from "@/lib/rate-limit";
 import type { OrderReach } from "@/lib/order-reach";
@@ -230,7 +231,8 @@ export async function assignCourierAction(raw: unknown): Promise<Result> {
     }
     revalidatePath("/equipe", "layout");
     if (!p.data.courierId) return { ok: true, message: "Pedido sem entregador." };
-    return { ok: true, message: `Entregador escolhido. ${accepted ? "A entrega já aparece para ele." : "Ele recebe a entrega quando você aceitar o pedido."}` };
+    const paused = await pausedNote(p.data.courierId);
+    return { ok: true, message: `Entregador escolhido. ${paused ? `${paused} ` : ""}${accepted ? "A entrega já aparece para ele." : "Ele recebe a entrega quando você aceitar o pedido."}` };
   } catch (e) {
     if (e instanceof OrderError) return { ok: false, message: e.message };
     throw e;

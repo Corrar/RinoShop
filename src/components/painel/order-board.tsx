@@ -123,7 +123,7 @@ export function OrderBoard({
   quotes: QuoteDesk;
   enrollments: EnrollmentDesk;
   /** entregadores da equipe (com acesso aceito): escolhidos no pedido de entrega */
-  couriers?: { id: string; name: string; until?: string }[];
+  couriers?: { id: string; name: string; until?: string; pause?: string }[];
   /** loja na rede de motoboys, só para o dono: "Chamar motoboy" no pedido sem entregador */
   callCourier?: string;
   /** página da equipe (/equipe/<loja>): o atendente usa o mesmo quadro, sem apagar pedido nem ver o histórico */

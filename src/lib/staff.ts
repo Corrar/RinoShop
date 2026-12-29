@@ -1,4 +1,5 @@
 import "server-only";
+import { breakText } from "@/lib/courier/break-text";
 import { closeOffer, deliveryAsk, offerSelect, offerTo } from "./courier/offer";
 import type { DeliveryAsk } from "./courier/offer-text";
 import { orderIdSchema } from "./order-id";
@@ -226,18 +227,20 @@ export async function deskOfLesson(lessonId: unknown): Promise<{ storeId: string
 const OPEN: OrderStatus[] = ["NEW", "ACCEPTED", "READY"];
 
 /** "Quem leva": só quem está com acesso agora. `until`: o motoboy contratado, até que horas é o combinado ("até 1h"). O acesso dura um pouco mais */
-export async function listCouriers(storeId: string, now = new Date()): Promise<{ id: string; name: string; until?: string }[]> {
+export async function listCouriers(storeId: string, now = new Date()): Promise<{ id: string; name: string; until?: string; /** "em pausa até 14:30" */ pause?: string }[]> {
   const rows = await db.storeStaff.findMany({
     where: { storeId, role: "COURIER", userId: { not: null }, ...activeStaff(now) },
     orderBy: { name: "asc" },
-    select: { id: true, name: true, endsAt: true, store: { select: { state: true } }, courierDays: { orderBy: { endsAt: "desc" }, take: 1, select: { endsAt: true } } },
+    select: { id: true, name: true, endsAt: true, user: { select: { riderBreak: true } }, store: { select: { state: true } }, courierDays: { orderBy: { endsAt: "desc" }, take: 1, select: { endsAt: true } } },
   });
-  return rows.map(({ id, name, endsAt, store, courierDays }) => {
-    if (!endsAt || !courierDays.length) return { id, name };
+  return rows.map(({ id, name, endsAt, user, store, courierDays }) => {
+    const paused = breakText(user?.riderBreak, storeZone(store.state), now);
+    const pause = paused ? { pause: paused } : {};
+    if (!endsAt || !courierDays.length) return { id, name, ...pause };
     const end = courierDays[0].endsAt;
     const text = untilText(end, now, storeZone(store.state));
     // acaba em menos de um dia: a hora basta
-    return { id, name, until: `até ${end.getTime() - now.getTime() < 24 * 3_600_000 ? text.replace(/^(hoje|amanhã), /, "") : text}` };
+    return { id, name, ...pause, until: `até ${end.getTime() - now.getTime() < 24 * 3_600_000 ? text.replace(/^(hoje|amanhã), /, "") : text}` };
   });
 }
 

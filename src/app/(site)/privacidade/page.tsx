@@ -48,7 +48,8 @@ export default async function PrivacyPage() {
           <b>Entregas feitas e dinheiro recebido:</b> de cada entrega concluída, guardamos quem entregou, quando, o valor combinado e
           quanto foi pago em dinheiro. Quem entrega vê as próprias entregas, com o número do pedido e o bairro, sem nome, telefone ou rua. A loja e quem entrega
           marcam e conferem o dinheiro levado à loja. Quem está entregando pode abrir o próprio contato de emergência; a localização
-          que a pessoa manda a ele vai direto pelo WhatsApp, sem ficar no Vitraa.
+          que a pessoa manda a ele vai direto pelo WhatsApp, sem ficar no Vitraa. Se quem entrega marca uma pausa, as lojas em que trabalha veem até
+          que hora ela vai.
         </li>
         <li>
           <b>Pedidos de orçamento:</b> o que você precisa, para quando, até 3 fotos (se quiser enviar), seu nome e WhatsApp, e a

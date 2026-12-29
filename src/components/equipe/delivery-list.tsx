@@ -17,6 +17,8 @@ import type { Delivery, DoneDelivery } from "@/lib/staff";
 import { cn, whatsappLink } from "@/lib/utils";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { OfferCard } from "@/components/motoboy-app/deliveries/offer-card";
+import { MessageButton } from "@/components/motoboy-app/deliveries/message-sheet";
+import { PickupItems } from "@/components/motoboy-app/deliveries/pickup-items";
 import { TrackControls } from "@/components/motoboy-app/track-controls";
 import { createLocalStore, useLocalStore } from "@/components/site/cart/local-store";
 import { toast } from "@/components/ui/toast";
@@ -195,6 +197,7 @@ export function DeliveryCard({ d, storeCity, onChanged, store, storePhone, highl
   const wa = whatsappLink(d.customerPhone, `Olá, ${d.customerName.split(" ")[0]}! Estou com a entrega do seu pedido ${orderNumber(d.number)} feito pelo Vitraa.`);
   const back = isReturning(d);
   const going = d.status === "READY" && !back;
+  const picking = !going && !back;
   // a janela aberta fecha de vez: se a loja mudar de ideia, ela não volta sozinha
   if (back && failing) setFailing(false);
   if (back && paying) setPaying(false);
@@ -254,6 +257,7 @@ export function DeliveryCard({ d, storeCity, onChanged, store, storePhone, highl
           </a>
         )}
       </div>
+      {!back && <MessageButton d={d} store={store?.name ?? null} />}
       {!back && (
         <div className={cn("mt-2 rounded-[16px] px-3 py-2.5", pay.done ? "bg-mint-soft" : "bg-sunken")}>
           <p className={cn("text-[15.5px] font-semibold", pay.done ? "text-mint" : "text-ink")}>{pay.text}</p>
@@ -266,17 +270,22 @@ export function DeliveryCard({ d, storeCity, onChanged, store, storePhone, highl
         </div>
       )}
       {paying && <PayWindow d={d} onClose={() => setPaying(false)} onChanged={onChanged} />}
-      <details>
+      {/* na loja, navegando: já abre para conferir */}
+      <details open={bare && picking}>
         <summary className="flex h-11 cursor-pointer items-center text-[13.5px] font-semibold text-fg-2">
           Conferir {d.itemCount} {d.itemCount === 1 ? "item" : "itens"}
         </summary>
-        <ul className="grid gap-1 pb-2 text-[14px] text-fg">
-          {d.items.map((it, i) => (
-            <li key={i}>
-              <b className="font-semibold tabular-nums">{it.qty}×</b> {it.name}
-            </li>
-          ))}
-        </ul>
+        {picking ? (
+          <PickupItems orderId={d.id} items={d.items} />
+        ) : (
+          <ul className="grid gap-1 pb-2 text-[14px] text-fg">
+            {d.items.map((it, i) => (
+              <li key={i}>
+                <b className="font-semibold tabular-nums">{it.qty}×</b> {it.name}
+              </li>
+            ))}
+          </ul>
+        )}
       </details>
       {going && d.track && <TrackControls orderId={d.id} track={d.track} onChanged={onChanged} />}
       {going && d.handoff ? (

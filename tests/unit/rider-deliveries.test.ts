@@ -31,7 +31,7 @@ const delivery = (id: string, n: number, status: "ACCEPTED" | "READY") =>
   }) as unknown as Shop["open"][number];
 const shop = (slug: string, open: Shop["open"] = [], done: Shop["done"] = []): Shop => ({ store: { slug, name: `Loja ${slug}`, logoUrl: null, brandColor: "#123456", city: "Rinópolis", state: "SP", phone: "18990000000", address: "Rua das Flores, 10", neighborhood: "Centro", point: slug === "a" ? A : null }, open, done });
 const day = (stage: string, slug: string | null = null) => ({ id: `d-${stage}`, stage, slug, tz: "America/Sao_Paulo", uf: "SP", dealId: "x", storeName: "Loja a", address: "", city: "Rinópolis", phone: null, point: A }) as unknown as RiderBoard["days"][number];
-const board = (stores: Shop[], days: RiderBoard["days"] = []): RiderBoard => ({ stores, days, now: "2026-12-17T20:00:00.000Z", center: B, earnedCents: 9730, cashCents: 0, available: null });
+const board = (stores: Shop[], days: RiderBoard["days"] = []): RiderBoard => ({ stores, days, now: "2026-12-17T20:00:00.000Z", center: B, earnedCents: 9730, cashCents: 0, available: null, pause: null });
 const html = (b: RiderBoard, openId: string | null = null) => renderToStaticMarkup(createElement(RiderDeliveries, { board: b, ways: true, pushKey: null, openId }));
 const two = board([shop("a", [delivery("a1", 1, "ACCEPTED"), delivery("a2", 2, "READY")]), shop("b", [delivery("b1", 3, "READY")])]);
 const doneRow = (id: string, n: number, h: number) => ({ id, number: n, neighborhood: `Bairro ${id}`, completedAt: `2026-12-17T${h}:00:00.000Z`, tz: "America/Sao_Paulo" }) as unknown as Shop["done"][number];
