@@ -32,6 +32,7 @@ import { saleView } from "@/lib/combo";
 import { onSaleAt } from "@/lib/sale-hours";
 import { storeCityNeighborhoods } from "@/lib/neighborhoods";
 import { dealLive, nextDealDay, parseDeal } from "@/lib/deal";
+import { dealOffered } from "@/lib/queries/deals";
 import { activeCouponWhere, getFavoriteIds, getSimilarStores, getStorePage, parseSource, recordStoreView } from "@/lib/queries/public";
 import { getProductOrderCounts, getRatingDistribution, getStoreInstagramSection, getStoreMenu, getStorePortfolio } from "@/lib/queries/store-page";
 import { isHealthStore, portfolioSectionTitle, visiblePortfolio } from "@/lib/portfolio";
@@ -456,7 +457,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   }));
 
   // encerrada não vai para o aparelho; a de outro dia vai, para começar sozinha com a página aberta
-  const deals = store.deals.map(parseDeal).filter((d) => nextDealDay(d, now, tz) !== null || dealLive(d, now, tz, store.openingHours));
+  const deals = store.deals.map(parseDeal).filter((d) => dealOffered(d, store) && (nextDealDay(d, now, tz) !== null || dealLive(d, now, tz, store.openingHours)));
 
   const coverEmoji = school ? COURSE_EMOJI : categoryEmoji(store.category);
   const extraEmojis = [...new Set(products.map((p) => p.emoji))].filter((e) => e !== coverEmoji).slice(0, 2);

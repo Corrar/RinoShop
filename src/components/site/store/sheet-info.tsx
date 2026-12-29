@@ -4,17 +4,18 @@ import type { ReactNode, RefObject } from "react";
 import { Clock, FileText, Moon, PackageCheck, PauseCircle, ShoppingBag, type LucideIcon } from "lucide-react";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { comboSaves } from "@/lib/combo";
-import { dealNote } from "@/lib/deal";
+import { dealNote, dealRule, sameItems } from "@/lib/deal";
 import { money } from "@/lib/format";
 import { closedByHours, neverOpens } from "@/lib/hours";
 import { daysText } from "@/lib/made-to-order";
-import { shownPrice } from "@/lib/price-type";
+import { shownPrice, type ShownPrice } from "@/lib/price-type";
 import { saleText } from "@/lib/sale-hours";
 import { cn } from "@/lib/utils";
-import { dealFor, dealPrice } from "./deal-view";
+import { dealFor, dealPrice, dealRole, glue } from "./deal-view";
 import { DealTag, PriceTag } from "./product-bits";
 import { servesUpTo } from "./store-tag";
 import type { MenuProduct } from "./types";
+import { useDealBag } from "./use-deal-bag";
 
 /* Parte de leitura da ficha: nome, descrição, preço e os avisos do item e da loja */
 
@@ -41,6 +42,8 @@ export function ProductInfo({
   timeText,
   offHours,
   inBag,
+  gift = null,
+  tag = true,
   children,
 }: {
   product: MenuProduct;
@@ -52,14 +55,27 @@ export function ProductInfo({
   offHours: boolean;
   /** "Você já tem 2 na sacola" */
   inBag: string | null;
+  /** compre e leve com a compra feita: o preço de quem se leva (giftPrice) */
+  gift?: ShownPrice | null;
+  /** a etiqueta da promoção: sai quando o quadro do que se leva junto já diz a mesma coisa logo abaixo */
+  tag?: boolean;
   /** aviso da loja (fechada, pausada): antes das escolhas, para ninguém montar o pedido à toa */
   children?: ReactNode;
 }) {
-  const { todayDeals, store } = useStorePage();
+  const { store } = useStorePage();
+  const { todayDeals, names } = useDealBag();
   const deal = dealFor(p, todayDeals);
+  const role = deal && dealRole(p, deal);
   const special = dealPrice(p, todayDeals);
-  // "adicionais à parte" só interessa em item com escolhas
-  const note = deal && (deal.discountType !== "PRICE" || p.options.length > 0) ? dealNote(deal) : null;
+  // "adicionais à parte" só interessa em item com escolhas; em faixas, a etiqueta só diz a maior
+  const other = deal?.discountType === "BUY" && !sameItems(deal);
+  const note = !deal
+    ? null
+    : deal.discountType === "TIERS"
+      ? glue([dealRule(deal, store.kind, names), dealNote(deal)].filter(Boolean).join(". "))
+      : other
+        ? role !== "buy" && p.options.some((g) => g.choices.some((c) => c.price > 0)) ? "Adicionais são cobrados à parte." : null
+        : deal.discountType !== "PRICE" || p.options.length > 0 ? dealNote(deal) : null;
   const quote = p.priceType === "QUOTE";
   const serves = servesUpTo(p.serves);
   const saves = comboSaves(p);
@@ -79,9 +95,9 @@ export function ProductInfo({
             <span className="rounded-full bg-bone px-2.5 py-1 text-[12.5px] font-semibold leading-none text-fg-2">Sob orçamento</span>
           </>
         ) : (
-          <PriceTag {...(special ?? shownPrice(p))} size="lg" />
+          <PriceTag {...(gift ?? special ?? shownPrice(p))} size="lg" />
         )}
-        <DealTag deal={deal} priced={special !== null} kind={store.kind} className="py-1!" />
+        <DealTag deal={tag && !gift ? deal : null} priced={special !== null} kind={store.kind} role={role} names={names} className="py-1!" />
         {timeText && (
           <span className="inline-flex items-center gap-1 text-[13.5px] font-medium text-fg-2">
             <Clock className="size-4" strokeWidth={2.2} aria-hidden /> {timeText}

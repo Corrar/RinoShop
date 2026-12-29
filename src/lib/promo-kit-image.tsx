@@ -6,7 +6,7 @@ import sharp from "sharp";
 import { brandLogoPng, clip, INK, pngResponse, RED, remoteImage, remotePng } from "./og";
 import { QR_HOLE, qrSvg, storeMark } from "./store-qr";
 import { glue } from "@/components/site/store/deal-view";
-import { dealNote, dealRule, dealTile, dealWhen, type Deal } from "./deal";
+import { dealNote, dealRule, dealTile, dealWhen, type Deal, type DealNames } from "./deal";
 import { KIT_PIECES, cardDisplayUrl, cardUrl, fitFont, kitCopy, kitDisplayUrl, kitFilename, kitUrl, reviewUrl, type KitCardCopy, type KitPiece } from "./promo-kit";
 import { initials, readableOn } from "./utils";
 import type { StoreKind } from "./verticals";
@@ -337,14 +337,14 @@ const DEAL_SIZE = { width: 1080, height: 1920 };
 const PHOTO_WIDTH = 940;
 
 /** Imagem em pé para o status, só com o que a promoção já diz: a oferta grande, a foto do item (se houver), a regra e quando vale */
-async function renderDeal(store: KitStore, d: Deal, o: { photo: string | null; items?: readonly string[] }, base: string): Promise<ReactElement> {
+async function renderDeal(store: KitStore, d: Deal, o: { photo: string | null; items?: readonly string[]; names?: DealNames }, base: string): Promise<ReactElement> {
   const color = validColor(store.brandColor);
   const on = readableOn(color);
   // emoji: o gerador buscaria o desenho fora do site
   const text = (s: string, max: number) => clip(legible(s.replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, "")), max);
   const name = text(store.name, 60);
   const title = text(d.title, 60);
-  const rule = glue(text(dealRule(d, store.kind) + (o.items?.length ? `: ${o.items.join(", ")}` : ""), 150));
+  const rule = glue(text(dealRule(d, store.kind, o.names) + (o.items?.length ? `: ${o.items.join(", ")}` : ""), 150));
   const { big, small } = dealTile(d, store.kind);
   const note = dealNote(d);
   // texto comprido: a foto cede o lugar, senão o endereço sairia da imagem
@@ -368,7 +368,7 @@ async function renderDeal(store: KitStore, d: Deal, o: { photo: string | null; i
       }}
     >
       <div style={{ display: "flex", whiteSpace: "nowrap", fontSize: fitFont(big, room, photo ? 150 : long ? 250 : 330, 60), fontWeight: 800, letterSpacing: -5, lineHeight: 1 }}>{big}</div>
-      <div style={{ display: "flex", whiteSpace: "nowrap", marginTop: photo ? 6 : 18, fontSize: photo ? 66 : long ? 104 : 130, fontWeight: 800, letterSpacing: -2, lineHeight: 1.05 }}>{small}</div>
+      <div style={{ display: "flex", whiteSpace: "nowrap", marginTop: photo ? 6 : 18, fontSize: fitFont(small, room, photo ? 66 : long ? 104 : 130, 36), fontWeight: 800, letterSpacing: -2, lineHeight: 1.05 }}>{small}</div>
     </div>
   );
   return (
@@ -404,7 +404,7 @@ const jpeg = (body: Buffer, slug: string) =>
   });
 
 /** A imagem que o app faz para a promoção sem arte, em JPEG (é o que o WhatsApp e o Instagram aceitam sem converter) */
-export async function dealImage(store: KitStore, d: Deal, o: { photo: string | null; items?: readonly string[] }, base: string): Promise<Response> {
+export async function dealImage(store: KitStore, d: Deal, o: { photo: string | null; items?: readonly string[]; names?: DealNames }, base: string): Promise<Response> {
   const drawn = await pngResponse(await renderDeal(store, d, o, base), DEAL_SIZE, {});
   return jpeg(await sharp(Buffer.from(await drawn.arrayBuffer())).jpeg({ quality: 88 }).toBuffer(), store.slug);
 }

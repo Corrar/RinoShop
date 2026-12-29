@@ -176,8 +176,13 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
         },
         {
           q: "Como faço uma promoção só na segunda?",
-          a: "No painel, abra Promoções e crie uma promoção do dia. Envie a arte que você já tem ou escreva uma frase, como “toda segunda, leve 3 e pague 2”, e o app preenche os dias, os itens e o desconto. Você confere e publica. Se preferir, preencha tudo à mão. Dá para fazer desconto em reais ou em %, leve e pague, preço especial e entrega grátis, com pedido mínimo se quiser. No dia ela aparece na sua loja e o desconto entra sozinho na sacola. Ela não soma com cupom nem com o prêmio do cartão fidelidade: entre a promoção e o cupom, vale o desconto maior.",
+          a: "No painel, abra Promoções e crie uma promoção do dia. Envie a arte que você já tem ou escreva uma frase, como “toda segunda, leve 3 e pague 2”, e o app preenche os dias, os itens e o desconto. Você confere e publica. Se preferir, preencha tudo à mão. No dia ela aparece na sua loja e o desconto entra sozinho na sacola. Ela não soma com cupom nem com o prêmio do cartão fidelidade: entre a promoção e o cupom, vale o desconto maior.",
           link: { href: "/painel/promocoes", label: "Abrir Promoções" },
+        },
+        {
+          q: "Que promoções consigo fazer?",
+          a: "Desconto: R$ 5 OFF ou 10% OFF, com desconto máximo se quiser. Leve e pague: leve 3 e pague 2. Preço especial: 2 por R$ 70. Compre e leve: na compra de um hambúrguer, leve um suco por R$ 2,99, ganhe um brinde ou leve o 2º item com 50% OFF. Mais por menos: quanto mais o cliente leva ou gasta, maior o desconto. E entrega grátis. Em todas você escolhe os dias, o horário e o que participa, e pode pedir valor mínimo. Também dá para valer só no Pix, no cartão ou no dinheiro, e só na retirada ou só na entrega. O app aplica uma promoção por pedido: a que dá mais desconto.",
+          link: { href: "/painel/promocoes/novo", label: "Criar promoção" },
         },
         {
           q: "Como sei que o pagamento mudou na entrega?",

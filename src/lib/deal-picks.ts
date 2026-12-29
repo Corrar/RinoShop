@@ -1,10 +1,12 @@
-import { dealSaves, inDeal, type DealHint, type DealLine } from "./deal";
+import { dealSaves, giftOff, inDeal, inGift, type DealHint, type DealLine } from "./deal";
 import { shownPrice } from "./price-type";
 import type { StoreKind } from "./verticals";
 
 /* Sacola: os itens que completam a promoção do dia, para pôr com um toque. Puro, sem tela. */
 
 export const MAX_PICKS = 3;
+/** Compre e leve: a pessoa escolhe o sabor dela, então aparecem todos (até este tanto), num trilho */
+export const GIFT_PICKS = 12;
 /** Falta pouco: um item até este valor acima do que falta ainda não é exagero */
 const SLACK = 1000;
 
@@ -20,6 +22,8 @@ type Pickable = Parameters<typeof shownPrice>[0] & {
   course?: unknown;
 };
 
+type Priced = Parameters<typeof shownPrice>[0] & Pick<DealLine, "section" | "measure"> & { id: string };
+
 /** O que a pessoa paga por 1, pelo preço mostrado (com tamanho obrigatório, o menor) */
 export function priceNow(p: Parameters<typeof shownPrice>[0]): number {
   const { price, promoPrice } = shownPrice(p);
@@ -27,12 +31,24 @@ export function priceNow(p: Parameters<typeof shownPrice>[0]): number {
 }
 
 /**
+ * Quanto a conta sobe com 1 deste item na sacola, em "compre e leve" (0 = grátis). É a conta da sacola com ele menos a de
+ * agora: no 2º item pela metade, quem baixa é o mais barato dos dois; com o teto gasto ou o pedido mínimo longe, é o preço de sempre
+ */
+export function pickPrice(hint: Pick<DealHint, "deal" | "gift">, p: Priced, lines: readonly DealLine[]): number {
+  const price = priceNow(p);
+  if (hint.gift <= 0) return price;
+  const line = { productId: p.id, qty: 1, lineTotal: price, section: p.section, priceType: p.priceType, measure: p.measure };
+  return price - Math.max(0, dealSaves(hint.deal, [...lines, line]) - dealSaves(hint.deal, lines));
+}
+
+/**
+ * Compra feita: o que dá para levar com vantagem.
  * Faltam itens: os que participam e fazem o desconto sair, o mais pedido antes e depois a ordem do cardápio.
  * Falta valor: os que fecham a conta gastando menos; se nenhum fecha sem exagero, os que mais ajudam.
  * O que já está na sacola fica por último.
  */
 export function dealPicks<P extends Pickable>(hint: DealHint, products: readonly P[], lines: readonly DealLine[], o: { kind: StoreKind }): P[] {
-  const { deal, missing, missingMoney: gap } = hint;
+  const { deal, missing, missingMoney: gap, gift } = hint;
   const inBag = new Map<string, number>();
   for (const l of lines) inBag.set(l.productId, (inBag.get(l.productId) ?? 0) + l.qty);
   const byId = new Map(products.map((p) => [p.id, p]));
@@ -44,7 +60,14 @@ export function dealPicks<P extends Pickable>(hint: DealHint, products: readonly
     const price = priceNow(p);
     if (!p.available || p.offHours || p.course || p.requiresPrescription || p.priceType === "QUOTE" || price <= 0) return [];
     if ((p.stock !== null && have >= p.stock) || (p.leadTimeDays ?? 0) > lead || (o.kind === "service" && have > 0)) return [];
-    if (missing > 0) {
+    const item = { productId: p.id, section: p.section, priceType: p.priceType, measure: p.measure };
+    if (gift > 0) {
+      if (!inGift(deal, item) || giftOff(deal, price) <= 0) return [];
+    } else if (deal.discountType === "BUY" && missing > 0) {
+      // o que se leva pode ainda não estar na sacola: aqui basta completar a compra
+      if (!inDeal(deal, item)) return [];
+    } else if (deal.discountType === "TIERS" && !inDeal(deal, item)) return [];
+    else if (missing > 0) {
       const line: DealLine = { productId: p.id, qty: missing, lineTotal: price * missing, section: p.section, priceType: p.priceType, measure: p.measure };
       // em conjunto com preço, o item barato demais completaria a quantidade sem baixar nada
       if (!inDeal(deal, line) || dealSaves({ ...deal, minTotal: 0 }, [...lines, line], 1) <= 0) return [];
@@ -53,8 +76,9 @@ export function dealPicks<P extends Pickable>(hint: DealHint, products: readonly
   });
   type Pick = (typeof list)[number];
   const menu = (a: Pick, b: Pick) => a.held - b.held || (a.rank === b.rank ? 0 : a.rank - b.rank) || a.order - b.order;
-  const cut = (l: Pick[]) => l.slice(0, MAX_PICKS).map((x) => x.p);
+  const cut = (l: Pick[], max = MAX_PICKS) => l.slice(0, max).map((x) => x.p);
 
+  if (gift > 0) return cut(list.sort(menu), GIFT_PICKS);
   if (missing > 0) {
     const closes = (x: Pick) => (gap === 0 || x.price * missing >= gap ? 0 : 1);
     return cut(list.sort((a, b) => closes(a) - closes(b) || menu(a, b)));

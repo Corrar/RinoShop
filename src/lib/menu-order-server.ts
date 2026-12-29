@@ -32,7 +32,7 @@ export async function saveMenuOrderFor(storeId: string, ids: string[], edits: Me
     // trava a loja: cadastro de produto e outra gravação de ordem ao mesmo tempo esperam a vez
     await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${storeId} FOR UPDATE`;
     // promoção do dia que vale para uma seção: precisa saber onde cada produto estava
-    const deals = renames.length ? (await tx.storeDeal.findMany({ where: { storeId }, select: { id: true, sections: true } })).filter((d) => Array.isArray(d.sections) && d.sections.length) : [];
+    const deals = renames.length ? (await tx.storeDeal.findMany({ where: { storeId }, select: { id: true, sections: true, getSections: true } })).filter((d) => [d.sections, d.getSections].some((s) => Array.isArray(s) && s.length)) : [];
     const was = deals.length ? await tx.product.findMany({ where: { storeId }, select: { id: true, section: true } }) : [];
     if (renames.length)
       await tx.$executeRaw`
@@ -52,8 +52,9 @@ export async function saveMenuOrderFor(storeId: string, ids: string[], edits: Me
       const now = new Map(current.map((p) => [p.id, p.section]));
       const moves = was.map((p) => ({ before: p.section, after: now.get(p.id) ?? p.section }));
       for (const d of deals) {
-        const sections = followRenamedSections(d.sections as string[], moves);
-        if (sections) await tx.storeDeal.update({ where: { id: d.id }, data: { sections } });
+        const follow = (s: unknown) => (Array.isArray(s) && s.length ? followRenamedSections(s as string[], moves) : null) ?? undefined;
+        const data = { sections: follow(d.sections), getSections: follow(d.getSections) };
+        if (data.sections || data.getSections) await tx.storeDeal.update({ where: { id: d.id }, data });
       }
     }
     const next = renumber(current, ids);

@@ -1,4 +1,4 @@
-import { dealLive, dealValue, nextDealDay, reais, type Deal } from "./deal";
+import { dealCond, dealLive, dealValue, nextDealDay, reais, type Deal } from "./deal";
 import { closedByHours, openState, zonedClock } from "./hours";
 import { slotDay } from "./preferred-slot";
 import type { StoreZone } from "./store-zone";
@@ -27,6 +27,13 @@ function weight(d: Deal): number {
       return d.discountValue;
     case "DELIVERY":
       return 500;
+    // outro item quase de graça chama tanto quanto um "leve e pague"; "o 2º com 50%" é um quarto dos dois
+    case "BUY":
+      return d.getKind === "FREE" ? 1_000_040 : d.getKind === "PRICE" ? 1_000_015 : d.getKind === "PERCENT" ? 1_000_000 + Math.round((d.discountValue * d.getQty) / (d.minQty + d.getQty)) : d.discountValue;
+    case "TIERS": {
+      const [first] = d.tiers;
+      return !first ? 0 : first.kind === "PERCENT" ? 1_000_000 + first.value : first.value;
+    }
   }
 }
 
@@ -58,13 +65,21 @@ export function todayDealText(deals: readonly Deal[], s: StoreClock, now: Date, 
   const value = d.discountType === "PRICE" && d.minQty === 1 ? `itens por ${reais(d.discountValue)}` : dealValue(d, kind);
   // "entrega grátis" sozinho parece valer para qualquer pedido
   const from = d.discountType === "DELIVERY" && d.minTotal > 0 ? ` a partir de ${reais(d.minTotal)}` : "";
-  return `${live ? "Hoje" : `Hoje às ${d.from}`}: ${value}${from}`;
+  const cond = dealCond(d, kind);
+  return `${live ? "Hoje" : `Hoje às ${d.from}`}: ${value}${cond && ` ${cond}`}${from}`;
 }
 
 /** O mesmo no selo do cartão estreito, só a oferta: "R$ 5", "3 por 2", "Frete grátis" */
 export const dealBadge = (text: string) =>
   text
-    .replace(/^.*: | OFF$/g, "")
+    .replace(/^.*: /, "")
+    .replace(/ (?:no|na) (?:Pix|cartão|dinheiro|retirada|entrega|local|seu endereço)\b.*$/, "")
+    .replace(/ OFF(?: até .*)?$/, "")
+    .replace(/^Compre e leve (?:por |com )?/, "Leve por ")
+    .replace(/^Leve por (\d+%|R\$ [\d.,]+)$/, (all, v: string) => (/ com /.test(text) ? `Leve com ${v}` : all))
+    .replace(/^Compre e ganhe brinde$/, "Brinde")
+    .replace(/^(\d+º) item (?:com|por) /, "$1: ")
+    .replace(/^Compre (\d+) e leve mais (\d+) .*$/, "Leve $1 + $2")
     .replace(/^Leve (\d+), pague (\d+)$/, "$1 por $2")
     .replace(/^itens por /, "Por ")
     .replace(/^Entrega grátis.*$/, "Frete grátis")

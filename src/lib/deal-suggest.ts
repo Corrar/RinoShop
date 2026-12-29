@@ -1,13 +1,15 @@
 import "server-only";
-import { DEAL_TITLE_MAX, dealOver, type DealItem } from "@/components/painel/deal-utils";
+import { DEAL_ITEMS_MAX, DEAL_TITLE_MAX, NO_EXTRAS, dealOver, type DealItem } from "@/components/painel/deal-utils";
+import { dealOf } from "@/components/painel/deal-values";
 import { addDays, diffDays, WEEK_HEAD, weekdayOf } from "@/lib/calendar-grid";
-import { parseOptionGroups } from "@/lib/cart";
+import { parseOptionGroups, parsePayments } from "@/lib/cart";
 import { db } from "@/lib/db";
-import { MAX_DEALS, dealMoment, dealRule, parseDeal, reais, type Deal } from "@/lib/deal";
+import { MAX_DEALS, commonName, dealMoment, dealNames, dealRule, parseDeal, reais, sameItems, type Deal } from "@/lib/deal";
 import { dealItemWhere, getDealItems } from "@/lib/deal-items";
 import type { DealFill } from "@/lib/deal-read/fill";
 import { storeFeeRange } from "@/lib/delivery-text";
 import { centsToInput, number } from "@/lib/format";
+import { isDrink } from "@/lib/home-shelves";
 import { neverOpens, parseHours } from "@/lib/hours";
 import { slotDay } from "@/lib/preferred-slot";
 import { storeZone } from "@/lib/store-zone";
@@ -22,7 +24,7 @@ import { storeKindOf, type StoreKind } from "@/lib/verticals";
 
 export type DealSuggestion = {
   /** estável: é o que vai no endereço (/painel/promocoes/novo?s=chave) e é refeito com os dados da hora */
-  key: "dia" | "secao" | "entrega" | "item";
+  key: "dia" | "junto" | "secao" | "entrega" | "retirada" | "segundo" | "pix" | "item";
   title: string;
   rule: string;
   reason: string;
@@ -46,11 +48,15 @@ export type SuggestData = {
   week: WeekCount | null;
   /** valor do pedido do meio; null = poucos pedidos para dizer */
   typical: number | null;
+  /** recebe no Pix e também de outra forma */
+  pix: boolean;
+  /** entrega e também deixa retirar na loja */
+  pickup: boolean;
   /** o que a loja já tem, ligado ou pausado (as que terminaram ficam de fora) */
   deals: readonly Deal[];
 };
 
-export const MAX_SUGGESTIONS = 3;
+export const MAX_SUGGESTIONS = 4;
 /** o desconto sugerido não passa disto */
 const MAX_OFF = 0.15;
 const WEEKS = 8;
@@ -122,26 +128,27 @@ export function suggestDeals(data: SuggestData): DealSuggestion[] {
   const { kind, openDays, deals } = data;
   const items = data.items.filter((i) => i.price > 0);
   if (!items.length || !openDays.length) return [];
-  // cada ideia cai num dia ainda sem promoção; se todos têm, repete o primeiro. Começa pelo meio da semana
-  const taken = new Set(deals.flatMap((d) => d.days));
+  // cada ideia cai no dia com menos promoção, para a semana ficar cheia. No empate, começa pelo meio da semana
+  const taken = Array<number>(7).fill(0);
+  for (const d of deals) for (const day of d.days) taken[day]++;
   const nextDay = () => {
-    const order = [2, 3, 4, 1, 5, 6, 0].filter((d) => openDays.includes(d));
-    const day = order.find((d) => !taken.has(d)) ?? order[0];
-    taken.add(day);
+    const day = [2, 3, 4, 1, 5, 6, 0].filter((d) => openDays.includes(d)).reduce((a, b) => (taken[b] < taken[a] ? b : a));
+    taken[day]++;
     return day;
   };
+  const names = dealNames(data.items);
   const make = (key: DealSuggestion["key"], day: number, title: string, reason: string, over: Partial<DealFill>): DealSuggestion => {
     const fill: DealFill = {
       title: fitTitle(title), description: "", when: "WEEK", days: [day], day: "", timed: false, from: "18:00", to: "22:00",
-      scope: "ALL", sections: [], productIds: [], minQty: 1, payQty: 1, each: false, type: "FIXED", value: "", minTotal: "", ...over,
+      scope: "ALL", sections: [], productIds: [], minQty: 1, payQty: 1, each: false, type: "FIXED", value: "", minTotal: "", ...NO_EXTRAS, ...over,
     };
-    return { key, title: fill.title, rule: ruleOf(fill, kind), reason, fill };
+    return { key, title: fill.title, rule: dealRule(dealOf(fill), kind, names), reason, fill };
   };
   const out: DealSuggestion[] = [];
 
   const weak = weakDay(data.week, openDays);
   if (weak && !deals.some((d) => d.days.includes(weak.day))) {
-    taken.add(weak.day);
+    taken[weak.day]++;
     const name = WEEK_HEAD[weak.day].long;
     const least = data.typical ? niceMin(data.typical) : 0;
     const off = niceOff(least * MAX_OFF);
@@ -153,8 +160,30 @@ export function suggestDeals(data: SuggestData): DealSuggestion[] {
     );
   }
 
-  const section = biggestSection(items, deals);
-  if (section) {
+  const pair = deals.some((d) => d.discountType === "BUY" && !sameItems(d)) ? null : pairOf(items, kind, deals);
+  if (pair) {
+    const day = nextDay();
+    const [full, now] = [pair.gift[0].price, pair.price];
+    const gift = commonName(pair.gift.map((i) => i.name)) || (kind === "service" ? "serviço" : "bebida");
+    out.push(
+      make("junto", day, `${cap(WEEK_HEAD[day].long)} com ${gift} a ${reais(now)}`, `Custa ${reais(full)} hoje. Você dá ${reais(full - now)} de desconto e ${kind === "service" ? "faz dois serviços na mesma visita" : "ainda vende a bebida"}.`,
+        { ...pair.main, type: "BUY", value: centsToInput(now), each: true, getScope: "ITEMS", getProductIds: pair.gift.map((i) => i.id), getKind: "PRICE" }),
+    );
+  }
+
+  // na moda, levar a segunda peça é o que mais combina com a loja
+  const fresh = !deals.some((d) => d.discountType === "BUY" && sameItems(d));
+  const second = (g: Group) => {
+    const day = nextDay();
+    out.push(
+      make("segundo", day, `${cap(WEEK_HEAD[day].long)}: leve 2 de ${g.name}`, "Em dois do mesmo preço, o desconto é de 15% no total.",
+        { scope: "SECTIONS", sections: [g.name], type: "BUY", value: "30", each: true, getScope: "SAME", getKind: "PERCENT" }),
+    );
+  };
+  const pairs = (g: Group | undefined): g is Group => fresh && !!g && kind !== "service" && middle(g.items).price <= DEAR;
+  const [section, other] = freeSections(items, deals);
+  if (kind === "fashion" && pairs(section)) second(section);
+  else if (section) {
     const day = nextDay();
     out.push(make("secao", day, `${cap(WEEK_HEAD[day].long)} é dia de ${section.name}`, `São ${number(section.items.length)} itens para o cliente escolher.`, { scope: "SECTIONS", sections: [section.name], ...sectionRule(section.items, kind) }));
   }
@@ -174,6 +203,18 @@ export function suggestDeals(data: SuggestData): DealSuggestion[] {
     }
   }
 
+  if (!fee && data.pickup && kind !== "service" && !deals.some((d) => d.receive === "PICKUP")) {
+    const day = nextDay();
+    out.push(make("retirada", day, `${cap(WEEK_HEAD[day].long)} de retirada`, "Cada pedido retirado na loja é uma entrega a menos para fazer.", { type: "PERCENT", value: "5", receive: "PICKUP", maxOff: capOf(items) }));
+  }
+
+  if (kind !== "fashion" && pairs(other)) second(other);
+
+  if (data.pix && !deals.some((d) => d.payWith.length === 1 && d.payWith[0] === "PIX")) {
+    const day = nextDay();
+    out.push(make("pix", day, `${cap(WEEK_HEAD[day].long)} no Pix`, "Só quem paga no Pix ganha. Nas outras formas, o preço não muda.", { type: "PERCENT", value: "5", payWith: ["PIX"], maxOff: capOf(items) }));
+  }
+
   const singles = items.filter((i) => i.plain && !i.loose && nicePrice(i.price) && !deals.some((d) => d.productIds.includes(i.id)));
   if (out.length < MAX_SUGGESTIONS && singles.length && !deals.some((d) => d.discountType === "PRICE" && d.minQty === 1)) {
     const pick = middle(singles);
@@ -186,14 +227,14 @@ export function suggestDeals(data: SuggestData): DealSuggestion[] {
   return out.slice(0, MAX_SUGGESTIONS);
 }
 
-const ruleOf = (f: DealFill, kind: StoreKind) =>
-  dealRule({ sections: f.sections, productIds: f.productIds, minQty: f.minQty, each: f.each, discountType: f.type, discountValue: cents(f), payQty: f.type === "PAY" ? f.payQty : null, minTotal: toCents(f.minTotal) }, kind);
-const toCents = (text: string) => Math.round(Number(text.replace(",", ".") || 0) * 100);
-const cents = (f: DealFill) => (f.type === "PERCENT" ? Number(f.value) : toCents(f.value));
+/** Desconto de 5% na loja toda: com item caro, um limite em reais */
+const capOf = (items: readonly SuggestItem[]) => (Math.max(...items.map((i) => i.price)) * 0.05 > 2000 ? "20,00" : "");
 
-/** A seção com mais itens (3 ou mais) que ainda não tem promoção */
-function biggestSection(items: readonly SuggestItem[], deals: readonly Deal[]) {
-  const groups = new Map<string, { name: string; items: SuggestItem[] }>();
+type Group = { name: string; items: SuggestItem[] };
+
+/** As seções com 3 itens ou mais que ainda não têm promoção, da maior para a menor */
+function freeSections(items: readonly SuggestItem[], deals: readonly Deal[]): Group[] {
+  const groups = new Map<string, Group>();
   for (const i of items) {
     if (!i.section || i.loose) continue;
     const key = normalize(i.section);
@@ -201,9 +242,56 @@ function biggestSection(items: readonly SuggestItem[], deals: readonly Deal[]) {
     g.items.push(i);
     groups.set(key, g);
   }
-  const has = (g: { name: string; items: SuggestItem[] }) =>
+  const has = (g: Group) =>
     deals.some((d) => d.sections.some((s) => same(s, g.name)) || g.items.filter((i) => d.productIds.includes(i.id)).length * 2 >= g.items.length);
-  return [...groups.values()].filter((g) => g.items.length >= 3 && !has(g)).sort((a, b) => b.items.length - a.items.length)[0] ?? null;
+  return [...groups.values()].filter((g) => g.items.length >= 3 && !has(g)).sort((a, b) => b.items.length - a.items.length);
+}
+
+/** Bebida que combina com qualquer pedido: sem álcool, pela primeira palavra do nome ou pela seção */
+const SOFT = /^(sucos?|refrigerantes?|refri|aguas?|chas?|limonadas?|sodas?)\b/;
+const ALCOHOL = /cervej|chopp?\b|vinho|caipi|vodka|whisky|\bgin\b|cachaca|batida|drink|coquetel|long neck/;
+const softDrink = (i: SuggestItem) => isDrink(i) && [i.name, i.section].some((t) => SOFT.test(normalize(t))) && !ALCOHOL.test(normalize(`${i.name} ${i.section}`));
+/** Serviços que se fazem na mesma visita: o principal e o que entra junto */
+const VISITS: [RegExp, RegExp][] = [
+  [/\bcorte\b/, /\bbarba\b/],
+  [/\bmaos?\b|\bmanicure\b/, /\bpes?\b|\bpedicure\b/],
+  [/\bbanho\b/, /\btosa\b|\bhidratacao\b/],
+  [/\bescova\b|\bcorte\b/, /\bhidratacao\b|\bsobrancelhas?\b/],
+  [/\blavagem\b/, /\bcera\b|\bpolimento\b/],
+];
+
+/** Dois itens que combinam: prato + bebida, ou dois serviços da mesma visita. O segundo sai por menos, mas continua dando dinheiro */
+function pairOf(items: readonly SuggestItem[], kind: StoreKind, deals: readonly Deal[]): { main: Partial<DealFill>; gift: SuggestItem[]; price: number } | null {
+  const plain = items.filter((i) => i.plain && !i.loose);
+  // o desconto não passa de 15% dos dois juntos, nem no item mais barato
+  const fits = (main: readonly SuggestItem[], full: number, price: number) => full - price <= (Math.min(...main.map((i) => i.price)) + full) * MAX_OFF;
+  if (kind === "service") {
+    for (const [a, b] of VISITS) {
+      const [main, more] = [[a, b], [b, a]].map(([yes, no]) => plain.filter((i) => yes.test(normalize(i.name)) && !no.test(normalize(i.name))));
+      if (!main.length || !more.length) continue;
+      const one = middle(more);
+      const price = [500, 100].map((step) => Math.floor((one.price * 0.8) / step) * step).find((v) => v >= one.price * 0.6);
+      if (price && fits(main, one.price, price)) return { main: { scope: "ITEMS", productIds: main.map((i) => i.id) }, gift: [one], price };
+    }
+    return null;
+  }
+  if (kind !== "food") return null;
+  const main = freeSections(items.filter((i) => !isDrink(i)), deals)[0];
+  if (!main) return null;
+  // o mesmo tipo de bebida pelo mesmo preço, em qualquer seção: um preço só serve para todas
+  const groups = new Map<string, SuggestItem[]>();
+  for (const i of plain) {
+    if (i.price < 400 || i.price > middle(main.items).price * 0.4 || !softDrink(i)) continue;
+    const key = `${normalize(i.name).split(" ")[0].replace(/s$/, "")} ${i.price}`;
+    groups.set(key, [...(groups.get(key) ?? []), i]);
+  }
+  const [gift] = [...groups.values()].sort((a, b) => b.length - a.length);
+  if (!gift) return null;
+  const full = gift[0].price;
+  // perto de 70% do preço, terminando em 90 centavos
+  const ends = Array.from({ length: Math.ceil(full / 100) }, (_, n) => n * 100 + 90).filter((v) => v >= full * 0.6 && v <= full * 0.8);
+  const price = ends.sort((a, b) => Math.abs(a - full * 0.7) - Math.abs(b - full * 0.7))[0];
+  return price && fits(main.items, full, price) ? { main: { scope: "SECTIONS", sections: [main.name] }, gift: gift.slice(0, DEAL_ITEMS_MAX), price } : null;
 }
 
 /** O desconto de uma seção: levar 2 quando isso é comum; senão, 10% */
@@ -224,7 +312,7 @@ function sectionRule(items: readonly SuggestItem[], kind: StoreKind): Partial<De
 
 async function loadData(storeId: string, now: Date): Promise<SuggestData | null> {
   const [store, rows, base, extra] = await Promise.all([
-    db.store.findUnique({ where: { id: storeId }, select: { state: true, openingHours: true, offersServices: true, deliveryAvailable: true, deliveryFee: true, deliveryZones: true, deliveryZonesOnly: true, category: { select: { slug: true } } } }),
+    db.store.findUnique({ where: { id: storeId }, select: { state: true, openingHours: true, offersServices: true, deliveryAvailable: true, pickupAvailable: true, payments: true, deliveryFee: true, deliveryZones: true, deliveryZonesOnly: true, category: { select: { slug: true } } } }),
     db.storeDeal.findMany({ where: { storeId } }),
     getDealItems(storeId),
     db.product.findMany({ where: { ...dealItemWhere(storeId), available: true }, select: { id: true, price: true, promoPrice: true, priceType: true, options: true, comboItems: true } }),
@@ -252,6 +340,7 @@ async function loadData(storeId: string, now: Date): Promise<SuggestData | null>
   // sem horário informado: os dias úteis, que quase toda loja abre
   const openDays = neverOpens(hours) ? [] : Object.keys(hours).length ? [0, 1, 2, 3, 4, 5, 6].filter((d) => hours[String(d)]?.length) : [1, 2, 3, 4, 5];
   const fees = store.deliveryAvailable ? storeFeeRange(store) : { min: null, max: null };
+  const pays = parsePayments(store.payments);
   return {
     kind: storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices }),
     items,
@@ -260,11 +349,13 @@ async function loadData(storeId: string, now: Date): Promise<SuggestData | null>
     feeVaries: fees.min !== fees.max,
     week: countWeeks(days, today),
     typical: medianOf(days.map((o) => o.subtotal)),
+    pix: pays.includes("PIX") && pays.length > 1,
+    pickup: store.deliveryAvailable && store.pickupAvailable,
     deals: rows.map(parseDeal).filter((d) => !dealOver(d, now, tz, store.openingHours)),
   };
 }
 
-/** Até 3 promoções prontas para esta loja, com o motivo. Vazio = nada a sugerir */
+/** Até 4 promoções prontas para esta loja, com o motivo. Vazio = nada a sugerir */
 export async function getDealSuggestions(storeId: string, now = new Date()): Promise<DealSuggestion[]> {
   const data = await loadData(storeId, now);
   return data ? suggestDeals(data) : [];

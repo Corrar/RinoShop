@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, Clock, Plus, ScanText, Search, Trash2 } from "lucide-react";
-import { ItemArt } from "@/components/site/item-art";
+import { CalendarDays, Clock, Plus, ScanText, Trash2 } from "lucide-react";
 import { glue } from "@/components/site/store/deal-view";
 import { ButtonLink } from "@/components/ui/button";
 import { DraftNotice } from "@/components/ui/draft-notice";
@@ -12,23 +11,28 @@ import { ImageInput, type ImageInputHandle } from "@/components/ui/image-input";
 import { FormMessage } from "@/components/ui/misc";
 import { useFormDraft } from "@/components/ui/use-draft";
 import { addDays } from "@/lib/calendar-grid";
-import { dealNote, dealRule, dealWhen, type Deal } from "@/lib/deal";
-import { money } from "@/lib/format";
-import { cn, normalize } from "@/lib/utils";
+import type { PaymentMethod } from "@/lib/cart";
+import { dealNames, dealNote, dealRule, dealWhen, type Deal } from "@/lib/deal";
+import { cn } from "@/lib/utils";
 import { catalogWord, type StoreKind } from "@/lib/verticals";
 import type { ActionState } from "./action-state";
-import { Box } from "./addons/items-sheet";
 import { ActionButton } from "./confirm-button";
 import type { CouponIdle } from "./coupon-utils";
-import { ADD, Alert, DealDiscount, Wrong, chip } from "./deal-discount";
+import { ADD, Alert, BuyQty, DealDiscount, DealGet, DealMore, Wrong, chip } from "./deal-discount";
+import { PartPicker, type DealFormItem } from "./deal-picker";
 import { DealFilled, DealReadBox, type DealReadHandle, type Reading } from "./deal-read-box";
-import { DEAL_TEXT_MAX, DEAL_TITLE_MAX, dealClosed, dealExample, dealWarning, joining, type DealItem } from "./deal-utils";
+import { DEAL_TEXT_MAX, DEAL_TITLE_MAX, dealClosed, dealExample, dealWarning } from "./deal-utils";
+import { nextStep, shapeOf } from "./deal-shapes";
+import { DealTypePicker } from "./deal-type";
 import { EMPTY_DEAL, applyReading, dealOf, dealReady, openAsks, settled, valuesOf, type DealFill, type DealQuestion, type DealValues } from "./deal-values";
 import { FormSection, PendingButton, useActionForm, useHiddenInputValue } from "./fields";
 
 /** Valores para abrir a promoção nova já preenchida (sugestão pronta ou leitura da arte) */
 export type { DealFill } from "./deal-values";
-export type DealFormItem = DealItem & { imageUrl: string | null; emoji: string };
+export type { DealFormItem } from "./deal-picker";
+
+/** Promoção nova: nenhum tipo vem marcado, a loja vê todos os cartões */
+const NEW_DEAL: DealValues = { ...EMPTY_DEAL, type: "" };
 
 /** segunda primeiro, como no horário da loja */
 const WEEK: [number, string, string][] = [
@@ -53,6 +57,9 @@ export function DealForm({
   kind,
   fee,
   idle,
+  payments,
+  delivery,
+  pickup,
   reads = false,
   fill,
   action,
@@ -72,6 +79,10 @@ export function DealForm({
   fee: number | null;
   /** por que a entrega grátis não serve nesta loja (freeDeliveryIdle) */
   idle: CouponIdle | null;
+  /** o que a loja aceita e como ela entrega: só isso vira condição da promoção */
+  payments: PaymentMethod[];
+  delivery: boolean;
+  pickup: boolean;
   /** a leitura da arte ou da frase está ligada (dealReadEnabled); só na promoção nova */
   reads?: boolean;
   /** abre preenchida com a sugestão escolhida */
@@ -84,11 +95,12 @@ export function DealForm({
   const [touched, setTouched] = useState<{ on: ActionState; fields: string[] }>({ on: null, fields: [] });
   const err = (k: string) => (touched.on === state && touched.fields.includes(k) ? undefined : refused(k));
   const names = useMemo(() => [...new Set(items.map((i) => i.section).filter(Boolean))], [items]);
-  const [initial] = useState(() => (!deal && fill ? applyReading(EMPTY_DEAL, fill, [], names, items) : valuesOf(deal, names, items)));
+  const byId = useMemo(() => dealNames(items), [items]);
+  const [initial] = useState(() => (deal ? valuesOf(deal, names, items) : fill ? applyReading(NEW_DEAL, fill, [], names, items) : NEW_DEAL));
   const [v, setV] = useState(initial);
   const [noting, setNoting] = useState(false);
   const [showArt, setShowArt] = useState(false);
-  const [filled, setFilled] = useState<Filled | null>(() => (!deal && fill ? { from: "idea", found: [], asks: [], changed: false, before: { v: EMPTY_DEAL, art: null } } : null));
+  const [filled, setFilled] = useState<Filled | null>(() => (!deal && fill ? { from: "idea", found: [], asks: [], changed: false, before: { v: NEW_DEAL, art: null } } : null));
   const set = (next: Partial<DealValues>) => {
     setV((c) => ({ ...c, ...next }));
     if (state?.errors) setTouched({ on: state, fields: [...(touched.on === state ? touched.fields : []), ...Object.keys(next).flatMap((k) => ERRORS[k as keyof DealValues] ?? [k])] });
@@ -173,12 +185,16 @@ export function DealForm({
   const warning = ready || v.type === "DELIVERY" ? dealWarning(live, items, { idle }) : null;
   const when = dealWhen(live);
   const closed = dealClosed(live, openingHours);
-  const gone =
-    deal && v.scope === "SECTIONS" && !v.sections.length && deal.sections.length > 0
-      ? "A seção desta promoção não existe mais no cardápio. Escolha outra."
-      : deal && v.scope === "ITEMS" && !v.productIds.length && deal.productIds.length > 0
-        ? "Os itens desta promoção não estão mais na loja. Escolha outros."
-        : null;
+  const shape = shapeOf(v);
+  const buying = shape === "BUY" || shape === "GIFT";
+  /** o que estava salvo e saiu da loja */
+  const lost = (scope: string, left: string[], ids: string[], had?: string[], hadIds?: string[]) =>
+    scope === "SECTIONS" && !left.length && had?.length ? "A seção desta promoção não existe mais no cardápio. Escolha outra." : scope === "ITEMS" && !ids.length && hadIds?.length ? "Os itens desta promoção não estão mais na loja. Escolha outros." : null;
+  const gone = lost(v.scope, v.sections, v.productIds, deal?.sections, deal?.productIds);
+  const goneGet = lost(v.getScope, v.getSections, v.getProductIds, deal?.getSections, deal?.getProductIds);
+  // por peso ou medida não pode ser levado com desconto
+  const gifts = useMemo(() => items.filter((i) => !i.loose), [items]);
+  const giftNames = useMemo(() => names.filter((n) => gifts.some((i) => i.section === n)), [names, gifts]);
 
   return (
     <form
@@ -200,7 +216,7 @@ export function DealForm({
           <DealFilled
             // sugestão: as mesmas etiquetas da leitura dizem o que veio preenchido
             title={filled.from === "idea" ? "Sugestão pronta" : missing ? "Preenchi o que entendi" : "Preenchi para você"}
-            found={filled.from === "idea" ? [dealWhen(dealOf(initial)), glue(dealRule(dealOf(initial), kind))].filter(Boolean) : filled.found.map(glue)}
+            found={filled.from === "idea" ? [dealWhen(dealOf(initial)), glue(dealRule(dealOf(initial), kind, byId))].filter(Boolean) : filled.found.map(glue)}
             asks={filled.asks}
             missing={missing}
             changed={filled.changed}
@@ -265,6 +281,46 @@ export function DealForm({
           )}
         </FormSection>
 
+        <FormSection title="Tipo de promoção" className={CARD}>
+          <DealTypePicker v={v} set={set} err={err} kind={kind} question={v.type ? null : question("discount")} />
+        </FormSection>
+
+        {/* sem o tipo, só os cartões: a tela começa curta */}
+        <FormSection title={buying ? "O cliente compra" : "O que participa"} hidden={!v.type && !question("scope")} className={CARD}>
+          <input type="hidden" name="scope" value={v.scope} />
+          <input type="hidden" name="sections" value={JSON.stringify(v.sections)} />
+          <input type="hidden" name="productIds" value={JSON.stringify(v.productIds)} />
+          {question("scope")}
+          <PartPicker label={buying ? "O cliente compra" : "O que participa"} scopes={SCOPES} value={v} onChange={set} names={names} items={items} gone={gone} />
+          <Wrong text={err("sections") ?? err("productIds") ?? err("scope")} />
+          {v.type === "BUY" && <BuyQty v={v} set={set} err={err} label={buying ? "Quantos" : "Quantos pelo preço normal"} ask={question("minQty")} />}
+        </FormSection>
+
+        {v.type && (
+          // outro tipo, outros campos: o que cada um lembra não passa para o seguinte
+          <FormSection key={v.type} title={buying ? "E leva" : v.type === "TIERS" ? "As faixas" : v.type === "PRICE" ? "Preço" : v.type === "DELIVERY" || v.type === "PAY" ? "A regra" : "Desconto"} className={CARD}>
+            {question("discount")}
+            {v.type === "BUY" ? (
+              <DealGet v={v} set={set} err={err}>
+                {buying && (
+                  <PartPicker
+                    label="O cliente leva"
+                    scopes={shape === "GIFT" ? GETS_FREE : GETS}
+                    value={{ scope: v.getScope, sections: v.getSections, productIds: v.getProductIds }}
+                    onChange={(n) => set({ ...(n.scope !== undefined && { getScope: n.scope }), ...(n.sections && { getSections: n.sections }), ...(n.productIds && { getProductIds: n.productIds }) })}
+                    names={giftNames}
+                    items={gifts}
+                    gone={goneGet}
+                  />
+                )}
+              </DealGet>
+            ) : (
+              <DealDiscount v={v} set={set} err={err} askQty={question("minQty")} />
+            )}
+            {warning && <Alert>{warning}</Alert>}
+          </FormSection>
+        )}
+
         <FormSection title="Quando vale" className={CARD}>
           <input type="hidden" name="when" value={v.when} />
           <input type="hidden" name="days" value={v.days.join(",")} />
@@ -320,47 +376,8 @@ export function DealForm({
           {v.timed && <Wrong text={err("from") ?? err("to")} />}
         </FormSection>
 
-        <FormSection title="O que participa" className={CARD}>
-          <input type="hidden" name="scope" value={v.scope} />
-          <input type="hidden" name="sections" value={JSON.stringify(v.sections)} />
-          <input type="hidden" name="productIds" value={JSON.stringify(v.productIds)} />
-          {question("scope")}
-          <GlassTabs
-            kind="radio"
-            fill
-            label="O que participa"
-            value={v.scope || null}
-            onSelect={(scope) => set({ scope: scope as DealValues["scope"] })}
-            items={[
-              { key: "ALL", label: "Loja toda" },
-              { key: "SECTIONS", label: "Uma seção" },
-              // celular estreito: "Escolher itens" não cabe ao lado das outras duas
-              { key: "ITEMS", label: <><span className="max-[380px]:hidden">Escolher itens</span><span className="min-[380.02px]:hidden">Itens</span></> },
-            ]}
-          />
-          {gone && <Alert>{gone}</Alert>}
-          {v.scope === "SECTIONS" &&
-            (names.length ? (
-              <div role="group" aria-label="Seções" className="flex flex-wrap gap-1.5">
-                {names.map((s) => {
-                  const on = v.sections.includes(s);
-                  return (
-                    <button key={s} type="button" aria-pressed={on} onClick={() => set({ sections: on ? v.sections.filter((x) => x !== s) : [...v.sections, s] })} className={cn(chip(on), "max-w-full truncate px-4")}>
-                      {s}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="text-[14px] text-fg-2">Seu cardápio ainda não tem seções.</p>
-            ))}
-          {v.scope === "ITEMS" && <ItemPicker items={items} chosen={v.productIds} onChange={(productIds) => set({ productIds })} />}
-          <Wrong text={err("sections") ?? err("productIds") ?? err("scope")} />
-        </FormSection>
-
-        <FormSection title="Desconto" className={CARD}>
-          <DealDiscount v={v} set={set} err={err} kind={kind} question={question("discount")} askQty={question("minQty")} />
-          {warning && <Alert>{warning}</Alert>}
+        <FormSection label="Mais opções" className={CARD}>
+          <DealMore v={v} set={set} err={err} kind={kind} payments={payments} delivery={delivery} pickup={pickup} />
         </FormSection>
       </div>
 
@@ -368,7 +385,7 @@ export function DealForm({
         <p className="text-[13px] font-medium text-fg-3">O cliente lê assim</p>
         <h2 className={cn("mt-2 text-[20px] font-bold leading-tight tracking-[-0.02em] [overflow-wrap:anywhere]", v.title.trim() ? "text-ink" : "text-fg-3")}>{v.title.trim() || "Nome da promoção"}</h2>
         <p aria-live="polite" className={cn("mt-1 text-[16px] font-semibold leading-snug [overflow-wrap:anywhere]", ready ? "text-coral" : "text-fg-3")}>
-          {ready ? glue(dealRule(live, kind)) : settled("scope", v) ? "Escolha o desconto" : "Escolha o que participa"}
+          {ready ? glue(dealRule(live, kind, byId)) : (nextStep(v) ?? "Complete os campos")}
         </p>
         {when && (
           <p className="mt-2 flex items-start gap-1.5 text-[14px] leading-snug text-fg-2">
@@ -416,10 +433,11 @@ export function DealForm({
 }
 
 /** Os avisos que cada campo responde, quando o nome no servidor é outro */
-const [DAYS, HOURS, SCOPE] = [["days", "day"], ["from", "to"], ["scope", "sections", "productIds"]];
+const [DAYS, HOURS, SCOPE, GET] = [["days", "day"], ["from", "to"], ["scope", "sections", "productIds"], ["getScope", "getSections", "getProductIds"]];
 const ERRORS: Partial<Record<keyof DealValues, string[]>> = {
   when: DAYS, days: DAYS, day: DAYS, timed: [...HOURS, "day"], from: [...HOURS, "day"], to: HOURS, scope: SCOPE, sections: SCOPE, productIds: SCOPE,
-  type: ["discountType", "discountValue", "minQty", "payQty"], value: ["discountValue"], minQty: ["minQty", "payQty", "discountValue"], payQty: ["payQty"],
+  type: ["discountType", "discountValue", "minQty", "payQty", "tiers", "maxOff", "receive", ...GET], value: ["discountValue"], minQty: ["minQty", "payQty", "discountValue"], payQty: ["payQty"],
+  getScope: GET, getSections: GET, getProductIds: GET, getKind: ["getKind", "discountValue"], tierBy: ["tiers"],
 };
 
 const askId = (field: DealQuestion["field"]) => `pergunta-${field}`;
@@ -446,46 +464,7 @@ function exampleOf(names: string[], kind: StoreKind): string {
 
 const CARD = "grid-cols-[minmax(0,1fr)] max-sm:p-4!";
 const TALL = "h-12!";
-
-/** Lista da loja com busca; o que já estava escolhido vem primeiro */
-function ItemPicker({ items, chosen, onChange }: { items: DealFormItem[]; chosen: string[]; onChange: (ids: string[]) => void }) {
-  const [q, setQ] = useState("");
-  // a ordem é a de quando a lista abriu: marcar não faz o item pular de lugar
-  const [first] = useState(() => new Set(chosen));
-  const nq = normalize(q.trim());
-  const shown = items.filter((p) => !nq || normalize(`${p.name} ${p.section}`).includes(nq)).sort((a, b) => Number(first.has(b.id)) - Number(first.has(a.id)));
-  if (!items.length) return <p className="text-[14px] text-fg-2">Sua loja ainda não tem item com preço.</p>;
-  return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2.5">
-      {items.length > 8 && (
-        <label className="flex h-12 items-center gap-2.5 rounded-full bg-sunken px-4 focus-within:ring-[1.5px] focus-within:ring-ink">
-          <Search className="size-[18px] shrink-0 text-fg-3" aria-hidden />
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} placeholder="Buscar item ou seção" aria-label="Buscar item ou seção" className="min-w-0 flex-1 bg-transparent text-[16px] text-ink outline-none placeholder:text-fg-3" />
-        </label>
-      )}
-      <ul className="-mx-1 max-h-[336px] divide-y divide-line overflow-y-auto px-1">
-        {shown.map((p) => {
-          const on = chosen.includes(p.id);
-          return (
-            <li key={p.id}>
-              <label className="flex min-h-[56px] cursor-pointer items-center gap-3 py-2">
-                <input type="checkbox" checked={on} onChange={() => onChange(on ? chosen.filter((id) => id !== p.id) : [...chosen, p.id])} className="peer sr-only" />
-                <Box on={on} />
-                <ItemArt name="" imageUrl={p.imageUrl} emoji={p.emoji} rounded="rounded-[10px]" className="size-10 shrink-0" sizes="40px" />
-                <span className="min-w-0 flex-1 leading-tight">
-                  <span className="line-clamp-2 text-[15px] font-medium text-ink">{p.name}</span>
-                  <span className="block truncate text-[13px] text-fg-2">{p.section}</span>
-                </span>
-                <span className="shrink-0 text-[14px] tabular-nums text-fg-2">{money(p.price)}</span>
-              </label>
-            </li>
-          );
-        })}
-        {!shown.length && <li className="py-4 text-[14px] text-fg-2">Nenhum item com “{q.trim()}”.</li>}
-      </ul>
-      <p aria-live="polite" className="text-[13px] font-medium text-fg-2">
-        {chosen.length ? `${joining({ sections: [], productIds: chosen }, items).length} de ${items.length} escolhidos` : "Nenhum escolhido"}
-      </p>
-    </div>
-  );
-}
+const SCOPES = ["ALL", "SECTIONS", "ITEMS"] as const;
+const GETS = ["SECTIONS", "ITEMS"] as const;
+/** brinde: também serve mais um do que ele comprou */
+const GETS_FREE = ["SECTIONS", "ITEMS", "SAME"] as const;

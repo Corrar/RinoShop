@@ -34,6 +34,7 @@ import { useStorePage } from "./cart-context";
 import { CartLineRow, lineMaxQty, TotalsList } from "./cart-ui";
 import { weighVerb } from "@/components/site/store/by-amount";
 import { DealHint, DealSlotNote } from "@/components/site/store/deal-card";
+import { giftMarks, payPerk } from "@/components/site/store/deal-view";
 import type { DayAvailability } from "@/lib/service-agenda";
 import { rememberOrder, trackingHref } from "./my-orders";
 import { orderNumber } from "@/lib/constants";
@@ -157,8 +158,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
   const weigh = weighVerb(lines);
   // a escolha fica guardada no aparelho e vale para todas as lojas: aqui só conta se esta aceita.
   // Loja com uma forma só já vem marcada
-  const payment =
-    store.payments.length === 1 ? store.payments[0] : customer.payment && store.payments.includes(customer.payment) ? customer.payment : null;
+  const { payment } = ctx;
   // loja com WhatsApp: o mesmo toque cria o pedido e abre o WhatsApp dela com a mensagem pronta
   const viaWhatsApp = Boolean(whatsappLink(store.whatsapp));
   const bookMinutes = bookingMinutes(lines.map((l) => ({ durationMin: l.durationMin, qty: l.qty, options: l.chosen, measure: l.measure })));
@@ -272,6 +272,8 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
   const unsure = lines.find((l) => l.needsAmount);
   // fora do dia ou horário de venda (agendando, o seletor já só mostra horas em que todos são vendidos)
   const offSale = scheduling ? undefined : lines.find((l) => productsById.get(l.productId)?.offHours);
+  // promoção "compre e leve": em cada item levado, por quanto ele sai
+  const marks = giftMarks(ctx.deals, lines, totals);
   const bodyRef = useRef<HTMLDivElement>(null);
   // nada com preço na sacola: cupom e prêmio não têm o que descontar, então nem aparecem nem vão no pedido
   const unpriced = nothingPriced(lines);
@@ -694,6 +696,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
                   onQty={(q) => ctx.setQty(l.key, q)}
                   onAmount={(a) => ctx.setAmount(l.key, a)}
                   onEdit={() => ctx.openEdit(l.key)}
+                  mark={marks.get(l.key)}
                   onNote={(n) => ctx.setNote(l.key, n)}
                   onAnswer={() => {
                     // tira o item sem resposta e abre a ficha para o cliente responder
@@ -981,6 +984,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
           <div className={cn("grid gap-2", ["grid-cols-1", "grid-cols-2", "grid-cols-3"][store.payments.length - 1])} role="radiogroup" aria-label="Forma de pagamento">
             {PAYMENTS.filter((p) => store.payments.includes(p.id)).map((p) => {
               const active = payment === p.id;
+              const perk = payPerk(p.id, ctx.deals, lines, totals, mode);
               return (
                 <button
                   key={p.id}
@@ -1001,8 +1005,13 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
                   <p.icon className={cn("mb-1 sm:mb-1.5 size-[17px] sm:size-5", active ? "text-ink" : "text-fg-2")} strokeWidth={2} />
                   {p.label}
                   {/* a linha de baixo existe em todos para os nomes ficarem na mesma altura */}
-                  <span className="mt-0.5 h-[14px] text-[11px] font-medium leading-[14px] text-fg-2">
-                    {p.id === "CARD" ? cardPlace(mode, store.kind) : p.id === "PIX" && store.pixEnabled ? "pelo app" : ""}
+                  <span className={cn("mt-0.5 h-[14px] text-[11px] leading-[14px]", perk ? "font-semibold tabular-nums text-mint-deep" : "font-medium text-fg-2")}>
+                    {perk ? (
+                      <>
+                        <span className="sr-only">promoção: </span>
+                        {perk}
+                      </>
+                    ) : p.id === "CARD" ? cardPlace(mode, store.kind) : p.id === "PIX" && store.pixEnabled ? "pelo app" : ""}
                   </span>
                 </button>
               );

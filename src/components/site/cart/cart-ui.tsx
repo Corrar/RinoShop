@@ -3,7 +3,7 @@
 import { answerLabel } from "@/lib/service-questions";
 import { useId, useState } from "react";
 import { deliveryFeeLabel, type StoreKind } from "@/lib/verticals";
-import { Gift, Pencil, Trash2 } from "lucide-react";
+import { BadgePercent, Gift, Pencil, Trash2 } from "lucide-react";
 import { saleText } from "@/lib/sale-hours";
 import { optionsText, type CartLine, type CartTotals, type FulfillmentMode } from "@/lib/cart";
 import { deliveryTimeText } from "@/lib/delivery-text";
@@ -15,6 +15,7 @@ import { choiceNote, missingChoice, noteRoom, splitChoiceNote, type ChoiceAsk } 
 import { ChoiceField } from "@/components/site/store/choice-field";
 import { ItemArt } from "@/components/site/item-art";
 import { usesNewSheet } from "@/components/site/store/by-amount";
+import { glue } from "@/components/site/store/deal-view";
 import { QtyStepper } from "@/components/site/store/product-bits";
 import type { MenuProduct, StoreBasics } from "@/components/site/store/types";
 
@@ -151,6 +152,7 @@ export function CartLineRow({
   compact = false,
   notePlaceholder = "Ex.: sem cebola",
   single = false,
+  mark,
 }: {
   line: CartLine;
   product?: MenuProduct;
@@ -171,6 +173,8 @@ export function CartLineRow({
   notePlaceholder?: string;
   /** serviço: um por pedido, então só "Remover" no lugar da quantidade */
   single?: boolean;
+  /** promoção "compre e leve" neste item: "Sai por R$ 2,99" (giftMarks) */
+  mark?: string;
 }) {
   const [editing, setEditing] = useState(false);
   // o que o cliente escolheu (sabor, cor…) fica à parte: editar a observação não apaga a escolha
@@ -272,6 +276,12 @@ export function CartLineRow({
         {line.unitPrice < line.listPrice && !line.measure && !compact && (
           <p className="text-[12px] sm:text-[12.5px] text-fg-2 tabular-nums">
             {line.qty} × <span className="text-mint">{money(line.unitPrice)}</span>
+          </p>
+        )}
+        {mark && (
+          <p className="mt-1 flex w-fit items-center gap-1 rounded-[6px] bg-mint-soft px-1.5 py-[3px] text-[12px] font-semibold leading-[1.2] text-mint-deep sm:text-[12.5px]">
+            <BadgePercent className="size-3.5 shrink-0" strokeWidth={2.2} aria-hidden />
+            {glue(mark)}
           </p>
         )}
         {editing && onNote ? (

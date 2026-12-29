@@ -3,6 +3,7 @@ import { DealForm } from "@/components/painel/deal-form";
 import { dealDelivery } from "@/components/painel/deal-utils";
 import { PageHeader } from "@/components/ui/misc";
 import { requireMerchant } from "@/lib/auth";
+import { parsePayments } from "@/lib/cart";
 import { getDealItems } from "@/lib/deal-items";
 import { dealReadEnabled } from "@/lib/deal-read/enabled";
 import { getDealSuggestion } from "@/lib/deal-suggest";
@@ -34,6 +35,9 @@ export default async function NovaPromocaoPage({ searchParams }: PageProps<"/pai
         loyalty={store.loyaltyEnabled}
         openingHours={store.openingHours}
         kind={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices })}
+        payments={parsePayments(store.payments)}
+        delivery={store.deliveryAvailable}
+        pickup={store.pickupAvailable}
         {...dealDelivery(store)}
       />
     </div>

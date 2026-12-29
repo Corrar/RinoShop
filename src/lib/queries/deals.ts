@@ -2,7 +2,8 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { currentCity, listingStoreWhere } from "@/lib/city";
 import { db } from "@/lib/db";
-import { inDeal, parseDeal, type Deal } from "@/lib/deal";
+import { parsePayments } from "@/lib/cart";
+import { dealHasItems, dealNames, dealReach, dealRule, dealWorks, parseDeal, type Deal } from "@/lib/deal";
 import { dealEnds, dealsOfToday } from "@/lib/deal-today";
 import { openState } from "@/lib/hours";
 import { acceptingNow } from "@/lib/order-pause";
@@ -12,8 +13,8 @@ import { storeZone } from "@/lib/store-zone";
 import { storeKindOf, type StoreKind } from "@/lib/verticals";
 import { bagWhere } from "./app-orders";
 
-/** O que ainda dá para comprar na loja: promoção de uma seção que acabou ou sumiu não aparece (nem na página da loja) */
-const bagItems = { products: { where: { available: true, ...bagWhere }, select: { id: true, section: true, priceType: true, measure: true } } } satisfies Prisma.StoreSelect;
+/** O que ainda dá para comprar na loja, e como se paga e recebe: promoção de uma seção que acabou ou sumiu não aparece (nem na página da loja) */
+const bagItems = { payments: true, deliveryAvailable: true, pickupAvailable: true, products: { where: { available: true, ...bagWhere }, select: { id: true, name: true, section: true, priceType: true, measure: true } } } satisfies Prisma.StoreSelect;
 
 export const dealSelect = {
   id: true,
@@ -33,6 +34,14 @@ export const dealSelect = {
   discountValue: true,
   payQty: true,
   minTotal: true,
+  getSections: true,
+  getProductIds: true,
+  getQty: true,
+  getKind: true,
+  tiers: true,
+  maxOff: true,
+  payWith: true,
+  receive: true,
   store: { select: bagItems },
 } satisfies Prisma.StoreDealSelect;
 
@@ -52,11 +61,15 @@ type DealRow = Prisma.StoreDealGetPayload<{ select: typeof dealSelect }>;
 export const usableDeals = (rows: readonly DealRow[]): Deal[] =>
   rows.flatMap(({ store, ...r }) => {
     const deal = parseDeal(r);
-    return store.products.some((p) => inDeal(deal, { productId: p.id, section: p.section, priceType: p.priceType, measure: p.measure })) ? [deal] : [];
+    return dealOffered(deal, store) && dealHasItems(deal, store.products) ? [deal] : [];
   });
+/** Desconta alguma coisa, e a loja ainda aceita o pagamento e o recebimento que ela pede? */
+export const dealOffered = (d: Deal, s: { payments: string; deliveryAvailable: boolean; pickupAvailable: boolean }) => dealWorks(d) && dealReach(d, { ...s, payments: parsePayments(s.payments) });
 
 export type TodayDeal = {
   deal: Deal;
+  /** a regra em uma frase, com o nome dos itens */
+  rule: string;
   /** já vale agora; false = começa mais tarde, ainda hoje */
   live: boolean;
   /** vale agora e acaba hoje: a hora ("22:00") */
@@ -93,24 +106,23 @@ const cityDeals = (city: ServedCity) =>
       },
     });
     return rows.flatMap((r) => {
-      const { products: _items, ...store } = r.store;
-      void _items;
-      return usableDeals([r]).map((deal) => ({ deal, store }));
+      const { products, ...store } = r.store;
+      const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
+      return usableDeals([r]).map((deal) => ({ deal, rule: dealRule(deal, kind, dealNames(products)), kind, store }));
     });
   });
 
 /** Promoções que valem hoje na cidade, no relógio de cada loja: lojas abertas primeiro */
 export async function getDealsToday(where?: ServedCity, now = new Date()): Promise<TodayDeal[]> {
   const rows = await cityDeals(where ?? (await currentCity()));
-  const hits = rows.flatMap(({ deal, store }): TodayDeal[] => {
+  const hits = rows.flatMap(({ deal, rule, kind, store }): TodayDeal[] => {
     if (!acceptingNow(store, now)) return [];
     const tz = storeZone(store.state);
     const [hit] = dealsOfToday([deal], { openingHours: store.openingHours, tz }, now);
     if (!hit) return [];
     const { open, label } = openState(store.openingHours, now, tz);
-    const { id, slug, name, logoUrl, brandColor, category, extraCategory, offersServices } = store;
-    const kind = storeKindOf({ categorySlug: category.slug, offersServices });
-    return [{ ...hit, ends: hit.live ? dealEnds(deal, now, tz) : null, store: { id, slug, name, logoUrl, brandColor, open, openLabel: label, kind, categorySlugs: [category.slug, ...(extraCategory ? [extraCategory.slug] : [])] } }];
+    const { id, slug, name, logoUrl, brandColor, category, extraCategory } = store;
+    return [{ ...hit, rule, ends: hit.live ? dealEnds(deal, now, tz) : null, store: { id, slug, name, logoUrl, brandColor, open, openLabel: label, kind, categorySlugs: [category.slug, ...(extraCategory ? [extraCategory.slug] : [])] } }];
   });
   // entre as abertas, a que já vale; entre essas, a que tem arte
   return hits.sort((a, b) => Number(b.store.open) - Number(a.store.open) || Number(b.live) - Number(a.live) || Number(Boolean(b.deal.imageUrl)) - Number(Boolean(a.deal.imageUrl)));

@@ -6,6 +6,7 @@ import { dealOver, dealSchema, dealState, type DealSaved } from "@/components/pa
 import { requireMerchant } from "@/lib/auth";
 import { visibleStoreWhere } from "@/lib/billing";
 import { db } from "@/lib/db";
+import { PAYMENT_NAME, parsePayments, paymentsText } from "@/lib/cart";
 import { MAX_DEALS, parseDeal } from "@/lib/deal";
 import { dealItemWhere } from "@/lib/deal-items";
 import { slotDay } from "@/lib/preferred-slot";
@@ -41,18 +42,28 @@ export async function saveDeal(_prev: ActionState, fd: FormData): Promise<Action
   // hoje, num horário que já acabou: nasceria terminada
   if (dealOver(parseDeal({ id, ...data }), now, tz, store.openingHours)) return wrong(checked(fd, "timed") ? "from" : "day", "Esse horário já passou hoje. Escolha outro.");
 
+  // o que a loja não oferece ninguém conseguiria usar
+  const accepted = parsePayments(store.payments);
+  const refused = data.payWith.find((p) => !accepted.includes(p));
+  if (refused) return wrong("payWith", `Sua loja não aceita ${refused === "PIX" ? "Pix" : PAYMENT_NAME[refused].toLowerCase()}. Escolha ${paymentsText(accepted)}.`);
+  if (data.receive === "DELIVERY" && !store.deliveryAvailable) return wrong("receive", "Sua loja não faz entrega. Escolha outra opção.");
+  if (data.receive === "PICKUP" && !store.pickupAvailable) return wrong("receive", "Sua loja não faz retirada. Escolha outra opção.");
+
   const res = await db.$transaction(async (tx): Promise<ActionState> => {
     // com a loja travada: a contagem não passa do limite e a seção não muda de nome no meio
     await lockStore(tx, store.id);
-    if (data.sections.length) {
+    if (data.sections.length || data.getSections.length) {
       const names = (await tx.product.findMany({ where: dealItemWhere(store.id), distinct: ["section"], select: { section: true } })).map((p) => p.section.trim()).filter(Boolean);
-      const real = data.sections.map((s) => names.find((n) => normalize(n) === normalize(s)));
-      const lost = data.sections.filter((_, i) => !real[i]);
-      if (lost.length) return wrong("sections", `A seção ${lost[0].slice(0, 40)} não existe mais. Escolha outra.`);
-      data.sections = [...new Set(real as string[])];
+      for (const field of ["sections", "getSections"] as const) {
+        const real = data[field].map((s) => names.find((n) => normalize(n) === normalize(s)));
+        const lost = data[field].filter((_, i) => !real[i]);
+        if (lost.length) return wrong(field, `A seção ${lost[0].slice(0, 40)} não existe mais. Escolha outra.`);
+        data[field] = [...new Set(real as string[])];
+      }
     }
-    if (data.productIds.length && (await tx.product.count({ where: { ...dealItemWhere(store.id), id: { in: data.productIds } } })) !== data.productIds.length)
-      return wrong("productIds", "Um dos itens não está mais na sua loja. Confira a lista.");
+    for (const field of ["productIds", "getProductIds"] as const)
+      if (data[field].length && (await tx.product.count({ where: { ...dealItemWhere(store.id), id: { in: data[field] } } })) !== data[field].length)
+        return wrong(field, "Um dos itens não está mais na sua loja. Confira a lista.");
     if (existing) {
       // apagada em outra aba enquanto esta estava aberta
       const { count } = await tx.storeDeal.updateMany({ where: { id: existing.id, storeId: store.id }, data });

@@ -1,4 +1,5 @@
 import { readSources, type PhotoSource } from "@/lib/product-photo/files";
+import type { StoreKind } from "@/lib/verticals";
 import type { DealAsk } from "./agent";
 import { fillDeal, type DealReading } from "./fill";
 import { MAX_BODY, MAX_PHRASE } from "./limits";
@@ -11,8 +12,8 @@ export type DealReadDeps = {
   active: (userId: string) => Promise<boolean>;
   /** conta o pedido, mesmo que depois ele não sirva; não gasta leitura. false = pedidos demais */
   tries: (userId: string) => Promise<boolean>;
-  /** o cardápio da loja da sessão e o dia de hoje no relógio dela; null = sem loja */
-  shop: (userId: string) => Promise<{ items: MenuItem[]; today: string } | null>;
+  /** o cardápio da loja da sessão, o dia de hoje no relógio dela e o tipo de loja (muda "na retirada" para "no local"); null = sem loja */
+  shop: (userId: string) => Promise<{ items: MenuItem[]; today: string; kind?: StoreKind } | null>;
   /** gasta uma leitura; false = acima do limite */
   limit: (userId: string) => Promise<boolean>;
   /** devolve a leitura: a IA não respondeu */
@@ -55,7 +56,7 @@ export async function handleDealRead(user: { id: string; role: string } | null, 
   if (!shop) return no(403, "Cadastre sua loja antes de criar promoções.");
   if (!(await deps.limit(user.id))) return no(429, "Você chegou ao limite de leituras por agora. Tente mais tarde ou preencha à mão.");
   const menu = readMenu(shop.items);
-  const reading = fillDeal(await deps.ask({ image, text, menu, today: shop.today }, req.signal), menu, shop.today);
+  const reading = fillDeal(await deps.ask({ image, text, menu, today: shop.today }, req.signal), menu, shop.today, shop.kind);
   if (!reading) {
     // quem cancelou no meio não recebe de volta: seria leitura de graça
     if (!req.signal?.aborted) await deps.back(user.id);

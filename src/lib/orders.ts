@@ -96,7 +96,7 @@ import { reachableOrders } from "@/lib/whatsapp/reach";
 import type { OrderReach } from "@/lib/order-reach";
 import { touchReach } from "@/lib/order-touch";
 import { choiceAsks } from "@/lib/choice-ask";
-import { dealLive, dealMoment, inDeal, parseDeal, type Deal } from "@/lib/deal";
+import { dealAsks, dealCond, dealLive, dealMoment, inDeal, parseDeal, tierNow, type Deal } from "@/lib/deal";
 import {
   AMOUNT_MAX, MEASURE_UNITS, amountText, isMeasurePart, needsWeighing, readItemMeasure, validAmount, weighsTooLittle, weighsTooMuch,
   type ItemMeasure, type MeasureUnit,
@@ -187,7 +187,7 @@ export class PhoneCouponError extends OrderError {}
 export const GUEST_STOCK_MAX = 10;
 
 /** Monta o pedido com preços do servidor (sem gravar) */
-export async function priceOrder(input: OrderInput & { preferredSlot?: string | null; expectedTotal?: number }, userId: string | null = null) {
+export async function priceOrder(input: OrderInput & { preferredSlot?: string | null; expectedTotal?: number; payment?: "PIX" | "CARD" | "CASH" | null }, userId: string | null = null) {
   const visible = await visibleStoreWhere();
   const store = await db.store.findFirst({
     where: { AND: [visible, { id: input.storeId }] },
@@ -378,14 +378,20 @@ export async function priceOrder(input: OrderInput & { preferredSlot?: string | 
   const storeDeals = await db.storeDeal.findMany({ where: { storeId: store.id }, orderBy: { createdAt: "asc" } });
   const isLive = (r: (typeof storeDeals)[number]) => r.active && dealLive(parseDeal(r), moment, tz, store.openingHours);
   const deals = storeDeals.filter(isLive).map(parseDeal);
+  // promoção só no Pix (ou só na retirada): vale a escolha que vai gravada no pedido, nunca a que a sacola disse que contou
+  const accepted = parsePayments(store.payments);
+  const payment = input.payment && accepted.includes(input.payment) ? input.payment : null;
   const priceWith = (list: readonly Deal[], c: CartCoupon | null) =>
-    computeTotals({ deals: list, lines, mode, deliveryFee: quote.fee, coupon: c, reward: hasReward ? { rules, product: rewardProduct } : null, guest: !userId, returning });
+    computeTotals({ deals: list, payment, lines, mode, deliveryFee: quote.fee, coupon: c, reward: hasReward ? { rules, product: rewardProduct } : null, guest: !userId, returning });
   // cupom de uso único que a conta já gastou: a sacola não o conta, e a promoção entra no lugar dele
   const spent = deals.length > 0 && coupon?.oncePerCustomer && userId ? await couponUsedBy(db, { id: coupon.id, oncePerCustomer: true, firstOrderOnly: false }, store.id, { userId }) : false;
   const noCoupon = spent ? priceWith(deals, null) : null;
   const totals = noCoupon?.deal ? noCoupon : priceWith(deals, coupon);
   // a sacola contou com uma promoção que não vale (mais): a recusa diz o nome dela, em vez de "os preços mudaram"
-  const over = input.expectedTotal == null || input.expectedTotal === totals.total ? undefined : storeDeals.find((d) => !isLive(d) && priceWith([parseDeal(d)], coupon).total === input.expectedTotal);
+  const missed = input.expectedTotal != null && input.expectedTotal !== totals.total;
+  const over = missed ? storeDeals.find((d) => !isLive(d) && priceWith([parseDeal(d)], coupon).total === input.expectedTotal) : undefined;
+  // a que pede outra forma de pagar ou de receber: a recusa diz qual
+  const needs = missed && !over ? deals.find((d) => dealAsks(d, { payment, mode }).length && priceWith([{ ...d, payWith: [], receive: "" }], coupon).total === input.expectedTotal) : undefined;
   // por medida, preço alto × quantidade grande passaria do que o banco guarda
   if (totals.subtotal > ORDER_VALUE_MAX || totals.total > ORDER_VALUE_MAX)
     throw new OrderError("O valor passou do máximo de um pedido pelo app. Diminua a quantidade ou combine direto com a loja.");
@@ -394,7 +400,7 @@ export async function priceOrder(input: OrderInput & { preferredSlot?: string | 
     /** chave Pix da loja (o pedido com Pix guarda uma cópia) */
     pixKey: store.pixKey,
     /** formas de pagamento que a loja aceita agora */
-    accepted: parsePayments(store.payments),
+    accepted,
     acceptingOrders: acceptingNow(store),
     openingHours: store.openingHours,
     /** fuso da cidade da loja: "hoje", aberta e horários são no relógio dela */
@@ -433,6 +439,8 @@ export async function priceOrder(input: OrderInput & { preferredSlot?: string | 
     dealTitle: totals.deal?.title ?? null,
     /** promoção que a sacola mostrava e não entrou: acabou, foi pausada ou não vale no dia escolhido */
     dealOver: over ? { title: over.title, otherDay: moment.getTime() !== now.getTime() } : null,
+    /** promoção que a sacola mostrava e pede outra forma de pagar ou de receber */
+    dealNeeds: needs ? { title: needs.title, cond: dealCond(needs, kind) } : null,
     /** cupom de brinde: o que a loja prometeu, copiado para o pedido (apagar o cupom depois não tira) */
     giftTitle: totals.coupon?.valid ? totals.coupon.gift : null,
     /** pediu um cupom que não existe mais (esgotou, venceu ou foi pausado) */
@@ -489,12 +497,15 @@ function agreedOff(
   if (deal) {
     // entrega grátis: nada saiu dos itens, e a entrega não muda com o peso (repriceOrder)
     if (deal.discountType === "DELIVERY") return null;
-    // em %, é refeita com o peso certo: o que não participa fica fora da conta. Se só parte do que falta pesar
-    // participa (ou nada), e nas promoções em reais, leve e pague e preço especial, continua o valor combinado
+    // em %, é refeita com o peso certo (até o teto dela): o que não participa fica fora da conta. Se só parte do que
+    // falta pesar participa (ou nada), e nas promoções em reais, leve e pague, compre e leve e preço especial, continua
+    // o valor combinado. Nas faixas vale a que o pedido alcançou
+    const tier = deal.discountType === "TIERS" ? tierNow(deal, lines).tier : null;
+    const pct = deal.discountType === "PERCENT" ? deal.discountValue : tier?.kind === "PERCENT" ? tier.value : 0;
     const others = lines.filter((l) => !inDeal(deal, l));
-    if (deal.discountType === "PERCENT" && !needsWeighing(others)) {
+    if (pct > 0 && !needsWeighing(others)) {
       const except = others.reduce((sum, l) => sum + l.lineTotal, 0);
-      return { pct: Math.min(100, deal.discountValue), ...(except ? { except } : {}) };
+      return { pct: Math.min(100, pct), ...(deal.maxOff > 0 ? { max: deal.maxOff } : {}), ...(except ? { except } : {}) };
     }
     return { pct: 100, max: t.discount };
   }
@@ -938,6 +949,8 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
     throw new OrderError(
       `A promoção ${priced.dealOver.title} ${priced.dealOver.otherDay ? "não vale no dia ou horário escolhido" : "não está mais valendo"}: agora o total é ${orderTotalText(priced)}. Confira a sacola e envie de novo.`,
     );
+  if (priced.dealNeeds)
+    throw new OrderError(`A promoção ${priced.dealNeeds.title} só vale ${priced.dealNeeds.cond}: agora o total é ${orderTotalText(priced)}. Confira a sacola e envie de novo.`);
   // preço, taxa ou cupom mudaram entre a sacola e o envio: avisa em vez de cobrar outro valor
   if (input.expectedTotal != null && input.expectedTotal !== priced.total)
     throw new OrderError(`Os preços da loja mudaram: agora o total é ${orderTotalText(priced)}. Confira a sacola e envie de novo.`);
@@ -965,8 +978,9 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
         : input.changeFor
       : null;
 
-  const { acceptingOrders: _a, openingHours: _h, tz: _tz, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, hasZones: _hz, rewardStatus: _rs, rewardProductName: _rn, agenda, booking, schedulable: _sc, isService: _is, windows: _w, accepted: _ac, off: agreed, dealOver: _do, ...data } = priced;
+  const { acceptingOrders: _a, openingHours: _h, tz: _tz, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, hasZones: _hz, rewardStatus: _rs, rewardProductName: _rn, agenda, booking, schedulable: _sc, isService: _is, windows: _w, accepted: _ac, off: agreed, dealOver: _do, dealNeeds: _dn, ...data } = priced;
   void _do;
+  void _dn;
   void _ac;
   void _w;
   void _tz;

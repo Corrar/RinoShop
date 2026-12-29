@@ -51,6 +51,13 @@ describe("página de ajuda: perguntas frequentes", () => {
     expect(all(base).find((i) => /promoção só na segunda/.test(i.q))?.link?.href).toBe("/painel/promocoes");
   });
 
+  it("diz ao lojista tudo o que dá para fazer, com exemplo, e o que não soma", () => {
+    const a = answer(base, /Que promoções consigo fazer/);
+    for (const t of [/R\$ 5 OFF/, /leve 3 e pague 2/i, /na compra de um hambúrguer, leve um suco por R\$ 2,99/, /brinde/, /2º item/, /quanto mais/i, /entrega grátis/i, /Pix/, /retirada/, /desconto máximo/, /uma promoção por pedido/]) expect(a).toMatch(t);
+    expect(a).not.toMatch(/[—–]/);
+    expect(all(base).find((i) => /Que promoções consigo fazer/.test(i.q))?.link?.href).toBe("/painel/promocoes/novo");
+  });
+
   it("cadastro: vários sabores num item só e quando usar sob orçamento", () => {
     expect(answer(base, /item com vários sabores/)).toMatch(/Opções e adicionais/);
     expect(answer(base, /item com vários sabores/)).toMatch(/O preço muda pelo sabor/);

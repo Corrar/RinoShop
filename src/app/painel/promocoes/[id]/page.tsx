@@ -4,6 +4,7 @@ import { DealForm } from "@/components/painel/deal-form";
 import { dealDelivery } from "@/components/painel/deal-utils";
 import { PageHeader } from "@/components/ui/misc";
 import { requireMerchant } from "@/lib/auth";
+import { parsePayments } from "@/lib/cart";
 import { db } from "@/lib/db";
 import { parseDeal } from "@/lib/deal";
 import { getDealItems } from "@/lib/deal-items";
@@ -32,6 +33,9 @@ export default async function EditarPromocaoPage({ params }: PageProps<"/painel/
         loyalty={store.loyaltyEnabled}
         openingHours={store.openingHours}
         kind={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices })}
+        payments={parsePayments(store.payments)}
+        delivery={store.deliveryAvailable}
+        pickup={store.pickupAvailable}
         {...dealDelivery(store)}
       />
     </div>

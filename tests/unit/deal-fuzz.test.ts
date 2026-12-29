@@ -1,7 +1,7 @@
 /** Tentativas de quebrar a conta da promoção do dia com sacolas sorteadas (semente fixa: a mesma falha se repete). */
 import { describe, expect, it } from "vitest";
 import { addLine, computeTotals, resolveLines, type CartCoupon, type CartLine, type CartProduct } from "@/lib/cart";
-import { DEAL_TYPES, dealSaves, type Deal } from "@/lib/deal";
+import { DEAL_PLAIN, DEAL_TYPES, GET_KINDS, dealSaves, type Deal } from "@/lib/deal";
 import { dealPrice } from "@/components/site/store/deal-view";
 import type { MenuProduct } from "@/components/site/store/types";
 
@@ -11,14 +11,21 @@ const pick = <T>(list: readonly T[]) => list[rnd(list.length)];
 
 const deal = (o: Partial<Deal> = {}): Deal => ({
   id: "d1", title: "Promo", description: "", imageUrl: null, days: [1], startDay: null, endDay: null, from: "00:00", to: "00:00",
-  sections: [], productIds: [], minQty: 2, each: false, discountType: "FIXED", discountValue: 500, payQty: null, minTotal: 0, ...o,
+  sections: [], productIds: [], minQty: 2, each: false, discountType: "FIXED", discountValue: 500, payQty: null, minTotal: 0, ...DEAL_PLAIN, ...o,
 });
 const anyDeal = (): Deal => {
   const discountType = pick(DEAL_TYPES);
   const minQty = discountType === "PAY" ? 2 + rnd(4) : 1 + rnd(4);
+  const getKind = pick(GET_KINDS);
+  const by = pick(["QTY", "MONEY"] as const);
+  const kind = pick(["PERCENT", "FIXED"] as const);
+  const step = by === "QTY" ? 1 + rnd(3) : 1000 + rnd(4000);
   return deal({
+    ...(discountType === "BUY" ? { getKind, getQty: 1 + rnd(3), getSections: pick([[], ["A"], ["B"], ["A", "B"]]) } : {}),
+    ...(discountType === "TIERS" ? { tiers: [1, 2, 3].slice(0, 2 + rnd(2)).map((n) => ({ by, from: n * step, kind, value: n * (kind === "PERCENT" ? 1 + rnd(5) + 10 * n : 300 * n) })) } : {}),
+    ...(rnd(3) ? {} : { maxOff: 1 + rnd(3000) }), ...(rnd(5) ? {} : { payWith: ["PIX" as const] }), ...(rnd(5) ? {} : { receive: pick(["PICKUP", "DELIVERY"] as const) }),
     id: `d${rnd(99)}`, discountType, minQty, each: rnd(2) === 1, payQty: discountType === "PAY" ? 1 + rnd(minQty - 1) : null,
-    discountValue: discountType === "PERCENT" ? 1 + rnd(100) : discountType === "PAY" || discountType === "DELIVERY" ? 0 : 1 + rnd(9000),
+    discountValue: discountType === "PERCENT" || (discountType === "BUY" && getKind === "PERCENT") ? 1 + rnd(100) : discountType === "PAY" || discountType === "DELIVERY" || discountType === "TIERS" || (discountType === "BUY" && getKind === "FREE") ? 0 : 1 + rnd(9000),
     minTotal: rnd(3) ? 0 : rnd(12000), sections: rnd(2) ? [] : ["A"],
   });
 };
@@ -37,11 +44,11 @@ const coupon = (): CartCoupon | null =>
 
 describe("sacolas sorteadas", () => {
   it("nunca sai negativo, nunca desconta mais que os itens, nunca cobra mais do que sem promoção", () => {
-    for (let i = 0; i < 4000; i++) {
+    for (let i = 0; i < 12000; i++) {
       const lines = Array.from({ length: 1 + rnd(5) }, (_, n) => anyLine(n));
       const mode = pick(["DELIVERY", "PICKUP", null] as const);
       const deliveryFee = mode === "PICKUP" ? 0 : pick([null, 0, 300, 900]);
-      const base = { lines, mode, deliveryFee, coupon: coupon() };
+      const base = { lines, mode, deliveryFee, coupon: coupon(), payment: pick([null, "PIX", "CARD"] as const) };
       const t = computeTotals({ ...base, deals: Array.from({ length: rnd(4) }, anyDeal) });
       const plain = computeTotals(base);
       const ctx = JSON.stringify({ lines, deal: t.deal, i });
@@ -55,7 +62,7 @@ describe("sacolas sorteadas", () => {
     }
   });
   it("pôr mais um item nunca diminui o desconto: a sacola não sobe mais que o preço dele", () => {
-    for (let i = 0; i < 4000; i++) {
+    for (let i = 0; i < 12000; i++) {
       const d = anyDeal();
       const lines = Array.from({ length: 1 + rnd(4) }, (_, n) => anyLine(n));
       const more = [...lines, { ...anyLine(9), qty: 1 }];

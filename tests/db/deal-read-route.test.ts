@@ -17,7 +17,8 @@ let reply: Record<string, unknown> = {};
 
 const base = {
   promo: true, title: "Segunda da pizza", note: "", days: [1], date: "", from: "", to: "", scope: "SECTIONS", sections: [1], items: [], missing: [],
-  type: "FIXED", value: "5,00", minQty: 2, payQty: 0, each: false, minTotal: "", cant: [], unsure: [],
+  type: "FIXED", value: "5,00", minQty: 2, payQty: 0, each: false, get: "NONE", getNames: [], getSections: [], getItems: [], getQty: 0, getKind: "NONE",
+  tierBy: "NONE", tiers: [], maxOff: "", payWith: [], receive: "ANY", minTotal: "", cant: [], unsure: [],
 };
 
 beforeAll(async () => {
@@ -96,6 +97,20 @@ it("item escolhido volta com o id do banco", async () => {
   reply = { ...base, scope: "ITEMS", sections: [], items: [3] };
   const p = await db.product.findFirstOrThrow({ where: { name: "Esfiha de carne", store: { ownerId: me!.id } }, select: { id: true } });
   expect((await send({ text: "toda segunda R$ 5 off levando 2 esfihas de carne" })).json.fill).toMatchObject({ scope: "ITEMS", productIds: [p.id] });
+});
+
+it("compre e leve: o que se leva sai de mais de uma seção, com os ids do banco", async () => {
+  const store = await db.store.findFirstOrThrow({ where: { ownerId: me!.id }, select: { id: true } });
+  const made = await Promise.all([["Suco de uva 500 ml", "Sucos"], ["Suco verde 500ml", "Naturais"], ["Suco de uva 1 L", "Sucos"]].map(([name, section], i) => db.product.create({ data: { storeId: store.id, name, section, priceType: "FIXED", price: 1000, sortOrder: 50 + i }, select: { id: true } })));
+  try {
+    // o modelo só marcou um deles: o nome escrito na arte acha o resto
+    reply = { ...base, title: "Terça da pizza", days: [2], type: "BUY", value: "2,99", minQty: 1, each: true, get: "OTHER", getNames: ["suco de 500 ml"], getItems: [4], getQty: 1, getKind: "PRICE" };
+    const r = await send({ image: art });
+    expect(r.json).toMatchObject({ asks: [], fill: { type: "BUY", sections: ["Pizzas"], getScope: "ITEMS", getKind: "PRICE", value: "2,99" } });
+    expect(r.json.fill.getProductIds.toSorted()).toEqual([made[0].id, made[1].id].toSorted());
+  } finally {
+    await db.product.deleteMany({ where: { id: { in: made.map((p) => p.id) } } });
+  }
 });
 
 it("sem sessão, loja suspensa ou sem loja: nada chega na IA", async () => {
