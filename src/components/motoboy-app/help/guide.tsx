@@ -7,8 +7,9 @@ const GUIDE: { group: string; items: [string, string][] }[] = [
     group: "Pedidos",
     items: [
       ["Chegou um pedido. O que eu faço?", "Veja a coleta, a entrega e o valor. Toque em “Aceitar pedido” ou em “Não posso”. Se não puder, a loja escolhe outra pessoa."],
+      ["Cheguei na loja. Como aviso?", "Toque em “Cheguei na loja”. A loja recebe o aviso. Quando ela marcar que está pronto, você também é avisado."],
       ["Como confiro os itens?", "Na loja, toque em “Conferir” no cartão do pedido e marque cada um ao receber. É só para ajudar você: não trava a saída."],
-      ["Tenho mais de uma entrega. Posso mudar a ordem?", "Pode. Use as setas no alto de cada parada. O mapa mostra os mesmos números da lista."],
+      ["Tenho mais de uma entrega. Posso mudar a ordem?", "Pode. Use as setas no alto de cada parada. O mapa mostra os mesmos números da lista. Quando aparecer, “Organizar as paradas por proximidade” coloca as mais perto primeiro, em linha reta."],
       ["Preciso parar um pouco.", "No Início, toque em “Fazer uma pausa”. A loja vê que você parou. Ela ainda pode te passar um pedido, e você aceita ou não."],
     ],
   },

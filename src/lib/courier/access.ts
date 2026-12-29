@@ -11,7 +11,7 @@ import type { Tx } from "./types";
  * sendo cortado. Entregador fixo (endsAt vazio) não é tocado por nenhuma das três.
  */
 const lockRow = async (tx: Tx, id: string) => {
-  await tx.$queryRaw`SELECT 1 FROM "StoreStaff" WHERE "id" = ${id} FOR UPDATE`;
+  await tx.$queryRaw`SELECT 1 FROM "StoreStaff" WHERE "id" = ${id} FOR NO KEY UPDATE`;
   return tx.storeStaff.findUnique({ where: { id }, select: { id: true, role: true, endsAt: true, removedAt: true, joinedAt: true } });
 };
 

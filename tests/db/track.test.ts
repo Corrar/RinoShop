@@ -268,6 +268,22 @@ describe("a posição some com o fim da entrega", () => {
     await staff.assignCourier(a.id, o.id, a.joao);
     expect(await row(o.id)).toMatchObject(HERE);
   });
+  it("ligar a posição, parar ou trocar a pessoa não trava quem está concluindo", async () => {
+    const { recordRide } = await import("@/lib/courier/rides");
+    for (const other of [(id: string) => track.startShare(joao.id, id), (id: string) => track.stopShare(joao.id, id), async (id: string) => staff.assignCourier(a.id, id, (await db.order.findUniqueOrThrow({ where: { id } })).courierId)]) {
+      const o = await shared();
+      let waits: Promise<unknown> = Promise.resolve();
+      await db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM "Order" WHERE "id" = ${o.id} FOR UPDATE`;
+        // já segura a pessoa e espera o pedido
+        waits = other(o.id).catch((e: unknown) => e);
+        await new Promise((r) => setTimeout(r, 300));
+        await recordRide(tx, o.id);
+      });
+      expect(String(await waits)).not.toMatch(/deadlock|40P01/);
+      expect(await db.courierRide.count({ where: { orderId: o.id } })).toBe(1);
+    }
+  });
   it("posição e conclusão ao mesmo tempo: não sobra nada", async () => {
     for (let i = 0; i < 5; i++) {
       const o = await shared();

@@ -16,7 +16,7 @@ import { orderTotalText } from "@/lib/price-type";
 import { WEIGHT_MAX } from "@/lib/weigh-order";
 import { totalLabel } from "@/lib/weigh-view";
 import { OrderError, advanceOrder, cancelOrderByStore, deleteOrderByStore, getBoardOrder, setOrderPixPaid, weighOrder } from "@/lib/orders";
-import { locateOffer } from "@/lib/courier/offer";
+import { OfferError, setPacked, locateOffer } from "@/lib/courier/offer";
 import { FailError, answerFail } from "@/lib/delivery-fail";
 import { FAIL_ANSWERS } from "@/lib/delivery-fail-text";
 import { orderIdSchema } from "@/lib/order-id";
@@ -215,6 +215,25 @@ export async function setPixPaidAction(raw: unknown): Promise<Result> {
 }
 
 const courierSchema = z.object({ orderId: orderIdSchema, courierId: z.string().regex(/^[\w-]{8,40}$/).nullable() });
+
+const packedSchema = z.object({ orderId: orderIdSchema, packed: z.boolean() });
+
+/** Pronto para buscar: quem entrega recebe o aviso */
+export async function packedAction(raw: unknown): Promise<Result> {
+  const p = packedSchema.safeParse(raw);
+  if (!p.success) return { ok: false, message: "Pedido inválido." };
+  const desk = await deskOfOrder(p.data.orderId);
+  if (!desk) return NO_ACCESS;
+  try {
+    const { first } = await setPacked(desk.storeId, p.data.orderId, p.data.packed);
+    if (first) after(() => notifyCourier(p.data.orderId, "PACKED"));
+    revalidatePath("/equipe", "layout");
+    return { ok: true, message: p.data.packed ? "Avisamos que está pronto para buscar." : "Desfeito." };
+  } catch (e) {
+    if (e instanceof OfferError) return { ok: false, message: e.message };
+    throw e;
+  }
+}
 
 /** Escolhe quem leva o pedido (null = ninguém); o entregador recebe o aviso */
 export async function assignCourierAction(raw: unknown): Promise<Result> {

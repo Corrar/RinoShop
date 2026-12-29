@@ -95,6 +95,15 @@ describe("entregador", () => {
     expect(plain(card({ handoff: null }))).toContain("Marcar como entregue");
   });
 
+  it("na coleta, avisa que chegou na loja; pedido de antes do aceite não mostra o botão", () => {
+    const ask = { accepted: true, cents: null, from: false, store: null, door: null, km: null };
+    expect(plain(card({ status: "ACCEPTED", ask }))).toContain("Cheguei na loja");
+    const both = plain(card({ status: "ACCEPTED", ask: { ...ask, arrived: true, packed: true } }));
+    expect(both).toMatch(/Pronto para buscar.*A loja sabe que você chegou/);
+    expect(both).not.toContain("Cheguei na loja");
+    expect(plain(card({ status: "ACCEPTED", ask: null }))).not.toContain("Cheguei na loja");
+  });
+
   const store = { name: "Loja Azul", logoUrl: null, brandColor: null, address: "Rua A, 10", neighborhood: "Centro" };
 
   it("etapas no alto: a de agora marcada para quem vê e para o leitor de tela", () => {
@@ -318,6 +327,20 @@ describe("loja", () => {
       expect(board({ ...o, ...more } as typeof o)).not.toContain("Esperando João aceitar");
       expect(text({ ...o, ...more } as typeof o, people)).not.toContain("Esperando João aceitar");
     }
+  });
+
+  it("chegou para buscar e pronto para buscar: no cartão e no pedido aberto; depois que saiu, somem", () => {
+    const o = order({ status: "ACCEPTED", handoff: null, offer: { waiting: false, refusedBy: null, arrived: true } });
+    const desk = { ...people, onPacked: async () => undefined };
+    expect(board(o)).toContain("João chegou para buscar");
+    expect(text(o, desk)).toContain("João chegou para buscar");
+    expect(text(o, desk)).toContain("Avisar que está pronto");
+    const packed = { ...o, offer: { waiting: false, refusedBy: null, packed: true } } as typeof o;
+    expect(board(packed)).toContain("Com João. Pronto para buscar");
+    expect(text(packed, desk)).toContain("João sabe que está pronto.");
+    expect(text({ ...o, status: "READY" } as typeof o, desk)).not.toMatch(/chegou para buscar|Avisar que está pronto/);
+    // sem a pergunta ao entregador (pedido antigo) não há a quem avisar
+    expect(text({ ...o, offer: null } as typeof o, desk)).not.toContain("Avisar que está pronto");
   });
 
   it("entregador que não pode: a faixa leva a escolher outra pessoa, e o pedido continua livre", () => {

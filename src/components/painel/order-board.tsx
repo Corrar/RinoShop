@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useRouter } from "next/navigation";
 import { Bell, BellOff, BellRing, Bike, CalendarCheck, Check, ChefHat, Clock, PackageCheck, Pause, Play, Store as StoreIcon, Volume2, VolumeX } from "lucide-react";
 import { MINUTES_PER_DAY, acceptDayChoices, daysText, etaText, isDaysEta } from "@/lib/made-to-order";
-import { advanceOrderAction, answerFailAction, assignCourierAction, cancelOrderAction, deleteOrderAction, savePushSubscription, sendTestPush, setAcceptingOrders, setPixPaidAction, weighOrderAction } from "@/app/painel/pedidos/actions";
+import { advanceOrderAction, answerFailAction, assignCourierAction, cancelOrderAction, deleteOrderAction, packedAction, savePushSubscription, sendTestPush, setAcceptingOrders, setPixPaidAction, weighOrderAction } from "@/app/painel/pedidos/actions";
 import { changeShort } from "@/lib/change-for";
 import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import type { FailAnswer } from "@/lib/delivery-fail-text";
@@ -47,6 +47,7 @@ import { ETAS, PAY, ago, doneSummary, hhmm, payChangedText, pixBadge, pixToCheck
 import { NotifyHelp } from "./notify-help";
 import { AskWindow } from "./addons/window";
 import { FailBox, HelpStrip, OrderDialog, askedHelp, failWaits, refusedText, waitingFor } from "./order-dialog";
+import { arrivedText } from "./courier/pickup-desk";
 import { OrderWeighDialog, type WeighResult } from "./order-weigh-dialog";
 import { PauseDialog } from "./pause-dialog";
 import { resumeText } from "@/lib/order-pause";
@@ -175,6 +176,8 @@ export function OrderBoard({
   const lastDoors = useRef(doors);
   const seen = useRef(new Set(initial.map((o) => o.id)));
   const rung = useRef<Set<string> | null>(null);
+  /** quem já chegou para buscar e já foi avisado neste quadro */
+  const came = useRef(new Set(initial.flatMap((o) => (arrivedText(o) ? [`${o.id} ${o.courierId}`] : []))));
   const lastChime = useRef(0);
   const version = useRef<string | null>(null);
   /** cada busca tem um número: resposta que não é da última busca (ou é de antes de uma ação) não vale */
@@ -267,6 +270,11 @@ export function OrderBoard({
         if (!fresh.length) playChime();
         for (const o of failed) toast(`Pedido ${orderNumber(o.number)}: ${o.courier?.name ?? "quem entrega"} não conseguiu entregar. Responda no pedido.`);
       }
+      // chegou para buscar: um recado por pessoa, mesmo que leve vários pedidos
+      const here = data.orders.filter((o) => arrivedText(o) && !came.current.has(`${o.id} ${o.courierId}`));
+      came.current = new Set(data.orders.flatMap((o) => (arrivedText(o) ? [`${o.id} ${o.courierId}`] : [])));
+      if (here.length && !fresh.length && !failed.length) playChime();
+      for (const text of new Set(here.map((o) => arrivedText(o)!))) toast(`${text}.`);
       // orçamento toca uma vez, sem o alarme repetido de pedido
       announceQuote(slug, data.newestQuote, team);
       announceEnrollment(slug, data.newestEnrollment, team);
@@ -536,6 +544,14 @@ export function OrderBoard({
     const res = await runAction(() => assignCourierAction({ orderId: o.id, courierId }));
     // o que o entregador anterior contou não vale para o novo
     if (res?.ok) patch(o.id, { courierId, courier: couriers.flatMap((c) => (c.id === courierId ? [{ name: c.name }] : []))[0] ?? null, handoff: o.handoff && { ...o.handoff, asked: null, leftWith: null }, track: null, offer: null, fail: o.fail?.state === "BACK" ? o.fail : null });
+    version.current = null;
+    void refresh();
+  }
+
+  // pronto para buscar: quem entrega recebe o aviso
+  async function markPacked(o: BoardOrder, packed: boolean) {
+    const res = await runAction(() => packedAction({ orderId: o.id, packed }));
+    if (res?.ok) patch(o.id, { offer: o.offer && { ...o.offer, packed: packed || undefined } });
     version.current = null;
     void refresh();
   }
@@ -855,7 +871,7 @@ export function OrderBoard({
       </p>
 
       {choosingPause && <PauseDialog onClose={closePause} onPick={(m) => applyAccepting(false, m)} />}
-      {sel && <OrderDialog o={sel} now={now} saving={saving === sel.id} picking={picking} stopping={stopping} onFail={answerFail} storeCity={storeCity} service={service} onClose={closeOrder} onAdvance={advance} onCancel={cancel} onPixPaid={markPix} onReweigh={(x) => setWeighing({ id: x.id, status: x.status })} onDelete={team ? undefined : remove} couriers={couriers} callCourier={callCourier} onCourier={pickCourier} slug={slug} storeName={storeName} logoUrl={logoUrl} cnpj={cnpj} printHref={team ? `/equipe/${team}/pedido/${sel.id}/imprimir` : `/painel/pedidos/${sel.id}/imprimir`} />}
+      {sel && <OrderDialog o={sel} now={now} saving={saving === sel.id} picking={picking} stopping={stopping} onFail={answerFail} storeCity={storeCity} service={service} onClose={closeOrder} onAdvance={advance} onCancel={cancel} onPixPaid={markPix} onReweigh={(x) => setWeighing({ id: x.id, status: x.status })} onDelete={team ? undefined : remove} couriers={couriers} callCourier={callCourier} onCourier={pickCourier} onPacked={markPacked} slug={slug} storeName={storeName} logoUrl={logoUrl} cnpj={cnpj} printHref={team ? `/equipe/${team}/pedido/${sel.id}/imprimir` : `/painel/pedidos/${sel.id}/imprimir`} />}
       {toWeigh && <OrderWeighDialog key={`${toWeigh.id}-${toWeigh.status}`} o={toWeigh} onClose={closeWeigh} onConfirm={(w, confirmed) => weigh(toWeigh, w, confirmed)} />}
       {inDoubt && (
         <AskWindow
@@ -985,7 +1001,7 @@ export function OrderCard({
         {o.mode === "DELIVERY" && o.address && <p className="truncate text-[13px] text-fg-2">{o.address}</p>}
         {o.courier && (
           <p className="mt-0.5 flex items-start gap-1 text-[13px] font-medium leading-snug text-ink">
-            <Bike className="mt-0.5 size-3.5 shrink-0" /> <span className="min-w-0 break-words">{o.courier.access === "gone" ? `${o.courier.name} está sem acesso. Escolha quem leva` : arriving ? `${o.courier.name} está chegando` : (waiting ?? `Com ${o.courier.name}`)}</span>
+            <Bike className="mt-0.5 size-3.5 shrink-0" /> <span className="min-w-0 break-words">{o.courier.access === "gone" ? `${o.courier.name} está sem acesso. Escolha quem leva` : arriving ? `${o.courier.name} está chegando` : (waiting ?? arrivedText(o) ?? `Com ${o.courier.name}${o.offer?.packed ? ". Pronto para buscar" : ""}`)}</span>
           </p>
         )}
         {orderSlotText(o) && (

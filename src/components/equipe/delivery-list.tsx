@@ -19,6 +19,7 @@ import { StoreLogo } from "@/components/brand/store-visuals";
 import { OfferCard } from "@/components/motoboy-app/deliveries/offer-card";
 import { MessageButton } from "@/components/motoboy-app/deliveries/message-sheet";
 import { PickupItems } from "@/components/motoboy-app/deliveries/pickup-items";
+import { PickupStatus } from "@/components/motoboy-app/deliveries/pickup-status";
 import { TrackControls } from "@/components/motoboy-app/track-controls";
 import { createLocalStore, useLocalStore } from "@/components/site/cart/local-store";
 import { toast } from "@/components/ui/toast";
@@ -218,6 +219,7 @@ export function DeliveryCard({ d, storeCity, onChanged, store, storePhone, highl
       </div>
       {back ? <Steps now={2} steps={BACK_STEPS} /> : <Steps now={going ? 1 : 0} />}
       {back && fail && <FailNotice d={d} fail={fail} storePhone={storePhone} />}
+      {picking && <PickupStatus d={d} onChanged={onChanged} button={!bare} />}
       {slot && !back && <p className="mt-2 text-[13px] font-medium text-ink">Combinado: {slot}</p>}
       {going ? (
         <Route to={door} label="Entregar em" title={d.address} line={ref} />

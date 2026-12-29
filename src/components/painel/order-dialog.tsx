@@ -11,6 +11,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { BellRing, Bike, CalendarCheck, CalendarPlus, Check, ChefHat, Clock, MapPin, Pencil, Phone, ReceiptText, Store as StoreIcon, Trash2, Undo2, UserRound, X } from "lucide-react";
 import { changeText } from "@/lib/change-for";
+import { PickupDesk } from "@/components/painel/courier/pickup-desk";
 import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import { cancelReasons } from "@/lib/order-details";
 import { failText, type FailAnswer, type FailReason } from "@/lib/delivery-fail-text";
@@ -133,6 +134,7 @@ export function OrderDialog({
   couriers = [],
   callCourier,
   onCourier,
+  onPacked,
   printHref,
   slug,
   storeName,
@@ -173,6 +175,8 @@ export function OrderDialog({
   /** loja na rede de motoboys, só para o dono: chamar alguém quando não há entregador */
   callCourier?: string;
   onCourier?: (o: BoardOrder, courierId: string | null) => Promise<void>;
+  /** avisa quem entrega que está pronto para buscar */
+  onPacked?: (o: BoardOrder, packed: boolean) => Promise<void>;
   slug: string;
   storeName: string;
   logoUrl?: string | null;
@@ -421,6 +425,7 @@ export function OrderDialog({
                     </div>
                   </div>
                 )}
+                {onPacked && <PickupDesk o={o} onPacked={onPacked} />}
                 {!open && o.courier && <p className="mt-2 text-[13px] text-fg-2">Entregador: {o.courier.name}</p>}
                 {confirmed && <p className="mt-1 text-[13px] text-fg-2">{confirmed}</p>}
                 {o.status === "READY" && o.track && <OrderTrack track={o.track} tz={o.tz} feed={`/api/painel/pedidos/${o.id}/posicao`} className="mt-4" />}
