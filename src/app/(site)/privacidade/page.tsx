@@ -263,7 +263,8 @@ export default async function PrivacyPage() {
               arte ou da frase que a loja manda para preencher uma promoção (junto com os nomes das seções e dos itens dela), o
               enquadramento automático de logo, capa e banner, a conferência do ramo digitado no cadastro da empresa, a
               conferência do jeito de cobrar dos itens (nome, descrição, preço, opções e perguntas do item) e o assistente do
-              cadastro (o que a loja conta sobre o que vende ou faz, as respostas dela, a categoria e os nomes das seções e dos itens).
+              cadastro (o que a loja conta sobre o que vende ou faz, as dúvidas e respostas dela, a sugestão que está na tela com os
+              preços, a categoria, os nomes das seções e dos itens e o jeito de cobrar que ela já usa).
             </li>
           </ul>
         </li>

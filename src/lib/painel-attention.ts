@@ -23,6 +23,8 @@ export type AttentionInput = {
   /** loja no ar sem nenhum item: o que ela cadastra (ver missingItems em store-readiness.ts) */
   noItems?: "produtos" | "serviços" | null;
   unanswered: number;
+  /** "Produtos sob consulta" ligado com o cardápio já pronto: quantos itens à venda (onRequestReady, em store-review/server.ts) */
+  onRequest?: number;
   soldOut: number;
   /** à venda, mas acabou tudo numa escolha obrigatória */
   stuck?: number;
@@ -32,7 +34,7 @@ export type AttentionInput = {
   inApp: boolean;
 };
 
-export type AttentionKey = "pix" | "orcamento" | "matricula" | "vazia" | "avaliacoes" | "parados" | "esgotados" | "pagamento" | "fotos";
+export type AttentionKey = "pix" | "orcamento" | "matricula" | "vazia" | "avaliacoes" | "parados" | "consulta" | "esgotados" | "pagamento" | "fotos";
 export type AttentionItem = { key: AttentionKey; label: string; hint: string; href: string; urgent?: boolean };
 
 const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
@@ -79,6 +81,12 @@ export function attentionItems(c: AttentionInput): AttentionItem[] {
       hint: "Acabou tudo numa escolha obrigatória. Ligue uma opção para voltar a vender.",
       href: "/painel/produtos?filtro=parados",
       urgent: true,
+    },
+    (c.onRequest ?? 0) > 0 && {
+      key: "consulta",
+      label: `“Sob consulta” ligado com ${many(c.onRequest!, "item", "itens")}`,
+      hint: "Já cadastrou tudo o que vende? Então dá para desligar.",
+      href: "/painel/assistente",
     },
     c.soldOut > 0 && {
       key: "esgotados",

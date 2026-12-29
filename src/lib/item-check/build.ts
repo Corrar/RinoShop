@@ -86,7 +86,7 @@ export type Finding = {
   /** `confirm`: o preço veio da referência do orçamento */
   packs?: { units: number; price?: number; confirm?: boolean }[];
   /** names vazio = perguntar quais são */
-  flavors?: { title: string; items: { name: string; price?: number }[]; max: number };
+  flavors?: ItemFix["flavors"];
 };
 
 const PLURAL: Record<string, string> = { Sabor: "os sabores", Cor: "as cores", Tamanho: "os tamanhos", Modelo: "os modelos" };

@@ -114,3 +114,41 @@ it("loja em análise: 8 sugestões da IA por dia; depois, as regras", async () =
   expect(await send()).toMatchObject({ status: 200, json: { source: "rules" } });
   expect(asked).toHaveLength(8);
 });
+
+const SILENT = { ...base, heard: "", lead: "items", advice: "", items: [], steps: [], kind: "duvida", reply: "", topics: [] as string[], support: false };
+it("dúvida: a IA responde pelos assuntos do painel, e sem ela as regras também", async () => {
+  reply = { ...SILENT, reply: "Vá em Cupons e crie o seu.", topics: ["cupom"] };
+  const r = await send({ story: "como faço um cupom?", turns: [] });
+  expect(r).toEqual({ status: 200, json: { answer: expect.stringMatching(/cupom|Cupons/i), topics: ["cupom"], support: false, source: "ai" } });
+  down = true;
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  expect((await send({ story: "como faço um cupom?", turns: [] })).json).toMatchObject({ topics: ["cupom"], support: false, source: "rules" });
+});
+
+it("mudança com a sugestão da tela: o que não foi pedido volta igual, com ou sem IA", async () => {
+  const keep = { name: "Torta de limão", description: "Com raspas.", section: "Tortas", fix: { mode: "fixed", price: 4590 }, minutes: null, leadDays: 2, on: true };
+  const before = { lead: "items", items: [keep, { ...keep, name: "Fatia de bolo", fix: { mode: "fixed", price: 1200 } }], works: [], steps: [] };
+  const body = { story: STORY, turns: [{ question: "", answer: "a fatia de bolo agora é 14" }], before };
+  // a IA esqueceu a torta: ela volta como estava
+  reply = { ...base, kind: "sugestao", items: [{ ...item, price: "14" }], steps: [] };
+  const same = expect.objectContaining({ name: "Torta de limão", description: "Com raspas.", section: "Tortas", fix: { mode: "fixed", price: 4590 }, leadDays: 2 });
+  const one = await send(body);
+  expect(one.json).toMatchObject({ source: "ai" });
+  expect(one.json.items).toEqual([same, expect.objectContaining({ name: "Fatia de bolo", fix: expect.objectContaining({ price: 1400 }) })]);
+  expect(asked[0].messages[0].content).toContain("sugestao_na_tela");
+  vi.stubEnv("ANTHROPIC_API_KEY", "");
+  const two = await send(body);
+  vi.stubEnv("ANTHROPIC_API_KEY", "teste");
+  expect(two.json).toMatchObject({ source: "rules" });
+  expect(two.json.items).toEqual([same, expect.objectContaining({ name: "Fatia de bolo", fix: { mode: "fixed", price: 1400 } })]);
+});
+
+it("item que já existe vem com o id dele, e o id não vai para a IA", async () => {
+  reply = { ...base, kind: "sugestao", items: [{ ...item, name: "Brigadeiro" }] };
+  const r = await send({ story: "Vendo brigadeiro a 12", turns: [] });
+  const mine = await db.product.findFirstOrThrow({ where: { store: { ownerId: me!.id }, name: "Brigadeiro" }, select: { id: true } });
+  expect(r.json.items).toEqual([expect.objectContaining({ name: "Brigadeiro", exists: true, existsId: mine.id })]);
+  expect(JSON.stringify(asked[0])).not.toContain(mine.id);
+  expect(asked[0].messages[0].content).toContain("como_ja_cobra");
+});

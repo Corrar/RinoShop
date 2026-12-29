@@ -3,12 +3,12 @@ import type { ChargeMode, ChargeTrade } from "@/lib/charge-mode";
 import { packName, verdictOf, type Finding } from "@/lib/item-check/build";
 import { checkRules } from "@/lib/item-check/rules";
 import { plain, suggestMode } from "@/lib/item-check/suggest";
-import { packKey, type ItemAsk, type ItemDraft, type ItemFix } from "@/lib/item-check/types";
+import { optionAsks, optionsPriced, packKey, type ItemAsk, type ItemDraft, type ItemFix } from "@/lib/item-check/types";
 import type { MeasureUnit } from "@/lib/measure";
 import { LEAD_DAYS_MAX } from "@/lib/made-to-order";
 import { cleanDuration } from "@/lib/service-questions";
 import { normalize, slugify } from "@/lib/utils";
-import type { GuideItem } from "./types";
+import type { GuideItem, GuideStore } from "./types";
 
 /* ==========================================================================
    Um item do Assistente a partir do que já foi conferido: escolhe o jeito que
@@ -34,8 +34,18 @@ export type ItemParts = {
   saysQty: boolean;
   minutes?: number;
   leadDays?: number;
-  exists: boolean;
+  /** os itens que a loja já tem (knownItems) */
+  known: Known;
 };
+
+/** nome (normalizado) → id do item que já existe; null = existe, mas sem id para abrir */
+export type Known = ReadonlyMap<string, string | null>;
+export function knownItems({ existing, existingIds }: Pick<GuideStore, "existing" | "existingIds">): Known {
+  const out = new Map<string, string | null>();
+  // nome repetido na loja: vale o primeiro da lista
+  existing.forEach((name, i) => !out.has(normalize(name)) && out.set(normalize(name), existingIds?.[i] ?? null));
+  return out;
+}
 
 export const WHY: Record<ChargeMode, string> = {
   fixed: "Tem um preço certo: o cliente vê e já pede.",
@@ -118,7 +128,10 @@ export function makeItem(p: ItemParts): Omit<GuideItem, "id"> {
   const fix: ItemFix = verdict.ok ? { mode: "quote" } : verdict.fix;
   // "4 sessões", "Kit com 3": o nome que a loja usa
   for (const x of fix.packs ?? []) x.name = packs?.find((o) => o.units === x.units)?.name ?? packName(x.units);
-  const asks = verdict.ok ? [] : verdict.asks.map((a) => askText(a, fix, goods, optional));
+  // cada tamanho com o seu preço, e falta algum: um campo para cada um, no lugar do preço único
+  const each = priced && Boolean(flavors?.each && fix.flavors?.items.length) && !optionsPriced(fix);
+  if (each) fix.flavors = { ...fix.flavors!, max: 1, each };
+  const asks = verdict.ok ? [] : [...(each ? optionAsks(fix) : []), ...verdict.asks.filter((a) => !each || a.key !== "price").map((a) => askText(a, fix, goods, optional))];
   const hint = suggestMode(p.name, p.trade);
   const byHour = fix.mode === "measure" && (fix.unit === "hora" || fix.unit === "diaria");
   return {
@@ -132,7 +145,8 @@ export function makeItem(p: ItemParts): Omit<GuideItem, "id"> {
     minutes: goods || byHour || !p.minutes ? null : cleanDuration(Math.ceil(p.minutes / 15) * 15),
     // serviço não tem encomenda, e o prazo do orçamento sai na resposta da loja
     leadDays: goods && fix.mode !== "quote" && p.leadDays && p.leadDays <= LEAD_DAYS_MAX ? p.leadDays : null,
-    exists: p.exists,
+    exists: p.known.has(normalize(p.name)),
+    existsId: p.known.get(normalize(p.name)) ?? null,
   };
 }
 

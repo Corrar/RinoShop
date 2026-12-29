@@ -56,7 +56,20 @@ const spelled = (t: string) =>
 
 /* ------------------------------ como se escreve no celular ------------------------------ */
 
+const whole = (words: string) => new RegExp(String.raw`(?<![\p{L}\d])(?:${words})(?![\p{L}\d])`, "giu");
+/** abreviação de conversa. Vale com ou sem acento, para a dúvida (doubt.ts) e para a história */
+const CHAT: readonly (readonly [RegExp, string])[] = [
+  [whole("oq|oque|o q"), "o que"], [whole("q(?! ?\\d)"), "que"], [whole("vcs"), "vocês"], [whole("vc"), "você"], [whole("pq"), "porque"], [whole("dps"), "depois"], [whole("hj"), "hoje"], [whole("kd"), "cadê"], [whole("blz"), "beleza"],
+  // "n 38" é número; "n conecta" é não
+  [whole("n(?= \\p{L}{2})"), "não"], [whole("t[aá]"), "está"], [whole("t[oô]"), "estou"],
+  // "quero cadastra", "vou troca"
+  [/(?<=(?<![\p{L}\d])(?:quero|queria|preciso|consigo|posso|vou|(?:tem|teria) como|d[aá] (?:pra|para)) )(cadastra|coloca|troca|muda|tira|apaga|cancela|bota|marca|cobra|deixa|manda|cria|monta|usa)(?![\p{L}\d])/giu, "$1r"],
+];
+export const unshort = (text: string) => CHAT.reduce((x, [re, to]) => x.replace(re, to), text);
+
 const TYPED: readonly (readonly [RegExp, string])[] = [
+  // "x tudo 28 x salada 22": sem o traço, o "x" pareceria conta
+  [/\bx (?=(?:tudo|salada|burgue?r|burguer|bacon|egg|ovo|frango|calabresa|file|queijo|coracao|costela|picanha|tropical)\b)/g, "x-"],
   [/\b(?:tb|tbm|tmb|tbem|tambm)\b/g, "tambem"], [/\bp\/ ?(?=[a-z])/g, "para "], [/\bp (?=(?:festas?|casament\w+|aniversari\w+|eventos?|criancas?|empresas?|levar|viagem)\b)/g, "para "],
   [/\bapartir\b/g, "a partir"], [/\ba partir (?=(?:r\$ ?)?\d)/g, "a partir de "], [/\bfasso\b/g, "faco"], [/\bconcert(?=[oa]s?\b|amos\b)/g, "consert"], [/\bemcomend/g, "encomend"], [/\bdusia/g, "duzia"],
   [/\bsento(?= (?:r\$ ?)?\d| de [a-z])|(?<=\b(?:o|por|no|meio) )sento\b/g, "cento"],
@@ -77,14 +90,29 @@ const sizeRuns = (t: string) =>
     return `${all.map((x) => `${x.size} r$ ${centsToInput(x.cents)}`).join(", ")}${tail}`;
   });
 
+/** "moto cg 160", "biz 125": a cilindrada faz parte do nome da moto. O "_" cola as duas; a tela mostra espaço */
+const ENGINE = "(?:100|110|125|150|160|190|200|223|230|250|300|400|450|500|600|650|660|750|800|900|1000|1200)";
+const BIKE = new RegExp(String.raw`\b((?:(?:cg|biz|titan|bros|cb|cbx|cbr|crf|xre|xtz|xt|nx|nxr|ybr|pcx|nmax)|(?<=\bmotos?(?: [a-z]+){0,2} )(?:mt|fan|start|pop|twister|fazer|factor|lander|crosser)|(?<=\b(?:cg|biz|titan)(?:[ _]\d+)? (?:e |ou )?)(?:fan|pop))(?: (?:titan|fan|start|factor))?) (${ENGINE})(?![\d.,]*\d| ?(?:reais|real|contos?|pilas?)\b)`, "g");
+const bikes = (t: string) => t.replace(BIKE, "$1_$2");
+
+/** "300ml 12 500ml 18", "2kg 140 3kg 200": sem isto, o preço de um some no tamanho do outro */
+const MEASURE = String.raw`(?:de )?\d{1,4}(?:,\d)? ?(?:ml|kg|gr?|cm|l|litros?)`;
+const MEASURE_RUN = new RegExp(String.raw`(?<![\d.,/-] ?)\b${MEASURE} ?[=:-]? ?(?:r\$ ?)?\d{1,4}(?:[.,]\d{2})?(?: ?reais)?(?: ${MEASURE} ?[=:-]? ?(?:r\$ ?)?\d{1,4}(?:[.,]\d{2})?(?: ?reais)?(?![\d.,]*\d| ?(?:ml|kg|gr?|cm|l|litros?)\b))+`, "g");
+const MEASURE_ONE = new RegExp(String.raw`(${MEASURE}) ?[=:-]? ?(?:r\$ ?)?(\d{1,4}(?:[.,]\d{2})?)(?: ?reais)?(?= |$)`, "g");
+const measureRuns = (t: string) =>
+  t.replace(MEASURE_RUN, (run: string) => {
+    const all = [...run.matchAll(MEASURE_ONE)].map((m) => ({ size: m[1], cents: parseMoney(m[2]) }));
+    return all.length > 1 && all.every((x) => x.cents > 0) ? all.map((x) => `${x.size} r$ ${centsToInput(x.cents)}`).join(", ") : run;
+  });
+
 /* ------------------------------ preços ------------------------------ */
 
-const AMOUNT = /(?<![a-z0-9.,/:-])(r\$ ?)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d{1,7}(?:[.,]\d{1,2})?)(?!\d)( ?mil\b)?( ?centavos\b| ?(?:reais|real|contos?|pilas?)\b(?: e (\d{1,2}) centavos\b)?)?/g;
+const AMOUNT = /(?<![a-z0-9.,/:_-])(r\$ ?)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d{1,7}(?:[.,]\d{1,2})?)(?!\d)( ?mil\b)?( ?centavos\b| ?(?:reais|real|contos?|pilas?)\b(?: e (\d{1,2}) centavos\b)?)?/g;
 /** depois de um número solto, só isto deixa ele ser preço: "12 a fatia", "35 e barba", fim da frase */
-const AFTER_OK = /^(?:$|\s*[,;!?)\n]|\s*\.(?!\d)|\s*:(?!\d)|\s*\/ ?(?:kg|kilo|quilo|m2|m\b|metro|hora|h\b|dia|litro|un)| (?:o|a|os|as|cada|por|e|ou|no|na|pra|para|com|mas|cento|meio cento|duzia|a cada|pelo|pela|leva|levam|demora|demoram|dura|duram|sai)\b)/;
+const AFTER_OK = /^(?:$|\s*[,;!?)\n]|\s*\.(?!\d)|\s*:(?!\d)|\s*\/ ?(?:kg|kilo|quilo|m2|m\b|metro|hora|h\b|dia|litro|un)| (?:o|a|os|as|cada|por|e|ou|no|na|pra|para|com|mas|cento|meio cento|duzia|a cada|pelo|pela|leva|levam|demora|demoram|dura|duram|sai|levo|busco|entrego|faco|aceito|so|somente|apenas|precisa|sob encomenda|por encomenda)\b)/;
 const SIZE_UNIT = /^ ?(?:kg|kilos?|quilos?|g|gr|gramas|m2?|metros?|cm|mm|l|litros?|ml|h|hs|horas?|min\w*)\b/;
 /** antes de um número solto, isto diz que ele conta outra coisa */
-const BEFORE_NOT = /\b(?:(?:kits?|pacotes?|caixas?|combos?|bandejas?) (?:com|de)|(?:rua|avenida|av|travessa|rodovia)(?: [a-z.]+){0,5}|tenho|temos|ha|faz|desde|idade|com|tamanhos?|tam|numeros?|n|numeracao|aro|casa|sala|lote|quadra|km|das|as|os|ate|dia|dias|entre|anos?|whats\w*|zap|tel\w*|fone|cel\w*|cep|cpf|cnpj|em|mais de|cerca de|quase|umas?|uns|atendo|somos|do|ao|x|maior de)\s*:?\s*$/;
+const BEFORE_NOT = /\b(?:(?:kits?|pacotes?|caixas?|combos?|bandejas?) (?:com|de)|(?:rua|avenida|av|travessa|rodovia)(?: [a-z.]+){0,5}|tenho|temos|ha|faz|desde|idade|com|tamanhos?|tam|numeros?|n|numeracao|aro|casa|sala|lote|quadra|km|das|as|os|ate|dia|dias|entre|anos?|whats\w*|zap|tel(?:efone)?s?|fone|(?<!\bd[eo] )cel\w*|cep|cpf|cnpj|em|mais de|cerca de|quase|umas?|uns|atendo|somos|do|ao|x|maior de)\s*:?\s*$/;
 
 function readMoney(t: string): string {
   let out = "";
@@ -122,7 +150,7 @@ function readMoney(t: string): string {
 }
 
 /** o que um número solto costuma contar quando não é preço */
-const COUNTED_THING = new RegExp(String.raw`^ ?(?:x\b|mil\b|%|(?:por|de|d[ao]s?|ate|a|o|${PIECES}|reais|real|anos?|dias?|semanas?|mes|meses|vezes|pessoas?|convidados|sabor(?:es)?|recheios?|cores|tamanhos|tipos?|modelos?|opcoes|pedacos?|fatias?|bolas?|andar|andares|portas?|lugares|bocas|quartos?|filh[oa]s?|funcionari[oa]s?|ajudantes?|clientes?|alunos?|turmas?|itens|produtos?|marcas|cadeiras?|mesas?|folhas|paginas|btus?|watts?|volts?|polegadas)\b)`);
+const COUNTED_THING = new RegExp(String.raw`^ ?(?:x\b(?!-)|mil\b|%|(?:por|de|d[ao]s?|ate|a|o|${PIECES}|reais|real|anos?|dias?|semanas?|mes|meses|vezes|pessoas?|convidados|sabor(?:es)?|recheios?|cores|tamanhos|tipos?|modelos?|opcoes|pedacos?|fatias?|bolas?|andar|andares|portas?|lugares|bocas|quartos?|filh[oa]s?|funcionari[oa]s?|ajudantes?|clientes?|alunos?|turmas?|itens|produtos?|marcas|cadeiras?|mesas?|folhas|paginas|btus?|watts?|volts?|polegadas)\b)`);
 const LOOSE = /(?<=[a-z]{2} |[a-z]{2} ?[:=] ?)(\d{1,5}(?:[.,]\d{2})?)(?= [a-z])/g;
 /** Números soltos que podem ser preço, com o lugar deles no texto */
 export function looseIn(t: string): { at: number; end: number; cents: number }[] {
@@ -190,7 +218,7 @@ function perOf(before: string, after: string): Per | undefined {
   const next = PER_AFTER.find(([re]) => re.test(after));
   if (next) return next[1];
   const now = before.slice(before.lastIndexOf("r$") + 1);
-  const group = /\b(\d{1,3}) (?:sai(?:em)? )?por $/.exec(now) ?? [...now.matchAll(new RegExp(`\\b(\\d{1,4}) ?${PIECES}\\b`, "g"))].at(-1) ?? /\b(?:kits?|pacotes?|caixas?|combos?) (?:com|de) (\d{1,4})\b(?! ?(?:kg|g|ml|l)\b)/.exec(now);
+  const group = /(?<!\b(?:iphone|galaxy|samsung|xiaomi|redmi|moto|motorola|poco|ps|playstation|xbox|windows|tamanho|tam|numero|aro|modelo|ano)(?: [a-z])? ?)\b(\d{1,3}) (?:sai(?:em)? )?por $/.exec(now) ?? [...now.matchAll(new RegExp(`\\b(\\d{1,4}) ?${PIECES}\\b`, "g"))].at(-1) ?? /\b(?:kits?|pacotes?|caixas?|combos?) (?:com|de) (\d{1,4})\b(?! ?(?:kg|g|ml|l)\b)/.exec(now);
   if (group) return Number(group[1]);
   let [at, per]: [number, Per | undefined] = [-1, undefined];
   for (const [re, p] of PER_BEFORE) for (const m of now.matchAll(re)) if (m.index > at) [at, per] = [m.index, p];
@@ -268,7 +296,7 @@ function bare(answer: string, about: string): string {
 
 export function readSaid(talk: GuideTalk): Said {
   // "a fatia é 15": sem o acento, o "é" viraria o "e" que separa dois itens
-  const read = (text: string, about = "") => ({ about, text: readMoney(sizeRuns(spelled(bare(typed(plain(text.normalize("NFC").replace(/(?<=\s)é(?=\s)/giu, "="))), about)))) });
+  const read = (text: string, about = "") => ({ about, text: readMoney(bikes(measureRuns(sizeRuns(spelled(bare(typed(plain(unshort(text.normalize("NFC")).replace(/(?<=\s)é(?=\s)/giu, "="))), about)))))) });
   // pergunta só dá contexto: quem escreveu foi o assistente, e o que está nela não prova nada
   const turns = talk.turns.filter((t) => t.answer.trim()).map((t) => read(t.answer, plain(t.question)));
   const all = [read(talk.story), ...turns];

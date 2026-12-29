@@ -7,13 +7,13 @@ import { pickProduct, readPick } from "@/lib/store-guide/pick";
 import type { GuidePlan, GuideStore, GuideTalk } from "@/lib/store-guide/types";
 
 const GOODS = ["sweets", "food", "fashion", "retail"];
-const store = (trade: ChargeTrade = "sweets", over: Partial<GuideStore> = {}): GuideStore => ({ trade, category: "Loja", service: !GOODS.includes(trade), health: trade === "health", sellsVehicles: false, existing: [], sections: [], ...over });
+const store = (trade: ChargeTrade = "sweets", over: Partial<GuideStore> = {}): GuideStore => ({ trade, category: "Loja", service: !GOODS.includes(trade), health: trade === "health", sellsVehicles: false, existing: [], existingIds: [], sections: [], ...over });
 const talk = (story: string, ...turns: [string, string][]): GuideTalk => ({ story, turns: turns.map(([question, answer]) => ({ question, answer })) });
 const item = (name: string, over: Record<string, unknown> = {}) => ({ name, description: "", section: "", why: "", mode: "fixed", unit: "", price: "", packs: [], choices: null, minutes: 0, leadDays: 0, ...over });
 const raw = (over: Record<string, unknown> = {}) => ({ possible: true, message: "", heard: "Você faz bolos.", lead: "items", advice: "Comece pela fatia.", service: "", asks: [], items: [], works: [], steps: [], ...over });
 const run = (t: GuideTalk, s: GuideStore, r: unknown): GuidePlan => {
   const plan = cleanPlan(t, s, r);
-  if (!plan || "nothing" in plan) throw new Error(JSON.stringify(plan));
+  if (!plan || !("items" in plan)) throw new Error(JSON.stringify(plan));
   return plan;
 };
 const one = (story: string, i: Record<string, unknown>, s = store()) => run(talk(story), s, raw({ items: [i] })).items[0];

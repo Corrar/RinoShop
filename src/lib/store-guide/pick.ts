@@ -2,7 +2,7 @@ import { isGoods } from "@/components/painel/charge/form";
 import { MAX_OPTION_CHOICES, MAX_PACK_UNITS } from "@/lib/cart";
 import { CHARGE_MODES, type ChargeTrade } from "@/lib/charge-mode";
 import { MAX_MONEY_CENTS } from "@/lib/format";
-import { completeFix, fixProduct, packKey, type FixData, type FixRow, type ItemAnswers, type ItemAsk, type ItemFix } from "@/lib/item-check/types";
+import { completeFix, fixProduct, optionAsks, optionKeys, optionsPriced, packKey, type FixData, type FixRow, type ItemAnswers, type ItemAsk, type ItemFix } from "@/lib/item-check/types";
 import { LEAD_DAYS_MAX } from "@/lib/made-to-order";
 import { MEASURE_UNITS } from "@/lib/measure";
 import { SECTION_MAX } from "@/lib/menu-order";
@@ -47,7 +47,8 @@ function every<T>(v: unknown, max: number, read: (x: Raw) => T | null, key: (x: 
   return new Set(out.map(key)).size === out.length ? out : null;
 }
 
-function readFix(raw: unknown, trade: ChargeTrade): ItemFix | null {
+/** também confere a sugestão que volta da tela (before.ts) */
+export function readFix(raw: unknown, trade: ChargeTrade): ItemFix | null {
   if (!isRaw(raw)) return null;
   const mode = CHARGE_MODES.find((m) => m === raw.mode);
   if (!mode) return null;
@@ -89,8 +90,11 @@ function readFix(raw: unknown, trade: ChargeTrade): ItemFix | null {
     );
     if (!title || !items || !between(raw.flavors.max, 1, MAX_OPTION_CHOICES)) return null;
     // preço por escolha só no preço fixo e no "a partir de", e só quando todas têm
-    const priced = (mode === "fixed" || mode === "from") && items.length > 0 && items.every((i) => i.price != null);
-    fix.flavors = { title, items: priced ? items : items.map(({ name }) => ({ name })), max: priced ? 1 : raw.flavors.max };
+    const can = (mode === "fixed" || mode === "from") && items.length > 0;
+    const priced = can && items.every((i) => i.price != null);
+    // falta o preço de alguma: o das outras espera junto
+    const each = can && !priced && raw.flavors.each === true;
+    fix.flavors = { title, items: priced || each ? items : items.map(({ name }) => ({ name })), max: priced || each ? 1 : raw.flavors.max, ...(each ? { each } : {}) };
   }
   return fix;
 }
@@ -100,10 +104,11 @@ const NAMES_ASK: ItemAsk = { key: "flavors", label: "Quais são as opções?", k
 
 /** O que este conserto precisa para funcionar: não depende do que a tela perguntou */
 function needed(fix: ItemFix, asks: readonly ItemAsk[]): ItemAsk[] {
-  const priced = Boolean(fix.flavors?.items.length) && fix.flavors!.items.every((i) => i.price != null);
+  const each = Boolean(fix.flavors?.each);
   const sent = (key: string) => asks.find((a) => a.key === key);
   const must = [
-    ...(fix.mode !== "qty" && fix.mode !== "quote" && fix.price == null && !priced ? [PRICE_ASK] : []),
+    ...(fix.mode !== "qty" && fix.mode !== "quote" && fix.price == null && !each && !optionsPriced(fix) ? [PRICE_ASK] : []),
+    ...(each ? optionAsks(fix).filter((a) => a.value == null) : []),
     ...(fix.flavors && !fix.flavors.items.length ? [NAMES_ASK] : []),
     // quantidade que a tela disse que pode ficar em branco pode mesmo: sem preço, ela não entra
     ...(fix.packs ?? []).filter((p) => p.price == null && !sent(packKey(p.units))).map((p): ItemAsk => ({ key: packKey(p.units), label: "Qual é o preço?", kind: "money", required: true })),
@@ -121,10 +126,10 @@ export function readPick(raw: unknown, trade: ChargeTrade): GuidePick | null {
   const text = cleanMultiline(description.replace(/[^\P{Cc}\n]|\p{Cf}|\p{Cs}/gu, " "));
   if (text.length > PRODUCT_DESCRIPTION_MAX || line(section).length > SECTION_MAX) return null;
 
-  const keys = new Map<string, ItemAsk["kind"]>([...(fix.mode === "qty" ? [] : [["price", "money"] as const]), ...(fix.flavors ? [["flavors", "names"] as const] : []), ...(fix.packs ?? []).map((p) => [packKey(p.units), "money"] as const)]);
+  const keys = new Map<string, ItemAsk["kind"]>([...(fix.mode === "qty" ? [] : [["price", "money"] as const]), ...(fix.flavors ? [["flavors", "names"] as const] : []), ...(fix.flavors?.each ? optionKeys(fix).map((k) => [k, "money"] as const) : []), ...(fix.packs ?? []).map((p) => [packKey(p.units), "money"] as const)]);
   const asks = every(
     raw.asks ?? [],
-    MAX_PACKS + 2,
+    MAX_PACKS + 2 + MAX_OPTION_CHOICES,
     (a): ItemAsk | null => {
       const kind = typeof a.key === "string" ? keys.get(a.key) : undefined;
       if (!kind || a.kind !== kind || (a.value !== undefined && !isPrice(a.value))) return null;
