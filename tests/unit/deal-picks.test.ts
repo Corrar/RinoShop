@@ -1,13 +1,13 @@
 /** Sacola esperta: os itens que completam a promoção, prontos para pôr com um toque. */
 import { describe, expect, it } from "vitest";
 import type { CartLine } from "@/lib/cart";
-import { dealHint, type Deal } from "@/lib/deal";
+import { DEAL_PLAIN, dealHint, type Deal } from "@/lib/deal";
 import { dealPicks } from "@/lib/deal-picks";
 import type { MenuProduct } from "@/components/site/store/types";
 
 const deal = (o: Partial<Deal> = {}): Deal => ({
   id: "d1", title: "Leve dois", description: "", imageUrl: null, days: [1], startDay: null, endDay: null, from: "00:00", to: "00:00",
-  sections: ["Esfihas"], productIds: [], minQty: 2, each: false, discountType: "FIXED", discountValue: 500, payQty: null, minTotal: 0, ...o,
+  sections: ["Esfihas"], productIds: [], minQty: 2, each: false, discountType: "FIXED", discountValue: 500, payQty: null, minTotal: 0, ...DEAL_PLAIN, ...o,
 });
 const p = (id: string, price: number, o: Partial<MenuProduct> = {}): MenuProduct => ({
   id, name: id, description: "", price, promoPrice: null, priceType: "FIXED", measure: null, imageUrl: null, section: "Esfihas", available: true, stock: null, leadTimeDays: null,

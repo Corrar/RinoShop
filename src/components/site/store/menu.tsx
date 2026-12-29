@@ -7,7 +7,7 @@ import { toast } from "@/components/ui/toast";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bell, ChevronRight, Clock, FileText, Menu, PackageCheck, Plus, Search, SearchX, X } from "lucide-react";
 import { unitPrice } from "@/lib/cart";
-import type { Deal } from "@/lib/deal";
+import type { Deal, DealNames } from "@/lib/deal";
 import { money } from "@/lib/format";
 import { UNIT } from "@/lib/measure";
 import { promoLabel, promoOf, shownPrice, type ShownPrice } from "@/lib/price-type";
@@ -21,10 +21,11 @@ import { SectionTabs, type SectionTab } from "@/components/site/section-tabs";
 import { Emoji } from "@/components/brand/emoji";
 import { CourseCardPrice } from "./course-card";
 import { courseMonthly, isCourseItem } from "./course-text";
-import { dealFor, dealPrice, wholeStore } from "./deal-view";
+import { dealPrice, dealRole, giftStep, menuDeal, stepPrice } from "./deal-view";
 import { DealTag, OffBadge, PriceTag } from "./product-bits";
 import { Sheet } from "./sheet";
 import { CATALOG_ANCHOR, type MenuProduct, type MenuSection } from "./types";
+import { useDealBag } from "./use-deal-bag";
 import { quickAdd } from "@/lib/quick-add";
 import { closedByHours } from "@/lib/hours";
 import { saleText } from "@/lib/sale-hours";
@@ -80,8 +81,9 @@ function SectionTitle({ children, className }: { children: React.ReactNode; clas
 
 export function StoreMenu({ title }: { title: string }) {
   const { products, store, enabled, openProduct, qtyByProduct, add, toast: pageToast, todayDeals } = useStorePage();
-  // promoção na loja toda: o cartão no alto já diz, sem repetir a etiqueta em cada item
-  const tagDeals = useMemo(() => todayDeals?.filter((d) => !wholeStore(d)), [todayDeals]);
+  const { deals, lines, totals, names, buying } = useDealBag();
+  // compre e leve com a compra na sacola: a etiqueta de quem se leva muda
+  const step = giftStep(deals, lines, totals, buying);
   /** o "+" de produto simples: 1 na sacola, sem abrir a ficha (com adicionais, abre a ficha) */
   const quickAddOf = (p: MenuProduct) => {
     if (isCourseItem(p)) return undefined;
@@ -423,7 +425,9 @@ export function StoreMenu({ title }: { title: string }) {
                 <ProductRow
                   key={p.id}
                   p={p}
-                  deal={dealFor(p, tagDeals)}
+                  deal={menuDeal(p, todayDeals)}
+                  names={names}
+                  ready={stepPrice(p, step, lines, buying) !== null}
                   special={dealPrice(p, todayDeals)}
                   kind={store.kind}
                   qty={qtyByProduct.get(p.id) ?? 0}
@@ -547,6 +551,8 @@ function QtyBadge({ qty, className }: { qty: number; className?: string }) {
 function ProductRow({
   p,
   deal,
+  names,
+  ready,
   special,
   kind,
   qty,
@@ -557,6 +563,9 @@ function ProductRow({
   p: MenuProduct;
   /** promoção do dia de que o item participa */
   deal: Deal | null;
+  names: DealNames;
+  /** compre e leve: a compra já está na sacola, e este item sai com vantagem */
+  ready: boolean;
   /** "cada item por R$ X" valendo agora: o preço de/por no lugar do preço do item */
   special: ShownPrice | null;
   kind: StoreKind;
@@ -585,7 +594,7 @@ function ProductRow({
               {oneLine(p.description) || p.combo.map((c) => (c.qty > 1 ? `${c.qty} ${c.name}` : c.name)).join(" + ")}
             </p>
           )}
-          <DealTag deal={deal} priced={special !== null} kind={kind} className="mt-1.5" />
+          <DealTag deal={deal} priced={special !== null} kind={kind} role={deal && dealRole(p, deal)} names={names} ready={ready} className="mt-1.5" />
           {p.available && p.leadTimeDays != null && (
             <p className="mt-1 inline-flex items-center gap-1 text-[12px] font-medium sm:text-[12.5px] text-fg-2">
               <PackageCheck className="size-3.5 shrink-0" strokeWidth={2.2} aria-hidden />

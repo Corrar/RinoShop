@@ -24,6 +24,7 @@ import {
   type CartLine,
   type CartTotals,
   type FulfillmentMode,
+  type PaymentMethod,
   type StoredLine,
 } from "@/lib/cart";
 import type { MenuProduct, StoreBasics, StoreCoupon } from "@/components/site/store/types";
@@ -89,6 +90,8 @@ type Ctx = {
   qtyByProduct: Map<string, number>;
   modes: FulfillmentMode[];
   mode: FulfillmentMode | null;
+  /** forma de pagamento escolhida (a única da loja, ou a que ficou no aparelho); null = falta escolher */
+  payment: PaymentMethod | null;
   coupon: StoreCoupon | null;
   /**
    * prêmio do cartão fidelidade: tem para usar? está ligado? `status` diz se ele vale nesta sacola
@@ -244,6 +247,7 @@ export function StorePageProvider({
     return m;
   }, [store.deliveryAvailable, store.pickupAvailable]);
   const mode = cart?.mode && modes.includes(cart.mode) ? cart.mode : (modes[0] ?? null);
+  const payment = store.payments.length === 1 ? store.payments[0] : customer.payment && store.payments.includes(customer.payment) ? customer.payment : null;
   const coupon = findCoupon(coupons, cart?.coupon);
   const address = useLocalStore(addressStore);
   // as mesmas partes que a sacola mostra nos campos
@@ -297,8 +301,9 @@ export function StorePageProvider({
         guest: store.loggedIn === false,
         returning: store.returning === true,
         usedCoupons: store.usedCoupons,
+        payment,
       }),
-    [deals, lines, mode, quote.fee, feePending, coupon, rewardApplied, loyalty, store.loggedIn, store.returning, store.usedCoupons],
+    [deals, lines, mode, payment, quote.fee, feePending, coupon, rewardApplied, loyalty, store.loggedIn, store.returning, store.usedCoupons],
   );
 
   const write = useCallback(
@@ -586,6 +591,7 @@ export function StorePageProvider({
     qtyByProduct,
     modes,
     mode,
+    payment,
     coupon,
     reward,
     totals,

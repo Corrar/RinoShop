@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { joining } from "@/components/painel/deal-utils";
-import { parseDeal } from "@/lib/deal";
+import { dealNames, parseDeal } from "@/lib/deal";
 import { getDealItems } from "@/lib/deal-items";
 import { dealItemNames } from "@/lib/deal-share";
 import { isKitPiece, kitFilename } from "@/lib/promo-kit";
@@ -46,7 +46,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/painel/kit/[
     const art = d.imageUrl ? await dealArt(store.slug, d.imageUrl) : null;
     if (art) return art;
     const items = await getDealItems(store.id);
-    return dealImage({ name: store.name, slug: store.slug, brandColor: store.brandColor, logoUrl: store.logoUrl, kind }, d, { photo: joining(d, items).find((i) => i.imageUrl)?.imageUrl ?? null, items: dealItemNames(d, items) }, siteUrl());
+    return dealImage({ name: store.name, slug: store.slug, brandColor: store.brandColor, logoUrl: store.logoUrl, kind }, d, { photo: joining(d, items).find((i) => i.imageUrl)?.imageUrl ?? null, items: dealItemNames(d, items), names: dealNames(items) }, siteUrl());
   }
   if (!isKitPiece(piece)) return NextResponse.json({ error: "not_found" }, { status: 404 });
 

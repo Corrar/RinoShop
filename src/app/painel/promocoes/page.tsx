@@ -4,19 +4,21 @@ import { Bike, CalendarDays, Check, ChevronRight, ImagePlus, Plus, TriangleAlert
 import { glue } from "@/components/site/store/deal-view";
 import { AvailabilityToggle } from "@/components/painel/availability-toggle";
 import { DealShare } from "@/components/painel/deal-share";
-import { dealClosed, dealSavedText, dealState, joining, type DealPlace } from "@/components/painel/deal-utils";
+import { dealOf } from "@/components/painel/deal-values";
+import { dealClosed, dealSavedText, dealState, joining, taking, type DealPlace } from "@/components/painel/deal-utils";
 import { SavedToast } from "@/components/painel/limit-meter";
 import { BigHeader, SURFACE, SectionHead } from "@/components/painel/surface";
 import { buttonClass } from "@/components/ui/button";
 import { UploadedImage } from "@/components/ui/uploaded-image";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { MAX_DEALS, dealRule, dealTile, dealWhen, parseDeal, type Deal } from "@/lib/deal";
+import { parsePayments } from "@/lib/cart";
+import { MAX_DEALS, dealNames, dealReach, dealRule, dealTile, dealWhen, parseDeal, type Deal, type DealOffer } from "@/lib/deal";
 import { getDealItems } from "@/lib/deal-items";
 import { dealReadEnabled } from "@/lib/deal-read/enabled";
 import { dealItemNames, dealShareText } from "@/lib/deal-share";
 import { getDealSuggestions, type DealSuggestion } from "@/lib/deal-suggest";
-import { money, number, parseMoney } from "@/lib/format";
+import { money, number } from "@/lib/format";
 import { kitUrl } from "@/lib/promo-kit";
 import { getDealResults, type DealResult } from "@/lib/queries/deal-results";
 import { siteUrl } from "@/lib/site";
@@ -42,6 +44,8 @@ export default async function PromocoesPage({ searchParams }: PageProps<"/painel
   const tz = storeZone(store.state);
   const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
   const url = kitUrl(siteUrl(), store.slug);
+  const names = dealNames(items);
+  const accepted = parsePayments(store.payments);
   const rows = deals
     .map((d) => {
       const deal = parseDeal(d);
@@ -51,9 +55,19 @@ export default async function PromocoesPage({ searchParams }: PageProps<"/painel
         active: d.active,
         state: dealState(deal, d.active, now, tz, store.openingHours),
         result: results.get(d.id) ?? null,
-        message: glue(dealShareText(deal, store.name, url, { kind, items: dealItemNames(deal, items) })),
+        message: glue(dealShareText(deal, store.name, url, { kind, items: dealItemNames(deal, items), names })),
         // o que impede a promoção de aparecer, mesmo ligada
-        problem: joining(deal, items).length === 0 ? "Nenhum item participa. Edite e escolha de novo." : closed?.all ? closed.text : null,
+        problem:
+          joining(deal, items).length === 0
+            ? "Nenhum item participa. Edite e escolha de novo."
+            : deal.discountType === "BUY" && taking(deal, items).length === 0
+              ? "O que o cliente leva não está mais à venda. Edite e escolha de novo."
+              : !dealReach(deal, { ...store, payments: accepted })
+                ? "Sua loja não oferece mais o pagamento ou a entrega que ela pede. Edite a promoção."
+                : closed?.all
+                  ? closed.text
+                  : null,
+        rule: dealRule(deal, kind, names),
       };
     })
     .sort((a, b) => ORDER[a.state.key] - ORDER[b.state.key]);
@@ -121,7 +135,7 @@ function Invite({ reads, kind }: { /** a leitura da arte está ligada */ reads: 
 }
 
 /** A oferta em duas linhas, no lugar da arte */
-function OfferTile({ d, kind, off, className }: { d: Pick<Deal, "discountType" | "discountValue" | "minQty" | "payQty">; kind: StoreKind; off?: boolean; className?: string }) {
+function OfferTile({ d, kind, off, className }: { d: DealOffer; kind: StoreKind; off?: boolean; className?: string }) {
   const { big, small } = dealTile(d, kind);
   return (
     <span aria-hidden className={cn("grid content-center justify-items-center gap-1 text-center", off ? "bg-sunken text-fg-2" : "bg-coral-soft text-coral-deep", className)}>
@@ -142,13 +156,12 @@ function Ideas({ list, kind }: { list: DealSuggestion[]; kind: StoreKind }) {
       <ul className="grid grid-cols-[minmax(0,1fr)]">
         {list.map((s) => {
           const { fill: f } = s;
-          const offer = { discountType: f.type, discountValue: f.type === "PERCENT" ? Number(f.value) : parseMoney(f.value), minQty: f.minQty, payQty: f.payQty };
           return (
             <li key={s.key} className="border-t border-line first:border-t-0">
               <Link href={`/painel/promocoes/novo?s=${s.key}`} className="flex items-center gap-3.5 rounded-[20px] px-3 py-3.5 transition-colors hover:bg-hover active:bg-hover">
-                <OfferTile d={offer} kind={kind} className="size-[68px] shrink-0 self-start rounded-[18px]" />
+                <OfferTile d={dealOf(f)} kind={kind} className="size-[68px] shrink-0 self-start rounded-[18px]" />
                 <span className="grid min-w-0 flex-1 gap-0.5">
-                  <b className="text-[16px] font-semibold leading-tight text-ink [overflow-wrap:anywhere]">{s.title}</b>
+                  <b className="text-[16px] font-semibold leading-tight text-ink [overflow-wrap:anywhere]">{glue(s.title)}</b>
                   <span className="text-balance text-[14px] leading-snug text-fg">{glue(s.rule)}</span>
                   <span className="text-pretty text-[13px] leading-snug text-fg-2">{glue(s.reason)}</span>
                 </span>
@@ -184,9 +197,9 @@ function Result({ r }: { r: DealResult }) {
   );
 }
 
-type CardProps = { deal: Deal; active: boolean; state: ReturnType<typeof dealState>; result: DealResult | null; problem: string | null; /** pronta para mandar aos clientes */ message: string; kind: StoreKind; offline: boolean };
+type CardProps = { deal: Deal; active: boolean; state: ReturnType<typeof dealState>; result: DealResult | null; problem: string | null; /** a regra, com o nome dos itens */ rule: string; /** pronta para mandar aos clientes */ message: string; kind: StoreKind; offline: boolean };
 
-function DealCard({ deal: d, active, state, result, problem, message, kind, offline }: CardProps) {
+function DealCard({ deal: d, active, state, result, problem, rule, message, kind, offline }: CardProps) {
   const off = state.key === "PAUSED" || state.key === "OVER";
   const tile = <OfferTile d={d} kind={kind} off={off} className="size-full" />;
   return (
@@ -202,7 +215,8 @@ function DealCard({ deal: d, active, state, result, problem, message, kind, offl
             {state.label}
           </span>
           <b className="line-clamp-2 text-[17px] font-semibold leading-tight tracking-[-0.01em] text-ink [overflow-wrap:anywhere]">{d.title}</b>
-          <span className="line-clamp-2 text-pretty text-[14px] leading-snug text-fg">{glue(dealRule(d, kind))}</span>
+          {/* o valor vem no fim da frase: com 2 linhas ele sumia no compre e leve */}
+          <span className="line-clamp-4 text-pretty text-[14px] leading-snug text-fg">{glue(rule)}</span>
           <span className="flex items-start gap-1.5 text-[13px] leading-snug text-fg-2">
             <CalendarDays className="mt-px size-3.5 shrink-0" aria-hidden />
             {dealWhen(d)}

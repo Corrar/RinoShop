@@ -127,6 +127,38 @@ describe("a dona da loja", () => {
   });
 });
 
+describe("compre e leve e condições", () => {
+  const buy = { discountType: "BUY", minQty: "1", each: "1", discountValue: "2,99", getScope: "SECTIONS", getSections: '["bebidas"]', getQty: "1", getKind: "PRICE" };
+  it("salva com a seção escrita como no cardápio", async () => {
+    expect(await save(buy)).toContain("salvo=");
+    expect(await deals()).toEqual([expect.objectContaining({ discountType: "BUY", discountValue: 299, each: true, getSections: ["Bebidas"], getProductIds: [], getQty: 1, getKind: "PRICE" })]);
+  });
+  it("o que se leva precisa ser da loja", async () => {
+    expect(await save({ ...buy, getSections: '["Sorvete"]' })).toMatchObject({ ok: false, errors: { getSections: ["A seção Sorvete não existe mais. Escolha outra."] } });
+    expect(await save({ ...buy, getScope: "ITEMS", getProductIds: JSON.stringify([rivalProduct]) })).toMatchObject({ ok: false, errors: { getProductIds: [expect.any(String)] } });
+    expect(await save({ ...buy, getScope: "ITEMS", getProductIds: JSON.stringify([product.Suco]) })).toContain("salvo=");
+    expect(await deals()).toHaveLength(1);
+  });
+  it("pagamento e recebimento que a loja não oferece", async () => {
+    await db.store.update({ where: { id: storeId }, data: { payments: "PIX,CASH", deliveryAvailable: false } });
+    try {
+      expect(await save({ payWith: '["CARD"]' })).toMatchObject({ ok: false, errors: { payWith: ["Sua loja não aceita cartão. Escolha Pix ou dinheiro."] } });
+      expect(await save({ receive: "DELIVERY" })).toMatchObject({ ok: false, errors: { receive: ["Sua loja não faz entrega. Escolha outra opção."] } });
+      expect(await save({ payWith: '["PIX"]', receive: "PICKUP" })).toContain("salvo=");
+      expect((await deals())[0]).toMatchObject({ payWith: ["PIX"], receive: "PICKUP" });
+    } finally {
+      await db.store.update({ where: { id: storeId }, data: { payments: "PIX,CARD,CASH" } });
+    }
+  });
+  it("renomear a seção leva junto o que se compra e o que se leva", async () => {
+    const { saveMenuOrderFor } = await import("@/lib/menu-order-server");
+    await save(buy);
+    const ids = Object.values(product);
+    await saveMenuOrderFor(storeId, ids, { sections: { [product.Suco]: "Sucos" } });
+    expect((await deals())[0]).toMatchObject({ sections: ["Pizza"], getSections: ["Sucos"] });
+  });
+});
+
 describe("outra loja", () => {
   it("não edita, não pausa e não apaga a promoção dos outros", async () => {
     await save();

@@ -401,11 +401,11 @@ export function NeighborhoodField({ value, onChange, error }: { value: string; o
  * sem prêmio, quanto falta e se este pedido vale selo.
  */
 export function LoyaltyBlock() {
-  const { store, reward, totals, coupon, add, openProduct, productsById, lines, deals = [] } = useStorePage();
+  const { store, reward, totals, payment, mode, coupon, add, openProduct, productsById, lines, deals = [] } = useStorePage();
   const loyalty = store.loyalty;
   if (!loyalty || loyalty.isOwner) return null;
   const { rules, card, rewardProduct: prize, label } = loyalty;
-  const alone = coupon ? " · não soma com cupom" : bestDeal(deals, lines, totals.dealFee) ? " · não soma com a promoção" : "";
+  const alone = coupon ? " · não soma com cupom" : bestDeal(deals, lines, totals.dealFee, { payment, mode }) ? " · não soma com a promoção" : "";
 
   if (reward.available && reward.status === "UNAVAILABLE")
     return (

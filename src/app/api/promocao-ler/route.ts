@@ -9,6 +9,7 @@ import { handleDealRead } from "@/lib/deal-read/handle";
 import { backDealRead, dealTries, takeDealRead } from "@/lib/deal-read/tries";
 import { slotDay } from "@/lib/preferred-slot";
 import { storeZone } from "@/lib/store-zone";
+import { storeKindOf } from "@/lib/verticals";
 
 // igual nas rotas de IA com cancelamento (vercel.json): assim elas dividem uma função só na Vercel, que limita o total
 // (a leitura tem prazo próprio de 50 s)
@@ -30,8 +31,8 @@ export async function POST(request: Request) {
       tries: dealTries,
       // a mesma loja do painel (requireMerchant)
       shop: async (userId) => {
-        const store = await db.store.findFirst({ where: { ownerId: userId, deletedAt: null }, orderBy: { createdAt: "asc" }, select: { id: true, state: true } });
-        return store && { items: await getDealItems(store.id), today: slotDay(new Date(), 0, storeZone(store.state)) };
+        const store = await db.store.findFirst({ where: { ownerId: userId, deletedAt: null }, orderBy: { createdAt: "asc" }, select: { id: true, state: true, offersServices: true, category: { select: { slug: true } } } });
+        return store && { items: await getDealItems(store.id), today: slotDay(new Date(), 0, storeZone(store.state)), kind: storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices }) };
       },
       limit: takeDealRead,
       back: backDealRead,

@@ -11,7 +11,7 @@ import {
 import { parseSlot, slotText } from "./preferred-slot";
 import type { StoreZone } from "@/lib/store-zone";
 import { missingChoice, type ChoiceAsk } from "./choice-ask";
-import { bestDeal, type Deal, type DealFee } from "./deal";
+import { askDeal, bestDeal, type Deal, type DealAsk, type DealFee } from "./deal";
 import { ANSWER_MAX, answerLabel, cleanAnswers, type Answered, type ServiceQuestion } from "./service-questions";
 
 /* ==========================================================================
@@ -805,6 +805,8 @@ export type CartTotals = {
   deal: { id: string; title: string; discount: number; delivery?: true } | null;
   /** a taxa que uma promoção de entrega grátis pode tirar aqui: é o que bestDeal, dealSaves e dealHint pedem */
   dealFee?: DealFee;
+  /** promoção que daria mais do que o desconto de agora, se a pessoa pagasse ou recebesse do jeito dela (null = nenhuma). Só dica (askText, em lib/deal.ts): não está no total */
+  dealAsk?: DealAsk | null;
   /** cupom que ficou de fora porque a promoção desconta mais: não é gasto */
   heldCoupon: string | null;
   /** o cupom de fora ainda não vale (falta entrar na conta, o mínimo…): o motivo; null = a promoção desconta mais */
@@ -934,6 +936,8 @@ export function computeTotals(input: {
   usedCoupons?: readonly string[];
   /** promoções do dia que valem agora (dealLive); entra a que desconta mais */
   deals?: readonly Deal[];
+  /** a forma de pagamento escolhida; sem ela, a promoção que só vale no Pix não entra */
+  payment?: PaymentMethod | null;
 }): CartTotals {
   const count = itemCount(input.lines);
   const subtotal = subtotalOf(input.lines);
@@ -947,7 +951,8 @@ export function computeTotals(input: {
   const loyaltyDiscount = rewardStatus === "OK" ? (prize?.discount ?? 0) : 0;
   // a promoção não soma com prêmio nem com cupom. Cupom de brinde não tem valor para comparar: a pessoa escolheu, fica ele
   const fee = dealFee({ mode: input.mode, deliveryFee, feePending: input.feePending });
-  const best = rewardStatus === "OK" || (asked?.valid && asked.gift) ? null : bestDeal(input.deals ?? [], input.lines, fee);
+  const how = { payment: input.payment ?? null, mode: input.mode };
+  const best = rewardStatus === "OK" || (asked?.valid && asked.gift) ? null : bestDeal(input.deals ?? [], input.lines, fee, how);
   const freeDelivery = best?.deal.discountType === "DELIVERY";
   const deal: CartTotals["deal"] =
     best && best.saves >= (asked?.valid ? asked.discount + asked.deliveryDiscount : 0)
@@ -959,7 +964,9 @@ export function computeTotals(input: {
   const deliveryCharged = deliveryFee == null ? null : Math.max(0, deliveryFee - deliveryDiscount);
   const total = Math.max(0, subtotal - discount - loyaltyDiscount) + (deliveryCharged ?? 0);
   const estimate = priceEstimate(input.lines.map((l) => l.priceType));
-  return { count, subtotal, discount, deal, dealFee: fee, heldCoupon: deal && asked ? asked.code : null, heldReason: deal && asked && !asked.valid ? asked.reason : null, loyaltyDiscount, rewardStatus, deliveryFee, deliveryDiscount, deliveryCharged, total, coupon, estimate };
+  // com prêmio ou cupom de brinde a promoção não entra mesmo: não acena com ela
+  const ask = rewardStatus === "OK" || (coupon?.valid && coupon.gift) ? null : askDeal(input.deals ?? [], input.lines, fee, how, discount + deliveryDiscount);
+  return { count, subtotal, discount, deal, dealFee: fee, dealAsk: ask, heldCoupon: deal && asked ? asked.code : null, heldReason: deal && asked && !asked.valid ? asked.reason : null, loyaltyDiscount, rewardStatus, deliveryFee, deliveryDiscount, deliveryCharged, total, coupon, estimate };
 }
 
 /* ------------------------------ mensagem (WhatsApp) ------------------------------ */

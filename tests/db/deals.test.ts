@@ -267,6 +267,218 @@ describe("tipos novos", () => {
   });
 });
 
+describe("compre e leve, faixas, teto e condições", () => {
+  const buy = (over: object = {}) => deal({ title: "Pizza com suco", discountType: "BUY", minQty: 1, each: true, discountValue: 299, getSections: ["Bebidas"], ...over });
+  const lines = (pizzas = 1, sodas = 1) => [{ productId: pizza, qty: pizzas, note: "" }, { productId: soda, qty: sodas, note: "" }];
+  const home = (extra: object = {}) => ({ mode: "DELIVERY" as const, customer: { name: "Cliente", phone: String(phone++), address: "Rua A, 10", reference: "" }, ...extra });
+
+  it("o suco sai por R$ 2,99, com o nome da promoção no pedido, no acompanhamento e no quadro", async () => {
+    const id = await buy();
+    const o = await place({ lines: lines(), expectedTotal: 4299 });
+    expect(await row(o.id)).toMatchObject({ subtotal: 5000, discount: 701, total: 4299, dealId: id, dealTitle: "Pizza com suco" });
+    expect(await getTrackedOrder(o.id, o.token, null)).toMatchObject({ dealTitle: "Pizza com suco", discount: 701 });
+    expect(await getBoardOrder(shop, o.id)).toMatchObject({ dealTitle: "Pizza com suco", discount: 701 });
+    expect(await row((await place({ lines: lines(2, 3), expectedTotal: 9598 })).id)).toMatchObject({ discount: 1402 });
+    expect(await row((await place({ lines: lines(1, 0).slice(0, 1), expectedTotal: 4000 })).id)).toMatchObject({ discount: 0, dealId: null });
+  });
+
+  it("uma vez por pedido, item escolhido um a um, e o que está em promoção própria sai do preço dela", async () => {
+    const cheap = await product(shop, "Suco do dia", 1000, "Outros", { promoPrice: 800 });
+    const water = await product(shop, "Água", 250, "Outros");
+    await buy({ each: false, getSections: [], getProductIds: [cheap, water] });
+    const send = (productId: string, qty: number, expectedTotal: number) => place({ lines: [{ productId: pizza, qty: 2, note: "" }, { productId, qty, note: "" }], expectedTotal });
+    expect(await row((await send(cheap, 2, 9099)).id)).toMatchObject({ subtotal: 9600, discount: 501 });
+    expect(await row((await send(water, 1, 8250)).id)).toMatchObject({ discount: 0, dealId: null });
+  });
+
+  it("adicional opcional do suco é cobrado à parte", async () => {
+    await buy();
+    const juice = await product(shop, "Suco com leite", 1000, "Bebidas", { options: [{ id: "ex", name: "Extra", min: 0, max: 1, choices: [{ id: "leite", name: "Leite", price: 200 }] }] });
+    const o = await place({ lines: [{ productId: pizza, qty: 1, note: "" }, { productId: juice, qty: 1, note: "", options: ["leite"] }], expectedTotal: 4499 });
+    expect(await row(o.id)).toMatchObject({ subtotal: 5200, discount: 701, total: 4499 });
+  });
+
+  it("2º com 50%, com teto; brinde", async () => {
+    const id = await deal({ discountType: "BUY", minQty: 1, each: true, discountValue: 50, getKind: "PERCENT", maxOff: 1200 });
+    const two = [{ productId: pizza, qty: 1, note: "" }, { productId: pizza2, qty: 1, note: "" }];
+    expect(await row((await place({ lines: two, expectedTotal: 5800 })).id)).toMatchObject({ discount: 1200 });
+    await db.storeDeal.update({ where: { id }, data: { maxOff: 0 } });
+    expect(await row((await place({ lines: two, expectedTotal: 5500 })).id)).toMatchObject({ discount: 1500 });
+    await db.storeDeal.update({ where: { id }, data: { minQty: 2, getKind: "FREE", discountValue: 0, getSections: ["Bebidas"] } });
+    expect(await row((await place({ lines: lines(2, 2), expectedTotal: 9000 })).id)).toMatchObject({ discount: 1000 });
+  });
+
+  it("faixas por valor e % com teto", async () => {
+    const id = await deal({ discountType: "TIERS", minQty: 1, discountValue: 0, sections: [], tiers: [{ by: "MONEY", from: 5000, kind: "FIXED", value: 500 }, { by: "MONEY", from: 10000, kind: "FIXED", value: 1500 }] });
+    expect(await row((await place({ lines: lines(1, 1), expectedTotal: 4500 })).id)).toMatchObject({ discount: 500 });
+    expect(await row((await place({ lines: lines(2, 2), expectedTotal: 8500 })).id)).toMatchObject({ subtotal: 10000, discount: 1500 });
+    await db.storeDeal.update({ where: { id }, data: { discountType: "PERCENT", discountValue: 20, maxOff: 1500 } });
+    expect(await row((await place({ lines: lines(2, 2), expectedTotal: 8500 })).id)).toMatchObject({ discount: 1500 });
+  });
+
+  it("só no Pix: o servidor confere a forma enviada, e não o total que a sacola mandou", async () => {
+    await deal({ title: "Pix da segunda", sections: [], minQty: 1, discountType: "PERCENT", discountValue: 5, payWith: ["PIX"] });
+    expect(await row((await place({ expectedTotal: 7600 })).id)).toMatchObject({ discount: 400, dealTitle: "Pix da segunda", payment: "PIX" });
+    expect(await row((await place({ payment: "CARD", expectedTotal: 8000 })).id)).toMatchObject({ discount: 0, dealId: null });
+    await expect(place({ payment: "CARD", expectedTotal: 7600 })).rejects.toThrow(/A promoção Pix da segunda só vale no Pix: agora o total é R\$\s80,00/);
+    await expect(place({ payment: null, expectedTotal: 7600 })).rejects.toThrow(OrderError);
+    // a loja parou de aceitar Pix
+    await db.store.update({ where: { id: shop }, data: { payments: "CARD" } });
+    try {
+      await expect(place({ expectedTotal: 7600 })).rejects.toThrow(OrderError);
+      clearPublicCache();
+      expect((await getDealsToday(servedCityBySlug("rinopolis")!)).some((d) => d.store.id === shop)).toBe(false);
+    } finally {
+      await db.store.update({ where: { id: shop }, data: { payments: "PIX,CARD,CASH" } });
+    }
+  });
+
+  it("só na retirada", async () => {
+    await deal({ title: "Retire e ganhe", sections: [], minQty: 1, discountType: "PERCENT", discountValue: 10, receive: "PICKUP" });
+    expect(await row((await place({ expectedTotal: 7200 })).id)).toMatchObject({ discount: 800 });
+    expect(await row((await place(home({ expectedTotal: 8700 }))).id)).toMatchObject({ discount: 0 });
+    await expect(place(home({ expectedTotal: 7900 }))).rejects.toThrow(/Retire e ganhe só vale na retirada/);
+  });
+
+  it("cupom maior ganha, menor não é gasto", async () => {
+    await buy();
+    const small = await coupon("TRES", "FIXED", 300);
+    await coupon("NOVE", "FIXED", 900);
+    expect(await row((await place({ lines: lines(), coupon: "TRES", expectedTotal: 4299 })).id)).toMatchObject({ discount: 701, couponId: null });
+    expect(await uses(small)).toBe(0);
+    expect(await row((await place({ lines: lines(), coupon: "NOVE", expectedTotal: 4100 })).id)).toMatchObject({ discount: 900, dealId: null });
+  });
+
+  it("pesar: o que saiu no compre e leve não muda; % com teto para no teto; a faixa em % acompanha o peso", async () => {
+    const kg = { productId: cake, qty: 1, amount: 2000, note: "" };
+    const weigh = async (o: string) => {
+      await advanceOrder(shop, o, "NEW");
+      return weighOrder(shop, o, [{ index: 0, amount: 2200 }]);
+    };
+    const id = await buy();
+    const a = await place({ lines: [kg, ...lines()], expectedTotal: 14299 });
+    expect(await weigh(a.id)).toMatchObject({ ok: true, total: 15299 });
+    await db.storeDeal.update({ where: { id }, data: { discountType: "PERCENT", discountValue: 10, sections: [], maxOff: 1050 } });
+    const b = await place({ lines: [kg], expectedTotal: 9000 });
+    expect(await weigh(b.id)).toMatchObject({ ok: true, total: 9950 });
+    await db.storeDeal.update({ where: { id }, data: { discountType: "TIERS", discountValue: 0, maxOff: 0, tiers: [{ by: "MONEY", from: 5000, kind: "PERCENT", value: 5 }, { by: "MONEY", from: 10000, kind: "PERCENT", value: 10 }] } });
+    const c = await place({ lines: [kg], expectedTotal: 9000 });
+    expect(await weigh(c.id)).toMatchObject({ ok: true, total: 9900 });
+  });
+
+  it("a sacola aberta e a loja mexeu: esgotou o suco, mudou o preço, trocou o que se leva ou pôs condição; nada é cobrado diferente do que se via", async () => {
+    const id = await buy();
+    const send = (over: Partial<Input> = {}) => place({ lines: lines(), expectedTotal: 4299, ...over });
+    const change = (data: object) => db.storeDeal.update({ where: { id }, data });
+    await db.product.update({ where: { id: soda }, data: { available: false } });
+    try {
+      await expect(send()).rejects.toThrow(OrderError);
+    } finally {
+      await db.product.update({ where: { id: soda }, data: { available: true } });
+    }
+    await change({ discountValue: 499 });
+    await expect(send()).rejects.toThrow(/R\$\s44,99/);
+    await change({ discountValue: 299, getSections: ["Bolos"] });
+    await expect(send()).rejects.toThrow(/R\$\s50,00/);
+    await change({ getSections: ["Bebidas"], payWith: ["CASH"], receive: "DELIVERY" });
+    await expect(send()).rejects.toThrow(/Pizza com suco só vale no dinheiro e na entrega/);
+    await change({ payWith: [], receive: "", active: false });
+    await expect(send()).rejects.toThrow(/Pizza com suco não está mais valendo/);
+    expect(await db.order.count({ where: { storeId: shop } })).toBe(0);
+  });
+
+  it("linha estragada no banco: o pedido sai pelo preço cheio, nunca com a promoção na loja toda ou no item errado", async () => {
+    const id = await buy({ getKind: "FREE", discountValue: 0 });
+    const cheat = async (data: object) => {
+      await db.storeDeal.update({ where: { id }, data });
+      return row((await place({ lines: lines(), expectedTotal: 5000 })).id);
+    };
+    for (const data of [{ getSections: "Bebidas" }, { getSections: [], getProductIds: [1] }, { getProductIds: [], getSections: ["Bebidas"], sections: { a: 1 } }, { sections: ["Pizzas"], payWith: ["BOLETO"] }, { payWith: [], receive: "MOTO" }, { receive: "", getKind: "SORTEIO" }])
+      expect(await cheat(data)).toMatchObject({ discount: 0, dealId: null, total: 5000 });
+  });
+
+  it("item de outra loja no que se leva não desconta nada desta", async () => {
+    await buy({ getSections: [], getProductIds: [rivalPizza] });
+    expect(await row((await place({ lines: lines(2, 1), expectedTotal: 9000 })).id)).toMatchObject({ discount: 0 });
+    await expect(place({ lines: [{ productId: pizza, qty: 1, note: "" }, { productId: rivalPizza, qty: 1, note: "" }], expectedTotal: 4299 })).rejects.toThrow(OrderError);
+  });
+
+  it("por peso e sob orçamento não saem com vantagem, mas o por peso completa a compra", async () => {
+    const quote = await product(shop, "Bolo decorado", 0, "Bolos", { priceType: "QUOTE" });
+    await buy({ getSections: ["Bolos"], getKind: "FREE", discountValue: 0 });
+    const kg = { productId: cake, qty: 1, amount: 1000, note: "" };
+    expect(await row((await place({ lines: [{ productId: pizza, qty: 1, note: "" }, kg, { productId: quote, qty: 1, note: "" }] })).id)).toMatchObject({ discount: 0, subtotal: 9000 });
+    await db.storeDeal.updateMany({ where: { storeId: shop }, data: { sections: ["Bolos"], getSections: ["Bebidas"] } });
+    expect(await row((await place({ lines: [kg, { productId: soda, qty: 1, note: "" }], expectedTotal: 5000 })).id)).toMatchObject({ discount: 1000 });
+  });
+
+  it("de madrugada vale até a loja fechar; serviço (corte + barba) no local", async () => {
+    const juice = await product(late, "Suco", 1000, "Bebidas");
+    await buy({ storeId: late });
+    const night = (expectedTotal: number) => place({ storeId: late, lines: [{ productId: latePizza, qty: 1, note: "" }, { productId: juice, qty: 1, note: "" }], expectedTotal });
+    at("00:15", "2027-06-15");
+    expect(await row((await night(4299)).id)).toMatchObject({ discount: 701 });
+    at("20:00", "2027-06-15");
+    await expect(night(4299)).rejects.toThrow(/não está mais valendo/);
+    at("12:00");
+    const beard = await product(service, "Barba", 3000, "Barba");
+    await buy({ storeId: service, title: "Corte e barba", getSections: ["Barba"], discountValue: 1500, receive: "PICKUP" });
+    const o = await place({ storeId: service, lines: [{ productId: cut, qty: 1, note: "" }, { productId: beard, qty: 1, note: "" }], expectedTotal: 5500 });
+    expect(await row(o.id)).toMatchObject({ discount: 1500, dealTitle: "Corte e barba" });
+  });
+
+  it("combo: conta como 1 item na compra e no que se leva, e os itens de dentro não valem sozinhos", async () => {
+    const box = await product(shop, "Combo da casa", 3000, "Combos", { comboItems: [{ productId: pizza, qty: 1 }, { productId: soda, qty: 1 }] });
+    const id = await buy();
+    const only = [{ productId: box, qty: 1, note: "" }];
+    // tem pizza e suco dentro, mas é um item de outra seção
+    expect(await row((await place({ lines: only, expectedTotal: 3000 })).id)).toMatchObject({ discount: 0, dealId: null });
+    await db.storeDeal.update({ where: { id }, data: { sections: ["Combos"] } });
+    expect(await row((await place({ lines: [...only, { productId: soda, qty: 1, note: "" }], expectedTotal: 3299 })).id)).toMatchObject({ discount: 701 });
+    await db.storeDeal.update({ where: { id }, data: { sections: ["Pizzas"], getSections: [], getProductIds: [box], getKind: "PERCENT", discountValue: 50 } });
+    expect(await row((await place({ lines: [...only, { productId: pizza, qty: 1, note: "" }], expectedTotal: 5500 })).id)).toMatchObject({ subtotal: 7000, discount: 1500 });
+  });
+
+  it("prêmio do cartão no lugar do compre e leve: um só entra", async () => {
+    await buy();
+    await db.store.update({ where: { id: shop }, data: { loyaltyEnabled: true, loyaltyRewardType: "FIXED", loyaltyRewardAmount: 300 } });
+    await db.loyaltyCard.deleteMany({ where: { storeId: shop, userId: customer } });
+    await db.loyaltyCard.create({ data: { storeId: shop, userId: customer, rewards: 1 } });
+    try {
+      expect(await row((await place({ lines: lines(), useReward: true, expectedTotal: 4700 }, customer)).id)).toMatchObject({ discount: 300, loyaltyDiscount: 300, dealId: null });
+      expect(await row((await place({ lines: lines(), expectedTotal: 4299 }, customer)).id)).toMatchObject({ discount: 701, loyaltyDiscount: 0 });
+    } finally {
+      await db.store.update({ where: { id: shop }, data: { loyaltyEnabled: false } });
+      await db.loyaltyCard.deleteMany({ where: { storeId: shop, userId: customer } });
+    }
+  });
+
+  it("cupom só da pessoa (indicação): fica guardado quando a promoção vale mais", async () => {
+    await buy();
+    const mine = await coupon("AMIGO", "FIXED", 500, { userId: customer, oncePerCustomer: true });
+    expect(await row((await place({ lines: lines(), coupon: "AMIGO", expectedTotal: 4299 }, customer)).id)).toMatchObject({ discount: 701, couponId: null });
+    expect(await uses(mine)).toBe(0);
+    // sem a promoção na conta, o cupom continua servindo
+    expect(await row((await place({ lines: lines(1, 0).slice(0, 1), coupon: "AMIGO", expectedTotal: 3500 }, customer)).id)).toMatchObject({ discount: 500, dealId: null });
+    expect(await uses(mine)).toBe(1);
+  });
+
+  it("aparece na cidade só enquanto há o que levar", async () => {
+    await buy();
+    const listed = async () => {
+      clearPublicCache();
+      return (await getDealsToday(servedCityBySlug("rinopolis")!)).some((d) => d.store.id === shop);
+    };
+    expect(await listed()).toBe(true);
+    await db.product.updateMany({ where: { storeId: shop, section: "Bebidas" }, data: { available: false } });
+    try {
+      expect(await listed()).toBe(false);
+    } finally {
+      await db.product.updateMany({ where: { storeId: shop, section: "Bebidas" }, data: { available: true } });
+    }
+  });
+});
+
 describe("a sacola mostrou o desconto e ele não vale mais", () => {
   it("a recusa diz o nome da promoção e o total novo, e nada é gravado", async () => {
     const id = await deal();

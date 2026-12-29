@@ -3,7 +3,7 @@ import { createElement, type ComponentType, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { computeTotals, type CartCoupon, type CartLine } from "@/lib/cart";
-import type { Deal } from "@/lib/deal";
+import { DEAL_PLAIN, type Deal } from "@/lib/deal";
 import type { MenuProduct } from "@/components/site/store/types";
 
 const { ctx } = vi.hoisted(() => ({ ctx: {} as Record<string, unknown> }));
@@ -20,7 +20,7 @@ const { StoreMenu } = await import("@/components/site/store/menu");
 
 const deal = (o: Partial<Deal> = {}): Deal => ({
   id: "d1", title: "Leve dois", description: "", imageUrl: null, days: [1], startDay: null, endDay: null, from: "00:00", to: "00:00",
-  sections: ["Pizza"], productIds: [], minQty: 2, each: false, discountType: "FIXED", discountValue: 500, payQty: null, minTotal: 0, ...o,
+  sections: ["Pizza"], productIds: [], minQty: 2, each: false, discountType: "FIXED", discountValue: 500, payQty: null, minTotal: 0, ...DEAL_PLAIN, ...o,
 });
 const line = (qty = 1, o: Partial<CartLine> = {}) => ({ key: "k", productId: "p1", name: "Pizza de queijo", qty, unitPrice: 3500, listPrice: 3500, lineTotal: 3500 * qty, note: "", chosen: [], section: "Pizza", priceType: "FIXED", ...o }) as CartLine;
 const product = (o: Partial<MenuProduct> = {}): MenuProduct => ({
@@ -185,6 +185,8 @@ it("o valor do desconto não quebra no meio da linha", async () => {
   const { glue } = await import("@/components/site/store/deal-view");
   expect(glue("Leve 2 de Pizza e ganhe R$ 5 OFF")).toBe("Leve 2 de Pizza e ganhe R$\u00a05\u00a0OFF");
   expect(glue("20% OFF em Pizza")).toBe("20%\u00a0OFF em Pizza");
+  expect(glue("leve 1 suco 500 ml por R$ 2,99")).toBe("leve 1 suco 500\u00a0ml por R$\u00a02,99");
+  expect(glue("Leve 2 legumes")).toBe("Leve 2 legumes");
 });
 
 describe("tipos novos na sacola", () => {

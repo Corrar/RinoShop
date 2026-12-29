@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { UploadedImage } from "@/components/ui/uploaded-image";
-import { dealRule } from "@/lib/deal";
 import { endsText } from "@/lib/deal-today";
 import { closedByHours } from "@/lib/hours";
 import type { TodayDeal } from "@/lib/queries/deals";
@@ -30,7 +29,7 @@ export function TodayDeals({ deals, className }: { deals: TodayDeal[]; className
   );
 }
 
-function TodayDealCard({ item: { deal: d, live, ends, store } }: { item: TodayDeal }) {
+function TodayDealCard({ item: { deal: d, rule, live, ends, store } }: { item: TodayDeal }) {
   const closed = closedByHours(store);
   const { badge, when } = hoje(d);
   return (
@@ -50,7 +49,7 @@ function TodayDealCard({ item: { deal: d, live, ends, store } }: { item: TodayDe
           <span className="truncate text-[12.5px] font-medium text-fg-2 sm:text-[13px]">{store.name}</span>
         </span>
         <span className="mt-1.5 line-clamp-2 text-[15.5px] font-semibold leading-[1.2] text-ink [overflow-wrap:anywhere] sm:text-[17px]">{d.title}</span>
-        <span className="mt-1 text-[13px] leading-snug text-fg-2 [overflow-wrap:anywhere] sm:text-[13.5px]">{glue(dealRule(d, store.kind))}</span>
+        <span className="mt-1 text-[13px] leading-snug text-fg-2 [overflow-wrap:anywhere] sm:text-[13.5px]">{glue(rule)}</span>
         <span aria-hidden className="min-h-2 flex-1" />
         <span className={cn("text-[12px] leading-snug sm:text-[12.5px]", closed || !live ? "font-medium text-amber-deep" : "text-fg-3")}>
           {closed ? store.openLabel : live ? (ends ? endsText(ends) : (when ?? badge)) : `Começa às ${d.from}`}

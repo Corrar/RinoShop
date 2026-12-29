@@ -3,7 +3,8 @@
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { canSchedule } from "@/lib/scheduled-order";
 import { resolveLines, resolveOptions, serviceInCart, unitPrice, type OptionGroup } from "@/lib/cart";
-import { dealSaves } from "@/lib/deal";
+import { dealSaves, type DealLine } from "@/lib/deal";
+import { dealPicks, priceNow } from "@/lib/deal-picks";
 import { productShareText, shownPrice } from "@/lib/price-type";
 import { QUOTE_NOTE, askedQuestions } from "@/lib/quote-questions";
 import { cleanAnswers, durationRangeText, durationText } from "@/lib/service-questions";
@@ -31,8 +32,10 @@ import { AskAboutItem, SheetBar } from "./sheet-bar";
 import { ProductInfo, StoreNotice } from "./sheet-info";
 import { SheetHero, SheetTopBar, useSheetBar, useStuck } from "./sheet-top";
 import { snapAmount } from "@/lib/measure";
-import { dealPrice, onlyPrice } from "./deal-view";
+import { GiftBlock } from "./deal-card";
+import { addCost, dealPrice, dealRole, giftPrice, giftStep, oneTap, onlyPrice } from "./deal-view";
 import type { MenuProduct } from "./types";
+import { useDealBag } from "./use-deal-bag";
 
 /** Ficha do item: tela cheia no celular, janela de duas colunas no computador. Curso tem a própria tela, no mesmo lugar */
 export function ProductSheet() {
@@ -91,7 +94,9 @@ export function ProductSheet() {
 }
 
 function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titleId: string; open: boolean }) {
-  const { store, enabled, add, closeProduct, qtyByProduct, toast, cart, lines, editKey, saveEdit, todayDeals = [] } = useStorePage();
+  const { store, enabled, add, openProduct, closeProduct, qtyByProduct, toast, cart, lines, editKey, saveEdit, todayDeals = [] } = useStorePage();
+  // `deals`: as que valem no dia do pedido (agendado para outro dia, a de hoje não entra na sacola)
+  const { deals, products, totals, buying } = useDealBag();
   // "Editar" da sacola: a ficha abre com o que já estava escolhido
   const [from] = useState(() => (editKey ? (cart?.lines.find((l) => l.key === editKey) ?? null) : null));
   const [said] = useState(() => splitChoiceNote(from?.note));
@@ -181,10 +186,28 @@ function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titl
   // "cada item por R$ X": o botão acompanha o preço de cima. Quem desconta é a sacola, com os adicionais à parte
   const priced = onlyPrice(todayDeals);
   const special = dealPrice(p, todayDeals);
-  const [draft] = priced && !missing ? resolveLines([{ key: "ficha", productId: p.id, qty, note: "", options: opts.ids }], new Map([[p.id, p]])) : [];
+  const [draft] = !missing ? resolveLines([{ key: "ficha", productId: p.id, qty, note: "", options: opts.ids, ...(measure ? { amount, unit: measure.unit } : {}) }], new Map([[p.id, p]])) : [];
   const off = priced && draft ? dealSaves(priced, [draft]) : 0;
+  // "compre e leve": conta como a sacola fica com este item dentro
+  const others = lines.filter((l) => l.key !== from?.key);
+  const fee = totals?.dealFee;
+  // aberta por quem se leva, com a compra já na sacola: o preço de cima e o do botão são os da promoção
+  const gift = orderable && !offHours ? giftPrice(p, deals, others, totals, buying) : null;
+  // aberta por quem se compra: o que dá para levar junto
+  const main: DealLine = draft ?? { productId: p.id, qty: measure || single ? 1 : qty, lineTotal: Math.max(total, least, priceNow(p) * qty), section: p.section, priceType: p.priceType, measure };
+  const withMain = [...others, main];
+  const step = !from && orderable && !offHours && p.available ? giftStep(deals, withMain, totals, buying) : null;
+  const giftList = step && ["buy", "both"].includes(dealRole(p, step.deal) ?? "") ? dealPicks(step, products, withMain, { kind: store.kind }).filter((g) => g.id !== p.id) : [];
+  const [wanted, setWanted] = useState<string[]>([]);
+  // diminuiu a quantidade: leva só até onde a promoção vai
+  const along = giftList.length ? wanted.flatMap((id) => giftList.find((g) => g.id === id) ?? []).slice(-step!.gift) : [];
+  const alongCost = addCost(deals, withMain, along.filter(oneTap).map((g) => ({ productId: g.id, qty: 1, lineTotal: priceNow(g), section: g.section, priceType: g.priceType })), fee, buying);
   const dealText = off > 0 ? `${money(draft.lineTotal - off)}${p.priceType === "FROM" ? "+" : ""}` : special && missing ? `${money(unitPrice(special) * qty)}+` : null;
-  const value = dealText ?? (range ? valueText(item, { lo: range.lo * qty, hi: range.hi * qty }) : quote ? (total > 0 ? `${money(total)} +` : null) : least > 0 ? `${money(least)}+` : total === 0 ? "Grátis" : p.priceType === "FROM" ? `${money(total)}+` : money(total));
+  const giftText = gift && draft ? money(addCost(deals, others, [draft], fee, buying)) : gift ? `${money(unitPrice(gift) + (qty - 1) * priceNow(p))}${groups.some((g) => g.choices.some((c) => c.price > 0)) ? "+" : ""}` : null;
+  // com algo indo junto, o botão soma os dois
+  const low = range ? range.lo * qty : Math.max(total, least);
+  const withGifts = alongCost > 0 ? `${money((draft && !range ? draft.lineTotal - off : low) + alongCost)}${!draft || p.priceType === "FROM" || (range && range.hi > range.lo) ? "+" : ""}` : null;
+  const value = withGifts ?? giftText ?? dealText ?? (range ? valueText(item, { lo: range.lo * qty, hi: range.hi * qty }) : quote ? (total > 0 ? `${money(total)} +` : null) : least > 0 ? `${money(least)}+` : total === 0 ? "Grátis" : p.priceType === "FROM" ? `${money(total)}+` : money(total));
   const maxQty = left == null ? 99 : Math.max(1, Math.min(99, left));
 
   async function share() {
@@ -258,8 +281,13 @@ function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titl
     // com movimento: o item voa até a sacola (sem aviso por cima); sem movimento: aviso normal
     const flies = !reducedMotion();
     if (add(p.id, single || measure ? 1 : Math.min(qty, maxQty), fullNote, opts.ids, answers, flies, much)) {
+      for (const g of along) if (oneTap(g)) add(g.id, 1, "", [], undefined, true);
       if (flies) flyToCart(artRef.current);
-      done();
+      // o que vai junto e tem escolha obrigatória: a ficha dele abre em seguida, com o preço da promoção
+      const pick = along.find((g) => !oneTap(g));
+      if (!pick) return done();
+      sent.current = true;
+      openProduct(pick.id);
     }
   }
 
@@ -332,6 +360,8 @@ function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titl
                 titleRef={titleRef}
                 timeText={timeText}
                 offHours={offHours}
+                gift={gift}
+                tag={!giftList.length}
                 inBag={inCart > 0 ? `${from ? "Fora este, você" : "Você"} já tem ${inBagText(mine)} na sacola` : null}
               >
                 {orderable && p.available && <StoreNotice product={p} paused={paused} schedulable={schedulable} />}
@@ -370,6 +400,10 @@ function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titl
                 )}
                 {questions.later.length > 0 && <div className="grid grid-cols-[minmax(0,1fr)] gap-2">{questions.later.map(questionBlock)}</div>}
               </div>
+            )}
+
+            {step && giftList.length > 0 && (
+              <GiftBlock step={step} items={giftList} bag={withMain} on={along.map((g) => g.id)} onToggle={(id) => setWanted((w) => (along.some((g) => g.id === id) ? w.filter((x) => x !== id) : [...w.filter((x) => x !== id), id]))} className="mx-4 mt-6 sm:mx-6" />
             )}
 
             <div className="mt-9 grid grid-cols-[minmax(0,1fr)] gap-7 px-4 sm:px-6">

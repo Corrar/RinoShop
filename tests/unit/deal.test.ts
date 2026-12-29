@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { addLine, computeTotals, buildOrderMessage, dealFee, discountLabel, orderDeliveryText, orderDiscounts, resolveLines, type CartCoupon, type CartLine, type CartProduct } from "@/lib/cart";
-import { bestDeal, dealGap, dealGoal, dealHint, dealLive, dealMoment, dealNote, dealRule, dealSaves, dealTile, dealValue, dealWhen, inDeal, nextDealDay, parseDeal, type Deal } from "@/lib/deal";
+import { DEAL_PLAIN, bestDeal, dealGap, dealGoal, dealHint, dealLive, dealMoment, dealNote, dealRule, dealSaves, dealTile, dealValue, dealWhen, inDeal, nextDealDay, parseDeal, type Deal } from "@/lib/deal";
 
 const deal = (o: Partial<Deal> = {}): Deal => ({
   id: "d1", title: "Segunda em dobro", description: "", imageUrl: null,
   days: [1], startDay: null, endDay: null, from: "00:00", to: "00:00",
-  sections: ["Pizza"], productIds: [], minQty: 2, each: false, discountType: "FIXED", discountValue: 500, payQty: null, minTotal: 0, ...o,
+  sections: ["Pizza"], productIds: [], minQty: 2, each: false, discountType: "FIXED", discountValue: 500, payQty: null, minTotal: 0, ...DEAL_PLAIN, ...o,
 });
 const line = (o: Partial<CartLine> & { section?: string } = {}) =>
   ({ key: "k", productId: "p1", name: "Pizza", qty: 1, unitPrice: 3500, lineTotal: 3500 * (o.qty ?? 1), note: "", chosen: [], section: "Pizza", ...o }) as CartLine & { section?: string };

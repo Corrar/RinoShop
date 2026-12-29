@@ -55,8 +55,9 @@ afterAll(async () => {
 describe("sugestões", () => {
   it("sem pedidos: vem do cardápio, em dia aberto, sem o esgotado", async () => {
     const list = await getDealSuggestions(storeId);
-    expect(list.map((s) => s.key)).toEqual(["secao", "entrega", "item"]);
-    expect(list[0].reason).toBe("São 3 itens para o cliente escolher.");
+    expect(list.map((s) => s.key)).toEqual(["junto", "secao", "entrega", "pix"]);
+    expect(list[0].fill).toMatchObject({ type: "BUY", sections: ["Pizzas"], value: "5,90" });
+    expect(list[0].rule).toBe("Compre 1 de Pizzas e leve 1 suco por R$ 5,90");
     for (const s of list) expect(s.fill.days).not.toContain(1);
     expect((await getDealSuggestion(storeId, "entrega"))?.fill.type).toBe("DELIVERY");
     expect(await getDealSuggestion(storeId, "dia")).toBeNull();

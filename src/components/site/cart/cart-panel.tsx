@@ -14,17 +14,19 @@ import { cn } from "@/lib/utils";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { weighVerb } from "@/components/site/store/by-amount";
 import { DealHint } from "@/components/site/store/deal-card";
+import { giftMarks } from "@/components/site/store/deal-view";
 import { useStorePage } from "./cart-context";
 import { CartLineRow, lineMaxQty, TotalsList } from "./cart-ui";
 import { useLandBounce, useLandedValue } from "./use-cart-land";
 
 /** Painel "Sua sacola" fixo à direita (desktop largo) */
 export function CartPanel({ fallback }: { fallback?: ReactNode }) {
-  const { enabled, lines, totals, mode, store, setQty, setAmount, openEdit, openCart, productsById, feeHint } = useStorePage();
+  const { enabled, lines, totals, mode, store, setQty, setAmount, openEdit, openCart, productsById, feeHint, deals } = useStorePage();
   const pill = useRef<HTMLSpanElement>(null);
   const count = useLandedValue(totals.count);
   useLandBounce(pill, pill);
   if (!enabled) return <>{fallback}</>;
+  const marks = giftMarks(deals, lines, totals);
   // fechada ou pausada: o botão não abre um checkout que não pode ser enviado
   // só encomenda: a loja aceita mesmo fechada (confirma quando abrir)
   // encomenda e horário marcado vão mesmo com a loja fechada
@@ -77,6 +79,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
                 onQty={(q) => setQty(l.key, q)}
                 onAmount={(a) => setAmount(l.key, a)}
                 onEdit={() => openEdit(l.key)}
+                mark={marks.get(l.key)}
                 compact
               />
             ))}
@@ -110,7 +113,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
               </p>
             )}
             {/* janela baixa: só a frase, para a lista de itens continuar visível */}
-            <DealHint className="mb-3 [@media(max-height:719px)]:[&>ul]:hidden" />
+            <DealHint className="mb-3 [@media(max-height:719px)]:[&>:is(ul,[data-picks])]:hidden" />
             <TotalsList totals={totals} mode={mode} kind={store.kind} feeHint={feeHint} weigh={weighVerb(lines)} compact />
             <button
               type="button"

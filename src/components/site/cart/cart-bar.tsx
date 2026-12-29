@@ -6,6 +6,7 @@ import { estimateText } from "@/lib/price-type";
 import { quoteOnly } from "@/lib/cart";
 import { closedByHours } from "@/lib/hours";
 import { cn } from "@/lib/utils";
+import { GiftBar } from "@/components/site/store/deal-card";
 import { useStorePage } from "./cart-context";
 import { useLandBounce, useLandedValue, useRolled } from "./use-cart-land";
 
@@ -34,6 +35,7 @@ export function CartBar() {
         cartOpen && "translate-y-8 opacity-0",
       )}
     >
+      <GiftBar />
       <button
         ref={bar}
         type="button"
@@ -64,5 +66,6 @@ export function CartBar() {
 export function CartBarSpacer() {
   const { enabled, totals } = useStorePage();
   if (!enabled || totals.count === 0) return null;
-  return <div aria-hidden className="h-20 xl:hidden" />;
+  // com a linha da promoção em cima, a barra é mais alta
+  return <div aria-hidden className="h-20 xl:hidden [body:has([data-bag-gift])_&]:h-[136px]" />;
 }

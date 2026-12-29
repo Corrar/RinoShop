@@ -484,12 +484,28 @@ model StoreDeal {
   /// desconto em reais: repete a cada minQty itens
   each          Boolean  @default(false)
   /// PERCENT | FIXED | PAY (leve minQty, pague payQty) | PRICE (minQty itens por discountValue) | DELIVERY (entrega grátis)
+  /// | BUY (compre minQty e leve getQty com vantagem) | TIERS (quanto mais, maior o desconto)
   discountType  String   @default("FIXED")
-  discountValue Int // % (PERCENT) ou centavos (FIXED, PRICE); 0 em PAY e DELIVERY
+  discountValue Int // % (PERCENT) ou centavos (FIXED, PRICE); 0 em PAY, DELIVERY e TIERS; em BUY, o que getKind diz
   /// PAY: quantos paga (1 <= payQty < minQty)
   payQty        Int?
   /// pedido mínimo em centavos, antes dos descontos (0 = sem mínimo)
   minTotal      Int      @default(0)
+  /// BUY: seções e produtos que o cliente leva com vantagem; os dois vazios = os mesmos itens da compra
+  getSections   Json     @default("[]")
+  getProductIds Json     @default("[]")
+  /// BUY: quantos leva por compra (1 a 5)
+  getQty        Int      @default(1)
+  /// BUY: PRICE (cada um por discountValue) | FREE (brinde) | PERCENT | FIXED
+  getKind       String   @default("PRICE")
+  /// TIERS: [{ by: QTY | MONEY, from, kind: PERCENT | FIXED, value }], de 2 a 4 faixas
+  tiers         Json     @default("[]")
+  /// teto em centavos do desconto em % (0 = sem teto)
+  maxOff        Int      @default(0)
+  /// só com estas formas de pagamento [PIX | CARD | CASH]; vazio = qualquer uma
+  payWith       Json     @default("[]")
+  /// só na retirada ("PICKUP") ou só na entrega ("DELIVERY"); "" = tanto faz
+  receive       String   @default("")
   active        Boolean  @default(true)
   createdAt     DateTime @default(now())
 

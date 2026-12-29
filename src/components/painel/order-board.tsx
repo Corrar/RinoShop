@@ -14,6 +14,7 @@ import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import type { FailAnswer } from "@/lib/delivery-fail-text";
 import type { OrderReach } from "@/lib/order-reach";
 import type { BoardOrder } from "@/lib/orders";
+import { discountLabel, orderDiscounts } from "@/lib/cart";
 import type { StoreZone } from "@/lib/store-zone";
 import { orderSlotText } from "@/lib/preferred-slot";
 import { money } from "@/lib/format";
@@ -918,6 +919,8 @@ export function OrderCard({
   const withEta = takesEta(o, new Date(now));
   const shown = o.items.slice(0, 3);
   const more = o.items.length - shown.length;
+  // desconto da promoção sem o do cartão fidelidade, que tem linha própria no detalhe
+  const dealOff = o.discount - orderDiscounts(o).loyalty;
   const timed = service && Boolean(o.preferredSlot);
   const next = orderNextLabel(o.status, o.mode, service, timed);
   const help = askedHelp(o);
@@ -1023,6 +1026,13 @@ export function OrderCard({
           </span>
           <b className="text-[17px] font-bold tracking-[-0.01em] tabular-nums text-ink">{orderTotalText(o, true)}</b>
         </div>
+        {o.dealTitle && dealOff > 0 && (
+          // sem isto, a soma dos itens não bate com o total e a loja estranha
+          <p className="mt-1 flex justify-between gap-2 text-[12.5px] leading-snug text-fg-2">
+            <span className="min-w-0 truncate">{discountLabel(o)}</span>
+            <span className="shrink-0 tabular-nums">−{money(dealOff)}</span>
+          </p>
+        )}
         {changed && <p className="mt-1 text-[12.5px] font-medium leading-snug text-amber-deep">{changed}</p>}
         {o.status === "ACCEPTED" && needsWeighing(o.items) && <p className="mt-1 text-[12.5px] text-fg-3">Valor aproximado · falta {byWeight(o.items) ? "pesar" : "medir"}</p>}
         {o.status === "ACCEPTED" && !back && scheduled && (

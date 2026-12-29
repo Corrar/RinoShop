@@ -1,6 +1,6 @@
 /** Promoção do dia no painel: o formulário vira a regra certa, com os limites e os textos que a loja lê. */
 import { describe, expect, it } from "vitest";
-import { dealRule, type Deal } from "@/lib/deal";
+import { DEAL_PLAIN, dealRule, type Deal } from "@/lib/deal";
 import { dealClosed, dealDelivery, dealExample, dealSchema, dealState, dealWarning, joining, type DealItem } from "@/components/painel/deal-utils";
 import { followRenamedSections } from "@/lib/menu-order";
 
@@ -24,7 +24,7 @@ describe("formulário da promoção", () => {
     expect(r.success && r.data).toEqual({
       title: "Segunda em dobro", description: "", imageUrl: null,
       days: [1], startDay: null, endDay: null, from: "00:00", to: "00:00",
-      sections: ["Pizza"], productIds: [], minQty: 2, each: false, discountType: "FIXED", discountValue: 500, payQty: null, minTotal: 0,
+      sections: ["Pizza"], productIds: [], minQty: 2, each: false, discountType: "FIXED", discountValue: 500, payQty: null, minTotal: 0, ...DEAL_PLAIN,
     });
   });
 
@@ -121,7 +121,7 @@ describe("formulário da promoção", () => {
 
 const deal = (o: Partial<Deal> = {}): Deal => ({
   id: "d1", title: "Leve dois", description: "", imageUrl: null, days: [1], startDay: null, endDay: null, from: "00:00", to: "00:00",
-  sections: ["Pizza"], productIds: [], minQty: 2, each: false, discountType: "FIXED", discountValue: 500, payQty: null, minTotal: 0, ...o,
+  sections: ["Pizza"], productIds: [], minQty: 2, each: false, discountType: "FIXED", discountValue: 500, payQty: null, minTotal: 0, ...DEAL_PLAIN, ...o,
 });
 const at = (s: string) => new Date(`${s}-03:00`);
 const state = (o: Partial<Deal>, when: string, active = true) => dealState(deal(o), active, at(when));

@@ -1,7 +1,7 @@
 /** Os campos da promoção na tela da loja: o que a leitura preenche, o que vira pergunta e a troca de tipo. */
 import { describe, expect, it } from "vitest";
 import { EMPTY_DEAL, applyReading, dealOf, dealReady, leaveMore, openAsks, pickType, settled, valuesOf, type DealValues } from "@/components/painel/deal-values";
-import type { Deal } from "@/lib/deal";
+import { DEAL_PLAIN, type Deal } from "@/lib/deal";
 
 const names = ["Pizza", "Bebidas"];
 const items = [
@@ -11,7 +11,7 @@ const items = [
 const v = (o: Partial<DealValues> = {}): DealValues => ({ ...EMPTY_DEAL, ...o });
 const deal = (o: Partial<Deal> = {}): Deal => ({
   id: "d1", title: "Leve dois", description: "", imageUrl: null, days: [1], startDay: null, endDay: null, from: "00:00", to: "00:00",
-  sections: ["pizza "], productIds: [], minQty: 2, each: false, discountType: "FIXED", discountValue: 500, payQty: null, minTotal: 0, ...o,
+  sections: ["pizza "], productIds: [], minQty: 2, each: false, discountType: "FIXED", discountValue: 500, payQty: null, minTotal: 0, ...DEAL_PLAIN, ...o,
 });
 
 describe("promoção salva → campos", () => {

@@ -93,7 +93,7 @@ export function OfflinePill() {
       className={cn(
         "pointer-events-none fixed inset-x-0 z-30 flex justify-center px-4 md:bottom-5 md:justify-start md:pl-5 lg:left-[232px]",
         // acima da barra de abas (ou da barra "Ver sacola", na loja com itens)
-        onStore ? "bottom-[calc(env(safe-area-inset-bottom)+16px)] [body:has([data-bag-bar])_&]:bottom-[calc(env(safe-area-inset-bottom)+78px)]" : "bottom-[calc(max(14px,env(safe-area-inset-bottom))+72px)]",
+        onStore ? "bottom-[calc(env(safe-area-inset-bottom)+16px)] [body:has([data-bag-bar])_&]:bottom-[calc(env(safe-area-inset-bottom)+78px)] [body:has([data-bag-gift])_&]:bottom-[calc(env(safe-area-inset-bottom)+132px)]" : "bottom-[calc(max(14px,env(safe-area-inset-bottom))+72px)]",
       )}
     >
       {text && (

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CANT } from "@/lib/deal-read/agent";
 import { fillDeal, matchNamed, type DealFillResult } from "@/lib/deal-read/fill";
 import { readMenu } from "@/lib/deal-read/menu";
 
@@ -19,7 +20,8 @@ const menu = readMenu(ITEMS);
 /** o que o modelo manda quando a arte não diz nada além de ser promoção */
 const blank = {
   promo: true, title: "", note: "", days: [], date: "", from: "", to: "", scope: "UNKNOWN", sections: [], items: [], missing: [],
-  type: "NONE", value: "", minQty: 0, payQty: 0, each: false, minTotal: "", cant: [], unsure: [],
+  type: "NONE", value: "", minQty: 0, payQty: 0, each: false, get: "NONE", getNames: [], getSections: [], getItems: [], getQty: 0, getKind: "NONE",
+  tierBy: "NONE", tiers: [], maxOff: "", payWith: [], receive: "ANY", minTotal: "", cant: [], unsure: [],
 };
 const run = (over: Record<string, unknown>, m = menu): DealFillResult => {
   const r = fillDeal({ ...blank, ...over }, m, TODAY);
@@ -43,12 +45,6 @@ describe("resposta exagerada do modelo", () => {
     expect(fields(r)).toContain("scope");
     expect(performance.now() - start).toBeLessThan(1500);
   });
-  it("entrega grátis 'só na entrega' não vira aviso sobre retirada", () => {
-    const r = run({ ...FULL, type: "DELIVERY", value: "", cant: ["PICKUP"] });
-    expect(r.fill.type).toBe("DELIVERY");
-    expect(askOf(r, "discount")).toBe("");
-    expect(askOf(run({ ...FULL, cant: ["PICKUP"] }), "discount")).toMatch(/retirada/);
-  });
 });
 
 describe("arte completa", () => {
@@ -57,6 +53,8 @@ describe("arte completa", () => {
     expect(r.fill).toEqual({
       title: "Segunda da pizza", description: "Somente às segundas-feiras.", when: "WEEK", days: [1], day: "", timed: false,
       scope: "SECTIONS", sections: ["Pizzas"], productIds: [], type: "FIXED", value: "5,00", minQty: 2, each: false, minTotal: "",
+      // o que a arte não diz fica sem condição
+      maxOff: "", payWith: [], receive: "",
     });
     expect(r.asks).toEqual([]);
     expect(plain(r.found)).toEqual(["Toda segunda", "Na seção Pizzas", "R$ 5,00 de desconto levando 2"]);
@@ -217,10 +215,8 @@ describe("desconto que não dá para saber", () => {
 
 describe("o que o app não faz", () => {
   it.each([
-    ["GIFT", "outro item de presente"],
     ["COMBO", "combo"],
     ["TWO_DISCOUNTS", "dois descontos"],
-    ["SECOND_OFF", "segundo item"],
     ["RAFFLE", "sorteio"],
   ])("%s: diz que não dá e não finge que entendeu", (why, words) => {
     const r = run({ ...FULL, cant: [why] });
@@ -234,7 +230,7 @@ describe("o que o app não faz", () => {
     const r = run({ ...FULL, cant: ["PAYMENT", "PAYMENT", "inventado"] });
     expect(r.fill).toMatchObject({ type: "FIXED", value: "5,00" });
     expect(r.asks).toHaveLength(1);
-    expect(askOf(r, "discount")).toContain("forma de pagamento");
+    expect(askOf(r, "discount")).toContain("Pix, cartão e dinheiro");
   });
 
   it("período de datas pergunta os dias; toda semana com fim avisa para pausar", () => {
@@ -266,8 +262,8 @@ describe("textos", () => {
   });
 
   it("nenhum texto pronto usa travessão", () => {
-    const every = ["GIFT", "COMBO", "TWO_DISCOUNTS", "SECOND_OFF", "RAFFLE", "SEVERAL", "PERIOD", "PAYMENT", "CUSTOMER", "PICKUP", "LIMIT", "OTHER"].flatMap((c) => run({ ...FULL, cant: [c] }).asks.map((a) => a.text));
-    expect(every.length).toBeGreaterThanOrEqual(12);
+    const every = CANT.flatMap((c) => run({ ...FULL, cant: [c] }).asks.map((a) => a.text));
+    expect(every.length).toBeGreaterThanOrEqual(CANT.length);
     for (const t of every) expect(t).not.toMatch(/[—–]/);
   });
 });
