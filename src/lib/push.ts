@@ -171,22 +171,24 @@ export async function sendPushToDesk(storeId: string, payload: PushPayload, opts
  * aceitar, o pedido não aparece para ele, e nada é avisado. Com o acesso já acabado, não recebe entrega
  * nova; o cancelamento da que ficou na mão ele ainda recebe, por STAFF_GRACE_H. Nunca lança.
  */
-export async function notifyCourier(orderId: string, kind: "ASSIGNED" | "CANCELLED") {
+export async function notifyCourier(orderId: string, kind: "ASSIGNED" | "CANCELLED" | "PACKED") {
   try {
     const o = await db.order.findUnique({
       where: { id: orderId },
-      select: { number: true, address: true, status: true, acceptedAt: true, store: { select: { name: true } }, courier: { select: { userId: true, removedAt: true, endsAt: true } } },
+      select: { number: true, address: true, status: true, acceptedAt: true, store: { select: { name: true } }, courier: { select: { userId: true, removedAt: true, endsAt: true } }, offer: { select: { packedAt: true } } },
     });
     const c = o?.courier;
     if (!c?.userId || c.removedAt || !o?.acceptedAt || (kind === "CANCELLED") !== (o.status === "CANCELLED")) return;
+    // saiu ou a loja desfez enquanto o aviso ia
+    if (kind === "PACKED" && (o.status !== "ACCEPTED" || !o.offer?.packedAt)) return;
     // aqui não serve workingStaff: ele pede um pedido aberto, e este acabou de ser cancelado
     const grace = kind === "CANCELLED" ? STAFF_GRACE_H * 3_600_000 : 0;
     if (c.endsAt && c.endsAt.getTime() + grace <= Date.now()) return;
     await sendPushToUser(c.userId, {
-      title: kind === "ASSIGNED" ? `Pedido novo ${orderNumber(o.number)} · ${o.store.name}` : `Entrega ${orderNumber(o.number)} cancelada · ${o.store.name}`,
-      body: kind === "ASSIGNED" ? `${o.address}\nToque para ver.` : "Não precisa mais entregar este pedido.",
+      title: kind === "ASSIGNED" ? `Pedido novo ${orderNumber(o.number)} · ${o.store.name}` : kind === "PACKED" ? `Pronto para buscar ${orderNumber(o.number)} · ${o.store.name}` : `Entrega ${orderNumber(o.number)} cancelada · ${o.store.name}`,
+      body: kind === "ASSIGNED" ? `${o.address}\nToque para ver.` : kind === "PACKED" ? "A loja avisou que o pedido está pronto." : "Não precisa mais entregar este pedido.",
       // a página do app junta todas as lojas dele, e abre mesmo com a loja fora do Vitraa
-      url: `/motoboy/entregas${kind === "ASSIGNED" ? `?pedido=${orderId}` : ""}`,
+      url: `/motoboy/entregas${kind === "CANCELLED" ? "" : `?pedido=${orderId}`}`,
       tag: `rinoshop-entrega-${orderId}`,
       quiet: true,
     });
@@ -227,6 +229,17 @@ export async function notifyPaymentChanged(orderId: string) {
     });
   } catch (e) {
     console.error("push: pagamento mudou", e);
+  }
+}
+
+/** Quem entrega chegou para buscar: avisa a loja. Nunca lança. */
+export async function notifyAtStore(orderId: string) {
+  try {
+    const o = await db.order.findUnique({ where: { id: orderId }, select: { number: true, storeId: true, status: true, courier: { select: { name: true } }, offer: { select: { arrivedAt: true } } } });
+    if (o?.status !== "ACCEPTED" || !o.courier || !o.offer?.arrivedAt) return;
+    await sendPushToDesk(o.storeId, { title: `${o.courier.name} chegou para buscar`, body: `Pedido ${orderNumber(o.number)}. Toque para ver.`, url: `/painel/pedidos?pedido=${orderId}`, tag: `rinoshop-chegou-${orderId}` });
+  } catch (e) {
+    console.error("push: chegou na loja", e);
   }
 }
 

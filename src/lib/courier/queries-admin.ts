@@ -11,6 +11,9 @@ import { approvedByAgent, BLOCKS, turnsOf, type Turn } from "./auto-check/state"
 import { CASE_BAN } from "./cases";
 import { isAdmin } from "./check";
 import { storeUnpaidLock } from "./day";
+import { checkerOn } from "./auto-check/state";
+import { emailEnabled } from "@/lib/email";
+import { isDraftModel, MODEL_VERSION } from "./contract";
 import { DEAL_SEALED } from "./deal-view";
 import { FILE_KEEP_MS, FILE_READ_MS } from "./files";
 import { inNetwork } from "./photo";
@@ -424,10 +427,16 @@ export type NetworkSettings = {
   chosen: Mode; mode: Mode; missing: ("SECRET" | "PHONE")[]; cities: string[]; signupPaused: boolean;
   /** contas que pediram aviso, por cidade */
   waitlist: { slug: string; name: string; people: number }[];
+  /** o que conferir antes de ligar */
+  launch: { draftContract: boolean; /** sem e-mail, ninguém confirma o código do cadastro */ email: boolean; /** o agente que confere o cadastro */ checker: boolean; riders: number; storesReady: number; storesAsking: number };
 };
 
 export async function networkSettings(): Promise<NetworkSettings> {
-  const [s, net, list] = await Promise.all([getSettings(), network(), db.courierEvent.findMany({ where: { kind: "WAITLIST" }, select: { data: true } })]);
+  const real = { store: { isTest: false, deletedAt: null } };
+  const [s, net, list, riders, storesReady, storesAsking] = await Promise.all([
+    getSettings(), network(), db.courierEvent.findMany({ where: { kind: "WAITLIST" }, select: { data: true } }),
+    db.courierProfile.count({ where: { status: "APPROVED", isTest: false } }), db.courierStore.count({ where: { ...real, allowedAt: { not: null } } }), db.courierStore.count({ where: { ...real, allowedAt: null } }),
+  ]);
   const count = new Map<string, number>();
   for (const e of list) {
     const slug = (e.data as { citySlug?: string }).citySlug ?? "";
@@ -437,5 +446,6 @@ export async function networkSettings(): Promise<NetworkSettings> {
     chosen: (["SIGNUP", "ON"] as const).find((m) => m === s.courierNetwork) ?? "OFF", mode: net.mode, cities: net.cities, signupPaused: net.signupPaused,
     missing: [...(courierSecretReady() ? [] : (["SECRET"] as const)), ...(phoneDigits(s.supportPhone) ? [] : (["PHONE"] as const))],
     waitlist: [...count].map(([slug, people]) => ({ slug, name: cityName(slug), people })).sort((a, b) => b.people - a.people),
+    launch: { draftContract: isDraftModel(MODEL_VERSION), email: emailEnabled(), checker: checkerOn(), riders, storesReady, storesAsking },
   };
 }

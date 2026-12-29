@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition, type MouseEvent } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, Banknote, Bike, ChevronDown, DoorOpen, Navigation, Store } from "lucide-react";
+import { ArrowDown, ArrowUp, Banknote, Bike, ChevronDown, DoorOpen, Navigation, Route, Store } from "lucide-react";
+import { arrivedAtStoreAction } from "@/app/motoboy/offer-actions";
 import { advanceDeliveryAction } from "@/app/equipe/actions";
 import { DeliveryCard, PushCard } from "@/components/equipe/delivery-list";
 import { isReturning, useFailNews } from "@/components/equipe/fail-state";
@@ -23,15 +24,18 @@ import { money } from "@/lib/format";
 import { runAction } from "@/lib/safe-action";
 import { takeUrlParam } from "@/lib/url-param";
 import { cn, mapsLink, whatsappLink } from "@/lib/utils";
-import { doneOf, emptyOf, flatten, focusOf, moveStop, numbersOf, offersOf, pinsOf, placeOf, stepOf, stopsOf, summary } from "./board";
+import { doneOf, emptyOf, flatten, focusOf, moveStop, nearOrder, numbersOf, offersOf, pinsOf, placeOf, stepOf, stopsOf, summary } from "./board";
 import { BreakCard } from "./break-card";
 import { readBoard } from "./live";
 import { CardWay, LiveMap, OfferWay, useLeft } from "./live-map";
 import { MapTop } from "./map-top";
 import { OfferCard } from "./offer-card";
 import { orderStore } from "./order-store";
+import { tile } from "./tile";
+import { StopRow } from "./stop-row";
 import { RideFoot, RideHead } from "./ride-card";
-import { useOfferSound } from "./use-offer-sound";
+import { CHECKING, riderLocator } from "./locator";
+import { ringOffer, useOfferSound } from "./use-offer-sound";
 import { useRide } from "./use-ride";
 import { browserRouter } from "./route";
 
@@ -108,15 +112,26 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId }: { board:
     setPick(id);
     window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
+  // uma entrega aberta por vez; as outras ficam numa linha
+  const main = open.find((x) => x.d.id === pick) ?? open.find((x) => x.d.id === openId) ?? open[0];
+  const openStop = (id: string) => {
+    setPick(id);
+    requestAnimationFrame(() => document.getElementById(`entrega-${id}`)?.scrollIntoView({ block: "nearest" }));
+  };
   const go = (id: string) => {
     setPick(id);
     setRiding(true);
     position.navigate();
   };
-  const step = focus && !focus.offer ? stepOf(focus.d, nav.arrived) : null;
+  const step = focus && !focus.offer ? stepOf(focus.d, nav.arrived || Boolean(focus.d.ask?.arrived)) : null;
   const onStep = () => {
     if (!focus || !step || busy) return;
-    if (step.does === "arrive") return nav.arrive();
+    if (step.does === "arrive") {
+      nav.arrive();
+      // pedido de antes do aceite não tem onde guardar a chegada
+      if (focus.d.ask) start(async () => (await runAction(() => arrivedAtStoreAction(focus.d.id)), reload()));
+      return;
+    }
     if (step.does === "code") return nav.code();
     start(async () => {
       await runAction(() => advanceDeliveryAction({ orderId: focus.d.id, from: focus.d.status }));
@@ -134,6 +149,21 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId }: { board:
     seen.current = offerIds;
     if (fresh && !ride && window.scrollY > 120) toast("Pedido novo no alto da tela.", "info");
   }, [offerIds, ride]);
+
+  // a loja avisou que está pronto com o app aberto: toque e recado uma vez
+  const packed = open.filter((x) => x.d.ask?.packed).map((x) => `${x.d.id} ${orderNumber(x.d.number)}`).join();
+  const heard = useRef(packed);
+  useEffect(() => {
+    const fresh = packed.split(",").filter((x) => x && !heard.current.split(",").includes(x));
+    heard.current = packed;
+    if (!fresh.length) return;
+    ringOffer();
+    toast(`${fresh.map((x) => x.split(" ")[1]).join(", ")}: pronto para buscar na loja.`, "info");
+  }, [packed]);
+
+  const place = useSyncExternalStore(riderLocator.subscribe, riderLocator.get, () => CHECKING);
+  const origin = place.fix ?? open[0]?.store.point ?? null;
+  const near = ride || !origin ? null : nearOrder(board, order, origin);
 
   const empty = emptyOf(board);
   const many = board.stores.length > 1;
@@ -230,7 +260,8 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId }: { board:
                 </Empty>
               )}
               {empty === "door" && <Empty icon={<DoorOpen />} title="Seu acesso às entregas começa depois que a loja confere você na porta." />}
-              {empty === "away" && (
+              {/* acabou o dia e falta o acerto: o cartão do dia já diz o que fazer */}
+              {empty === "away" && board.days.length === 0 && (
                 <Empty icon={<Store />} title="Você não entrega para nenhuma loja hoje">
                   <Link href="/motoboy/trabalhos" className={inkButton}>
                     Ver trabalhos
@@ -240,8 +271,16 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId }: { board:
               </div>
 
               {sum && <h2 className={cn(ride && "hidden", "px-1 text-[20px] font-bold leading-tight tracking-[-0.02em] text-ink")}>{sum}</h2>}
+              {near && (
+                <button type="button" onClick={() => orderStore.set(near)} className={cn(softButton, "w-full bg-card! shadow-float")}>
+                  <Route className="size-4" aria-hidden /> Organizar as paradas por proximidade
+                </button>
+              )}
               {open.map(({ d, store }) => (
-                <div key={d.id} onClick={tap(d.id)} className={cn(ride && d.id !== focus?.d.id && "hidden")}>
+                <div key={d.id}>
+                  {!ride && d.id !== main?.d.id && <StopRow d={d} store={store} n={numbers.get(d.id)} onOpen={() => openStop(d.id)} />}
+                  {/* recolhida continua montada: o código meio digitado e o envio da posição não se perdem */}
+                  <div onClick={tap(d.id)} className={cn(d.id !== (ride ? focus : main)?.d.id && "hidden")}>
                   <div className={cn("mb-2 flex flex-wrap items-center gap-2 px-1", ride && "hidden")}>
                     {numbers.has(d.id) && (
                       <>
@@ -260,16 +299,28 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId }: { board:
                   </div>
                   {!ride && <CardWay router={routes} d={d} offer={false} active={d.id === focus?.d.id} onShow={() => show(d.id)} />}
                   <DeliveryCard bare={ride} d={d} storeCity={`${store.city} - ${store.state}`} onChanged={reload} store={store} storePhone={store.phone} highlight={d.id === openId} />
+                  </div>
                 </div>
               ))}
 
               <div className={calm}>{below.map(dayCard)}</div>
 
-              {talk.map(({ href, store }) => (
-                <a key={store.slug} href={href} target="_blank" rel="noopener noreferrer" className={cn(softButton, "min-h-11! w-full py-2 leading-tight")}>
-                  <WhatsAppIcon className="size-4 shrink-0 text-[#25D366]" /> <span className="min-w-0 [overflow-wrap:anywhere]">Falar com {many ? store.name : "a loja"}</span>
-                </a>
-              ))}
+              {talk.length > 1 &&
+                talk.map(({ href, store }) => (
+                  <a key={store.slug} href={href} target="_blank" rel="noopener noreferrer" className={cn(softButton, "min-h-11! w-full py-2 leading-tight")}>
+                    <WhatsAppIcon className="size-4 shrink-0 text-[#25D366]" /> <span className="min-w-0 [overflow-wrap:anywhere]">Falar com {store.name}</span>
+                  </a>
+                ))}
+              <div className={cn("flex gap-1 rounded-[24px] p-1", ride ? "bg-sunken" : "bg-card shadow-float")}>
+                {talk.length === 1 && (
+                  <a href={talk[0].href} target="_blank" rel="noopener noreferrer" className={cn(tile, "text-ink")}>
+                    <WhatsAppIcon className="text-[#25D366]" /> Falar com a loja
+                  </a>
+                )}
+                {!ride && !board.pause && board.stores.length > 0 && <BreakCard pause={null} onChanged={reload} />}
+                <EmergencyButton small />
+              </div>
+
 
               <div className={calm}>
                 {board.cashCents > 0 && (
@@ -294,10 +345,8 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId }: { board:
                     </ul>
                   </details>
                 )}
-                {!board.pause && board.stores.length > 0 && <BreakCard pause={null} onChanged={reload} />}
                 <InstallRider className="mt-0!" />
               </div>
-              <EmergencyButton className={cn(!ride && "bg-card! shadow-float")} />
             </div>
           </div>
         </div>

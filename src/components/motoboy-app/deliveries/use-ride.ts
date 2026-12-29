@@ -38,7 +38,7 @@ export function useRide(on: boolean, orderId: string | null, /** voltando para a
     style: visible && { bottom: `calc(100dvh - ${Number(visible.top) + Number(visible.height)}px)`, maxHeight: Number(visible.height) - 8 },
     toggle: (open: boolean) => set({ open, typing: false }),
     close: () => set({ open: false, typing: false }),
-    /** só na tela: abre os itens para conferir */
+    /** abre os itens para conferir */
     arrive: () => {
       setArrived(orderId);
       set({ open: true, typing: false });

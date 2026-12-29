@@ -10,7 +10,7 @@ vi.mock("@/app/motoboy/pay-actions", () => ({ changeDoorPaymentAction: null }));
 vi.mock("@/app/painel/pedidos/actions", () => ({ savePushSubscription: null }));
 vi.mock("@/components/motoboy-app/track-controls", () => ({ TrackControls: () => null }));
 vi.mock("@/app/equipe/actions", () => ({ advanceDeliveryAction: null, askStoreAction: null }));
-const { flatten, moveStop, numbersOf, pinsOf, placeOf, stepOf, stopsOf } = await import("@/components/motoboy-app/deliveries/board");
+const { flatten, moveStop, nearOrder, numbersOf, pinsOf, placeOf, stepOf, stopsOf } = await import("@/components/motoboy-app/deliveries/board");
 const { RideFoot, RideHead } = await import("@/components/motoboy-app/deliveries/ride-card");
 const { aimed } = await import("@/components/motoboy-app/deliveries/board");
 const { legsText } = await import("@/components/motoboy-app/deliveries/route-words");
@@ -41,6 +41,17 @@ describe("ordem das paradas", () => {
   it("o número é a posição na lista; com uma entrega só, não há número", () => {
     expect([...numbersOf(three, [])]).toEqual([["yy", 1], ["zzz", 2], ["x", 3]]);
     expect(numbersOf(board(d("x", "READY")), []).size).toBe(0);
+  });
+  it("por proximidade: a caminho primeiro, cada parada a mais perto da anterior; sem o ponto de algum endereço, não sugere", () => {
+    const at = (id: string, lat: number, status: "ACCEPTED" | "READY" = "READY") => d(id, status, { ask: { accepted: true, cents: null, from: false, store: A, door: { lat, lng: A.lng }, km: 1 } });
+    const b = board(at("longe", -21.76), at("buscar", -21.721, "ACCEPTED"), at("perto", -21.73), at("meio", -21.74));
+    expect(nearOrder(b, [], A)).toEqual(["perto", "meio", "longe", "buscar"]);
+    // do outro lado, a ordem é outra
+    expect(nearOrder(b, [], { lat: -21.77, lng: A.lng })).toEqual(["longe", "meio", "perto", "buscar"]);
+    // já está assim, ou há uma entrega só
+    expect(nearOrder(b, ["perto", "meio", "longe", "buscar"], A)).toBeNull();
+    expect(nearOrder(board(at("x", -21.73)), [], A)).toBeNull();
+    expect(nearOrder(board(at("x", -21.73), d("y", "READY", { ask: null })), [], A)).toBeNull();
   });
   it("no mapa, navegando: o destino de agora marcado e as outras casas com o mesmo número da lista", () => {
     const [yy] = flatten(three);

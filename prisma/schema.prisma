@@ -2104,6 +2104,10 @@ model DeliveryOffer {
   offeredAt  DateTime  @default(now())
   acceptedAt DateTime?
   refusedAt  DateTime?
+  /// quem entrega avisou que chegou na loja para buscar
+  arrivedAt  DateTime?
+  /// a loja avisou que está pronto para buscar; continua valendo se ela trocar a pessoa
+  packedAt   DateTime?
   /// valor desta entrega no combinado do dia (null = diária ou entregador fixo)
   cents      Int?
   lat        Float?

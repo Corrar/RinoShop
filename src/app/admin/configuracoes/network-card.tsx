@@ -29,6 +29,8 @@ export function NetworkCard({ net, cities }: { net: NetworkSettings; cities: { s
   // quem pediu aviso na cidade que passa a receber cadastro é avisado ao salvar
   const was = net.chosen !== "OFF" && !net.signupPaused ? net.cities : [];
   const told = mode === "OFF" || paused ? 0 : open.filter((s) => !was.includes(s)).reduce((n, s) => n + people(s), 0);
+  const { launch } = net;
+  const turningOn = mode === "ON" && net.chosen !== "ON";
   const [label, tone] = TITLE[net.mode];
   return (
     <Card id="motoboys" className="scroll-mt-20">
@@ -67,6 +69,25 @@ export function NetworkCard({ net, cities }: { net: NetworkSettings; cities: { s
                   );
                 })}
               </fieldset>
+              {mode === "ON" && (
+                <div className="grid gap-1.5 rounded-[16px] bg-sunken px-3.5 py-3 text-[13px] leading-snug text-fg">
+                  <b className="text-[13.5px] font-semibold text-ink">Antes de ligar</b>
+                  {launch.draftContract && (
+                    <span className="flex gap-1.5 font-medium text-amber-deep">
+                      <TriangleAlert className="mt-px size-4 shrink-0" aria-hidden /> O contrato ainda é minuta. A tela avisa que ele não vale como contrato até um advogado revisar.
+                    </span>
+                  )}
+                  {!launch.email && (
+                    <span className="flex gap-1.5 font-medium text-amber-deep">
+                      <TriangleAlert className="mt-px size-4 shrink-0" aria-hidden /> O envio de e-mail está desligado. Sem ele, ninguém recebe o código para se cadastrar.
+                    </span>
+                  )}
+                  {!launch.checker && <span>O agente está desligado: todo cadastro espera você conferir.</span>}
+                  <span>{plural(launch.riders, "motoboy aprovado", "motoboys aprovados")}.</span>
+                  <span>{plural(launch.storesReady, "loja liberada", "lojas liberadas")}{launch.storesAsking > 0 && ` e ${plural(launch.storesAsking, "esperando você liberar", "esperando você liberar")}`}.</span>
+                  <span className="text-fg-2">A loja pede a entrada em Motoboys, no painel dela, e entra na hora. Só espera você se houver pendência.</span>
+                </div>
+              )}
               {/* desligada também guarda as cidades: ao ligar de novo, voltam como estavam */}
               {mode === "OFF" && open.map((slug) => <input key={slug} type="hidden" name="cities" value={slug} />)}
               {mode === "OFF" && paused && <input type="hidden" name="signupPaused" value="on" />}
@@ -93,7 +114,7 @@ export function NetworkCard({ net, cities }: { net: NetworkSettings; cities: { s
               )}
               {told > 0 && <p className="-mt-1 text-[12.5px] text-fg-2">Ao salvar, {plural(told, "pessoa que pediu aviso recebe", "pessoas que pediram aviso recebem")} a notícia.</p>}
               <div>
-                <ConfirmSubmit variant="primary" size="md" className="!h-11" confirm={mode === "OFF" && net.chosen !== "OFF" ? "Desligar? Contratos fechados seguem até o fim." : undefined} confirmLabel="Desligar">
+                <ConfirmSubmit variant="primary" size="md" className="!h-11" confirm={mode === "OFF" && net.chosen !== "OFF" ? "Desligar? Contratos fechados seguem até o fim." : turningOn && launch.draftContract ? "O contrato ainda é minuta. Ligar mesmo assim?" : undefined} confirmLabel={mode === "OFF" ? "Desligar" : "Ligar mesmo assim"}>
                   Salvar rede
                 </ConfirmSubmit>
               </div>

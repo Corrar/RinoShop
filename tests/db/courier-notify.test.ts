@@ -512,6 +512,22 @@ describe("a rede abre na cidade", () => {
     expect(toMail(b)).toHaveLength(2);
   });
 
+  it("a rede ligou: quem já está aprovado na cidade é avisado uma vez; os outros, não", async () => {
+    await w.network("ON", ["tres-lagoas"]);
+    const near = async (more: Parameters<typeof w.rider>[0]) => (await w.rider({ citySlug: "tres-lagoas", ...more })).user;
+    const [ok, waiting, far] = [await near({ status: "APPROVED" }), await near({ status: "PENDING" }), await near({ status: "APPROVED", citySlug: "rinopolis" })];
+    const on = () => deliver({ kind: "NETWORK_ON", citySlug: "tres-lagoas" });
+    await on();
+    await on();
+    expect([ok, waiting, far].map((u) => toMail(u).length)).toEqual([1, 0, 0]);
+    expect(toMail(ok)[0].text).toContain("As lojas já podem publicar dias de entrega");
+    // a rede voltou para trás antes de o aviso sair
+    const late = await near({ status: "APPROVED" });
+    await w.network("SIGNUP", ["tres-lagoas"]);
+    await on();
+    expect(toMail(late)).toHaveLength(0);
+  });
+
   it("cidade fechada, cadastros parados ou rede desligada: ninguém é avisado e a lista fica", async () => {
     const a = await w.user("Ana");
     await wait(a, "piacatu");

@@ -40,8 +40,8 @@ async function payOf(client: Pick<Tx, "courierDay">, staffId: string, at: Date):
 export async function offerTo(tx: Tx, { orderId, staffId, before, status }: { orderId: string; staffId: string | null; before: string | null; status: string }, now = new Date()): Promise<void> {
   if (staffId === before && staffId) return;
   // a linha fica quando a loja tira a pessoa: guarda o ponto do endereço, que só é procurado uma vez
-  if (!staffId) return void (await tx.deliveryOffer.updateMany({ where: { orderId }, data: { acceptedAt: null, refusedAt: null } }));
-  const asked = { staffId, offeredAt: now, acceptedAt: status === "READY" ? now : null, refusedAt: null, cents: (await payOf(tx, staffId, now))?.cents ?? null };
+  if (!staffId) return void (await tx.deliveryOffer.updateMany({ where: { orderId }, data: { acceptedAt: null, refusedAt: null, arrivedAt: null } }));
+  const asked = { staffId, offeredAt: now, acceptedAt: status === "READY" ? now : null, refusedAt: null, arrivedAt: null, cents: (await payOf(tx, staffId, now))?.cents ?? null };
   await tx.deliveryOffer.upsert({ where: { orderId }, create: { orderId, ...asked }, update: asked });
 }
 
@@ -76,9 +76,42 @@ export async function refuseDelivery(userId: string, orderId: string, now = new 
     }
     if (o.status !== "ACCEPTED") throw new OfferError("Você já saiu com este pedido. Fale com a loja.");
     await tx.order.update({ where: { id: orderId }, data: { courierId: null } });
-    const said = { staffId: o.courierId, acceptedAt: null, refusedAt: now };
+    const said = { staffId: o.courierId, acceptedAt: null, refusedAt: now, arrivedAt: null };
     await tx.deliveryOffer.upsert({ where: { orderId }, create: { orderId, ...said }, update: said });
     return { first: true };
+  });
+}
+
+/** "Cheguei na loja": vale para todos os pedidos aceitos que a pessoa ainda vai buscar ali. `first`: só o primeiro toque avisa a loja */
+export async function arriveAtStore(userId: string, orderId: string, now = new Date()): Promise<{ first: boolean }> {
+  return db.$transaction(async (tx) => {
+    const at = await tx.order.findFirst({ where: { id: orderId, courier: { userId } }, select: { courierId: true, storeId: true } });
+    if (!at?.courierId) throw new OfferError(NOT_YOURS);
+    // sempre na mesma ordem: dois toques juntos esperam um pelo outro
+    await tx.$queryRaw`SELECT 1 FROM "Order" WHERE "courierId" = ${at.courierId} AND "status" = 'ACCEPTED' ORDER BY "id" FOR UPDATE`;
+    const mine = await tx.order.findMany({
+      where: { storeId: at.storeId, courierId: at.courierId, channel: "APP", mode: "DELIVERY", status: "ACCEPTED", courier: { userId, role: "COURIER", ...workingStaff(now) } },
+      select: { id: true, offer: { select: { staffId: true, acceptedAt: true, arrivedAt: true } } },
+    });
+    if (!mine.some((o) => o.id === orderId)) throw new OfferError("Este pedido já saiu ou não está mais com você.");
+    const ids = mine.filter((o) => o.offer?.staffId === at.courierId && o.offer.acceptedAt && !o.offer.arrivedAt).map((o) => o.id);
+    if (!ids.length) return { first: false };
+    await tx.deliveryOffer.updateMany({ where: { orderId: { in: ids } }, data: { arrivedAt: now } });
+    await tx.order.updateMany({ where: { id: { in: ids } }, data: { updatedAt: new Date() } });
+    return { first: ids.includes(orderId) };
+  });
+}
+
+/** A loja avisa (ou desfaz) que está pronto para buscar. `first`: mudou para pronto agora */
+export async function setPacked(storeId: string, orderId: string, packed: boolean, now = new Date()): Promise<{ first: boolean }> {
+  return db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`;
+    const o = await tx.order.findFirst({ where: { id: orderId, storeId, channel: "APP", mode: "DELIVERY", status: "ACCEPTED" }, select: { courierId: true } });
+    if (!o) throw new OfferError("Este pedido já saiu ou foi encerrado.");
+    if (!o.courierId) throw new OfferError("Escolha quem leva antes de avisar.");
+    const { count } = await tx.deliveryOffer.updateMany({ where: { orderId, staffId: o.courierId, packedAt: packed ? null : { not: null } }, data: { packedAt: packed ? now : null } });
+    if (count) await tx.order.update({ where: { id: orderId }, data: { updatedAt: new Date() } });
+    return { first: packed && count > 0 };
   });
 }
 
@@ -121,10 +154,13 @@ export async function locateOffer(orderId: string): Promise<void> {
 
 /* ------------------------------ o que cada tela recebe ------------------------------ */
 
-export const offerSelect = { staffId: true, offeredAt: true, acceptedAt: true, refusedAt: true, cents: true, lat: true, lng: true } satisfies Prisma.DeliveryOfferSelect;
+export const offerSelect = { staffId: true, offeredAt: true, acceptedAt: true, refusedAt: true, arrivedAt: true, packedAt: true, cents: true, lat: true, lng: true } satisfies Prisma.DeliveryOfferSelect;
 type Row = Prisma.DeliveryOfferGetPayload<{ select: typeof offerSelect }>;
 
 const pointOf = (lat: number | null, lng: number | null): Point | null => (lat === null || lng === null ? null : { lat, lng });
+
+/** só o que é verdade vai para a tela */
+const pickupOf = (r: Pick<Row, "arrivedAt" | "packedAt">): { arrived?: true; packed?: true } => ({ ...(r.arrivedAt && { arrived: true as const }), ...(r.packedAt && { packed: true as const }) });
 
 /** Entregador: só o pedido que está com ele */
 export async function deliveryAsk(status: string, staffId: string, offer: Row | null, at: { latitude: number | null; longitude: number | null }): Promise<DeliveryAsk | null> {
@@ -137,6 +173,7 @@ export async function deliveryAsk(status: string, staffId: string, offer: Row | 
     store,
     door,
     km: store && door && distanceKm(store, door),
+    ...(status === "ACCEPTED" ? pickupOf(offer) : {}),
   };
 }
 
@@ -145,5 +182,5 @@ export function boardOffer(o: { status: string; courierId: string | null; offer:
   if (!o.offer || (o.status !== "ACCEPTED" && o.status !== "READY")) return null;
   if (!o.courierId) return o.offer.refusedAt ? { waiting: false, refusedBy: nameOf(o.offer.staffId) ?? "O entregador" } : null;
   if (o.offer.staffId !== o.courierId) return null;
-  return { waiting: o.status === "ACCEPTED" && !o.offer.acceptedAt, refusedBy: null };
+  return { waiting: o.status === "ACCEPTED" && !o.offer.acceptedAt, refusedBy: null, ...(o.status === "ACCEPTED" ? pickupOf(o.offer) : {}) };
 }

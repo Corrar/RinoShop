@@ -54,8 +54,9 @@ export async function arriving(userId: string, orderId: string, now = new Date()
 /** Liga a posição deste pedido e desliga a dos outros da pessoa, em todas as lojas: um cliente não a vê na casa de outro */
 export async function startShare(userId: string, orderId: string, now = new Date()): Promise<void> {
   await db.$transaction(async (tx) => {
+    // NO KEY: não barra quem está concluindo e registra a entrega (recordRide), que segura o pedido e esperaria a pessoa
     // a pessoa primeiro (a ordem de assignCourier): ligar em dois pedidos juntos passa um de cada vez
-    const staff = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "StoreStaff" WHERE "userId" = ${userId} ORDER BY "id" FOR UPDATE`;
+    const staff = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "StoreStaff" WHERE "userId" = ${userId} ORDER BY "id" FOR NO KEY UPDATE`;
     const others = (await sharing(tx, staff.map((s) => s.id))).filter((id) => id !== orderId);
     await lockOrders(tx, [orderId, ...others]);
     const o = await tx.order.findFirst({ where: mineNow(userId, orderId, now), select: { courierId: true, track: true } });
@@ -82,7 +83,7 @@ const sharing = async (tx: Tx, staffIds: string[], orderId?: string) =>
 export async function stopShare(userId: string, orderId?: string): Promise<void> {
   await db.$transaction(async (tx) => {
     // a mesma trava de startShare: sem ela, um que está sendo ligado agora escaparia
-    const staff = (await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "StoreStaff" WHERE "userId" = ${userId} ORDER BY "id" FOR UPDATE`).map((s) => s.id);
+    const staff = (await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "StoreStaff" WHERE "userId" = ${userId} ORDER BY "id" FOR NO KEY UPDATE`).map((s) => s.id);
     const ids = await sharing(tx, staff, orderId);
     if (!ids.length) return;
     await lockOrders(tx, ids);

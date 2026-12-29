@@ -1,7 +1,7 @@
 import { orderNumber } from "@/lib/constants";
 import type { RiderBoard, RiderStore } from "@/lib/courier/app-deliveries";
 import type { DeliveryAsk } from "@/lib/courier/offer-text";
-import type { Point } from "@/lib/distance";
+import { distanceKm, type Point } from "@/lib/distance";
 import type { Delivery, DoneDelivery } from "@/lib/staff";
 import type { RiderPin } from "../rider-map";
 import type { Stop } from "../nav/nav-map";
@@ -32,6 +32,27 @@ export function moveStop(ids: string[], id: string, by: -1 | 1): string[] {
   return i < 0 || !other ? ids : ids.map((x) => (x === id ? other : x === other ? id : x));
 }
 
+/** As paradas por proximidade, em linha reta: a caminho primeiro, e cada uma é a mais perto da anterior. null = falta o ponto de algum endereço, ou já está assim */
+export function nearOrder(b: RiderBoard, order: string[], from: Point): string[] | null {
+  const now = flatten(b, order).filter((x) => !isReturning(x.d));
+  const door = (x: Row<Delivery>) => x.d.ask?.door ?? null;
+  if (now.length < 2 || !now.every(door)) return null;
+  const ids: string[] = [];
+  let at = from;
+  for (const going of [true, false]) {
+    const left = now.filter((x) => (x.d.status === "READY") === going);
+    // o que ainda vai buscar começa da loja
+    if (!going) at = left[0]?.store.point ?? at;
+    while (left.length) {
+      const next = left.reduce((a, x) => (distanceKm(at, door(x)!) < distanceKm(at, door(a)!) ? x : a));
+      ids.push(next.d.id);
+      at = door(next)!;
+      left.splice(left.indexOf(next), 1);
+    }
+  }
+  return ids.join() === now.map((x) => x.d.id).join() ? null : ids;
+}
+
 /** O número de cada parada, o mesmo na lista e no mapa. Com uma entrega só, nenhum */
 export function numbersOf(b: RiderBoard, order: string[]): Map<string, number> {
   const all = flatten(b, order);
@@ -42,7 +63,7 @@ export function numbersOf(b: RiderBoard, order: string[]): Map<string, number> {
 export const placeOf = ({ d, store }: Row<Delivery>): { kind: "store" | "door"; title: string } => (d.status === "READY" && !isReturning(d) ? { kind: "door", title: d.address } : { kind: "store", title: store.name });
 
 export type Step = { does: "arrive" | "advance" | "code"; label: string };
-/** O botão grande de quem está navegando. "arrive" muda só a tela: ninguém é avisado, e sair sem tocar nele também vale na lista */
+/** O botão grande de quem está navegando. "arrive" avisa a loja; sair sem tocar nele também vale na lista */
 export function stepOf(d: Delivery, arrived: boolean): Step | null {
   // voltando com o pedido: quem encerra é a loja
   if (isReturning(d)) return null;

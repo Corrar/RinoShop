@@ -14,6 +14,10 @@ export type DeliveryAsk = {
   door: Point | null;
   /** km em linha reta entre a loja e o endereço */
   km: number | null;
+  /** a pessoa avisou que chegou na loja */
+  arrived?: true;
+  /** a loja avisou que está pronto para buscar */
+  packed?: true;
 };
 /** O que a loja vê no quadro. refusedBy: quem disse que não pode (o pedido voltou a ficar sem entregador) */
-export type BoardOffer = { waiting: boolean; refusedBy: string | null };
+export type BoardOffer = { waiting: boolean; refusedBy: string | null; arrived?: true; packed?: true };

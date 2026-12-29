@@ -72,6 +72,8 @@ describe("sem entrega", () => {
     const idle = html(board([shop("a")]));
     expect(idle).toContain("Quando a loja te passar um pedido, ele aparece aqui");
     expect(idle).not.toMatch(/procurando/i);
+    expect(html(board([]))).toContain("Você não entrega para nenhuma loja hoje");
+    expect(html(board([], [day("SETTLE")]))).not.toContain("nenhuma loja hoje");
     expect(html(board([], [day("ARRIVED")]))).toContain("Seu acesso às entregas começa depois que a loja confere você na porta");
     const away = html(board([]));
     expect(away).toContain("Você não entrega para nenhuma loja hoje");
@@ -180,6 +182,21 @@ describe("qual pedido está no mapa", () => {
   it("com mais de um pedido, os outros têm Ver no mapa", () => {
     expect(html(b).match(/Ver no mapa/g)).toHaveLength(2);
     expect(html(board([shop("a", [fresh("n1", 5)])]))).not.toContain("Ver no mapa");
+  });
+});
+
+describe("uma parada aberta por vez", () => {
+  const rows = (b: RiderBoard, openId: string | null = null) => [...html(b, openId).matchAll(/aria-label="Abrir a parada (\d+), entrega #0*(\d+): [^"]*\. ([^".]+)"/g)].map((m) => [m[1], m[2], m[3]]);
+  it("as outras ficam numa linha com a situação; o aviso abre a dele", () => {
+    expect(rows(two)).toEqual([["2", "3", "A caminho"], ["3", "1", "Buscar na loja"]]);
+    expect(rows(two, "a1").map((r) => r[1])).toEqual(["2", "3"]);
+    expect(rows(board([shop("a", [delivery("a1", 1, "READY")])]))).toEqual([]);
+  });
+  it("recolhida ainda conta o que pede atenção", () => {
+    const back = { ...delivery("z", 9, "READY"), fail: { state: "RETURN", reason: "OTHER", note: null } } as unknown as Shop["open"][number];
+    const packed = { ...delivery("p", 8, "ACCEPTED"), ask: ask({ accepted: true, packed: true }) } as Shop["open"][number];
+    const notes = rows(board([shop("a", [delivery("a", 1, "READY"), back, packed])])).map((r) => r[2]);
+    expect(notes).toEqual(expect.arrayContaining(["Voltar para a loja", "Pronto para buscar"]));
   });
 });
 

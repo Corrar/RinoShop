@@ -6,6 +6,7 @@ import { emergencyContactAction } from "@/app/motoboy/cash-actions";
 import { softButton } from "@/components/motoboy/ui";
 import { Window } from "@/components/painel/addons/window";
 import { WhatsAppIcon } from "@/components/site/icons";
+import { tile } from "@/components/motoboy-app/deliveries/tile";
 import { cn, whatsappLink } from "@/lib/utils";
 
 const NUMBERS = [
@@ -16,11 +17,11 @@ const NUMBERS = [
 const row = "flex min-h-16 items-center gap-3 rounded-[18px] border-[1.5px] border-line-2 bg-card px-4 py-2 text-ink";
 
 /** Os números abrem o telefone e não dependem de internet. O Vitraa não chama socorro por ninguém */
-export function EmergencyButton({ className }: { className?: string }) {
+export function EmergencyButton({ className, small }: { className?: string; /** atalho do Início, ao lado dos outros */ small?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={cn(softButton, "w-full text-danger-deep!", className)}>
+      <button type="button" onClick={() => setOpen(true)} className={small ? cn(tile, "text-danger-deep", className) : cn(softButton, "w-full text-danger-deep!", className)}>
         <ShieldAlert className="size-4 shrink-0" aria-hidden /> Emergência
       </button>
       {open && <EmergencyWindow onClose={() => setOpen(false)} />}

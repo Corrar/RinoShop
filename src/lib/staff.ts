@@ -139,7 +139,7 @@ export async function acceptInvite(token: string, userId: string): Promise<strin
       return;
     }
     // a linha dela também é travada: o acesso pela rede de motoboys pode estar sendo aberto agora
-    await tx.$queryRaw`SELECT 1 FROM "StoreStaff" WHERE "id" = ${before.id} FOR UPDATE`;
+    await tx.$queryRaw`SELECT 1 FROM "StoreStaff" WHERE "id" = ${before.id} FOR NO KEY UPDATE`;
     if (await tx.storeStaff.count({ where: { id: before.id, ...activeStaff() } })) throw new StaffError("Você já faz parte da equipe desta loja.");
     if (!(await tx.storeStaff.deleteMany({ where: valid })).count) throw new StaffError(used);
     await tx.storeStaff.update({
@@ -252,7 +252,7 @@ export async function assignCourier(storeId: string, orderId: string, courierId:
   await db.$transaction(async (tx) => {
     if (courierId) {
       // trava a pessoa e só depois confere: se o acesso dela está sendo cortado agora, este pedido espera e é recusado
-      await tx.$queryRaw`SELECT 1 FROM "StoreStaff" WHERE "id" = ${courierId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT 1 FROM "StoreStaff" WHERE "id" = ${courierId} FOR NO KEY UPDATE`;
       if (!(await tx.storeStaff.count({ where: { id: courierId, storeId, role: "COURIER", userId: { not: null }, ...activeStaff() } })))
         throw new OrderError("Este entregador não está mais na equipe.");
     }

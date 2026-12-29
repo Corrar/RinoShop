@@ -2,10 +2,10 @@
 
 import { after } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { OfferError, acceptDelivery, refuseDelivery } from "@/lib/courier/offer";
+import { OfferError, acceptDelivery, arriveAtStore, refuseDelivery } from "@/lib/courier/offer";
 import { orderIdSchema } from "@/lib/order-id";
 import { revalidatePath } from "@/lib/public-cache";
-import { notifyRefused } from "@/lib/push";
+import { notifyAtStore, notifyRefused } from "@/lib/push";
 import { rateLimit, waitText } from "@/lib/rate-limit";
 
 /* Pedido novo: aceitar ou "não posso". A permissão sai do pedido no banco: só quem está com ele agora. */
@@ -42,5 +42,14 @@ export async function refuseDeliveryAction(orderId: unknown): Promise<Result> {
     const { first } = await refuseDelivery(userId, id);
     if (first) after(() => notifyRefused(id));
     return "Avisamos a loja. Ela escolhe outra pessoa.";
+  });
+}
+
+/** "Cheguei na loja": a loja recebe o aviso */
+export async function arrivedAtStoreAction(orderId: unknown): Promise<Result> {
+  return run(orderId, async (userId, id) => {
+    const { first } = await arriveAtStore(userId, id);
+    if (first) after(() => notifyAtStore(id));
+    return "Avisamos a loja que você chegou.";
   });
 }

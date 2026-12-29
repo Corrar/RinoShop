@@ -254,6 +254,22 @@ async function cityOpen(slug: string) {
   }
 }
 
+/** As lojas da cidade já podem contratar: quem está aprovado nela fica sabendo, uma vez. Sem prometer trabalho */
+async function networkOn(slug: string) {
+  const city = servedCityBySlug(slug);
+  if (!city) return;
+  const riders = await db.courierProfile.findMany({ where: { citySlug: slug, status: "APPROVED" }, orderBy: { id: "asc" }, select: { user: PERSON } });
+  const mailer = pacedMailer();
+  const n: Notice = { title: `Rede de motoboys aberta em ${city.name}`, body: "As lojas já podem publicar dias de entrega. Quando houver, aparecem em Trabalhos, e você escolhe. Deixe os avisos ligados.", url: APP.jobs.href, button: "Ver trabalhos" };
+  for (const [i, r] of riders.entries()) {
+    if (i % JOB_BATCH === 0) {
+      const net = await network(db);
+      if (net.mode !== "ON" || !net.cities.includes(slug)) return;
+    }
+    await tell(r.user, "COURIER", `rede-${slug}`, n, { mailer }).catch((e) => warn("rede ligada", e));
+  }
+}
+
 /* ---------- vaga ---------- */
 
 const JOB_PEOPLE_MAX = 200;
@@ -545,6 +561,8 @@ export async function deliver(e: NetworkEvent, now = new Date()): Promise<void> 
       return corrected(e.profileId);
     case "CITY_OPEN":
       return cityOpen(e.citySlug);
+    case "NETWORK_ON":
+      return networkOn(e.citySlug);
     case "PIX_CHANGED": {
       const p = await findProfile(e.profileId);
       if (!p?.pixChangedAt) return;
