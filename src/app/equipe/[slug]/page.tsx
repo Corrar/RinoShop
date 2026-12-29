@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { requireDayDesk } from "@/lib/courier/gate";
+import { deskCash } from "@/lib/courier/rides";
 import { deskDays, doorView } from "@/lib/courier/queries-store";
 import { getBoardOrder, getOrderBoard } from "@/lib/orders";
 import { getEnrollmentDesk } from "@/lib/enrollments";
@@ -15,6 +16,7 @@ import { printStore } from "@/lib/printer/store";
 import { OpenNotice, openNotice } from "@/components/painel/board-open";
 import { OrderBoard } from "@/components/painel/order-board";
 import { DoorCheck } from "@/components/painel/courier/door-check";
+import { CashDesk } from "@/components/painel/courier/cash-desk";
 import { DoorStrip } from "@/components/painel/courier/door-strip";
 import { DeliveryList } from "@/components/equipe/delivery-list";
 import { LeaveButton } from "@/components/equipe/leave-button";
@@ -66,8 +68,8 @@ export default async function TeamStorePage(props: PageProps<"/equipe/[slug]">) 
   }
 
   const now = new Date();
-  const [orders, pushKey, couriers, quotes, desk, enrollments, enrollTab] = await Promise.all([
-    getOrderBoard(store.id), pushPublicKey(), listCouriers(store.id, now), getQuoteDesk(store.id), deskDays(store.id, now), getEnrollmentDesk(store.id), enrollmentTab(store.id),
+  const [orders, pushKey, couriers, quotes, desk, enrollments, enrollTab, cash] = await Promise.all([
+    getOrderBoard(store.id), pushPublicKey(), listCouriers(store.id, now), getQuoteDesk(store.id), deskDays(store.id, now), getEnrollmentDesk(store.id), enrollmentTab(store.id), deskCash(store.id, now),
   ]);
   const openInList = !openId || orders.some((o) => o.id === openId);
   const found = openInList ? null : await getBoardOrder(store.id, openId);
@@ -79,6 +81,7 @@ export default async function TeamStorePage(props: PageProps<"/equipe/[slug]">) 
       <TeamTabs slug={store.slug} active="pedidos" newCount={orders.filter((o) => o.status === "NEW").length} newQuotes={quotes.newQuotes} enrollments={enrollTab} />
       <AutoPrint slug={store.slug} {...print} team={store.slug} />
       <DoorStrip days={desk} slug={store.slug} className="mb-5" />
+      <CashDesk people={cash} className="mb-5" />
       {notice && (
         <div className="mb-5">
           <OpenNotice kind={notice} number={found?.number ?? null} history={false} />

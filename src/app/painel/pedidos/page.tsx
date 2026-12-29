@@ -12,7 +12,9 @@ import { OrdersHeader } from "@/components/painel/orders-tabs";
 import { OpenNotice, openNotice } from "@/components/painel/board-open";
 import { OrderBoard } from "@/components/painel/order-board";
 import { listCouriers } from "@/lib/staff";
+import { deskCash } from "@/lib/courier/rides";
 import { deskDays } from "@/lib/courier/queries-store";
+import { CashDesk } from "@/components/painel/courier/cash-desk";
 import { DoorStrip } from "@/components/painel/courier/door-strip";
 import { storeCanHire } from "@/lib/courier/gate";
 import Link from "next/link";
@@ -29,8 +31,8 @@ export default async function PainelPedidosPage(props: { searchParams: Promise<R
   const startTab = (["NEW", "ACCEPTED", "READY"] as const).find((s) => s === sp.aba);
   const now = new Date();
   const tz = storeZone(store.state);
-  const [orders, pushKey, gcal, couriers, quotes, hire, desk, enrollments, enrollTab] = await Promise.all([
-    getOrderBoard(store.id), pushPublicKey(), googleCalendarStatus(store.id), listCouriers(store.id, now), getQuoteDesk(store.id), storeCanHire(store.id, now), deskDays(store.id, now), getEnrollmentDesk(store.id), enrollmentTab(store.id),
+  const [orders, pushKey, gcal, couriers, quotes, hire, desk, enrollments, enrollTab, cash] = await Promise.all([
+    getOrderBoard(store.id), pushPublicKey(), googleCalendarStatus(store.id), listCouriers(store.id, now), getQuoteDesk(store.id), storeCanHire(store.id, now), deskDays(store.id, now), getEnrollmentDesk(store.id), enrollmentTab(store.id), deskCash(store.id, now),
   ]);
   const newCount = orders.filter((o) => o.status === "NEW").length;
   // só quem já está na porta: o resto do dia fica em Motoboys
@@ -44,6 +46,7 @@ export default async function PainelPedidosPage(props: { searchParams: Promise<R
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
       <OrdersHeader active="ao-vivo" newCount={newCount} newQuotes={quotes.newQuotes} enrollments={enrollTab} />
       <DoorStrip days={atDoor} />
+      <CashDesk people={cash} className="empty:hidden" />
       {/* Google Agenda parou de receber: o lojista precisa saber aqui, onde ele trabalha, e não só nas configurações */}
       {gcal && (gcal.needsReconnect || gcal.failing) && (
         <p role="status" className="rounded-[18px] bg-amber/15 px-4 py-3 text-[13.5px] leading-snug text-fg">

@@ -8,7 +8,7 @@ import { getSettings } from "@/lib/settings";
 import { SUPPORT_INBOX } from "@/lib/support-inbox/resend";
 
 /** Atualize quando o texto desta página mudar */
-const UPDATED = "28 de dezembro de 2026";
+const UPDATED = "29 de dezembro de 2026";
 /** prazo para atender o pedido feito por e-mail (o mesmo da LGPD para responder ao titular) */
 const DEADLINE_DAYS = 15;
 

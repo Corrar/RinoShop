@@ -20,7 +20,7 @@ const TONE: Record<string, Tone> = { APPROVED: "good", PENDING: "wait", FIX: "wa
 /** por que os dados não mudam agora; quem está em rascunho ou correção tem o botão na situação */
 const LOCKED: Record<string, string> = { PENDING: "Dá para mudar depois da resposta.", PAUSED: "Dá para mudar quando a pausa acabar." };
 const EMERGENCY = {
-  SAVED: "Guardado. Vai nos próximos contratos que você fechar.",
+  SAVED: "Guardado. Aparece para você em Emergência e vai nos próximos contratos que você fechar.",
   NONE: "Você não informou. Vai no contrato, para o caso de acidente.",
   NOT_ASKED: "Informe agora ou quando aceitar o primeiro trabalho.",
 } as const;

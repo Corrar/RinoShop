@@ -11,6 +11,7 @@ import { boardHandoff, boardHandoffSelect, closeHandoff, openHandoff, type Confi
 import type { BoardHandoff } from "./handoff-text";
 import { closeTrack, orderTrackView, trackSelect } from "./track";
 import { boardOffer, closeOffer, leftWithOrder, offerSelect } from "./courier/offer";
+import { recordRide } from "./courier/rides";
 import { GO_BACK, boardFail, closeFail, customerFail, failSelect } from "./delivery-fail";
 import type { BoardFail } from "./delivery-fail-text";
 import type { BoardOffer } from "./courier/offer-text";
@@ -1600,6 +1601,7 @@ export async function advanceOrder(
       }
     } else {
       if (by) await closeHandoff(tx, orderId, by);
+      await recordRide(tx, orderId);
       await closeTrack(tx, { orderId });
       await closeOffer(tx, { orderId });
       await closeFail(tx, { orderId });

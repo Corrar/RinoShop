@@ -2,13 +2,16 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Banknote, ChevronLeft, ChevronRight, CircleAlert, Fuel, Lock, Plus, ReceiptText, Wallet, Wrench } from "lucide-react";
+import { Banknote, Bike, ChevronLeft, ChevronRight, CircleAlert, FileDown, Fuel, Lock, Plus, ReceiptText, Wallet, Wrench } from "lucide-react";
 import { card, Empty, GroupLabel, inkButton, Note, softButton, Tag, textButton, upper } from "@/components/motoboy/ui";
 import { GlassTabs } from "@/components/ui/glass";
 import { addDays, ENTRY_KINDS, PERIOD_LABEL, PERIODS, STORE_SAYS_PAID, type DueLine, type EarningLine, type EarningsView, type EntryKind, type Period } from "@/lib/courier/earnings-text";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { list, Row } from "@/components/motoboy-app/profile/rows";
+import { toast } from "@/components/ui/toast";
 import { EntryWindow, type EntryStart } from "./entry-window";
+import { sendMonthFile } from "./month-file";
 import { periodHref } from "./links";
 
 const STEP: Record<Period, { prev: string; next: string }> = {
@@ -29,7 +32,7 @@ const minusOf = (cents: number) => `−\u00a0${money(cents)}`;
 const dealHref = (id: string) => `/motoboy/trabalhos/combinado/${id}`;
 
 /** `network`: tem cadastro na rede. O entregador fixo da loja não tem, e só vê o que ele mesmo anota */
-export function EarningsScreen({ view: v, network }: { view: EarningsView; network: boolean }) {
+export function EarningsScreen({ view: v, network, cashCents = 0 }: { view: EarningsView; network: boolean; /** dinheiro das entregas que ainda vai para a loja */ cashCents?: number }) {
   const [open, setOpen] = useState<EntryStart | null>(null);
   const { from, to, prev, next, label } = v.range;
   const now = from <= v.today && v.today <= to;
@@ -78,6 +81,17 @@ export function EarningsScreen({ view: v, network }: { view: EarningsView; netwo
           Anotar ganho por fora
         </button>
       </div>
+
+      <div className={list}>
+        <Row href="/motoboy/dinheiro" icon={<Banknote />} title="Dinheiro das entregas" hint={cashCents > 0 ? `${money(cashCents)} com você para levar à loja` : "O que você recebe do cliente e leva à loja"} />
+        <Row href="/motoboy/historico" icon={<Bike />} title="Entregas feitas" hint="Mês a mês, de todas as lojas" />
+      </div>
+
+      {v.period === "mes" && days.length > 0 && (
+        <button type="button" onClick={() => void sendMonthFile(v).then((r) => r === "saved" && toast.success("Planilha baixada."))} className={cn(softButton, "w-full")}>
+          <FileDown className="size-4 shrink-0" aria-hidden /> Baixar a planilha do mês
+        </button>
+      )}
 
       {days.length === 0 && (
         <Empty icon={<Wallet />} title={`Nada ${v.period === "dia" ? "neste dia" : v.period === "semana" ? "nesta semana" : "neste mês"}.`}>

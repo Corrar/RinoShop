@@ -250,6 +250,33 @@ export async function notifyRefused(orderId: string) {
 
 const failSelect = { reason: true, note: true, tries: true, answer: true } as const;
 
+/** Quem entrega disse que levou o dinheiro: a loja confere. Sem o valor na tela bloqueada. Nunca lança */
+export async function notifyCashSaid(dropId: string) {
+  try {
+    const d = await db.cashDrop.findFirst({ where: { id: dropId, answeredAt: null }, select: { staff: { select: { storeId: true, name: true } } } });
+    if (d) await sendPushToDesk(d.staff.storeId, { title: "Confira o dinheiro das entregas", body: `${d.staff.name} marcou que entregou o dinheiro à loja. Confira e responda.`, url: "/painel/pedidos#dinheiro", tag: `rinoshop-dinheiro-${dropId}` });
+  } catch (e) {
+    console.error("push: dinheiro das entregas", e);
+  }
+}
+
+/** A loja respondeu, ou marcou direto que recebeu. Nunca lança */
+export async function notifyCashAnswer(dropId: string) {
+  try {
+    const d = await db.cashDrop.findFirst({ where: { id: dropId, answeredAt: { not: null } }, select: { okAt: true, staff: { select: { userId: true, store: { select: { name: true } } } } } });
+    if (!d?.staff.userId) return;
+    await sendPushToUser(d.staff.userId, {
+      title: d.okAt ? "Dinheiro conferido" : "A loja contou outro valor",
+      body: d.okAt ? `${d.staff.store.name} confirmou que recebeu o dinheiro.` : `Fale com ${d.staff.store.name} e confira juntos.`,
+      url: "/motoboy/dinheiro",
+      tag: `rinoshop-dinheiro-${dropId}`,
+      quiet: Boolean(d.okAt),
+    });
+  } catch (e) {
+    console.error("push: resposta do dinheiro", e);
+  }
+}
+
 /** Quem entrega não conseguiu: a loja decide o que fazer, e o cliente sabe se pode ajudar. Nunca lança */
 export async function notifyFailed(orderId: string) {
   try {

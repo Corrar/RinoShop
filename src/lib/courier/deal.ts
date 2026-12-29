@@ -655,3 +655,12 @@ export async function saveEmergency(userId: string, input: unknown): Promise<Res
   const { count } = await db.courierProfile.updateMany({ where: { userId }, data: { emergencySealed: sealContact(r.data) } });
   return count ? { ok: true, message: input ? "Contato guardado." : "Contato apagado." } : fail("Cadastro não encontrado.", "NOT_FOUND");
 }
+
+/** O contato guardado, para a própria pessoa na janela de emergência. Quem mostra a outra pessoa é o contrato, nunca isto */
+export async function myEmergencyContact(userId: string): Promise<{ name: string; phone: string } | null> {
+  const p = await db.courierProfile.findUnique({ where: { userId }, select: { emergencySealed: true } });
+  const text = open(p?.emergencySealed, SEALED.emergency);
+  const cut = text?.lastIndexOf(", ") ?? -1;
+  const phone = text && cut > 0 ? text.slice(cut + 2).replace(/\D/g, "") : "";
+  return text && phone ? { name: text.slice(0, cut), phone } : null;
+}
