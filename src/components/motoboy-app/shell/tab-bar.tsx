@@ -6,7 +6,7 @@ import { useState } from "react";
 import { CalendarDays, House, UserRound, Wallet } from "lucide-react";
 import { GlassPill, useGlassPill } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
-import { riderTab, type RiderTab } from "./tabs";
+import { EXAMPLE, isExample, riderTab, type RiderTab } from "./tabs";
 
 const TABS: { key: RiderTab; label: string; Icon: typeof House }[] = [
   { key: "entregas", label: "Início", Icon: House },
@@ -35,7 +35,7 @@ export function RiderTabBar() {
             return (
               <Link
                 key={key}
-                href={`/motoboy/${key}`}
+                href={`${isExample(path) ? EXAMPLE : "/motoboy"}/${key}`}
                 draggable={false}
                 data-glass={key}
                 data-on={on}

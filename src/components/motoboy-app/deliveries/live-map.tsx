@@ -29,12 +29,12 @@ export const ISSUE: Record<NonNullable<LocatorState["issue"]>, string> = {
   rough: "A localização está imprecisa. Ligue o “Local exato” ou vá para um lugar aberto.",
 };
 
-export function LiveMap({ router, ways, focus, pins, ride, center, top, bottom, children }: { router: Router; /** a rota está ligada no servidor */ ways: boolean; focus: Focus | null; pins: RiderPin[]; /** navegando: os pontos, com o destino de agora marcado; null = na lista */ ride: Stop[] | null; center: Point; top: number; bottom: number; children: (button: ReactNode) => ReactNode }) {
+export function LiveMap({ still, router, ways, focus, pins, ride, center, top, bottom, children }: { /** não procura a posição */ still?: boolean; router: Router; /** a rota está ligada no servidor */ ways: boolean; focus: Focus | null; pins: RiderPin[]; /** navegando: os pontos, com o destino de agora marcado; null = na lista */ ride: Stop[] | null; center: Point; top: number; bottom: number; children: (button: ReactNode) => ReactNode }) {
   const locator = riderLocator;
   const told = useLocalStore(toldStore);
   const raw = useSyncExternalStore(locator.subscribe, locator.get, () => CHECKING);
   const me = usable(raw, ways, told);
-  useEffect(() => locator.open(), [locator]);
+  useEffect(() => (still ? undefined : locator.open()), [locator, still]);
   useEffect(() => {
     const wake = () => router.wake();
     document.addEventListener("visibilitychange", wake);

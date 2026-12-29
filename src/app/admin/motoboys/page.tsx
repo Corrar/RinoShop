@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { CourierStatus } from "@prisma/client";
-import { Bike, Bot, ChevronRight, Search, Store } from "lucide-react";
+import { Bike, Bot, ChevronRight, Search, Smartphone, Store } from "lucide-react";
 import { Kpi, Pager, Meter, qs, sp } from "@/components/admin/bits";
 import { QueueLive } from "@/components/admin/courier/live";
 import { CaseItem, CheckItem, ClashItem, Group, OpenRow, StoreItem } from "@/components/admin/courier/rows";
@@ -44,11 +44,16 @@ export default async function CouriersPage({ searchParams }: { searchParams: Pro
         emoji="🛵"
         title="Motoboys"
         actions={
-          <Link href="/admin/configuracoes#motoboys" className="press inline-flex h-11 items-center gap-2 rounded-full bg-card px-4 text-[13px] font-semibold text-ink shadow-float">
-            <Badge tone={tone}>{mode}</Badge>
-            {net.signupPaused && net.mode !== "OFF" ? "Cadastros pausados" : "Ajustar"}
-            <ChevronRight className="size-4 text-fg-3" aria-hidden />
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/motoboy/exemplo/entregas" className="press inline-flex h-11 items-center gap-2 rounded-full bg-card px-4 text-[13px] font-semibold text-ink shadow-float">
+              <Smartphone className="size-4" aria-hidden /> Ver o app do motoboy
+            </Link>
+            <Link href="/admin/configuracoes#motoboys" className="press inline-flex h-11 items-center gap-2 rounded-full bg-card px-4 text-[13px] font-semibold text-ink shadow-float">
+              <Badge tone={tone}>{mode}</Badge>
+              {net.signupPaused && net.mode !== "OFF" ? "Cadastros pausados" : "Ajustar"}
+              <ChevronRight className="size-4 text-fg-3" aria-hidden />
+            </Link>
+          </div>
         }
       />
       <UnderlineTabs items={TABS.map(([key, label]) => ({ label, href: `/admin/motoboys${qs({ aba: key })}`, active: key === tab, count: key === "" ? waiting : undefined }))} />
