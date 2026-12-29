@@ -1,14 +1,16 @@
 import { isGoods } from "@/components/painel/charge/form";
-import { MAX_OPTION_CHOICES, MAX_PACK_UNITS } from "@/lib/cart";
+import { MAX_OPTION_CHOICES, MAX_OPTION_GROUPS, MAX_PACK_UNITS } from "@/lib/cart";
+import { parseBuild } from "@/lib/build";
 import { CHARGE_MODES, type ChargeTrade } from "@/lib/charge-mode";
 import { MAX_MONEY_CENTS } from "@/lib/format";
-import { completeFix, fixProduct, optionAsks, optionKeys, optionsPriced, packKey, type FixData, type FixRow, type ItemAnswers, type ItemAsk, type ItemFix } from "@/lib/item-check/types";
+import { completeFix, fixProduct, isMoreAsk, moreKey, optionAsks, optionKeys, optionsPriced, packKey, type FixData, type FixRow, type ItemAnswers, type ItemAsk, type ItemFix, type MoreGroup } from "@/lib/item-check/types";
 import { LEAD_DAYS_MAX } from "@/lib/made-to-order";
 import { MEASURE_UNITS } from "@/lib/measure";
 import { SECTION_MAX } from "@/lib/menu-order";
 import { PRODUCT_DESCRIPTION_MAX, cleanMultiline } from "@/lib/multiline";
 import { cleanDuration } from "@/lib/service-questions";
 import { plain } from "@/lib/item-check/suggest";
+import { moreAsks } from "./builds";
 import type { GuidePick } from "./types";
 import { MEDICINE_NAME, isMedicine } from "./words";
 
@@ -96,6 +98,36 @@ export function readFix(raw: unknown, trade: ChargeTrade): ItemFix | null {
     const each = can && !priced && raw.flavors.each === true;
     fix.flavors = { title, items: priced || each ? items : items.map(({ name }) => ({ name })), max: priced || each ? 1 : raw.flavors.max, ...(each ? { each } : {}) };
   }
+  // null = item comum; nos outros jeitos de cobrar não há o que montar
+  if (raw.build != null && (mode === "fixed" || mode === "from")) {
+    const build = parseBuild(raw.build);
+    if (!build) return null;
+    fix.build = build;
+    if (raw.more !== undefined) {
+      const more = every(
+        raw.more,
+        MAX_OPTION_GROUPS - 1,
+        (g): MoreGroup | null => {
+          const title = short(g.title, 40);
+          const items = every(
+            g.items,
+            MAX_OPTION_CHOICES,
+            (i) => {
+              const name = short(i.name, 60);
+              return name && (i.price === undefined || i.price === 0 || isPrice(i.price)) ? { name, ...(g.paid === true && i.price !== undefined ? { price: i.price as number } : {}) } : null;
+            },
+            (i) => fold(i.name),
+          );
+          // adicional pago com um nome sem preço: a tela pergunta a lista de novo, para nada sair de graça
+          const ready = items && (g.paid !== true || items.every((i) => i.price != null)) ? items : [];
+          return title && items && between(g.max, 1, MAX_OPTION_CHOICES) ? { title, items: ready, max: g.max, ...(g.paid === true ? { paid: true as const } : {}) } : null;
+        },
+        (g) => fold(g.title),
+      );
+      if (!more) return null;
+      if (more.length) fix.more = more;
+    }
+  }
   return fix;
 }
 
@@ -110,6 +142,7 @@ function needed(fix: ItemFix, asks: readonly ItemAsk[]): ItemAsk[] {
     ...(fix.mode !== "qty" && fix.mode !== "quote" && fix.price == null && !each && !optionsPriced(fix) ? [PRICE_ASK] : []),
     ...(each ? optionAsks(fix).filter((a) => a.value == null) : []),
     ...(fix.flavors && !fix.flavors.items.length ? [NAMES_ASK] : []),
+    ...moreAsks(fix),
     // quantidade que a tela disse que pode ficar em branco pode mesmo: sem preço, ela não entra
     ...(fix.packs ?? []).filter((p) => p.price == null && !sent(packKey(p.units))).map((p): ItemAsk => ({ key: packKey(p.units), label: "Qual é o preço?", kind: "money", required: true })),
   ];
@@ -126,10 +159,10 @@ export function readPick(raw: unknown, trade: ChargeTrade): GuidePick | null {
   const text = cleanMultiline(description.replace(/[^\P{Cc}\n]|\p{Cf}|\p{Cs}/gu, " "));
   if (text.length > PRODUCT_DESCRIPTION_MAX || line(section).length > SECTION_MAX) return null;
 
-  const keys = new Map<string, ItemAsk["kind"]>([...(fix.mode === "qty" ? [] : [["price", "money"] as const]), ...(fix.flavors ? [["flavors", "names"] as const] : []), ...(fix.flavors?.each ? optionKeys(fix).map((k) => [k, "money"] as const) : []), ...(fix.packs ?? []).map((p) => [packKey(p.units), "money"] as const)]);
+  const keys = new Map<string, ItemAsk["kind"]>([...(fix.mode === "qty" ? [] : [["price", "money"] as const]), ...(fix.flavors ? [["flavors", "names"] as const] : []), ...(fix.flavors?.each ? optionKeys(fix).map((k) => [k, "money"] as const) : []), ...(fix.packs ?? []).map((p) => [packKey(p.units), "money"] as const), ...(fix.more ?? []).map((_, n) => [moreKey(n), "names"] as const)]);
   const asks = every(
     raw.asks ?? [],
-    MAX_PACKS + 2 + MAX_OPTION_CHOICES,
+    MAX_PACKS + 2 + MAX_OPTION_CHOICES + MAX_OPTION_GROUPS,
     (a): ItemAsk | null => {
       const kind = typeof a.key === "string" ? keys.get(a.key) : undefined;
       if (!kind || a.kind !== kind || (a.value !== undefined && !isPrice(a.value))) return null;
@@ -177,17 +210,18 @@ export function pickProduct(pick: GuidePick, trade: ChargeTrade, { pharmacy = fa
   if (name.length < 2) errors.name = "Dê um nome para este item.";
   else if (name.length > MAX_NAME) errors.name = `Use no máximo ${MAX_NAME} letras.`;
   else if (isMedicine(plain(name), pharmacy)) errors.name = MEDICINE_NAME;
-  const answers = Object.fromEntries(Object.entries(pick.answers).map(([k, v]) => [k, k === "flavors" ? lastAnd(v) : v]));
+  const answers = Object.fromEntries(Object.entries(pick.answers).map(([k, v]) => [k, k === "flavors" || isMoreAsk({ key: k }) ? lastAnd(v) : v]));
   const done = completeFix(fix, needed(fix, pick.asks), answers);
   if (!done.ok) Object.assign(errors, done.errors);
   if (!done.ok || errors.name) return { ok: false, errors };
 
   // o corte dos nomes digitados pode parar no meio de um emoji; remédio na lista de escolha também não entra
   const ready: ItemFix = done.fix.flavors ? { ...done.fix, flavors: { ...done.fix.flavors, items: done.fix.flavors.items.map((i) => ({ ...i, name: line(i.name) })).filter((i) => i.name) } } : done.fix;
-  if (ready.flavors?.items.some((i) => isMedicine(plain(i.name)))) return { ok: false, errors: { name: MEDICINE_NAME } };
+  if (ready.more) ready.more = ready.more.map((g) => ({ ...g, items: g.items.map((i) => ({ ...i, name: line(i.name) })).filter((i) => i.name) }));
+  if ([...(ready.flavors?.items ?? []), ...(ready.more ?? []).flatMap((g) => g.items)].some((i) => isMedicine(plain(i.name)))) return { ok: false, errors: { name: MEDICINE_NAME } };
 
   const goods = isGoods(trade);
-  const row: FixRow = { ...EMPTY, name, leadTimeDays: goods ? pick.leadDays : null };
+  const row: FixRow = { ...EMPTY, name, description, leadTimeDays: goods ? pick.leadDays : null };
   const made = fixProduct(row, ready, trade);
   if (!made.ok) return { ok: false, errors: { [fix.packs?.length ? packKey(fix.packs[0].units) : "price"]: made.message } };
   // por hora ou diária, o tempo é o que o cliente pede

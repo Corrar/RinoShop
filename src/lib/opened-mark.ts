@@ -16,7 +16,7 @@ type Row = Record<string, unknown>;
 const PRODUCT = {
   name: "nome", description: "descrição", imageUrl: "foto",
   price: "preço", promoPrice: "promoção", priceType: "jeito de cobrar", measure: "jeito de cobrar", course: "jeito de cobrar",
-  options: "opções", comboItems: "combo", questions: "perguntas", saleHours: "horário de venda", leadTimeDays: "prazo da encomenda",
+  options: "opções", build: "quantos vêm", comboItems: "combo", questions: "perguntas", saleHours: "horário de venda", leadTimeDays: "prazo da encomenda",
   serves: "quantas pessoas serve", durationMin: "duração", returnDays: "hora de voltar",
   section: "seção", tags: "etiquetas", featured: "destaque", requiresPrescription: "receita médica",
 } satisfies { [K in keyof Prisma.ProductUncheckedCreateInput]?: string };

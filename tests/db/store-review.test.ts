@@ -138,3 +138,18 @@ describe("desligar o sob consulta", () => {
     expect(await onRequestReady((await loadStore(owner.id))!)).toBe(0);
   });
 });
+
+describe("as escolhas do cardápio", () => {
+  const extras = (id: string, name: string, min = 0) => ({ id, name, min, max: 1, choices: [{ id: `${id}a`, name: "Granola", price: 0 }, { id: `${id}b`, name: "Banana", price: 0 }] });
+  it("combo montado uma vez só, escolha repetida e combo só escrito, cada um num ponto", async () => {
+    await add(3);
+    await db.product.create({ data: { storeId, name: "Combo 2 açaís", price: 3000, imageUrl: "/f.jpg", section: "Açaí", options: [extras("g1", "Adicionais")] } });
+    await db.product.create({ data: { storeId, name: "Vitamina", price: 1500, imageUrl: "/f.jpg", section: "Açaí", options: [extras("g2", "Sabor", 1), extras("g3", "sabor", 1)] } });
+    await db.product.create({ data: { storeId, name: "Açaí 500 ml", price: 1500, imageUrl: "/f.jpg", section: "Açaí", options: [extras("g4", "Adicionais")] } });
+    await db.product.create({ data: { storeId, name: "Combo da casa", price: 3000, imageUrl: "/f.jpg", section: "Açaí", description: "1x Açaí 500 ml + 1x Lanche 1" } });
+    expect(await ids()).toEqual(["combo-uma-vez", "escolha-repetida", "combo-escrito"]);
+    // ligado, o ponto some e o jeito de cobrar também não reclama
+    await db.product.updateMany({ where: { storeId, name: "Combo 2 açaís" }, data: { build: { units: 2, name: "Açaí" } } });
+    expect(await ids()).toEqual(["escolha-repetida", "combo-escrito"]);
+  });
+});

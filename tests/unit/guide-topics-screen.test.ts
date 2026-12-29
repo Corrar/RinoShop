@@ -75,6 +75,14 @@ describe("a resposta", () => {
     expect(t).not.toContain("Falar com o suporte");
     expect(html).not.toContain("—");
   });
+  it("a revisão já achou o combo montado uma vez só: o botão abre o item dele", () => {
+    const combo = { answer: topicById("monta-cada-um")!.answer, topics: ["monta-cada-um"] };
+    const door = { label: "Abrir o item", href: "/painel/produtos/p1#opcoes" };
+    expect(show(combo, { doors: { "monta-cada-um": door } })).toMatch(/href="\/painel\/produtos\/p1#opcoes"[^>]*>Abrir o item/);
+    expect(show(combo)).toMatch(/href="\/painel\/produtos"[^>]*>Abrir Produtos/);
+    // um passo por linha
+    expect(combo.answer.split("\n").map((l) => l.slice(0, 2))).toEqual(["1.", "2.", "3."]);
+  });
   it("problema: o suporte aparece junto, em outra aba", () => {
     expect(show({ support: true })).toMatch(/href="https:\/\/exemplo\.test\/ajuda" target="_blank" rel="noopener noreferrer"[^>]*>[\s\S]*Falar com o suporte/);
   });

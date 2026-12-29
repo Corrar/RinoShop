@@ -385,6 +385,8 @@ model Product {
   options              Json     @default("[]")
   /// combo: produtos da loja que vêm juntos [{ productId, qty }] (vazio = produto comum)
   comboItems           Json     @default("[]")
+  /// vem mais de um e o cliente monta cada um { units: 2 a 6, name } (null = item comum; lib/build.ts)
+  build                Json?
   /// dias e horário em que é vendido { days, from, to } (null = sempre)
   saleHours            Json?
   sortOrder            Int      @default(0)

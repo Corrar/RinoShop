@@ -145,6 +145,25 @@ describe("janela ocupada (pedido sendo enviado) e o Voltar", () => {
     expect(popOutcome(d, h.state, { busy: true, samePage: false })).toBe("close");
   });
 
+  it("janela em passos: o Voltar volta um passo e só fecha no primeiro; a de cima fechando não conta", () => {
+    const h = fakeHistory();
+    const d = pushSheetEntry(h);
+    const top = pushSheetEntry(h);
+    let at = 1;
+    const step = () => at > 0 && (at--, true);
+    h.back();
+    expect(popOutcome(top, h.state, free)).toBe("close");
+    expect(popOutcome(d, h.state, { ...free, step })).toBe("stay");
+    expect(at).toBe(1);
+    h.back();
+    expect(popOutcome(d, h.state, { ...free, step })).toBe("hold");
+    expect(popOutcome(d, h.state, { ...free, step })).toBe("close");
+    // saiu para outra página: nada de voltar passo
+    at = 1;
+    expect(popOutcome(d, h.state, { busy: false, samePage: false, step })).toBe("close");
+    expect(at).toBe(1);
+  });
+
   it("janela de cima fechando não mexe na ocupada de baixo", () => {
     const h = fakeHistory();
     const below = pushSheetEntry(h);

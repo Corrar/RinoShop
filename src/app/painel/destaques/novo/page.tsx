@@ -38,7 +38,7 @@ export default async function NovoDestaquePage({ searchParams }: PageProps<"/pai
     // modelos prontos: produtos à venda (remédio com receita nunca vai para anúncio)
     db.product.findMany({
       where: { storeId: store.id, available: true, requiresPrescription: false },
-      select: { id: true, name: true, price: true, promoPrice: true, imageUrl: true, priceType: true, options: true, measure: true, course: true },
+      select: { id: true, name: true, price: true, promoPrice: true, imageUrl: true, priceType: true, options: true, measure: true, build: true, comboItems: true, course: true },
       orderBy: [{ featured: "desc" }, { sortOrder: "asc" }, { createdAt: "asc" }],
       take: 40,
     }),

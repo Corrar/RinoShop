@@ -49,10 +49,11 @@ export function shouldCloseOnPop(depth: number, landed: unknown): boolean {
  * O que fazer com a janela depois de um Voltar: "stay" = a entrada dela continua valendo,
  * "close" = fecha, "hold" = está ocupada (ex.: enviando o pedido) e fica aberta, então quem
  * chama avança de novo no histórico. Se o Voltar já saiu para outra página, não segura.
+ * `step`: a janela tem passos; volta um e responde true, ou false no primeiro (aí ela fecha).
  */
-export function popOutcome(depth: number, landed: unknown, opts: { busy: boolean; samePage: boolean }): "stay" | "close" | "hold" {
+export function popOutcome(depth: number, landed: unknown, opts: { busy: boolean; samePage: boolean; step?: () => boolean }): "stay" | "close" | "hold" {
   if (!shouldCloseOnPop(depth, landed)) return "stay";
-  return opts.busy && opts.samePage ? "hold" : "close";
+  return opts.samePage && (opts.busy || opts.step?.()) ? "hold" : "close";
 }
 
 /**
@@ -151,7 +152,7 @@ function goBack(w: Windows, n: number, win: Window) {
  * Devolve como parar de ouvir; quem chama tira a entrada ao fechar. Numa janela, use useBackToClose
  * (components/ui), que faz tudo.
  */
-export function holdBack(entry: Entry, onBack: () => void, win: Window = window, busy: () => boolean = () => false): () => void {
+export function holdBack(entry: Entry, onBack: () => void, win: Window = window, busy: () => boolean = () => false, step?: () => boolean): () => void {
   const w = windowsOf(win);
   const page = win.location?.pathname;
   let stopped = false;
@@ -171,7 +172,7 @@ export function holdBack(entry: Entry, onBack: () => void, win: Window = window,
       coming = false;
       return remark(win.history, entry.current);
     }
-    const outcome = popOutcome(entry.current, win.history.state, { busy: busy(), samePage: win.location?.pathname === page });
+    const outcome = popOutcome(entry.current, win.history.state, { busy: busy(), samePage: win.location?.pathname === page, step });
     if (outcome === "stay") return;
     if (outcome === "hold") {
       // a entrada da janela ainda está logo à frente: volta para ela, sem criar outra
@@ -197,11 +198,11 @@ export function holdBack(entry: Entry, onBack: () => void, win: Window = window,
  * as que fecharam juntas: voltar no meio do toque fechava também a janela que estava abrindo.
  * `navigating`: um link foi tocado, e a página nova fica no lugar da janela (o Voltar cancelaria a ida).
  */
-export function holdWindow(onBack: () => void, { busy }: { busy?: () => boolean } = {}, win: Window = window) {
+export function holdWindow(onBack: () => void, { busy, step }: { busy?: () => boolean; step?: () => boolean } = {}, win: Window = window) {
   const entry: Entry = { current: 0 };
   const from = win.location.href;
   const w = windowsOf(win);
-  const stop = holdBack(entry, onBack, win, busy);
+  const stop = holdBack(entry, onBack, win, busy, step);
   /** a página já é outra, e a entrada atual é dela */
   const moved = (depth: number) => win.location.href !== from && sheetEntryDepth(win.history.state) < depth;
   return ({ navigating = false }: { navigating?: boolean } = {}) => {

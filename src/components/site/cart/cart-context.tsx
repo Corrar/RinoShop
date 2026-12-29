@@ -18,6 +18,7 @@ import {
   resolveLines,
   rewardRival,
   settleBag,
+  unitNames,
   setLineAmount,
   setLineNote,
   setLineQty,
@@ -49,6 +50,7 @@ import { dealsOfToday, dealsOfTomorrow } from "@/lib/deal-today";
 import { takeUrlParam } from "@/lib/url-param";
 import { addressStore, checkoutAddressParts } from "../address-store";
 import { amountText, snapAmount } from "@/lib/measure";
+import { dropDraft } from "@/components/site/store/sheet-draft";
 import { replaceLine, type LineInput } from "./edit-line";
 import { track } from "@/components/site/track";
 import { QUOTE_OPEN_PARAM } from "@/components/site/quote/quote-form";
@@ -384,7 +386,8 @@ export function StorePageProvider({
       const p = productsById.get(productId);
       // atalho sem a ficha: entra o mínimo
       const milli = p?.measure ? snapAmount(p.measure, amount) : undefined;
-      write((c) => ({ ...c, lines: addLine(c.lines, productId, qty, note, options, answers, milli, p?.measure?.unit) }));
+      write((c) => ({ ...c, lines: addLine(c.lines, productId, qty, note, options, answers, milli, p?.measure?.unit, unitNames(p?.options ?? []).length) }));
+      dropDraft(store.id, productId);
       setBump((b) => b + 1);
       const much = p?.measure ? `${amountText(p.measure.unit, milli!)} de` : `${qty}×`;
       toast(p ? `${much} ${p.name} na sacola` : "Item adicionado à sacola", "ok", quiet);
@@ -403,7 +406,7 @@ export function StorePageProvider({
     (items: ItemInput[]) => {
       write((c) => ({
         ...c,
-        lines: items.reduce<StoredLine[]>((acc, it) => addLine(acc, it.productId, it.qty, it.note, it.options, it.answers, it.amount, it.unit), []),
+        lines: items.reduce<StoredLine[]>((acc, it) => addLine(acc, it.productId, it.qty, it.note, it.options, it.answers, it.amount, it.unit, it.steps), []),
         coupon: null,
       }));
       setBump((b) => b + 1);
@@ -541,10 +544,11 @@ export function StorePageProvider({
   );
   const saveEdit = useCallback(
     (key: string, item: LineInput) => {
-      write((c) => ({ ...c, lines: replaceLine(c.lines, key, item) }));
+      write((c) => ({ ...c, lines: replaceLine(c.lines, key, { ...item, steps: unitNames(productsById.get(item.productId)?.options ?? []).length }) }));
+      dropDraft(store.id, item.productId, key);
       toast("Item atualizado");
     },
-    [write, toast],
+    [write, toast, productsById, store.id],
   );
   const setNote = useCallback(
     (key: string, note: string) => write((c) => ({ ...c, lines: setLineNote(c.lines, key, note) })),

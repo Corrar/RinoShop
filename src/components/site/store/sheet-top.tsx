@@ -11,6 +11,7 @@ import { UploadedImage } from "@/components/ui/uploaded-image";
 import { cn } from "@/lib/utils";
 import { fillsColumn, mixHex, photoTop } from "./photo-color";
 import { storeTag } from "./store-tag";
+import { splitUnit } from "./unit-path";
 import type { MenuProduct } from "./types";
 
 /* Alto da ficha do item: foto até a borda, etiqueta da loja e a barra que surge ao rolar */
@@ -151,8 +152,21 @@ function StorePill({ className, pillRef }: { className?: string; pillRef: RefObj
   );
 }
 
+/** "Refrigerante lata 2 · Combo família": sem espaço, encolhe o item, depois o nome da unidade; o número nunca some */
+export function TopName({ name, unit }: { name: string; unit?: string }) {
+  if (!unit) return <span className="truncate">{name}</span>;
+  const [base, n] = splitUnit(unit);
+  return (
+    <>
+      <span className="min-w-0 truncate">{base}</span>
+      {n && <span className="shrink-0 tabular-nums">{`\u00a0${n}`}</span>}
+      <span className="min-w-0 shrink-[99] truncate">{`\u00a0· ${name}`}</span>
+    </>
+  );
+}
+
 /** Voltar e compartilhar por cima da foto; ao rolar (`stuck`), viram uma barra fina com o nome do item no centro */
-export function SheetTopBar({ name, stuck, onShare, barRef }: { name: string; stuck: boolean; onShare: () => void; barRef: RefObject<HTMLDivElement | null> }) {
+export function SheetTopBar({ name, unit, stuck, onShare, onBack, barRef }: { name: string; /** a unidade que está sendo montada: na lista comprida o título dela já rolou */ unit?: string; stuck: boolean; onShare: () => void; /** a seta do celular, quando não é fechar (volta um passo) */ onBack?: () => void; barRef: RefObject<HTMLDivElement | null> }) {
   const { closeProduct } = useStorePage();
   const round = cn(
     "hit pointer-events-auto relative grid size-9 shrink-0 place-items-center rounded-full text-ink transition-[background-color,box-shadow,transform,opacity] duration-200 active:scale-90 motion-reduce:transition-none sm:size-10",
@@ -162,18 +176,18 @@ export function SheetTopBar({ name, stuck, onShare, barRef }: { name: string; st
     <div ref={barRef} className={cn("absolute inset-x-0 top-0 z-30 pt-[var(--safe-top)] sm:left-[48.78%] sm:pt-0 sm:max-md:left-[40%]", !stuck && "pointer-events-none")}>
       <span aria-hidden className={cn("absolute inset-0 border-b border-line bg-card transition-opacity duration-200 motion-reduce:transition-none", !stuck && "opacity-0")} />
       <div className="relative flex h-14 items-center gap-2 px-4 sm:h-[68px] sm:px-5">
-        <button type="button" onClick={closeProduct} aria-label="Voltar" className={cn(round, "sm:hidden")}>
+        <button type="button" onClick={onBack ?? closeProduct} aria-label="Voltar" className={cn(round, "sm:hidden")}>
           <ChevronLeft className="size-[21px] -translate-x-px" strokeWidth={2.6} aria-hidden />
         </button>
         {/* o título de verdade é o <h2> da ficha */}
         <span
           aria-hidden
           className={cn(
-            "min-w-0 flex-1 truncate text-center text-[15px] font-semibold text-ink transition-[opacity,translate] duration-200 motion-reduce:transition-none sm:text-left sm:text-[16px]",
+            "flex min-w-0 flex-1 justify-center whitespace-nowrap text-[15px] font-semibold text-ink transition-[opacity,translate] duration-200 motion-reduce:transition-none sm:justify-start sm:text-[16px]",
             !stuck && "translate-y-1.5 opacity-0",
           )}
         >
-          {name}
+          <TopName name={name} unit={unit} />
         </span>
         <button type="button" onClick={onShare} aria-label={`Compartilhar ${name}`} title="Compartilhar" className={round}>
           <Share className="size-[17px] -translate-y-px sm:size-[18px]" strokeWidth={2.3} aria-hidden />

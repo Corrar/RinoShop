@@ -42,6 +42,8 @@ type SheetProps = {
   showHandle?: boolean;
   /** não deixa fechar pelo fundo, Esc, arrasto ou Voltar (o X é de quem usa: SheetHeader `busy`) */
   busy?: boolean;
+  /** janela em passos: o Voltar do celular volta um e responde true; false = fecha */
+  onStep?: () => boolean;
   /** celular: tela cheia, sem cantos, alça nem fundo escuro */
   full?: boolean;
 };
@@ -54,7 +56,7 @@ export function Sheet(props: SheetProps) {
 }
 
 /** A janela enquanto está na tela, contando a animação de saída */
-function Panel({ open, onClose, label, labelledBy, size = "md", className, children, showHandle = true, busy = false, full = false, onGone }: SheetProps & { onGone: () => void }) {
+function Panel({ open, onClose, label, labelledBy, size = "md", className, children, showHandle = true, busy = false, full = false, onStep, onGone }: SheetProps & { onGone: () => void }) {
   // teclado aberto: a camada encolhe para a área visível e a folha sobe junto
   const visible = useVisibleViewport(true);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -83,6 +85,7 @@ function Panel({ open, onClose, label, labelledBy, size = "md", className, child
   const router = useRouter();
   useBackToClose(open, onClose, {
     busy,
+    onStep,
     // na mesma página (ex.: ordenar a lista) a rolagem fica onde está
     links: { box: panelRef, visit: (to, same) => router.replace(to, { scroll: !same || to.includes("#") }) },
   });

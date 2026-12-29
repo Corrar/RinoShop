@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { after } from "next/server";
 import { STORE_BUSY, STORE_TX } from "@/lib/addons-server";
 import { storeCanUseAi } from "@/lib/ai-budget-server";
+import { parseBuild } from "@/lib/build";
 import { chargeTrade, type ChargeTrade } from "@/lib/charge-mode";
 import { comboEligible, parseComboItems, saleRowSelect, soldByAmount } from "@/lib/combo";
 import { db } from "@/lib/db";
@@ -10,6 +11,7 @@ import { isTooBusy } from "@/lib/lock-retry";
 import { inOtherCombo, isReward } from "@/lib/product-guards";
 import { cleanPriceType } from "@/lib/price-type";
 import { lockStore } from "@/lib/product-import-save";
+import { withCare } from "./build";
 import { ITEMS_PER_CALL, MENU_MS, SAVE_MS, askItems } from "./agent";
 import { backItemCheck, itemCheckAiEnabled, takeItemCheck } from "./budget";
 import { itemDigest } from "./digest";
@@ -55,7 +57,7 @@ function stateOf(p: Row, trade: ChargeTrade): { draft: ItemDraft; digest: string
   const rules = checkRules(draft);
   if (!rules.verdict.ok || !rules.doubtful) return { draft, digest, verdict: rules.verdict, pending: false };
   const ai = saved ? readVerdict(saved.verdict) : null;
-  return { draft, digest, verdict: ai ?? OK, pending: !ai };
+  return { draft, digest, verdict: ai && !ai.ok ? withCare(draft, ai) : (ai ?? OK), pending: !ai };
 }
 
 /* ------------------------------ IA com cota ------------------------------ */
@@ -238,15 +240,18 @@ const GONE: FixResult = { ok: false, message: "Produto não encontrado." };
 const CHANGED: FixResult = { ok: false, message: "Este item mudou. Atualize a página e confira de novo." };
 
 /** o que o conserto muda no produto */
-const FIELDS = ["price", "priceType", "promoPrice", "measure", "options", "questions", "serves", "leadTimeDays", "stock"] as const;
+const FIELDS = ["price", "priceType", "promoPrice", "measure", "options", "questions", "serves", "leadTimeDays", "stock", "build"] as const;
 type Fields = Pick<Row, (typeof FIELDS)[number]>;
 type Undo = { before: Fields; after: Fields; check: { digest: string; verdict: Prisma.JsonValue; keep: boolean } | null };
 const fieldsOf = (p: Fields): Fields => Object.fromEntries(FIELDS.map((k) => [k, p[k]])) as Fields;
-const toData = ({ measure, options, questions, ...rest }: Fields): Prisma.ProductUncheckedUpdateInput => ({
+const json = (v: Prisma.JsonValue) => (v === null ? Prisma.DbNull : (v as Prisma.InputJsonValue));
+const toData = ({ measure, options, questions, build, ...rest }: Fields): Prisma.ProductUncheckedUpdateInput => ({
   ...rest,
-  measure: measure === null ? Prisma.DbNull : (measure as Prisma.InputJsonValue),
+  measure: json(measure),
   options: options as Prisma.InputJsonValue,
   questions: questions as Prisma.InputJsonValue,
+  // o "desfazer" guardado antes deste campo existir não mexe nele
+  ...(build === undefined ? {} : { build: json(build) }),
 });
 /** o banco guarda as chaves do JSON em outra ordem: compara o conteúdo */
 const stable = (v: unknown): string =>
@@ -284,6 +289,8 @@ export const applyFix = (store: CheckStore, productId: string, digest: string, a
     const trade = tradeOf(store);
     const s = stateOf(p, trade);
     if (s.digest !== digest || s.verdict.ok) return CHANGED;
+    // muda o preço: quem liga é a loja, no cadastro, vendo a conta
+    if (s.verdict.care) return { ok: false, message: `${s.verdict.care} Abra o cadastro do item para conferir.` };
     const done = completeFix(s.verdict.fix, s.verdict.asks, answers);
     if (!done.ok) return { ok: false, message: Object.values(done.errors)[0], errors: done.errors };
     const fixed = fixProduct(p, done.fix, trade);
@@ -307,7 +314,7 @@ export const undoFix = (store: Pick<CheckStore, "id" | "loyaltyEnabled" | "loyal
     const undo = p.itemCheck?.undo as unknown as Undo | null | undefined;
     if (!undo) return { ok: false, message: "Não há o que desfazer neste item." };
     // o estoque muda sozinho com os pedidos: não conta como mudança da loja
-    const same = (f: Fields) => stable({ ...fieldsOf(f), stock: null });
+    const same = (f: Fields) => stable({ ...fieldsOf(f), build: parseBuild(f.build), stock: null });
     if (same(p) !== same(undo.after)) return { ok: false, message: "Este item mudou depois de arrumado. Para trocar, abra o cadastro dele." };
     const stuck = await inUse(store, tx, p, { ...p, ...undo.before });
     if (stuck) return stuck;

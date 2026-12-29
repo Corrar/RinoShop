@@ -1,4 +1,4 @@
-import { applyLinks, copyOf, newAddonId, type AddonGroupData, type AddonGroupInput, type SentGroup } from "@/lib/addons";
+import { applyLinks, copyOf, newAddonId, sameName, type AddonGroupData, type AddonGroupInput, type SentGroup } from "@/lib/addons";
 import { MAX_OPTION_CHOICES, parseOptionGroups, type OptionGroup } from "@/lib/cart";
 import { centsToInput, parseMoney } from "@/lib/format";
 import type { PresetChoice } from "@/lib/service-kinds";
@@ -138,6 +138,36 @@ export function fitRule(g: DraftGroup): DraftGroup {
   const min = Math.min(g.min, g.max, Math.max(1, g.choices.length));
   return { ...g, min };
 }
+
+/** Grupo de mesmo nome mais de uma vez no item: o cliente responde a mesma coisa de novo. Pode ser de propósito, então só avisa */
+export type Repeated = { name: string; times: number; /** um deles é o que muda o preço (sabor, tamanho) */ price: boolean; /** o que sai no botão */ drop: string; label: string };
+/** `priced` = a pergunta que muda o preço, que não fica nesta lista */
+export function repeatedGroups(groups: readonly DraftGroup[], library: readonly Pick<AddonGroupData, "id" | "name">[], priced = ""): Repeated[] {
+  const list = groups.flatMap((g) => {
+    const name = (g.lib ? (library.find((l) => l.id === g.lib)?.name ?? "") : g.name).trim();
+    // sem nome ou sem opção o grupo não é salvo
+    return g.out || !name || (!g.lib && !namedChoices(g).length) ? [] : [{ g, name }];
+  });
+  return list.flatMap(({ name }, i): Repeated[] => {
+    if (list.findIndex((x) => sameName(x.name, name)) !== i) return [];
+    const same = list.filter((x) => sameName(x.name, name)).map((x) => x.g);
+    const price = Boolean(priced) && sameName(priced, name);
+    if (same.length + Number(price) < 2) return [];
+    const own = same.filter((g) => !g.lib);
+    const sizes = own.map((g) => namedChoices(g).length);
+    const few = Math.min(...sizes);
+    const [drop, label] = price
+      ? [own[0] ?? same[0], "Tirar das opções"]
+      : own.length && own.length < same.length
+        ? [own[0], "Tirar o que é só deste item"]
+        : sizes.filter((n) => n === few).length === 1
+          ? [own[sizes.indexOf(few)], `Tirar o de ${few === 1 ? "1 opção" : `${few} opções`}`]
+          : [same[same.length - 1], same.length === 2 ? "Tirar o segundo" : "Tirar o último"];
+    return [{ name, times: same.length + Number(price), price, drop: drop.id, label }];
+  });
+}
+/** "O cliente responde duas vezes." */
+export const timesText = (n: number) => (n === 2 ? "duas vezes" : `${n} vezes`);
 
 export const namedChoices = (g: DraftGroup) => g.choices.filter((c) => c.name.trim());
 /** Grupo da loja como o item o recebe, para mostrar */

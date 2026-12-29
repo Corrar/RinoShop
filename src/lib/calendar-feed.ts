@@ -7,9 +7,10 @@ import { phone } from "./format";
 import { parseSlot } from "./preferred-slot";
 import { DEFAULT_SLOT_MINUTES } from "./booking";
 import { DEFAULT_ZONE, ZONE_UTC_HOURS, type StoreZone } from "./store-zone";
+import { NO_CHOICE, unitParts, unitTitle } from "./order-units";
 import { answerText, type Answered } from "./service-questions";
 
-export type CalendarItem = { name: string; qty: number; note: string; options: { name: string }[]; answers?: Answered[] };
+export type CalendarItem = { name: string; qty: number; note: string; options: { name: string; id?: string; unit?: string }[]; units?: string[]; answers?: Answered[] };
 export type CalendarOrder = {
   id: string;
   number: number | null;
@@ -110,8 +111,10 @@ export function eventTitle(o: Omit<CalendarOrder, "updatedAt">): string {
 export function eventDescription(o: Omit<CalendarOrder, "updatedAt">, panelUrl: string): string {
   const lines: string[] = [];
   for (const it of o.items) {
-    const opts = it.options.length ? ` (${it.options.map((x) => oneLine(x.name)).join(", ")})` : "";
-    lines.push(`${it.qty}x ${oneLine(it.name)}${opts}`);
+    const { general, units } = unitParts(it);
+    const names = (options: typeof general) => options.map((x) => oneLine(x.name)).join(", ");
+    lines.push(`${it.qty}x ${oneLine(it.name)}${general.length ? ` (${names(general)})` : ""}`);
+    for (const u of units) lines.push(`  ${unitTitle(oneLine(u.name), it.qty)}: ${names(u.options) || NO_CHOICE}`);
     for (const a of it.answers ?? []) lines.push(`  ${oneLine(answerText(a))}`);
     if (it.note) lines.push(`  Obs.: ${oneLine(it.note)}`);
   }

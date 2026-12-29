@@ -16,9 +16,10 @@ import { TopicRows } from "./topics";
 const titleSize = (text: string) => (text.length > 90 ? "text-[20px] leading-[1.25] sm:text-[25px]" : "text-[26px] leading-[1.12] sm:text-[34px]");
 
 /** A resposta a uma dúvida: o que a pessoa perguntou, a resposta, o botão da tela certa e o que mais pode servir */
-export function AnswerView({ answered: { question, reply, from }, more, changes, plan, support, waiting, problem, top, onMore, onSend, onBack, onPlan, onCancel, onRetry }: { answered: Answered; /** o campo do pé */ more: string; /** o que ela escrever mexe na sugestão que já existe */ changes: boolean; /** há uma sugestão guardada */ plan: boolean; /** por onde falar com o suporte */ support: string; waiting: boolean; problem: Problem | null; top?: Ref<HTMLHeadingElement>; onMore: (v: string) => void; onSend: () => void; onBack: () => void; onPlan: () => void; onCancel: () => void; onRetry: () => void }) {
+export function AnswerView({ answered: { question, reply, from }, more, changes, plan, support, waiting, problem, top, doors, onMore, onSend, onBack, onPlan, onCancel, onRetry }: { answered: Answered; /** o campo do pé */ more: string; /** o que ela escrever mexe na sugestão que já existe */ changes: boolean; /** há uma sugestão guardada */ plan: boolean; /** por onde falar com o suporte */ support: string; waiting: boolean; problem: Problem | null; top?: Ref<HTMLHeadingElement>; /** a revisão já sabe qual é o item deste assunto: o botão vai direto nele */ doors?: Record<string, { label: string; href: string } | undefined>; onMore: (v: string) => void; onSend: () => void; onBack: () => void; onPlan: () => void; onCancel: () => void; onRetry: () => void }) {
   const known = reply.topics.map(topicById).filter((t) => t !== undefined);
   const [main, ...others] = known;
+  const door = main && (doors?.[main.id] ?? main);
   const said = reply.answer.trim();
   const title = said ? question : known.length ? "Qual destes é o seu caso?" : "Essa eu ainda não sei responder";
   const back = from === "plan" && plan;
@@ -52,11 +53,11 @@ export function AnswerView({ answered: { question, reply, from }, more, changes,
       {said ? (
         <section aria-label="Resposta" className={cn(SURFACE, "grid grid-cols-[minmax(0,1fr)] gap-5 p-5 sm:p-6")}>
           <p className="max-w-[620px] whitespace-pre-line text-pretty text-[18px] leading-[1.5] tracking-[-0.005em] text-ink [overflow-wrap:anywhere]">{said}</p>
-          {(main || help) && (
+          {(door || help) && (
             <div className="grid gap-2.5 sm:flex sm:flex-wrap">
-              {main && (
-                <Link href={main.href} className={cn(dark, "w-full sm:w-auto")}>
-                  {main.label} <ArrowRight aria-hidden />
+              {door && (
+                <Link href={door.href} className={cn(dark, "w-full sm:w-auto")}>
+                  {door.label} <ArrowRight aria-hidden />
                 </Link>
               )}
               {help}

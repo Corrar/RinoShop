@@ -73,6 +73,7 @@ import {
   cleanLineAnswers,
   lineKey,
   normalizeCode,
+  MAX_LINE_OPTIONS,
   OPTION_ID_MAX,
   isComboPart,
   resolveLines,
@@ -130,9 +131,11 @@ export const orderInputSchema = z.object({
         unit: z.enum(MEASURE_UNITS).optional(),
         note: z.string().max(NOTE_MAX).default(""),
         /** ids das opções escolhidas (adicionais/variações) */
-        options: z.array(z.string().max(OPTION_ID_MAX)).max(80).optional(),
+        options: z.array(z.string().max(OPTION_ID_MAX)).max(MAX_LINE_OPTIONS).optional(),
         /** serviço: respostas às perguntas (id da pergunta → resposta) */
         answers: z.record(z.string().max(24), z.string().max(ANSWER_MAX * 2)).optional(),
+        /** quantos havia para montar na tela do cliente: a loja pode ter mudado com a página aberta */
+        steps: z.number().int().min(1).max(1000).optional(),
       }),
     )
     .min(1)
@@ -156,6 +159,8 @@ export type OrderItem = {
   unitPrice: number;
   note: string;
   options: ChosenOption[];
+  /** item que vem mais de um: o nome de todas as unidades, só quando o cliente deixou alguma sem escolha (lib/order-units.ts) */
+  units?: string[];
   /** sob encomenda: prazo (dias) do produto na hora do pedido */
   leadDays?: number | null;
   /** "a partir de" ou sob orçamento: o valor final a loja combina; ABOUT: falta a loja pesar (ausente = preço fechado) */
@@ -286,6 +291,7 @@ export async function priceOrder(input: OrderInput & { preferredSlot?: string | 
       options,
       ...(answers ? { answers } : {}),
       ...(l.amount ? { amount: l.amount, ...(l.unit ? { unit: l.unit } : {}) } : {}),
+      ...(l.steps ? { steps: l.steps } : {}),
     };
   });
   const lines = resolveLines(bag, byId);
@@ -303,6 +309,9 @@ export async function priceOrder(input: OrderInput & { preferredSlot?: string | 
     if (p?.available && !cleanAnswers(p.questions ?? [], cleanLineAnswers(l.answers)).ok)
       throw new OrderError(`Responda as perguntas de ${p.name} antes de enviar. Se elas não aparecem, atualize a página.`);
   }
+  // a loja mudou quantos vêm: as escolhas servem, mas falta montar o que entrou
+  const rebuilt = lines.find((l) => l.needsOptions);
+  if (rebuilt) throw new OrderError(`O jeito de montar ${rebuilt.name} mudou. Atualize a página e escolha de novo.`);
   // sabor, cor… que a loja não teria como adivinhar (sacola antiga, "pedir de novo", página desatualizada)
   const undecided = lines.find((l) => l.needsChoice);
   if (undecided) throw new OrderError(`Falta uma escolha em ${undecided.name}: ${undecided.needsChoice} Escolha na sacola. Se a pergunta não aparece, atualize a página.`);
@@ -363,6 +372,7 @@ export async function priceOrder(input: OrderInput & { preferredSlot?: string | 
     unitPrice: l.unitPrice,
     note: l.note,
     options: l.chosen,
+    ...(l.units ? { units: l.units } : {}),
     ...(sectionById.get(l.productId) ? { section: sectionById.get(l.productId) } : {}),
     ...(leadById.get(l.productId) ? { leadDays: leadById.get(l.productId) } : {}),
     ...(l.priceType && l.priceType !== "FIXED" ? { priceType: l.priceType } : {}),
@@ -527,6 +537,7 @@ function readChosen(raw: unknown): ChosenOption[] {
       ...(cleanOptionMinutes(x.minutes) ? { minutes: x.minutes as number } : {}),
       ...(x.per === true ? { per: true as const } : {}),
       ...(x.role === "pack" || x.role === "flavor" ? { role: x.role as OptionRole } : {}),
+      ...(typeof x.unit === "string" && x.unit ? { unit: x.unit } : {}),
     }));
 }
 
@@ -553,6 +564,7 @@ function readOrderItem(r: unknown): OrderItem | null {
   const priceType = needsWeighing([{ measure }]) ? "ABOUT" : o.priceType === "FROM" || o.priceType === "QUOTE" ? o.priceType : null;
   const answers = readAnswered(o.answers);
   const section = cleanSection(o.section);
+  const units = Array.isArray(o.units) ? o.units.filter((u): u is string => typeof u === "string" && Boolean(u.trim())) : [];
   return {
     productId: o.productId,
     name: o.name,
@@ -560,6 +572,7 @@ function readOrderItem(r: unknown): OrderItem | null {
     unitPrice: typeof o.unitPrice === "number" ? o.unitPrice : 0,
     note: typeof o.note === "string" ? o.note : "",
     options: readChosen(o.options),
+    ...(units.length ? { units } : {}),
     ...(section ? { section } : {}),
     ...(typeof o.leadDays === "number" && o.leadDays > 0 ? { leadDays: o.leadDays } : {}),
     ...(priceType ? { priceType } : {}),

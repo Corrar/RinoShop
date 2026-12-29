@@ -2,7 +2,7 @@ import "server-only";
 import { isDeepStrictEqual } from "node:util";
 import { Prisma } from "@prisma/client";
 import {
-  MAX_ADDON_GROUPS, adoptCopy, applyLinks, canShare, checkAddonGroup, copyOf, dropCopy, findRepeats, linkCopy, looseCopy, newAddonId, ownGroups, ownTwin, placeOf, readAddonGroup, readPlaces, rewriteCopy, saleChange, sameKey, shortGroups, unlinkCopy,
+  MAX_ADDON_GROUPS, adoptCopy, applyLinks, canShare, checkAddonGroup, copyOf, dropCopy, findRepeats, linkCopy, looseCopy, nameTwin, newAddonId, ownGroups, placeOf, pricedTwin, readAddonGroup, readPlaces, rewriteCopy, saleChange, sameKey, shortGroups, unlinkCopy,
   type AddonChoice, type AddonChoiceInput, type AddonGroupData, type ItemPlace, type OwnGroup, type RepeatSet,
 } from "./addons";
 import { MAX_OPTION_CHOICES, MAX_OPTION_GROUPS, isOptionId, parseOptionGroups, type OptionGroup } from "./cart";
@@ -168,7 +168,7 @@ export async function listAddonGroups(storeId: string): Promise<AddonView[]> {
   return (await addonBoard(storeId)).groups;
 }
 
-export type AddonItem = { id: string; name: string; section: string; available: boolean; imageUrl: string | null; /** já tem 8 grupos: não cabe mais um */ full: boolean; /** grupos só deste item parecidos com os da loja: o que muda na loja não chega neles */ own: OwnGroup[] };
+export type AddonItem = { id: string; name: string; section: string; available: boolean; imageUrl: string | null; /** já tem 8 grupos: não cabe mais um */ full: boolean; /** grupos só deste item parecidos com os da loja: o que muda na loja não chega neles */ own: OwnGroup[]; /** nomes das perguntas que mudam o preço dele ("Sabor") */ priced: string[] };
 export type AddonBoard = { groups: AddonView[]; /** itens na ordem do cardápio, para "em quais itens vale" */ products: AddonItem[]; /** "Juntar num só" */ repeats: RepeatSet[] };
 
 /** Tudo da página Painel › Produtos › Adicionais */
@@ -185,7 +185,7 @@ export async function addonBoard(storeId: string): Promise<AddonBoard> {
   const items = products.map(({ options, ...p }) => {
     const groups = parseOptionGroups(options);
     for (const g of groups) if (g.lib) uses.set(g.lib, [...(uses.get(g.lib) ?? []), p.id]);
-    return { ...p, full: groups.length >= MAX_OPTION_GROUPS, own: ownGroups(groups, rows) };
+    return { ...p, full: groups.length >= MAX_OPTION_GROUPS, own: ownGroups(groups, rows), priced: groups.flatMap((g) => (g.role ? [g.name] : [])) };
   });
   return { groups: rows.map((g) => view(g, uses.get(g.id) ?? [])), products: items, repeats: findRepeats(products, rows) };
 }
@@ -199,7 +199,7 @@ export async function countStuckItems(storeId: string): Promise<number> {
 
 /* ------------------------------ o grupo ------------------------------ */
 
-export type LinkResult = { group: AddonView; /** itens que já têm 8 grupos e ficaram de fora */ full: string[]; /** itens com um grupo só deles de mesmo nome: ficaram de fora até a loja mandar trocar (`swap`) */ own: string[]; /** onde o grupo estava em cada item, para desfazer */ places: ItemPlace[] };
+export type LinkResult = { group: AddonView; /** itens que já têm 8 grupos e ficaram de fora */ full: string[]; /** itens que já têm outro grupo com esse nome: ficaram de fora até a loja mandar trocar (`swap`) */ own: string[]; /** onde o grupo estava em cada item, para desfazer */ places: ItemPlace[] };
 
 /** Grupo novo, já valendo nos itens dados. O mesmo envio de novo (a resposta se perdeu) acha o que já criou */
 export const createAddonGroup = (storeId: string, input: unknown, productIds: unknown = []): Promise<LinkResult> => {
@@ -299,22 +299,31 @@ export const setOwnChoices = (storeId: string, raw: unknown, sure = false): Prom
 const MAX_IDS = 5000;
 const ids = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && x.length <= 40))].slice(0, MAX_IDS) : []);
 
-type LinkOptions = { sure?: boolean; /** itens em que o grupo só deles, de mesmo nome, dá lugar ao da loja */ swap?: string[]; /** de um "Desfazer": volta para o mesmo lugar */ places?: Map<string, ItemPlace> };
+type LinkOptions = { sure?: boolean; /** itens em que o outro grupo de mesmo nome dá lugar a este */ swap?: string[]; /** de um "Desfazer": volta para o mesmo lugar */ places?: Map<string, ItemPlace> };
 
 export async function link(tx: Tx, storeId: string, g: Row, add: string[], remove: string[], { sure = false, swap = [], places = new Map() }: LinkOptions = {}): Promise<LinkResult> {
   const out = new Set(remove);
   const change = new Set(swap);
   const all = add.length + remove.length ? await tx.product.findMany({ where: { storeId, ...noCourse, id: { in: [...add, ...remove] } }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }], select: itemSelect }) : [];
   const [full, own, was]: [string[], string[], ItemPlace[]] = [[], [], []];
+  // o "Desfazer" devolve o outro grupo da loja como ele está hoje na tabela; se foi apagado, fica a cópia só do item
+  const rows = [...places.values()].some((p) => p.own?.lib) ? await readRows(tx, storeId) : [];
+  const fresh = (p?: ItemPlace): ItemPlace | undefined => {
+    if (!p?.own?.lib) return p;
+    const { lib, ...copy } = p.own;
+    const row = rows.find((r) => r.id === lib);
+    return { ...p, own: row ? copyOf(row, copy) : copy };
+  };
   const changes = all.flatMap((item): Change[] => {
     const place = places.get(item.id);
+    const groups = parseOptionGroups(item.options);
     const now = placeOf(item.id, item.options, g, change.has(item.id));
     if (out.has(item.id)) {
       if (now) was.push(now);
-      return [{ item, next: unlinkCopy(item.options, g.id, place) }];
+      return [{ item, next: unlinkCopy(item.options, g.id, fresh(place)) }];
     }
     // ligar os dois mostraria "Adicionais" duas vezes ao cliente
-    if (!place && !change.has(item.id) && ownTwin(parseOptionGroups(item.options), g)) {
+    if (!place && !groups.some((x) => x.lib === g.id) && (pricedTwin(groups, g) || (!change.has(item.id) && nameTwin(groups, g)))) {
       own.push(item.name);
       return [];
     }

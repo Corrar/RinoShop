@@ -8,6 +8,8 @@ import type { MeasureUnit } from "@/lib/measure";
 import type { ServiceKind } from "@/lib/service-kinds";
 import { centsToInput, money } from "@/lib/format";
 import { normalize } from "@/lib/utils";
+import { speller } from "./spell";
+import { BUILD_ANSWERS, buildAsk, choiceFix, markBuilds, pickMany, readBuildAnswer, type Mark } from "./builds";
 import { TIP_BEFORE_AFTER, askRounds, choiceMax, settle } from "./clean";
 import { knownItems, makeItem, uniqueItems, type Known } from "./item";
 import { MAX_ASKS, MAX_ASK_ROUNDS, MAX_GUIDE_ITEMS, MAX_GUIDE_WORKS, MAX_WORK_TEXT } from "./limits";
@@ -38,6 +40,8 @@ type Draft = {
   price?: { cents: number; confirm: boolean };
   mode?: "from" | "quote";
   flavors?: { title: string; names: string[]; /** "P 18, M 22 e G 25" */ prices?: Record<string, number>; /** o preço muda pelo tamanho: o que faltar em `prices` vira pergunta */ each?: true };
+  /** vem mais de um e o cliente monta cada um. `choice` null = a loja não disse se ele escolhe */
+  build?: Mark;
   minutes?: number;
   days?: number;
   about: string;
@@ -102,7 +106,7 @@ const PLACE = /^(?:loja|lojinha|hamburgueria|brecho|padaria|lanchonete|barbearia
 
 /** trecho que começa assim fala da loja ou da pessoa, não de um item */
 const NOT_START =
-  /^(?:nao|nunca|ninguem|voces|estou|esta|faz|tem que|taxas?|moc[oa]|cheg(?:o|ou)|cancel\w+|perdi|apag\w+|esquec\w+|aparec\w+|cobra|sem|cade|precos?|valor(?:es)?|orcamentos?|cada|todos?|todas?|toda|minha|meu|meus|minhas|nossa|nosso|ele|ela|eles|voce|cliente|clientes|dono|gente|pessoal|obrigad[oa]|oi|ola|bom dia|boa|me|se|so|sou|somos|estou|ando|era|eram|foi|fui|vou|vai|ser|ja|ha|desde|ate|entre|durante|com|em|n[oa]s?|por|para|pra|d[eoa]s?|que|quem|como|onde|quando|qual|quais|quanto|porque|pois|isso|esse|essa|este|esta|aceito|aceitamos|financi\w+|entreg\w+|atend\w+|abr(?:o|e|em|imos)|fech(?:o|a|am|amos|ado)|cobr(?:o|a|amos|ando)|busc(?:o|a|amos)|lev(?:o|a|amos)|retir(?:o|a|ada)|compr(?:o|a|amos)|envi(?:o|a|amos)|mand(?:o|a|amos)|alunos?|garantia|combin\w+|receb\w+|quer(?:o|ia|em|emos)?|gost(?:o|a|amos|aria)|precis\w+|consig\w+|pos(?:so|sivel)|acho|am[ao]|comecei|comec\w+|trabalh\w+|mor(?:o|a|amos|am)|fic(?:a|o|ou|am|amos)|funcion\w+|parcel\w+|atu(?:o|amos)|estud(?:o|ei|ante)|aprend\w+|ajud\w+|sei|deix\w+|tir[ae]\w*|remov\w+|mud(?:a|am|ar|ei|ou|e)|troc(?:a|ar) (?:o|a|os|as)|tudo|nada|algo|alguma?s?|outr\w+|vari[oa]s|muit[oa]s?|pouc[oa]s?|mais|menos|bem(?! casad)|hoje|ontem|agora|sempre|(?:as )?vezes|etc|acompanh\w+|melhor\w*|ingredientes?|custos?|gast\w+|nes?ces+\w+|minim\w+|pedidos? minim\w+|povo|fregues\w*|peg(?:o|a|amos)|peco|peca (?!de\b)|segunda|terca|quarta|quinta|sexta|sabado|domingo|feriados?|perto|longe|aqui|la)\b/;
+  /^(?:nao|nunca|ninguem|serve|servem|voces|estou|esta|faz|tem que|taxas?|moc[oa]|cheg(?:o|ou)|cancel\w+|perdi|apag\w+|esquec\w+|aparec\w+|cobra|sem|cade|precos?|valor(?:es)?|orcamentos?|cada|todos?|todas?|toda|minha|meu|meus|minhas|nossa|nosso|ele|ela|eles|voce|cliente|clientes|dono|gente|pessoal|obrigad[oa]|oi|ola|bom dia|boa|me|se|so|sou|somos|estou|ando|era|eram|foi|fui|vou|vai|ser|ja|ha|desde|ate|entre|durante|com|em|n[oa]s?|por|para|pra|d[eoa]s?|que|quem|como|onde|quando|qual|quais|quanto|porque|pois|isso|esse|essa|este|esta|aceito|aceitamos|financi\w+|entreg\w+|atend\w+|abr(?:o|e|em|imos)|fech(?:o|a|am|amos|ado)|cobr(?:o|a|amos|ando)|busc(?:o|a|amos)|lev(?:o|a|amos)|retir(?:o|a|ada)|compr(?:o|a|amos)|envi(?:o|a|amos)|mand(?:o|a|amos)|alunos?|garantia|combin\w+|receb\w+|quer(?:o|ia|em|emos)?|gost(?:o|a|amos|aria)|precis\w+|consig\w+|pos(?:so|sivel)|acho|am[ao]|comecei|comec\w+|trabalh\w+|mor(?:o|a|amos|am)|fic(?:a|o|ou|am|amos)|funcion\w+|parcel\w+|atu(?:o|amos)|estud(?:o|ei|ante)|aprend\w+|ajud\w+|sei|deix\w+|tir[ae]\w*|remov\w+|mud(?:a|am|ar|ei|ou|e)|troc(?:a|ar) (?:o|a|os|as)|tudo|nada|algo|alguma?s?|outr\w+|vari[oa]s|muit[oa]s?|pouc[oa]s?|mais|menos|bem(?! casad)|hoje|ontem|agora|sempre|(?:as )?vezes|etc|acompanh\w+|melhor\w*|ingredientes?|custos?|gast\w+|nes?ces+\w+|minim\w+|pedidos? minim\w+|povo|fregues\w*|peg(?:o|a|amos)|peco|peca (?!de\b)|segunda|terca|quarta|quinta|sexta|sabado|domingo|feriados?|perto|longe|aqui|la)\b/;
 /** palavra que sozinha não é item: ocasião, pessoa, pagamento, lugar, conversa */
 const NOT_ITEM = new Set(
   "festa festas aniversario aniversarios evento eventos casamentos empresa empresas escola escolas noiva noivas madrinha madrinhas crianca criancas cliente clientes familia amigos lojas loja casa casas cidade regiao bairro centro rua praca escritorio consultorio obra tarde noite manha dia semana mes ano anos hora horas minutos pix cartao dinheiro credito debito boleto troca qualidade carinho amor preco precos valor valores orcamento prazo experiencia ajuda produto produtos item itens coisa coisas servico servicos trabalho trabalhos pronta prontos encomenda encomendas delivery entrega retirada promocao desconto unidade unidades quantidade quantidades tamanho tamanhos cor cores sabor sabores opcao opcoes modelo modelos estampa tema online presencial treino redes sociais tudo nada sexta sabado domingo segunda feira mae pai avo filha filho marido esposa funcionarios gente carro carros moto motos caminhao caminhonete meio litro quilo kg cento duzia estoque cardapio movimento agendamento pequeno medio porte turma mensalidade matricula foto fotos atendimento domicilio zap whatsapp telefone link instagram pagina conta aplicativo app tem caro barato preto preta branco branca azul verde vermelho vermelha amarelo amarela cinza marrom bege roxo roxa pedido pedidos resto".split(" "),
@@ -253,6 +257,8 @@ function tidyText(text: string, taste: boolean): string {
     // "escolhe a carne e a salada": nada disso é item
     .replace(/\b(escolh(?:e|em|er) [oa]s? [a-z]+)(?:(?:,| e) [oa]s? [a-z]+)+/g, "$1")
     .replace(/ tambem (?=r\$)/g, " ")
+    // "pizza 4 queijos" é o nome dela
+    .replace(/\b(pizza|pastel|lasanha|esfiha|macarrao|crepe|panqueca|risoto|nhoque|calzone|molho) (\d|quatro) queijos\b/g, "$1_$2_queijos")
     // serviço que se diz junto: um item só
     .replace(/\bbanho e tosa (?=(?:pequen|medi|grande))/g, "banho_e_tosa ")
     .replace(/\bpes? e maos?\b/g, (x) => x.replace(/ /g, "_"))
@@ -330,13 +336,14 @@ const VEHICLE_WORD = "carros?|motos?|caminhao|caminhoes|caminhonetes?|camionetes
 
 type Story = { drafts: Draft[]; /** trabalhos para mostrar, sem preço */ shown: string[]; course: boolean; forbidden: boolean; medicine: boolean; kind: ServiceKind | null; /** o que o ofício dela mostra em foto (JOBS) */ shows?: readonly string[] };
 
-function readStory(text: string, { taste, serves, grid }: { /** comida e doce */ taste: boolean; serves: boolean; /** loja de roupa */ grid: boolean }): Story {
+function readStory(raw: string, { taste, serves, grid }: { /** comida e doce */ taste: boolean; serves: boolean; /** loja de roupa */ grid: boolean }): Story {
   const out: Story = { drafts: [], shown: [], course: false, forbidden: false, medicine: false, kind: null };
+  const { text, marks } = markBuilds(tidyText(raw, taste), !serves);
   const washes = /\blava ?(?:rapido|jato)\b/.test(text);
   let job: (typeof JOBS)[number] | undefined;
   let before: Draft[] = [];
 
-  tidyText(text, taste).split(/[\n;!?]+|\.(?!\d)| \/ /).forEach((line, sentence) => {
+  text.split(/[\n;!?]+|\.(?!\d)| \/ /).forEach((line, sentence) => {
     if (ORDER.test(line)) return;
     let s = line
       .replace(/^[\s*•·-]+|^\s*\d{1,2}[ )-]+(?=[a-z])(?! )/, "")
@@ -646,11 +653,12 @@ function readStory(text: string, { taste, serves, grid }: { /** comida e doce */
         }
       }
       // "vendo carros, temos gol e onix": cada um entra em Veículos, com ficha
-      const real = isName(name, prefix[0] !== "") && !(prefix[0] === "" && saysVehicles([s]));
+      const mark = marks.find((x) => name.includes(x.token));
+      const real = Boolean(mark) || isName(name, prefix[0] !== "") && !(prefix[0] === "" && saysVehicles([s]));
       if (real) {
         const sibling: Draft | null = last;
         const priceless = and && !verbNow && sibling !== null && sibling.sentence === sentence && !sibling.price && !sibling.packs.length && !sibling.unit;
-        for (const h of prefix) {
+        for (const h of mark ? [""] : prefix) {
           const full = h && !name.startsWith(h.split(" ")[0]) && !(/^(?:fotos|video) /.test(h) && /^(?:ensaio|album|book|fotos?|video|filmagem)\b/.test(name)) && !/^(?:barra|ajuste|balanceamento|alinhamento|geometria|revisao|limpeza|lavagem|polimento|pintura|reforma|visita)\b/.test(name) ? `${h} ${name}` : name;
           last = add(full);
           attach([last], f, p, priceless || soft);
@@ -694,6 +702,16 @@ function readStory(text: string, { taste, serves, grid }: { /** comida e doce */
     for (const d of here) if (d.guess && (d.unit || d.price)) d.guess = false;
   });
   out.shows = job?.shows;
+  for (const d of out.drafts) {
+    const mark = marks.find((x) => d.name.includes(x.token));
+    if (!mark) continue;
+    // "combo 2 açaís 300 ml 25, 500 ml 35": o segundo é o mesmo combo no outro tamanho
+    d.name = d.name.replace(/_\d+_?(?:ml|gr?|kg|cm|l|litros?) (?=\d+ ?(?:ml|gr?|kg|cm|l|litros?)$)/, " ");
+    const listed = d.flavors?.names.length ? { title: d.flavors.title, names: d.flavors.names, max: 1 } : null;
+    const choice = mark.choice?.names.length || mark.choice?.more ? mark.choice : (listed ?? mark.choice);
+    // o preço é do conjunto: não há quantidade para escolher
+    Object.assign(d, { name: d.name.replace(/_/g, " ").trim(), build: { ...mark, choice }, packs: [], qty: false, unit: undefined, flavors: choice ? mainOf(choice) : undefined });
+  }
   for (const d of out.drafts)
     if (d.price && !d.unit && !d.packs.length && BY_KILO.test(d.name) && out.drafts.some((x) => x.sentence === d.sentence && x.unit === "kg" && !x.price?.confirm && BY_KILO.test(x.name))) [d.unit, d.price] = ["kg", { cents: d.price.cents, confirm: true }];
   const sure = out.drafts.filter((d) => !d.guess);
@@ -705,28 +723,12 @@ function readStory(text: string, { taste, serves, grid }: { /** comida e doce */
   out.drafts = out.drafts.filter((d) => d.price || d.unit || d.packs.length || !out.drafts.some((x) => x.price && x.name.startsWith(`${d.name} `) && (ADJ.test(x.name.slice(d.name.length + 1)) || /^(?:pp|p|m|g|gg|xg)$/.test(x.name.slice(d.name.length + 1)))));
   return out;
 }
+/** a lista principal do combo; as outras vão em `more` */
+const mainOf = (choice: NonNullable<Mark["choice"]>): Draft["flavors"] => {
+  const { main } = choiceFix(choice, (s) => s);
+  return main ? { title: main.title, names: main.names } : undefined;
+};
 const packLabel = (n: number, what: string) => (what === "unidades" ? packName(n) : `${n} ${what}`);
-
-/* ------------------------------ nomes de volta com acento ------------------------------ */
-
-/** O texto lido perde os acentos; cada palavra volta como a pessoa escreveu */
-function speller(raw: string) {
-  const words = new Map<string, string>();
-  const shouting = raw === raw.toLocaleUpperCase("pt-BR");
-  for (const w of raw.normalize("NFC").match(/[\p{L}\p{N}²]+/gu) ?? []) {
-    const word = !shouting && w.length > 1 && w === w.toLocaleUpperCase("pt-BR") ? w : w.toLocaleLowerCase("pt-BR");
-    const key = plain(w);
-    // quem escreve com e sem acento quis o acento
-    if (key.length > 1 && (!words.has(key) || words.get(key) === key)) words.set(key, word);
-  }
-  // palavra comum de vitrine: a loja quase sempre digita sem acento
-  const common = new Map("pão pães mão mãos pé pés médio média caminhão caminhões água ração feijão açaí acém narguilé essência prestígio maracujá limão mamão melão filé linguiça árvore aniversário decoração elástica francês moída tilápia pressão injeção instalação manutenção maçã café chá calça calçado tênis sandália crochê tricô óleo farmácia cílios depilação hidratação higienização vidraçaria portão elétrica hidráulica".split(" ").map((w) => [plain(w), w]));
-  const extra: Record<string, string> = { instalacao: "instalação", diaria: "diária", video: "vídeo", servico: "serviço", movel: "móvel", mecanico: "mecânico", mes: "mês", sessoes: "sessões", sessao: "sessão", aplicacao: "aplicação", medicao: "medição" };
-  return (name: string) => {
-    const s = name.replace(/[a-z0-9]+/g, (w) => common.get(w) ?? words.get(w) ?? extra[w] ?? w).replace(/_/g, " ").replace(/ +/g, " ").trim().replace(/ (?:pp|p|m|g|gg|xg)$/, (x) => x.toUpperCase());
-    return s.charAt(0).toLocaleUpperCase("pt-BR") + s.slice(1);
-  };
-}
 
 /* ------------------------------ o caminho ------------------------------ */
 
@@ -734,14 +736,16 @@ const SOLD_BY: Record<MeasureUnit, string> = { kg: "por kg", "100g": "a cada 100
 /** O conselho do caso: por que os itens que não têm preço simples ficaram assim. Até dois, para caber */
 function itemsAdvice(items: readonly GuideItem[]): string {
   const of = (mode: ChargeMode) => items.find((i) => i.fix.mode === mode && i.name.length <= 40);
+  const each = items.find((i) => i.fix.build && i.name.length <= 40);
   const [measure, qty, from, quote] = [of("measure"), of("qty"), of("from"), of("quote")];
   const tips = [
+    each && `Em ${each.name}, o cliente monta cada um, e o preço é do conjunto.`,
     measure?.fix.unit && `${measure.name} sai ${SOLD_BY[measure.fix.unit]}: o cliente diz quanto quer e já vê o total.`,
     qty && `Em ${qty.name}, o cliente escolhe a quantidade e já vê o preço.`,
     quote && `${quote.name} muda de um pedido para outro: o cliente conta o que quer e você manda o preço.`,
     from && `Em ${from.name}, mostre o menor valor, para o cliente saber de onde parte.`,
   ].filter(Boolean).slice(0, 2);
-  return tips.length ? `${tips.join(" ")} Confira${priceMissing(items) ? ", complete o preço que falta" : ""} e coloque na loja.` : itemsLead(items);
+  return tips.length ? `${tips.join(" ")} Confira${priceMissing(items) ? ", complete o preço que falta" : each?.asks.some((a) => a.kind === "names") ? ", escreva o que o cliente escolhe" : ""} e coloque na loja.` : itemsLead(items);
 }
 
 /** trabalho que a foto vende melhor que a lista de preços */
@@ -764,13 +768,14 @@ function workOf(name: string, health: boolean, item?: GuideItem): GuideWork {
   return { title: name.slice(0, 60), kind: both ? "BEFORE_AFTER" : "GALLERY", tip: both ? TIP_BEFORE_AFTER : TIP_PHOTOS, shots: shotsFor(name, { both, health }), text: text.length <= MAX_WORK_TEXT ? text : "" };
 }
 
-/** Dinheiro que a loja escreveu e não coube em item nenhum: melhor avisar do que sumir com ele. Entrega, mínimo, mensalidade e faixa não são de item */
+/** `units`: quantos vêm em cada combo ("combo 2 açaís"), que não são preço.
+    Dinheiro que a loja escreveu e não coube em item nenhum: melhor avisar do que sumir com ele. Entrega, mínimo, mensalidade e faixa não são de item */
 const NOT_LOST = /\b(?:mensalidade|matriculas?|por mes|turmas?|adiciona\w+|acrescimo|borda|mais r\$|cento e|ignor\w+|tir[ae]r?|remov\w+|nao (?:faco|vendo|quero|tenho)|era|antes|promoc\w+|\d+ ?x (?:de )?r?|vezes|r\$ [\d,]+ (?:a|ate) r\$|(?:de|entre) (?:r\$ )?[\d,]+ (?:a|ate|e) (?:r\$ )?\d)/;
-function lostPrices(said: Said, items: readonly GuideItem[], gone: readonly (readonly string[])[]): string {
-  const used = new Set(items.flatMap((i) => [i.fix.price, ...(i.fix.packs ?? []).map((x) => x.price), ...(i.fix.flavors?.items ?? []).map((x) => x.price), ...i.asks.map((a) => a.value)]));
+function lostPrices(said: Said, items: readonly GuideItem[], gone: readonly (readonly string[])[], units: ReadonlySet<number>): string {
+  const used = new Set(items.flatMap((i) => [i.fix.price, ...(i.fix.more ?? []).flatMap((g) => g.items.map((x) => x.price)), ...(i.fix.packs ?? []).map((x) => x.price), ...(i.fix.flavors?.items ?? []).map((x) => x.price), ...i.asks.map((a) => a.value)]));
   // "entrega 5 no centro e 8 na vila": os dois são da entrega
   const fees = (said.text.match(/\b(?:entreg\w+|fretes?|taxas?)\b(?:[^.;,\n]|,(?=\d))*/g) ?? []).flatMap((x) => [...moneyIn(x), ...looseIn(x).map((m) => m.cents)]);
-  const lost = [...said.moneys, ...said.loose].filter((m) => !fees.includes(m.cents) && !used.has(m.cents) && m.per !== "mes" && !unrelated(m.clause, "") && !NOT_LOST.test(m.clause) && !ORDER.test(m.clause) && !isMedicine(m.clause) && !FORBIDDEN.test(m.clause) && !gone.some((g) => g.some((w) => stems(m.clause).includes(w))));
+  const lost = [...said.moneys, ...said.loose.filter((m) => !units.has(m.cents / 100))].filter((m) => !fees.includes(m.cents) && !used.has(m.cents) && m.per !== "mes" && !unrelated(m.clause, "") && !NOT_LOST.test(m.clause) && !ORDER.test(m.clause) && !isMedicine(m.clause) && !FORBIDDEN.test(m.clause) && !gone.some((g) => g.some((w) => stems(m.clause).includes(w))));
   const values = [...new Set(lost.map((m) => m.cents))];
   if (!values.length || values.length > 3) return values.length ? "Alguns preços ficaram de fora. Escreva em “Mudar alguma coisa” de que item eles são." : "";
   return `Não achei o lugar de ${values.map((v) => money(v)).join(" e de ")}. Escreva em “Mudar alguma coisa” de que item é.`;
@@ -860,6 +865,15 @@ export function localPlan(talk: GuideTalk, store: GuideStore): GuidePlan {
     if (f.packs.length && !d.packs.length && !d.price && !d.unit) [d.packs, d.qty] = [f.packs, true];
     if (f.unit && !d.unit && !d.price && !d.qty && !d.flavors) d.unit = f.unit;
   }
+  const unsure: GuideAsk[] = [];
+  for (const d of drafts) {
+    if (!d.build || d.build.choice) continue;
+    const question = buildAsk(spell(d.name).slice(0, 60));
+    const turn = talk.turns.find((x) => normalize(x.question) === normalize(question) && x.answer.trim());
+    const choice = turn ? readBuildAnswer(turn.answer, d.build.build) : null;
+    if (!turn) unsure.push({ id: `ask-monta-${unsure.length + 1}`, question, options: BUILD_ANSWERS });
+    if (choice) [d.build, d.flavors] = [{ ...d.build, choice }, mainOf(choice)];
+  }
   const names = drafts.map((d) => d.name);
   const known = knownItems(store);
   const items = uniqueItems(drafts.map((d) => monthlyItem(itemOf(d, { trade, names, said, later, spell, known }), monthly.find((m) => m.draft === d))), MAX_GUIDE_ITEMS);
@@ -887,7 +901,8 @@ export function localPlan(talk: GuideTalk, store: GuideStore): GuidePlan {
     (works.length > 0 || shows) && (serves || shows || works.length >= items.length / 2) && "works",
     serves && (/\bhora marcada|\bagend\w+/.test(t) || ["beauty", "pet", "health"].includes(trade)) && "agenda",
     /\bentreg\w+|\bdelivery\b/.test(t) && "delivery",
-    !serves && (/\badicion\w+|\bacrescimos?\b|\bextras?\b|\bborda\b|\bescolhe (?:a|o|os|as)\b/.test(t)) && "addons",
+    // no combo que o cliente monta, as escolhas já vão no próprio item
+    !serves && !(items.length > 0 && items.every((i) => i.fix.build)) && (/\badicion\w+|\bacrescimos?\b|\bextras?\b|\bborda\b|\bescolhe (?:a|o|os|as)\b/.test(t)) && "addons",
     (many || /\bcardapio\b/.test(t)) && !serves && "read-menu",
     /\bpromoc\w+|\bdesconto\b/.test(t) && "deals",
     /\bde (?:segunda|terca|quarta) a\b|\bdas \d+\w* as \d+/.test(t) && "hours",
@@ -896,14 +911,14 @@ export function localPlan(talk: GuideTalk, store: GuideStore): GuidePlan {
   const want: GuideLead = vehicles ? "vehicles" : course ? "course" : many && items.length < 3 ? "on-request" : works.length && (allQuote || shows) ? "works" : "items";
   // entrega, horário e desconto não dizem o que a loja vende: ainda falta perguntar
   const nothing = !items.length && !works.length && !wanted.some((id) => id && !["delivery", "hours", "deals", "agenda"].includes(id));
-  const asks = nothing && !story.forbidden && askRounds(talk.turns) < MAX_ASK_ROUNDS && !talk.turns.some((x) => normalize(x.question) === normalize(START.question)) ? [START] : askRounds(talk.turns) < MAX_ASK_ROUNDS ? monthly.flatMap((m) => m.ask ?? []).slice(0, MAX_ASKS) : [];
+  const asks = nothing && !story.forbidden && askRounds(talk.turns) < MAX_ASK_ROUNDS && !talk.turns.some((x) => normalize(x.question) === normalize(START.question)) ? [START] : askRounds(talk.turns) < MAX_ASK_ROUNDS ? [...unsure, ...monthly.flatMap((m) => m.ask ?? [])].slice(0, MAX_ASKS) : [];
   // não entendeu nem depois de perguntar: ainda assim mostra por onde começar
   if (nothing && !asks.length) wanted.push(serves || /\bservicos?\b|\baulas?\b|\bencomendas?\b/.test(t) ? "works" : "read-menu");
   const { lead, steps } = settle(want, wanted.flatMap((id): GuideStep[] => (id ? [{ id, why: STEP_INFO[id].why }] : [])), { items: items.length, works: works.length, serves, vehicles, teaches });
 
   const advice = nothing ? "Conte com suas palavras o que você vende ou faz, por exemplo: faço bolo de festa e vendo fatia." : lead === "works" && items.some((i) => i.fix.mode !== "quote") ? PRICED_WORKS_ADVICE : lead === "items" ? itemsAdvice(items) : LEAD_ADVICE[lead];
   const out = [story.forbidden && NOT_ALLOWED, story.medicine && MEDICINE_OUT].filter(Boolean);
-  const lost = items.length ? lostPrices(said, items, gone) : "";
+  const lost = items.length ? lostPrices(said, items, gone, new Set(drafts.flatMap((d) => d.build?.build.units ?? []))) : "";
   return {
     heard: nothing ? "Ainda não entendi o que você vende ou faz." : "Montei um começo com o que você escreveu.",
     lead,
@@ -1001,7 +1016,9 @@ function itemOf(d: Draft, { trade, names, said, later, spell, known }: Scene) {
     max: 1,
     ...(d.flavors.each ? { each: true as const } : {}),
   };
-  if (flavors && flavors.title === "Sabor") flavors.max = choiceMax(said.clauses.join("\n"), flavors.items.length, flavors.items.length);
+  const lists = d.build?.choice ? choiceFix(d.build.choice, spell) : null;
+  if (flavors && lists?.main && (pickMany(flavors.title) || lists.main.max > 1)) flavors.max = lists.main.max;
+  else if (flavors && flavors.title === "Sabor") flavors.max = choiceMax(said.clauses.join("\n"), flavors.items.length, flavors.items.length);
   // "cento 75 coxinha": o valor está solto na frase, a loja confirma
   const loose = (units: number) => said.loose.find((m) => m.per === units && !unrelated(m.clause, d.name) && ownerOf(m, d.name, others) !== "other")?.cents;
   return makeItem({
@@ -1020,6 +1037,7 @@ function itemOf(d: Draft, { trade, names, said, later, spell, known }: Scene) {
         })
       : undefined,
     flavors: flavors && flavors.items.length === 1 ? { ...flavors, items: [] } : flavors,
+    ...(d.build?.choice ? { build: d.build.build, more: lists?.more } : {}),
     about: d.about,
     saysUnit: Boolean(mine),
     saysQty: d.qty,

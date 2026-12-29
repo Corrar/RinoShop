@@ -1,13 +1,15 @@
 import { emptyCharge, isGoods } from "@/components/painel/charge/form";
+import type { Build } from "@/lib/build";
 import type { ChargeMode, ChargeTrade } from "@/lib/charge-mode";
 import { packName, verdictOf, type Finding } from "@/lib/item-check/build";
 import { checkRules } from "@/lib/item-check/rules";
 import { plain, suggestMode } from "@/lib/item-check/suggest";
-import { optionAsks, optionsPriced, packKey, type ItemAsk, type ItemDraft, type ItemFix } from "@/lib/item-check/types";
+import { optionAsks, optionsPriced, packKey, type ItemAsk, type ItemDraft, type ItemFix, type MoreGroup } from "@/lib/item-check/types";
 import type { MeasureUnit } from "@/lib/measure";
 import { LEAD_DAYS_MAX } from "@/lib/made-to-order";
 import { cleanDuration } from "@/lib/service-questions";
 import { normalize, slugify } from "@/lib/utils";
+import { fitBuild, moreAsks } from "./builds";
 import type { GuideItem, GuideStore } from "./types";
 
 /* ==========================================================================
@@ -27,6 +29,10 @@ export type ItemParts = {
   price?: Finding["price"];
   packs?: { units: number; name?: string; price?: number; confirm?: boolean }[];
   flavors?: Finding["flavors"];
+  /** vem mais de um e o cliente monta cada um: só fica com o que escolher, no preço fixo ou no "a partir de" */
+  build?: Build;
+  /** as outras listas de cada um; só acompanham a montagem */
+  more?: MoreGroup[];
   /** o que a loja escreveu sobre este item, sem acento */
   about: string;
   /** a loja disse que cobra por medida, ou por quantidade */
@@ -125,13 +131,13 @@ export function makeItem(p: ItemParts): Omit<GuideItem, "id"> {
     ...(packs?.length ? { packs: packs.map(({ units, price, confirm }) => ({ units, price, confirm })) } : {}),
     ...(flavors ? { flavors } : {}),
   });
-  const fix: ItemFix = verdict.ok ? { mode: "quote" } : verdict.fix;
+  const fix: ItemFix = fitBuild({ ...(verdict.ok ? { mode: "quote" as const } : verdict.fix), ...(p.build ? { build: p.build, ...(p.more?.length ? { more: p.more } : {}) } : {}) }, goods);
   // "4 sessões", "Kit com 3": o nome que a loja usa
   for (const x of fix.packs ?? []) x.name = packs?.find((o) => o.units === x.units)?.name ?? packName(x.units);
   // cada tamanho com o seu preço, e falta algum: um campo para cada um, no lugar do preço único
   const each = priced && Boolean(flavors?.each && fix.flavors?.items.length) && !optionsPriced(fix);
   if (each) fix.flavors = { ...fix.flavors!, max: 1, each };
-  const asks = verdict.ok ? [] : [...(each ? optionAsks(fix) : []), ...verdict.asks.filter((a) => !each || a.key !== "price").map((a) => askText(a, fix, goods, optional))];
+  const asks = verdict.ok ? [] : [...(each ? optionAsks(fix) : []), ...verdict.asks.filter((a) => !each || a.key !== "price").map((a) => askText(a, fix, goods, optional)), ...moreAsks(fix)];
   const hint = suggestMode(p.name, p.trade);
   const byHour = fix.mode === "measure" && (fix.unit === "hora" || fix.unit === "diaria");
   return {

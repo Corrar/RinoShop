@@ -1,4 +1,5 @@
 import { goneChoices, saleOptions, shortGroups } from "./addons";
+import { buildOf, soldByAmount, unitName, unitNames, type Build } from "./build";
 import { OPTION_ID_MAX, parseOptionGroups, unitPrice, wasOf, type GoneChoice, type OptionChoice, type OptionGroup } from "./cart";
 import { choiceAsks, type ChoiceAsk } from "./choice-ask";
 import { brokenMeasure, parseMeasure, type Measure } from "./measure";
@@ -54,6 +55,8 @@ export type SaleRow = {
   options: unknown;
   questions: unknown;
   comboItems: unknown;
+  /** vem mais de um e o cliente monta cada um (null = item comum) */
+  build: unknown;
   saleHours: unknown;
   /** curso com mensalidade (null/ausente = não é) */
   course?: unknown;
@@ -75,13 +78,12 @@ export const saleRowSelect = {
   options: true,
   questions: true,
   comboItems: true,
+  build: true,
   saleHours: true,
   course: true,
 } as const;
 
-/** Vendido por kg, medida ou quantidade: não entra em combo e não pode ser um */
-export const soldByAmount = (p: { measure?: unknown; options: unknown }) =>
-  p.measure != null || (Array.isArray(p.options) && p.options.some((g) => g?.role === "pack"));
+export { soldByAmount };
 
 /** Produto que pode entrar num combo: preço fechado, pronta entrega, sem receita, vendido por item e que não é curso nem outro combo */
 export const comboEligible = (p: Pick<SaleRow, "priceType" | "leadTimeDays" | "requiresPrescription" | "measure" | "options" | "questions" | "comboItems" | "course">) =>
@@ -111,6 +113,8 @@ export type SaleView = {
   stock: number | null;
   /** dias e horários de venda (combo: o dele e os dos itens) */
   windows: SaleWindow[];
+  /** vem mais de um e o cliente monta cada um: as `options` já estão repetidas, com `unit` (null = não é, ou não vale aqui) */
+  build: Build | null;
   /** itens do combo (vazio = produto comum) */
   parts: ComboPart[];
   /** quanto sairia comprando os itens separados, em centavos (0 = não é combo) */
@@ -123,8 +127,8 @@ const slug = (s: string) =>
     .replace(/[^A-Za-z0-9]/g, "")
     .toLowerCase();
 
-/** Sabores que a loja escreveu na descrição, como um grupo de escolha obrigatória do combo */
-function askGroup(a: ChoiceAsk, prefix: string, title: string): OptionGroup {
+/** Sabores que a loja escreveu na descrição, como um grupo de escolha obrigatória da unidade */
+function askGroup(a: ChoiceAsk, prefix: string, unit: string): OptionGroup {
   const seen = new Set<string>();
   const choices: OptionChoice[] = [];
   for (const name of a.choices) {
@@ -135,14 +139,44 @@ function askGroup(a: ChoiceAsk, prefix: string, title: string): OptionGroup {
     seen.add(id);
     choices.push({ id, name, price: 0 });
   }
-  return { id: prefix, name: `${title}: ${a.key.toLowerCase()}`, min: 1, max: Math.min(a.max, choices.length), choices };
+  return { id: prefix, name: `${unit}: ${a.key.toLowerCase()}`, unit, min: 1, max: Math.min(a.max, choices.length), choices };
 }
 
-/** Os ids antigos da escolha, com o prefixo da parte do combo */
-const prefixed = (pre: string, c: Pick<OptionChoice, "was">) => {
+/** A escolha com o prefixo da unidade no id e nos ids antigos */
+const prefixed = <T extends GoneChoice>(pre: string, c: T): T => {
   const was = wasOf(c).map((old) => `${pre}-${old}`);
-  return was.length ? { was: was.length > 1 ? was : was[0] } : {};
+  return { ...c, id: `${pre}-${c.id}`, ...(was.length ? { was: was.length > 1 ? was : was[0] } : {}) };
 };
+
+/** O que se escolhe num produto: os grupos à venda, os sabores que ele lista na descrição e o que acabou */
+type Pickable = { own: OptionGroup[]; listed: ChoiceAsk[]; gone: GoneChoice[] };
+/** As escolhas de uma unidade ("Açaí 1"), com o prefixo dela nos ids. Serve ao combo e ao item que vem mais de um */
+const unitGroups = ({ own, listed }: Pickable, pre: string, unit: string): OptionGroup[] => [
+  // o papel (sabor) é do item vendido sozinho: aqui cada um é uma escolha comum
+  ...own.map((g) => ({ ...g, role: undefined, id: `${pre}-${g.id}`, name: `${unit}: ${g.name}`, unit, choices: g.choices.map((c) => prefixed(pre, c)) })),
+  ...listed.map((a, k) => askGroup(a, `${pre}a${k}`, unit)),
+];
+const isListed = (a: ChoiceAsk) => a.choices.length > 0;
+
+/** Nomes das unidades do combo, sem repetir: "Açaí" e "Açaí" viram "Açaí 1" e "Açaí 2" */
+function comboNames(parts: readonly { name: string; units: number }[]): string[][] {
+  const key = (s: string) => s.trim().toLocaleLowerCase("pt-BR");
+  const total = new Map<string, number>();
+  for (const p of parts) total.set(key(p.name), (total.get(key(p.name)) ?? 0) + p.units);
+  // quem é um só fica com o próprio nome: a conta dos outros pula ele
+  const taken = new Set([...total].filter(([, n]) => n === 1).map(([k]) => k));
+  return parts.map((p) =>
+    Array.from({ length: p.units }, () => {
+      const name = p.name.trim();
+      if (total.get(key(name)) === 1) return name;
+      let n = 1;
+      while (taken.has(key(`${name} ${n}`))) n++;
+      taken.add(key(`${name} ${n}`));
+      return `${name} ${n}`;
+    }),
+  );
+}
+
 /** produtos com a medida estragada já anotados no log (a página chama isto a cada visita) */
 const reported = new Set<string>();
 
@@ -170,7 +204,21 @@ export function saleView(p: SaleRow, byId: ReadonlyMap<string, SaleRow>, kind: S
   const measure = cleanPriceType(p.priceType) === "QUOTE" ? null : parseMeasure(p.measure);
   const items = kind === "service" || soldByAmount(p) ? [] : parseComboItems(p.comboItems);
   // por medida não há controle de estoque
-  if (!items.length) return { measure, options, asks, available: p.available && !short.length && !unsellable(p), short, gone, stock: measure ? null : p.stock, windows, parts: [], apart: 0 };
+  if (!items.length) {
+    const plain = { measure, available: p.available && !short.length && !unsellable(p), short, stock: measure ? null : p.stock, windows, parts: [], apart: 0 };
+    const build = buildOf(p, kind);
+    if (!build) return { ...plain, options, asks, gone, build: null };
+    const pick = { own: options, listed: asks.filter(isListed), gone };
+    const units = unitNames(build, p.name).map((unit, i) => ({ unit, pre: `m${i + 1}` }));
+    return {
+      ...plain,
+      build,
+      options: units.flatMap(({ unit, pre }) => unitGroups(pick, pre, unit)),
+      gone: units.flatMap(({ pre }) => gone.map((c) => prefixed(pre, c))),
+      // o sabor que o cliente escreve continua uma pergunta só: a observação guarda uma resposta
+      asks: asks.filter((a) => !isListed(a)),
+    };
+  }
 
   let available = p.available && !short.length;
   let stock = p.stock;
@@ -179,12 +227,25 @@ export function saleView(p: SaleRow, byId: ReadonlyMap<string, SaleRow>, kind: S
   const groups: OptionGroup[] = [];
   /** sabor que o cliente escreve: a observação guarda uma resposta por pergunta, então itens com a mesma dividem o campo */
   const written = new Map(asks.map((a) => [a.key, { ask: a, names: [] as string[] }]));
-  items.forEach(({ productId, qty }, i) => {
+  const found = items.map(({ productId, qty }) => {
     const c = byId.get(productId);
-    if (!c || !comboEligible(c)) {
+    if (!c || !comboEligible(c)) return null;
+    const part = parseOptionGroups(c.options);
+    const partAsks = choiceAsks({ name: c.name, description: c.description, options: part }, kind);
+    const pick: Pickable = { own: saleOptions(part), listed: partAsks.filter(isListed), gone: goneChoices(part) };
+    const build = buildOf(c, kind);
+    // cada unidade com a sua escolha: 2 refrigerantes podem ser de sabores diferentes. O item que já vem 2 conta 2
+    const units = pick.own.length || pick.listed.length ? qty * (build?.units ?? 1) : 0;
+    return { c, part, partAsks, pick, units, name: build ? unitName(build, c.name) : c.name };
+  });
+  const names = comboNames(found.map((f) => ({ name: f?.name ?? "", units: f?.units ?? 0 })));
+  items.forEach(({ productId, qty }, i) => {
+    const f = found[i];
+    if (!f) {
       available = false;
       return;
     }
+    const { c, part, partAsks, pick } = f;
     if (!c.available || (c.stock != null && c.stock < qty)) available = false;
     if (c.stock != null) stock = Math.min(stock ?? Infinity, Math.floor(c.stock / qty));
     const when = parseSaleHours(c.saleHours);
@@ -193,24 +254,14 @@ export function saleView(p: SaleRow, byId: ReadonlyMap<string, SaleRow>, kind: S
     apart += unitPrice(c) * qty;
     groups.push({ id: `vem${i}`, name: COMBO_GROUP, min: 1, max: 1, fixed: true, choices: [{ id: `vem_${i}`, name: `${qty}× ${c.name}`, price: 0 }] });
 
-    const part = parseOptionGroups(c.options);
-    const own = saleOptions(part);
     const lacks = shortGroups(part);
     if (lacks.length) available = false;
     short.push(...lacks.map((g) => `${c.name}: ${g.name}`));
-    const partAsks = choiceAsks({ name: c.name, description: c.description, options: part }, kind);
-    const listed = partAsks.filter((a) => a.choices.length > 0);
-    // cada unidade com a sua escolha: 2 refrigerantes podem ser de sabores diferentes
-    const units = own.length || listed.length ? qty : 0;
-    for (let u = 0; u < units; u++) {
-      const title = units > 1 ? `${c.name} ${u + 1}` : c.name;
+    names[i].forEach((unit, u) => {
       const pre = `c${i}u${u}`;
-      for (const g of own)
-        // o papel (sabor) é do item vendido sozinho: no combo cada um é uma escolha comum
-        groups.push({ ...g, role: undefined, id: `${pre}-${g.id}`, name: `${title}: ${g.name}`, choices: g.choices.map((x) => ({ ...x, id: `${pre}-${x.id}`, ...prefixed(pre, x) })) });
-      gone.push(...goneChoices(part).map((x) => ({ ...x, id: `${pre}-${x.id}`, ...prefixed(pre, x) })));
-      listed.forEach((a, k) => groups.push(askGroup(a, `${pre}a${k}`, title)));
-    }
+      groups.push(...unitGroups(pick, pre, unit));
+      gone.push(...pick.gone.map((x) => prefixed(pre, x)));
+    });
     for (const a of partAsks)
       if (!a.choices.length) {
         const same = written.get(a.key);
@@ -225,6 +276,7 @@ export function saleView(p: SaleRow, byId: ReadonlyMap<string, SaleRow>, kind: S
     available,
     short,
     gone,
+    build: null,
     stock: stock === Infinity ? null : stock,
     windows,
     parts,

@@ -1,4 +1,5 @@
 import { isGoods } from "@/components/painel/charge/form";
+import { BUILD_MAX, guessBuild } from "@/lib/build";
 import { MAX_OPTION_CHOICES } from "@/lib/cart";
 import type { ChargeTrade } from "@/lib/charge-mode";
 import { MAX_MONEY_CENTS, centsToInput, money, parseMoney } from "@/lib/format";
@@ -11,6 +12,7 @@ import { cleanDuration } from "@/lib/service-questions";
 import { SECTION_MAX } from "@/lib/menu-order";
 import { normalize } from "@/lib/utils";
 import { keepItem } from "./before";
+import { STARTS_BUILD, STOPS_BUILD, choiceFix, countNotPrice, fitBuild, readBuildAnswer, renameUnits, unitsAsked, wordTitle } from "./builds";
 import { askRounds } from "./clean";
 import { uniqueItems, type Known } from "./item";
 import { MAX_ASK_ROUNDS, MAX_GUIDE_ITEMS } from "./limits";
@@ -56,6 +58,8 @@ const RENAME = /\b(?:nome|renome\w+)\b.*\b(?:para|pra|por|=) (.+)$/;
 const SWAP = /\b(?:mud|troc|alter)\w+ .+? (?:para|pra|por) ((?!\d|o |a )[a-z].+)$/;
 const SECTION = /\b(?:secao|categoria)\b (?:d[eoa]s? )?(.+)$/;
 const CHOICE = /\b(sabor(?:es)?|recheios?|cor|cores|tamanhos?|modelos?|opcao|opcoes)\b(?: d[eoa]s?)? (.+)$/;
+/** as outras listas do combo que o cliente monta (ItemFix.more) */
+const EXTRA = /\b(complementos?|adiciona(?:l|is)|acompanhamentos?|coberturas?|frutas?|ingredientes?)\b(?: d[eoa]s?)? (.+)$/;
 const LEAD = /\b(?:encomenda|antecedencia|prazo|dias? antes)\b/;
 const READY = /\bpronta entrega\b|\b(?:nao|sem) (?:e |= |precisa |ser )?(?:mais )?(?:de |por |sob )*(?:encomenda|prazo|antecedencia)\b/;
 const QUOTE = /\b(?:sob|por|pede|faco) orcamento\b|\ba combinar\b|\bsob consulta\b/;
@@ -191,7 +195,7 @@ function priced(fix: ItemFix, m: SaidMoney, text: string, goods: boolean): ItemF
   if (at.length === 1 && isPlain(fix)) return onSizes(fix, at, () => m.cents);
   if (fix.flavors && byOption(fix)) return null;
   const rest = { flavors: fix.flavors };
-  const clean = (f: ItemFix): ItemFix => (f.flavors ? f : { mode: f.mode, ...(f.unit ? { unit: f.unit } : {}), ...(f.price ? { price: f.price } : {}), ...(f.packs ? { packs: f.packs } : {}) });
+  const clean = (f: ItemFix): ItemFix => (f.flavors ? f : { mode: f.mode, ...(f.unit ? { unit: f.unit } : {}), ...(f.price ? { price: f.price } : {}), ...(f.packs ? { packs: f.packs } : {}), ...(f.build ? { build: f.build } : {}) });
   if (typeof m.per === "number" && m.per > 1) {
     const packs = fix.packs ?? (fix.price ? [{ name: packName(1), units: 1, price: fix.price }] : []);
     const old = packs.find((p) => p.units === m.per);
@@ -211,6 +215,8 @@ function priced(fix: ItemFix, m: SaidMoney, text: string, goods: boolean): ItemF
   return { ...fix, price: m.cents };
 }
 const isPlain = (fix: ItemFix) => fix.mode === "fixed" || fix.mode === "from";
+/** Tudo o que o cliente escolhe no item, em todas as listas */
+const listsOf = (fix: ItemFix) => [...(fix.flavors?.items ?? []), ...(fix.more ?? []).flatMap((g) => g.items)];
 /** O item tem uma lista em que cada opção pode ter o seu preço? */
 const hasSize = (fix: ItemFix) => Boolean(fix.flavors) && (byOption(fix) || isSizes(fix));
 /** Só o preço destes tamanhos muda; undefined = fica sem preço, e a tela pergunta */
@@ -259,6 +265,57 @@ export function editPlan(talk: GuideTalk & { before: GuideBefore }, tools: EditT
   const text = readSaid({ story: "", turns: talk.turns.slice(-1) }).text.trim();
 
   const at0 = (t: string) => find(t, list).length > 0;
+  /** escreveu "3 reais": é preço mesmo */
+  const paid = /r\$|\b(?:reais|real|contos?|pilas?)\b/i.test(talk.turns.at(-1)?.answer ?? "");
+  /** quantos vêm no combo, e se o cliente monta cada um. true = o pedido era este */
+  const builds = (typed: string, prices: readonly SaidMoney[]): boolean => {
+    const own = find(typed, list);
+    const sets = (own.length ? own : list).filter((k) => k.b.fix.build);
+    if (!goods) return false;
+    const t = paid || sets.length !== 1 ? typed : countNotPrice(typed, sets[0].b.fix.price);
+    const moneys = t === typed ? prices : [];
+    const having = list.filter((k) => k.b.fix.build && (own.length ? own.includes(k) : unitsAsked(t, k.b.fix.build.name) || STOPS_BUILD.test(t)));
+    if (having.length === 1) {
+      const k = having[0];
+      const build = k.b.fix.build!;
+      const n = unitsAsked(t, build.name);
+      const cost = moneys.at(-1);
+      const fix = cost ? priced(k.b.fix, { ...cost, per: undefined }, t, goods) : k.b.fix;
+      if (!fix) return false;
+      if (STOPS_BUILD.test(t) || n === 1) {
+        const common = { ...fix };
+        delete common.build;
+        put(k, { fix: common });
+        done.push(`Em ${k.b.name}, o cliente não monta mais cada um.`);
+        return true;
+      }
+      if (!n || (n === build.units && !cost)) return false;
+      if (n > BUILD_MAX) {
+        notes.add(`O cliente monta no máximo ${BUILD_MAX} por item. ${k.b.name} ficou com ${build.units}.`);
+        return true;
+      }
+      if (n === build.units) return false;
+      const name = renameUnits(k.b.name, build.units, n);
+      put(k, { name: list.some((x) => x !== k && normalize(x.b.name) === normalize(name)) ? k.b.name : name, fix: { ...fix, build: { ...build, units: n } } });
+      done.push(`Agora são ${n} em ${name}, e o cliente monta cada um.${cost ? ` O preço do conjunto é ${money(cost.cents)}.` : ""}`);
+      return true;
+    }
+    /* "o cliente monta cada um", num combo que ainda era item comum */
+    if (having.length || !STARTS_BUILD.test(t) || moneys.length) return false;
+    const could = (own.length ? own : list).flatMap((k) => {
+      const build = isPlain(k.b.fix) && !k.b.fix.build ? guessBuild({ name: k.b.name, description: k.b.description }) : null;
+      return build ? [{ k, build }] : [];
+    });
+    if (could.length !== 1) return false;
+    const [{ k, build }] = could;
+    const choice = readBuildAnswer(t, build)!;
+    const { main, more } = choiceFix(choice, spell);
+    const flavors = k.b.fix.flavors ?? (main ? { title: main.title, items: main.names.map((n) => ({ name: spell(n) })), max: Math.max(1, main.max) } : undefined);
+    const rest = more.filter((g) => g.title !== flavors?.title);
+    put(k, { fix: { ...k.b.fix, flavors, build, ...(rest.length ? { more: rest } : {}) } });
+    done.push(`Em ${k.b.name}, o cliente monta cada um.${flavors?.items.length ? "" : " Escreva o que ele escolhe."}`);
+    return true;
+  };
   const apply = (t: string) => {
     if (FORBIDDEN.test(t)) return void notes.add(NOT_ALLOWED);
     const only = ONLY.exec(t);
@@ -319,21 +376,30 @@ export function editPlan(talk: GuideTalk & { before: GuideBefore }, tools: EditT
         return void done.push(`Tirei ${out[0].name} de ${own.b.name}.`);
       }
       const at = found;
-      if (at.length) {
+      // "tira a granola do combo": sai a granola, e não o combo
+      const inside = at.length === 1 && listsOf(at[0].b.fix).some((i) => stems(i.name).length > 0 && stems(i.name).every((w) => stems(rest).includes(w)) && !stems(i.name).every((w) => stems(at[0].b.name).includes(w)));
+      if (at.length && !inside) {
         list = list.filter((k) => !at.includes(k));
         return void done.push(`Tirei ${andList(at.map((k) => k.b.name))}.`);
       }
       // "tira o sabor queijo da coxinha", "tira o queijo"
       const words = new Set(stems(rest));
       const from = find(rest.replace(/^.*\b(?=d[eoa]s? [a-z]+(?: [a-z]+)*$)/, ""), list);
-      const hits = (from.length ? from : list).flatMap((k) => (k.b.fix.flavors?.items ?? []).filter((i) => stems(i.name).length > 0 && stems(i.name).every((w) => words.has(w))).map((i) => ({ k, i })));
+      const hits = (from.length ? from : list).flatMap((k) => listsOf(k.b.fix).filter((i) => stems(i.name).length > 0 && stems(i.name).every((w) => words.has(w))).map((i) => ({ k, i })));
       if (hits.length !== 1) return lose();
       const { k, i } = hits[0];
       const { flavors, ...fix } = k.b.fix;
+      if (!flavors?.items.includes(i)) {
+        const more = fix.more!.map((g) => ({ ...g, items: g.items.filter((x) => x !== i) })).filter((g) => g.items.length);
+        put(k, { fix: fitBuild({ ...k.b.fix, more: more.length ? more.map((g) => ({ ...g, max: Math.min(g.max, g.items.length) })) : undefined }, goods) });
+        return void done.push(`Tirei ${i.name} de ${k.b.name}.`);
+      }
       const left = flavors!.items.filter((x) => x !== i);
-      put(k, { fix: left.length ? { ...fix, flavors: { ...flavors!, items: left, max: Math.min(flavors!.max, left.length) } } : fix });
+      put(k, { fix: left.length ? { ...fix, flavors: { ...flavors!, items: left, max: Math.min(flavors!.max, left.length) } } : fitBuild(fix, goods) });
       return void done.push(`Tirei ${i.name} de ${k.b.name}.`);
     }
+
+    if (builds(t, said.moneys)) return;
 
     // "a marmita G é 25 e a P 16": cada valor é de um tamanho dela
     const [many, more] = find(t, list);
@@ -377,6 +443,21 @@ export function editPlan(talk: GuideTalk & { before: GuideBefore }, tools: EditT
       if (!at.length || next.length < 2) return lose();
       at.forEach((k) => put(k, { section: next }));
       return void done.push(`Coloquei ${andList(at.map((k) => k.b.name))} em ${next}.`);
+    }
+    // "coloca o complemento paçoca no combo": entra na lista dele
+    const extra = ADD.test(t) ? EXTRA.exec(t) : null;
+    if (extra) {
+      const cut = /^(.*?)(?: (?:n[oa]s?|para|pra|em) (?:[oa]s? )?(.+))?$/.exec(extra[2])!;
+      const at = find(cut[2] ?? t.slice(0, extra.index), list);
+      const k = at.length === 1 ? at[0] : list.length === 1 ? list[0] : undefined;
+      const g = k?.b.fix.more?.find((x) => x.title === wordTitle(extra[1]) || normalize(x.title) === extra[1].replace(/s$/, ""));
+      if (k && g) {
+        const names = cut[1].replace(/ ?(?:por )?r\$ [\d,]+/g, "").split(/, | e /).map((n) => spell(n.trim())).filter((n) => /[a-z0-9]/i.test(n) && n.length <= 60 && !g.items.some((i) => normalize(i.name) === normalize(n)));
+        // adicional pago só entra com o preço dele
+        if (!names.length || (g.paid && !cost) || g.items.length + names.length > MAX_OPTION_CHOICES) return lose();
+        put(k, { fix: { ...k.b.fix, more: k.b.fix.more!.map((x) => (x !== g ? x : { ...g, items: [...g.items, ...names.map((name) => ({ name, ...(g.paid ? { price: cost!.cents } : {}) }))] })) } });
+        return void done.push(`Coloquei ${andList(names)} em ${k.b.name}.`);
+      }
     }
     // "o suco tamanho m custa 10" muda o preço do que já existe
     if (choice && !(cost && list.some((k) => priced(k.b.fix, cost, t, goods) && k.b.fix.flavors && find(t, list).includes(k)))) {

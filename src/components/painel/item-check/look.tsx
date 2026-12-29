@@ -31,11 +31,24 @@ export function LookCard({ title, name, look, now = false }: { title: string; na
         <p className="mt-0.5 text-[14.5px] font-semibold leading-snug tabular-nums text-ink @xl:text-[16px]">{price || <Missing>Falta o preço</Missing>}</p>
       )}
       {ref && <p className="text-[12px] leading-snug text-fg-2 @xl:text-[13px]">{ref}</p>}
+      {look.units && (
+        <div className="mt-2">
+          <p className="text-[12px] font-semibold leading-tight text-ink @xl:text-[13px]">O cliente monta {look.units.length}</p>
+          <p className="mt-1 flex flex-wrap gap-1 text-[12px] leading-tight @xl:text-[13px]">
+            {look.units.map((n) => (
+              <span key={n} className="max-w-full truncate rounded-full bg-ink px-2 py-1 font-semibold text-on-ink">
+                {n}
+              </span>
+            ))}
+          </p>
+        </div>
+      )}
       {look.choices.map((c) => (
         <div key={c.title} className="mt-2">
           <p className="text-[12px] leading-tight text-fg-2 @xl:text-[13px]">
             {c.title}
             {c.max > 1 && ` (até ${c.max})`}
+            {look.units && ", em cada"}
           </p>
           <p className="mt-1 flex flex-wrap gap-1 text-[12px] leading-tight @xl:text-[13px]">
             {c.names.length ? (

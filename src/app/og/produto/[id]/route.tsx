@@ -24,6 +24,8 @@ export async function GET(_req: Request, ctx: RouteContext<"/og/produto/[id]">) 
       priceType: true,
       options: true,
       measure: true,
+      build: true,
+      comboItems: true,
       course: true,
       requiresPrescription: true,
       imageUrl: true,

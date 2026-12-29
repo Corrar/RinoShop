@@ -189,7 +189,7 @@ export function QtyStepper({
   const btn = cn(
     "grid place-items-center rounded-full text-ink transition-[transform,background-color,color] duration-200 active:scale-90 disabled:text-fg-3 disabled:active:scale-100",
     // no tamanho pequeno (sacola) o toque ainda pega 44px: ver .hit em globals.css
-    size === "sm" ? "hit relative size-8" : box ? "h-full w-10" : "size-11",
+    size === "sm" ? "hit relative size-8" : box ? "hit relative h-full w-10" : "size-11",
   );
   const atMin = value <= min;
   const icon = size === "sm" ? "size-4" : "size-[18px]";

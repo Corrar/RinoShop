@@ -14,7 +14,9 @@ import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import type { FailAnswer } from "@/lib/delivery-fail-text";
 import type { OrderReach } from "@/lib/order-reach";
 import type { BoardOrder } from "@/lib/orders";
-import { discountLabel, orderDiscounts } from "@/lib/cart";
+import { discountLabel, optionsText, orderDiscounts } from "@/lib/cart";
+import { shortNames } from "@/lib/order-details";
+import { NO_CHOICE, unitParts, unitTitle } from "@/lib/order-units";
 import type { StoreZone } from "@/lib/store-zone";
 import { orderSlotText } from "@/lib/preferred-slot";
 import { money } from "@/lib/format";
@@ -900,6 +902,38 @@ export function OrderBoard({
 
 /* --------------------------------- cartão --------------------------------- */
 
+/** unidades que cabem no cartão; das outras sai só o nome */
+const CARD_UNITS = 4;
+
+/** letras de uma unidade em duas linhas do cartão; o que não couber vira "+3" */
+const UNIT_ROOM = 72;
+
+/** Item no cartão, em uma linha. O que vem mais de um ganha até duas por unidade ("Açaí 1 Tradicional, Granola") */
+function CardItem({ it, lead }: { it: BoardOrder["items"][number]; lead: boolean }) {
+  const { general, units } = unitParts(it);
+  const note = splitChoiceNote(it.note);
+  const shown = units.length > CARD_UNITS ? units.slice(0, CARD_UNITS - 1) : units;
+  const more = units.slice(shown.length);
+  return (
+    <li className="min-w-0">
+      <span className="block truncate">
+        <b className="font-semibold tabular-nums">{it.qty}×</b> {it.name}
+        {general.length > 0 && <span className="text-fg-2"> ({optionsText(general)})</span>}
+        {it.answers?.[0] && <span className="text-fg-2"> · {it.answers[0].a}</span>}
+        {note.choices.length > 0 && <span className="font-medium text-ink"> ({note.choices.map((c) => c.value).join(", ")})</span>}
+        {note.rest && <span className="text-fg-3"> · {note.rest}</span>}
+        {lead && it.leadDays && <span className="text-fg-3"> · sob encomenda</span>}
+      </span>
+      {shown.map((u) => (
+        <span key={u.name} className="line-clamp-2 pl-5 text-[13px] leading-snug text-fg-2 [overflow-wrap:anywhere]">
+          <b className="font-semibold text-ink">{unitTitle(u.name, it.qty)}</b> {shortNames(u.options.map((x) => x.name), UNIT_ROOM - unitTitle(u.name, it.qty).length) || NO_CHOICE}
+        </span>
+      ))}
+      {more.length > 0 && <span className="block truncate pl-5 text-[13px] text-fg-2">+ {more.map((u) => u.name).join(", ")}</span>}
+    </li>
+  );
+}
+
 export function OrderCard({
   o,
   now,
@@ -1024,14 +1058,7 @@ export function OrderCard({
         )}
         <ul className="mt-2.5 grid gap-1 text-[13.5px] text-fg">
           {shown.map((it, i) => (
-            <li key={i} className="truncate">
-              <b className="font-semibold tabular-nums">{it.qty}×</b> {it.name}
-              {it.options.length > 0 && <span className="text-fg-2"> ({it.options.map((o) => o.name).join(", ")})</span>}
-              {it.answers?.[0] && <span className="text-fg-2"> · {it.answers[0].a}</span>}
-              {splitChoiceNote(it.note).choices.length > 0 && <span className="font-medium text-ink"> ({splitChoiceNote(it.note).choices.map((c) => c.value).join(", ")})</span>}
-              {splitChoiceNote(it.note).rest && <span className="text-fg-3"> · {splitChoiceNote(it.note).rest}</span>}
-              {lead && it.leadDays && <span className="text-fg-3"> · sob encomenda</span>}
-            </li>
+            <CardItem key={i} it={it} lead={Boolean(lead)} />
           ))}
           {more > 0 && (
             <li className="text-fg-3">

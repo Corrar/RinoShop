@@ -8,7 +8,7 @@ import { cn, normalize } from "@/lib/utils";
 import { splitCombo } from "./combo-lost";
 
 /** Produto que a loja pode pôr no combo */
-export type ComboChoice = { id: string; name: string; price: number; section: string };
+export type ComboChoice = { id: string; name: string; price: number; section: string; /** o cliente escolhe algo nele (sabor, adicionais) */ picks?: boolean };
 
 /** Escolhe os produtos do combo e a quantidade de cada um */
 export function ComboEditor({
@@ -91,6 +91,7 @@ export function ComboEditor({
               <span className="min-w-0 flex-1">
                 <span className={cn("block text-[14.5px] leading-snug text-ink", n > 0 && "font-semibold")}>{c.name}</span>
                 <span className="block text-[12.5px] tabular-nums text-fg-2">{money(c.price)}</span>
+                {n > 0 && c.picks && <span className="block text-[12.5px] leading-snug text-fg-2">{n > 1 ? "O cliente monta cada um" : "O cliente monta este"}</span>}
               </span>
               {n > 0 ? (
                 <span className="flex shrink-0 items-center gap-1">

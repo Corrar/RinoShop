@@ -1,4 +1,5 @@
 import { customerOptions, priceOptions } from "./addons";
+import { pricedOptions } from "./build";
 import { parseOptionGroups } from "./cart";
 import { money } from "./format";
 import { UNIT, parseMeasure } from "./measure";
@@ -6,10 +7,10 @@ import { requiredExtra, shownPrice, type ShownPrice } from "./price-type";
 
 /*
  * Preço de um produto fora da página da loja: Início, busca, anúncio, prévia do link e Google.
- * Recebe o produto como vem do banco; toda consulta que usa isto precisa trazer `options` e `measure`.
+ * Recebe o produto como vem do banco; toda consulta que usa isto precisa trazer `options`, `measure` e `build`.
  */
 
-type Row = { price: number; promoPrice?: number | null; priceType?: string | null; options?: unknown; measure?: unknown; /** curso: o preço é por mês */ course?: unknown };
+type Row = { price: number; promoPrice?: number | null; priceType?: string | null; options?: unknown; measure?: unknown; /** curso: o preço é por mês */ course?: unknown; /** vem mais de um: cada um soma o seu tamanho */ build?: unknown; comboItems?: unknown };
 
 /** O que acompanha o preço: "o kg", "a R$ 90,00", "o meio cento" */
 export type PriceExtra = Pick<ShownPrice, "unit" | "max" | "pack" | "about">;
@@ -23,7 +24,7 @@ export const monthlyText = (price: number): string => (price > 0 ? `${money(pric
 /** Preço para mostrar. O valor de referência do sob orçamento vai à parte (`about`): em `price` pareceria preço de venda (e o mais barato). */
 export function listPrice(p: Row): ShownPrice {
   if (p.course != null) return { price: p.price, promoPrice: null, priceType: "FIXED", pack: PER_MONTH };
-  const shown = shownPrice({ ...p, options: priceOptions(p.options) });
+  const shown = shownPrice({ ...p, options: pricedOptions(p, priceOptions(p.options)) });
   return shown.priceType === "QUOTE" ? { price: 0, promoPrice: null, priceType: "QUOTE", ...(p.price > 0 ? { about: p.price } : {}) } : shown;
 }
 

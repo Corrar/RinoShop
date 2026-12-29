@@ -15,6 +15,7 @@ import { choiceNote, missingChoice, noteRoom, splitChoiceNote, type ChoiceAsk } 
 import { ChoiceField } from "@/components/site/store/choice-field";
 import { ItemArt } from "@/components/site/item-art";
 import { usesNewSheet } from "@/components/site/store/by-amount";
+import { chosenRows, unitSteps } from "@/components/site/store/unit-path";
 import { glue } from "@/components/site/store/deal-view";
 import { QtyStepper } from "@/components/site/store/product-bits";
 import type { MenuProduct, StoreBasics } from "@/components/site/store/types";
@@ -182,9 +183,11 @@ export function CartLineRow({
   const [draft, setDraft] = useState(said.rest);
   const room = noteRoom(said.choices);
   const measure = line.measure ? (product?.measure ?? null) : null;
-  const editsAll = Boolean(onEdit && product && usesNewSheet(product));
+  const editsAll = Boolean(onEdit && product && (usesNewSheet(product) || unitSteps(product.options).length));
   // o peso já está entre o − e o +
   const chosen = measure ? line.chosen.filter((c) => !isMeasurePart(c.id)) : line.chosen;
+  // escolhendo de novo, a unidade vazia não é decisão do cliente
+  const rows = chosenRows(chosen, line.needsOptions ? [] : product?.options);
   const undecided = missingChoice(product?.asks, line.note);
   return (
     <li className={cn("flex gap-3", compact ? "py-2.5" : "py-3 sm:py-3.5")}>
@@ -206,8 +209,19 @@ export function CartLineRow({
                 : money(line.lineTotal)}
           </span>
         </div>
-        {chosen.length > 0 && (
-          <p className="mt-0.5 line-clamp-3 text-[12.5px] sm:text-[13px] leading-snug text-fg-2">{optionsText(chosen)}</p>
+        {rows ? (
+          // uma linha por unidade, cada uma com o seu corte: a última nunca some
+          <div className="mt-0.5 grid gap-0.5 text-[12.5px] leading-snug text-fg-2 sm:text-[13px]">
+            {rows.before && <p className="line-clamp-3">{rows.before}</p>}
+            {rows.units.map((u) => (
+              <p key={u.name} className="line-clamp-3 [overflow-wrap:anywhere]">
+                <b className="font-semibold text-ink">{u.name}:</b> {u.text}
+              </p>
+            ))}
+            {rows.after && <p className="line-clamp-3">{rows.after}</p>}
+          </div>
+        ) : (
+          chosen.length > 0 && <p className="mt-0.5 line-clamp-3 text-[12.5px] sm:text-[13px] leading-snug text-fg-2">{optionsText(chosen)}</p>
         )}
         {line.windows && (
           <p className={cn("mt-1 text-[12px] sm:text-[12.5px] leading-snug", product?.offHours ? "font-medium text-coral" : "text-fg-2")}>
@@ -225,7 +239,7 @@ export function CartLineRow({
         )}
         {line.needsOptions && (
           <p data-choice className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[12px] bg-coral-soft px-3 py-2 text-[12.5px] sm:text-[13px] leading-snug text-coral">
-            <span>{line.needsOptions}. Falta escolher outra opção.</span>
+            <span>{line.needsOptions}. Falta escolher.</span>
             {onEdit && (
               <button type="button" onClick={onEdit} aria-label={`Escolher de novo em ${line.name}`} className="hit relative font-semibold underline underline-offset-2">
                 Escolher de novo

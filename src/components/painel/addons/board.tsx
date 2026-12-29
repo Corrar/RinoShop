@@ -356,7 +356,7 @@ export function AddonsBoard({ groups: stored, products, repeats, examples, withM
       )}
 
       {creating && draft && <NewGroupSheet draft={draft} onDraft={setDraft} onSend={create} onClose={closeNew} withMinutes={withMinutes} hasProducts={products.length > 0} />}
-      {picking && <ItemsSheet key={picking.group.id} group={picking.group} fresh={picking.fresh} products={products} marks={marks[picking.group.id] ?? undefined} onSave={(a, r, s) => saveItems(picking.group, a, r, s)} onClose={(left) => closeItems(picking.group, left)} />}
+      {picking && <ItemsSheet key={picking.group.id} groups={groups} group={picking.group} fresh={picking.fresh} products={products} marks={marks[picking.group.id] ?? undefined} onSave={(a, r, s) => saveItems(picking.group, a, r, s)} onClose={(left) => closeItems(picking.group, left)} />}
       {renameGroup && (
         <EditGroupSheet
           group={renameGroup}

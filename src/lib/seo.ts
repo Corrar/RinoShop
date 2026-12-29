@@ -19,6 +19,9 @@ type SeoProduct = {
   priceType?: string | null;
   /** tamanho, sabor… como está no banco */
   options?: unknown;
+  /** combo em que o cliente monta cada um, como está no banco (muda o menor preço) */
+  build?: unknown;
+  comboItems?: unknown;
   /** por kg ou medida, como está no banco */
   measure?: unknown;
   /** curso com mensalidade, como está no banco */

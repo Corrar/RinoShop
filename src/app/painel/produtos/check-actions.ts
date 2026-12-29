@@ -24,6 +24,8 @@ export type DraftInput = {
   options: string;
   /** o campo `questions` (JSON); "[]" quando não há */
   questions: string;
+  /** o campo `build` (JSON), quando o cliente monta cada um */
+  build?: string;
 };
 /** `before` e `after` só vêm quando o veredito não é ok */
 export type DraftCheck = { verdict: ItemVerdict; before?: ItemLook; after?: ItemLook };
@@ -49,7 +51,7 @@ export async function checkItemDraft(input: DraftInput): Promise<DraftCheck> {
     if (!charge.ok) return { verdict: OK };
     const trade = chargeTrade({ ...store, categorySlug: store.category?.slug });
     const draft = draftOf(
-      { name: input.name.slice(0, 80), description: input.description.slice(0, PRODUCT_DESCRIPTION_MAX), price: charge.price, priceType: charge.priceType, measure: charge.measure, options: charge.options, questions },
+      { name: input.name.slice(0, 80), description: input.description.slice(0, PRODUCT_DESCRIPTION_MAX), price: charge.price, priceType: charge.priceType, measure: charge.measure, options: charge.options, questions, build: input.build ? json(input.build) : null },
       trade,
     );
     const verdict = await checkDraft(store, draft, typeof input.id === "string" && input.id ? input.id : undefined);

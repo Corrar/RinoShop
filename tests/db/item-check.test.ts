@@ -29,7 +29,9 @@ import { applyItemFix, checkItemDraft, checkMenu, keepItem, undoItemFix } from "
 import { chargeWire, emptyCharge } from "@/components/painel/charge/form";
 import { chargeMode } from "@/lib/charge-mode";
 import { clearCheckCache, evaluateSaved, itemProblemCounts, loadItemChecks } from "@/lib/item-check/server";
+import { getDealItems } from "@/lib/deal-items";
 import { createAppOrder, priceOrder } from "@/lib/orders";
+import { tileSelect, toTile } from "@/lib/queries/product-tiles";
 import { rateLimitStoreKey } from "@/lib/rate-limit";
 
 const WRONG: ItemVerdict = { ok: false, reason: "Este item pode ter preço certo.", confidence: "medium", fix: { mode: "fixed" }, asks: [{ key: "price", label: "Qual é o preço?", kind: "money", value: 4000, required: true }] };
@@ -73,6 +75,56 @@ afterAll(async () => {
   await db.user.deleteMany({ where: { id: { in: users } } });
   await db.rateLimit.deleteMany({ where: { key: { in: quotaKeys().map(rateLimitStoreKey) } } });
   await db.$disconnect();
+});
+
+describe("combo em que o cliente monta cada um", () => {
+  it("com preço por tamanho, avisa quanto muda e não arruma num toque", async () => {
+    const size = (choices: [string, number][], over = {}) => ({ id: "t", name: "Tamanho", min: 1, max: 1, choices: choices.map(([name, price], n) => ({ id: `t${n}`, name, price })), ...over });
+    const p = await make({ name: "Combo 2 açaís", price: 2500, options: [size([["300 ml", 0], ["500 ml", 1000]], { role: "flavor" })] });
+    const v = (await viewOf(p.id))!;
+    expect(v.verdict.care).toMatch(/35,00 e passa a ir de .*45,00/);
+    expect(await applyItemFix(p.id, v.digest, {})).toMatchObject({ ok: false, message: expect.stringContaining("Abra o cadastro") });
+    expect((await read(p.id)).build).toBeNull();
+  });
+  it("nas listas e no painel de promoções, o preço do tamanho conta em cada um", async () => {
+    const p = await make({ name: "Combo 2 açaís", price: 0, build: { units: 2, name: "Açaí" }, options: [{ id: "t", name: "Tamanho", min: 1, max: 1, choices: [{ id: "p", name: "300 ml", price: 1500 }, { id: "g", name: "500 ml", price: 2000 }] }] });
+    const row = await db.product.findUniqueOrThrow({ where: { id: p.id }, select: tileSelect });
+    expect(toTile(row, new Date())).toMatchObject({ price: 3000, priceType: "FROM" });
+    expect(await getDealItems(storeId)).toMatchObject([{ id: p.id, price: 3000, top: 4000 }]);
+    await db.store.update({ where: { id: storeId }, data: { pickupAvailable: true } });
+    expect(await priceOrder({ storeId, mode: "PICKUP", coupon: null, lines: [{ productId: p.id, qty: 1, note: "", options: ["m1-p", "m2-p"] }] } as never)).toMatchObject({ subtotal: 3000 });
+  });
+  const ACAI = { name: "Combo 2 açaís", price: 3000, stock: 4, options: [{ id: "g1", name: "Adicionais", min: 0, max: 2, choices: [{ id: "c1", name: "Granola", price: 0 }, { id: "c2", name: "Banana", price: 200 }] }] };
+  it("avisa, arruma só isso e desfazer volta ao item comum", async () => {
+    const p = await make(ACAI);
+    const v = (await viewOf(p.id))!;
+    expect(v.verdict.fix).toEqual({ mode: "fixed", build: { units: 2, name: "Açaí" } });
+    expect(v.loses).toBeNull();
+    expect(await applyItemFix(p.id, v.digest, {})).toEqual({ ok: true });
+    const now = await read(p.id);
+    expect(now).toMatchObject({ build: { units: 2, name: "Açaí" }, price: 3000, stock: 4, options: ACAI.options });
+    expect(await viewOf(p.id)).toBeUndefined();
+    expect(await undoItemFix(p.id)).toEqual({ ok: true });
+    expect((await read(p.id)).build).toBeNull();
+    expect((await viewOf(p.id))?.digest).toBe(v.digest);
+  });
+  it("“Está certo assim” vale, e item já ligado não é acusado", async () => {
+    const [a, b] = [await make(ACAI), await make({ ...ACAI, build: { units: 2, name: "Açaí" } })];
+    expect(await viewOf(b.id)).toBeUndefined();
+    expect(await keepItem(a.id, (await viewOf(a.id))!.digest)).toEqual({ ok: true });
+    expect(await viewOf(a.id)).toBeUndefined();
+  });
+  it("desfazer guardado antes de o campo existir continua valendo", async () => {
+    const p = await make(SLICE);
+    const v = (await viewOf(p.id))!;
+    expect((await applyItemFix(p.id, v.digest, { flavors: "Ninho, Coco" })).ok).toBe(true);
+    const undo = (await row(p.id))!.undo as { before: Record<string, unknown>; after: Record<string, unknown> };
+    delete undo.before.build;
+    delete undo.after.build;
+    await db.itemCheck.update({ where: { productId: p.id }, data: { undo: undo as Prisma.InputJsonValue } });
+    expect(await undoItemFix(p.id)).toEqual({ ok: true });
+    expect(await read(p.id)).toMatchObject({ priceType: "QUOTE", price: 2300, build: null });
+  });
 });
 
 describe("arrumar e desfazer", () => {

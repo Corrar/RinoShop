@@ -1,5 +1,6 @@
 import type { DraftCheck, DraftInput } from "@/app/painel/produtos/check-actions";
 import type { SentGroup } from "@/lib/addons";
+import type { Build } from "@/lib/build";
 import type { OptionGroup } from "@/lib/cart";
 import type { ChargeMode, ChargeTrade } from "@/lib/charge-mode";
 import { checkRules } from "@/lib/item-check/rules";
@@ -16,7 +17,7 @@ import { chargeWire, resolveCharge, type ChargeForm, type ChargeWire } from "./f
    ========================================================================== */
 
 /** O item como está na tela, já com as opções completas */
-export type FormItem = { name: string; description: string; wire: ChargeWire; rest: OptionGroup[]; questions: ServiceQuestion[] };
+export type FormItem = { name: string; description: string; wire: ChargeWire; rest: OptionGroup[]; questions: ServiceQuestion[]; /** o cliente monta cada um */ build?: Build | null; /** a loja já disse que não quer: não pergunta de novo */ single?: boolean };
 
 /** Os mesmos textos que o formulário manda ao salvar */
 export const checkInput = (i: FormItem, id?: string): DraftInput => ({
@@ -26,6 +27,7 @@ export const checkInput = (i: FormItem, id?: string): DraftInput => ({
   charge: JSON.stringify(i.wire),
   options: JSON.stringify(i.rest),
   questions: JSON.stringify(i.questions),
+  ...(i.build ? { build: JSON.stringify(i.build) } : {}),
 });
 
 /** O conferente nunca segura a loja: passou disso, salva como está */
@@ -44,13 +46,14 @@ export async function askServer(input: DraftInput, ms = CHECK_MS): Promise<ItemW
 }
 
 /** Código do conteúdo: o que já foi conferido (ou que a loja mandou salvar assim) não é perguntado de novo */
-export const itemKey = (i: FormItem): string => JSON.stringify([i.name.trim(), i.description.trim(), i.wire, i.rest, i.questions]);
+export const itemKey = (i: FormItem): string => JSON.stringify([i.name.trim(), i.description.trim(), i.wire, i.rest, i.questions, ...(i.build ? [i.build] : [])]);
 
 /** Confere na tela. null = tem campo errado, e quem avisa é o salvar */
 export function checkHere(i: FormItem, trade: ChargeTrade): { draft: ItemDraft; verdict: ItemVerdict; doubtful: boolean } | null {
   const r = resolveCharge(i.wire, i.rest);
   if (!r.ok) return null;
-  const draft = draftOf({ name: i.name, description: i.description, price: r.price, priceType: r.priceType, measure: r.measure, options: r.options, questions: i.questions }, trade);
+  const draft = draftOf({ name: i.name, description: i.description, price: r.price, priceType: r.priceType, measure: r.measure, options: r.options, questions: i.questions, build: i.build }, trade);
+  if (i.single) delete draft.canBuild;
   return { draft, ...checkRules(draft) };
 }
 
@@ -58,16 +61,16 @@ const fold = (s: string | undefined) => (s ?? "").replace(/\s+/g, " ").trim().to
 
 /** "Arrumar para mim": o conserto nos campos da tela. `ready` = não falta nada, dá para salvar */
 export function applyFix(
-  now: { form: ChargeForm; /** opções completas */ rest: OptionGroup[]; /** opções como o editor guarda (grupo da loja é só a ligação) */ options: SentGroup[]; questions: ServiceQuestion[] },
+  now: { form: ChargeForm; /** opções completas */ rest: OptionGroup[]; /** opções como o editor guarda (grupo da loja é só a ligação) */ options: SentGroup[]; questions: ServiceQuestion[]; build?: Build | null },
   fix: ItemFix,
   trade: ChargeTrade,
   name: string,
-): { form: ChargeForm; options: SentGroup[]; questions: ServiceQuestion[]; ready: boolean } {
-  const next = fixForm({ form: now.form, rest: now.rest, questions: now.questions }, fix, trade, name);
+): { form: ChargeForm; options: SentGroup[]; questions: ServiceQuestion[]; build: Build | null; ready: boolean } {
+  const next = fixForm({ form: now.form, rest: now.rest, questions: now.questions, build: now.build ?? null }, fix, trade, name);
   const added = next.rest.filter((g) => !now.rest.some((r) => r.id === g.id));
   // grupo aberto e deixado vazio, com o mesmo nome: o novo entra no lugar dele
   const kept = now.options.filter((o) => o.lib || now.rest.some((r) => r.id === o.id) || !added.some((g) => fold(g.name) === fold(o.name)));
-  return { form: next.form, options: [...kept, ...added], questions: next.questions, ready: resolveCharge(chargeWire(next.form, trade), next.rest).ok };
+  return { form: next.form, options: [...kept, ...added], questions: next.questions, build: next.build ?? null, ready: resolveCharge(chargeWire(next.form, trade), next.rest).ok };
 }
 
 /** Pelo nome: o jeito indicado, e se vale avisar quem marcou "Sob orçamento" em algo que tem preço certo */

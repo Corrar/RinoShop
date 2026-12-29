@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ArrowDownUp, Camera, ChevronRight, ListPlus, ScanText, ClipboardList, FileSpreadsheet, Images, ListChecks, Plus, Search, X } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { itemsText, priceOptions } from "@/lib/addons";
+import { pricedOptions } from "@/lib/build";
 import { NOT_ADDONS_COOKIE, convertItem } from "@/lib/addon-convert";
 import { addonExamples, type AddonExample } from "@/lib/addon-examples";
 import { addonSuspects } from "@/lib/addon-suspects";
@@ -411,7 +412,7 @@ function ProductRow({ product: p, sale, emoji, classes }: { product: Product; sa
   const noClass = course?.format === "CLASS" && classes === 0;
   const combo = parseComboItems(p.comboItems).length > 0;
   // o mesmo preço que o cliente lê, em todos os jeitos de cobrar (p já traz a medida)
-  const price = shownPrice({ ...p, options: priceOptions(p.options) });
+  const price = shownPrice({ ...p, options: pricedOptions(p, priceOptions(p.options)) });
   const promo = promoOf(price);
   const reference = referenceText(p);
   return (
@@ -441,11 +442,12 @@ function ProductRow({ product: p, sale, emoji, classes }: { product: Product; sa
             )}
             {reference && <span className="text-[12.5px] text-fg-2">{reference}</span>}
           </span>
-          {(noClass || p.featured || !p.available || p.stock != null || p.leadTimeDays != null || combo || sale.short.length > 0 || sale.windows.length > 0) && (
+          {(noClass || p.featured || !p.available || p.stock != null || p.leadTimeDays != null || combo || sale.build || sale.short.length > 0 || sale.windows.length > 0) && (
             <span className="mt-1 flex flex-wrap gap-1.5">
               {noClass && <span className="inline-flex items-center rounded-full bg-amber-soft px-2.5 py-[3px] text-[12px] font-semibold leading-[16px] text-amber-deep">Falta criar as turmas</span>}
               {p.featured && <TagPill size="sm">Destaque</TagPill>}
               {combo && <TagPill size="sm">Combo</TagPill>}
+              {sale.build && <TagPill size="sm">Monta {sale.build.units}</TagPill>}
               {!p.available && <TagPill size="sm" muted>{course ? "Matrículas fechadas" : "Esgotado"}</TagPill>}
               {/* à venda aqui, mas o cliente vê esgotado: um dos itens acabou ou não pode mais entrar */}
               {combo && p.available && !sale.available && <TagPill size="sm" muted>Falta item do combo</TagPill>}

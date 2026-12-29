@@ -187,7 +187,7 @@ const withoutLib = ({ lib: _lib, share: _share, ...x }: Record<string, unknown>)
   return x;
 };
 
-/** Onde o grupo estava num item, para o "Desfazer" pôr de volta no mesmo lugar. `own` = o grupo só do item que saiu para ele entrar */
+/** Onde o grupo estava num item, para o "Desfazer" pôr de volta no mesmo lugar. `own` = o grupo de mesmo nome que saiu para ele entrar: só do item ou, com `lib`, outro da loja */
 export type ItemPlace = { id: string; at: number; was?: Record<string, string[]>; own?: OptionGroup };
 
 export const sameName = (a: string, b: string) => fold(a) === fold(b);
@@ -195,13 +195,19 @@ export const sameName = (a: string, b: string) => fold(a) === fold(b);
 export const ownTwin = (options: readonly OptionGroup[], g: Pick<AddonGroupData, "id" | "name">): OptionGroup | undefined =>
   options.find((x) => !x.lib && !x.role && (x.id === g.id || sameName(x.name, g.name)));
 
+/** O mesmo, contando outro grupo da loja com esse nome. A pergunta que muda o preço (`role`) não é trocada: veja pricedTwin */
+export const nameTwin = (options: readonly OptionGroup[], g: Pick<AddonGroupData, "id" | "name">): OptionGroup | undefined =>
+  ownTwin(options, g) ?? options.find((x) => x.lib && x.lib !== g.id && !x.role && sameName(x.name, g.name));
+/** O item já faz essa pergunta junto do preço ("Sabor"): com o grupo da loja, o cliente responderia duas vezes */
+export const pricedTwin = (options: readonly OptionGroup[], g: Pick<AddonGroupData, "name">): boolean => options.some((x) => x.role && sameName(x.name, g.name));
+
 /**
- * Liga o grupo ao item: no lugar da cópia solta dele, se houver, no lugar que `place` diz, ou no fim. `swap` = o grupo só
- * do item com o mesmo nome sai e o da loja entra no lugar. null = o item já tem 8 grupos
+ * Liga o grupo ao item: no lugar da cópia solta dele, se houver, no lugar que `place` diz, ou no fim. `swap` = o outro
+ * grupo com o mesmo nome sai e este entra no lugar. null = o item já tem 8 grupos
  */
 export function linkCopy(raw: unknown, g: AddonGroupData, { swap = false, place }: { swap?: boolean; place?: ItemPlace } = {}): unknown[] | null {
   const list = listOf(raw);
-  const twin = swap ? ownTwin(parseOptionGroups(list), g) : undefined;
+  const twin = swap ? nameTwin(parseOptionGroups(list), g) : undefined;
   if (list.some((x) => x.lib === g.id)) return rewriteCopy(twin ? list.filter((x) => x.id !== twin.id) : list, g);
   if (twin) return adoptCopy(list, twin.id, g);
   const at = list.findIndex((x) => x.id === g.id);
@@ -211,19 +217,19 @@ export function linkCopy(raw: unknown, g: AddonGroupData, { swap = false, place 
   return freshIds([...list.slice(0, place?.at ?? list.length), copy, ...list.slice(place?.at ?? list.length)]);
 }
 
-/** Tira o grupo do item e, no "Desfazer", devolve o grupo só do item que ele tinha substituído */
+/** Tira o grupo do item e, no "Desfazer", devolve o que ele tinha substituído */
 export function unlinkCopy(raw: unknown, id: string, place?: ItemPlace): unknown[] {
   const list = dropCopy(raw, id);
   if (!place?.own || list.some((x) => (x as { id?: unknown }).id === place.own!.id)) return list;
   return freshIds([...list.slice(0, place.at), place.own, ...list.slice(place.at)]);
 }
 
-/** Onde o grupo está no item agora (ou o grupo só dele que `swap` vai tirar) */
+/** Onde o grupo está no item agora (ou o de mesmo nome que `swap` vai tirar) */
 export function placeOf(id: string, raw: unknown, g: Pick<AddonGroupData, "id" | "name">, swap = false): ItemPlace | null {
   const list = listOf(raw);
   const at = list.findIndex((x) => x.lib === g.id);
   if (at >= 0) return { id, at, was: Object.fromEntries((asGroup(list[at]).choices ?? []).flatMap((c) => (wasOf(c).length ? [[c.id, wasOf(c)]] : []))) };
-  const own = swap ? ownTwin(parseOptionGroups(list), g) : undefined;
+  const own = swap ? nameTwin(parseOptionGroups(list), g) : undefined;
   return own ? { id, at: list.findIndex((x) => x.id === own.id), own } : null;
 }
 
@@ -234,7 +240,7 @@ export function readPlaces(v: unknown): Map<string, ItemPlace> {
       if (typeof x.id !== "string") return [];
       const at = typeof x.at === "number" && Number.isInteger(x.at) && x.at >= 0 ? x.at : MAX_OPTION_GROUPS;
       const was = Object.fromEntries(Object.entries(x.was && typeof x.was === "object" ? x.was : {}).flatMap(([id, old]) => (Array.isArray(old) ? [[id, old.filter(isOptionId)]] : [])));
-      const own = parseOptionGroups([x.own]).find((g) => !g.role && !g.lib);
+      const own = parseOptionGroups([x.own]).find((g) => !g.role);
       return [[x.id, { id: x.id, at, was, ...(own ? { own } : {}) }] as const];
     }),
   );
@@ -361,12 +367,12 @@ export function findRepeats(products: readonly { id: string; name: string; optio
     .map(({ ids, ...s }) => ({ ...s, copies: ids.size === 1 && s.items.length > 1 }));
 }
 
-/** O grupo próprio do item vira o da loja, no mesmo lugar. Os ids das escolhas mudam e ficam os antigos em `was` */
+/** O grupo `groupId` do item (só dele, ou outro da loja) vira este, no mesmo lugar. Os ids das escolhas mudam e ficam os antigos em `was` */
 export function adoptCopy(raw: unknown, groupId: string, g: AddonGroupData): unknown[] {
   const byName = new Map(g.choices.map((c) => [fold(c.name), c.id]));
   return freshIds(
     listOf(raw).map((x) => {
-      if (x.id !== groupId || x.lib) return x;
+      if (x.id !== groupId || x.lib === g.id) return x;
       const old = new Map(asGroup(x).choices.map((c) => [byName.get(fold(String(c.name ?? ""))), [c.id, ...wasOf(c)]]));
       return copyOf(g, { choices: g.choices.map((c) => ({ id: c.id, was: old.get(c.id) })) });
     }),

@@ -24,6 +24,7 @@ import { storeZone } from "@/lib/store-zone";
 import { CourseClasses } from "@/components/painel/courses/classes";
 import { saveGroup } from "../adicionais/actions";
 import { deleteProduct, saveProduct } from "../actions";
+import { withPicks } from "../combo-picks";
 import { SavedToast } from "@/components/painel/limit-meter";
 
 export const metadata: Metadata = { title: "Editar produto" };
@@ -46,9 +47,10 @@ export default async function EditarProdutoPage({ params, searchParams }: PagePr
   });
 
   const byClass = parseCourse(product.course)?.format === "CLASS";
-  const services = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
+  const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
+  const services = kind === "service";
   const [comboChoices, addons, classes, school] = await Promise.all([
-    listComboChoices(store.id, product.id),
+    listComboChoices(store.id, product.id).then((l) => withPicks(store.id, kind, l)),
     listAddonGroups(store.id),
     byClass ? panelClasses(store.id, product.id) : null,
     services || product.course ? lessonSchool(store) : null,

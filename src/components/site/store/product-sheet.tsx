@@ -30,6 +30,9 @@ import { CourseBody, type CourseAsk } from "./course-body";
 import { AskBlock, NoteField, OptionGroupBlock, QuestionBlock } from "./sheet-fields";
 import { AskAboutItem, SheetBar } from "./sheet-bar";
 import { ProductInfo, StoreNotice } from "./sheet-info";
+import { likeThis, nextUnit, pathOf, repeatAll, repeatPicks, twinOf, unitReady, unitSteps, unitSummary } from "./unit-path";
+import { dropDraft, readDraft, saveDraft, type SheetDraft } from "./sheet-draft";
+import { ResumedNote, UnitHead, UnitTabs } from "./unit-steps";
 import { SheetHero, SheetTopBar, useSheetBar, useStuck } from "./sheet-top";
 import { snapAmount } from "@/lib/measure";
 import { GiftBlock } from "./deal-card";
@@ -45,6 +48,8 @@ export function ProductSheet() {
   if (productId && productId !== shownId) setShownId(productId);
   const product = shownId ? productsById.get(shownId) : undefined;
   const titleId = useId();
+  // montagem em passos: o Voltar do celular volta uma unidade antes de fechar
+  const backRef = useRef<(() => boolean) | null>(null);
   // a folha da matrícula abre por cima e continua montada ao fechar: a resposta do envio ainda pode chegar
   const [asked, setAsked] = useState<Partial<Record<EnrollKind, CourseAsk>>>({});
   const [enrolling, setEnrolling] = useState<EnrollKind | null>(null);
@@ -55,7 +60,7 @@ export function ProductSheet() {
 
   return (
     <>
-      <Sheet open={Boolean(productId && product)} onClose={closeProduct} labelledBy={titleId} size="lg" full>
+      <Sheet open={Boolean(productId && product)} onClose={closeProduct} labelledBy={titleId} size="lg" full onStep={() => backRef.current?.() ?? false}>
         {product?.course ? (
           <CourseBody
             key={product.id}
@@ -67,7 +72,7 @@ export function ProductSheet() {
             onEnroll={ask("ENROLL")}
           />
         ) : (
-          product && <ProductBody key={`${product.id}:${editKey ?? ""}`} product={product} titleId={titleId} open={Boolean(productId)} />
+          product && <ProductBody key={`${product.id}:${editKey ?? ""}`} product={product} titleId={titleId} open={Boolean(productId)} backRef={backRef} />
         )}
       </Sheet>
       {(["ENROLL", "TRIAL"] as const).map((kind) => {
@@ -93,43 +98,75 @@ export function ProductSheet() {
   );
 }
 
-function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titleId: string; open: boolean }) {
+function ProductBody({ product: p, titleId, open, backRef }: { product: MenuProduct; titleId: string; open: boolean; backRef: RefObject<(() => boolean) | null> }) {
   const { store, enabled, add, openProduct, closeProduct, qtyByProduct, toast, cart, lines, editKey, saveEdit, todayDeals = [] } = useStorePage();
   // `deals`: as que valem no dia do pedido (agendado para outro dia, a de hoje não entra na sacola)
   const { deals, products, totals, buying } = useDealBag();
   // "Editar" da sacola: a ficha abre com o que já estava escolhido
   const [from] = useState(() => (editKey ? (cart?.lines.find((l) => l.key === editKey) ?? null) : null));
-  const [said] = useState(() => splitChoiceNote(from?.note));
-  // remédio com receita: só consulta (fala com a farmácia), nunca vai para a sacola
-  const [qty, setQty] = useState(from?.qty ?? 1);
-  const [note, setNote] = useState(said.rest);
-  // sabor, cor… que a loja descreveu sem cadastrar: o cliente diz aqui (pergunta → resposta)
-  const [choices, setChoices] = useState<Record<string, string>>(() => Object.fromEntries(said.choices.map((c) => [c.key, c.value])));
-  const chosen = p.asks.map((a) => ({ key: a.key, value: choices[a.key] ?? "" }));
-  const undecided = p.asks.find((a) => !choices[a.key]);
-  const noteMax = noteRoom(chosen);
   // por quantidade, por medida ou com preço por sabor: escolhas com o preço à direita (o item antigo segue igual)
   const isNew = usesNewSheet(p);
   const measure = p.priceType === "QUOTE" ? null : p.measure;
-  const [picked, setPicked] = useState<Record<string, string[]>>(() => {
-    const had = new Set(from?.options);
-    return Object.fromEntries(
+  // item que vem mais de um e combo: uma unidade por vez. O resto (do combo todo) só depois de a pessoa ver todas
+  const steps = unitSteps(p.options);
+  // a linha como a sacola a entende agora: a loja mudou o jeito de montar e o que servia já vem na unidade 1
+  const now = from && lines.find((l) => l.key === from.key);
+  const [fresh] = useState<SheetDraft>(() => {
+    const said = splitChoiceNote(from?.note);
+    const had = new Set(now?.options ?? from?.options);
+    return {
+      picked: Object.fromEntries(
+        p.options.flatMap((g) => {
+          if (g.fixed) return [];
+          const on = from ? g.choices.filter((c) => had.has(c.id)) : isNew && g.min > 0 && g.choices.length === 1 ? g.choices : [];
+          return on.length ? [[g.id, on.map((c) => c.id)]] : [];
+        }),
+      ),
+      at: 0,
+      seen: from && !now?.needsOptions ? steps.map((_, i) => i) : [0],
+      qty: from?.qty ?? 1,
+      // a sacola já converteu: 300 g continuam 300 g se a loja passou a vender por kg
+      amount: measure ? snapAmount(measure, now?.amount) : 1000,
+      note: said.rest,
+      choices: Object.fromEntries(said.choices.map((c) => [c.key, c.value])),
+      answers: from?.answers ?? {},
+    };
+  });
+  // saiu no meio da montagem e voltou: segue de onde parou, só com o que o cardápio ainda tem
+  const [kept] = useState(() => (steps.length ? readDraft(store.id, p.id, editKey) : null));
+  const first = kept ?? fresh;
+  // remédio com receita: só consulta (fala com a farmácia), nunca vai para a sacola
+  const [qty, setQty] = useState(first.qty);
+  const [note, setNote] = useState(first.note);
+  // sabor, cor… que a loja descreveu sem cadastrar: o cliente diz aqui (pergunta → resposta)
+  const [choices, setChoices] = useState(first.choices);
+  const chosen = p.asks.map((a) => ({ key: a.key, value: choices[a.key] ?? "" }));
+  const undecided = p.asks.find((a) => !choices[a.key]);
+  const noteMax = noteRoom(chosen);
+  const [picked, setPicked] = useState(() =>
+    Object.fromEntries(
       p.options.flatMap((g) => {
-        if (g.fixed) return [];
-        const on = from ? g.choices.filter((c) => had.has(c.id)) : isNew && g.min > 0 && g.choices.length === 1 ? g.choices : [];
+        const on = g.choices.filter((c) => first.picked[g.id]?.includes(c.id)).slice(0, g.max);
         return on.length ? [[g.id, on.map((c) => c.id)]] : [];
       }),
-    );
-  });
-  // a sacola já converteu: 300 g continuam 300 g se a loja passou a vender por kg
-  const [amount, setAmount] = useState(() => (measure ? snapAmount(measure, lines.find((l) => l.key === from?.key)?.amount) : 1000));
+    ),
+  );
+  const [amount, setAmount] = useState(first.amount);
   // tentativas de adicionar faltando escolher: o que falta aparece em vermelho e, recolhido, abre
   const [tries, setTries] = useState(0);
   const tried = tries > 0;
   // serviço: respostas às perguntas da loja (id da pergunta → resposta)
-  const [answers, setAnswers] = useState<Record<string, string>>(from?.answers ?? {});
+  const [answers, setAnswers] = useState(first.answers);
   const answered = cleanAnswers(p.questions, answers);
   const unanswered = answered.ok ? null : (p.questions.find((q) => q.label === answered.missing) ?? null);
+  const [atNow, setAt] = useState(first.at);
+  // a loja diminuiu quantos vêm com a ficha aberta
+  const at = Math.max(0, Math.min(atNow, steps.length - 1));
+  const [seen, setSeen] = useState(first.seen);
+  const [resumed, setResumed] = useState(kept !== null);
+  const unit = steps[at];
+  const headRef = useRef<HTMLHeadingElement>(null);
+  const unitRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const artRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
@@ -142,7 +179,8 @@ function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titl
   const opts = resolveOptions(p.options, Object.values(picked).flat());
   // itens do combo entram sozinhos: só o resto é escolha do cliente
   const groups = p.options.filter((g) => !g.fixed);
-  const [needed, extras] = [groups.filter((g) => g.min > 0), groups.filter((g) => g.min === 0)];
+  const whole = steps.length ? groups.filter((g) => !g.unit) : groups;
+  const [needed, extras] = [whole.filter((g) => g.min > 0), whole.filter((g) => g.min === 0)];
   const missing = groups.find((g) => (picked[g.id]?.length ?? 0) < g.min);
   // loja aberta, mas fora do dia ou horário deste produto (fechada: o cliente pode agendar ou guardar)
   const offHours = p.offHours && !closedByHours(store);
@@ -169,6 +207,11 @@ function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titl
   const orderable = rxOrderable(p, enabled);
   // fora do horário não há o que fazer com as escolhas: só leitura
   const answerable = orderable && !offHours;
+  // só para olhar (loja sem pedidos, fora do horário) nada fica escondido no fim
+  const ready = !steps.length || !answerable || nextUnit(steps.length, at, seen) < 0;
+  const path = steps.length ? pathOf(steps, picked, at, seen) : null;
+  const twin = steps.length ? twinOf(steps, at) : -1;
+  const alike = steps.length ? likeThis(steps, at) : [];
   const single = store.kind === "service";
   // …mas o mesmo serviço com respostas diferentes (dois carros) são atendimentos diferentes
   const perAnswer = single && p.questions.length > 0;
@@ -210,6 +253,33 @@ function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titl
   const value = withGifts ?? giftText ?? dealText ?? (range ? valueText(item, { lo: range.lo * qty, hi: range.hi * qty }) : quote ? (total > 0 ? `${money(total)} +` : null) : least > 0 ? `${money(least)}+` : total === 0 ? "Grátis" : p.priceType === "FROM" ? `${money(total)}+` : money(total));
   const maxQty = left == null ? 99 : Math.max(1, Math.min(99, left));
 
+  // as escolhas valem para todos: quem quer um diferente adiciona à parte
+  const sameNote =
+    !stepper || !ready || !answerable || qty < 2 || !(p.asks.length || groups.some((g) => g.role !== "pack"))
+      ? null
+      : unit
+        ? `Vão ${qty} combos iguais. Para montar diferente, adicione separado.`
+        : `Vão ${qty} iguais. Para escolhas diferentes, adicione separado.`;
+  const copied = twin >= 0 ? repeatPicks(steps[twin], unit, picked) : alike.length ? repeatAll(steps, at, picked) : {};
+  const same = Object.entries(copied).every(([id, on]) => on.length === (picked[id]?.length ?? 0) && on.every((c) => picked[id].includes(c)));
+  const copy = () => setPicked((prev) => ({ ...prev, ...copied }));
+  const repeat = !answerable
+    ? null
+    : twin >= 0 && unitSummary(steps[twin], picked)
+      ? { label: `Repetir ${steps[twin].name}`, done: `Igual a ${steps[twin].name}`, same, onRepeat: copy }
+      : // 3 ou mais iguais: a primeira pronta vale para todas, sem passar uma por uma
+        alike.length && unitReady(unit, picked)
+        ? {
+            label: "Repetir em todos",
+            done: "Todos iguais",
+            same: same && alike.every((i) => seen.includes(i)),
+            onRepeat: () => {
+              copy();
+              setSeen((s) => [...new Set([...s, ...alike])]);
+            },
+          }
+        : null;
+
   async function share() {
     const r = await shareLink({
       storeId: store.id,
@@ -232,6 +302,41 @@ function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titl
     });
   }
 
+  /** Abre a unidade: a rolagem volta ao começo das escolhas e o foco vai para o nome dela */
+  function goUnit(i: number, quiet = false) {
+    setAt(i);
+    setSeen((s) => (s.includes(i) ? s : [...s, i]));
+    setTries(0);
+    setResumed(false);
+    if (quiet) return;
+    requestAnimationFrame(() => {
+      unitRef.current?.scrollIntoView({ block: "start" });
+      headRef.current?.focus({ preventScroll: true });
+    });
+  }
+  // o Voltar do celular e a seta do topo: uma unidade para trás; na primeira, a ficha fecha
+  useEffect(() => {
+    backRef.current = () => at > 0 && (goUnit(at - 1), true);
+    return () => void (backRef.current = null);
+  });
+  /** Desfaz o que estava guardado: a montagem do zero (ou, editando, como está na sacola) */
+  function startOver() {
+    setPicked(fresh.picked);
+    setSeen(fresh.seen);
+    setQty(fresh.qty);
+    setAmount(fresh.amount);
+    setNote(fresh.note);
+    setChoices(fresh.choices);
+    setAnswers(fresh.answers);
+    goUnit(0);
+  }
+  /** Faixa: para trás é livre; a que a pessoa ainda não viu só abre com o obrigatório da atual */
+  function pickUnit(i: number) {
+    if (i === at) return;
+    if (answerable && i > at && !seen.includes(i) && path?.go === "missing" && path.at === at) return ask(`[data-group="${path.group}"]`);
+    goUnit(i);
+  }
+
   /** falta escolher: leva até o cartão, que abre se estiver recolhido, e avisa em texto */
   function ask(card: string) {
     setTries((n) => n + 1);
@@ -248,6 +353,15 @@ function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titl
   useEffect(() => {
     if (open) sent.current = false;
   }, [open]);
+  // saiu sem adicionar: a montagem fica guardada enquanto a página estiver aberta
+  const built = steps.length > 0;
+  useEffect(() => {
+    if (!built || sent.current) return;
+    const draft = { picked, at, seen, qty, amount, note, choices, answers };
+    const what = (d: SheetDraft) => JSON.stringify([Object.entries(d.picked).filter(([, on]) => on.length).sort(), d.qty, d.amount, d.note, d.choices, d.answers]);
+    if (what(draft) === what(fresh)) dropDraft(store.id, p.id, editKey);
+    else saveDraft(store.id, p.id, editKey, draft);
+  }, [built, fresh, picked, at, seen, qty, amount, note, choices, answers, store.id, p.id, editKey]);
   function done() {
     sent.current = true;
     closeProduct();
@@ -255,6 +369,11 @@ function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titl
 
   function submit() {
     if (!open || sent.current) return;
+    if (path?.go === "next") return goUnit(path.at);
+    if (path?.go === "missing") {
+      if (path.at !== at) goUnit(path.at, true);
+      return ask(`[data-group="${path.group}"]`);
+    }
     // na ordem da tela: o primeiro que falta
     if (unanswered) return ask(`[data-question="${unanswered.id}"]`);
     if (missing || !opts.ok) return ask(`[data-group="${missing?.id}"]`);
@@ -291,8 +410,14 @@ function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titl
     }
   }
 
+  const lack = path?.go === "missing" && path.at === at ? unit.groups.find((g) => g.id === path.group) : undefined;
   const label =
-    unanswered && tried ? (
+    lack && tried ? (
+      askLabel("pick", lack.name)
+    ) : !ready ? (
+      // ainda na primeira sem escolher, o botão já conta o que vem depois
+      `Próximo: ${steps[nextUnit(steps.length, at, seen)].name}`
+    ) : unanswered && tried ? (
       askLabel("answer", unanswered.label)
     ) : missing && tried ? (
       askLabel("pick", missing.name)
@@ -335,12 +460,12 @@ function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titl
       error: tried && (picked[g.id]?.length ?? 0) < g.min,
       tries,
     };
-    return isNew ? <ChoiceGroup key={g.id} item={item} packId={packId} {...block} /> : <OptionGroupBlock key={g.id} {...block} />;
+    return isNew && !g.unit ? <ChoiceGroup key={g.id} item={item} packId={packId} {...block} /> : <OptionGroupBlock key={g.id} {...block} />;
   };
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <SheetTopBar name={p.name} stuck={stuck} onShare={share} barRef={barRef} />
+      <SheetTopBar name={p.name} unit={unit?.name} stuck={stuck} onShare={share} onBack={at > 0 ? () => goUnit(at - 1) : undefined} barRef={barRef} />
       {/* celular: a tela inteira rola junto, com a foto; computador: só a coluna da direita */}
       <div
         ref={bodyRef}
@@ -361,7 +486,8 @@ function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titl
                 timeText={timeText}
                 offHours={offHours}
                 gift={gift}
-                tag={!giftList.length}
+                tag={!giftList.length || !ready}
+                units={steps.length}
                 inBag={inCart > 0 ? `${from ? "Fora este, você" : "Você"} já tem ${inBagText(mine)} na sacola` : null}
               >
                 {orderable && p.available && <StoreNotice product={p} paused={paused} schedulable={schedulable} />}
@@ -370,44 +496,59 @@ function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titl
 
             {hasChoices && (
               <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-3">
-                {/* o que é obrigatório primeiro; o opcional depois, fechado */}
-                {questions.first.map(questionBlock)}
-                {needed.map(groupBlock)}
-                {answerable &&
-                  p.asks.map((a) => (
-                    <AskBlock
-                      key={a.key}
-                      ask={a}
-                      asks={p.asks.length}
-                      initial={choices[a.key]}
-                      error={tried && !choices[a.key]}
-                      tries={tries}
-                      onChange={(v) => setChoices((c) => ({ ...c, [a.key]: v }))}
-                    />
-                  ))}
-                {answerable && p.asks.length > 0 && qty > 1 && (
-                  <p className="px-4 text-[13px] leading-snug text-fg-2 sm:px-6">As {qty} unidades vão iguais. Para escolhas diferentes, adicione uma de cada vez.</p>
-                )}
-                {extras.map(groupBlock)}
-                {measure && (
-                  <div>
-                    <AmountPicker measure={measure} value={amount} onChange={setAmount} disabled={!answerable} />
-                    {/* a conta só abre com tudo o que é obrigatório escolhido */}
-                    {(!missing || measure.weigh) && (
-                      <BillBox name={p.name} measure={measure} bill={missing || !opts.chosen.some((c) => c.price > 0) ? null : billOf({ ...item, measure }, opts.chosen, amount)} />
-                    )}
+                {unit && (
+                  <div ref={unitRef} className="grid scroll-mt-1 grid-cols-[minmax(0,1fr)] gap-3 sm:scroll-mt-20">
+                    {resumed && <ResumedNote undo={from ? "Desfazer mudanças" : "Começar de novo"} onUndo={startOver} />}
+                    <UnitTabs steps={steps} picked={picked} at={at} seen={seen} onPick={pickUnit} />
+                    <UnitHead name={unit.name} at={at} of={steps.length} headRef={headRef} repeat={repeat} />
+                    {/* outra unidade, outros cartões: nenhum chega recolhido por causa da anterior */}
+                    <div key={at} className="grid grid-cols-[minmax(0,1fr)] gap-3 transition-[opacity,translate] duration-300 ease-soft starting:translate-x-3 starting:opacity-0 motion-reduce:transition-none">
+                      {[...unit.groups.filter((g) => g.min > 0), ...unit.groups.filter((g) => g.min === 0)].map(groupBlock)}
+                    </div>
                   </div>
                 )}
-                {questions.later.length > 0 && <div className="grid grid-cols-[minmax(0,1fr)] gap-2">{questions.later.map(questionBlock)}</div>}
+                {ready && (
+                  <>
+                    {unit && (whole.length > 0 || questions.first.length + questions.later.length > 0 || (answerable && p.asks.length > 0)) && (
+                      <h3 className="mt-4 px-4 text-[17px] font-semibold leading-tight text-ink sm:px-6">{p.combo.length ? "Para o combo todo" : "Para o item todo"}</h3>
+                    )}
+                    {/* o que é obrigatório primeiro; o opcional depois, fechado */}
+                    {questions.first.map(questionBlock)}
+                    {needed.map(groupBlock)}
+                    {answerable &&
+                      p.asks.map((a) => (
+                        <AskBlock
+                          key={a.key}
+                          ask={a}
+                          asks={p.asks.length}
+                          initial={choices[a.key]}
+                          error={tried && !choices[a.key]}
+                          tries={tries}
+                          onChange={(v) => setChoices((c) => ({ ...c, [a.key]: v }))}
+                        />
+                      ))}
+                    {extras.map(groupBlock)}
+                    {measure && (
+                      <div>
+                        <AmountPicker measure={measure} value={amount} onChange={setAmount} disabled={!answerable} />
+                        {/* a conta só abre com tudo o que é obrigatório escolhido */}
+                        {(!missing || measure.weigh) && (
+                          <BillBox name={p.name} measure={measure} bill={missing || !opts.chosen.some((c) => c.price > 0) ? null : billOf({ ...item, measure }, opts.chosen, amount)} />
+                        )}
+                      </div>
+                    )}
+                    {questions.later.length > 0 && <div className="grid grid-cols-[minmax(0,1fr)] gap-2">{questions.later.map(questionBlock)}</div>}
+                  </>
+                )}
               </div>
             )}
 
-            {step && giftList.length > 0 && (
+            {ready && step && giftList.length > 0 && (
               <GiftBlock step={step} items={giftList} bag={withMain} on={along.map((g) => g.id)} onToggle={(id) => setWanted((w) => (along.some((g) => g.id === id) ? w.filter((x) => x !== id) : [...w.filter((x) => x !== id), id]))} className="mx-4 mt-6 sm:mx-6" />
             )}
 
             <div className="mt-9 grid grid-cols-[minmax(0,1fr)] gap-7 px-4 sm:px-6">
-              {answerable && p.available && <NoteField value={note} onChange={setNote} max={noteMax} placeholder={quote && stepper ? QUOTE_NOTE : notePlaceholder(store.kind, false, store.sweets, p.name)} inputRef={noteRef} />}
+              {ready && answerable && p.available && <NoteField value={note} onChange={setNote} max={noteMax} placeholder={quote && stepper ? QUOTE_NOTE : notePlaceholder(store.kind, false, store.sweets, p.name)} inputRef={noteRef} />}
               <AskAboutItem product={p} />
               <ReportButton target="PRODUCT" id={p.id} label="Denunciar item" className="hit relative justify-self-start text-[14px]! font-semibold! text-coral! [&>svg]:hidden" />
             </div>
@@ -415,10 +556,11 @@ function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titl
           <SheetBar
             product={p}
             offHours={offHours}
-            stepper={stepper ? { value: Math.min(qty, maxQty), max: maxQty, onChange: (v) => setQty(Math.max(1, Math.min(maxQty, v))) } : null}
+            stepper={stepper && ready ? { value: Math.min(qty, maxQty), max: maxQty, onChange: (v) => setQty(Math.max(1, Math.min(maxQty, v))) } : null}
             label={label}
             // o aviso do que falta usa a largura toda, para o nome caber
-            value={tried && (missing || unanswered || undecided) ? null : value}
+            value={(ready ? tried && (missing || unanswered || undecided) : (tried && lack) || value === "Grátis") ? null : value}
+            note={sameNote}
             onAdd={submit}
           />
         </div>

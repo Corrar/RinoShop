@@ -517,7 +517,7 @@ describe("item com uma lista só dele", () => {
     const [a, b] = [await make("X-Tudo", [mine, own("m")]), await make("X-Salada")];
     const { group } = await S.createAddonGroup(store.id, extras);
     expect((await S.addonBoard(store.id)).products[0].own).toMatchObject([{ id: "meu", name: "Adicionais", choices: [{ id: "mb", name: "Bacon", price: 800 }] }]);
-    expect(await A.setGroupItems(group.id, [a, b], [])).toMatchObject({ ok: true, group: { productIds: [b] }, message: expect.stringContaining("Não entrou em X-Tudo: já tem “Adicionais” só dele.") });
+    expect(await A.setGroupItems(group.id, [a, b], [])).toMatchObject({ ok: true, group: { productIds: [b] }, message: expect.stringContaining("Não entrou em X-Tudo: já tem outro “Adicionais”.") });
     const r = await A.setGroupItems(group.id, [a], [], { swap: [a] });
     if (!r.ok) throw new Error(r.message);
     expect(await optionsOf(a)).toMatchObject([{ lib: group.id, choices: [{ id: "bacon", price: 500, was: "mb" }, { id: "ovo" }] }, { id: "m" }]);

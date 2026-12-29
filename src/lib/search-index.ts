@@ -144,7 +144,7 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
         offersServices: true,
         products: {
           where: { available: true },
-          select: { id: true, name: true, section: true, tags: true, description: true, price: true, promoPrice: true, priceType: true, options: true, measure: true, course: true, requiresPrescription: true, comboItems: true, imageUrl: true },
+          select: { id: true, name: true, section: true, tags: true, description: true, price: true, promoPrice: true, priceType: true, options: true, measure: true, build: true, course: true, requiresPrescription: true, comboItems: true, imageUrl: true },
           orderBy: { sortOrder: "asc" },
           // teto por loja: o índice fica pequeno mesmo com catálogo enorme (mercado, farmácia)
           take: MAX_INDEXED_PRODUCTS,

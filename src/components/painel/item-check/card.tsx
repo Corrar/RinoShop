@@ -32,6 +32,7 @@ export function CheckCard({ item, emoji, answers, onAnswers, onDone, onStale }: 
   async function run(how: "fix" | "keep") {
     if (busy) return;
     if (how === "fix") {
+      if (verdict.care) return;
       const ready = completeFix(verdict.fix, verdict.asks, answers);
       if (!ready.ok) return fail(ready.errors);
     }
@@ -75,6 +76,11 @@ export function CheckCard({ item, emoji, answers, onAnswers, onDone, onStale }: 
         </div>
 
         <BeforeAfter before={item.before} after={answeredLook(item.after, verdict, answers)} />
+        {verdict.care && (
+          <p className="rounded-[18px] bg-amber-soft p-3.5 text-pretty text-[13.5px] leading-snug text-ink">
+            {verdict.care} Confira os preços no cadastro antes de ligar.
+          </p>
+        )}
         {item.loses && <p className="text-pretty text-[13.5px] leading-snug text-fg-2">{item.loses}</p>}
 
         {verdict.asks.length > 0 && (
@@ -93,9 +99,15 @@ export function CheckCard({ item, emoji, answers, onAnswers, onDone, onStale }: 
         )}
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button type="submit" disabled={busy != null} className={cn(dark, "min-w-[136px] flex-1 sm:flex-none")}>
-            {busy === "fix" && <Loader2 className="animate-spin" />} {busy === "fix" ? "Arrumando" : "Arrumar"}
-          </button>
+          {verdict.care ? (
+            <Link href={`/painel/produtos/${item.id}`} className={cn(dark, "min-w-[136px] flex-1 sm:flex-none")}>
+              Abrir o item
+            </Link>
+          ) : (
+            <button type="submit" disabled={busy != null} className={cn(dark, "min-w-[136px] flex-1 sm:flex-none")}>
+              {busy === "fix" && <Loader2 className="animate-spin" />} {busy === "fix" ? "Arrumando" : "Arrumar"}
+            </button>
+          )}
           <button type="button" onClick={() => void run("keep")} disabled={busy != null} className="inline-flex h-12 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full px-2 text-[15px] font-semibold text-fg-2 transition-colors hover:text-ink disabled:opacity-35 sm:flex-none sm:px-4">
             {busy === "keep" && <Loader2 className="size-[18px] animate-spin" />} Está certo assim
           </button>

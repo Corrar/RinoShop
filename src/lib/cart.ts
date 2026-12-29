@@ -84,14 +84,16 @@ export type OptionGroup = {
   choices: OptionChoice[];
   /** item que vem no combo: não é escolha, entra sempre (montado em lib/combo.ts) */
   fixed?: boolean;
+  /** de qual unidade são estas escolhas ("Açaí 1"), no item que vem mais de um e no combo (montado em lib/combo.ts) */
+  unit?: string;
   /** pack: a quantidade vendida (meio cento, cento); flavor: o sabor, tamanho… que muda o preço. Escolha de 1, sempre na frente */
   role?: OptionRole;
   /** cópia de um grupo da loja (id do AddonGroup): quem manda no conteúdo é a tabela (lib/addons-server.ts) */
   lib?: string;
 };
 export type OptionRole = "pack" | "flavor";
-/** O que foi escolhido, como fica gravado no pedido (`price` já é o da quantidade escolhida; `role` diz que ele é o preço do item, não um adicional) */
-export type ChosenOption = { id: string; group: string; name: string; price: number; minutes?: number; per?: true; role?: OptionRole };
+/** O que foi escolhido, como fica gravado no pedido (`price` já é o da quantidade escolhida; `role` diz que ele é o preço do item, não um adicional; `unit`, de qual unidade é: "Açaí 1") */
+export type ChosenOption = { id: string; group: string; name: string; price: number; minutes?: number; per?: true; role?: OptionRole; unit?: string };
 export { choicePrice };
 
 /** maior id de opção que a sacola e o servidor aceitam (as do combo levam o item na frente) */
@@ -101,6 +103,8 @@ export const isComboPart = (optionId: string) => optionId.startsWith("vem_");
 
 export const MAX_OPTION_GROUPS = 8;
 export const MAX_OPTION_CHOICES = 20;
+/** escolhas numa linha da sacola, igual no aparelho e no servidor: cabe o item que vem 6 (BUILD_MAX) com todos os grupos cheios */
+export const MAX_LINE_OPTIONS = 1000;
 /** sabores (ou tamanhos, materiais) com preço próprio */
 export const MAX_FLAVOR_CHOICES = 40;
 export const MAX_TIER_NAME = 40;
@@ -224,7 +228,7 @@ export function resolveOptions(groups: OptionGroup[], picked: readonly string[] 
     const sel = g.fixed ? g.choices : g.choices.filter((c) => want.has(c.id));
     if (sel.length < g.min || sel.length > g.max) ok = false;
     for (const c of sel) {
-      chosen.push({ id: c.id, group: g.name, name: c.name, price: choicePrice(c, packId), ...(c.minutes ? { minutes: c.minutes } : {}), ...(c.per ? { per: true } : {}), ...(g.role ? { role: g.role } : {}) });
+      chosen.push({ id: c.id, group: g.name, name: c.name, price: choicePrice(c, packId), ...(c.minutes ? { minutes: c.minutes } : {}), ...(c.per ? { per: true } : {}), ...(g.role ? { role: g.role } : {}), ...(g.unit ? { unit: g.unit } : {}) });
       want.delete(c.id);
     }
   }
@@ -234,6 +238,56 @@ export function resolveOptions(groups: OptionGroup[], picked: readonly string[] 
 
 /** "Ao ponto, Bacon, Cheddar" */
 export const optionsText = (chosen: readonly Pick<ChosenOption, "name">[]) => chosen.map((c) => c.name).join(", ");
+
+/** Uma escolha gravada, como as telas recebem (pedido antigo não tem `unit`) */
+type Written = { name: string; id?: unknown; unit?: unknown };
+const unitOf = (c: { unit?: unknown }) => (typeof c.unit === "string" ? c.unit.trim() : "");
+
+/** As escolhas separadas para mostrar: os itens do combo ("1× X-Burguer"), cada unidade ("Açaí 1") e o resto, na ordem gravada */
+export function byUnit<T extends Written>(chosen: readonly T[]): { fixed: T[]; units: { name: string; options: T[] }[]; rest: T[] } {
+  const fixed: T[] = [];
+  const rest: T[] = [];
+  const units = new Map<string, T[]>();
+  for (const c of chosen) {
+    const unit = unitOf(c);
+    if (typeof c.id === "string" && isComboPart(c.id)) fixed.push(c);
+    else if (!unit) rest.push(c);
+    else units.set(unit, [...(units.get(unit) ?? []), c]);
+  }
+  return { fixed, units: [...units].map(([name, options]) => ({ name, options })), rest };
+}
+
+/** a unidade em que a pessoa não escolheu nada */
+export const NO_CHOICE = "sem escolhas";
+
+/** "Açaí 1" ou, com 2 combos iguais, "Açaí 1 (fazer 2)": quem prepara não faz só um de cada */
+export const unitTitle = (name: string, qty = 1) => (qty > 1 ? `${name} (fazer ${qty})` : name);
+
+/** Uma linha de texto para o que é do conjunto e uma por unidade ("Açaí 1: Tradicional, Granola"); sem unidades, uma linha só, igual a optionsText. `all`: os nomes de todas, para dizer também a que ficou sem escolha */
+export function unitLines(chosen: readonly Written[], all: readonly string[] = [], qty = 1): string[] {
+  const { fixed, units, rest } = byUnit(chosen);
+  if (!units.length) return chosen.length ? [optionsText(chosen)] : [];
+  const said = new Map(units.map((u) => [u.name, optionsText(u.options)]));
+  return [optionsText([...fixed, ...rest]), ...[...new Set([...all, ...said.keys()])].map((name) => `${unitTitle(name, qty)}: ${said.get(name) || NO_CHOICE}`)].filter(Boolean);
+}
+
+/** Os nomes das unidades que o cliente monta neste item */
+export const unitNames = (groups: readonly Pick<OptionGroup, "unit" | "fixed">[]): string[] => [...new Set(groups.flatMap((g) => (g.unit && !g.fixed ? [g.unit] : [])))];
+
+/** Os nomes de todas quando o cliente montou só parte delas (null = cada escolha já diz a sua) */
+export function unitsWithGap(groups: readonly Pick<OptionGroup, "unit" | "fixed">[], chosen: readonly Pick<ChosenOption, "unit">[]): string[] | null {
+  const names = unitNames(groups);
+  const got = new Set(chosen.map((c) => c.unit));
+  return names.some((n) => got.has(n)) && names.some((n) => !got.has(n)) ? names : null;
+}
+
+/** O nome do grupo sem a unidade, para mostrar embaixo do nome dela: "Açaí 1: Sabor" → "Sabor" */
+export function groupLabel(group: string, unit?: unknown): string {
+  const pre = `${unitOf({ unit })}: `;
+  if (pre === ": " || !group.startsWith(pre)) return group;
+  const name = group.slice(pre.length);
+  return name.charAt(0).toLocaleUpperCase("pt-BR") + name.slice(1);
+}
 
 /** Produto mínimo necessário para precificar uma linha */
 export type CartProduct = {
@@ -288,6 +342,8 @@ export type StoredLine = {
   amount?: number;
   /** a medida em que o `amount` foi escolhido (sacola antiga não tem): a loja pode trocar 100 g por kg depois */
   unit?: MeasureUnit;
+  /** quantos havia para montar quando a pessoa escolheu ("Combo 2 açaís": 2); sacola antiga e item comum não têm */
+  steps?: number;
 };
 
 /** Linha resolvida contra o catálogo atual */
@@ -306,7 +362,7 @@ export type CartLine = StoredLine & {
   answered?: Answered[];
   /** serviço: falta responder (pergunta nova ou obrigatória): a sacola pede antes de enviar */
   needsAnswers?: boolean;
-  /** a escolha obrigatória acabou depois de o item entrar na sacola: o que dizer ("Brioche acabou"). Não dá para enviar assim */
+  /** a escolha obrigatória acabou ou a loja mudou quantos o cliente monta, depois de o item entrar na sacola: o que dizer ("Brioche acabou"). Não dá para enviar assim */
   needsOptions?: string;
   /** falta dizer o sabor, a cor…: a sacola pede antes de enviar (ex.: "Qual sabor?") */
   needsChoice?: string;
@@ -319,6 +375,8 @@ export type CartLine = StoredLine & {
   section?: string;
   /** centavos por unidade que são de adicional opcional (já dentro de unitPrice): a promoção de preço especial não os cobre */
   extras?: number;
+  /** os nomes de todas as unidades, quando alguma ficou sem escolha ("Açaí 1", "Açaí 2") */
+  units?: string[];
 };
 
 export type CartCoupon = {
@@ -400,7 +458,7 @@ function growLine(l: StoredLine, qty: number, amount: number | undefined, unit: 
   return sum == null ? { ...line, qty: clampQty(l.qty + qty) } : { ...line, qty: 1, amount: sum, ...(now ? { unit: now } : {}) };
 }
 
-/** Adiciona (ou soma) uma linha; `amount` (e a medida dele, `unit`) só no item por medida. Retorna NOVA lista. */
+/** Adiciona (ou soma) uma linha; `amount` (e a medida dele, `unit`) só no item por medida; `steps`: quantos havia para montar. Retorna NOVA lista. */
 export function addLine(
   lines: StoredLine[],
   productId: string,
@@ -410,10 +468,11 @@ export function addLine(
   answers?: Record<string, string>,
   amount?: number | null,
   unit?: MeasureUnit,
+  steps?: number,
 ): StoredLine[] {
   const n = cleanNote(note);
   // "pedir de novo" traz os itens do combo e a medida gravados no pedido: eles entram sozinhos
-  const opts = options.filter((o) => !isComboPart(o) && !isMeasurePart(o)).slice(0, MAX_OPTION_GROUPS * MAX_OPTION_CHOICES);
+  const opts = options.filter((o) => !isComboPart(o) && !isMeasurePart(o)).slice(0, MAX_LINE_OPTIONS);
   const ans = cleanLineAnswers(answers);
   const key = lineKey(productId, n, opts, answersKey(ans));
   const q = clampQty(qty);
@@ -423,9 +482,10 @@ export function addLine(
   if (i === -1)
     return [
       ...lines,
-      { key, productId, qty: milli ? 1 : q, note: n, ...(opts.length ? { options: [...opts] } : {}), ...(ans ? { answers: ans } : {}), ...(milli ? { amount: milli, ...(unit ? { unit } : {}) } : {}) },
+      { key, productId, qty: milli ? 1 : q, note: n, ...(opts.length ? { options: [...opts] } : {}), ...(ans ? { answers: ans } : {}), ...(milli ? { amount: milli, ...(unit ? { unit } : {}) } : {}), ...(steps ? { steps } : {}) },
     ];
-  return lines.map((l, k) => (k === i ? growLine(l, q, milli, unit) : l));
+  // igual a uma que já estava: vale o que a pessoa viu agora
+  return lines.map((l, k) => (k === i ? { ...growLine(l, q, milli, unit), ...(steps ? { steps } : {}) } : l));
 }
 
 /**
@@ -491,18 +551,46 @@ export function setLineNote(lines: StoredLine[], key: string, note: string): Sto
 export const lineStillSold = (line: Pick<StoredLine, "options">, p: CartProduct | undefined): boolean =>
   p !== undefined && p.available && !p.requiresPrescription && p.course == null && resolveOptions(p.options ?? [], line.options).ok;
 
-/** Linha com adicional que acabou: `options` = o que ainda vale; `again` = era de um grupo obrigatório e falta escolher outro */
-type Settled = { options: string[]; names: string[]; again: boolean };
-/** null = nada acabou nesta linha, ou ela não vale mais por outro motivo */
-function settleLine(l: Pick<StoredLine, "options">, p: CartProduct | undefined): Settled | null {
-  const names = p?.available && !p.requiresPrescription ? goneNames(p, l.options) : [];
+/** Linha que não vale mais como está: `options` = o que ainda vale; `why` = o motivo; `again` = falta a pessoa escolher de novo */
+type Settled = { options: string[]; why: string; again: boolean };
+/** null = nada mudou nesta linha, ou ela não vale mais por outro motivo */
+function settleLine(l: Pick<StoredLine, "options" | "steps">, p: CartProduct | undefined): Settled | null {
+  if (!p?.available || p.requiresPrescription) return null;
+  return settleGone(l, p) ?? settleUnits(l, p);
+}
+function settleGone(l: Pick<StoredLine, "options">, p: CartProduct): Settled | null {
+  const names = goneNames(p, l.options);
   if (!names.length) return null;
-  const out = new Set(p!.gone!.flatMap((c) => [c.id, ...wasOf(c)]));
+  const out = new Set(p.gone!.flatMap((c) => [c.id, ...wasOf(c)]));
   const options = (l.options ?? []).filter((id) => !out.has(id));
-  if (resolveOptions(p!.options ?? [], options).ok) return { options, names, again: false };
+  if (resolveOptions(p.options ?? [], options).ok) return { options, why: goneText(names), again: false };
   // só falta a escolha obrigatória? (opção que mudou no cardápio tira a linha, como sempre)
-  const loose = (p!.options ?? []).map((g) => ({ ...g, min: 0 }));
-  return resolveOptions(loose, options).ok ? { options, names, again: true } : null;
+  return fitsLoose(p, options) ? { options, why: goneText(names), again: true } : null;
+}
+/** As escolhas existem e cabem nos grupos, mesmo que falte alguma */
+const fitsLoose = (p: CartProduct, options: readonly string[]) => resolveOptions((p.options ?? []).map((g) => ({ ...g, min: 0 })), options).ok;
+
+/** escolha (ou grupo) de uma unidade do item que vem mais de um: "m2-granola"; sabor da descrição: "m2a0-uva" (os ids saem de lib/combo.ts) */
+const IN_UNIT = /^m\d(?:-|a\d(?:-|$))/;
+const DESCRIBED = /^m\da\d-/;
+const REBUILD = "O jeito de montar mudou";
+/**
+ * A loja ligou, desligou ou mudou "vem mais de um" com o item na sacola: as escolhas são as mesmas, mas de outra unidade.
+ * A linha espera a pessoa montar de novo, mesmo com tudo opcional; o que servir já fica marcado (o de antes vai para a primeira).
+ */
+function settleUnits(l: Pick<StoredLine, "options" | "steps">, p: CartProduct): Settled | null {
+  const picked = l.options ?? [];
+  const groups = p.options ?? [];
+  // as escolhas ainda servem, mas agora são mais (ou menos) para montar
+  if (l.steps && picked.length && p.course == null && l.steps !== unitNames(groups).length && resolveOptions(groups, picked).ok) return { options: picked, why: REBUILD, again: true };
+  if (![...picked, ...groups.map((g) => g.id)].some((id) => IN_UNIT.test(id)) || p.course != null || resolveOptions(groups, picked).ok) return null;
+  const now = new Set(groups.flatMap((g) => g.choices.flatMap((c) => [c.id, ...wasOf(c)])));
+  const bare = (id: string) => id.replace(IN_UNIT, "");
+  const known = new Set([...now, ...(p.gone ?? []).flatMap((c) => [c.id, ...wasOf(c)])].map(bare));
+  // escolha que saiu do cardápio tira a linha, como sempre; o sabor da descrição não tem cadastro para conferir
+  if (!picked.every((id) => DESCRIBED.test(id) || known.has(bare(id)))) return null;
+  const same = picked.flatMap((id) => [id, ...(IN_UNIT.test(id) ? (id.startsWith("m1-") ? [bare(id)] : []) : [`m1-${id}`])].find((x) => now.has(x)) ?? []);
+  return { options: fitsLoose(p, same) ? same : [], why: REBUILD, again: true };
 }
 
 const listText = (names: readonly string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}` : (names[0] ?? ""));
@@ -531,9 +619,8 @@ export function settleBag(lines: readonly StoredLine[], products: ReadonlyMap<st
       else gone.push(l);
       continue;
     }
-    const why = goneText(fix.names);
     const said = fix.again ? again : cut;
-    said.set(why, (said.get(why) ?? new Set()).add(p!.name));
+    said.set(fix.why, (said.get(fix.why) ?? new Set()).add(p!.name));
     keep(fix.again ? l : { ...l, key: lineKey(l.productId, l.note, fix.options, answersKey(l.answers)), options: fix.options });
   }
   if (!gone.length && !cut.size && !again.size) return null;
@@ -628,6 +715,7 @@ export function resolveLines(stored: StoredLine[], products: Map<string, CartPro
     const ans = cleanAnswers(p.questions ?? [], l.answers);
     const choice = missingChoice(p.asks, l.note);
     const extras = measure ? 0 : extrasOf(p.options ?? [], picked);
+    const units = unitsWithGap(p.options ?? [], picked);
     out.push({
       ...line,
       qty: count,
@@ -641,12 +729,13 @@ export function resolveLines(stored: StoredLine[], products: Map<string, CartPro
       answered: ans.ok ? ans.answers : [],
       ...(ans.ok ? {} : { needsAnswers: true }),
       ...(choice ? { needsChoice: choice.label } : {}),
-      ...(fix?.again ? { needsOptions: goneText(fix.names) } : {}),
+      ...(fix?.again ? { needsOptions: fix.why } : {}),
       ...(changed ? { needsAmount: true } : {}),
       ...(p.durationMin ? { durationMin: p.durationMin } : {}),
       ...(p.windows?.length ? { windows: p.windows } : {}),
       ...(p.section?.trim() ? { section: p.section } : {}),
       ...(extras ? { extras } : {}),
+      ...(units ? { units } : {}),
     });
   }
   return out;
@@ -1043,7 +1132,8 @@ export function buildOrderMessage(input: OrderMessageInput): string {
       ...l,
       name: plain(l.name),
       note: plain(l.note ?? ""),
-      chosen: (l.chosen ?? []).map((c) => ({ ...c, name: plain(c.name) })),
+      chosen: (l.chosen ?? []).map((c) => ({ ...c, name: plain(c.name), ...(c.unit ? { unit: plain(c.unit) } : {}) })),
+      ...(l.units ? { units: l.units.map(plain) } : {}),
       answered: (l.answered ?? []).map((a) => ({ q: plain(a.q), a: plain(a.a) })),
     })),
     customer: {
@@ -1061,7 +1151,7 @@ export function buildOrderMessage(input: OrderMessageInput): string {
   out.push("*Itens*");
   for (const l of o.lines) {
     out.push(`${l.qty}x ${l.name} — ${linePriceText(l)}`);
-    if (l.chosen?.length) out.push(`   ${optionsText(l.chosen)}`);
+    for (const text of unitLines(l.chosen ?? [], l.units, l.qty)) out.push(`   ${text}`);
     for (const a of l.answered ?? []) out.push(`   _${answerLabel(a.q)}_ ${a.a}`);
     if (l.note) out.push(`   _Obs.: ${l.note}_`);
   }
