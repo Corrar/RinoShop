@@ -5,6 +5,7 @@ import { canSchedule } from "@/lib/scheduled-order";
 import { resolveLines, resolveOptions, serviceInCart, unitPrice, type OptionGroup } from "@/lib/cart";
 import { dealSaves } from "@/lib/deal";
 import { productShareText, shownPrice } from "@/lib/price-type";
+import { QUOTE_NOTE, askedQuestions } from "@/lib/quote-questions";
 import { cleanAnswers, durationRangeText, durationText } from "@/lib/service-questions";
 import { lineMinutes } from "@/lib/booking";
 import { money } from "@/lib/format";
@@ -136,6 +137,7 @@ function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titl
   const opts = resolveOptions(p.options, Object.values(picked).flat());
   // itens do combo entram sozinhos: só o resto é escolha do cliente
   const groups = p.options.filter((g) => !g.fixed);
+  const [needed, extras] = [groups.filter((g) => g.min > 0), groups.filter((g) => g.min === 0)];
   const missing = groups.find((g) => (picked[g.id]?.length ?? 0) < g.min);
   // loja aberta, mas fora do dia ou horário deste produto (fechada: o cliente pode agendar ou guardar)
   const offHours = p.offHours && !closedByHours(store);
@@ -174,6 +176,8 @@ function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titl
   const range = isNew ? priceRange(item, Object.values(picked).flat(), amount) : null;
   // com quantidade e sabor escolhidos aqui, outra quantidade é outro item da sacola
   const stepper = !single && !measure && (!p.options.some((g) => g.role === "pack") || !p.options.some((g) => g.role === "flavor") || (from?.qty ?? 1) > 1);
+  // com o contador, a pergunta pronta da quantidade não se repete
+  const questions = askedQuestions(p.questions, { counter: stepper, answers: from?.answers });
   // "cada item por R$ X": o botão acompanha o preço de cima. Quem desconta é a sacola, com os adicionais à parte
   const priced = onlyPrice(todayDeals);
   const special = dealPrice(p, todayDeals);
@@ -228,8 +232,9 @@ function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titl
 
   function submit() {
     if (!open || sent.current) return;
-    if (missing || !opts.ok) return ask(`[data-group="${missing?.id}"]`);
+    // na ordem da tela: o primeiro que falta
     if (unanswered) return ask(`[data-question="${unanswered.id}"]`);
+    if (missing || !opts.ok) return ask(`[data-group="${missing?.id}"]`);
     if (undecided) return ask(`[data-ask="${undecided.key}"]`);
     if (note.length > noteMax) {
       noteRef.current?.focus();
@@ -259,10 +264,10 @@ function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titl
   }
 
   const label =
-    missing && tried ? (
-      askLabel("pick", missing.name)
-    ) : unanswered && tried ? (
+    unanswered && tried ? (
       askLabel("answer", unanswered.label)
+    ) : missing && tried ? (
+      askLabel("pick", missing.name)
     ) : undecided && tried ? (
       askLabel(undecided.choices.length ? "pick" : "answer", undecided.label)
     ) : from ? (
@@ -280,7 +285,30 @@ function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titl
     ) : (
       "Adicionar"
     );
-  const hasChoices = p.available && (groups.length > 0 || p.questions.length > 0 || measure || (answerable && p.asks.length > 0));
+  const hasChoices = p.available && (groups.length > 0 || questions.first.length + questions.later.length > 0 || measure || (answerable && p.asks.length > 0));
+  const questionBlock = (q: (typeof p.questions)[number]) => (
+    <QuestionBlock
+      key={q.id}
+      question={q}
+      value={answers[q.id] ?? ""}
+      onChange={(v) => setAnswers((a) => ({ ...a, [q.id]: v }))}
+      disabled={!answerable}
+      error={tried && unanswered?.id === q.id}
+      tries={tries}
+    />
+  );
+  const groupBlock = (g: OptionGroup) => {
+    const block = {
+      group: g,
+      selected: picked[g.id] ?? [],
+      onToggle: (c: string) => toggle(g, c),
+      timed: Boolean(p.durationMin),
+      disabled: !answerable,
+      error: tried && (picked[g.id]?.length ?? 0) < g.min,
+      tries,
+    };
+    return isNew ? <ChoiceGroup key={g.id} item={item} packId={packId} {...block} /> : <OptionGroupBlock key={g.id} {...block} />;
+  };
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -312,38 +340,9 @@ function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titl
 
             {hasChoices && (
               <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-3">
-                {p.questions.map((q) => (
-                  <QuestionBlock
-                    key={q.id}
-                    question={q}
-                    value={answers[q.id] ?? ""}
-                    onChange={(v) => setAnswers((a) => ({ ...a, [q.id]: v }))}
-                    disabled={!answerable}
-                    error={tried && unanswered?.id === q.id}
-                    tries={tries}
-                  />
-                ))}
-                {groups.map((g) => {
-                  const block = {
-                    group: g,
-                    selected: picked[g.id] ?? [],
-                    onToggle: (c: string) => toggle(g, c),
-                    timed: Boolean(p.durationMin),
-                    disabled: !answerable,
-                    error: tried && (picked[g.id]?.length ?? 0) < g.min,
-                    tries,
-                  };
-                  return isNew ? <ChoiceGroup key={g.id} item={item} packId={packId} {...block} /> : <OptionGroupBlock key={g.id} {...block} />;
-                })}
-                {measure && (
-                  <div>
-                    <AmountPicker measure={measure} value={amount} onChange={setAmount} disabled={!answerable} />
-                    {/* a conta só abre com tudo o que é obrigatório escolhido */}
-                    {(!missing || measure.weigh) && (
-                      <BillBox name={p.name} measure={measure} bill={missing || !opts.chosen.some((c) => c.price > 0) ? null : billOf({ ...item, measure }, opts.chosen, amount)} />
-                    )}
-                  </div>
-                )}
+                {/* o que é obrigatório primeiro; o opcional depois, fechado */}
+                {questions.first.map(questionBlock)}
+                {needed.map(groupBlock)}
                 {answerable &&
                   p.asks.map((a) => (
                     <AskBlock
@@ -359,11 +358,22 @@ function ProductBody({ product: p, titleId, open }: { product: MenuProduct; titl
                 {answerable && p.asks.length > 0 && qty > 1 && (
                   <p className="px-4 text-[13px] leading-snug text-fg-2 sm:px-6">As {qty} unidades vão iguais. Para escolhas diferentes, adicione uma de cada vez.</p>
                 )}
+                {extras.map(groupBlock)}
+                {measure && (
+                  <div>
+                    <AmountPicker measure={measure} value={amount} onChange={setAmount} disabled={!answerable} />
+                    {/* a conta só abre com tudo o que é obrigatório escolhido */}
+                    {(!missing || measure.weigh) && (
+                      <BillBox name={p.name} measure={measure} bill={missing || !opts.chosen.some((c) => c.price > 0) ? null : billOf({ ...item, measure }, opts.chosen, amount)} />
+                    )}
+                  </div>
+                )}
+                {questions.later.length > 0 && <div className="grid grid-cols-[minmax(0,1fr)] gap-2">{questions.later.map(questionBlock)}</div>}
               </div>
             )}
 
             <div className="mt-9 grid grid-cols-[minmax(0,1fr)] gap-7 px-4 sm:px-6">
-              {answerable && p.available && <NoteField value={note} onChange={setNote} max={noteMax} placeholder={notePlaceholder(store.kind, false, store.sweets)} inputRef={noteRef} />}
+              {answerable && p.available && <NoteField value={note} onChange={setNote} max={noteMax} placeholder={quote && stepper ? QUOTE_NOTE : notePlaceholder(store.kind, false, store.sweets, p.name)} inputRef={noteRef} />}
               <AskAboutItem product={p} />
               <ReportButton target="PRODUCT" id={p.id} label="Denunciar item" className="hit relative justify-self-start text-[14px]! font-semibold! text-coral! [&>svg]:hidden" />
             </div>

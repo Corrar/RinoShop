@@ -101,6 +101,34 @@ describe("choiceAsks: listas escritas pela loja", () => {
   });
 });
 
+describe("exemplo que combina com o item", () => {
+  const ex = (name: string, description = "Vários sabores", kind: StoreKind = "food") => one({ name, description }, kind).placeholder;
+  it("cada item com o seu", () => {
+    expect(ex("Fatias de bolo", "Bolos de vários sabores")).toBe("Ex.: chocolate");
+    expect(ex("Pizza grande")).toBe("Ex.: calabresa");
+    expect(ex("Pastel")).toBe("Ex.: carne");
+    for (const name of ["Sorvete 2 bolas", "Suco natural", "Salgados assados", "Brigadeiros", "Açaí", "Esfiha", "Picolé"]) expect(ex(name), name).toMatch(/^Ex\.: /);
+  });
+  it("doce nunca ganha exemplo salgado", () => {
+    const salty = /frango|carne|calabresa|queijo/;
+    for (const name of ["Fatias de bolo", "Brigadeiros", "Bolo de pote", "Torta doce", "Pizza doce", "Pastel doce", "Tapioca doce", "Churros", "Mousse", "Copo da felicidade", "Trufa", "Cone recheado", "Docinhos de festa", "Pudim"]) expect(ex(name), name).not.toMatch(salty);
+    expect(ex("Pastel doce")).toBe("Ex.: chocolate");
+    expect(ex("Bolo salgado")).toBe("Ex.: frango");
+    expect(ex("Bolinho de festa", "Doces de vários sabores")).not.toMatch(salty);
+  });
+  it("não sabe o que é: exemplo neutro", () => {
+    for (const name of ["Copa especial", "Torta", "Pastel e suco", "Combo da casa"]) expect(ex(name), name).toBe("Escreva o sabor");
+    expect(ex("Tapiocas", "Salgadas e doces, vários sabores")).toBe("Escreva o sabor");
+    // o nome não diz, a descrição sim
+    expect(ex("Especial da casa", "Bolo de vários sabores")).toBe("Ex.: chocolate");
+  });
+  it("dois sabores: exemplo com dois; botão que já existe não vira exemplo", () => {
+    expect(ex("Brigadeiros", "No cento, você escolhe até 3 sabores")).toBe("Ex.: chocolate e coco");
+    expect(ex("Copa especial", "Escolha 2 sabores")).toBe("Escreva os sabores");
+    expect(ex("Bolo", "Sabores: chocolate, cenoura")).toBe("Ex.: coco");
+  });
+});
+
 describe("choiceAsks: quando não perguntar", () => {
   it("a loja já cadastrou as opções", () => {
     expect(asks({ name: "Tapioca", description: "Consultar sabores", options: [{ name: "Escolha os sabores" }] })).toEqual([]);

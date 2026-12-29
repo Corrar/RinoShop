@@ -117,3 +117,20 @@ describe("lista de ativação do admin", () => {
     expect(await stalled()).toBe(true);
   });
 });
+
+describe("itens a conferir na ativação", () => {
+  it("conta por loja e só monta a mensagem para quem tem", async () => {
+    await db.store.update({ where: { id: bare }, data: { whatsapp: "18999990000" } });
+    const p = await db.product.create({ data: { storeId: bare, name: "Fatias de bolo", description: "Bolos de vários sabores", price: 2300, priceType: "QUOTE" } });
+    const rows = await activationRows();
+    const [a, b] = [rows.find((r) => r.id === bare)!, rows.find((r) => r.id === full)!];
+    expect(a.itemProblems).toBe(1);
+    const message = decodeURIComponent(a.itemsHref!.replaceAll("+", " "));
+    expect(message).toContain("Painel › Produtos › Conferir");
+    // a mensagem não leva nome nem preço de item
+    expect(message).not.toMatch(/Fatias|23,00/);
+    expect(b.itemProblems).toBe(0);
+    expect(b.itemsHref).toBeNull();
+    await db.product.delete({ where: { id: p.id } });
+  });
+});

@@ -95,8 +95,11 @@ function howMany(d: string): number {
   return Math.max(1, Math.min(MAX_CHOICES, n));
 }
 
+/** sem saber o que é o item, nenhum palpite */
+const ANY_FLAVOR = "Escreva o sabor";
+
 const KINDS: { word: RegExp; key: string; one: string; many: string; example: string }[] = [
-  { word: /\bsabor(?:es)?\b/, key: "Sabor", one: "Qual sabor?", many: "Quais sabores?", example: "Ex.: frango com catupiry" },
+  { word: /\bsabor(?:es)?\b/, key: "Sabor", one: "Qual sabor?", many: "Quais sabores?", example: ANY_FLAVOR },
   { word: /\bcor(?:es)?\b/, key: "Cor", one: "Qual cor?", many: "Quais cores?", example: "Ex.: preta" },
   { word: /\btamanhos?\b/, key: "Tamanho", one: "Qual tamanho?", many: "Quais tamanhos?", example: "Ex.: M" },
   { word: /\bmodelos?\b/, key: "Modelo", one: "Qual modelo?", many: "Quais modelos?", example: "Ex.: o da foto" },
@@ -174,8 +177,58 @@ const MANY_FLAVORS = /\b(\d+|dois|duas|tres)\s+sabores\b/;
 /** "Monte o seu pastelão: 8 ingredientes da sua preferência" */
 const BUILD = /\b(ingredientes|recheios|acompanhamentos|coberturas)\b.*\b(preferencia|escolh)|\bescolh.*\b(ingredientes|recheios|acompanhamentos|coberturas)\b/;
 
+/* Exemplo do campo de sabor: combina com o item (bolo → chocolate, pizza → calabresa) */
+
+const SWEET = ["chocolate", "coco", "morango"];
+const SAVORY = ["carne", "queijo", "frango"];
+const FRUIT = ["morango", "uva", "maracujá"];
+/** o que é o item → sabores comuns dele, do mais ao menos provável; `both` = existe doce e salgado */
+const FLAVOR_EXAMPLES: { word: RegExp; list: string[]; both?: true }[] = [
+  { word: /\bpizzas?\b/, list: ["calabresa", "mussarela", "frango"], both: true },
+  { word: /\b(past(el|eis|elao|eloes|elzinhos?)|pasteizinhos|esfi(h|rr)as?|empad(a|ao|inha)s?|tapiocas?|crepes?|panquecas?|folhados?|salgados?|salgadinhos?|assados|coxinhas?|enrolados?|lasanhas?|croissants?|quiches?)\b/, list: SAVORY, both: true },
+  { word: /\bbolos?\b/, list: SWEET, both: true },
+  // torta tanto pode ser de limão como de frango: só com "doce" ou "salgada" no texto
+  { word: /\btortas?\b/, list: [], both: true },
+  { word: /\b(brigadeiros?|docinhos?|doces?|trufas?|bombo(m|ns)|cupcakes?|cookies?|biscoitos?|mousses?|musses?|pudi(m|ns)|donuts?|rosquinhas?|churros?|alfajor(es)?|macarons?|brownies?|copos? da felicidade|pa(o|es) de mel|sonhos?|ovos? de pascoa)\b/, list: SWEET },
+  { word: /\b(sorvetes?|picoles?|geladinhos?|gelatos?|paletas?|milk ?shakes?|acais?|iogurtes?|gelatinas?|geleias?)\b/, list: ["morango", "chocolate", "coco"] },
+  { word: /\b(sucos?|vitaminas?|refrescos?|polpas?|raspadinhas?)\b/, list: ["laranja", ...FRUIT] },
+  { word: /\bchas?\b/, list: ["hortelã", "camomila", "limão"] },
+  { word: /\bwhey\b/, list: SWEET },
+];
+
+/** "chocolate", "coco"…; vazio = não dá para saber */
+function flavorsFor(name: string, description: string): string[] {
+  // "Pastel e suco", "Combo": cada parte tem o seu sabor
+  const mixed = /\+|\bcombos?\b|\bkits?\b/.test(name);
+  const found = (t: string) => FLAVOR_EXAMPLES.map((x) => ({ ...x, at: t.search(x.word) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at);
+  const inName = found(name);
+  if (mixed || (inName.length > 1 && /\s(e|com)\s/.test(name))) return [];
+  const inText = inName.length ? [] : found(description);
+  const hit = inName[0] ?? (inText.length === 1 ? inText[0] : undefined);
+  if (!hit) return [];
+  if (!hit.both) return hit.list;
+  const taste = (t: string) => ({ sweet: /\bdoces?\b/.test(t), salty: /\bsalgad[oa]s?\b/.test(t) });
+  const own = taste(name);
+  const { sweet, salty } = own.sweet || own.salty ? own : taste(description);
+  if (sweet && salty) return [];
+  if (sweet) return SWEET;
+  return salty ? ["frango", "carne", "queijo"] : hit.list;
+}
+
+/** Troca o exemplo neutro pelo do item; o que já é botão não serve de exemplo de "Outro" */
+function withExample(a: ChoiceAsk, p: ProductText): ChoiceAsk {
+  if (a.placeholder !== ANY_FLAVOR) return a;
+  const taken = new Set(a.choices.map(fold));
+  const list = flavorsFor(fold(p.name), fold(p.description ?? "")).filter((f) => !taken.has(fold(f)));
+  const two = a.max > 1 && !a.choices.length;
+  if (list.length < (two ? 2 : 1)) return two ? { ...a, placeholder: "Escreva os sabores" } : a;
+  return { ...a, placeholder: `Ex.: ${two ? `${list[0]} e ${list[1]}` : list[0]}` };
+}
+
 /** O que falta perguntar neste produto (vazio = nada) */
-export function choiceAsks(p: ProductText, kind: StoreKind): ChoiceAsk[] {
+export const choiceAsks = (p: ProductText, kind: StoreKind): ChoiceAsk[] => findAsks(p, kind).map((a) => withExample(a, p));
+
+function findAsks(p: ProductText, kind: StoreKind): ChoiceAsk[] {
   // serviço tem perguntas próprias; remédio com receita não vai para a sacola
   if (kind === "service" || p.requiresPrescription) return [];
   // "Meio cento, cento" não diz o sabor: a quantidade não conta como escolha cadastrada
@@ -209,7 +262,7 @@ export function choiceAsks(p: ProductText, kind: StoreKind): ChoiceAsk[] {
 
   if (!has("Sabor") && ((FLAVOR_WORD.test(d) && LETS_CHOOSE.test(d)) || SWEET_SAVORY.test(d))) {
     const many = MANY_FLAVORS.test(d);
-    return [{ ...ask("Sabor", [], many ? 2 : 1), ...(many ? { placeholder: "Ex.: carne e queijo" } : {}) }];
+    return [ask("Sabor", [], many ? 2 : 1)];
   }
   return [];
 }

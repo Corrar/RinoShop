@@ -78,7 +78,8 @@ export function SheetBar({
 /** O cartão que flutua no pé da ficha */
 export function BarCard({ children }: { children: ReactNode }) {
   return (
-    <div className="@container pointer-events-none sticky bottom-0 z-20">
+    // o fundo some aos poucos: o que passa por baixo da barra não aparece cortado em volta dela
+    <div className="@container pointer-events-none sticky bottom-0 z-20 bg-linear-to-t from-card from-55% to-transparent">
       <div className="px-4 pb-[max(16px,calc(env(safe-area-inset-bottom)+8px))] pt-2 sm:px-5 sm:pb-5 @max-[380px]:px-3!">
         <div className="pointer-events-auto rounded-[24px] bg-card p-2.5 shadow-[var(--shadow-pop),0_3px_12px_rgb(0_0_0/.1)]">{children}</div>
       </div>

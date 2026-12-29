@@ -15,6 +15,7 @@ import { choiceAsks } from "@/lib/choice-ask";
 import type { ComboItem } from "@/lib/combo";
 import { focusFirstError } from "@/lib/form-focus";
 import { centsToInput, parseMoney } from "@/lib/format";
+import { completeFix, fixLoses, type ItemDraft, type ItemFix, type ItemWrong } from "@/lib/item-check/types";
 import { UNIT } from "@/lib/measure";
 import { startQuestions } from "@/lib/quote-questions";
 import type { LessonSchool } from "@/lib/queries/lesson-school";
@@ -29,16 +30,18 @@ import { COURSE_EMOJI, productEmoji } from "@/lib/visuals";
 import type { ActionState } from "./action-state";
 import { filledGroups, itemGroups, loosen, serialize, toDraft, type LibraryGroup } from "./addon-draft";
 import { Description, Duration, PhotoName, ReadyOrOrder, SavedLead } from "./charge/basics";
+import { applyFix, askServer, checkHere, checkInput, itemKey, nameHint, readyQuestions, type FormItem } from "./charge/check";
+import { CheckSheet, ModeNotice } from "./charge/check-sheet";
 import { courseCharge, coursePreview, emptyCourse, readCourse, resolveCourse, wayName, type Way } from "./charge/course";
 import { CourseFields } from "./charge/course-fields";
 import { FlavorPrices } from "./charge/flavors";
-import { basePrice, chargeWire, emptyCharge, flavorItems, flavorName, flavorTalk, lostFinishes, noStock, previewPrice, readCharge, resolveCharge, switchMode, type Resolved } from "./charge/form";
+import { basePrice, changeUnit, chargeWire, emptyCharge, flavorItems, flavorName, flavorTalk, lostFinishes, noStock, previewPrice, readCharge, resolveCharge, switchMode, type Resolved } from "./charge/form";
 import { Addons, Combo, MoreOptions, Placement, Promotion, SaleHours, Serves, Stock, WeighFirst } from "./charge/more";
 import { Preview, previewLine } from "./charge/preview";
 import { Finishes, FixedPrice, MeasureFields, Quantities, type PartProps } from "./charge/price-fields";
 import { ChargeQuestion, ChosenMode, StepHeader } from "./charge/question";
 import { QuoteQuestions, QuoteReference } from "./charge/quote";
-import { Block, Title, Wrong } from "./charge/ui";
+import { Block, Title } from "./charge/ui";
 import { ActionButton } from "./confirm-button";
 import { PendingButton, useActionForm, useHiddenInputValue } from "./fields";
 import type { ComboChoice } from "./product-combo";
@@ -86,6 +89,8 @@ const DEFAULT_HOURS: SaleWindow = { days: [1, 2, 3, 4, 5], from: "11:00", to: "1
 const IN_MORE = ["description", "promoPrice", "serves", "stock", "saleHours", "section", "tags"];
 
 const NO_ADDONS: readonly LibraryGroup[] = [];
+/** parou de digitar: só então o jeito indicado muda de lugar */
+const TYPING_MS = 600;
 
 /**
  * Cadastro e edição de item. Item novo começa em "Como você cobra?"; o salvo abre direto no jeito que está
@@ -108,7 +113,10 @@ export function ProductForm({
   saveAddon,
   classCount = 0,
   school = null,
+  kept = false,
 }: {
+  /** a loja já disse que este item está certo assim: só pergunta de novo se ele mudar */
+  kept?: boolean;
   /** curso: regras das aulas, horários fixos e agenda da escola */
   school?: LessonSchool | null;
   /** curso: turmas já cadastradas (sem nenhuma, salvar leva para elas) */
@@ -160,6 +168,10 @@ export function ProductForm({
   const [tried, setTried] = useState(false);
 
   const [name, setName] = useState(product.name);
+  // nome e descrição depois que a loja parou de digitar: os avisos e o jeito indicado seguem estes
+  const [still, setStill] = useState({ name: product.name, description: product.description });
+  // tocou em um jeito: o nome não troca mais a escolha dela
+  const [byHand, setByHand] = useState(!isNew);
   const [promo, setPromo] = useState(centsToInput(product.promoPrice));
   const [tags, setTags] = useState(splitTags(product.tags));
   const [description, setDescription] = useState(product.description);
@@ -286,6 +298,16 @@ export function ProductForm({
     state,
   );
 
+  // conferente: olhando no servidor, a folha "Antes de salvar" e o que já foi respondido (pelo conteúdo do item)
+  const [checking, setChecking] = useState(false);
+  const [wrong, setWrong] = useState<{ draft: ItemDraft; verdict: ItemWrong } | null>(null);
+  const [seen, setSeen] = useState<{ key: string; keep: boolean } | null>(null);
+  // salvar de novo, já sem conferir, depois que a tela tem os campos arrumados
+  const [again, setAgain] = useState(0);
+  const pass = useRef(false);
+  /** o que o servidor achou por último */
+  const found = useRef<{ key: string; draft: ItemDraft; verdict: ItemWrong } | null>(null);
+
   // mexeu em algo (inclusive a foto, que avisa por "input") e ainda não salvou: pergunta antes de sair
   const [touched, setTouched] = useState(false);
   const [more, setMore] = useState(false);
@@ -296,6 +318,28 @@ export function ProductForm({
     if (state?.errors && IN_MORE.some((k) => state.errors![k]?.length)) setMore(true);
   }
   useUnsavedGuard(touched && !pending);
+
+  /** Parou de digitar (ou saiu do campo): indica o jeito pelo nome e troca as perguntas prontas do orçamento */
+  const settle = () => {
+    if (still.name === name && still.description === description) return;
+    setStill({ name, description });
+    if (still.name === name) return;
+    // só o que ainda não foi escolhido à mão
+    if (!byHand) setChoice(nameHint(name, trade, null).hint?.mode ?? null);
+    const list = mode === "quote" && !product.questions?.length ? readyQuestions(questions, trade, still.name, name) : null;
+    if (list) {
+      setQuestions(list);
+      setQuestionsSeed((n) => n + 1);
+    }
+  };
+  const settled = useRef(settle);
+  useEffect(() => {
+    settled.current = settle;
+  });
+  useEffect(() => {
+    const t = window.setTimeout(() => settled.current(), TYPING_MS);
+    return () => window.clearTimeout(t);
+  }, [name, description]);
 
   /* ---- "Como você cobra?" e a volta ---- */
 
@@ -313,7 +357,7 @@ export function ProductForm({
     setSuggested(null);
   };
   // o Voltar do celular faz o mesmo que a seta do topo
-  useStepBack({ step, busy: pending, onBack: goBack });
+  useStepBack({ step, busy: pending || checking, onBack: goBack });
 
   // cada tela começa pelo topo, com o foco no título dela (o botão tocado sumiu)
   const seenScreen = useRef("");
@@ -325,6 +369,9 @@ export function ProductForm({
     }
     seenScreen.current = screen;
   }, [asking, help]);
+
+  // só as perguntas prontas do orçamento, que o app pôs e a loja não mexeu: saem junto com ele
+  const justReady = !product.questions?.length && questions.length > 0 && [still.name, name].some((n) => JSON.stringify(questions) === JSON.stringify(startQuestions(trade, n)));
 
   function pickWay(next: Way) {
     if (next !== way && picked) setTouched(true);
@@ -341,14 +388,16 @@ export function ProductForm({
       sellAgain({ mode: next });
       setCharge((f) => switchMode(f, next));
     }
+    // "Pintura" já abre em m²; preço ou medida de antes ficam como a loja deixou
+    const unit = nameHint(name, trade, next).hint?.unit;
+    if (next === "measure" && isNew && unit) setCharge((f) => (f.measure.price.trim() || f.measure.on ? f : { ...f, measure: changeUnit(f.measure, unit) }));
     // sob orçamento já nasce com as perguntas básicas; saindo dele sem mexer, elas saem junto
-    const start = startQuestions(trade);
-    const untouched = JSON.stringify(questions) === JSON.stringify(start);
-    const list = next === "quote" ? (questions.length || (!isNew && next === mode) ? questions : start) : untouched && !product.questions?.length ? [] : questions;
+    const list = next === "quote" ? (questions.length || (!isNew && next === mode) ? questions : startQuestions(trade, name)) : justReady ? [] : questions;
     if (list !== questions) {
       setQuestions(list);
       setQuestionsSeed((n) => n + 1);
     }
+    setStill({ name, description });
     shown();
   }
 
@@ -367,6 +416,16 @@ export function ProductForm({
   const monthly = isCourse ? resolveCourse(course) : null;
   const resolved: Resolved = monthly && !monthly.ok ? monthly : resolveCharge(wire, rest);
   const wrongName = name.trim().length < 2 ? "Coloque o nome do item." : undefined;
+  // curso, combo e remédio com receita têm regras próprias; na rodada de fotos a loja só troca a foto
+  const checks = !isCourse && !comboOn && !rx && !photoRound;
+  const now: FormItem = { name, description, wire, rest, questions: (mode === "quote" || services) && !isCourse ? questions.filter((q) => q.label.trim()) : [] };
+  const nowKey = itemKey(now);
+  const [openedKey] = useState(nowKey);
+  const keeps = seen?.key === nowKey ? seen.keep : kept && nowKey === openedKey;
+  // sob orçamento em algo que tem preço certo: avisa ali mesmo, sem esperar o salvar
+  const soon = way === "quote" && checks && !keeps && !asking ? checkHere({ ...now, name: still.name, description: still.description }, trade) : null;
+  const soonWrong = soon && !soon.verdict.ok && soon.verdict.fix.mode !== "quote" ? soon.verdict : null;
+  const hinted = nameHint(still.name, trade, choice);
   const err = (k: string) => (tried ? ((k === "name" ? wrongName : undefined) ?? (resolved.ok ? undefined : resolved.errors[k])) : undefined) ?? serverErr(k)?.[0];
   const part: PartProps = { form: charge, change: (fn) => setCharge(fn), trade, err, wire: JSON.stringify(wire) };
 
@@ -436,9 +495,79 @@ export function ProductForm({
       e.preventDefault();
       return setLeaving(true);
     }
+    // a folha já foi respondida, ou a conferência passou do prazo: salva
+    const passed = pass.current;
+    pass.current = false;
+    if (checking || (checks && !passed && !keeps && seen?.key !== nowKey && review())) return e.preventDefault();
     draft.clear();
     onSubmit(e);
   }
+
+  /** Salvar sem passar pela conferência, depois que a tela tiver os valores de agora */
+  const saveNow = () => {
+    pass.current = true;
+    setAgain((n) => n + 1);
+  };
+
+  /** true = segurou o salvar: abriu a folha ou foi perguntar ao servidor */
+  function review(): boolean {
+    const here = checkHere(now, trade);
+    if (!here) return false;
+    if (!here.verdict.ok) {
+      setWrong({ draft: here.draft, verdict: here.verdict });
+      return true;
+    }
+    if (!here.doubtful) return false;
+    // fechou a folha e tocou em Salvar de novo, sem mudar nada: a resposta é a mesma
+    if (found.current?.key === nowKey) {
+      setWrong(found.current);
+      return true;
+    }
+    const key = nowKey;
+    setChecking(true);
+    void askServer(checkInput(now, product.id)).then((r) => {
+      setChecking(false);
+      if (r && r !== "ok" && liveKey.current === key) {
+        found.current = { key, draft: here.draft, verdict: r };
+        return setWrong(found.current);
+      }
+      // tentar salvar de novo sem mudar nada não confere outra vez
+      setSeen({ key, keep: false });
+      saveNow();
+    });
+    return true;
+  }
+
+  /** O conserto nos campos da tela. Devolve se já dá para salvar */
+  function arrange(fix: ItemFix, newLead?: number | null): boolean {
+    const next = applyFix({ form: charge, rest, options, questions: now.questions }, fix, trade, name);
+    if (next.form.mode !== mode) sellAgain({ mode: next.form.mode, lead: newLead });
+    setCharge(next.form);
+    setChoice(next.form.mode);
+    setOptions(next.options);
+    setOptionsSeed((s) => ({ n: s.n + 1, value: next.options }));
+    setQuestions(justReady && next.form.mode !== "quote" ? [] : next.questions);
+    setQuestionsSeed((n) => n + 1);
+    if (newLead !== undefined) setLead(newLead);
+    setTouched(true);
+    return next.ready;
+  }
+
+  /** "Usar Preço fixo" no aviso do orçamento: o que a loja já escreveu vai junto, e ela completa na tela */
+  function takeIndicated(v: ItemWrong) {
+    const done = completeFix(v.fix, v.asks.filter((a) => a.value != null));
+    arrange(done.ok ? done.fix : v.fix, lead);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // a conferência que volta tarde não vale para o que a loja escreveu depois
+  const liveKey = useRef(nowKey);
+  useEffect(() => {
+    liveKey.current = nowKey;
+  });
+  useEffect(() => {
+    if (again) afterWindows(() => ref.current?.requestSubmit());
+  }, [again]);
 
   // resolvida a mudança do grupo da loja, o item salva sozinho (depois que a tela já tem as opções novas)
   const goOn = useRef(false);
@@ -476,12 +605,19 @@ export function ProductForm({
           value={choice}
           course={originCourse.on}
           suggested={suggested}
+          item={picked ? undefined : { name, onName: setName, onDone: settle, example: ex.name }}
+          hint={hinted.hint}
+          warn={hinted.warn && !keeps}
           help={help}
           as={isNew ? "h1" : "h2"}
-          onPick={setChoice}
+          onPick={(m) => {
+            setByHand(true);
+            setChoice(m);
+          }}
           onHelp={() => setHelp(0)}
           onAnswer={(go) => {
             if (go === "next") return setHelp((h) => (h ?? 0) + 1);
+            setByHand(true);
             setChoice(go);
             setSuggested(go);
             setHelp(null);
@@ -509,6 +645,7 @@ export function ProductForm({
         {product.id && <input type="hidden" name="id" value={product.id} />}
         {photoRound && <input type="hidden" name="proximo" value="semfoto" />}
         {save && <input type="hidden" name="ver" value="loja" />}
+        {keeps && <input type="hidden" name="itemCheck" value="keep" />}
         <div className="empty:hidden lg:col-span-2">
           <DraftNotice show={draft.restored} onDiscard={draft.discard} />
         </div>
@@ -527,6 +664,11 @@ export function ProductForm({
               setSwap(true);
             }}
           />
+          {soonWrong && (
+            <ModeNotice action={`Usar ${wayName(soonWrong.fix.mode, trade)}`} onUse={() => takeIndicated(soonWrong)}>
+              {soonWrong.reason}
+            </ModeNotice>
+          )}
           <PhotoName image={imageSeed} seed={imageSeed} emoji={emoji} name={name} onName={setName} example={isCourse ? "Inglês para iniciantes" : ex.name} err={err}>
             {descriptionFirst && <Description value={description} onChange={setDescription} example={isCourse ? "O que o aluno aprende e para quem é." : ex.description} rows={3} err={err} />}
           </PhotoName>
@@ -547,7 +689,7 @@ export function ProductForm({
           {way === "measure" && <Finishes {...part} />}
           {way === "quote" && (
             <>
-              <QuoteQuestions seed={questionsSeed} value={questions} onChange={setQuestions} trade={trade} />
+              <QuoteQuestions seed={questionsSeed} value={questions} onChange={setQuestions} trade={trade} name={still.name} />
               <QuoteReference {...part} />
             </>
           )}
@@ -559,7 +701,8 @@ export function ProductForm({
               </button>
             </p>
           )}
-          {asks.map((a) => (
+          {/* com o aviso do jeito de cobrar na tela, a lista de sabores já entra pelo conserto: um aviso por vez */}
+          {(soonWrong?.fix.flavors ? [] : asks).map((a) => (
             <p key={a.key} role="status" className="rounded-[18px] bg-amber-soft p-3.5 text-[13px] leading-snug text-fg">
               <b className="font-semibold text-ink">O app já pergunta “{a.label}” ao cliente</b>, porque {description.trim() ? "o nome ou a descrição deixa" : "o nome deixa"} a escolha para ele.{" "}
               {a.choices.length ? (
@@ -567,7 +710,7 @@ export function ProductForm({
                   Ele vê estes botões: <b className="font-semibold text-ink">{a.choices.join(", ")}</b> e “Outro”. Confira em “Opções e adicionais” para a lista ficar certa e você poder pôr preço em cada uma.
                 </>
               ) : (
-                "Ele escreve a resposta. Fica mais fácil com um grupo de opções, com o que você tem."
+                "Se você puser a lista, ele só toca e escolhe."
               )}{" "}
               <button
                 type="button"
@@ -715,7 +858,7 @@ export function ProductForm({
               <Trash2 className="size-4" /> <span className="max-sm:sr-only">Excluir</span>
             </ActionButton>
           )}
-          <PendingButton pending={pending} size="lg" pendingText="Salvando…" className="min-w-0 flex-1 font-semibold">
+          <PendingButton pending={pending || checking} size="lg" pendingText={checking ? "Conferindo…" : "Salvando…"} className="min-w-0 flex-1 font-semibold">
             {photoRound ? "Salvar e ir para o próximo" : isCourse && course.format === "CLASS" && !classCount ? "Salvar e criar turmas" : save ? "Salvar e ver na loja" : "Salvar"}
           </PendingButton>
         </div>
@@ -724,6 +867,30 @@ export function ProductForm({
         <SharedLeaveWindow name={edit.shared.group.name.trim() || "grupo"} where={edit.where} others={edit.others} saving={edit.saving} onAll={() => leave("all")} onHere={() => leave("here")} onDrop={() => leave("drop")} onClose={() => setLeaving(false)} />
       )}
       {edit.window}
+      {wrong && (
+        <CheckSheet
+          trade={trade}
+          name={name.trim()}
+          draft={wrong.draft}
+          verdict={wrong.verdict}
+          lead={lead}
+          dropsQuestions={justReady}
+          loses={fixLoses({ promoPrice: promo.trim() && mode !== "quote" && mode !== "qty" ? 1 : null, stock: stockText.trim() && !hidesStock(mode) ? 1 : null, serves: showServes && serves.trim() ? 1 : null }, wrong.verdict.fix)}
+          onClose={() => setWrong(null)}
+          onKeep={() => {
+            setWrong(null);
+            setSeen({ key: nowKey, keep: true });
+            saveNow();
+          }}
+          onFix={(fix, newLead) => {
+            setWrong(null);
+            if (arrange(fix, newLead)) return saveNow();
+            // ainda falta algo que não coube na folha: os campos ficam à vista, com o que falta marcado
+            setTried(true);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+        />
+      )}
     </>
   );
 }

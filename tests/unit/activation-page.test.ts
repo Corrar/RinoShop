@@ -32,4 +32,15 @@ describe("filtros da ativação", () => {
     activationRows.mockResolvedValue([row("Loja Cheia")]);
     expect(await html({ semprodutos: "1" })).toContain("Nenhuma loja sem produtos");
   });
+
+  it("Itens a conferir: a conta da loja, o filtro e a mensagem pronta", async () => {
+    activationRows.mockResolvedValue([row("Loja Doce", { itemProblems: 2, itemsHref: "https://wa.me/5518999990000?text=Oi" }), row("Loja Cheia", { itemProblems: 0 })]);
+    const all = await html({});
+    expect(all).toMatch(/href="\/admin\/lojas\/ativacao\?conferir=1"[^>]*>Itens a conferir<span[^>]*>1</);
+    expect(all).toContain("2 itens parecem cadastrados do jeito errado");
+    expect(all).toMatch(/href="https:\/\/wa\.me[^"]*"[^>]*>(<svg.*?<\/svg>)? ?Mandar mensagem/);
+    const some = await html({ conferir: "1" });
+    expect(some).toContain("Loja Doce");
+    expect(some).not.toContain("Loja Cheia");
+  });
 });

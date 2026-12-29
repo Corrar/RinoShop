@@ -72,7 +72,15 @@ export function ProductInfo({
       {p.description && <p className="mt-2 whitespace-pre-line break-words text-[14.5px] leading-normal text-fg-2">{p.description}</p>}
       {serves && <p className="mt-2 text-[14.5px] text-fg">{serves}</p>}
       <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <PriceTag {...(special ?? shownPrice(p))} size="lg" />
+        {quote && p.price > 0 ? (
+          // o número primeiro; o que ele é, na etiqueta e na linha de baixo
+          <>
+            <PriceTag price={p.price} promoPrice={null} priceType="FROM" size="lg" />
+            <span className="rounded-full bg-bone px-2.5 py-1 text-[12.5px] font-semibold leading-none text-fg-2">Sob orçamento</span>
+          </>
+        ) : (
+          <PriceTag {...(special ?? shownPrice(p))} size="lg" />
+        )}
         <DealTag deal={deal} priced={special !== null} kind={store.kind} className="py-1!" />
         {timeText && (
           <span className="inline-flex items-center gap-1 text-[13.5px] font-medium text-fg-2">
@@ -83,7 +91,7 @@ export function ProductInfo({
       {note && <p className="mt-1.5 text-[13px] leading-snug text-fg-2">{note}</p>}
       {p.priceType !== "FIXED" && (
         <p className="mt-1.5 text-[13px] leading-snug text-fg-2">
-          {quote ? "A loja vê o que você precisa e manda o valor antes de fazer." : "O valor final depende do serviço. A loja confirma com você antes de fazer."}
+          {quote ? (p.price > 0 ? "É uma referência: a loja confirma antes de fazer." : "A loja vê seu pedido e manda o valor antes de fazer.") : "O valor final depende do serviço. A loja confirma com você antes de fazer."}
         </p>
       )}
       {(few || inBag) && (

@@ -16,6 +16,8 @@ import { priceText, promoLabel, promoOf, referenceText, shownPrice } from "@/lib
 import { cn, normalize } from "@/lib/utils";
 import { COURSE_EMOJI, productEmoji } from "@/lib/visuals";
 import { ConvertAddons } from "@/components/painel/addons/convert";
+import { ItemCheckNotice } from "@/components/painel/item-check/notice";
+import { loadItemChecks } from "@/lib/item-check/server";
 import { PhotoWaiting } from "@/components/painel/photo/waiting";
 import { ItemArt } from "@/components/site/item-art";
 import { courseSummary } from "@/components/painel/courses/class-form";
@@ -58,7 +60,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
   const sp = await searchParams;
   const { store } = await requireMerchant();
   const inApp = await isAndroidApp();
-  const [products, limits, addons, classRows] = await Promise.all([
+  const [products, limits, addons, classRows, checks] = await Promise.all([
     db.product.findMany({
       where: { storeId: store.id },
       // a mesma ordem da vitrine: o lojista vê aqui o que o cliente vê lá
@@ -68,6 +70,11 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
     getStoreLimits(store.id),
     db.addonGroup.findMany({ where: { storeId: store.id }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }], select: { name: true, choices: true } }),
     db.courseClass.groupBy({ by: ["productId"], where: { storeId: store.id }, _count: { _all: true } }),
+    // é só um aviso: se a conferência falhar, a lista abre do mesmo jeito
+    loadItemChecks(store).catch((e) => {
+      console.error("[item-check] aviso em Produtos", e);
+      return { items: [], pending: 0 };
+    }),
   ]);
   const classCount = new Map(classRows.map((c) => [c.productId, c._count._all]));
   const reached = limits.maxProducts != null && products.length >= limits.maxProducts;
@@ -181,6 +188,8 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
       )}
 
       <ConvertAddons storeId={store.id} suspects={suspects} items={suspects ? products.map((p, i) => convertItem(p, i, productEmoji(p, store.category))) : []} dismissed={notAddons} place="produtos" />
+
+      <ItemCheckNotice count={checks.items.length} pending={checks.pending} />
 
       {(products.length > 0 || addons.length > 0) && <AddonsLink groups={addons} stuck={stuck.length} stuckIn={stuckIn} example={addonExamples({ kind: storeKind, categorySlug: store.category.slug, serviceKind: cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category.slug) })[0]} />}
 

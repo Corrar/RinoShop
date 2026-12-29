@@ -18,10 +18,17 @@ export function storeKind(categorySlug: string | null | undefined): StoreKind {
   return "retail";
 }
 
-/** Exemplo do campo "Alguma observação?" do produto */
-export function notePlaceholder(kind: StoreKind, short = false, sweets = false): string {
+const SWEET_ITEM = /(^|\s)(bolos?|brigadeiros?|docinhos?|doces?|trufas?|bombo(m|ns)|cupcakes?|cookies?|mousses?|pudi(m|ns)|donuts?|brownies?)(?=\s|$)/i;
+const DRINK_ITEM = /^(sucos?|vitaminas?|refrigerantes?|limonadas?|caipirinhas?|drinks?|chás?)(?=\s|$)/i;
+
+/** Exemplo do campo "Alguma observação?" do produto. `name`: loja de comida também vende doce e bebida */
+export function notePlaceholder(kind: StoreKind, short = false, sweets = false, name = ""): string {
   // doceria e açaí: "sem cebola" não faz sentido
   if (kind === "food" && sweets) return short ? "Ex.: sem granola" : "Ex.: sem granola, nome no bolo…";
+  if (kind === "food" && !short) {
+    if (DRINK_ITEM.test(name)) return "Ex.: sem gelo, sem açúcar…";
+    if (SWEET_ITEM.test(name)) return "Ex.: embalar separado…";
+  }
   switch (kind) {
     case "food":
       return short ? "Ex.: sem cebola" : "Ex.: sem cebola, maionese à parte…";

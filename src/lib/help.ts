@@ -156,6 +156,16 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
             : `Durante o lançamento o ${p} é gratuito para as lojas: sem mensalidade e sem comissão sobre os pedidos.`,
         },
         {
+          q: "Como cadastro um item com vários sabores?",
+          a: "Cadastre um item só, com a lista de sabores dentro dele. Se o preço é o mesmo, coloque o preço e crie o grupo Sabor em “Opções e adicionais”, dizendo quantos o cliente pode escolher. Se cada sabor tem um preço, responda “Sim, muda” em “O preço muda pelo sabor?”. Escrito só na descrição, o cliente não consegue tocar e escolher.",
+          link: { href: "/painel/produtos", label: "Abrir Produtos" },
+        },
+        {
+          q: "Quando usar sob orçamento?",
+          a: "Quando o preço só dá para saber depois de conversar: bolo decorado, festa, reforma ou projeto. O cliente conta o que quer e você responde com o valor. Se o item tem um preço certo, como uma fatia de bolo, use preço fixo: o cliente vê o valor e já pede. O que sai por cento, por kg ou por hora também tem o jeito próprio em “Como você cobra?”.",
+          link: { href: "/painel/produtos", label: "Abrir Produtos" },
+        },
+        {
           q: "Como recebo os pedidos?",
           a: "No painel da loja, em Pedidos. Ative as notificações no painel para ser avisado na hora em que um pedido chega.",
           link: { href: "/painel", label: "Abrir o painel" },

@@ -1,10 +1,12 @@
 "use client";
 
-import { useId, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
+import { useId, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { Check, ChevronDown, MessageCircleMore } from "lucide-react";
 import type { OptionGroup } from "@/lib/cart";
 import type { ChoiceAsk } from "@/lib/choice-ask";
 import { money } from "@/lib/format";
+import { questionExample } from "@/lib/quote-questions";
 import { ANSWER_MAX, NO, YES, durationText, type ServiceQuestion } from "@/lib/service-questions";
 import { cn } from "@/lib/utils";
 import { missingText, ruleText } from "./by-amount";
@@ -40,6 +42,7 @@ export function GroupCard({
   errorText = "Escolha para continuar",
   tries = 0,
   collapsible = true,
+  compact = false,
   titleId,
   hintId,
   children,
@@ -57,6 +60,8 @@ export function GroupCard({
   /** o que falta, no lugar da regra */
   errorText?: string;
   collapsible?: boolean;
+  /** pergunta opcional: começa fechada, numa linha só, e ao abrir o campo já recebe a escrita */
+  compact?: boolean;
   titleId?: string;
   hintId?: string;
   children: ReactNode;
@@ -65,7 +70,15 @@ export function GroupCard({
   const auto = useId();
   const head = titleId ?? `${auto}-t`;
   const rule = hintId ?? `${auto}-r`;
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(!compact);
+  const body = useRef<HTMLDivElement>(null);
+  function toggle() {
+    // na hora, dentro do toque: o iPhone só abre o teclado assim
+    flushSync(() => setOpen(!open));
+    if (compact && !open) body.current?.querySelector<HTMLInputElement>("input[type=text]")?.focus();
+  }
+  // fechada e sem resposta, a regra vai na mesma linha do título
+  const inline = compact && !open && !chosen && !error;
   const [seen, setSeen] = useState(tries);
   if (tries !== seen) {
     setSeen(tries);
@@ -77,10 +90,15 @@ export function GroupCard({
         <span id={head} className="block break-words text-[15px] font-semibold leading-snug text-ink">
           {title}
         </span>
-        <span id={rule} className={cn("mt-0.5 block break-words text-[13px] leading-snug", error ? "font-semibold text-coral-deep" : "text-fg-2")}>
+        <span id={rule} className={cn("mt-0.5 block break-words text-[13px] leading-snug", inline && "sr-only", error ? "font-semibold text-coral-deep" : "text-fg-2")}>
           {error ? errorText : !open && chosen ? <span className="font-medium text-ink">{chosen}</span> : hint}
         </span>
       </span>
+      {inline && (
+        <span aria-hidden className="shrink-0 text-[13px] text-fg-2">
+          Opcional
+        </span>
+      )}
       {/* faltando, o texto já diz quantas: o espaço fica para o título */}
       {count && !error && <span className="shrink-0 rounded-full bg-card px-2 py-1 text-[12px] font-medium leading-none tabular-nums text-fg-2">{count}</span>}
       {need &&
@@ -93,7 +111,7 @@ export function GroupCard({
         ))}
     </>
   );
-  const row = "flex w-full items-center gap-2.5 px-4 py-3 text-left";
+  const row = cn("flex w-full items-center gap-2.5 px-4 text-left", compact ? "min-h-11 py-2" : "py-3");
   return (
     <section
       role="group"
@@ -103,7 +121,7 @@ export function GroupCard({
       {...rest}
     >
       {collapsible ? (
-        <button type="button" aria-expanded={open} aria-controls={`${auto}-b`} onClick={() => setOpen(!open)} className={cn(row, "rounded-[16px]")}>
+        <button type="button" aria-expanded={open} aria-controls={`${auto}-b`} onClick={toggle} className={cn(row, "rounded-[16px]")}>
           {top}
           <ChevronDown className={cn("size-[18px] shrink-0 text-fg-3 transition-transform duration-200 motion-reduce:transition-none", open && "rotate-180")} strokeWidth={2.4} aria-hidden />
         </button>
@@ -116,7 +134,7 @@ export function GroupCard({
           {errorText}
         </p>
       )}
-      <div id={`${auto}-b`} hidden={!open} className="overflow-hidden rounded-[17px] bg-card">
+      <div ref={body} id={`${auto}-b`} hidden={!open} className="overflow-hidden rounded-[17px] bg-card">
         {children}
       </div>
     </section>
@@ -199,7 +217,7 @@ export function OptionGroupBlock({
   );
 }
 
-/** Pergunta da loja (serviço): texto curto, sim/não ou uma escolha */
+/** Pergunta da loja: texto curto, sim/não ou uma escolha. A opcional começa fechada */
 export function QuestionBlock({
   question: q,
   value,
@@ -220,7 +238,7 @@ export function QuestionBlock({
     <GroupCard
       data-question={q.id}
       title={q.label}
-      hint={text ? (q.required ? "A loja precisa saber" : "Opcional") : ruleText(q.required ? 1 : 0, 1, choices.length)}
+      hint={!q.required ? "Opcional" : text ? "A loja precisa saber" : ruleText(1, 1, choices.length)}
       need={q.required}
       done={Boolean(value.trim())}
       chosen={value.trim()}
@@ -228,6 +246,7 @@ export function QuestionBlock({
       errorText="Responda para continuar"
       tries={tries}
       titleId={id}
+      compact={!q.required}
     >
       {text ? (
         <div className="p-3">
@@ -240,7 +259,7 @@ export function QuestionBlock({
             autoComplete="off"
             aria-labelledby={id}
             aria-invalid={error}
-            placeholder="Sua resposta"
+            placeholder={questionExample(q.label)}
             className={cn(SHEET_INPUT, "h-12", error && "border-coral!")}
           />
         </div>
@@ -277,7 +296,7 @@ export function AskBlock({
     <GroupCard
       data-ask={a.key}
       title={a.label}
-      hint={a.choices.length ? ruleText(1, a.max, a.choices.length) : "A loja vê isso junto com o pedido"}
+      hint={a.choices.length ? ruleText(1, a.max, a.choices.length) : "A loja precisa saber"}
       need
       done={Boolean(initial)}
       chosen={initial}

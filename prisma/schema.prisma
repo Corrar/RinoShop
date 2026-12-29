@@ -397,6 +397,8 @@ model Product {
   portfolioItems PortfolioItem[] @relation("PortfolioProduct")
   /// "Avise-me quando voltar": aparelhos esperando o produto voltar à venda
   stockAlerts    StockAlert[]
+  /// o que o conferente achou deste item
+  itemCheck      ItemCheck?
   reports        Report[]
   courseClasses  CourseClass[]
   enrollments    Enrollment[]
@@ -2084,4 +2086,20 @@ model OrderTrack {
   order      Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@index([spotAt])
+}
+
+/// Conferente do cadastro (lib/item-check): a avaliação do jeito de cobrar de um produto. Só vale enquanto o
+/// conteúdo do item for o mesmo (digest); mudou, ele é conferido de novo
+model ItemCheck {
+  productId String   @id
+  /// código do conteúdo avaliado (nome, descrição, preço, opções e perguntas)
+  digest    String
+  /// ItemVerdict da IA; null = a IA não olhou este conteúdo
+  verdict   Json?
+  /// a loja disse "Está certo assim"
+  keep      Boolean  @default(false)
+  /// como o item era antes de "Arrumar", para o Desfazer
+  undo      Json?
+  checkedAt DateTime @default(now())
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
 }
