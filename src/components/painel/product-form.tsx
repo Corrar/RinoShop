@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Trash2 } from "lucide-react";
 import { DraftNotice } from "@/components/ui/draft-notice";
 import { FormMessage } from "@/components/ui/misc";
+import { cancelNavProgress } from "@/components/ui/nav-progress";
 import { useFormDraft } from "@/components/ui/use-draft";
 import { useStepBack } from "@/components/ui/use-step-back";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
@@ -318,6 +319,12 @@ export function ProductForm({
     if (state?.errors && IN_MORE.some((k) => state.errors![k]?.length)) setMore(true);
   }
   useUnsavedGuard(touched && !pending);
+  /** "Explicar o meu caso": o nome escrito na primeira tela ainda não conta como mudança, então a pergunta é aqui */
+  const leaveToGuide = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (touched || e.metaKey || e.ctrlKey || !name.trim() || window.confirm("Este item ainda não foi salvo. Quer sair e abrir o Assistente?")) return;
+    e.preventDefault();
+    cancelNavProgress();
+  };
 
   /** Parou de digitar (ou saiu do campo): indica o jeito pelo nome e troca as perguntas prontas do orçamento */
   const settle = () => {
@@ -624,6 +631,7 @@ export function ProductForm({
           }}
           onBack={step > 0 ? goBack : undefined}
           onContinue={() => choice && pickWay(choice)}
+          onGuide={isNew ? leaveToGuide : undefined}
         />
       )}
       {/* na pergunta o formulário continua montado: trocar de jeito não perde nome, foto nem descrição */}

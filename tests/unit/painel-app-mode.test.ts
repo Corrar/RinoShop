@@ -68,9 +68,10 @@ describe("aviso do plano no cadastro de empresa", () => {
 });
 
 describe("painelCreateActions: botão central Criar da barra do celular", () => {
-  it("no site: produto, promoção do dia, cupom, destaque e divulgar", () =>
+  it("no site: produto, assistente, promoção do dia, cupom, destaque e divulgar", () =>
     expect(painelCreateActions(false).map((a) => a.href)).toEqual([
       "/painel/produtos/novo",
+      "/painel/assistente",
       "/painel/promocoes/novo",
       "/painel/cupons/novo",
       "/painel/destaques/novo",

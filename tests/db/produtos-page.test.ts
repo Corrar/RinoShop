@@ -95,6 +95,24 @@ describe("loja vazia", () => {
     expect(text(await list())).not.toContain("Comece pelos");
   });
 
+  it("o convite do Assistente vem antes dos começos; com itens vira uma linha; sob consulta e vazia não mostra", async () => {
+    for (const [cat, next] of [["beleza", "Comece pel"], ["presentes", "Outros jeitos de começar"], ["farmacias", "Cadastrar o primeiro"]] as const) {
+      await as(cat);
+      const html = await list();
+      expect(html.match(/href="\/painel\/assistente"/g), cat).toHaveLength(1);
+      expect(text(html)).toContain("Não sabe como cadastrar?|Conte o que você faz e eu monto com você.");
+      expect(text(html).indexOf("Não sabe como cadastrar?"), cat).toBeLessThan(text(html).indexOf(next));
+    }
+    await as("mercados", { catalogOnRequest: true });
+    expect(await list()).not.toContain("/painel/assistente");
+    await as("beleza");
+    await db.product.create({ data: { storeId, name: "Corte", price: 4000 } });
+    const html = await list();
+    expect(html.match(/href="\/painel\/assistente"/g)).toHaveLength(1);
+    expect(text(html)).toContain("Não sabe como cadastrar? Fale com o Assistente");
+    expect(text(html)).not.toContain("Conte o que você faz");
+  });
+
   it("página própria: a lista, os trabalhos, e o cadastro comum quando não há lista", async () => {
     await as("moda");
     expect(text(await start())).toContain("Comece pelas peças que mais saem");

@@ -96,13 +96,13 @@ export function TwoWay({ options, value, onPick, label, tall }: { options: reado
 }
 
 /** Pergunta de sim ou não, com a chave à direita */
-export const SwitchRow = ({ title, hint, on, onChange }: { title: string; hint: ReactNode; on: boolean; onChange: (v: boolean) => void }) => (
+export const SwitchRow = ({ id, title, hint, on, onChange }: { id?: string; title: string; hint: ReactNode; on: boolean; onChange: (v: boolean) => void }) => (
   <label className="flex cursor-pointer items-center gap-3">
     <span className="min-w-0 flex-1">
       <span className="block text-[14px] font-semibold text-ink">{title}</span>
       <span className="mt-0.5 block text-[12.5px] leading-snug text-fg-2">{hint}</span>
     </span>
-    <input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
+    <input id={id} type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
     <span aria-hidden className={cn("flex h-7 w-12 shrink-0 items-center rounded-full px-1 transition-colors peer-focus-visible:ring-4 peer-focus-visible:ring-ink/10", on ? "bg-ink" : "bg-raised")}>
       <i className={cn("size-5 rounded-full bg-card shadow-key transition-transform", on && "translate-x-5")} />
     </span>

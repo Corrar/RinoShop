@@ -19,6 +19,7 @@ import {
   Printer,
   ReceiptText,
   ShoppingBag,
+  Sparkles,
   Star,
   Store,
   TicketPercent,
@@ -99,6 +100,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
         ...(hasAgenda ? [{ href: "/painel/agenda", label: "Agenda", icon: <CalendarDays />, hint: "Quem vem hoje e os seus horários" }] : []),
         ...(store.sellsVehicles ? [{ href: "/painel/veiculos", label: "Veículos", icon: <Car />, hint: "Carros, motos e caminhões à venda" }] : []),
         { href: "/painel/produtos", label: "Produtos", icon: <Package />, hint: "O que você vende, com fotos e preços" },
+        { href: "/painel/assistente", label: "Assistente", icon: <Sparkles />, hint: "Conte o que você faz e eu monto com você" },
       ],
     },
     {
@@ -231,6 +233,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
   const createIcon: Record<string, ReactNode> = {
     "/painel/veiculos/novo": <Car />,
     "/painel/produtos/novo": <Package />,
+    "/painel/assistente": <Sparkles />,
     "/painel/promocoes/novo": <BadgePercent />,
     "/painel/cupons/novo": <TicketPercent />,
     "/painel/destaques/novo": <Megaphone />,

@@ -16,6 +16,7 @@ import { priceText, promoLabel, promoOf, referenceText, shownPrice } from "@/lib
 import { cn, normalize } from "@/lib/utils";
 import { COURSE_EMOJI, productEmoji } from "@/lib/visuals";
 import { ConvertAddons } from "@/components/painel/addons/convert";
+import { GuideInvite, GuideLink } from "@/components/painel/guide-invite";
 import { ItemCheckNotice } from "@/components/painel/item-check/notice";
 import { loadItemChecks } from "@/lib/item-check/server";
 import { PhotoWaiting } from "@/components/painel/photo/waiting";
@@ -129,6 +130,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
           <p className="mt-2 text-[15px] leading-snug text-fg-2">
             O que você vende, com preço e foto. {storeKind === "food" ? "Organize por seções, como num cardápio." : "Organize por seções, para o cliente achar rápido."}
           </p>
+          {!empty && !reached && <GuideLink className="mt-1">Não sabe como cadastrar? Fale com o Assistente</GuideLink>}
         </div>
         {reached ? (
           <div className="flex flex-wrap gap-2.5 sm:shrink-0">
@@ -194,6 +196,8 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
       {(products.length > 0 || addons.length > 0) && <AddonsLink groups={addons} stuck={stuck.length} stuckIn={stuckIn} example={addonExamples({ kind: storeKind, categorySlug: store.category.slug, serviceKind: cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category.slug) })[0]} />}
 
       <LimitMeter used={products.length} max={limits.maxProducts} noun="produtos" inApp={inApp} />
+
+      {empty && !store.catalogOnRequest && !reached && <GuideInvite />}
 
       {empty && !store.catalogOnRequest && !reached &&
         (byWorks ? (

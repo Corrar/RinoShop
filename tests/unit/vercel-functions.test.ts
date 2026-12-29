@@ -27,7 +27,7 @@ describe("funções na Vercel", () => {
 
   it("as rotas de IA com cancelamento dividem uma função só", () => {
     const ai = Object.keys(options).filter((f) => "supportsCancellation" in options[f]);
-    expect(ai).toHaveLength(4);
+    expect(ai).toHaveLength(5);
     expect(new Set(ai.map(groupOf)).size).toBe(1);
   });
 });

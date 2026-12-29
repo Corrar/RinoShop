@@ -10,6 +10,7 @@ import { Ring } from "@/components/painel/ring";
 import { SalesCard, type QueueCell } from "@/components/painel/sales-card";
 import { StoreStatusBanner } from "@/components/painel/status-banner";
 import { NextUp } from "@/components/painel/agenda/next-up";
+import { GuideInvite } from "@/components/painel/guide-invite";
 import { DoorStrip } from "@/components/painel/courier/door-strip";
 import { SURFACE } from "@/components/painel/surface";
 import { WeekBars } from "@/components/painel/week-bars";
@@ -106,6 +107,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
 
   const hours = openState(store.openingHours, now, tz);
   const live = store.status === "ACTIVE";
+  const noItems = missingItems(store, productCount);
   const publicHref = publicStoreHref(store);
   const minAdPrice = cheapestAd?.pricePerDay ?? null;
   const service = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
@@ -130,7 +132,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     quoteId: quotes.newestQuote?.id ?? null,
     newEnrollments: enrollments.newEnrollments,
     enrollmentId: enrollments.newestEnrollment?.id ?? null,
-    noItems: live ? missingItems(store, productCount) : null,
+    noItems: live ? noItems : null,
     unanswered,
     soldOut,
     stuck,
@@ -274,6 +276,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
               </p>
             )
           )}
+          {/* loja sem nada: quem não sabe por onde começar conta o caso dela */}
+          {noItems && <GuideInvite />}
           {!side && steps}
         </div>
         {side && steps && <div className="lg:col-start-1 lg:row-start-2">{steps}</div>}
