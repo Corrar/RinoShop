@@ -44,7 +44,7 @@ import { atServer, syncServerClock } from "./server-clock";
 import { savedCopy, useSavedCopy } from "@/components/pwa/saved-copy-store";
 import { onSaleAt } from "@/lib/sale-hours";
 import { dealLive, dealMoment, type Deal } from "@/lib/deal";
-import { dealsOfToday } from "@/lib/deal-today";
+import { dealsOfToday, dealsOfTomorrow } from "@/lib/deal-today";
 import { takeUrlParam } from "@/lib/url-param";
 import { addressStore, checkoutAddressParts } from "../address-store";
 import { amountText, snapAmount } from "@/lib/measure";
@@ -83,6 +83,8 @@ type Ctx = {
   todayDeals: Deal[];
   /** as que ainda começam hoje: o cartão avisa a hora, sem etiqueta nos itens */
   laterDeals: Deal[];
+  /** as de amanhã: só o cartão, para o cliente se programar */
+  tomorrowDeals: Deal[];
   /** sacola: a hora marcada ou o dia preferido, para a promoção valer pelo dia do pedido (null = agora) */
   setDealSlot: (slot: string | null) => void;
   cart: StoredCart | null;
@@ -180,15 +182,19 @@ function useLiveDeals(all: Deal[], slot: string | null, now: number | null, stor
   }, [all, ids]);
 }
 
-/** As de hoje para mostrar na página: as que já valem e as que ainda começam. Loja que não abre mais hoje não promete nada */
-function useDealsOfToday(all: Deal[], now: number | null, store: StoreBasics): { todayDeals: Deal[]; laterDeals: Deal[] } {
+/** As de hoje para mostrar na página (as que já valem e as que ainda começam) e as de amanhã. Loja que não abre não promete nada */
+function useDealsOfToday(all: Deal[], now: number | null, store: StoreBasics): { todayDeals: Deal[]; laterDeals: Deal[]; tomorrowDeals: Deal[] } {
   const ids = useMemo(
-    () => dealsOfToday(all, { openingHours: store.openingHours ?? "", tz: store.tz }, new Date(atServer(now, store.renderedAt))).map((x) => `${x.live ? "" : "+"}${x.deal.id}`).join(" "),
+    () => {
+      const clock = { openingHours: store.openingHours ?? "", tz: store.tz };
+      const at = new Date(atServer(now, store.renderedAt));
+      return [...dealsOfToday(all, clock, at).map((x) => `${x.live ? "" : "+"}${x.deal.id}`), ...dealsOfTomorrow(all, clock, at).map((d) => `>${d.id}`)].join(" ");
+    },
     [all, now, store],
   );
   return useMemo(() => {
     const seen = new Set(ids.split(" "));
-    return { todayDeals: all.filter((d) => seen.has(d.id)), laterDeals: all.filter((d) => seen.has(`+${d.id}`)) };
+    return { todayDeals: all.filter((d) => seen.has(d.id)), laterDeals: all.filter((d) => seen.has(`+${d.id}`)), tomorrowDeals: all.filter((d) => seen.has(`>${d.id}`)) };
   }, [all, ids]);
 }
 
@@ -286,7 +292,7 @@ export function StorePageProvider({
   // a promoção começa e acaba com a página aberta; `now` anda de minuto em minuto (null = primeira pintura), no relógio do servidor
   useEffect(() => syncServerClock(initialStore.renderedAt), [initialStore.renderedAt]);
   const [dealSlot, setDealSlot] = useState<string | null>(null);
-  const { todayDeals, laterDeals } = useDealsOfToday(allDeals, now, initialStore);
+  const { todayDeals, laterDeals, tomorrowDeals } = useDealsOfToday(allDeals, now, initialStore);
   const deals = useLiveDeals(allDeals, dealSlot, now, initialStore);
   const totals = useMemo(
     () =>
@@ -585,6 +591,7 @@ export function StorePageProvider({
     deals,
     todayDeals,
     laterDeals,
+    tomorrowDeals,
     setDealSlot,
     cart,
     lines,
