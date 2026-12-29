@@ -1,7 +1,9 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { activationMessage, checklistItems, isStalled, needsProducts, type ReadinessCounts } from "@/lib/store-readiness";
+import { activationMessage, checklistItems, isStalled, itemsMessage, needsProducts, type ReadinessCounts } from "@/lib/store-readiness";
 import { CONTACT_REFS } from "@/lib/constants";
+import { itemProblemCounts } from "@/lib/item-check/server";
+import { siteUrl } from "@/lib/site";
 import { whatsappLink } from "@/lib/utils";
 import { validCouponWhere } from "@/lib/queries/public";
 
@@ -73,7 +75,7 @@ export async function activationRows(now = new Date()) {
   });
   const ids = stores.map((s) => s.id);
   const byContact = stores.filter((s) => s.sellsVehicles || s.catalogOnRequest).map((s) => s.id);
-  const [counts, orders, quotes, contacts] = await Promise.all([
+  const [counts, orders, quotes, contacts, problems] = await Promise.all([
     readinessCounts(ids, now),
     db.order.groupBy({ by: ["storeId"], where: { storeId: { in: ids }, status: { not: "CANCELLED" } }, _count: { _all: true }, _max: { createdAt: true } }),
     db.quote.groupBy({ by: ["storeId"], where: { storeId: { in: ids } }, _max: { createdAt: true } }),
@@ -81,6 +83,7 @@ export async function activationRows(now = new Date()) {
     byContact.length
       ? db.storeEvent.groupBy({ by: ["storeId"], where: { storeId: { in: byContact }, type: { in: ["WHATSAPP_CLICK", "PHONE_CLICK"] }, ...CONTACT_REFS }, _max: { createdAt: true } })
       : [],
+    itemProblemCounts(ids),
   ]);
   const lastOf = (list: { storeId: string; _max: { createdAt: Date | null } }[]) => new Map(list.map((r) => [r.storeId, r._max.createdAt]));
   const [quoteOf, contactOf] = [lastOf(quotes), lastOf(contacts)];
@@ -90,6 +93,7 @@ export async function activationRows(now = new Date()) {
     const checklist = checklistItems(s, count);
     const o = orderOf.get(s.id);
     const lastOrderAt = o?._max.createdAt ?? null;
+    const itemProblems = problems.get(s.id) ?? 0;
     return {
       id: s.id,
       slug: s.slug,
@@ -104,6 +108,9 @@ export async function activationRows(now = new Date()) {
       // conta também os esgotados: aqui é a loja sem nada cadastrado
       noProducts: needsProducts(s) && !count.registered,
       whatsappHref: whatsappLink(s.whatsapp, activationMessage(s.name, checklist.items, s.sellsVehicles)),
+      /** itens que parecem cadastrados do jeito errado, na mesma conta que a loja vê em Produtos */
+      itemProblems,
+      itemsHref: itemProblems > 0 ? whatsappLink(s.whatsapp, itemsMessage(s.name, itemProblems, siteUrl())) : null,
     };
   });
   // menos completas primeiro (fração, para lojas com e sem "produtos sob consulta"); empate: a mais antiga

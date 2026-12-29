@@ -93,7 +93,7 @@ describe("modelos prontos com o jeito de cobrar", () => {
 
   it("sob orçamento já nasce com as perguntas do cadastro", () => {
     const ask = (p: ReadyProduct) => p.questions?.map((q) => q.label);
-    expect(ask(build(sweets, "items", "mesa-de-festa", []))).toEqual(["Qual é o tema?", "Quantas unidades?", "Para que dia?"]);
+    expect(ask(build(sweets, "items", "mesa-de-festa", []))).toEqual(["Qual é o tema?", "Quantas pessoas?", "Para que dia?"]);
     // serviço: as do ramo da lista, as mesmas de quem cadastra à mão
     const m = readyMenus({ categorySlug: "servicos", serviceKind: "project" }).services!;
     const quote = m.rows.find((r) => r.mode === "quote")!;

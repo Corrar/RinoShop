@@ -33,6 +33,8 @@ import { validatePhotoAddons, type PhotoAddons } from "@/lib/product-photo/group
 import { validatePhotoRows, type PhotoRow } from "@/lib/product-photo/rows";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { productLimitMessage } from "@/lib/plan-rules";
+import { afterItemSaved } from "@/lib/item-check/server";
+import { inOtherCombo, isReward } from "@/lib/product-guards";
 import { setProductAvailable } from "@/lib/product-availability";
 import { nextWithoutPhoto } from "@/lib/photo-queue";
 import { alertBackInStockLater } from "@/lib/stock-alert";
@@ -96,16 +98,6 @@ function readJson(v: FormDataEntryValue | null, max = 5_000): unknown {
     return null;
   }
 }
-
-/** Este produto vem dentro de algum combo da loja? */
-async function inOtherCombo(storeId: string, productId: string) {
-  const combos = await db.product.findMany({ where: { storeId, NOT: { comboItems: { equals: [] } } }, select: { comboItems: true } });
-  return combos.some((c) => parseComboItems(c.comboItems).some((i) => i.productId === productId));
-}
-
-/** Este produto é o prêmio do cartão fidelidade? */
-const isReward = (s: { loyaltyEnabled: boolean; loyaltyRewardType: string; loyaltyRewardProductId: string | null }, productId: string) =>
-  s.loyaltyEnabled && s.loyaltyRewardType === "PRODUCT" && s.loyaltyRewardProductId === productId;
 
 /** O curso do formulário: o que passa do limite é erro na tela, em vez de sumir calado em parseCourse. null = não é curso */
 function readCourseField(v: FormDataEntryValue | null): { course: Course | null } | { error: ActionState } {
@@ -358,6 +350,8 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
   revalidate(store.slug);
   // voltou à venda (estoque novo ou "À venda" marcado): avisa quem pediu "Avise-me"
   if (id) alertBackInStockLater([id]);
+  // conferente: "salvar assim mesmo" não avisa de novo; o que deixou dúvida é avaliado depois da resposta
+  if (saved && !isCourse) await afterItemSaved(store, saved, fd.get("itemCheck") === "keep");
   // "colocando fotos": segue para o próximo produto sem foto, na ordem do cardápio
   if (id && fd.get("proximo") === "semfoto") {
     const list = await db.product.findMany({

@@ -131,3 +131,15 @@ describe("preço na lista", () => {
     expect(more).not.toContain("|Brigadeiro|");
   });
 });
+
+describe("aviso de itens a conferir", () => {
+  it("aparece com a conta e some quando não há nada", async () => {
+    await as("lanches");
+    await db.product.create({ data: { storeId, name: "Coxinha", price: 800 } });
+    expect(await list()).not.toContain("/painel/produtos/conferir");
+    await db.product.create({ data: { storeId, name: "Fatias de bolo", description: "Bolos de vários sabores", price: 2300, priceType: "QUOTE" } });
+    const html = await list();
+    expect(html).toContain('href="/painel/produtos/conferir"');
+    expect(text(html)).toContain("1 item pode ficar melhor");
+  });
+});

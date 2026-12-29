@@ -14,6 +14,8 @@ import { listComboChoices } from "@/lib/combo-server";
 import { parseSaleHours } from "@/lib/sale-hours";
 import { listAddonGroups } from "@/lib/addons-server";
 import { parseCourse } from "@/lib/course";
+import { itemDigest } from "@/lib/item-check/digest";
+import { draftOf } from "@/lib/item-check/types";
 import { panelClasses } from "@/lib/courses-server";
 import { lessonSchool } from "@/lib/queries/lesson-school";
 import { slotDay } from "@/lib/preferred-slot";
@@ -30,8 +32,12 @@ export default async function EditarProdutoPage({ params, searchParams }: PagePr
   const sp = await searchParams;
   const photoRound = sp.proximo === "semfoto";
   const { store } = await requireMerchant();
-  const product = await db.product.findFirst({ where: { id, storeId: store.id } });
-  if (!product) notFound();
+  const row = await db.product.findFirst({ where: { id, storeId: store.id }, include: { itemCheck: { select: { digest: true, keep: true } } } });
+  if (!row) notFound();
+  const { itemCheck, ...product } = row;
+  const trade = chargeTrade({ ...store, categorySlug: store.category.slug });
+  // "Está certo assim" vale enquanto o item for o mesmo
+  const kept = Boolean(itemCheck?.keep) && itemCheck!.digest === itemDigest(draftOf(product, trade));
   const sections = await db.product.findMany({
     where: { storeId: store.id },
     distinct: ["section"],
@@ -66,11 +72,12 @@ export default async function EditarProdutoPage({ params, searchParams }: PagePr
         classCount={classes?.length ?? 0}
         school={school}
         action={saveProduct}
+        kept={kept}
         deleteAction={deleteProduct.bind(null, product.id)}
         sections={sections.map((s) => s.section)}
         category={store.category}
         kind={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices })}
-        trade={chargeTrade({ ...store, categorySlug: store.category.slug })}
+        trade={trade}
         live={store.status === "ACTIVE"}
         serviceKind={storeServiceKind({ ...store, categorySlug: store.category.slug })}
         photoRound={photoRound}

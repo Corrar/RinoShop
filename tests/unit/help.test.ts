@@ -51,6 +51,13 @@ describe("página de ajuda: perguntas frequentes", () => {
     expect(all(base).find((i) => /promoção só na segunda/.test(i.q))?.link?.href).toBe("/painel/promocoes");
   });
 
+  it("cadastro: vários sabores num item só e quando usar sob orçamento", () => {
+    expect(answer(base, /item com vários sabores/)).toMatch(/Opções e adicionais/);
+    expect(answer(base, /item com vários sabores/)).toMatch(/O preço muda pelo sabor/);
+    expect(answer(base, /Quando usar sob orçamento/)).toMatch(/preço fixo/i);
+    expect(all(base).find((i) => /Quando usar sob orçamento/.test(i.q))?.link?.href).toBe("/painel/produtos");
+  });
+
   it("usa o nome da plataforma das configurações", () => {
     expect(answer({ ...base, platformName: "Rino" }, /Como pago/i)).toMatch(/O Rino não/);
   });

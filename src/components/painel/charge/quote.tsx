@@ -9,7 +9,7 @@ import { quotePresets } from "@/lib/quote-questions";
 import { MAX_QUESTIONS, QUESTION_LABEL_MAX, type ServiceQuestion } from "@/lib/service-questions";
 import { cn } from "@/lib/utils";
 import { ServiceQuestionsEditor } from "../service-questions-editor";
-import { PRICE, newId } from "./form";
+import { PRICE, isGoods, newId } from "./form";
 import type { PartProps } from "./price-fields";
 import { AddLink, Block, Price, SwitchRow, Title, Wrong } from "./ui";
 
@@ -18,14 +18,16 @@ const text = (label: string): Omit<ServiceQuestion, "id"> => ({ label, kind: "te
 const same = (a: string, b: string) => a.trim().toLocaleLowerCase("pt-BR") === b.trim().toLocaleLowerCase("pt-BR");
 
 /** "O que você precisa saber do cliente?": toque para pôr ou tirar */
-export function QuoteQuestions({ value, seed, onChange, trade }: { value: ServiceQuestion[]; /** muda quando o rascunho troca a lista: o editor completo abre com ela */ seed: number; onChange: (v: ServiceQuestion[]) => void; trade: ChargeTrade }) {
-  const presets = quotePresets(trade);
+export function QuoteQuestions({ value, seed, onChange, trade, name = "" }: { value: ServiceQuestion[]; /** nome do item: "Fatias de bolo" não tem tema, "Mesa de festa" tem */ name?: string; /** muda quando o rascunho troca a lista: o editor completo abre com ela */ seed: number; onChange: (v: ServiceQuestion[]) => void; trade: ChargeTrade }) {
+  const presets = quotePresets(trade, name);
+  // pronta de outro nome ("Quantas pessoas?") continua pronta se a loja a deixou na lista
+  const ready = [...presets, ...quotePresets(trade), ...quotePresets(trade, "festa")];
   // tirada com um toque, a pergunta escrita pela loja continua na lista para voltar
   const [off, setOff] = useState<ServiceQuestion[]>([]);
   const [full, setFull] = useState(false);
   const idle = [...off, ...presets.map((q, i) => ({ ...q, id: `cb_p${i + 1}` }))].filter((q, i, all) => !value.some((v) => same(v.label, q.label)) && all.findIndex((x) => same(x.label, q.label)) === i);
   const room = value.length < MAX_QUESTIONS;
-  const isPreset = (q: ServiceQuestion) => presets.some((p) => same(p.label, q.label));
+  const isPreset = (q: ServiceQuestion) => ready.some((p) => same(p.label, q.label));
 
   return (
     <Block label="O que você precisa saber do cliente?">
@@ -101,7 +103,7 @@ export function QuoteReference({ form, change, trade, err, wire }: PartProps) {
       <input type="hidden" name="charge" value={wire} />
       <SwitchRow
         title="Mostrar um valor de referência?"
-        hint={<>Ex.: “a partir de {trade === "photo" ? money(80_000) : `${money(400)} cada`}”. O cliente já tem uma ideia.</>}
+        hint={<>Ex.: “a partir de {trade === "photo" ? money(80_000) : isGoods(trade) ? `${money(400)} cada` : money(15_000)}”. O cliente já tem uma ideia.</>}
         on={on}
         onChange={(v) => change((f) => ({ ...f, quote: { ...f.quote, on: v } }))}
       />

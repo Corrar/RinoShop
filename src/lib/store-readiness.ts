@@ -110,6 +110,12 @@ export function lastOrderLabel(at: Date, now = new Date()): string {
   return date(at, sameYear ? { day: "2-digit", month: "2-digit" } : { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
+/** Mensagem pronta sobre os itens que podem ficar melhores: ensina o caminho e não fala do que está na loja */
+export function itemsMessage(storeName: string, count: number, site: string): string {
+  const n = count === 1 ? "1 item da sua loja que pode ficar mais fácil de pedir" : `${count} itens da sua loja que podem ficar mais fáceis de pedir`;
+  return `Oi, ${storeName}! Aqui é do Vitraa. Vi ${n}. No app, toque em Painel › Produtos › Conferir: o app mostra como é hoje e como fica, e você arruma com um toque. Dá para desfazer. O link é ${site}/painel/produtos/conferir. Se quiser, eu te ajudo por aqui.`;
+}
+
 /** Mensagem pronta para o admin chamar o lojista no WhatsApp */
 export function activationMessage(storeName: string, items: readonly ChecklistItem[], garage = false): string {
   const missing = items.filter((i) => !i.done).map((i) => i.short);

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft, ChevronRight, MessageCircle, Rocket } from "lucide-react";
+import { ArrowLeft, ChevronRight, ListChecks, MessageCircle, Rocket } from "lucide-react";
 import { Card, CardBody } from "@/components/ui/card";
 import { EmptyState, PageHeader } from "@/components/ui/misc";
 import { ButtonLink } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { UnderlineTabs } from "@/components/painel/ui";
 import { requireAdmin } from "@/lib/auth";
 import { activationRows, type ActivationRow } from "@/lib/queries/readiness";
 import { lastOrderLabel, STALLED_DAYS } from "@/lib/store-readiness";
+import { itemsText } from "@/lib/addons";
 import { number } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -22,17 +23,21 @@ export default async function ActivationPage({ searchParams }: PageProps<"/admin
   const params = await searchParams;
   const onlyEmpty = params.semprodutos === "1";
   const onlyStalled = !onlyEmpty && params.paradas === "1";
+  const onlyItems = !onlyEmpty && !onlyStalled && params.conferir === "1";
   const all = await activationRows();
-  const rows = onlyEmpty ? all.filter((r) => r.noProducts) : onlyStalled ? all.filter((r) => r.stalled) : all;
+  const rows = onlyEmpty ? all.filter((r) => r.noProducts) : onlyStalled ? all.filter((r) => r.stalled) : onlyItems ? all.filter((r) => r.itemProblems > 0) : all;
   const ready = all.filter((r) => r.checklist.done === r.checklist.total).length;
   const withOrders = all.filter((r) => r.orders > 0).length;
   const stalled = all.filter((r) => r.stalled).length;
   const noProducts = all.filter((r) => r.noProducts).length;
+  const withItems = all.filter((r) => r.itemProblems > 0).length;
   const none = onlyEmpty
     ? { title: "Nenhuma loja sem produtos", description: "Garagem e loja com produtos sob consulta não entram nesta conta." }
     : onlyStalled
       ? { title: "Nenhuma loja parada", description: "Todas receberam pedido nos últimos dias." }
-      : { title: "Nenhuma loja ativa", description: "As lojas aparecem aqui depois de aprovadas." };
+      : onlyItems
+        ? { title: "Nenhum item a conferir", description: "Os itens das lojas ativas parecem cadastrados do jeito certo." }
+        : { title: "Nenhuma loja ativa", description: "As lojas aparecem aqui depois de aprovadas." };
 
   return (
     <div className="grid grid-cols-1 gap-6">
@@ -57,7 +62,8 @@ export default async function ActivationPage({ searchParams }: PageProps<"/admin
       <UnderlineTabs
         className="-mt-1"
         items={[
-          { label: "Todas", count: all.length, href: "/admin/lojas/ativacao", active: !onlyStalled && !onlyEmpty },
+          { label: "Todas", count: all.length, href: "/admin/lojas/ativacao", active: !onlyStalled && !onlyEmpty && !onlyItems },
+          { label: "Itens a conferir", count: withItems, href: "/admin/lojas/ativacao?conferir=1", active: onlyItems },
           { label: "Só paradas", count: stalled, href: "/admin/lojas/ativacao?paradas=1", active: onlyStalled },
           { label: "Sem produtos", count: noProducts, href: "/admin/lojas/ativacao?semprodutos=1", active: onlyEmpty },
         ]}
@@ -128,6 +134,20 @@ function ActivationCard({ r }: { r: ActivationRow }) {
         </ul>
       ) : (
         <p className="text-[13px] font-medium text-mint">Loja pronta para vender.</p>
+      )}
+
+      {r.itemProblems > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
+          <p className="flex min-w-0 items-center gap-2 text-[13px] text-fg-2">
+            <ListChecks className="size-4 shrink-0" aria-hidden />
+            {itemsText(r.itemProblems)} {r.itemProblems === 1 ? "parece cadastrado" : "parecem cadastrados"} do jeito errado
+          </p>
+          {r.itemsHref && (
+            <ButtonLink href={r.itemsHref} target="_blank" rel="noopener noreferrer" variant="secondary" size="sm" className="hit-y relative">
+              <MessageCircle className="size-4" /> Mandar mensagem
+            </ButtonLink>
+          )}
+        </div>
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">

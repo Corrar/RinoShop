@@ -350,8 +350,8 @@ export function readyProduct(s: ReadyStore, menu: "services" | "items", id: stri
   const p = build(def, Array.isArray(prices) ? prices : []);
   if (!p) return "price";
   if (def.questions) return { ...p, questions: withIds(def.questions) };
-  // as mesmas perguntas de quem cadastra à mão: sem elas o orçamento chega sem tema, quantidade nem dia
-  return p.priceType === "QUOTE" ? { ...p, questions: startQuestions(menu === "services" && kind ? kind : chargeTrade(s)) } : p;
+  // as mesmas perguntas de quem cadastra à mão: sem elas o orçamento chega sem tema, tamanho da festa nem dia
+  return p.priceType === "QUOTE" ? { ...p, questions: startQuestions(menu === "services" && kind ? kind : chargeTrade(s), p.name) } : p;
 }
 
 /** Ramo que a loja passa a ter se ligar "presta serviços" pela lista */

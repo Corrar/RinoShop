@@ -258,6 +258,11 @@ it("o exemplo da observação fala de doce em açaí e doces", () => {
   expect(notePlaceholder("food", true, true)).toBe("Ex.: sem granola");
   expect(notePlaceholder("food")).toContain("sem cebola");
   expect(notePlaceholder("fashion", true, true)).toContain("tamanho");
+  // loja de comida que também vende doce e bebida: "sem cebola" não serve para eles
+  expect(notePlaceholder("food", false, false, "Fatias de bolo")).toBe("Ex.: embalar separado…");
+  expect(notePlaceholder("food", false, false, "Suco natural")).toBe("Ex.: sem gelo, sem açúcar…");
+  expect(notePlaceholder("food", false, false, "X-Salada artesanal")).toContain("sem cebola");
+  expect(notePlaceholder("food", false, false, "Torta de frango")).toContain("sem cebola");
 });
 
 it("o preço mais alto do item: tamanho e sabor obrigatórios mais caros, sem os adicionais", () => {

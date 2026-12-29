@@ -4,7 +4,9 @@ import { ArrowLeft, Check, ChevronRight, Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/field";
 import type { ChargeTrade } from "@/lib/charge-mode";
+import type { ModeHint } from "@/lib/item-check/suggest";
 import { cn } from "@/lib/utils";
 import { helpSteps, wayName, wayOptions, type Way } from "./course";
 import { MODE_ICON } from "./ui";
@@ -41,6 +43,9 @@ export function ChargeQuestion({
   value,
   course = false,
   suggested,
+  item,
+  hint = null,
+  warn = false,
   help,
   onPick,
   onHelp,
@@ -55,6 +60,12 @@ export function ChargeQuestion({
   course?: boolean;
   /** o jeito que a ajuda achou: vem primeiro na lista, e a tela diz o nome dele */
   suggested: Way | null;
+  /** item novo: o nome vem antes do jeito e já vai para o formulário */
+  item?: { name: string; onName: (v: string) => void; /** saiu do campo ou deu Enter: não espera parar de digitar */ onDone: () => void; example: string };
+  /** o jeito que o nome indica: sobe para o primeiro lugar, com o motivo */
+  hint?: ModeHint | null;
+  /** marcou "Sob orçamento" em algo que tem preço certo */
+  warn?: boolean;
   /** pergunta da ajuda na tela; null = a escolha */
   help: number | null;
   onPick: (m: Way) => void;
@@ -94,10 +105,35 @@ export function ChargeQuestion({
 
   // no celular só cabem dois jeitos na tela: o da ajuda não pode ficar lá embaixo
   const options = wayOptions(trade, course);
-  const list = suggested ? [...options.filter((o) => o.mode === suggested), ...options.filter((o) => o.mode !== suggested)] : options;
+  const top = suggested ?? hint?.mode ?? null;
+  const list = top ? [...options.filter((o) => o.mode === top), ...options.filter((o) => o.mode !== top)] : options;
   return (
     <div key="jeitos" className="grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-3">
-      <StepHeader title="Como você cobra?" sub="Escolha o jeito deste item. O app só pergunta o que for preciso." onBack={onBack} as={as} />
+      {item ? (
+        <>
+          <StepHeader title="O que você vende?" onBack={onBack} as={as} />
+          <Input
+            aria-label="O que você vende?"
+            value={item.name}
+            onChange={(e) => item.onName(e.target.value)}
+            onBlur={item.onDone}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              // fecha o teclado: os jeitos ficam embaixo dele
+              e.currentTarget.blur();
+            }}
+            placeholder={`Ex.: ${item.example}`}
+            maxLength={80}
+            autoComplete="off"
+            enterKeyHint="done"
+            className="h-[52px]! rounded-[18px]! font-semibold placeholder:font-normal"
+          />
+          <h2 className="mt-1.5 text-[17px] font-bold leading-tight tracking-[-0.01em] text-ink">Como você cobra?</h2>
+        </>
+      ) : (
+        <StepHeader title="Como você cobra?" sub="Escolha o jeito deste item. O app só pergunta o que for preciso." onBack={onBack} as={as} />
+      )}
       {suggested && value === suggested && (
         <p role="status" className="flex items-center gap-2 rounded-[14px] bg-sunken px-3 py-2.5 text-[13px] leading-snug text-fg">
           <Sparkles className="size-4 shrink-0" />
@@ -109,6 +145,7 @@ export function ChargeQuestion({
       <div role="radiogroup" aria-label="Como você cobra?" className="grid gap-2.5">
         {list.map((o) => {
           const on = o.mode === value;
+          const why = !suggested && hint?.mode === o.mode ? hint.why : null;
           return (
             <button
               key={o.mode}
@@ -121,8 +158,17 @@ export function ChargeQuestion({
               <span className={cn("grid size-10 shrink-0 place-items-center rounded-full [&_svg]:size-5", on ? "bg-ink text-on-ink" : "bg-sunken text-ink")}>{MODE_ICON[o.mode]}</span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[15.5px] font-semibold leading-tight text-ink">{o.name}</span>
-                <span className="mt-0.5 block text-[12.5px] text-fg-2">{o.examples}</span>
-                <span className="mt-2 inline-block rounded-[10px] bg-sunken px-2.5 py-1.5 text-[12.5px] font-semibold leading-snug tabular-nums text-ink">{o.sample}</span>
+                {why ? (
+                  <span className="mt-1 flex gap-1.5 text-[13px] leading-snug text-ink">
+                    <Sparkles className="mt-0.5 size-3.5 shrink-0" />
+                    <span className="min-w-0">
+                      <b className="font-semibold">Indicado.</b> {why}
+                    </span>
+                  </span>
+                ) : (
+                  <span className="mt-0.5 block text-[12.5px] text-fg-2">{o.examples}</span>
+                )}
+                <span className="mt-2 inline-block text-balance rounded-[10px] bg-sunken px-2.5 py-1.5 text-[12.5px] font-semibold leading-snug tabular-nums text-ink">{o.sample}</span>
               </span>
               <span className={cn("mt-1 grid size-6 shrink-0 place-items-center rounded-full border-2", on ? "border-ink bg-ink text-on-ink" : "border-line-2 text-transparent")} aria-hidden>
                 <Check className="size-3.5" strokeWidth={3} />
@@ -133,12 +179,29 @@ export function ChargeQuestion({
       </div>
       {/* junto do botão: com a barra de baixo do painel, no fim da lista ela ficava escondida */}
       <Foot>
-        <button type="button" onClick={onHelp} className="mb-1 flex min-h-10 w-full items-center justify-center gap-1.5 px-3 text-[13.5px] font-semibold text-ink underline-offset-4 hover:underline">
-          <Sparkles className="size-4" /> Não sei, me ajude a escolher
-        </button>
-        <Button type="button" size="lg" className="w-full font-semibold" disabled={!value} onClick={onContinue}>
-          Continuar
-        </Button>
+        {warn && hint ? (
+          // o jeito certo é o botão principal; seguir com orçamento continua a um toque
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
+            <p role="status" className="mb-1 rounded-[14px] bg-amber-soft px-3.5 py-2.5 text-[13px] leading-snug text-ink">
+              <b className="font-semibold">Tem preço certo?</b> Sob orçamento, o cliente precisa esperar sua resposta para pedir.
+            </p>
+            <Button type="button" size="lg" className="w-full font-semibold" onClick={() => onPick(hint.mode)}>
+              Usar {wayName(hint.mode, trade)}
+            </Button>
+            <button type="button" onClick={onContinue} className="min-h-11 rounded-full text-[14px] font-semibold text-ink underline-offset-4 hover:underline">
+              Continuar sob orçamento
+            </button>
+          </div>
+        ) : (
+          <>
+            <button type="button" onClick={onHelp} className="mb-1 flex min-h-11 w-full items-center justify-center gap-1.5 px-3 text-[13.5px] font-semibold text-ink underline-offset-4 hover:underline">
+              <Sparkles className="size-4" /> Não sei, me ajude a escolher
+            </button>
+            <Button type="button" size="lg" className="w-full font-semibold" disabled={!value} onClick={onContinue}>
+              Continuar
+            </Button>
+          </>
+        )}
       </Foot>
     </div>
   );
