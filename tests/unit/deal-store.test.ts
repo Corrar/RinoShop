@@ -12,7 +12,7 @@ vi.mock("@/components/site/store/sheet", () => ({ Sheet: ({ open, children }: { 
 
 const { DealCards, DealHint } = await import("@/components/site/store/deal-card");
 const { DealTag } = await import("@/components/site/store/product-bits");
-const { bagHint, dealFor, dealPrice, dealProgress, dealTag, hoje, slotNote } = await import("@/components/site/store/deal-view");
+const { bagHint, dealFor, dealPrice, dealProgress, dealTag, amanha, hoje, slotNote } = await import("@/components/site/store/deal-view");
 const { TotalsList } = await import("@/components/site/cart/cart-ui");
 const { CouponBlock } = await import("@/components/site/cart/checkout-fields");
 const { ProductInfo } = await import("@/components/site/store/sheet-info");
@@ -29,10 +29,10 @@ const product = (o: Partial<MenuProduct> = {}): MenuProduct => ({
 });
 const coupon = (o: Partial<CartCoupon> = {}): CartCoupon => ({ id: "c1", code: "DEZ", title: "", discountType: "FIXED", discountValue: 300, minOrder: null, oncePerCustomer: false, firstOrderOnly: false, ...o }) as CartCoupon;
 const totalsOf = (lines: CartLine[], deals: Deal[], c: CartCoupon | null = null) => computeTotals({ lines, mode: "PICKUP", deliveryFee: 0, coupon: c, deals });
-const setPage = (o: { deals?: Deal[]; todayDeals?: Deal[]; laterDeals?: Deal[]; lines?: CartLine[]; products?: MenuProduct[]; coupon?: CartCoupon | null } = {}) => {
+const setPage = (o: { deals?: Deal[]; todayDeals?: Deal[]; laterDeals?: Deal[]; tomorrowDeals?: Deal[]; lines?: CartLine[]; products?: MenuProduct[]; coupon?: CartCoupon | null } = {}) => {
   const { lines = [], deals = [deal()], products = [product()] } = o;
   Object.assign(ctx, {
-    deals, todayDeals: o.todayDeals ?? deals, laterDeals: o.laterDeals ?? [], lines, products, coupon: o.coupon ?? null, coupons: [], totals: totalsOf(lines, deals, o.coupon ?? null), enabled: true, qtyByProduct: new Map(), reward: { applied: false },
+    deals, todayDeals: o.todayDeals ?? deals, laterDeals: o.laterDeals ?? [], tomorrowDeals: o.tomorrowDeals ?? [], lines, products, coupon: o.coupon ?? null, coupons: [], totals: totalsOf(lines, deals, o.coupon ?? null), enabled: true, qtyByProduct: new Map(), reward: { applied: false },
     productsById: new Map(products.map((p) => [p.id, p])), mode: "PICKUP", add: vi.fn(), openProduct: vi.fn(), store: { id: "s", name: "Cantina", slug: "cantina", kind: "food", school: false, acceptingOrders: true, open: true, openLabel: "Aberto", openingHours: null, tz: "America/Sao_Paulo" },
   });
 };
@@ -109,6 +109,21 @@ describe("cartão da promoção", () => {
     expect(t).toContain("Hoje às 18:00");
     expect(t).not.toMatch(/Falta|aplicado|desconta mais/);
     // a etiqueta do item só entra quando o desconto já vale
+    expect(text(html(StoreMenu, { title: "Cardápio" }))).not.toContain("Leve 2");
+  });
+  it("a de amanhã aparece depois da de hoje, sem prometer desconto agora", () => {
+    const next = deal({ id: "d2", title: "Terça da casa", days: [2] });
+    expect(amanha(next)).toEqual({ badge: "Amanhã", when: "Toda terça" });
+    expect(amanha(deal({ days: [2], from: "18:00", to: "22:00" }))).toEqual({ badge: "Amanhã às 18:00", when: "Toda terça" });
+    expect(amanha(deal({ days: [], startDay: "2026-12-29", endDay: "2026-12-29" }))).toEqual({ badge: "Só amanhã", when: null });
+    setPage({ tomorrowDeals: [next], lines: [line(2)] });
+    const both = text(html(DealCards, {}));
+    expect(both).toMatch(/^Promoções .*Hoje Toda segunda Leve dois.*Amanhã Toda terça Terça da casa/);
+    expect(both.match(/Desconto aplicado/g)).toHaveLength(1);
+    setPage({ deals: [], tomorrowDeals: [next], lines: [line(2)] });
+    const only = text(html(DealCards, {}));
+    expect(only).toMatch(/^Promoção de amanhã .*Amanhã Toda terça/);
+    expect(only).not.toMatch(/Falta|aplicado/);
     expect(text(html(StoreMenu, { title: "Cardápio" }))).not.toContain("Leve 2");
   });
   it("some sem promoção hoje ou sem item que participe", () => {

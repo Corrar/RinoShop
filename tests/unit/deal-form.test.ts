@@ -129,8 +129,8 @@ const state = (o: Partial<Deal>, when: string, active = true) => dealState(deal(
 describe("situação na lista", () => {
   it("no ar, volta, começa, pausada e terminou", () => {
     expect(state({}, "2026-12-28T12:00:00")).toEqual({ key: "LIVE", label: "No ar hoje" });
-    expect(state({}, "2026-12-29T12:00:00")).toEqual({ key: "NEXT", label: "Volta segunda-feira 04/01" });
-    expect(state({}, "2026-12-27T12:00:00")).toEqual({ key: "NEXT", label: "Volta amanhã" });
+    expect(state({}, "2026-12-29T12:00:00")).toEqual({ key: "NEXT", label: "Vale segunda-feira 04/01" });
+    expect(state({}, "2026-12-27T12:00:00")).toEqual({ key: "NEXT", label: "Vale amanhã" });
     expect(state({ from: "18:00", to: "20:00" }, "2026-12-28T12:00:00")).toEqual({ key: "NEXT", label: "Hoje às 18:00" });
     expect(state({ from: "18:00", to: "20:00" }, "2026-12-28T19:00:00")).toEqual({ key: "LIVE", label: "No ar até 20:00" });
     const once = { days: [], startDay: "2027-01-02", endDay: "2027-01-02" };

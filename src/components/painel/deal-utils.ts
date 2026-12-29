@@ -251,7 +251,7 @@ export function dealState(d: Deal, active: boolean, now: Date, tz: StoreZone = D
   const today = slotDay(now, 0, tz);
   if (day === today) return { key: "NEXT", label: `Hoje às ${d.from}` };
   const when = day === addDays(today, 1) ? "amanhã" : `${NAMES[weekdayOf(day)]} ${day.slice(8, 10)}/${day.slice(5, 7)}`;
-  return { key: "NEXT", label: `${d.days.length ? "Volta" : "Começa"} ${when}` };
+  return { key: "NEXT", label: `${d.days.length ? "Vale" : "Começa"} ${when}` };
 }
 
 const SAVED = {
