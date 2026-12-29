@@ -87,6 +87,8 @@ export async function saveNetwork(_prev: ActionState, fd: FormData): Promise<Act
   // quem pediu aviso fica sabendo da cidade que passou a receber cadastro agora
   const was = before.mode !== "OFF" && !before.signupPaused ? before.cities : [];
   if (mode !== "OFF" && !signupPaused) for (const citySlug of cities) if (!was.includes(citySlug)) announce({ kind: "CITY_OPEN", citySlug });
+  const hired = before.mode === "ON" ? before.cities : [];
+  if (mode === "ON") for (const citySlug of cities) if (!hired.includes(citySlug)) announce({ kind: "NETWORK_ON", citySlug });
   revalidatePath("/", "layout");
   return ok(mode === "OFF" ? "Rede desligada. Os contratos já fechados seguem até o fim." : mode === "SIGNUP" ? "Rede recebendo só cadastros." : "Rede ligada.");
 }

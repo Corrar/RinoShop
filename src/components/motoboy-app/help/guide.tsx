@@ -10,7 +10,7 @@ const GUIDE: { group: string; items: [string, string][] }[] = [
       ["Cheguei na loja. Como aviso?", "Toque em “Cheguei na loja”. A loja recebe o aviso. Quando ela marcar que está pronto, você também é avisado."],
       ["Como confiro os itens?", "Na loja, toque em “Conferir” no cartão do pedido e marque cada um ao receber. É só para ajudar você: não trava a saída."],
       ["Tenho mais de uma entrega. Posso mudar a ordem?", "Pode. Use as setas no alto de cada parada. O mapa mostra os mesmos números da lista. Quando aparecer, “Organizar as paradas por proximidade” coloca as mais perto primeiro, em linha reta."],
-      ["Preciso parar um pouco.", "No Início, toque em “Fazer uma pausa”. A loja vê que você parou. Ela ainda pode te passar um pedido, e você aceita ou não."],
+      ["Preciso parar um pouco.", "No Início, toque em “Pausa”. A loja vê que você parou. Ela ainda pode te passar um pedido, e você aceita ou não."],
     ],
   },
   {
@@ -20,7 +20,7 @@ const GUIDE: { group: string; items: [string, string][] }[] = [
       ["O cliente não tem o código.", "Peça para ele abrir o pedido no Vitraa. Se não der, use a opção de pedir para a loja confirmar, embaixo do código."],
       ["O cliente quer pagar de outro jeito.", "Toque em “Cliente vai pagar de outro jeito” e escolha. A loja fica sabendo."],
       ["Não consegui entregar.", "Toque em “Não consegui entregar”, diga o motivo e espere a resposta da loja."],
-      ["Como aviso o cliente?", "Toque em “Mensagens prontas”, escolha uma e envie pelo seu WhatsApp. Faça isso com a moto parada."],
+      ["Como aviso o cliente?", "Toque no balão ao lado do nome do cliente, escolha uma mensagem e envie pelo seu WhatsApp. Faça isso com a moto parada."],
     ],
   },
   {

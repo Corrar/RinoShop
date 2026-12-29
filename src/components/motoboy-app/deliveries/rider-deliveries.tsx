@@ -31,6 +31,8 @@ import { CardWay, LiveMap, OfferWay, useLeft } from "./live-map";
 import { MapTop } from "./map-top";
 import { OfferCard } from "./offer-card";
 import { orderStore } from "./order-store";
+import { tile } from "./tile";
+import { StopRow } from "./stop-row";
 import { RideFoot, RideHead } from "./ride-card";
 import { CHECKING, riderLocator } from "./locator";
 import { ringOffer, useOfferSound } from "./use-offer-sound";
@@ -109,6 +111,12 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId }: { board:
   const show = (id: string) => {
     setPick(id);
     window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  };
+  // uma entrega aberta por vez; as outras ficam numa linha
+  const main = open.find((x) => x.d.id === pick) ?? open.find((x) => x.d.id === openId) ?? open[0];
+  const openStop = (id: string) => {
+    setPick(id);
+    requestAnimationFrame(() => document.getElementById(`entrega-${id}`)?.scrollIntoView({ block: "nearest" }));
   };
   const go = (id: string) => {
     setPick(id);
@@ -252,7 +260,8 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId }: { board:
                 </Empty>
               )}
               {empty === "door" && <Empty icon={<DoorOpen />} title="Seu acesso às entregas começa depois que a loja confere você na porta." />}
-              {empty === "away" && (
+              {/* acabou o dia e falta o acerto: o cartão do dia já diz o que fazer */}
+              {empty === "away" && board.days.length === 0 && (
                 <Empty icon={<Store />} title="Você não entrega para nenhuma loja hoje">
                   <Link href="/motoboy/trabalhos" className={inkButton}>
                     Ver trabalhos
@@ -268,7 +277,10 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId }: { board:
                 </button>
               )}
               {open.map(({ d, store }) => (
-                <div key={d.id} onClick={tap(d.id)} className={cn(ride && d.id !== focus?.d.id && "hidden")}>
+                <div key={d.id}>
+                  {!ride && d.id !== main?.d.id && <StopRow d={d} store={store} n={numbers.get(d.id)} onOpen={() => openStop(d.id)} />}
+                  {/* recolhida continua montada: o código meio digitado e o envio da posição não se perdem */}
+                  <div onClick={tap(d.id)} className={cn(d.id !== (ride ? focus : main)?.d.id && "hidden")}>
                   <div className={cn("mb-2 flex flex-wrap items-center gap-2 px-1", ride && "hidden")}>
                     {numbers.has(d.id) && (
                       <>
@@ -287,16 +299,28 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId }: { board:
                   </div>
                   {!ride && <CardWay router={routes} d={d} offer={false} active={d.id === focus?.d.id} onShow={() => show(d.id)} />}
                   <DeliveryCard bare={ride} d={d} storeCity={`${store.city} - ${store.state}`} onChanged={reload} store={store} storePhone={store.phone} highlight={d.id === openId} />
+                  </div>
                 </div>
               ))}
 
               <div className={calm}>{below.map(dayCard)}</div>
 
-              {talk.map(({ href, store }) => (
-                <a key={store.slug} href={href} target="_blank" rel="noopener noreferrer" className={cn(softButton, "min-h-11! w-full py-2 leading-tight")}>
-                  <WhatsAppIcon className="size-4 shrink-0 text-[#25D366]" /> <span className="min-w-0 [overflow-wrap:anywhere]">Falar com {many ? store.name : "a loja"}</span>
-                </a>
-              ))}
+              {talk.length > 1 &&
+                talk.map(({ href, store }) => (
+                  <a key={store.slug} href={href} target="_blank" rel="noopener noreferrer" className={cn(softButton, "min-h-11! w-full py-2 leading-tight")}>
+                    <WhatsAppIcon className="size-4 shrink-0 text-[#25D366]" /> <span className="min-w-0 [overflow-wrap:anywhere]">Falar com {store.name}</span>
+                  </a>
+                ))}
+              <div className={cn("flex gap-1 rounded-[24px] p-1", ride ? "bg-sunken" : "bg-card shadow-float")}>
+                {talk.length === 1 && (
+                  <a href={talk[0].href} target="_blank" rel="noopener noreferrer" className={cn(tile, "text-ink")}>
+                    <WhatsAppIcon className="text-[#25D366]" /> Falar com a loja
+                  </a>
+                )}
+                {!ride && !board.pause && board.stores.length > 0 && <BreakCard pause={null} onChanged={reload} />}
+                <EmergencyButton small />
+              </div>
+
 
               <div className={calm}>
                 {board.cashCents > 0 && (
@@ -321,10 +345,8 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId }: { board:
                     </ul>
                   </details>
                 )}
-                {!board.pause && board.stores.length > 0 && <BreakCard pause={null} onChanged={reload} />}
                 <InstallRider className="mt-0!" />
               </div>
-              <EmergencyButton className={cn(!ride && "bg-card! shadow-float")} />
             </div>
           </div>
         </div>

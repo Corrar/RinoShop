@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, Bike, Check, Navigation, PackageX, Phone } from "lucide-react";
+import { Bell, Bike, Check, Navigation, PackageX, Phone, Store as StoreIcon } from "lucide-react";
 import { advanceDeliveryAction } from "@/app/equipe/actions";
+import { arrivedAtStoreAction } from "@/app/motoboy/offer-actions";
 import { savePushSubscription } from "@/app/painel/pedidos/actions";
 import { changeShort } from "@/lib/change-for";
 import { orderNumber } from "@/lib/constants";
@@ -199,6 +200,14 @@ export function DeliveryCard({ d, storeCity, onChanged, store, storePhone, highl
   const back = isReturning(d);
   const going = d.status === "READY" && !back;
   const picking = !going && !back;
+  /** ainda não avisou a loja que chegou. Pedido de antes do aceite não tem onde guardar */
+  const toStore = picking && Boolean(d.ask) && !d.ask?.arrived;
+  const act = (work: () => ReturnType<typeof advanceDeliveryAction>) =>
+    start(async () => {
+      await runAction(work);
+      await onChanged();
+    });
+  const leave = () => advanceDeliveryAction({ orderId: d.id, from: d.status });
   // a janela aberta fecha de vez: se a loja mudar de ideia, ela não volta sozinha
   if (back && failing) setFailing(false);
   if (back && paying) setPaying(false);
@@ -219,7 +228,7 @@ export function DeliveryCard({ d, storeCity, onChanged, store, storePhone, highl
       </div>
       {back ? <Steps now={2} steps={BACK_STEPS} /> : <Steps now={going ? 1 : 0} />}
       {back && fail && <FailNotice d={d} fail={fail} storePhone={storePhone} />}
-      {picking && <PickupStatus d={d} onChanged={onChanged} button={!bare} />}
+      {picking && <PickupStatus d={d} />}
       {slot && !back && <p className="mt-2 text-[13px] font-medium text-ink">Combinado: {slot}</p>}
       {going ? (
         <Route to={door} label="Entregar em" title={d.address} line={ref} />
@@ -248,6 +257,7 @@ export function DeliveryCard({ d, storeCity, onChanged, store, storePhone, highl
       {!back && missingNumber(d.address) && <p className="mt-2 rounded-[14px] bg-amber-soft px-3 py-2 text-[13.5px] font-medium leading-snug text-amber-deep">Endereço sem número. Confirme com o cliente antes de sair.</p>}
       <div className="mt-2 flex items-center gap-2 pl-1">
         <p className="min-w-0 flex-1 text-[14.5px] font-medium leading-snug text-ink [overflow-wrap:anywhere]">{d.customerName}</p>
+        {!back && <MessageButton d={d} store={store?.name ?? null} className={contact} />}
         {!back && wa && (
           <a href={wa} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp de ${d.customerName}`} className={contact}>
             <WhatsAppIcon className="size-[19px] text-[#25D366]" />
@@ -259,7 +269,6 @@ export function DeliveryCard({ d, storeCity, onChanged, store, storePhone, highl
           </a>
         )}
       </div>
-      {!back && <MessageButton d={d} store={store?.name ?? null} />}
       {!back && (
         <div className={cn("mt-2 rounded-[16px] px-3 py-2.5", pay.done ? "bg-mint-soft" : "bg-sunken")}>
           <p className={cn("text-[15.5px] font-semibold", pay.done ? "text-mint" : "text-ink")}>{pay.text}</p>
@@ -297,16 +306,17 @@ export function DeliveryCard({ d, storeCity, onChanged, store, storePhone, highl
         <button
           type="button"
           disabled={busy}
-          onClick={() =>
-            start(async () => {
-              await runAction(() => advanceDeliveryAction({ orderId: d.id, from: d.status }));
-              await onChanged();
-            })
-          }
+          onClick={() => act(toStore ? () => arrivedAtStoreAction(d.id) : leave)}
           className="mt-1 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-ink text-[15px] font-semibold text-on-ink transition-opacity hover:opacity-90 disabled:opacity-60"
         >
-          {going ? <Check className="size-[18px]" /> : <Bike className="size-[18px]" />}
-          {busy ? "Salvando…" : going ? "Marcar como entregue" : "Saí para entregar"}
+          {going ? <Check className="size-[18px]" /> : toStore ? <StoreIcon className="size-[18px]" /> : <Bike className="size-[18px]" />}
+          {busy ? "Salvando…" : going ? "Marcar como entregue" : toStore ? "Cheguei na loja" : "Saí para entregar"}
+        </button>
+      )}
+      {/* avisar a chegada é opcional: dá para sair direto */}
+      {toStore && !bare && (
+        <button type="button" disabled={busy} onClick={() => act(leave)} className="mt-1 flex min-h-11 w-full items-center justify-center text-[14px] font-semibold text-fg-2 transition-colors hover:text-ink disabled:opacity-60">
+          Saí para entregar
         </button>
       )}
       {/* embaixo do código: a faixa troca aqui sem empurrar o que a pessoa está digitando */}

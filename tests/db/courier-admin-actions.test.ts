@@ -262,13 +262,17 @@ describe("ligar a rede", () => {
 
   it("grava, e avisa só as cidades que abriram agora", async () => {
     await w.network("OFF", ["rinopolis"]);
-    const cities = () => said.map((e) => (e as { citySlug?: string }).citySlug);
+    const of = (kind: string) => said.filter((e) => e.kind === kind).map((e) => (e as { citySlug?: string }).citySlug);
+    const cities = () => of("CITY_OPEN");
+    const hiring = () => of("NETWORK_ON");
     expect(await saveNetwork(null, on({ cities: ["rinopolis", "piacatu", "inventada"] }))).toMatchObject({ ok: true });
     expect(await globals()).toMatchObject({ courierNetwork: "ON", courierCities: ["rinopolis", "piacatu"], courierSignupPaused: false });
     expect(cities()).toEqual(["rinopolis", "piacatu"]);
+    expect(hiring()).toEqual(["rinopolis", "piacatu"]);
     said.length = 0;
     await saveNetwork(null, on({ cities: ["rinopolis", "piacatu", "parapua"] }));
     expect(cities()).toEqual(["parapua"]);
+    expect(hiring()).toEqual(["parapua"]);
     said.length = 0;
     // de Ligada para Só cadastro ninguém é avisado de novo
     await saveNetwork(null, on({ mode: "SIGNUP", cities: ["rinopolis", "piacatu"] }));
@@ -277,6 +281,11 @@ describe("ligar a rede", () => {
     expect(cities()).toEqual([]);
     await saveNetwork(null, on({ cities: ["rinopolis"] }));
     expect(cities()).toEqual(["rinopolis"]);
+    // de Só cadastro para Ligada: quem já se cadastrou fica sabendo, e a cidade não é anunciada de novo
+    await saveNetwork(null, on({ mode: "SIGNUP", cities: ["rinopolis"] }));
+    said.length = 0;
+    await saveNetwork(null, on({ cities: ["rinopolis"] }));
+    expect([cities(), hiring()]).toEqual([[], ["rinopolis"]]);
   });
 
   it("ligada sem nenhuma cidade ou com modo inventado, recusa; desligar sempre dá", async () => {

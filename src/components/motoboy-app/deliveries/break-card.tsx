@@ -4,10 +4,11 @@ import { useState, useTransition } from "react";
 import { Coffee } from "lucide-react";
 import { breakAction } from "@/app/motoboy/break-actions";
 import { ActSheet, Choices, MainButton } from "@/components/motoboy/sheets";
-import { inkButton, softButton } from "@/components/motoboy/ui";
+import { inkButton } from "@/components/motoboy/ui";
 import { BREAKS, type BreakKey } from "@/lib/courier/break-text";
 import { runAction } from "@/lib/safe-action";
 import { cn } from "@/lib/utils";
+import { tile } from "./tile";
 
 /** Em pausa: a faixa com "Voltar agora". Fora dela: o botão que abre a escolha */
 export function BreakCard({ pause, onChanged }: { /** "em pausa até 14:30" */ pause: string | null; onChanged: () => Promise<void> }) {
@@ -34,8 +35,8 @@ export function BreakCard({ pause, onChanged }: { /** "em pausa até 14:30" */ p
     );
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={cn(softButton, "w-full bg-card! shadow-float")}>
-        <Coffee className="size-4" aria-hidden /> Fazer uma pausa
+      <button type="button" onClick={() => setOpen(true)} className={cn(tile, "text-ink")}>
+        <Coffee aria-hidden /> Pausa
       </button>
       <ActSheet open={open} onClose={() => setOpen(false)} busy={busy} title="Fazer uma pausa" foot={<MainButton busy={busy} onClick={() => send(key)}>Começar a pausa</MainButton>}>
         <p className="text-[14px] leading-snug text-fg">A loja vê que você parou. Se precisar, ela ainda pode te passar um pedido, e você aceita ou não.</p>

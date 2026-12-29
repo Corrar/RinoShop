@@ -74,4 +74,6 @@ export type NetworkEvent =
   | { kind: "DAY_CANCELLED" | "REPLACE_ASKED" | "ARRIVED" | "SETTLE" | "PAID" | "UNPAID" | "NO_SHOW"; dayId: string }
   | { kind: "CASE_OPEN" | "CASE_CLOSED"; caseId: string }
   /** a cidade passou a receber cadastros: ligou a rede, escolheu a cidade ou soltou a pausa dos cadastros */
-  | { kind: "CITY_OPEN"; citySlug: string };
+  | { kind: "CITY_OPEN"; citySlug: string }
+  /** as lojas da cidade passaram a poder contratar */
+  | { kind: "NETWORK_ON"; citySlug: string };
