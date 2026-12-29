@@ -1,13 +1,14 @@
 "use client";
 
 import { ArrowLeft, Check, ChevronRight, Sparkles } from "lucide-react";
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import type { ChargeTrade } from "@/lib/charge-mode";
 import type { ModeHint } from "@/lib/item-check/suggest";
 import { cn } from "@/lib/utils";
+import { GuideLink } from "../guide-invite";
 import { helpSteps, wayName, wayOptions, type Way } from "./course";
 import { MODE_ICON } from "./ui";
 
@@ -52,6 +53,7 @@ export function ChargeQuestion({
   onAnswer,
   onBack,
   onContinue,
+  onGuide,
   as,
 }: {
   trade: ChargeTrade;
@@ -73,8 +75,15 @@ export function ChargeQuestion({
   onAnswer: (go: Way | "next") => void;
   onBack?: () => void;
   onContinue: () => void;
+  /** "Explicar o meu caso" abre o Assistente; quem chama avisa se há algo digitado. Sem função, a porta não aparece */
+  onGuide?: (e: MouseEvent<HTMLAnchorElement>) => void;
   as?: "h1" | "h2";
 }) {
+  const guide = onGuide && (
+    <p className="flex flex-wrap items-center gap-x-2 px-1 text-[13.5px] text-fg-2">
+      Não achou o seu jeito? <GuideLink onClick={onGuide}>Explicar o meu caso</GuideLink>
+    </p>
+  );
   const steps = helpSteps(trade);
   const step = help == null ? null : steps[help];
   if (step)
@@ -100,6 +109,7 @@ export function ChargeQuestion({
             </button>
           ))}
         </div>
+        {guide}
       </div>
     );
 
@@ -177,6 +187,7 @@ export function ChargeQuestion({
           );
         })}
       </div>
+      {guide}
       {/* junto do botão: com a barra de baixo do painel, no fim da lista ela ficava escondida */}
       <Foot>
         {warn && hint ? (

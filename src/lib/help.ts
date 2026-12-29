@@ -156,6 +156,11 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
             : `Durante o lançamento o ${p} é gratuito para as lojas: sem mensalidade e sem comissão sobre os pedidos.`,
         },
         {
+          q: "Não sei como cadastrar o que eu vendo ou faço. Quem me ajuda?",
+          a: "O Assistente. 1. No painel, abra Assistente e conte com as suas palavras o que você vende ou faz, como “faço bolo de festa e vendo fatia na sexta”. 2. Se faltar algo, ele pergunta: toque numa resposta ou siga sem responder. 3. Ele mostra os itens montados e o motivo de cada jeito de cobrar. Confira, complete o que faltar e toque em “Colocar na loja”. Se o melhor for mostrar trabalhos, abrir a agenda ou anunciar veículos, ele leva você até a tela certa. O Assistente não inventa preço, e nada entra na loja sem você tocar no botão.",
+          link: { href: "/painel/assistente", label: "Abrir o Assistente" },
+        },
+        {
           q: "Como cadastro um item com vários sabores?",
           a: "Cadastre um item só, com a lista de sabores dentro dele. Se o preço é o mesmo, coloque o preço e crie o grupo Sabor em “Opções e adicionais”, dizendo quantos o cliente pode escolher. Se cada sabor tem um preço, responda “Sim, muda” em “O preço muda pelo sabor?”. Escrito só na descrição, o cliente não consegue tocar e escolher.",
           link: { href: "/painel/produtos", label: "Abrir Produtos" },

@@ -6,6 +6,7 @@
     "src/app/api/product-photo/route.ts": { "supportsCancellation": true },
     "src/app/api/product-photo/conferir/route.ts": { "supportsCancellation": true },
     "src/app/api/promocao-ler/route.ts": { "supportsCancellation": true },
+    "src/app/api/assistente/route.ts": { "supportsCancellation": true },
     "src/app/api/queues/pedido-agendado/route.ts": {
       "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "pedido-agendado" }]
     },

@@ -5,6 +5,7 @@ import { PORTFOLIO_MAX_ITEMS } from "@/lib/portfolio";
 import { readyMenus, worksFirst } from "@/lib/ready-items";
 import { BigHeader, SURFACE } from "@/components/painel/surface";
 import { ActionButton } from "@/components/painel/confirm-button";
+import { GuideLink } from "@/components/painel/guide-invite";
 import { WorksNext } from "@/components/painel/suggested-works";
 import { PortfolioShareButton } from "@/components/painel/portfolio-share-button";
 import { ButtonLink } from "@/components/ui/button";
@@ -67,6 +68,7 @@ export default async function PortfolioPage() {
             <Plus />
             Adicionar o primeiro
           </ButtonLink>
+          <GuideLink>Peça ideias ao Assistente</GuideLink>
         </section>
       ) : (
         <section className="grid grid-cols-[minmax(0,1fr)] gap-3">

@@ -260,8 +260,9 @@ export default async function PrivacyPage() {
             <li>
               Ferramentas do painel do lojista: a leitura de fotos de cardápio ou produtos para cadastrar itens, a leitura da
               arte ou da frase que a loja manda para preencher uma promoção (junto com os nomes das seções e dos itens dela), o
-              enquadramento automático de logo, capa e banner, a conferência do ramo digitado no cadastro da empresa e a
-              conferência do jeito de cobrar dos itens (nome, descrição, preço, opções e perguntas do item).
+              enquadramento automático de logo, capa e banner, a conferência do ramo digitado no cadastro da empresa, a
+              conferência do jeito de cobrar dos itens (nome, descrição, preço, opções e perguntas do item) e o assistente do
+              cadastro (o que a loja conta sobre o que vende ou faz, as respostas dela, a categoria e os nomes das seções e dos itens).
             </li>
           </ul>
         </li>

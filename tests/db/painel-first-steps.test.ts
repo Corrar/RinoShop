@@ -40,6 +40,15 @@ afterAll(async () => {
 
 describe("trabalhos realizados, com a loja ainda sem itens", () => {
   const add = (title: string) => db.portfolioItem.create({ data: { storeId, kind: "GALLERY", title, details: "", description: "", images: [], sortOrder: 0 } });
+  it("sem nenhum trabalho, dá para pedir ideias ao Assistente; com o primeiro, a porta some", async () => {
+    await load({ tagline: "Decoração de festas" });
+    const html = await works();
+    expect(html).toContain("Peça ideias ao Assistente");
+    expect(html).toContain('href="/painel/assistente"');
+    const one = await add("Festa zero");
+    expect(await works()).not.toContain("/painel/assistente");
+    await db.portfolioItem.delete({ where: { id: one.id } });
+  });
   it("diz quantos faltam e, depois, o próximo passo", async () => {
     await load({ tagline: "Decoração de festas" });
     await add("Festa um");

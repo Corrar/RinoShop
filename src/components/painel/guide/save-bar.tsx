@@ -1,0 +1,36 @@
+import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { itemsText } from "@/lib/addons";
+import { cn } from "@/lib/utils";
+import { ProblemNote, Thinking, quietOnPage, type Problem } from "./parts";
+
+/** A barra do pé: colocar na loja, a espera de quando refaz e o que não deu certo. Sempre à vista, em qualquer ponto da tela */
+export function SaveBar({ count, some = true, waiting, saving, problem, wrong, onSave, onCancel, onRetry, onClose }: { count: number; /** há item para colocar nesta sugestão */ some?: boolean; waiting: boolean; saving: boolean; /** a sugestão nova não veio */ problem: Problem | null; /** o que impediu de gravar */ wrong?: string | null; onSave: () => void; onCancel: () => void; onRetry: () => void; onClose: () => void }) {
+  return (
+    <div data-save-bar className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 grid grid-cols-[minmax(0,1fr)] gap-2 rounded-[28px] bg-card p-2.5 shadow-pop ring-1 ring-line lg:bottom-4">
+      {waiting ? (
+        <div className="flex items-center justify-between gap-3 pl-3">
+          <Thinking className="text-[15px]" />
+          <button type="button" onClick={onCancel} className={cn(quietOnPage, "shrink-0")}>
+            Cancelar
+          </button>
+        </div>
+      ) : (
+        <>
+          {problem && <ProblemNote problem={problem} onRetry={onRetry} onClose={onClose} />}
+          {wrong && (
+            <p role="alert" className="px-2.5 pt-1 text-[14px] font-medium leading-snug text-danger-deep [overflow-wrap:anywhere]">
+              {wrong}
+            </p>
+          )}
+          {some && (
+            <Button type="button" size="lg" disabled={saving || !count} onClick={onSave} className="w-full font-semibold">
+              {saving && <Loader2 className="size-4 animate-spin" aria-hidden />}
+              {saving ? "Colocando na loja" : count ? `Colocar ${itemsText(count)} na loja` : "Marque o que quer colocar"}
+            </Button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
