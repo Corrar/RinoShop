@@ -55,6 +55,7 @@ model User {
   staffOf           StoreStaff[]
   courierProfile    CourierProfile?
   courierEntries    CourierEntry[]
+  cashAnswers       CashDrop[]
 }
 
 /// Entrar com Google / Apple: uma linha por conta externa ligada ao usuário
@@ -993,6 +994,7 @@ model Order {
   track   OrderTrack?
   offer   DeliveryOffer?
   fail    DeliveryFail?
+  ride    CourierRide?
   routes  OrderRoute[]
 
   @@unique([storeId, number])
@@ -1223,10 +1225,12 @@ model StoreStaff {
   endsAt          DateTime?
   createdAt       DateTime  @default(now())
 
-  store       Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  user        User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  store       Store         @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user        User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
   orders      Order[]
   courierDays CourierDay[]
+  rides       CourierRide[]
+  cashDrops   CashDrop[]
 
   @@unique([storeId, userId])
   @@index([userId])
@@ -2034,6 +2038,52 @@ model CourierEntry {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, day])
+}
+
+/// Entrega concluída por alguém da equipe: serve ao histórico de quem entregou e ao dinheiro que ficou na mão dele.
+/// Nada do cliente. Só existe para entrega feita depois desta versão.
+model CourierRide {
+  orderId   String     @id
+  staffId   String
+  doneAt    DateTime
+  /// valor desta entrega no combinado do dia (null = diária ou entregador fixo)
+  payCents  Int?
+  /// o que o cliente pagou em dinheiro a quem entregou (null = pagou de outro jeito)
+  cashCents Int?
+  /// o pedido tinha valor a combinar: o dinheiro recebido pode ser outro
+  openPrice Boolean    @default(false)
+  /// acerto em que este dinheiro entrou; null = ainda está com quem entregou
+  dropId    String?
+  order     Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  staff     StoreStaff @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  drop      CashDrop?  @relation(fields: [dropId], references: [id], onDelete: SetNull)
+
+  @@index([staffId, dropId])
+  @@index([dropId])
+}
+
+/// Dinheiro das entregas entregue à loja: quem entrega diz, a loja confere. É só o registro dos dois; o Vitraa não
+/// recebe nem repassa nada
+model CashDrop {
+  id           String        @id @default(cuid())
+  staffId      String
+  /// soma das entregas na hora do acerto
+  cents        Int
+  rides        Int
+  saidAt       DateTime      @default(now())
+  /// a loja marcou que recebeu, sem esperar a pessoa dizer
+  byStore      Boolean       @default(false)
+  /// a loja confirmou que está certo
+  okAt         DateTime?
+  /// a loja contou outro valor; fica até ela marcar que acertou
+  countedCents Int?
+  answeredAt   DateTime?
+  answeredById String?
+  staff        StoreStaff    @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  answeredBy   User?         @relation(fields: [answeredById], references: [id], onDelete: SetNull)
+  list         CourierRide[]
+
+  @@index([staffId, saidAt])
 }
 
 /// O pedido oferecido a quem vai entregar: a loja escolhe a pessoa, e ela aceita ou diz que não pode. Sem linha = pedido

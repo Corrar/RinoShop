@@ -6,6 +6,7 @@ import { courierDeliveries, type Delivery, type DoneDelivery } from "@/lib/staff
 import { storeZone, type StoreZone } from "@/lib/store-zone";
 import { riderOf, type Rider } from "./app-access";
 import { earningsView } from "./earnings";
+import { cashInHand } from "./rides";
 import { courierToday, type TodayDay } from "./queries-courier";
 import { courierView } from "./rules";
 
@@ -22,6 +23,8 @@ export type RiderBoard = {
   center: Point;
   /** hoje: o que a pessoa confirmou que recebeu mais o que anotou por fora. Gasto não desconta: isso é a tela de Ganhos */
   earnedCents: number;
+  /** dinheiro das entregas que ainda vai para a loja. NÃO é ganho */
+  cashCents: number;
   /** aparece para as lojas da rede? null = não é da rede, ou o cadastro não está liberado */
   available: boolean | null;
 };
@@ -50,13 +53,13 @@ export async function riderDeliveries(userId: string, now: Date): Promise<{ stor
 /** A tela inteira: as entregas, o que fica por cima do mapa e, para quem é da rede, o dia de hoje. `rider`: se a página já leu */
 export async function riderBoard(userId: string, now: Date, rider?: Pick<Rider, "jobs" | "profile">): Promise<RiderBoard> {
   const { jobs, profile } = rider ?? (await riderOf(userId, now));
-  const [stores, today, money] = await Promise.all([listOf(jobs), profile ? courierToday(profile.id, now) : [], earningsView(userId, "dia", null, now)]);
+  const [stores, today, money, cashCents] = await Promise.all([listOf(jobs), profile ? courierToday(profile.id, now) : [], earningsView(userId, "dia", null, now), cashInHand(userId)]);
   const places = today.length ? await db.courierDay.findMany({ where: { id: { in: today.map((d) => d.id) } }, select: { id: true, deal: { select: { store: { select: { latitude: true, longitude: true } } } } } }) : [];
   const days = today.map((d) => ({ ...d, ...placeOf(d.city), point: pointOf(places.find((p) => p.id === d.id)?.deal.store) }));
   const home = stores[0]?.store ?? (days[0] && { city: days[0].city, state: days[0].uf });
   const city = (home && servedCityByName(home.city, home.state)) ?? servedCityBySlug(profile?.citySlug) ?? DEFAULT_CITY;
   return {
-    stores, days, now: now.toISOString(), center: city.center, earnedCents: money.receivedCents + money.incomeCents,
+    stores, days, now: now.toISOString(), center: city.center, earnedCents: money.receivedCents + money.incomeCents, cashCents,
     available: profile && courierView(profile, now).key === "APPROVED" ? profile.available : null,
   };
 }

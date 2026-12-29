@@ -45,6 +45,12 @@ export default async function PrivacyPage() {
           e é apagado quando o pedido termina (ou em {FAIL_KEEP_DAYS} dias).
         </li>
         <li>
+          <b>Entregas feitas e dinheiro recebido:</b> de cada entrega concluída, guardamos quem entregou, quando, o valor combinado e
+          quanto foi pago em dinheiro. Quem entrega vê as próprias entregas, com o número do pedido e o bairro, sem nome, telefone ou rua. A loja e quem entrega
+          marcam e conferem o dinheiro levado à loja. Quem está entregando pode abrir o próprio contato de emergência; a localização
+          que a pessoa manda a ele vai direto pelo WhatsApp, sem ficar no Vitraa.
+        </li>
+        <li>
           <b>Pedidos de orçamento:</b> o que você precisa, para quando, até 3 fotos (se quiser enviar), seu nome e WhatsApp, e a
           resposta da loja. As fotos não ficam públicas: só você e a loja abrem, e a localização gravada nelas pelo celular é
           apagada.

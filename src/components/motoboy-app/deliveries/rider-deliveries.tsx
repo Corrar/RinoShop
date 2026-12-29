@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useTransition, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, Bike, ChevronDown, DoorOpen, Navigation, Store } from "lucide-react";
+import { ArrowDown, ArrowUp, Banknote, Bike, ChevronDown, DoorOpen, Navigation, Store } from "lucide-react";
 import { advanceDeliveryAction } from "@/app/equipe/actions";
 import { DeliveryCard, PushCard } from "@/components/equipe/delivery-list";
 import { isReturning, useFailNews } from "@/components/equipe/fail-state";
@@ -12,11 +12,14 @@ import { Empty, inkButton, Note, softButton } from "@/components/motoboy/ui";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { InstallRider } from "@/components/motoboy-app/shell/install";
 import { ShareBar, useNavigateAsk, useShareBar } from "@/components/motoboy-app/ride-position";
+import { EmergencyButton } from "@/components/motoboy-app/help/emergency";
+import { list, Row } from "@/components/motoboy-app/profile/rows";
 import { startLive } from "@/components/site/quote/quote-live";
 import { useLocalStore } from "@/components/site/cart/local-store";
 import { toast } from "@/components/ui/toast";
 import { orderNumber } from "@/lib/constants";
 import type { RiderBoard, RiderDay } from "@/lib/courier/app-deliveries";
+import { money } from "@/lib/format";
 import { runAction } from "@/lib/safe-action";
 import { takeUrlParam } from "@/lib/url-param";
 import { cn, mapsLink, whatsappLink } from "@/lib/utils";
@@ -264,6 +267,11 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId }: { board:
               ))}
 
               <div className={calm}>
+                {board.cashCents > 0 && (
+                  <div className={list}>
+                    <Row href="/motoboy/dinheiro" icon={<Banknote />} title={`${money(board.cashCents)} em dinheiro com você`} hint="Das entregas, para levar à loja" />
+                  </div>
+                )}
                 {done.length > 0 && (
                   <details className="group rounded-[24px] bg-card px-4 py-1.5 shadow-float">
                     <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-[14.5px] font-semibold text-ink [&::-webkit-details-marker]:hidden">
@@ -283,6 +291,7 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId }: { board:
                 )}
                 <InstallRider className="mt-0!" />
               </div>
+              <EmergencyButton className={cn(!ride && "bg-card! shadow-float")} />
             </div>
           </div>
         </div>

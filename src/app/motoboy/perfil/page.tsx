@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { EmergencyButton } from "@/components/motoboy-app/help/emergency";
 import { AppRows } from "@/components/motoboy-app/profile/app-rows";
 import { FixedProfile } from "@/components/motoboy-app/profile/fixed-profile";
 import { NetworkProfile } from "@/components/motoboy-app/profile/network-profile";
@@ -68,6 +69,7 @@ export default async function RiderProfilePage() {
           <PushCard pushKey={pushKey} always text="Entrega nova e recado da loja, na hora." done="Pronto. A gente avisa quando tiver entrega." />
         </>
       )}
+      <EmergencyButton className="bg-card! shadow-float" />
       <AppRows supportPhone={settings.supportPhone} supportEmail={settings.supportEmail} />
     </div>
   );
