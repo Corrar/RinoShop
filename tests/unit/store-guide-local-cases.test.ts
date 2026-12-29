@@ -8,7 +8,7 @@ import type { GuideItem, GuideStore, GuideTalk } from "@/lib/store-guide/types";
    "?" depois do valor: a loja confirma. */
 
 const GOODS = ["sweets", "food", "fashion", "retail"];
-const store = (trade: ChargeTrade, over: Partial<GuideStore> = {}): GuideStore => ({ trade, category: "Loja", service: !GOODS.includes(trade), health: trade === "health", sellsVehicles: false, existing: [], sections: [], ...over });
+const store = (trade: ChargeTrade, over: Partial<GuideStore> = {}): GuideStore => ({ trade, category: "Loja", service: !GOODS.includes(trade), health: trade === "health", sellsVehicles: false, existing: [], existingIds: [], sections: [], ...over });
 const talk = (story: string, ...turns: [string, string][]): GuideTalk => ({ story, turns: turns.map(([question, answer]) => ({ question, answer })) });
 const show = (i: GuideItem) => {
   const ask = (key: string) => i.asks.find((a) => a.key === key && a.value != null)?.value;
@@ -21,7 +21,7 @@ const items = (trade: ChargeTrade, story: string, ...turns: [string, string][]) 
 describe("escrito como no celular", () => {
   it.each<[string, ChargeTrade, string, string[]]>([
     ["sabor solto depois do preço", "sweets", "faço bolo de pote 10 reais, de ninho, prestigio e maracuja e bolo caseiro tb, as vezes encomenda pra aniversario", ["Bolo de pote: fixed 10,00 [Ninho, Prestígio, Maracujá]", "Bolo caseiro: fixed"]],
-    ["pizzaria", "food", "Tenho uma pizzaria aqui no bairro, abre de quarta a domingo das 18h às 23h. Pizza grande 8 pedaços 55, média 45 e broto 28. Borda recheada mais 8 reais. Refri 2 litros 14, lata 6.", ["Pizza grande: fixed 55,00", "Pizza média: fixed 45,00", "Pizza broto: fixed 28,00", "Borda recheada: fixed 8,00", "Refri 2 litros: fixed 14,00", "Refri lata: fixed 6,00"]],
+    ["pizzaria", "food", "Tenho uma pizzaria aqui no bairro, abre de quarta a domingo das 18h às 23h. Pizza grande 8 pedaços 55, média 45 e broto 28. Borda recheada mais 8 reais. Refri 2 litros 14, lata 6.", ["Pizza: fixed [Grande=55,00, Média=45,00, Broto=28,00]", "Borda recheada: fixed 8,00", "Refri 2 litros: fixed 14,00", "Refri lata: fixed 6,00"]],
     ["salgadeira com erro", "food", "fasso salgado p festa sento 75 coxinha risoles kibe e tb vendo frito na hora 1,50 cada e nescessario emcomenda 2 dia ants", ["Salgado: qty 50 100=75,00?", "Salgado frito: fixed 1,50"]],
     ["pintor fala metro", "retail", "sou pintor, cobro 18 o metro com a tinta do cliente, faço textura, e tb troco telha", ["Pintura: measure m2 18,00", "Textura: quote", "Troca de telha: quote"]],
     ["salão sem vírgula", "beauty", "corte fem 50 masc 30, progressiva depende do tamanho do cabelo a partir de 150, luzes a partir 200, escova 40, manicure 25 pé e mao 45", ["Corte feminino: fixed 50,00?", "Corte masculino: fixed 30,00", "Progressiva: from 150,00", "Luzes: from 200,00", "Escova: fixed 40,00", "Manicure: fixed 25,00?", "Pé e mão: fixed 45,00"]],
@@ -35,7 +35,7 @@ describe("escrito como no celular", () => {
     ["lanchonete que já tem item", "food", "queria colocar os lanches artesanais e melhorar o x-salada que hoje ta 22. artesanal é 32: costela, cupim e frango crocante. acompanha batata", ["Lanches artesanais: fixed 32,00 [Costela, Cupim, Frango crocante]"]],
     ["fotógrafo", "photo", "fotografo casamento, 15 anos, ensaio 350 com 20 fotos 1h de duração, foto 3x4 20 reais 8 unidades", ["Fotos de casamento: quote", "Fotos de 15 anos: quote", "Ensaio: fixed 350,00", "Foto 3x4: qty 8=20,00"]],
     ["açougue sem vírgula", "food", "açougue picanha 89,90 o kg acem 34,90 linguiça caseira 28 kit churrasco pra 10 pessoas 250 e frango assado so domingo 45", ["Picanha: measure kg 89,90", "Acém: measure kg 34,90?", "Linguiça caseira: measure kg 28,00?", "Kit churrasco: fixed 250,00", "Frango assado: fixed 45,00"]],
-    ["banho por porte", "pet", "banho cachorro pequeno 45 medio 60 grande 80, tosa mais 30, vendo raçao a granel 12 o kilo", ["Banho cachorro pequeno: fixed 45,00?", "Banho cachorro médio: fixed 60,00?", "Banho cachorro grande: fixed 80,00", "Tosa: fixed 30,00", "Ração a granel: measure kg 12,00"]],
+    ["banho por porte", "pet", "banho cachorro pequeno 45 medio 60 grande 80, tosa mais 30, vendo raçao a granel 12 o kilo", ["Banho cachorro: fixed [Pequeno=45,00, Médio=60,00, Grande=80,00]", "Tosa: fixed 30,00", "Ração a granel: measure kg 12,00"]],
     ["jardineiro sem vírgula", "install", "corto grama podo arvore limpo terreno. terreno eu vejo antes. grama dou preço pelo metro 1,50. pego no minimo 100 reais", ["Corte de grama: measure m2 1,50", "Poda de árvore: quote", "Limpeza de terreno: quote"]],
     ["pergunta de preço", "sweets", "quanto devo cobrar no meu bolo de pote? o ingrediente sai uns 4 reais", ["Bolo de pote: fixed"]],
     ["farmácia", "retail", "farmacia de bairro. tenho remedio, perfumaria e fralda. aplico injeção e meço pressão. fralda M 49,90. entrego até as 20h", ["Aplicação de injeção: fixed", "Medição de pressão: fixed", "Fralda M: fixed 49,90"]],
@@ -100,7 +100,9 @@ describe("o que é dito combina com o que é sugerido", () => {
     expect(plan("other", talk("Faço frete pequeno 50 e mudança por orçamento")).advice).toContain("Mudança muda de um pedido para outro");
     // tudo com preço simples: vale o conselho geral
     expect(plan("food", talk("Vendo pudim 9 reais")).advice).toMatch(/^Confira cada item/);
-    for (const x of [cake, cut]) expect(x).toMatch(/complete o preço que falta/);
+    // nada falta nestes dois: só conferir
+    for (const x of [cake, cut]) expect(x).toMatch(/Confira e coloque na loja\.$/);
+    expect(plan("sweets", talk("Faço bolo de festa por kg")).advice).toMatch(/complete o preço que falta/);
   });
   it("palavra comum sem acento volta certa para a vitrine", () =>
     expect(plan("food", talk("vendo pao de mel 6, suco de maracuja 8, limao 5 e raçao 12")).items.map((i) => i.name)).toEqual(["Pão de mel", "Suco de maracujá", "Limão", "Ração"]));
@@ -125,7 +127,7 @@ describe("o preço fica no item de quem é", () => {
     ["manicure e alongamento", "beauty", "Sou manicure faço alongamento por 150 reais", ["Alongamento: fixed 150,00"]],
     ["pedreiro e piso", "install", "Sou pedreiro assento piso a 40 o metro quadrado", ["Assentamento de piso: measure m2 40,00"]],
     ["metro quadrado por extenso não vira item", "install", "Sou pintor, cobro 25 reais o metro quadrado e diária de 250.", ["Pintura: measure m2 25,00", "Diária de pintor: measure diaria 250,00"]],
-    ["segundo tamanho com de", "food", "Vendo açaí de 300 ml por 14 reais e de 500 ml por 20, com granola", ["Açaí de 300 ml: fixed 14,00", "Açaí de 500 ml: fixed 20,00"]],
+    ["segundo tamanho com de", "food", "Vendo açaí de 300 ml por 14 reais e de 500 ml por 20, com granola", ["Açaí: fixed [300 ml=14,00, 500 ml=20,00]"]],
     ["o que o cliente escolhe não é item", "food", "Vendo marmita P 18, M 22 e G 25. O cliente escolhe frango, carne ou porco.", ["Marmita P: fixed 18,00 [Frango, Carne, Porco]", "Marmita M: fixed 22,00 [Frango, Carne, Porco]", "Marmita G: fixed 25,00 [Frango, Carne, Porco]"]],
     ["pode escolher entre", "food", "Marmitex 20 reais, pode escolher entre frango, carne e porco. Suco 6", ["Marmitex: fixed 20,00 [Frango, Carne, Porco]", "Suco: fixed 6,00"]],
     ["escolhe a carne", "food", "Marmitex 20 reais. O cliente escolhe a carne: frango, bife ou porco", ["Marmitex: fixed 20,00 [Frango, Bife, Porco]"]],
@@ -213,7 +215,7 @@ describe("sem entender, pergunta em vez de chutar", () => {
 });
 
 describe("aula com valor por mês", () => {
-  const plan = (story: string, over: Partial<GuideStore> = {}) => localPlan({ story, turns: [] }, { trade: "other", category: "Serviços", service: true, health: false, sellsVehicles: false, existing: [], sections: [], ...over });
+  const plan = (story: string, over: Partial<GuideStore> = {}) => localPlan({ story, turns: [] }, { trade: "other", category: "Serviços", service: true, health: false, sellsVehicles: false, existing: [], existingIds: [], sections: [], ...over });
   it.each(["Dou aula de violão, 150 por mês, uma vez por semana", "Dou aulas de inglês, 200 reais por mês", "aula de reforço 120 mensal 2x por semana", "Sou personal, 250 por mês 3 vezes na semana", "Aula de dança R$ 90/mês"])("%s vira curso, e não item comum", (story) => {
     const p = plan(story);
     expect(p.lead).toBe("course");

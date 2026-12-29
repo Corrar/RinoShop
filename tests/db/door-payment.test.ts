@@ -318,3 +318,44 @@ describe("corridas", () => {
     expect(r).toEqual([{ status: "fulfilled", value: { changed: true } }, { status: "fulfilled", value: { changed: false } }]);
   });
 });
+
+describe("promoção que só vale numa forma de pagamento", () => {
+  const deal = (payWith: string[]) =>
+    db.storeDeal.create({ data: { storeId: shop.store.id, title: "No Pix", days: [1], sections: [], minQty: 1, discountType: "PERCENT", discountValue: 20, payWith }, select: { id: true } }).then((d) => d.id);
+  const withDeal = async (payWith: string[], more: object = {}) => order({ payment: "PIX", changeFor: null, pixKey: KEY, discount: 1_000, total: 4_000, dealId: await deal(payWith), dealTitle: "No Pix", ...more });
+  it("a forma de fora é recusada, nada muda, e o entregador nem vê a opção", async () => {
+    const o = await withDeal(["PIX"]);
+    expect(await pays(o.id)).toBeNull();
+    for (const to of ["CARD", "CASH"] as const) await expect(change(o.id, to)).rejects.toThrow("O desconto deste pedido só vale no Pix. Fale com a loja.");
+    expect(await row(o.id)).toMatchObject({ payment: "PIX", total: 4_000, discount: 1_000, payFrom: null, pixKey: KEY });
+  });
+  it("o entregador lê por que não troca; sem forma de fora, ou com o Pix já avisado, não lê nada", async () => {
+    const note = async (id: string) => (await staff.courierDeliveries(joaoId, shop.store.id)).open.find((d) => d.id === id)?.paysNote;
+    expect(await note((await withDeal(["PIX"])).id)).toBe("O desconto deste pedido só vale no Pix. Fale com a loja.");
+    expect(await note((await withDeal(["PIX", "CASH"])).id)).toContain("só vale no Pix ou dinheiro");
+    expect(await note((await withDeal([])).id)).toBeNull();
+    expect(await note((await withDeal(["PIX"], { pixClaimedAt: new Date() })).id)).toBeNull();
+    await setStore({ payments: "PIX" });
+    expect(await note((await withDeal(["PIX"])).id)).toBeNull();
+  });
+  it("duas formas: troca entre elas; a promoção não vai para a tela do entregador", async () => {
+    const o = await withDeal(["PIX", "CASH"]);
+    expect(await pays(o.id)).toEqual(["PIX", "CASH"]);
+    await expect(change(o.id, "CARD")).rejects.toThrow("só vale no Pix ou dinheiro");
+    expect(await change(o.id, "CASH")).toEqual({ changed: true });
+    expect((await staff.courierDeliveries(joaoId, shop.store.id)).open.find((d) => d.id === o.id)).not.toHaveProperty("deal");
+  });
+  it("sem condição, ou apagada depois do pedido: como sempre", async () => {
+    const free = await withDeal([]);
+    expect(await pays(free.id)).toEqual(["PIX", "CARD", "CASH"]);
+    const gone = await withDeal(["PIX"]);
+    await db.storeDeal.deleteMany({ where: { storeId: shop.store.id } });
+    expect(await change(gone.id, "CARD")).toEqual({ changed: true });
+  });
+  it("a loja mudou a condição depois: a forma de agora continua, com o troco", async () => {
+    const o = await withDeal(["PIX"], { payment: "CASH" });
+    expect(await pays(o.id)).toEqual(["PIX", "CASH"]);
+    expect(await change(o.id, "CASH", 5_000)).toEqual({ changed: false });
+    expect(await row(o.id)).toMatchObject({ payment: "CASH", changeFor: 5_000 });
+  });
+});

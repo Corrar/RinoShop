@@ -75,7 +75,7 @@ describe("Início", () => {
   it("convida só enquanto a loja não tem nada para vender", async () => {
     const html = await home();
     expect(doors(html)).toBe(1);
-    expect(html).toContain("Conte o que você faz e eu monto com você.");
+    expect(html).toContain("Conte o que você faz ou tire uma dúvida.");
     // sob consulta e garagem não precisam de produtos
     for (const data of [{ catalogOnRequest: true }, { sellsVehicles: true }]) {
       await db.store.update({ where: { id: storeId }, data: { catalogOnRequest: false, sellsVehicles: false, ...data } });

@@ -186,11 +186,14 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
           customerPhone: "",
           whatsappTo: null,
           address: "",
+          neighborhood: "",
           reference: "",
           tokenHash: null,
           idemKey: null,
         },
       });
+      // o motivo que a loja escreveu pode ter o nome da pessoa. O do cliente é um texto fixo, e fica
+      await tx.order.updateMany({ where: { id: { in: ids }, cancelledBy: "STORE" }, data: { cancelReason: null } });
     }
 
     // indicação: cupons pessoais e o link dela somem (a conta de lojista só fica sem dados, não é apagada)

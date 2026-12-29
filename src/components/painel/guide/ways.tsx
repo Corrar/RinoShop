@@ -1,12 +1,16 @@
+"use client";
+
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { BadgePercent, Bike, CalendarDays, Camera, Car, ChevronRight, CirclePlus, Clock, GraduationCap, Images, MessageCircle, ScanText } from "lucide-react";
 import { serviceKindLabel, type ServiceKind } from "@/lib/service-kinds";
 import { STEP_INFO, type ShownStep } from "@/lib/store-guide/steps";
-import type { GuideLead, GuidePlan, GuideStepId } from "@/lib/store-guide/types";
+import type { GuideLead, GuidePlan, GuideStepId, GuideWork } from "@/lib/store-guide/types";
+import { fitShots, keepWorkDraft } from "@/lib/store-guide/work-draft";
 import { cn } from "@/lib/utils";
-import { dark } from "../addons/window";
 import { SURFACE } from "../surface";
+import { quietOnPage } from "./parts";
+import { Shots } from "./shots";
 
 /* O que não é item: o caminho principal, as ideias de foto e os outros passos, cada um com a porta da tela certa */
 
@@ -76,41 +80,50 @@ export function ServiceCard({ id, kind, course, onTurnOn }: { id: string; kind: 
   );
 }
 
+/** Um trabalho para mostrar: a dica, as fotos para tirar e a porta do cadastro, que já abre preenchido */
+function Work({ work: w }: { work: GuideWork }) {
+  const shots = fitShots(w.kind, w.shots);
+  return (
+    <li className="flex items-start gap-3.5 py-4">
+      <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-[14px] bg-sunken text-ink">
+        {w.kind === "BEFORE_AFTER" ? (
+          <span className="grid h-6 w-7 grid-cols-2 gap-[3px]">
+            <i className="rounded-l-[5px] border-[1.5px] border-current" />
+            <i className="rounded-r-[5px] bg-current" />
+          </span>
+        ) : (
+          <Camera className="size-5" />
+        )}
+      </span>
+      <div className="min-w-0 flex-1 leading-snug">
+        <p className="text-[15.5px] font-semibold text-ink [overflow-wrap:anywhere]">{w.title}</p>
+        <p className="mt-0.5 text-pretty text-[14px] text-fg-2 [overflow-wrap:anywhere]">
+          {w.kind === "BEFORE_AFTER" && <span className="font-semibold text-ink">Antes e depois. </span>}
+          {w.tip}
+        </p>
+        {shots.length > 0 && <Shots shots={shots} className="mt-3" />}
+        <Link href={STEP_INFO.works.href} onClick={() => keepWorkDraft(w)} aria-label={`Mostrar este trabalho: ${w.title}`} className={cn(quietOnPage, "mt-3")}>
+          Mostrar este trabalho
+        </Link>
+      </div>
+    </li>
+  );
+}
+
 /** Ideias do que fotografar, com a dica de cada uma */
 export function WorksCard({ plan }: { plan: GuidePlan }) {
   const why = plan.steps.find((s) => s.id === "works")?.why;
   return (
-    <section aria-labelledby="guia-trabalhos" className={cn(SURFACE, "p-5 sm:p-6")}>
+    <section aria-labelledby="guia-trabalhos" className={cn(SURFACE, "px-5 pb-1.5 pt-5 sm:px-6 sm:pt-6")}>
       <h2 id="guia-trabalhos" className="text-[19px] font-bold leading-tight tracking-[-0.02em] text-ink">
         Mostre o seu trabalho em fotos
       </h2>
       {why && <p className="mt-1.5 text-pretty text-[14.5px] leading-snug text-fg-2 [overflow-wrap:anywhere]">{why}</p>}
-      <ul className="mt-3 grid grid-cols-[minmax(0,1fr)] divide-y divide-line">
+      <ul className="mt-2 grid grid-cols-[minmax(0,1fr)] divide-y divide-line">
         {plan.works.map((w) => (
-          <li key={w.title} className="flex items-start gap-3.5 py-3.5">
-            <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-[14px] bg-sunken text-ink">
-              {w.kind === "BEFORE_AFTER" ? (
-                <span className="grid h-6 w-7 grid-cols-2 gap-[3px]">
-                  <i className="rounded-l-[5px] border-[1.5px] border-current" />
-                  <i className="rounded-r-[5px] bg-current" />
-                </span>
-              ) : (
-                <Camera className="size-5" />
-              )}
-            </span>
-            <div className="min-w-0 leading-snug">
-              <p className="text-[15.5px] font-semibold text-ink [overflow-wrap:anywhere]">{w.title}</p>
-              <p className="mt-0.5 text-pretty text-[14px] text-fg-2 [overflow-wrap:anywhere]">
-                {w.kind === "BEFORE_AFTER" && <span className="font-semibold text-ink">Antes e depois. </span>}
-                {w.tip}
-              </p>
-            </div>
-          </li>
+          <Work key={w.title} work={w} />
         ))}
       </ul>
-      <Link href={STEP_INFO.works.href} className={cn(dark, "mt-2 w-full sm:w-auto")}>
-        {STEP_INFO.works.label}
-      </Link>
     </section>
   );
 }

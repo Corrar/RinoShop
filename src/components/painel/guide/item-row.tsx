@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Check } from "lucide-react";
 import type { ChargeTrade } from "@/lib/charge-mode";
 import { elapsedText } from "@/lib/format";
@@ -7,8 +8,9 @@ import type { GuideItem } from "@/lib/store-guide/types";
 import { cn } from "@/lib/utils";
 import { MODE_ICON, Wrong } from "../charge/ui";
 import { Asks } from "../item-check/asks";
-import { MAX_ITEM_NAME, fieldId, lookOf, wayText, type ItemEdit } from "./guide-state";
-import { Grow } from "./parts";
+import { MAX_ITEM_NAME, fieldId, lookOf, optionAsks, wayText, type ItemEdit } from "./guide-state";
+import { OptionPrices } from "./option-prices";
+import { Grow, quietOnPage } from "./parts";
 import { Seen } from "./seen";
 
 const factsOf = (i: GuideItem) => [...(i.section ? [`Seção ${i.section}`] : []), ...(i.minutes ? [elapsedText(i.minutes)] : []), ...(i.leadDays ? [`Prazo de ${i.leadDays} ${i.leadDays === 1 ? "dia" : "dias"}`] : [])];
@@ -17,14 +19,23 @@ const factsOf = (i: GuideItem) => [...(i.section ? [`Seção ${i.section}`] : []
 export function ItemRow({ item, edit, trade, errors, onEdit }: { item: GuideItem; edit: ItemEdit; trade: ChargeTrade; errors: Record<string, string>; onEdit: (patch: Partial<ItemEdit>) => void }) {
   if (item.exists)
     return (
-      <li className="grid grid-cols-[minmax(0,1fr)] gap-0.5 py-4 pl-[41px]">
-        <p className="text-[16px] font-semibold leading-snug text-fg-2 [overflow-wrap:anywhere]">{item.name}</p>
-        <p className="text-[14px] leading-snug text-fg-2">Já está na sua loja. Fica como está.</p>
+      <li className="flex items-center gap-3 py-4 pl-[41px]">
+        <div className="grid min-w-0 flex-1 gap-0.5">
+          <p className="text-[16px] font-semibold leading-snug text-fg-2 [overflow-wrap:anywhere]">{item.name}</p>
+          <p className="text-[14px] leading-snug text-fg-2">Já está na sua loja.</p>
+        </div>
+        {item.existsId && (
+          <Link href={`/painel/produtos/${item.existsId}`} aria-label={`Editar ${item.name}`} className={cn(quietOnPage, "shrink-0")}>
+            Editar
+          </Link>
+        )}
       </li>
     );
   const { on } = edit;
   const name = edit.name.trim() || item.name;
   const id = (key: string) => fieldId(item.id, key);
+  const options = optionAsks(item);
+  const answer = (key: string, v: string) => onEdit({ answers: { ...edit.answers, [key]: v } });
   const wrongName = on ? errors.name : undefined;
   return (
     <li className="@container grid grid-cols-[minmax(0,1fr)] gap-3.5 py-4">
@@ -76,7 +87,8 @@ export function ItemRow({ item, edit, trade, errors, onEdit }: { item: GuideItem
           <Seen look={lookOf(item, trade, edit.name, edit.answers)} about={item.description} facts={factsOf(item)} />
           {item.asks.length > 0 && (
             <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-3.5 @2xl:pt-1">
-              <Asks verdict={item} answers={edit.answers} errors={errors} idOf={id} onChange={(key, v) => onEdit({ answers: { ...edit.answers, [key]: v } })} />
+              {options.length > 0 && <OptionPrices item={item} asks={options} answers={edit.answers} errors={errors} idOf={id} onChange={answer} />}
+              <Asks verdict={{ fix: item.fix, asks: item.asks.filter((a) => !options.includes(a)) }} answers={edit.answers} errors={errors} idOf={id} onChange={answer} />
             </div>
           )}
         </div>

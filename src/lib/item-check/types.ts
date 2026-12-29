@@ -2,6 +2,7 @@ import { changeUnit, chargeWire, noStock, readCharge, resolveCharge, splitNames,
 import { MAX_FLAVOR_CHOICES, MAX_OPTION_CHOICES, MAX_OPTION_GROUPS, parseOptionGroups, type OptionGroup } from "@/lib/cart";
 import { chargeMode, chargeName, flavorPlural, type ChargeMode, type ChargeTrade } from "@/lib/charge-mode";
 import { MAX_MONEY_CENTS, centsToInput, money, parseMoney } from "@/lib/format";
+import { plain } from "@/lib/item-check/suggest";
 import { UNIT, parseMeasure, type Measure, type MeasureUnit } from "@/lib/measure";
 import { packText, type PriceType } from "@/lib/price-type";
 import { startQuestions } from "@/lib/quote-questions";
@@ -53,12 +54,12 @@ export type ItemFix = {
   /** só no jeito "qty". Sem `price`, a loja responde em `pack:<units>` */
   packs?: { name: string; units: number; price?: number }[];
   /** lista de escolha que falta no item. Com `price` em todos, o preço muda pela escolha. Lista vazia = a loja responde em "flavors" */
-  flavors?: { title: string; items: { name: string; price?: number }[]; max: number };
+  flavors?: { title: string; items: { name: string; price?: number }[]; max: number; /** o preço muda pela escolha e ainda falta o de alguma: a loja responde em `opt:<nome>` */ each?: true };
 };
 
 /** Pergunta curta sobre o que só a loja sabe */
 export type ItemAsk = {
-  /** "price", "flavors" ou "pack:25": a chave da resposta em ItemAnswers */
+  /** "price", "flavors", "pack:25" ou "opt:media": a chave da resposta em ItemAnswers */
   key: string;
   label: string;
   /** money: um preço; names: nomes separados por vírgula */
@@ -115,9 +116,31 @@ export function draftOf(p: ItemRow, trade: ChargeTrade): ItemDraft {
 const fold = (s: string) => s.replace(/\s+/g, " ").trim().toLocaleLowerCase("pt-BR");
 export const packKey = (units: number) => `pack:${units}`;
 
+/** "opt:media-familia": o campo de preço de cada opção */
+const OPT = "opt:";
+export const isOptionAsk = (a: Pick<ItemAsk, "key">) => a.key.startsWith(OPT);
+/** A chave da opção em cada posição. Nomes iguais sem acento ("Côco" e "Coco") não dividem o campo */
+export function optionKeys(fix: ItemFix): string[] {
+  const seen = new Set<string>();
+  return (fix.flavors?.items ?? []).map((o, n) => {
+    const key = OPT + (plain(o.name).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || n);
+    const own = seen.has(key) ? `${key}-${n}` : key;
+    seen.add(own);
+    return own;
+  });
+}
+/** Um campo de preço para cada opção; o que já foi dito vem escrito */
+export function optionAsks(fix: ItemFix): ItemAsk[] {
+  const keys = optionKeys(fix);
+  return (fix.flavors?.items ?? []).map((o, n) => ({ key: keys[n], label: `Preço de ${o.name}`, kind: "money", ...(o.price != null ? { value: o.price } : {}), required: true }));
+}
+/** Todas as opções têm o seu preço */
+export const optionsPriced = (fix: Pick<ItemFix, "flavors">) => Boolean(fix.flavors?.items.length) && fix.flavors!.items.every((i) => i.price != null);
+
 /** O conserto com as respostas da loja, ou o erro de cada pergunta (por chave) */
 export function completeFix(fix: ItemFix, asks: readonly ItemAsk[], answers: ItemAnswers = {}): { ok: true; fix: ItemFix } | { ok: false; errors: Record<string, string> } {
   const errors: Record<string, string> = {};
+  const keys = optionKeys(fix);
   const out: ItemFix = { ...fix, ...(fix.packs ? { packs: fix.packs.map((p) => ({ ...p })) } : {}), ...(fix.flavors ? { flavors: { ...fix.flavors, items: [...fix.flavors.items] } } : {}) };
   for (const ask of asks) {
     const given = Object.hasOwn(answers, ask.key) ? answers[ask.key] : undefined;
@@ -139,6 +162,7 @@ export function completeFix(fix: ItemFix, asks: readonly ItemAsk[], answers: Ite
     const wrong = typedMoneyError(text, MAX_MONEY_CENTS) ?? (cents > 0 ? null : "O preço precisa ser maior que zero.");
     if (wrong) errors[ask.key] = wrong;
     else if (ask.key === "price") out.price = cents;
+    else if (isOptionAsk(ask)) out.flavors?.items.forEach((o, n, all) => keys[n] === ask.key && (all[n] = { ...o, price: cents }));
     else {
       const pack = out.packs?.find((p) => packKey(p.units) === ask.key);
       if (pack) pack.price = cents;
@@ -151,7 +175,10 @@ export function completeFix(fix: ItemFix, asks: readonly ItemAsk[], answers: Ite
     const first = asks.find((a) => a.key.startsWith("pack:"));
     if (!out.packs.length && first) return { ok: false, errors: { [first.key]: "Coloque o preço de pelo menos uma quantidade." } };
   }
-  if (out.flavors) out.flavors.max = Math.max(1, Math.min(out.flavors.max, out.flavors.items.length));
+  if (out.flavors) {
+    out.flavors.max = Math.max(1, Math.min(out.flavors.max, out.flavors.items.length));
+    delete out.flavors.each;
+  }
   return { ok: true, fix: out };
 }
 

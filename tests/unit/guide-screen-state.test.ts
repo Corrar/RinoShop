@@ -13,7 +13,7 @@ import { storyExamples } from "@/components/painel/guide/guide-examples";
 const flat = (s: string) => s.replaceAll("\u00a0", " ");
 const item = (o: Partial<GuideItem> = {}): GuideItem => ({
   id: "a", name: "Fatia de bolo", description: "", section: "Bolos", why: "Tem um preço certo.", fix: { mode: "fixed" },
-  asks: [{ key: "price", label: "Qual é o preço de uma fatia?", kind: "money", required: true }], minutes: null, leadDays: null, exists: false, ...o,
+  asks: [{ key: "price", label: "Qual é o preço de uma fatia?", kind: "money", required: true }], minutes: null, leadDays: null, exists: false, existsId: null, ...o,
 });
 const cento = item({ id: "b", name: "Brigadeiro", fix: { mode: "qty", packs: [{ name: "Meio cento", units: 50 }, { name: "Cento", units: 100 }] }, asks: [{ key: "pack:50", label: "Qual é o preço de meio cento?", kind: "money", required: false }, { key: "pack:100", label: "Qual é o preço de um cento?", kind: "money", required: true }] });
 const plan = (o: Partial<GuidePlan> = {}): GuidePlan => ({ heard: "Você faz bolos.", lead: "items", advice: "Comece pelas fatias.", asks: [], items: [item(), cento], works: [], steps: [], asService: null, source: "ai", ...o });
@@ -70,7 +70,7 @@ describe("o que vai para o assistente", () => {
   const asks = [{ id: "q1", question: "Você faz sob encomenda?", options: ["Sim", "Não"] }, { id: "q2", question: "Cobra por kg?", options: ["Sim"] }];
   it("a rodada inteira, com a pulada em branco, e o pedido de mudança por último", () => {
     const s = { ...open(plan({ asks })), replies: { q1: { text: "Sim", own: false }, q2: { text: "  ", own: true } }, change: " tira o cento " };
-    expect(nextTalk(s)).toEqual({ story: talk.story, turns: [{ question: "Você faz sob encomenda?", answer: "Sim" }, { question: "Cobra por kg?", answer: "" }, { question: "", answer: "tira o cento" }] });
+    expect(nextTalk(s)).toMatchObject({ story: talk.story, turns: [{ question: "Você faz sob encomenda?", answer: "Sim" }, { question: "Cobra por kg?", answer: "" }, { question: "", answer: "tira o cento" }] });
     expect(replyText(s.replies.q2)).toBe("");
   });
   it("seguiu sem responder e depois pediu uma mudança: as puladas vão junto", () => {
@@ -107,8 +107,8 @@ describe("o que vai para o assistente", () => {
   });
   it("a espera diz em que pé está, sem percentual", () => {
     expect(waitStep(0)).toBe(0);
-    expect(thinkingText(0)).toBe("Lendo o que você contou");
-    expect(thinkingText(waitStep(5000))).toBe("Escolhendo o jeito de cobrar");
+    expect(thinkingText(0)).toBe("Lendo o que você escreveu");
+    expect(thinkingText(waitStep(5000))).toBe("Pensando no seu caso");
     expect(thinkingText(waitStep(60_000))).not.toMatch(/%|\d/);
   });
 });
@@ -155,7 +155,7 @@ describe("preço que já veio escrito também se corrige", () => {
     expect(asks(item({ fix: { mode: "measure", unit: "kg", price: 6000 }, asks: [] }))[0].label).toBe("Preço de 1 kg");
     expect(asks(item({ fix: { mode: "from", price: 6000 }, asks: [] }))[0].label).toBe("Menor preço");
     expect(asks(item({ fix: { mode: "quote", price: 6000 }, asks: [] }))).toEqual([]);
-    expect(asks(item({ fix: { mode: "fixed", flavors: { title: "Tamanho", items: [{ name: "P", price: 1 }, { name: "G", price: 2 }], max: 1 } }, asks: [] }))).toEqual([]);
+    expect(asks(item({ fix: { mode: "fixed", flavors: { title: "Tamanho", items: [{ name: "P", price: 1 }, { name: "G", price: 2 }], max: 1 } }, asks: [] })).map((a) => [a.label, a.value])).toEqual([["Preço de P", 1], ["Preço de G", 2]]);
   });
   it("a correção continua quando a sugestão nova repete o preço, e sai quando ela traz outro", () => {
     const s = type(open(plan({ items: [told] })), "a", { answers: { price: "14" } });
@@ -193,7 +193,7 @@ describe("como aparece", () => {
     // passo que não serve para esta loja não vira botão
     expect(ids(plan({ steps: [{ id: "read-menu", why: "" }, { id: "hours", why: "" }] }), { photoReading: false })).toEqual(["hours"]);
     // com ideias de trabalho, o cartão delas já tem o botão
-    expect(ids(plan({ steps, works: [{ title: "Bolo de 3 andares", kind: "GALLERY", tip: "Perto da janela" }] }))).toEqual(["hours", "course"]);
+    expect(ids(plan({ steps, works: [{ title: "Bolo de 3 andares", kind: "GALLERY", tip: "Perto da janela", shots: [], text: "" }] }))).toEqual(["hours", "course"]);
   });
 });
 

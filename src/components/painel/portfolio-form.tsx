@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { Columns2, Images } from "lucide-react";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ImageInput } from "@/components/ui/image-input";
@@ -10,9 +10,12 @@ import { DraftNotice } from "@/components/ui/draft-notice";
 import { useFormDraft } from "@/components/ui/use-draft";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { FormSection, PendingButton, useActionForm, useHiddenInputValue } from "@/components/painel/fields";
+import { Shots } from "@/components/painel/guide/shots";
+import { OpenedMark } from "@/components/painel/opened-mark";
 import { PhotoListInput } from "@/components/painel/photo-list-input";
 import { savePortfolioItem } from "@/app/painel/trabalhos/actions";
 import { PORTFOLIO_MAX_PHOTOS, type PortfolioKind } from "@/lib/portfolio";
+import { takeWorkDraft, type WorkDraft } from "@/lib/store-guide/work-draft";
 import { cn } from "@/lib/utils";
 
 export type PortfolioFormItem = {
@@ -35,9 +38,26 @@ const PHOTO_TEXT: Record<PortfolioKind, string> = {
   BEFORE_AFTER: "Duas fotos que o cliente compara arrastando: antes e depois da edição.",
 };
 
+/** Trabalho novo. Quem veio do "Mostrar este trabalho" do Assistente encontra o cadastro preenchido; os outros, em branco */
+export function NewPortfolioForm(props: Omit<ComponentProps<typeof PortfolioForm>, "item" | "start">) {
+  const [start, setStart] = useState<WorkDraft | null>(null);
+  const looked = useRef(false);
+  // antes de pintar: o cadastro vazio não pisca na tela
+  useLayoutEffect(() => {
+    if (looked.current) return;
+    looked.current = true;
+    // a aba só existe no navegador, então isto não dá para saber ao montar no servidor
+    setStart(takeWorkDraft());
+  }, []);
+  // chave: os campos só leem o começo uma vez
+  return <PortfolioForm key={start?.title ?? ""} {...props} start={start} />;
+}
+
 /** Formulário de um trabalho realizado (criar ou editar) */
 export function PortfolioForm({
   item,
+  start = null,
+  opened,
   products,
   health,
   isService,
@@ -45,6 +65,10 @@ export function PortfolioForm({
   storeSlug,
 }: {
   item?: PortfolioFormItem;
+  /** trabalho novo: a ideia que veio do Assistente */
+  start?: WorkDraft | null;
+  /** trabalho salvo: como ele estava quando a tela abriu (openedMark) */
+  opened?: string;
   products: { id: string; name: string }[];
   /** loja de saúde: só galeria */
   health: boolean;
@@ -57,10 +81,10 @@ export function PortfolioForm({
   const ref = useRef<HTMLFormElement>(null);
   const pair = item?.kind === "BEFORE_AFTER" ? item.images : [];
   const origin = {
-    kind: (item?.kind === "BEFORE_AFTER" && !health ? "BEFORE_AFTER" : "GALLERY") as PortfolioKind,
-    title: item?.title ?? "",
+    kind: ((item ?? start)?.kind === "BEFORE_AFTER" && !health ? "BEFORE_AFTER" : "GALLERY") as PortfolioKind,
+    title: item?.title ?? start?.title ?? "",
     details: item?.details ?? "",
-    description: item?.description ?? "",
+    description: item?.description ?? start?.text ?? "",
     productId: item?.productId ?? "",
     // um antes e depois que virou galeria (loja de saúde, ou troca de tipo) leva as duas fotos junto
     images: item?.images ?? [],
@@ -81,7 +105,8 @@ export function PortfolioForm({
   const [uploading, setUploading] = useState(false);
   // o voltar do celular sai sem perguntar: o que foi preenchido fica no rascunho
   const draft = useFormDraft(
-    `trabalho:${storeSlug}:${item?.id ?? "novo"}`,
+    // cada ideia do Assistente tem o seu rascunho: não mistura com o trabalho que a pessoa já tinha começado
+    `trabalho:${storeSlug}:${item?.id ?? (start ? `ideia:${start.title}` : "novo")}`,
     { kind, title, details, description, productId, images, before, after },
     origin,
     {
@@ -112,6 +137,7 @@ export function PortfolioForm({
       noValidate
     >
       {item && <input type="hidden" name="id" value={item.id} />}
+      <OpenedMark value={opened} />
       <input type="hidden" name="kind" value={kind} />
       <DraftNotice show={draft.restored} onDiscard={draft.discard} />
 
@@ -149,6 +175,7 @@ export function PortfolioForm({
       </FormSection>
 
       <FormSection title="Fotos" description={ba ? "As duas fotos ficam quadradas e do mesmo tamanho, para a comparação ficar certinha." : "Fotos boas vendem: luz do dia e o trabalho inteiro aparecendo."}>
+        {start && start.shots.length > 0 && <Shots shots={start.shots} className="rounded-[18px] bg-sunken/70 px-4 py-3.5" />}
         {/* os dois tipos ficam montados: olhar o outro não apaga as fotos. O desligado não vai no envio */}
         <div>
           <fieldset disabled={ba} className="min-w-0 scroll-mt-32">

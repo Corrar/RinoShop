@@ -148,3 +148,32 @@ describe("cupom que está num anúncio pago", () => {
     expect(await save({ ...same, endsAt: day(5) })).toBe("editado");
   });
 });
+
+describe("ligado ou pausado com a tela aberta há mais tempo", () => {
+  const paused = (id: string, active: boolean) => db.coupon.update({ where: { id }, data: { active } });
+  const row = (id: string) => db.coupon.findUniqueOrThrow({ where: { id }, select: { active: true, title: true } });
+
+  const make = () => db.coupon.create({ data: { storeId, code: `CHAVE${++n}`, title: "Dez por cento", discountValue: 10 } });
+
+  it("pausado em outro aparelho: mudar só o título não liga de novo", async () => {
+    const c = await make();
+    await paused(c.id, false);
+    expect(await save({ id: c.id, code: c.code, title: "Título novo", activeBefore: "1" })).toBe("editado");
+    expect(await row(c.id)).toEqual({ active: false, title: "Título novo" });
+  });
+
+  it("ligado em outro aparelho: mudar só o título não pausa", async () => {
+    const c = await make();
+    expect(await save({ id: c.id, code: c.code, active: "", activeBefore: "0" })).toBe("editado");
+    expect((await row(c.id)).active).toBe(true);
+  });
+
+  it("quem mexeu na chave decide: ligar liga e pausar pausa", async () => {
+    const c = await make();
+    await paused(c.id, false);
+    await save({ id: c.id, code: c.code, activeBefore: "0" });
+    expect((await row(c.id)).active).toBe(true);
+    await save({ id: c.id, code: c.code, active: "", activeBefore: "1" });
+    expect((await row(c.id)).active).toBe(false);
+  });
+});

@@ -14,6 +14,7 @@ import { referralOffer } from "@/lib/referral";
 import { ReferralCard } from "@/components/site/referral/referral-card";
 import { reviewFormTarget } from "@/lib/ratings";
 import { openReviewTarget } from "@/lib/visit-review";
+import { countForSale, menuFirst } from "@/lib/store-review/on-request";
 import { isStaffOf } from "@/lib/store-team";
 import { date, money } from "@/lib/format";
 import { closedByHours, neverOpens, openState, parseHours, zonedClock } from "@/lib/hours";
@@ -566,7 +567,13 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
             {/* serviço: o resultado vem antes da lista de preços */}
             {isServiceStore && portfolioSection}
 
-            {store.catalogOnRequest ? (
+            {menuFirst({ catalogOnRequest: store.catalogOnRequest, categories: [store.category.slug, extraCategory?.slug] }, countForSale(menu)) ? (
+              <>
+                {/* sob consulta com o cardápio pronto: ele vem primeiro, e perguntar fica para quem não achou */}
+                <StoreMenu title={menuTitle} />
+                <OnRequestPanel compact maps={contacts.maps} phone={contacts.phone} hasOffers />
+              </>
+            ) : store.catalogOnRequest ? (
               <>
                 <OnRequestPanel maps={contacts.maps} phone={contacts.phone} hasOffers={products.length > 0} />
                 {/* o lojista pode destacar algumas ofertas mesmo sem cadastrar o estoque */}

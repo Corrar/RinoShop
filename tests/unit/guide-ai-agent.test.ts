@@ -5,9 +5,10 @@ import { MEASURE_UNITS } from "@/lib/measure";
 import { SERVICE_KINDS } from "@/lib/service-kinds";
 import { GUIDE_SYSTEM, askGuide, guideText, guideTool } from "@/lib/store-guide/agent";
 import { MAX_ASKS, MAX_GUIDE_ITEMS, MAX_GUIDE_KNOWN } from "@/lib/store-guide/limits";
+import { GUIDE_TOPICS } from "@/lib/store-guide/topics";
 import { GUIDE_LEADS, GUIDE_STEPS, type GuideStore, type GuideTalk } from "@/lib/store-guide/types";
 
-const store: GuideStore = { trade: "sweets", category: "Açaí e doces", service: false, health: false, sellsVehicles: false, existing: ["Brigadeiro", "Torta de limão"], sections: ["Doces"] };
+const store: GuideStore = { trade: "sweets", category: "Açaí e doces", service: false, health: false, sellsVehicles: false, existing: ["Brigadeiro", "Torta de limão"], existingIds: ["p1", "p2"], sections: ["Doces"] };
 const talk: GuideTalk = { story: "Faço bolo de festa e vendo fatia na sexta", turns: [] };
 const raw = { possible: true, message: "", heard: "Você faz bolos.", lead: "items", advice: "Comece pela fatia.", service: "", asks: [], items: [], works: [], steps: [] };
 
@@ -45,9 +46,29 @@ describe("askGuide", () => {
       loja: { ramo: "Açaí e doces", atende_como_servico: false, saude: false, vende_veiculos: false, secoes: ["Doces"], itens_que_ja_existem: ["Brigadeiro", "Torta de limão"] },
       historia: talk.story,
       conversa: [],
+      assuntos_que_nao_servem: expect.any(Array),
     });
     ctrl.abort();
     expect(opts.signal.aborted).toBe(true);
+  });
+
+  it("a parte fixa vai marcada para reaproveitar, e nada do caso vem antes dela", async () => {
+    const calls = [[talk, store], [{ story: "Conserto celular, troca de tela", turns: [{ question: "", answer: "tira a bateria" }] }, { ...store, category: "Assistência", existing: ["Película"] }]] as [GuideTalk, GuideStore][];
+    const sent: Sent[] = [];
+    for (const [t, s] of calls) {
+      const { client, stream } = fakeClient(toolUse(raw));
+      await askGuide(t, s, { client });
+      sent.push((stream.mock.calls[0] as [Sent])[0]);
+    }
+    const [one, two] = sent;
+    // a ordem do pedido é ferramenta, instruções e mensagem: as duas primeiras são iguais byte a byte em qualquer loja
+    expect(JSON.stringify(two.tools)).toBe(JSON.stringify(one.tools));
+    expect(JSON.stringify(two.system)).toBe(JSON.stringify(one.system));
+    expect(one.system).toEqual([{ type: "text", text: GUIDE_SYSTEM, cache_control: { type: "ephemeral" } }]);
+    for (const t of GUIDE_TOPICS) expect(GUIDE_SYSTEM).toContain(`- ${t.id}: ${t.question} ${t.answer}`);
+    expect(GUIDE_SYSTEM).not.toMatch(/Assistência|Película|Açaí e doces|\b20\d\d-\d\d/);
+    expect(one.messages).toHaveLength(1);
+    expect(sentText({ mock: { calls: [[one]] } } as never)).not.toBe(sentText({ mock: { calls: [[two]] } } as never));
   });
 
   it("separa resposta, pergunta pulada e pedido de mudança", () => {
@@ -122,7 +143,7 @@ describe("ferramenta", () => {
 
   it("tem o formato combinado com quem confere", () => {
     const p = root.properties!;
-    expect(Object.keys(p)).toEqual(["possible", "message", "heard", "lead", "advice", "service", "asks", "items", "works", "steps"]);
+    expect(Object.keys(p)).toEqual(["possible", "message", "kind", "reply", "topics", "support", "heard", "lead", "advice", "service", "asks", "items", "works", "steps"]);
     expect(p.lead.enum).toEqual([...GUIDE_LEADS]);
     expect(p.service.enum).toEqual(["", ...SERVICE_KINDS.map((k) => k.id)]);
     expect(Object.keys(p.asks.items!.properties!)).toEqual(["question", "options"]);
@@ -135,7 +156,7 @@ describe("ferramenta", () => {
     expect(item.choices.anyOf![0]).toEqual({ type: "null" });
     expect(choices.title.enum).toEqual(["Sabor", "Tamanho", "Cor", "Modelo", "Opção"]);
     expect(Object.keys(choices.items.items!.properties!)).toEqual(["name", "price"]);
-    expect(Object.keys(p.works.items!.properties!)).toEqual(["title", "before_after", "tip"]);
+    expect(Object.keys(p.works.items!.properties!)).toEqual(["title", "before_after", "tip", "shots", "text"]);
     expect(p.steps.items!.properties!.id.enum).toEqual([...GUIDE_STEPS]);
   });
 });

@@ -21,7 +21,7 @@ import { money } from "@/lib/format";
 import { orderTotalText } from "@/lib/price-type";
 import { GlassTabs } from "@/components/ui/glass";
 import { cn, whatsappLink } from "@/lib/utils";
-import { toast } from "@/components/ui/toast";
+import { dismissOthers, toast } from "@/components/ui/toast";
 import { reloadIfNewVersion, reportActionFailure, runAction } from "@/lib/safe-action";
 import { needsWeighing } from "@/lib/measure";
 import { byWeight, canReweigh } from "@/lib/weigh-view";
@@ -224,6 +224,13 @@ export function OrderBoard({
   }, []);
   const closePause = useCallback(() => setChoosingPause(false), []);
   const isOpen = sel !== null;
+  /** pedido aberto agora: a resposta de uma ação pode chegar com outro já na tela */
+  const openNow = useRef<string | null>(null);
+  const selId = sel?.id ?? null;
+  useEffect(() => {
+    openNow.current = selId;
+    if (selId) dismissOthers(selId);
+  }, [selId]);
   useEffect(() => {
     if (isOpen) dropOpenParam();
   }, [isOpen]);
@@ -412,10 +419,16 @@ export function OrderBoard({
     setOrders((list) => list.map((o) => (o.id === id ? { ...o, ...data } : o)));
   };
 
+  /** Aviso verde com a mensagem pronta para o cliente. Com outro pedido aberto vai sem o botão, que pareceria ser dele */
+  function toastStep(o: BoardOrder, text: string, wa: string | null) {
+    const other = openNow.current !== null && openNow.current !== o.id;
+    toast.success(text, wa && !other ? { href: wa, label: "Avisar pelo WhatsApp", newTab: true, only: true, of: o.id } : undefined);
+  }
+
   /** Pedido andou: diz se o cliente foi avisado; se ele não recebe, a mensagem pronta fica a um toque */
   function confirmStep(o: BoardOrder, told: OrderReach, later = false) {
     const wa = told === null && !later ? tellHref(o, storeName, { service }) : null;
-    toast.success(toldText(o, told, { service, later }), wa ? { href: wa, label: "Avisar pelo WhatsApp", newTab: true, only: true } : undefined);
+    toastStep(o, toldText(o, told, { service, later }), wa);
   }
 
   // nunca lança erro: falha de rede, erro no servidor ou versão nova depois de um deploy
@@ -496,7 +509,7 @@ export function OrderBoard({
     }
     // ninguém avisou o cliente: a mensagem pronta fica a um toque
     const wa = !res.told && res.totalText ? whatsappLink(o.customerPhone, readyMessage(o, storeName, { total: res.totalText, service })) : null;
-    toast.success(res.message, wa ? { href: wa, label: "Avisar pelo WhatsApp", newTab: true, only: true } : undefined);
+    toastStep(o, res.message, wa);
     router.refresh();
     return { ok: true };
   }

@@ -9,9 +9,11 @@ import { db } from "@/lib/db";
 import { PAYMENT_NAME, parsePayments, paymentsText } from "@/lib/cart";
 import { MAX_DEALS, parseDeal } from "@/lib/deal";
 import { dealItemWhere } from "@/lib/deal-items";
+import { elsewhereText } from "@/lib/opened-mark";
 import { slotDay } from "@/lib/preferred-slot";
 import { lockStore } from "@/lib/product-import-save";
 import { revalidatePath } from "@/lib/public-cache";
+import { dealSelect, usableDeals, usefulDeal } from "@/lib/queries/deals";
 import { storeZone } from "@/lib/store-zone";
 import { normalize } from "@/lib/utils";
 
@@ -49,6 +51,7 @@ export async function saveDeal(_prev: ActionState, fd: FormData): Promise<Action
   if (data.receive === "DELIVERY" && !store.deliveryAvailable) return wrong("receive", "Sua loja não faz entrega. Escolha outra opção.");
   if (data.receive === "PICKUP" && !store.pickupAvailable) return wrong("receive", "Sua loja não faz retirada. Escolha outra opção.");
 
+  let made = "";
   const res = await db.$transaction(async (tx): Promise<ActionState> => {
     // com a loja travada: a contagem não passa do limite e a seção não muda de nome no meio
     await lockStore(tx, store.id);
@@ -65,13 +68,17 @@ export async function saveDeal(_prev: ActionState, fd: FormData): Promise<Action
       if (data[field].length && (await tx.product.count({ where: { ...dealItemWhere(store.id), id: { in: data[field] } } })) !== data[field].length)
         return wrong(field, "Um dos itens não está mais na sua loja. Confira a lista.");
     if (existing) {
-      // apagada em outra aba enquanto esta estava aberta
-      const { count } = await tx.storeDeal.updateMany({ where: { id: existing.id, storeId: store.id }, data });
-      return count ? null : { ok: false, message: "Promoção não encontrada." };
+      // apagada, ou mudada, em outra aba enquanto esta estava aberta
+      const now = await tx.storeDeal.findFirst({ where: { id: existing.id, storeId: store.id } });
+      if (!now) return { ok: false, message: "Promoção não encontrada." };
+      const elsewhere = elsewhereText("deal", fd.get("opened"), now, data);
+      if (elsewhere) return { ok: false, message: elsewhere };
+      await tx.storeDeal.updateMany({ where: { id: now.id, storeId: store.id }, data });
+      return null;
     }
     if ((await tx.storeDeal.count({ where: { storeId: store.id } })) >= MAX_DEALS)
       return { ok: false, message: `Você já tem ${MAX_DEALS} promoções. Apague uma antiga para criar outra.` };
-    await tx.storeDeal.create({ data: { ...data, storeId: store.id } });
+    made = (await tx.storeDeal.create({ data: { ...data, storeId: store.id }, select: { id: true } })).id;
     return null;
   });
   if (res) return res;
@@ -81,6 +88,8 @@ export async function saveDeal(_prev: ActionState, fd: FormData): Promise<Action
   if (!existing) {
     const seen = (await db.store.count({ where: { AND: [await visibleStoreWhere(), { id: store.id, isTest: false }] } })) > 0;
     if (!seen) key = "criada";
+    // entrega grátis onde não se cobra entrega, item esgotado: a lista diz o motivo
+    else if (!usableDeals(await db.storeDeal.findMany({ where: { id: made, ...usefulDeal }, select: dealSelect })).length) key = "escondida";
     else if (dealState(parseDeal({ id, ...data }), true, now, tz, store.openingHours).key === "LIVE") key = "nova";
   }
   redirect(`/painel/promocoes?salvo=${key}`);

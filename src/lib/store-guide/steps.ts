@@ -1,5 +1,5 @@
 import { sectionHref } from "@/lib/store-sections";
-import type { GuideLead, GuidePlan, GuideStep, GuideStepId } from "./types";
+import type { GuideItem, GuideLead, GuidePlan, GuideStep, GuideStepId } from "./types";
 
 /** Para onde cada passo leva: o texto do botão, o endereço, o nome do ícone (lucide) e o motivo quando a sugestão não diz um */
 export type StepInfo = { label: string; href: string; icon?: string; why: string };
@@ -54,3 +54,7 @@ export const LEAD_ADVICE: Record<GuideLead, string> = {
 };
 /** quem mostra trabalhos mas já disse o preço: o conselho não manda deixar por orçamento */
 export const PRICED_WORKS_ADVICE = "Mostre fotos do que você já fez, junto com o preço que você já disse. Quem vê o trabalho pronto pede com mais confiança.";
+
+/** Falta escrever o preço de algum item? Quem já está na loja e o campo que pode ficar em branco não contam */
+export const priceMissing = (items: readonly Pick<GuideItem, "exists" | "asks">[]) => items.some((i) => !i.exists && i.asks.some((a) => a.required && a.kind === "money" && a.value == null));
+export const itemsLead = (items: readonly Pick<GuideItem, "exists" | "asks">[]) => (priceMissing(items) ? LEAD_ADVICE.items : LEAD_ADVICE.items.replace(", complete o preço que falta", ""));

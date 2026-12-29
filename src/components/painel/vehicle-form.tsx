@@ -9,6 +9,7 @@ import { DraftNotice } from "@/components/ui/draft-notice";
 import { useFormDraft } from "@/components/ui/use-draft";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { FormSection, MoneyInput, OptionCard, PendingButton, PillRadio, useActionForm } from "@/components/painel/fields";
+import { OpenedMark } from "@/components/painel/opened-mark";
 import { PhotoListInput } from "@/components/painel/photo-list-input";
 import { saveVehicle } from "@/app/painel/veiculos/actions";
 import {
@@ -65,7 +66,7 @@ type Fields = Omit<VehicleFormItem, "id" | "images" | "payments"> & { payments: 
 type TextField = { [K in keyof Fields]: string extends Fields[K] ? K : never }[keyof Fields];
 
 /** Formulário de um veículo (criar ou editar) */
-export function VehicleForm({ item, storePhone, storeSlug }: { item: VehicleFormItem; /** WhatsApp da loja, já formatado */ storePhone: string; storeSlug: string }) {
+export function VehicleForm({ item, opened, storePhone, storeSlug }: { item: VehicleFormItem; /** veículo salvo: como ele estava quando a tela abriu (openedMark) */ opened?: string; /** WhatsApp da loja, já formatado */ storePhone: string; storeSlug: string }) {
   const { state, pending, onSubmit, err } = useActionForm(saveVehicle);
   const { id, images: savedImages, ...saved } = item;
   const origin: Fields = { ...saved, otherFeature: "" };
@@ -94,6 +95,7 @@ export function VehicleForm({ item, storePhone, storeSlug }: { item: VehicleForm
       noValidate
     >
       {id && <input type="hidden" name="id" value={id} />}
+      <OpenedMark value={opened} />
       <DraftNotice show={draft.restored} onDiscard={draft.discard} />
 
       <FormSection title="Fotos" icon={<Camera />} description="Frente, traseira, lados, painel, bancos, motor e pneus. Escolha várias de uma vez.">

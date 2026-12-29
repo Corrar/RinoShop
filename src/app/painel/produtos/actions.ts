@@ -35,6 +35,7 @@ import { isAndroidApp } from "@/lib/app-mode-server";
 import { productLimitMessage } from "@/lib/plan-rules";
 import { afterItemSaved } from "@/lib/item-check/server";
 import { inOtherCombo, isReward } from "@/lib/product-guards";
+import { elsewhereText } from "@/lib/opened-mark";
 import { setProductAvailable } from "@/lib/product-availability";
 import { nextWithoutPhoto } from "@/lib/photo-queue";
 import { alertBackInStockLater } from "@/lib/stock-alert";
@@ -305,6 +306,9 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
           if (n) throw new Refused(enrolledText(n, "trocar turmas por horário livre"));
         }
         await readAgain(tx, product.options);
+        // mudou em outro aparelho com esta tela aberta: salvar devolveria o preço antigo
+        const elsewhere = elsewhereText("product", fd.get("opened"), product, data);
+        if (elsewhere) throw new Refused(elsewhere);
         // estoque igual ao de quando abriu o formulário: não regrava (pedidos que baixaram o
         // estoque nesse meio-tempo não voltam). Só o número digitado de novo substitui.
         const untouched = !svc.clearStock && !isCourse && !byAmount && !v.leadTimeDays && String(fd.get("stockBefore") ?? "") === String(v.stock ?? "");
@@ -402,6 +406,9 @@ export async function deleteProduct(id: string): Promise<{ ok: false; message: s
       await lockStore(tx, store.id);
       const n = await liveEnrollments(tx, store.id, product.id);
       if (n) throw new Refused(enrolledText(n, "excluir"));
+      // sem ele o combo sairia de venda calado. Loja de serviço não vende combo: uma lista antiga não prende o item
+      const kind = storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices });
+      if (kind !== "service" && (await inOtherCombo(store.id, product.id, tx))) throw new Refused("Este produto faz parte de um combo. Tire ele do combo antes de excluir.");
       await tx.product.deleteMany({ where: { id: product.id, storeId: store.id } });
     }, STORE_TX);
   } catch (e) {

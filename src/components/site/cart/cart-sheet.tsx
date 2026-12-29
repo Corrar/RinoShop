@@ -44,7 +44,7 @@ import { addressMetaStore, addressStore, checkoutAddressParts, saveAddress, stre
 import { useAccountId } from "../account-context";
 import { useCity } from "../city-context";
 import { Block, ModeCard, CouponBlock, LoyaltyBlock, TextField, NeighborhoodField } from "./checkout-fields";
-import { deliveryCityNote, keptDataText, sentCity } from "./checkout-texts";
+import { deliveryCityNote, keptDataText, payHint, sentCity } from "./checkout-texts";
 import { bagConfirms, changeRuleText, placedBooking } from "./booking-texts";
 import { AlertsRow, alertsSteps, alertsStore, askAlerts, connectAlerts, useAlertsLine } from "./order-alerts";
 import { decline } from "../push-toggle";
@@ -980,7 +980,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
 
         {/* PAGAMENTO (o pedido só de orçamento combina depois, com o valor) */}
         {!onlyQuote && (
-        <Block title="Pagamento" field="payment" error={errors.payment} hint={store.kind === "service" ? "Pago direto para a loja, no atendimento." : "Pago direto para a loja, na entrega ou retirada."}>
+        <Block title="Pagamento" field="payment" error={errors.payment} hint={payHint(store, payment)}>
           <div className={cn("grid gap-2", ["grid-cols-1", "grid-cols-2", "grid-cols-3"][store.payments.length - 1])} role="radiogroup" aria-label="Forma de pagamento">
             {PAYMENTS.filter((p) => store.payments.includes(p.id)).map((p) => {
               const active = payment === p.id;

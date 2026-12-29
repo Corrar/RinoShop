@@ -9,7 +9,7 @@ import { SURFACE } from "./surface";
 export const GUIDE_HREF = "/painel/assistente";
 
 /** Convite em cartão: para a loja que ainda não tem nada */
-export function GuideInvite({ title = "Não sabe como cadastrar?", text = "Conte o que você faz e eu monto com você." }: { title?: string; text?: string }) {
+export function GuideInvite({ title = "Não sabe como cadastrar?", text = "Conte o que você faz ou tire uma dúvida." }: { title?: string; text?: string }) {
   return (
     <Link href={GUIDE_HREF} className={cn(SURFACE, "group flex items-center gap-4 p-4 pr-5 transition-transform active:scale-[.99] sm:p-5")}>
       <span className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-on-ink">

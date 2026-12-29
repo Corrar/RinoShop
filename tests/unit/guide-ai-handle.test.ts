@@ -6,7 +6,7 @@ import { handleGuide, readTalk, type GuideDeps } from "@/lib/store-guide/handle"
 import { MAX_ANSWER, MAX_GUIDE_BODY, MAX_QUESTION, MAX_STORY, MAX_TURNS } from "@/lib/store-guide/limits";
 import type { GuidePlan, GuideReply, GuideStore } from "@/lib/store-guide/types";
 
-const store: GuideStore = { trade: "sweets", category: "Doces", service: false, health: false, sellsVehicles: false, existing: [], sections: [] };
+const store: GuideStore = { trade: "sweets", category: "Doces", service: false, health: false, sellsVehicles: false, existing: [], existingIds: [], sections: [] };
 const plan = (source: GuidePlan["source"]): GuidePlan => ({ heard: "Você faz bolos.", lead: "items", advice: "Comece pela fatia.", asks: [], items: [], works: [], steps: [], asService: null, source });
 const STORY = "Faço bolo de festa e vendo fatia na sexta";
 const RAW = { possible: true };

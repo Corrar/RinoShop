@@ -1,5 +1,6 @@
+import { readBefore } from "./before";
 import { MAX_ANSWER, MAX_GUIDE_BODY, MAX_QUESTION, MAX_STORY, MAX_TURNS, MIN_STORY } from "./limits";
-import type { GuidePlan, GuideReply, GuideStore, GuideTalk, GuideTurn } from "./types";
+import type { GuideReply, GuideStore, GuideTalk, GuideTurn } from "./types";
 
 /** peças trocáveis da rota (nos testes, falsas) */
 export type GuideDeps = {
@@ -18,8 +19,8 @@ export type GuideDeps = {
   ask: (talk: GuideTalk, store: GuideStore, signal?: AbortSignal) => Promise<unknown>;
   /** confere a resposta da IA; null = não serve */
   clean: (talk: GuideTalk, store: GuideStore, raw: unknown) => GuideReply | null;
-  /** a sugestão pelas regras, sem IA */
-  local: (talk: GuideTalk, store: GuideStore) => GuidePlan;
+  /** a sugestão ou a resposta pelas regras, sem IA */
+  local: (talk: GuideTalk, store: GuideStore) => GuideReply;
 };
 
 export type GuideRequest = { length: number; read: () => Promise<unknown>; signal?: AbortSignal };
@@ -35,7 +36,7 @@ const tidy = (s: string) =>
 
 /** A conversa que a tela mandou, conferida; texto = o motivo da recusa, dito à pessoa */
 export function readTalk(body: unknown): GuideTalk | string {
-  const raw = (body ?? {}) as { story?: unknown; turns?: unknown };
+  const raw = (body ?? {}) as { story?: unknown; turns?: unknown; before?: unknown };
   const story = typeof raw.story === "string" ? tidy(raw.story) : "";
   if (story.length < MIN_STORY || !/\p{L}{2}/u.test(story)) return "Conte um pouco mais sobre o que você vende ou faz.";
   if (story.length > MAX_STORY) return `Conte em até ${MAX_STORY} letras.`;
@@ -51,7 +52,8 @@ export function readTalk(body: unknown): GuideTalk | string {
     // pergunta pulada conta: o assistente não insiste nela
     if (turn.question || turn.answer) turns.push(turn);
   }
-  return { story, turns };
+  const before = readBefore(raw.before);
+  return { story, turns, ...(before ? { before } : {}) };
 }
 
 /** só o tipo do erro: a mensagem poderia trazer o que a pessoa escreveu */

@@ -6,7 +6,8 @@ export default function robots(): MetadataRoute.Robots {
   return {
     rules: {
       userAgent: "*",
-      allow: "/",
+      // vale a regra mais longa: "Cadastre sua empresa" é pública, o resto de /cadastro não
+      allow: ["/", "/cadastro/empresa"],
       // a vaga (/m/...) fica de fora desta lista: bloqueada, o buscador nunca leria o noindex dela
       disallow: [
         "/painel", "/equipe", "/admin", "/api/", "/entrar", "/cadastro", "/perfil", "/favoritos", "/pedidos", "/agenda", "/offline",

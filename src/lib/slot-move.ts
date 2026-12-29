@@ -13,6 +13,7 @@ import {
 import { busyBlocks } from "./booking-server";
 import { orderNumber, type OrderStatus } from "./constants";
 import { db } from "./db";
+import { dealLiveFor, parseDeal } from "./deal";
 import { retryLockConflict } from "./lock-retry";
 import { orderPanelUrl } from "./order-details";
 import { bookingOf, OrderError, readOrderItems, tokenMatches } from "./orders";
@@ -47,6 +48,7 @@ const moveSelect = {
   professionalName: true,
   pixClaimedAt: true,
   paidAt: true,
+  deal: true,
   store: { select: { status: true, deletedAt: true, state: true, openingHours: true, offersServices: true, booking: true, category: { select: { slug: true } } } },
 } satisfies Prisma.OrderSelect;
 type MoveRow = Prisma.OrderGetPayload<{ select: typeof moveSelect }>;
@@ -74,6 +76,13 @@ const staysConfirmed = (o: MoveRow, booking: Booking) => autoConfirms({ booking,
 /** A escolha é a de agora? "Sem preferência" no mesmo horário também não muda nada */
 const sameWho = (o: MoveRow, pros: Booking["pros"], pro: string | null) => !pro || busyPros(o.professionalId, o.professionalName, pros).includes(pro);
 
+/**
+ * O total não muda na troca: o pedido com promoção do dia só vai para quando ela vale. Pausada ou apagada depois, segue o
+ * combinado. No mesmo horário (troca só de quem atende) não há o que conferir.
+ */
+const dealFits = (o: MoveRow, slot: string, now: Date, tz: StoreZone) =>
+  !o.deal || slot === o.preferredSlot || dealLiveFor(parseDeal(o.deal), slot, now, tz, o.store.openingHours);
+
 export type MovedSlot = { slot: string; professional: string | null };
 
 export async function moveSlot({ slot: raw, professionalId, ...who }: Asker & { slot: string; professionalId: string | null }, now = new Date()): Promise<{ status: OrderStatus; storeId: string; tz: StoreZone; from: MovedSlot; to: MovedSlot }> {
@@ -92,6 +101,7 @@ export async function moveSlot({ slot: raw, professionalId, ...who }: Asker & { 
       const pro = professionalId?.trim() || null;
       if (pro && !booking.pros.some((p) => p.id === pro)) throw new OrderError("Essa profissional não está mais na agenda da loja. Atualize a página e escolha de novo.");
       if (slot === o.preferredSlot && sameWho(o, booking.pros, pro)) throw new OrderError("Esse já é o seu horário. Escolha outro para trocar.");
+      if (!dealFits(o, slot, now, tz)) throw new OrderError("A promoção deste pedido não vale nesse dia ou horário. Escolha outro ou fale com a loja.");
 
       const query = { day: asked.day, time: asked.time, openingHours: o.store.openingHours, step: booking.step, minutes: o.slotMinutes, pros: booking.pros, pro, now, tz };
       if (!pickProfessional({ ...query, busy: [] })) throw new OrderError(BOOKING_GONE_MESSAGE);
@@ -136,18 +146,22 @@ export async function moveOptions(who: Asker, now = new Date()) {
   const { o, booking, tz } = movable(await db.order.findUnique({ where: { id: who.orderId }, select: moveSelect }), who, now);
   const busy = await busyBlocks(db, o.storeId, now, tz, { orderId: o.id });
   const current = parseSlot(o.preferredSlot)!;
+  const free = (pro: string | null): MoveDay[] =>
+    slotDays(now, tz, BOOKING_DAYS_AHEAD).map(({ day, label }) => ({
+      day,
+      label,
+      times: freeTimes({ day, openingHours: o.store.openingHours, step: booking.step, minutes: o.slotMinutes, busy, pros: booking.pros, pro, now, tz }).filter(
+        (t) => !(day === current.day && t === current.time && sameWho(o, booking.pros, pro)),
+      ),
+    }));
+  const fits = (day: string, t: string) => dealFits(o, `${day}|${t}`, now, tz);
   return {
     pros: booking.pros.map(({ id, name }) => ({ id, name })),
     minutes: o.slotMinutes,
     auto: staysConfirmed(o, booking),
-    days: (pro: string | null): MoveDay[] =>
-      slotDays(now, tz, BOOKING_DAYS_AHEAD).map(({ day, label }) => ({
-        day,
-        label,
-        times: freeTimes({ day, openingHours: o.store.openingHours, step: booking.step, minutes: o.slotMinutes, busy, pros: booking.pros, pro, now, tz }).filter(
-          (t) => !(day === current.day && t === current.time && sameWho(o, booking.pros, pro)),
-        ),
-      })),
+    days: (pro: string | null): MoveDay[] => free(pro).map((d) => ({ ...d, times: d.times.filter((t) => fits(d.day, t)) })),
+    /** há horário livre que ficou de fora porque a promoção do pedido não vale nele: a tela explica */
+    dealOnly: (pro: string | null): boolean => o.deal !== null && free(pro).some((d) => d.times.some((t) => !fits(d.day, t))),
   };
 }
 

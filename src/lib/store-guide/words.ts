@@ -2,7 +2,9 @@
 
 /** o que o Vitraa não deixa vender (a lista da conferência de lojas; "pirata" só na cópia, porque festa e fantasia de pirata podem) */
 export const FORBIDDEN =
-  /\b(armas?(?! de brinquedo)|municao|municoes|revolver(es)?|espingardas?|fuzil|drogas?|maconha|cocaina|crack|ecstasy|lanca[ -]perfume|cigarros?|vapes?|pods? descartave(l|is)|anabolizantes?|jogo do bicho|cassino|bingo|rifas?|apostas?|replicas? de|(?:cds?|dvds?|filmes?|series|jogos?|games?|softwares?|programas?|copias?|produtos?|iptv)(?: \w+)? piratas?(?! d[ae])|pirateados?|falsificad[oa]s?|animais silvestres|garotas? de programa|conteudo adulto|abortiv[oa]s?|receita controlada|remedios? controlados?)\b/;
+  /\b(armas?(?! de brinquedo)|municao|municoes|revolver(es)?|espingardas?|fuzil|drogas?|maconha|cocaina|crack|ecstasy|lanca[ -]perfume|cigarros?|vapes?|(?<!air ?)pods?(?! ?cast)|anabolizantes?|jogo do bicho|cassino|bingo|rifas?|apostas?|replicas? de|(?:cds?|dvds?|filmes?|series|jogos?|games?|softwares?|programas?|copias?|produtos?|iptv)(?: \w+)? piratas?(?! d[ae])|pirateados?|falsificad[oa]s?|animais silvestres|garotas? de programa|conteudo adulto|abortiv[oa]s?|receita controlada|remedios? controlados?)\b/;
+/** bebida e fumo para menor de idade */
+export const TO_MINORS = /\b(?:cervejas?|bebidas?(?! d[ae] )|vinhos?|cachacas?|vodkas?|whisk\w+|gin|drinks?|chopp?s?|alcool\w*|narguile\w*|essencias?|cigarr\w+)\b.*\b(?:para|pra|pro|a|de) (?:os )?menor(?:es)?(?! (?:preco|valor|tamanho|quantidade))\b/;
 export const NOT_ALLOWED = "Deixei de fora o que não pode ser vendido no Vitraa.";
 /**
  * Remédio não entra como item por aqui: a tela não tem a marca de receita, que o cadastro do item tem. Vale o nome da
@@ -28,8 +30,10 @@ const VEHICLE = /\b(carros?|motos?|motocicletas?|caminh(ao|oes)|caminhonetes?|pi
 const SELLS = /\b(vend\w+|compro|compramos|revend\w+|garagem|loja de|seminovos?|usad[oa]s?|financi\w+)\b/;
 /** quem cuida do carro ou vende coisa para ele não vende o carro */
 const ON_VEHICLE = /\b(lav\w+|consert\w+|pecas?|pneus?|acessorios?|capas?|som|polimento|pint\w+|alugu\w+|alugo|estetica|mecanic\w+|oleo|bateria|manutenc\w+|higieniz\w+|baterias?|adesivos?|miniaturas?|brinquedos?|revis\w+|para|de controle)\b/;
+/** "moto cg 160" e mais nada: é a moto que está à venda (o "_" vem de said.ts) */
+const BIKE_ONLY = /^(?:uma? )?motos? (?:[a-z]+ )?[a-z]+_\d{3,4}\b/;
 /** A loja vende veículos? Olha um trecho de cada vez: "vendo peças de moto" não conta */
-export const saysVehicles = (clauses: readonly string[]): boolean => clauses.some((c) => VEHICLE.test(c) && SELLS.test(c) && !ON_VEHICLE.test(c));
+export const saysVehicles = (clauses: readonly string[]): boolean => clauses.some((c) => VEHICLE.test(c) && (SELLS.test(c) || BIKE_ONLY.test(c)) && !ON_VEHICLE.test(c));
 export const isVehicle = (text: string): boolean => VEHICLE.test(text);
 
 /** ensina alguma coisa */

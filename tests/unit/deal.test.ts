@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { addLine, computeTotals, buildOrderMessage, dealFee, discountLabel, orderDeliveryText, orderDiscounts, resolveLines, type CartCoupon, type CartLine, type CartProduct } from "@/lib/cart";
-import { DEAL_PLAIN, bestDeal, dealGap, dealGoal, dealHint, dealLive, dealMoment, dealNote, dealRule, dealSaves, dealTile, dealValue, dealWhen, inDeal, nextDealDay, parseDeal, type Deal } from "@/lib/deal";
+import { DEAL_PLAIN, bestDeal, dealGap, dealGoal, dealHint, dealLive, dealLiveFor, dealMoment, dealNote, dealRule, dealSaves, dealTile, dealValue, dealWhen, inDeal, nextDealDay, parseDeal, type Deal } from "@/lib/deal";
 
 const deal = (o: Partial<Deal> = {}): Deal => ({
   id: "d1", title: "Segunda em dobro", description: "", imageUrl: null,
@@ -47,6 +47,53 @@ describe("quando vale", () => {
     expect(dealLive(deal(), dealMoment("2026-12-28|19:00", now))).toBe(true);
     expect(dealLive(deal(), dealMoment("2026-12-29|MORNING", now))).toBe(false);
     expect(dealMoment(null, now)).toBe(now);
+  });
+  it("atendimento por período: vale quando a faixa da promoção cruza a do período", () => {
+    const before = at("2026-12-28T15:00:00");
+    const live = (from: string, to: string, slot: string | null, now = before) => dealLiveFor(deal({ days: [2], from, to }), slot, now);
+    const TUE = "2026-12-29";
+    expect(live("08:00", "11:00", `${TUE}|MORNING`)).toBe(true);
+    expect(live("08:00", "11:00", `${TUE}|EVENING`)).toBe(false);
+    expect(live("08:00", "11:00", `${TUE}|ANY`)).toBe(true);
+    expect(live("13:00", "18:00", `${TUE}|AFTERNOON`)).toBe(true);
+    // acaba quando o outro começa: não cruza
+    expect(live("13:00", "18:00", `${TUE}|EVENING`)).toBe(false);
+    expect(live("10:00", "14:00", `${TUE}|EVENING`)).toBe(false);
+    expect(live("10:00", "14:00", `${TUE}|AFTERNOON`)).toBe(true);
+    // passa da meia-noite
+    expect(live("18:00", "02:00", `${TUE}|EVENING`)).toBe(true);
+    expect(live("18:00", "02:00", `${TUE}|MORNING`)).toBe(false);
+    for (const period of ["MORNING", "AFTERNOON", "EVENING", "ANY"]) {
+      expect(live("00:00", "00:00", `${TUE}|${period}`)).toBe(true);
+      expect(live("00:00", "00:00", `2026-12-30|${period}`)).toBe(false);
+    }
+  });
+  it("período de hoje: conta o período escolhido, só no que ainda resta dele", () => {
+    const live = (from: string, to: string, period: string, time: string) => dealLiveFor(deal({ days: [2], from, to }), `2026-12-29|${period}`, at(`2026-12-29T${time}:00`));
+    expect(live("08:00", "11:00", "EVENING", "09:00")).toBe(false);
+    expect(live("08:00", "11:00", "MORNING", "07:00")).toBe(true);
+    expect(live("13:00", "18:00", "AFTERNOON", "09:00")).toBe(true);
+    expect(live("08:00", "11:00", "MORNING", "11:30")).toBe(false);
+    expect(live("08:00", "11:00", "ANY", "19:00")).toBe(false);
+  });
+  it("hora marcada e pedido sem horário: como sempre", () => {
+    const now = at("2026-12-29T09:00:00");
+    const d = deal({ days: [2], from: "08:00", to: "11:00" });
+    expect(dealLiveFor(d, null, now)).toBe(true);
+    expect(dealLiveFor(d, "2027-01-05|10:00", now)).toBe(true);
+    expect(dealLiveFor(d, "2027-01-05|11:00", now)).toBe(false);
+  });
+  it("hora marcada: a mesma conta do momento, nos dois fusos e de madrugada, sem passar pelo fuso a cada horário", () => {
+    const now = at("2026-12-28T09:00:00");
+    const hours = JSON.stringify({ "1": [["18:00", "02:00"]], "2": [["08:00", "12:00"]] });
+    const deals = [deal(), deal({ from: "18:00", to: "01:00" }), deal({ days: [2], from: "08:00", to: "11:00" }), deal({ days: [], startDay: "2027-01-04", endDay: "2027-01-04" })];
+    const slots = ["2027-01-04", "2027-01-05"].flatMap((day) => ["00:00", "00:59", "01:00", "01:59", "02:00", "08:00", "10:59", "11:00", "18:00", "23:59"].map((t) => `${day}|${t}`));
+    for (const tz of ["America/Sao_Paulo", "America/Campo_Grande"] as const)
+      for (const d of deals) for (const slot of slots) expect([slot, dealLiveFor(d, slot, now, tz, hours)]).toEqual([slot, dealLive(d, dealMoment(slot, now, tz), tz, hours)]);
+    const clock = vi.spyOn(Intl, "DateTimeFormat");
+    for (const slot of slots) dealLiveFor(deals[0], slot, now, undefined, hours);
+    expect(clock).not.toHaveBeenCalled();
+    clock.mockRestore();
   });
   it("próximo dia da promoção", () => {
     expect(nextDealDay(deal(), at("2026-12-28T12:00:00"))).toBe("2026-12-28");

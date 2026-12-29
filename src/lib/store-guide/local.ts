@@ -3,17 +3,22 @@ import type { ChargeMode, ChargeTrade } from "@/lib/charge-mode";
 import { MAX_OPTION_CHOICES } from "@/lib/cart";
 import { packName } from "@/lib/item-check/build";
 import { plain, suggestMode } from "@/lib/item-check/suggest";
+import { daysText } from "@/lib/made-to-order";
 import type { MeasureUnit } from "@/lib/measure";
 import type { ServiceKind } from "@/lib/service-kinds";
 import { centsToInput, money } from "@/lib/format";
 import { normalize } from "@/lib/utils";
 import { TIP_BEFORE_AFTER, askRounds, choiceMax, settle } from "./clean";
-import { makeItem, uniqueItems } from "./item";
-import { MAX_ASK_ROUNDS, MAX_GUIDE_ITEMS, MAX_GUIDE_WORKS } from "./limits";
+import { knownItems, makeItem, uniqueItems, type Known } from "./item";
+import { MAX_ASKS, MAX_ASK_ROUNDS, MAX_GUIDE_ITEMS, MAX_GUIDE_WORKS, MAX_WORK_TEXT } from "./limits";
 import { PIECES, looseIn, moneyFor, moneyIn, ownerOf, readSaid, stem, stems, unrelated, whose, type Per, type Said } from "./said";
-import { LEAD_ADVICE, PRICED_WORKS_ADVICE, STEP_INFO } from "./steps";
-import type { GuideAsk, GuideItem, GuideLead, GuidePlan, GuideStep, GuideStepId, GuideStore, GuideTalk, GuideWork } from "./types";
-import { FORBIDDEN, MEDICINE_OUT, NOT_ALLOWED, TEACHES, isMedicine, isPharmacy, isVehicle, saysVehicles } from "./words";
+import { answerDoubt, helpReply, isChange, lastResort, needsPerson, placeOf, rankTopics, readDoubt } from "./doubt";
+import { answerPlan, editPlan, type EditTools } from "./edit";
+import { shotsFor } from "./shots";
+import { spokenList } from "./spoken";
+import { LEAD_ADVICE, PRICED_WORKS_ADVICE, STEP_INFO, itemsLead, priceMissing } from "./steps";
+import type { GuideAsk, GuideItem, GuideLead, GuidePlan, GuideReply, GuideStep, GuideStepId, GuideStore, GuideTalk, GuideWork } from "./types";
+import { FORBIDDEN, MEDICINE_OUT, NOT_ALLOWED, TEACHES, TO_MINORS, isMedicine, isPharmacy, isVehicle, saysVehicles } from "./words";
 
 /* ==========================================================================
    A sugestão sem IA. Lê a história frase por frase, separa os itens da lista e
@@ -32,7 +37,7 @@ type Draft = {
   qty: boolean;
   price?: { cents: number; confirm: boolean };
   mode?: "from" | "quote";
-  flavors?: { title: string; names: string[]; /** "P 18, M 22 e G 25" */ prices?: Record<string, number> };
+  flavors?: { title: string; names: string[]; /** "P 18, M 22 e G 25" */ prices?: Record<string, number>; /** o preço muda pelo tamanho: o que faltar em `prices` vira pergunta */ each?: true };
   minutes?: number;
   days?: number;
   about: string;
@@ -50,7 +55,7 @@ const NOUN_VERBS: readonly (readonly [string, string])[] = [
   ["desentupo", "desentupimento de"], ["dedetizo", "dedetizacao de"], ["podo", "poda de"], ["decoro|decoramos", "decoracao de"], ["depilo", "depilacao de"], ["imprimo|imprimimos", "impressao de"], ["aplico|aplicamos", "aplicacao de"], ["meco|medimos", "medicao de"], ["passo", "servico de passar"],
 ];
 const PLAIN_VERBS =
-  "vender|faco|fazemos|vendo|vendemos|revendo|revendemos|trabalho com|trabalhamos com|trabalho fazendo|mexo com|produzo|produzimos|ofereco|oferecemos|tenho|temos|monto|montamos|crio|criamos|preparo|preparamos|sirvo|servimos|presto|prestamos|realizo|realizamos|executo|confecciono|confeccionamos|tiro|gravo|dou|damos|mostro|mostramos|(?:quero|queria) (?:mostrar|vender|oferecer|colocar|cadastrar|por|botar)|posso fazer|inclua|inclui|incluir|coloca|coloque|colocar|adiciona|adicione|adicionar|acrescenta|acrescente|acrescentar|bota|poe";
+  "vender|faco|fazemos|vendo|vendemos|revendo|revendemos|trabalho com|trabalhamos com|trabalho fazendo|mexo com|produzo|produzimos|ofereco|oferecemos|tenho|temos|monto|montamos|crio|criamos|preparo|preparamos|sirvo|servimos|presto|prestamos|realizo|realizamos|executo|confecciono|confeccionamos|tiro|gravo|dou|damos|mostro|mostramos|(?:quero|queria) (?:mostrar|vender|oferecer|colocar|cadastrar|por|botar|fazer(?=.*r\\$))|vende|vendem|posso fazer|inclua|inclui|incluir|coloca|coloque|colocar|adiciona|adicione|adicionar|acrescenta|acrescente|acrescentar|bota|poe";
 /** "conserto de pneu" e "corte de cabelo" já são nomes: aí não é verbo */
 const VERB = new RegExp(String.raw`^(?:(${NOUN_VERBS.map(([v]) => v).join("|")})(?! de\b)|(${PLAIN_VERBS}))\b ?`);
 const nounOf = (verb: string) => NOUN_VERBS.find(([v]) => v.split("|").includes(verb))?.[1] ?? "";
@@ -58,12 +63,12 @@ const ANY_VERB = `${NOUN_VERBS.map(([v]) => v).join("|")}|${PLAIN_VERBS}`;
 const HAS_VERB = new RegExp(String.raw`\b(?:${ANY_VERB})\b`);
 
 /** quem diz a profissão e mais nada ganha o serviço mais comum dela */
-const JOBS: readonly { re: RegExp; name: string; kind?: ServiceKind; unit?: MeasureUnit; /** "diária de pedreiro" */ day?: string }[] = [
-  { re: /pintor/, name: "pintura", kind: "install", unit: "m2", day: "pintor" },
-  { re: /pedreiro/, name: "diaria de pedreiro", kind: "install", unit: "diaria", day: "pedreiro" },
+const JOBS: readonly { re: RegExp; name: string; kind?: ServiceKind; unit?: MeasureUnit; /** "diária de pedreiro" */ day?: string; /** trabalho de obra convence pela foto: o que dá para fotografar quando ele só disse a profissão */ shows?: readonly string[] }[] = [
+  { re: /pintor/, name: "pintura", kind: "install", unit: "m2", day: "pintor", shows: ["pintura de parede"] },
+  { re: /pedreiro/, name: "diaria de pedreiro", kind: "install", unit: "diaria", day: "pedreiro", shows: ["reforma de banheiro", "assentamento de piso"] },
   { re: /azulejista/, name: "assentamento de piso", kind: "install", unit: "m2" },
   { re: /jardineir/, name: "servico de jardinagem", kind: "install", day: "jardineiro" },
-  { re: /eletricista/, name: "visita do eletricista", kind: "install", day: "eletricista" },
+  { re: /eletricista/, name: "visita do eletricista", kind: "install", day: "eletricista", shows: ["instalacao eletrica", "quadro de luz"] },
   { re: /encanador/, name: "visita do encanador", kind: "install", day: "encanador" },
   { re: /marceneir/, name: "movel sob medida", kind: "install", day: "marceneiro" },
   { re: /manicure/, name: "manicure", kind: "beauty" },
@@ -86,21 +91,21 @@ const WORKS_WITH: readonly (readonly [RegExp, string])[] = [["jardinagem", "jard
 
 /** o nome acaba aqui: "para festa", "na sexta", "com hora marcada", "leva 40 minutos" */
 const TAIL = new RegExp(
-  String.raw` ?\b(?:por encomenda|sob encomenda|(?:cobrad[oa]s? )?a parte|a partir d[eao]|(?:para|pra)(?! (?:bebe|crianca|cachorro|gato|carro|moto)s?\b)|pro|pros|\d+ (?:pedacos?|fatias|andares)|eu|dou|vejo|so vendo|em(?! (?:pote|tubo|barra|gel|gesso|po|pedaco|fatias?|acrilico|mdf|couro|croche|trico)\b)|n[oa]s?(?! (?:estrada|pote|brasa|palha|chapa|espeto|copo|palito|tesoura|maquina)\b)|(?<!cafe )(?:d[ea] |a |pela )?(?<!cafe da )(?:manha|tarde|noite|madrugada)|(?:de |toda )?(?:segunda|terca|quarta|quinta|sexta|sabado|domingo)s?|\d+ ?(?:h|hs|horas?|min\w*|fotos?|sessoes|aulas)|a combinar|d[oa]s? (?:pp?|m|g|gg|\d+)\b|quando|porque|pois|que|desde|ate|ha \d+|leva|demora|dura|sai|custa|sao|e|muda|varia|depende|conforme|dependendo|sob consulta|com (?:\d+|r|o|a|os|as|um|uma|hora|prazo|vari[oa]s|muit[oa]s?|mensalidade|entrega|frete|preco|desconto|dias|qualidade|carinho|sabor(?:es)?|turmas?)|tambem|todos?|toda|ja|la|aqui|mais barat\w+|a domicilio|por (?!favor)[a-z]+)(?![a-z0-9]).*$| ?(?:r\$|:|=).*$`,
+  String.raw` ?\b(?:por encomenda|sob encomenda|sob orcamento|depois de ver|(?:cobrad[oa]s? )?a parte|a partir d[eao]|(?:para|pra)(?! (?:bebe|crianca|cachorro|gato|carro|moto)s?\b)|pro|pros|\d+ (?:pedacos?|fatias|andares)|eu|dou|vejo|so vendo|em(?! (?:pote|tubo|barra|gel|gesso|po|pedaco|fatias?|acrilico|mdf|couro|croche|trico)\b)|n[oa]s?(?! (?:estrada|pote|brasa|palha|chapa|espeto|copo|palito|tesoura|maquina)\b)|(?<!cafe )(?:d[ea] |a |pela )?(?<!cafe da )(?:manha|tarde|noite|madrugada)|(?:de |toda )?(?:segunda|terca|quarta|quinta|sexta|sabado|domingo)s?|\d+ ?(?:h|hs|horas?|min\w*|fotos?|sessoes|aulas)|a combinar|d[oa]s? (?:pp?|m|g|gg|\d+)\b|quando|porque|pois|que|desde|ate|ha \d+|leva|demora|dura|sai|custa|sao|e|muda|varia|depende|conforme|dependendo|sob consulta|com (?:\d+|r|o|a|os|as|um|uma|hora|prazo|vari[oa]s|muit[oa]s?|mensalidade|entrega|frete|preco|desconto|dias|qualidade|carinho|sabor(?:es)?|turmas?)|tambem|todos?|toda|ja|la|aqui|mais barat\w+|a domicilio|so tem|ne|ai|como|onde|mesmo|esta|estao|estou|voces?|cobra|entreg\w+|nao(?! alcool)|(?<!x-)tudo|por (?!favor)[a-z]+)(?![a-z0-9]).*$| ?(?:r\$|:|=).*$`,
 );
 /** "marmita pequena, média e grande": só o que muda no nome do item de antes */
 const ADJ = /^(?:(?:bem )?(?:pequen[oa]|medi[oa]|grande|gigante|mini|broto|simples|complet[oa]|basic[oa]|premium|inteir[oa]|masculin[oa]|feminin[oa]|infantil|adult[oa]|avuls[oa]|familia|individual|dupl[oa]|tripl[oa]|compost[oa]|curt[oa]|long[oa]|usad[oa]|nov[oa]|seminov[oa]|lata|latinha|garrafa|long neck)s?(?: |$)|\d+ ?(?:ml|gr?|kg|cm|l|litros?)(?: |$))+$/;
 const LAST_ADJ = /(?: (?:pequen[oa]|medi[oa]|grande|gigante|mini|broto|simples|complet[oa]|basic[oa]|premium|inteir[oa]|masculin[oa]|feminin[oa]|infantil|adult[oa]|avuls[oa]|familia|individual|dupl[oa]|tripl[oa]|curt[oa]|long[oa]|usad[oa]|nov[oa]|seminov[oa]|lata|latinha|garrafa|long neck)s?| \d+ ?(?:ml|gr?|kg|cm|l|litros?))+$/;
 
 /** o lugar, e não o que ele vende */
-const PLACE = /^(?:loja|lojinha|hamburgueria|brecho|padaria|lanchonete|barbearia|salao|studio|estudio|mercado|mercadinho|mercearia|restaurante|pizzaria|confeitaria|doceria|oficina|borracharia|acougue|papelaria|farmacia|sorveteria|acaiteria|marcenaria|serralheria|tabacaria|peixaria|perfumaria|distribuidora|bar|cafeteria|floricultura|pet ?shop|escola|escolinha|consultorio|clinica|atelie|garagem|empresa|negocio|boutique|lava ?(?:jato|rapido)|chacara|casa de [a-z]+|deposito)\b(?: de (?!com\b)[a-z]+)?(?: (?:pequen[oa]|feminina|infantil|em casa|aqui))*(?: (?:e|com|de|onde|que))?(?: (?:vendo|faco))? ?/;
+const PLACE = /^(?:loja|lojinha|hamburgueria|brecho|padaria|lanchonete|barbearia|salao|studio|estudio|mercado|mercadinho|mercearia|restaurante|pizzaria|confeitaria|doceria|oficina|borracharia|acougue|papelaria|farmacia|sorveteria|acaiteria|marcenaria|serralheria|tabacaria|peixaria|perfumaria|distribuidora|bar|cafeteria|floricultura|pet ?shop|escola|escolinha|consultorio|clinica|atelie|garagem|empresa|negocio|boutique|lava ?(?:jato|rapido)|chacara|casa de [a-z]+|deposito)\b(?: de (?!com\b)[a-z]+)?(?: (?:pequen[oa]|feminina|infantil|em casa|aqui))*(?: (?:e|com|de|onde|que))?(?: (?:vendo|faco|tem|temos))? ?/;
 
 /** trecho que começa assim fala da loja ou da pessoa, não de um item */
 const NOT_START =
-  /^(?:nao|nunca|sem|cada|todos?|todas?|toda|minha|meu|meus|minhas|nossa|nosso|ele|ela|eles|voce|cliente|clientes|dono|gente|pessoal|obrigad[oa]|oi|ola|bom dia|boa|me|se|so|sou|somos|estou|ando|era|eram|foi|fui|vou|vai|ser|ja|ha|desde|ate|entre|durante|com|em|n[oa]s?|por|para|pra|d[eoa]s?|que|quem|como|onde|quando|qual|quais|quanto|porque|pois|isso|esse|essa|este|esta|aceito|aceitamos|financi\w+|entreg\w+|atend\w+|abr(?:o|e|em|imos)|fech(?:o|a|am|amos|ado)|cobr(?:o|a|amos|ando)|busc(?:o|a|amos)|lev(?:o|a|amos)|retir(?:o|a|ada)|compr(?:o|a|amos)|envi(?:o|a|amos)|mand(?:o|a|amos)|alunos?|garantia|combin\w+|receb\w+|quer(?:o|ia|em|emos)?|gost(?:o|a|amos|aria)|precis\w+|consig\w+|pos(?:so|sivel)|acho|am[ao]|comecei|comec\w+|trabalh\w+|mor(?:o|a|amos|am)|fic(?:a|o|ou|am|amos)|funcion\w+|parcel\w+|atu(?:o|amos)|estud(?:o|ei|ante)|aprend\w+|ajud\w+|sei|deix\w+|tir[ae]\w*|remov\w+|mud(?:a|am|ar|ei|ou|e)|troc(?:a|ar) (?:o|a|os|as)|tudo|nada|algo|alguma?s?|outr\w+|vari[oa]s|muit[oa]s?|pouc[oa]s?|mais|menos|bem(?! casad)|hoje|ontem|agora|sempre|(?:as )?vezes|etc|acompanh\w+|melhor\w*|ingredientes?|custos?|gast\w+|nes?ces+\w+|minim\w+|pedidos? minim\w+|povo|fregues\w*|peg(?:o|a|amos)|peco|peca (?!de\b)|segunda|terca|quarta|quinta|sexta|sabado|domingo|feriados?|perto|longe|aqui|la)\b/;
+  /^(?:nao|nunca|ninguem|voces|estou|esta|faz|tem que|taxas?|moc[oa]|cheg(?:o|ou)|cancel\w+|perdi|apag\w+|esquec\w+|aparec\w+|cobra|sem|cade|precos?|valor(?:es)?|orcamentos?|cada|todos?|todas?|toda|minha|meu|meus|minhas|nossa|nosso|ele|ela|eles|voce|cliente|clientes|dono|gente|pessoal|obrigad[oa]|oi|ola|bom dia|boa|me|se|so|sou|somos|estou|ando|era|eram|foi|fui|vou|vai|ser|ja|ha|desde|ate|entre|durante|com|em|n[oa]s?|por|para|pra|d[eoa]s?|que|quem|como|onde|quando|qual|quais|quanto|porque|pois|isso|esse|essa|este|esta|aceito|aceitamos|financi\w+|entreg\w+|atend\w+|abr(?:o|e|em|imos)|fech(?:o|a|am|amos|ado)|cobr(?:o|a|amos|ando)|busc(?:o|a|amos)|lev(?:o|a|amos)|retir(?:o|a|ada)|compr(?:o|a|amos)|envi(?:o|a|amos)|mand(?:o|a|amos)|alunos?|garantia|combin\w+|receb\w+|quer(?:o|ia|em|emos)?|gost(?:o|a|amos|aria)|precis\w+|consig\w+|pos(?:so|sivel)|acho|am[ao]|comecei|comec\w+|trabalh\w+|mor(?:o|a|amos|am)|fic(?:a|o|ou|am|amos)|funcion\w+|parcel\w+|atu(?:o|amos)|estud(?:o|ei|ante)|aprend\w+|ajud\w+|sei|deix\w+|tir[ae]\w*|remov\w+|mud(?:a|am|ar|ei|ou|e)|troc(?:a|ar) (?:o|a|os|as)|tudo|nada|algo|alguma?s?|outr\w+|vari[oa]s|muit[oa]s?|pouc[oa]s?|mais|menos|bem(?! casad)|hoje|ontem|agora|sempre|(?:as )?vezes|etc|acompanh\w+|melhor\w*|ingredientes?|custos?|gast\w+|nes?ces+\w+|minim\w+|pedidos? minim\w+|povo|fregues\w*|peg(?:o|a|amos)|peco|peca (?!de\b)|segunda|terca|quarta|quinta|sexta|sabado|domingo|feriados?|perto|longe|aqui|la)\b/;
 /** palavra que sozinha não é item: ocasião, pessoa, pagamento, lugar, conversa */
 const NOT_ITEM = new Set(
-  "festa festas aniversario aniversarios evento eventos casamentos empresa empresas escola escolas noiva noivas madrinha madrinhas crianca criancas cliente clientes familia amigos lojas loja casa casas cidade regiao bairro centro rua praca escritorio consultorio obra tarde noite manha dia semana mes ano anos hora horas minutos pix cartao dinheiro credito debito boleto troca qualidade carinho amor preco precos valor valores orcamento prazo experiencia ajuda produto produtos item itens coisa coisas servico servicos trabalho trabalhos pronta prontos encomenda encomendas delivery entrega retirada promocao desconto unidade unidades quantidade quantidades tamanho tamanhos cor cores sabor sabores opcao opcoes modelo modelos estampa tema online presencial treino redes sociais tudo nada sexta sabado domingo segunda feira mae pai avo filha filho marido esposa funcionarios gente carro carros moto motos caminhao caminhonete meio litro quilo kg cento duzia estoque cardapio movimento agendamento pequeno medio porte turma mensalidade matricula foto fotos atendimento domicilio zap whatsapp telefone link instagram pagina conta aplicativo app".split(" "),
+  "festa festas aniversario aniversarios evento eventos casamentos empresa empresas escola escolas noiva noivas madrinha madrinhas crianca criancas cliente clientes familia amigos lojas loja casa casas cidade regiao bairro centro rua praca escritorio consultorio obra tarde noite manha dia semana mes ano anos hora horas minutos pix cartao dinheiro credito debito boleto troca qualidade carinho amor preco precos valor valores orcamento prazo experiencia ajuda produto produtos item itens coisa coisas servico servicos trabalho trabalhos pronta prontos encomenda encomendas delivery entrega retirada promocao desconto unidade unidades quantidade quantidades tamanho tamanhos cor cores sabor sabores opcao opcoes modelo modelos estampa tema online presencial treino redes sociais tudo nada sexta sabado domingo segunda feira mae pai avo filha filho marido esposa funcionarios gente carro carros moto motos caminhao caminhonete meio litro quilo kg cento duzia estoque cardapio movimento agendamento pequeno medio porte turma mensalidade matricula foto fotos atendimento domicilio zap whatsapp telefone link instagram pagina conta aplicativo app tem caro barato preto preta branco branca azul verde vermelho vermelha amarelo amarela cinza marrom bege roxo roxa pedido pedidos resto".split(" "),
 );
 const SMALL_WORD = /^(?:de|da|do|das|dos|e|a|o|as|os|com|sem|para|pra|em|na|no|por|ao)$/;
 /** conjugado: "atende", "fazendo", "fizemos" */
@@ -145,16 +150,23 @@ function factsOf(part: string): Facts {
 }
 const hasFacts = (f: Facts) => Boolean(f.unit || f.packs.length || f.qty || f.cents || f.mode || f.minutes || f.days);
 
+/** "churrasco para festa": o preço muda com o número de pessoas, então o evento fica no nome e o item vai por orçamento */
+const CATERING = /\b(churrasco|almoco|jantar|feijoada|costelada|paella|coquetel|comida) (?:para|pra|pro|em|de) (festa|evento|casamento|aniversario|noivado|formatura|confraternizacao)s?\b/;
 /** Tira do trecho o que não é nome; "" = não sobrou nome */
 function nameOf(part: string): string {
+  const party = /r\$/.test(part) ? null : part.match(CATERING);
+  if (party) return `${party[1]} para ${party[2]}`;
   let p = ` ${part} `;
   // "12 a fatia de bolo": o nome vem depois do preço
   if (/^ (?:por |a |custa )?r\$/.test(p)) p = p.replace(/^ (?:por |a |custa )?r\$ \d+,\d{2}/, " ");
   p = p
-    .replace(/ (?:por |a |o |cada |no |na |\/ ?)?(?:kg|kilo|quilo|m2|metros? quadrados?|unidade|cento|meio cento|duzia|meia duzia)(?= *$)/, " ")
+    .replace(/(?<!\d) (?:por |a |o |cada |no |na |\/ ?)?(?:kg|kilo|quilo|m2|metros? quadrados?|unidade|cento|meio cento|duzia|meia duzia)(?= *$)/, " ")
     .replace(/^ (?:(?:o |a |por )?(?:meio cento|cento|centena|meia duzia|duzia|quilo|kg|litro|metro)s?) (?:d[eoa]s? )?/, " ")
-    .replace(/^ (?:\d+ (?:unidades? )?(?:de )?)/, " ")
+    // em "500 ml r$ 18,00" o número é do tamanho
+    .replace(/^ (?!\d+ (?:ml|kg|gr?|cm|l|litros?)(?: r\$| ?$))(?:\d+ (?:unidades? )?(?:de )?)/, " ")
     .replace(TAIL, " ")
+    // "bolo confeitado o quilo 75": a medida ficou no fim depois que o preço saiu
+    .replace(/ (?:por|a|o|cada|no|na) (?:kg|kilo|quilo|m2|metro quadrado|unidade|cento|duzia) *$| (?:meio cento|cento|meia duzia|duzia) *$/, " ")
     .trim();
   p = p.replace(/^(?:(?:a|o|as|os|um|uma|uns|umas|e|tambem|ate)(?= |$) ?)+/, "").trim();
   return p.replace(/(?: (?:de|da|do|das|dos|e|a|o|as|os|com|para|por|em|na|no|so|sob|cada|\/))+$/, "").replace(/[^a-z0-9)+]+$/, "");
@@ -163,9 +175,9 @@ function nameOf(part: string): string {
 /** `verbal`: o verbo já diz o que é ("fotografo" + "aniversário") */
 function isName(p: string, verbal = false): boolean {
   const words = p.split(" ");
-  if (p.length < 2 || p.length > 60 || words.length > 7 || NOT_START.test(p) || !/[a-z]{2}/.test(p) || /r\$|\d{3}(?! ?(?:ml|gr?|cm|mm|btus?|w|litros?|folhas|paginas)\b)/.test(p) || (p.replace(/\b\dx\d\b/, "").match(/\d+/g) ?? []).length > 1 || /\bmil (?:itens|produtos)|\bitens$/.test(p) || /\b(?:gratis|gratuit[oa]|inclus[oa])\b/.test(p) || /^(?:loja|lojinha|deposito|comercio)\b/.test(p) || (!verbal && PLACE.exec(p)?.[0].trim() === p)) return false;
+  if (p.length < 2 || p.length > 60 || words.length > 7 || NOT_START.test(p) || !/[a-z]{2}/.test(p) || /r\$|(?<![_\d])\d{3}(?! ?(?:ml|gr?|cm|mm|btus?|w|litros?|folhas|paginas)\b)/.test(p) || (p.replace(/\b\dx\d\b/, "").match(/\d+/g) ?? []).length > 1 || /\bmil (?:itens|produtos)|\bitens$/.test(p) || /\b(?:gratis|gratuit[oa]|inclus[oa])\b/.test(p) || /^(?:loja|lojinha|deposito|comercio|foto d[ao])\b/.test(p) || (!verbal && PLACE.exec(p)?.[0].trim() === p)) return false;
   const main = words.filter((w) => !SMALL_WORD.test(w) && !/^\d/.test(w));
-  return main.length > 0 && (verbal || /^fotos? de /.test(p) || !main.every((w) => NOT_ITEM.has(w))) && !VERBISH.test(words[0]) && main.every((w) => w.length < 4 || /[aeiouy]/.test(w)) && !/^(?:fotos?|trabalhos?) d[eoa]s? (?:trabalhos?|servicos?)/.test(p);
+  return main.length > 0 && (verbal || /^fotos? de /.test(p) || !main.every((w) => NOT_ITEM.has(w))) && !VERBISH.test(words[0]) && main.every((w) => w.length < 4 || /[aeiouy]|_\d/.test(w)) && !/^(?:fotos?|trabalhos?) d[eoa]s? (?:trabalhos?|servicos?)/.test(p);
 }
 
 const COUNT_LIST = new RegExp(String.raw`\b\d{1,5}(?:, \d{1,5})*(?: e \d{1,5})?(?= ?${PIECES}\b)`, "g");
@@ -188,15 +200,17 @@ const GAP_VERBS = new RegExp(String.raw`(?<=[a-z]{2}) (?=(?:${NOUN_VERBS.map(([v
 function priceList(text: string): string {
   // o preço é de mil tijolos, e não de um
   const chunk = text.replace(/^( ?(?:(?:vendo|tenho|temos) )?)([a-z][a-z ]*) (r\$ \d+,\d{2}) (?:o|por) milheiro\b/, "$1milheiro de $2 $3");
-  const written = [...chunk.matchAll(/r\$ \d+,\d{2}(?: (?:o|a|por|no) (?:kg|kilo|quilo|metros? quadrados?|metro|m2|litro|cento|duzia|unidade|dia|hora)\b| cada\b)?/g)].map((m) => ({ at: m.index, end: m.index + m[0].length, text: m[0] }));
+  const written = [...chunk.matchAll(/r\$ \d+,\d{2}(?: (?:o|a|por|no) (?:kg|kilo|quilo|metros? quadrados?|metro|m2|litro|cento|duzia|unidade|dia|hora|saco|fardo|caixa|pacote|balde|rolo|par|peca|porcao|fatia|garrafa|copo|prato|viagem|milheiro)\b| cada\b)?/g)].map((m) => ({ at: m.index, end: m.index + m[0].length, text: m[0] }));
   const loose = looseIn(chunk).map((m) => ({ at: m.at, end: m.end, text: `r$ ${centsToInput(m.cents)}~` }));
-  if (!written.length || written.length + loose.length < 2) return chunk;
+  // sem nenhum preço certo, dois números seguidos já parecem uma lista: a loja confirma cada um
+  if (written.length + loose.length < 2) return chunk;
   let out = "";
   let last = 0;
   for (const m of [...written, ...loose].sort((a, b) => a.at - b.at)) {
     const next = /^ ([a-z]+)/.exec(chunk.slice(m.end))?.[1];
     // "cento 75 coxinha risoles": o que vem depois é o que tem no cento
-    const gap = next && !/\b(?:cento|duzia)$/.test(chunk.slice(0, m.at).trim()) && !SMALL_WORD.test(next) && !/^(?:ou|cada|ate|leva\w*|demora\w*|dura\w*|mais|mas|porem|tambem|reais|so|cento|meio|duzia|pelo|pela|sai|que)$/.test(next);
+    // "corte 35 barba 25 os dois 50"
+    const gap = /^ (?:os|as) (?:dois|duas)\b/.test(chunk.slice(m.end)) || (next && !/\b(?:cento|duzia)$/.test(chunk.slice(0, m.at).trim()) && !SMALL_WORD.test(next) && !/^(?:ou|cada|ate|leva\w*|demora\w*|dura\w*|mais|mas|porem|tambem|reais|so|cento|meio|duzia|pelo|pela|sai|que|porcao|porcoes|quinzenal|semanal|mensal)$/.test(next));
     out += chunk.slice(last, m.at) + m.text + (gap ? "," : "");
     last = m.end;
   }
@@ -206,11 +220,28 @@ function priceList(text: string): string {
 const FREQUENCY = /,? ?\b(?:\d{1,2} ?x|(?:\d{1,2}|uma|duas|tres|quatro|cinco) (?:vez(?:es)?|dias?|aulas?)) (?:por|na|a|em cada) semana\b/g;
 /** o valor do mês, dito de qualquer jeito */
 const MONTHLY = /\bmensalidade|\bmensa(?:l|is)\b|\b(?:por|ao|cada) mes\b|\/ ?mes\b/;
+const WE: Record<string, string> = { faz: "faco", vende: "vendo", tem: "tenho", trabalha: "trabalho", conserta: "conserto", instala: "instalo" };
 function tidyText(text: string, taste: boolean): string {
   const party = /fotograf|film[oa]|festa|decor|vestido|convite|buffet/.test(text);
   return text
+    // "meu produto é bolo caseiro"
+    .replace(/\bmeus? (?:produtos?|servicos?|trabalhos?|negocio|forte) (?:principa(?:l|is) )?(?:=|e|sao) /g, "vendo ")
+    // quem dita fala com alguém, conta há quanto tempo e como entrega: nada disso é item
+    .replace(/(^|[\n,.] ?)(?:o )?(?:moc[oa]|amig[oa]|querid[oa])\b,? ?/g, "$1")
+    .replace(/,? ?\b(?:faz|ha) (?:uns |mais de |quase )?\d+ (?:anos?|meses|mes)\b/g, ", ")
+    .replace(/ (?:entrego em casa|levo e trago|busco e (?:levo|entrego)|levo e busco)\b(?! (?:por |a |= )?r\$)/g, ", ")
+    .replace(/ ne\b(?: ai\b)?|(?<=[a-z]) ai (?=(?:o|a|eu|os|as)\b)/g, ", ")
+    .replace(/\btem (?:dias?|vez|vezes|horas?) que\b/g, " ")
+    .replace(/(^|[\n,.;] ?|\be )(?:a gente|nos) (faz|vende|tem|trabalha|conserta|instala)\b/g, (_x, start: string, verb: string) => `${start}${WE[verb]}`)
+    .replace(/(^|\n)cheg(?:o|ou) (?:(?:roupas?|mercadorias?|novidades?|produtos?|colecao)(?: nov[oa]s?)? ?)?(?=[a-z].*r\$)/g, "$1vendo ")
+    .replace(/(^|\n)atendo (?=(?:consultas?|sessao|avaliacao)\b)/g, "$1faco ")
+    // "pastel r$ 8 sabores queijo e carne" é outro trecho. "12 sabores ninho e morango" pode ser o preço ou a conta: a tela pergunta
+    .replace(/(,\d{2}|(?<!,) \d{1,3}) (?=(?:sabores|recheios) (?!(?:de|do|da|por|e|a|na|no|diferentes|variados)\b)[a-z])/g, (_x, n: string) => (n.startsWith(",") ? `${n}, ` : ", "))
+    .replace(/\bporte (?=(?:pequen|medi|grande))/g, "")
+    .replace(/\b(?:estou|ando) (vend|faz)endo\b/g, (_x, verb: string) => (verb === "vend" ? "vendo" : "faco"))
+    .replace(/\b\d{1,2} (?:tamanhos|tipos|modelos) de (?=[a-z])/g, "")
     // sinais que a leitura usa por dentro
-    .replace(/[#~_]/g, " ")
+    .replace(/[#~]|_(?!\d)|(?<![a-z])_/g, " ")
     .replace(/(^|\n)(?:(?:oi+|ola|opa|bom dia|boa tarde|boa noite|tudo bem|pessoal|gente)\b[ ,.!?]*)+/g, "$1")
     .replace(/\bk{2,}\b|\b(?:rs)+\b|\b(?:ha){2,}\b/g, " ")
     .replace(/\b(?:minha|meu) (?:esposa|marido|mae|pai|filh[oa]|irma|irmao|sogra|soci[oa]) (?:faz|vende) /g, "faco ")
@@ -223,6 +254,7 @@ function tidyText(text: string, taste: boolean): string {
     .replace(/\b(escolh(?:e|em|er) [oa]s? [a-z]+)(?:(?:,| e) [oa]s? [a-z]+)+/g, "$1")
     .replace(/ tambem (?=r\$)/g, " ")
     // serviço que se diz junto: um item só
+    .replace(/\bbanho e tosa (?=(?:pequen|medi|grande))/g, "banho_e_tosa ")
     .replace(/\bpes? e maos?\b/g, (x) => x.replace(/ /g, "_"))
     .replace(/(?<!\b(?:ha|tenho|faz|com|de|tem|a|e|\d) )\b15 anos\b(?! d[ea])/g, (x) => (party ? "_15_anos" : x));
 }
@@ -234,6 +266,48 @@ const SIZE_PRICES = /(?:\b(?:pp|p|m|g|gg|xg) r\$ \d+,\d{2}(?:, | e )?){2,}/;
 function sizePrices(t: string): Draft["flavors"] | undefined {
   const all = [...(SIZE_PRICES.exec(t)?.[0] ?? "").matchAll(/([a-z]+) r\$ (\d+),(\d{2})/g)];
   return all.length ? { title: "Tamanho", names: all.map((m) => m[1].toUpperCase()), prices: Object.fromEntries(all.map((m) => [m[1].toUpperCase(), Number(m[2]) * 100 + Number(m[3])])) } : undefined;
+}
+/** "marmita P, M e G": os tamanhos sem preço. Com um preço só no fim, pode ser o de todos ou o do G: na comida, só vale sem preço */
+const SIZE_LIST = /(?<=[a-z]{3}) (?:pp|p|m|g|gg|xg)(?:(?:, | e |, e |\/| )(?:pp|p|m|g|gg|xg)\b)+(?! (?:r\$|a\b|ao\b|ate\b|por\b))/;
+/** o mesmo produto em outro tamanho. "Feminino", "usado" e "completa" são outro item */
+const SIZE_NAME = /(?: (?:pequen[oa]s?|medi[oa]s?|grandes?|gigantes?|mini|broto|familia|curt[oa]s?|long[oa]s?|\d+(?:,\d)? ?(?:ml|gr?|kg|cm|l|litros?)))+$/;
+type PriceOf = (d: Draft) => { cents: number } | undefined;
+/** "Marmita pequena", "Marmita média" e "Marmita grande" são uma marmita, com o preço de cada tamanho. Com sabores ou contas diferentes, ficam separadas: o item tem uma lista de escolha só */
+function joinSizes(drafts: readonly Draft[], priceOf: PriceOf): Draft[] {
+  const parts = (d: Draft) => {
+    const size = SIZE_NAME.exec(d.name)?.[0] ?? "";
+    const base = d.name.slice(0, d.name.length - size.length);
+    // "açaí de 300 ml" é tamanho; "fotos de família" não
+    return size && base && (!/ d[eoa]s?$/.test(base) || /^ \d/.test(size)) ? { base: base.replace(/ d[eoa]s?$/, ""), size: size.trim() } : null;
+  };
+  const out: Draft[] = [];
+  const used = new Set<Draft>();
+  for (const d of drafts) {
+    if (used.has(d)) continue;
+    const mine = parts(d);
+    const all = mine ? drafts.filter((x) => parts(x)?.base === mine.base) : [];
+    const plainOne = mine && drafts.find((x) => x.name === mine.base);
+    const fits = all.length > 1 && all.length <= MAX_OPTION_CHOICES && all.every((x) => !x.flavors && !x.unit && !x.packs.length && !x.qty && x.mode !== "quote") && !(plainOne && (plainOne.price || plainOne.unit || plainOne.packs.length || plainOne.flavors));
+    if (!fits) {
+      out.push(d);
+      continue;
+    }
+    const names = all.map((x) => parts(x)!.size);
+    const most = (list: (number | undefined)[]) => Math.max(0, ...list.map((n) => n ?? 0)) || undefined;
+    all.forEach((x) => used.add(x));
+    out.push({
+      ...d,
+      name: mine!.base,
+      about: all.map((x) => x.about).join(""),
+      price: undefined,
+      mode: all.some((x) => x.mode === "from") ? "from" : undefined,
+      minutes: most(all.map((x) => x.minutes)),
+      days: most(all.map((x) => x.days)),
+      flavors: { title: "Tamanho", names, prices: Object.fromEntries(all.flatMap((x, n) => (priceOf(x) ? [[names[n], priceOf(x)!.cents]] : []))), each: true },
+    });
+  }
+  // "vendo marmita. Marmita pequena e grande": o nome sozinho já está no item
+  return out.filter((d) => !out.some((x) => x !== d && x.flavors?.each && x.name === d.name));
 }
 /** o que se diz em volta de um preço, sem falar de outro item */
 const PRICE_WORD = /^(?:cobr\w+|saem?|saindo|cust\w+|fica[mr]?|val\w+|preco\w*|part\w+|cada|unidade\w*|quilos?|kilos?|metros?|quadrad\w+|litros?|cento|duzia|meia|diarias?|hora\w*|aulas?|sess\w+|visitas?|servico\w*|minutos?|dias?|semanas?|leva\w*|demor\w+|dura\w*|prazo|mais|menos|so|apenas|somente|tudo|todos?|todas?|normal\w*|geral\w*|quase|cerca|media|mult\w+|comeca\w*|minim\w+|pessoas?|cliente|material|incluso|inclusa|cabelo|casa|vista|avista|cartao|dinheiro|encomend\w+|anteced\w+|reais|real)$/;
@@ -254,9 +328,9 @@ const VEHICLE_WORD = "carros?|motos?|caminhao|caminhoes|caminhonetes?|camionetes
 
 /* ------------------------------ ler a história ------------------------------ */
 
-type Story = { drafts: Draft[]; /** trabalhos para mostrar, sem preço */ shown: string[]; course: boolean; forbidden: boolean; medicine: boolean; kind: ServiceKind | null };
+type Story = { drafts: Draft[]; /** trabalhos para mostrar, sem preço */ shown: string[]; course: boolean; forbidden: boolean; medicine: boolean; kind: ServiceKind | null; /** o que o ofício dela mostra em foto (JOBS) */ shows?: readonly string[] };
 
-function readStory(text: string, taste: boolean, serves: boolean): Story {
+function readStory(text: string, { taste, serves, grid }: { /** comida e doce */ taste: boolean; serves: boolean; /** loja de roupa */ grid: boolean }): Story {
   const out: Story = { drafts: [], shown: [], course: false, forbidden: false, medicine: false, kind: null };
   const washes = /\blava ?(?:rapido|jato)\b/.test(text);
   let job: (typeof JOBS)[number] | undefined;
@@ -279,14 +353,21 @@ function readStory(text: string, taste: boolean, serves: boolean): Story {
       .trim();
     // "corto grama podo arvore limpo terreno"
     if (VERB.exec(s)?.[1]) s = s.replace(GAP_VERBS, ", ");
+    s = spokenList(s, Boolean(VERB.exec(s)?.[1]));
     // "sou serralheiro faço portão", "psicóloga atendo online"
     s = s.replace(/^((?:(?:sou|somos) )?([a-z]+)) (?=[a-z])/, (x: string, all: string, word: string) => (all !== word || JOBS.some((j) => j.re.test(word)) ? (new RegExp(`^(?:${ANY_VERB}|atendo)\\b`).test(s.slice(x.length)) ? `${all}, ` : x) : x));
     s = s.replace(new RegExp(`^((?:sou|somos) [^,]*[a-z]{2}) (?=(?:${ANY_VERB})\\b)`), (x: string, all: string) => (/ (?:e|mas|tambem)$|,/.test(all) ? x : `${all}, `));
     s = s.replace(/^([a-z]+) (?=(?:consulta|retorno|sessao|avaliacao|visita|corte)\b)/, (x: string, word: string) => (JOBS.some((j) => j.re.test(word)) ? `${word}, ` : x));
     if (taste) s = s.replace(PRICE_THEN_FLAVORS, "$1, sabores $2");
     s = s.split(/(,(?!\d))/).map(priceList).join("").replace(/,+(?=,)/g, "");
-    const sized = sizePrices(s);
+    let sized = sizePrices(s);
     if (sized) s = s.replace(SIZE_PRICES, "#, ").replace(/, $/, "");
+    const letters = sized ? undefined : SIZE_LIST.exec(s)?.[0];
+    if (letters) {
+      // roupa costuma ter um preço só para a grade
+      sized = { title: "Tamanho", names: [...new Set(letters.match(/[a-z]+/g)!.filter((x) => x !== "e").map((x) => x.toUpperCase()))], ...(grid ? {} : { each: true }) };
+      s = s.replace(letters, " #");
+    }
     if (!s) return;
     // "quero mostrar casas prontas", "já fiz formatura": é foto do que já fez, e não item
     const past = SHOWN.exec(s);
@@ -368,7 +449,7 @@ function readStory(text: string, taste: boolean, serves: boolean): Story {
       // "Papelaria com xerox": o lugar não é o item
       if (i === 0) p = p.replace(/^[a-z ]+? com /, (x) => (PLACE.exec(x.slice(0, -5))?.[0].trim() === x.slice(0, -5) ? "" : x));
       const soft = p.includes("~");
-      p = p.replace(/~/g, "").replace(WHEN_START, "").replace(WEEKDAY_START, "").replace(/^(?:n[oa] (?:minha )?loja )?(?:tem|temos|tenho|rola|sai) (?=.*r\$)/, "vendo ");
+      p = p.replace(/~/g, "").replace(WHEN_START, "").replace(WEEKDAY_START, "").replace(/^(?:n[oa] (?:minha )?loja )?(?:tem|temos|tenho|rola|sai) (?=.*r\$)|^tem (?!que\b|como\b|jeito\b|dias?\b)/, "vendo ");
       if (i === 0 && sentence === 0) p = p.replace(/^(?:acougue|peixaria|padaria|lanchonete|restaurante|barbearia|salao|hamburgueria|confeitaria|pizzaria|mercadinho|mercearia|borracharia|farmacia|oficina|papelaria|tabacaria|marcenaria|sorveteria|floricultura|pet ?shop|sapataria|otica|brecho) (?!d[eoa]s?\b|com\b|e\b)/, "");
       const priced = p.includes("#") ? sized : undefined;
       p = p.replace(/ ?#/, "").trim();
@@ -382,7 +463,7 @@ function readStory(text: string, taste: boolean, serves: boolean): Story {
         continue;
       }
       if (out.course && /^(?:material|apostilas?|livros?|uniforme)\b/.test(p)) continue;
-      if (FORBIDDEN.test(p)) {
+      if (FORBIDDEN.test(p) || TO_MINORS.test(p)) {
         out.forbidden = true;
         // "vendo cigarro, vape e isqueiro": o verbo continua valendo para o resto
         prefix = [""];
@@ -548,6 +629,8 @@ function readStory(text: string, taste: boolean, serves: boolean): Story {
         attach([last], f, p, soft);
         continue;
       }
+      // "roupa feminina e infantil": sozinha e sem preço, é para quem, e não o quê
+      if (!last && !verbNow && ADJ.test(name) && !hasFacts(f)) continue;
       /* "projeto de casa e de reforma" */
       if (last && !verbNow && /^d[eoa] [a-z]/.test(name) && last.name.includes(" de ") && isName(name.replace(/^d[eoa] /, ""))) {
         last = add(`${last.name.slice(0, last.name.indexOf(" de "))} ${name}`);
@@ -568,7 +651,7 @@ function readStory(text: string, taste: boolean, serves: boolean): Story {
         const sibling: Draft | null = last;
         const priceless = and && !verbNow && sibling !== null && sibling.sentence === sentence && !sibling.price && !sibling.packs.length && !sibling.unit;
         for (const h of prefix) {
-          const full = h && !name.startsWith(h.split(" ")[0]) && !(/^(?:fotos|video) /.test(h) && /^(?:ensaio|album|book|fotos?|video|filmagem)\b/.test(name)) && !/^(?:barra|ajuste|polimento|pintura|reforma|visita)\b/.test(name) ? `${h} ${name}` : name;
+          const full = h && !name.startsWith(h.split(" ")[0]) && !(/^(?:fotos|video) /.test(h) && /^(?:ensaio|album|book|fotos?|video|filmagem)\b/.test(name)) && !/^(?:barra|ajuste|balanceamento|alinhamento|geometria|revisao|limpeza|lavagem|polimento|pintura|reforma|visita)\b/.test(name) ? `${h} ${name}` : name;
           last = add(full);
           attach([last], f, p, priceless || soft);
           if (priced) last.flavors ??= priced;
@@ -610,6 +693,7 @@ function readStory(text: string, taste: boolean, serves: boolean): Story {
     // "Sou pintor e cobro por m²": o que veio da profissão agora é um item de verdade
     for (const d of here) if (d.guess && (d.unit || d.price)) d.guess = false;
   });
+  out.shows = job?.shows;
   for (const d of out.drafts)
     if (d.price && !d.unit && !d.packs.length && BY_KILO.test(d.name) && out.drafts.some((x) => x.sentence === d.sentence && x.unit === "kg" && !x.price?.confirm && BY_KILO.test(x.name))) [d.unit, d.price] = ["kg", { cents: d.price.cents, confirm: true }];
   const sure = out.drafts.filter((d) => !d.guess);
@@ -637,7 +721,7 @@ function speller(raw: string) {
   }
   // palavra comum de vitrine: a loja quase sempre digita sem acento
   const common = new Map("pão pães mão mãos pé pés médio média caminhão caminhões água ração feijão açaí acém narguilé essência prestígio maracujá limão mamão melão filé linguiça árvore aniversário decoração elástica francês moída tilápia pressão injeção instalação manutenção maçã café chá calça calçado tênis sandália crochê tricô óleo farmácia cílios depilação hidratação higienização vidraçaria portão elétrica hidráulica".split(" ").map((w) => [plain(w), w]));
-  const extra: Record<string, string> = { instalacao: "instalação", diaria: "diária", video: "vídeo", servico: "serviço", movel: "móvel", mecanico: "mecânico", sessoes: "sessões", sessao: "sessão", aplicacao: "aplicação", medicao: "medição" };
+  const extra: Record<string, string> = { instalacao: "instalação", diaria: "diária", video: "vídeo", servico: "serviço", movel: "móvel", mecanico: "mecânico", mes: "mês", sessoes: "sessões", sessao: "sessão", aplicacao: "aplicação", medicao: "medição" };
   return (name: string) => {
     const s = name.replace(/[a-z0-9]+/g, (w) => common.get(w) ?? words.get(w) ?? extra[w] ?? w).replace(/_/g, " ").replace(/ +/g, " ").trim().replace(/ (?:pp|p|m|g|gg|xg)$/, (x) => x.toUpperCase());
     return s.charAt(0).toLocaleUpperCase("pt-BR") + s.slice(1);
@@ -657,7 +741,7 @@ function itemsAdvice(items: readonly GuideItem[]): string {
     quote && `${quote.name} muda de um pedido para outro: o cliente conta o que quer e você manda o preço.`,
     from && `Em ${from.name}, mostre o menor valor, para o cliente saber de onde parte.`,
   ].filter(Boolean).slice(0, 2);
-  return tips.length ? `${tips.join(" ")} Confira, complete o preço que falta e coloque na loja.` : LEAD_ADVICE.items;
+  return tips.length ? `${tips.join(" ")} Confira${priceMissing(items) ? ", complete o preço que falta" : ""} e coloque na loja.` : itemsLead(items);
 }
 
 /** trabalho que a foto vende melhor que a lista de preços */
@@ -666,6 +750,20 @@ const BEFORE_AFTER = /\b(reformas?|pinturas?|texturas?|funilaria|polimento|limpe
 const MANY = /\b(?:muit[oa]s|centenas de|milhares de|mais de (?:r\$ )?\d{3,}[\d.,]*|\d{3,}) (?:\w+ ){0,2}(?:produtos|itens|pecas|modelos|variedades)\b|\bmil(?:hares)? (?:de )?(?:produtos|itens)\b/;
 
 const TIP_PHOTOS = "Escolha de 3 a 8 fotos nítidas de um trabalho que você gostou.";
+const andList = (names: readonly string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} e ${names.at(-1)}` : (names[0] ?? ""));
+/** A ideia de trabalho. A legenda só repete o que a pessoa contou do item: prazo, tempo e opções; sem nada disso, fica em branco */
+function workOf(name: string, health: boolean, item?: GuideItem): GuideWork {
+  const both = !health && BEFORE_AFTER.test(plain(name));
+  const picks = item?.fix.flavors?.items.map((x) => x.name) ?? [];
+  const told = item && [
+    item.leadDays && `Feito por encomenda, com ${daysText(item.leadDays)} de antecedência.`,
+    picks.length > 1 && `${item.fix.flavors!.title === "Sabor" ? "Sabores" : item.fix.flavors!.title === "Tamanho" ? "Tamanhos" : "Opções"}: ${andList(picks)}.`,
+    item.minutes && `Leva cerca de ${item.minutes} minutos.`,
+  ].filter(Boolean).join(" ");
+  const text = told ? `${name}. ${told}` : "";
+  return { title: name.slice(0, 60), kind: both ? "BEFORE_AFTER" : "GALLERY", tip: both ? TIP_BEFORE_AFTER : TIP_PHOTOS, shots: shotsFor(name, { both, health }), text: text.length <= MAX_WORK_TEXT ? text : "" };
+}
+
 /** Dinheiro que a loja escreveu e não coube em item nenhum: melhor avisar do que sumir com ele. Entrega, mínimo, mensalidade e faixa não são de item */
 const NOT_LOST = /\b(?:mensalidade|matriculas?|por mes|turmas?|adiciona\w+|acrescimo|borda|mais r\$|cento e|ignor\w+|tir[ae]r?|remov\w+|nao (?:faco|vendo|quero|tenho)|era|antes|promoc\w+|\d+ ?x (?:de )?r?|vezes|r\$ [\d,]+ (?:a|ate) r\$|(?:de|entre) (?:r\$ )?[\d,]+ (?:a|ate|e) (?:r\$ )?\d)/;
 function lostPrices(said: Said, items: readonly GuideItem[], gone: readonly (readonly string[])[]): string {
@@ -677,6 +775,34 @@ function lostPrices(said: Said, items: readonly GuideItem[], gone: readonly (rea
   if (!values.length || values.length > 3) return values.length ? "Alguns preços ficaram de fora. Escreva em “Mudar alguma coisa” de que item eles são." : "";
   return `Não achei o lugar de ${values.map((v) => money(v)).join(" e de ")}. Escreva em “Mudar alguma coisa” de que item é.`;
 }
+
+/** "Marmita fitness, 300 por mês": o app não cobra todo mês. O que serve é o pacote com as unidades do mês, e só a pessoa sabe quantas são */
+type Monthly = { draft: Draft; cents: number; ask?: GuideAsk; /** respondeu, mas sem número: fica o valor do mês, para conferir */ whole?: boolean };
+function monthlyOf(drafts: readonly Draft[], { said, talk, spell, visits }: { said: Said; talk: GuideTalk; spell: (s: string) => string; visits: boolean }): Monthly[] {
+  const names = drafts.map((d) => d.name);
+  const out: Monthly[] = [];
+  for (const m of said.moneys.filter((x) => x.per === "mes")) {
+    // "faço limpeza de piscina, 250 por mês": sozinho no trecho, é do único item. "Pago 800 de aluguel" não é de ninguém
+    const alone = drafts.length === 1 && (m.clause.replace(/r\$ [\d,]+/g, " ").match(/[a-z]{3,}/g) ?? []).every((w) => PRICE_WORD.test(w) || /^(?:mes|mensal|mensais|por|pelo)$/.test(w));
+    const draft = drafts.find((d) => !d.price && !d.packs.length && !d.unit && !out.some((x) => x.draft === d) && (ownerOf(m, d.name, names.filter((n) => n !== d.name)) === "own" || alone) && !unrelated(m.clause, d.name));
+    if (!draft) continue;
+    const what = visits ? "visitas" : "unidades";
+    const question = `${spell(draft.name).slice(0, 60)} por ${money(m.cents)} no mês: são quantas ${what}?`;
+    const turn = talk.turns.find((t) => normalize(t.question) === normalize(question) && t.answer.trim());
+    if (!turn) {
+      out.push({ draft, cents: m.cents, ask: { id: `ask-mes-${out.length + 1}`, question, options: visits ? ["1", "2", "4"] : ["10", "20", "30"] } });
+      continue;
+    }
+    const units = Number(/\d{1,4}/.exec(readSaid({ story: `${turn.answer} ${what}`, turns: [] }).text)?.[0] ?? 0);
+    if (units > 0) {
+      draft.packs = [{ units, name: `${units} ${units === 1 ? what.slice(0, -1) : what} por mes`, price: m.cents }];
+      draft.qty = true;
+    } else out.push({ draft, cents: m.cents, whole: true });
+  }
+  return out;
+}
+const monthlyItem = (item: Omit<GuideItem, "id">, m: Monthly | undefined): Omit<GuideItem, "id"> =>
+  m?.whole ? { ...item, description: "Valor por mês.", fix: { mode: "fixed" }, asks: [{ key: "price", label: "Quanto custa por mês?", kind: "money", value: m.cents, required: true }] } : item;
 
 const START: GuideAsk = { id: "ask-comeco", question: "O que combina mais com você?", options: ["Vendo produtos prontos", "Faço por encomenda", "Presto serviço", "Dou aulas"] };
 /** resposta a isto conta o que a loja faz; as outras só completam o que já foi dito */
@@ -691,7 +817,7 @@ export function localPlan(talk: GuideTalk, store: GuideStore): GuidePlan {
   // "na páscoa vendo ovo de colher a 45": a data não diz de quem é o preço
   const said: Said = { ...read, moneys: read.moneys.map((m) => ({ ...m, clause: m.clause.replace(WHEN_START, ""), near: m.near?.replace(WHEN_START, "") })) };
   const later = readSaid(answers);
-  const story = readStory(readSaid({ story: [talk.story, ...more].join("\n"), turns: [] }).text, store.trade === "food" || store.trade === "sweets", store.service);
+  const story = readStory(readSaid({ story: [talk.story, ...more].join("\n"), turns: [] }).text, { taste: store.trade === "food" || store.trade === "sweets", serves: store.service, grid: store.trade === "fashion" });
   const spell = speller([talk.story, ...talk.turns.map((t) => t.answer)].join(" "));
 
   const vehicles = saysVehicles(said.clauses) || (store.sellsVehicles && isVehicle(said.text));
@@ -705,7 +831,7 @@ export function localPlan(talk: GuideTalk, store: GuideStore): GuidePlan {
   /* "tira a torta", "não faço torta" */
   const gone = free.flatMap((t) => [...plain(t.answer).matchAll(/\b(?:tir[ae]r?|remov[ae]r?|nao (?:faco|vendo|quero|tenho|trabalho com))(?: mais)? ([^,.;\n]+?)(?= e (?:coloc|poe\b|bot|adicion|inclu|acrescent|mud|troc|deix)|[,.;\n]|$)/g)].map((m) => stems(m[1])));
   const pharmacy = isPharmacy(store.category);
-  const drafts = story.drafts.filter((d) => {
+  const kept = story.drafts.filter((d) => {
     if (isMedicine(d.name, pharmacy)) {
       story.medicine = true;
       gone.push(stems(d.name));
@@ -716,6 +842,13 @@ export function localPlan(talk: GuideTalk, store: GuideStore): GuidePlan {
     const all = [...own, ...stems(d.about)];
     return !gone.some((g) => g.length > 0 && (g.every((w) => own.includes(w)) || (g.length > 1 && g[0] === own[0] && g.every((w) => all.includes(w)))));
   });
+  const all = kept.map((d) => d.name);
+  const priceOf: PriceOf = (d) => {
+    const at = { name: d.name, others: all.filter((n) => n !== d.name), fits: (per: Per | undefined) => per === undefined || per === 1 };
+    return moneyFor(later, at) ?? d.price ?? moneyFor(said, at);
+  };
+  const drafts = joinSizes(kept, priceOf);
+  const monthly = monthlyOf(drafts, { said, talk, spell, visits: serves });
   /* "P 60, M 90 e G 130" e "sim, cento e meio cento" completam o item da pergunta */
   for (const turn of talk.turns.filter((x) => x.question.trim() && x.answer.trim())) {
     const about = stems(turn.question);
@@ -728,23 +861,20 @@ export function localPlan(talk: GuideTalk, store: GuideStore): GuidePlan {
     if (f.unit && !d.unit && !d.price && !d.qty && !d.flavors) d.unit = f.unit;
   }
   const names = drafts.map((d) => d.name);
-  const existing = new Set(store.existing.map(normalize));
-  const items = uniqueItems(drafts.map((d) => itemOf(d, { trade, names, said, later, spell, existing })), MAX_GUIDE_ITEMS);
+  const known = knownItems(store);
+  const items = uniqueItems(drafts.map((d) => monthlyItem(itemOf(d, { trade, names, said, later, spell, known }), monthly.find((m) => m.draft === d))), MAX_GUIDE_ITEMS);
 
   const works: GuideWork[] = items
-    .filter((i) => SHOWABLE.test(plain(i.name)) && !/^pacote/i.test(i.name))
+    .filter((i) => (SHOWABLE.test(plain(i.name)) || (story.shows && !/^(?:visita|diaria)\b/.test(plain(i.name)))) && !/^pacote/i.test(i.name))
     .slice(0, MAX_GUIDE_WORKS)
-    .map((i) => {
-      const both = !health && BEFORE_AFTER.test(plain(i.name));
-      return { title: i.name.slice(0, 60), kind: both ? "BEFORE_AFTER" : "GALLERY", tip: both ? TIP_BEFORE_AFTER : TIP_PHOTOS };
-    });
+    .map((i) => workOf(i.name, health, i));
 
-  for (const name of story.shown) {
+  // só disse a profissão, a visita ou a diária: ideias do que esse ofício costuma mostrar
+  for (const name of [...story.shown, ...(works.length || story.shown.length ? [] : (story.shows ?? []))]) {
     if (works.length >= MAX_GUIDE_WORKS) break;
     const title = spell(name);
     if (gone.some((g) => g.length > 0 && g.every((w) => stems(name).includes(w))) || works.some((w) => normalize(w.title) === normalize(title))) continue;
-    const both = !health && BEFORE_AFTER.test(name);
-    works.push({ title, kind: both ? "BEFORE_AFTER" : "GALLERY", tip: both ? TIP_BEFORE_AFTER : TIP_PHOTOS });
+    works.push(workOf(title, health));
   }
 
   const t = said.text;
@@ -766,7 +896,7 @@ export function localPlan(talk: GuideTalk, store: GuideStore): GuidePlan {
   const want: GuideLead = vehicles ? "vehicles" : course ? "course" : many && items.length < 3 ? "on-request" : works.length && (allQuote || shows) ? "works" : "items";
   // entrega, horário e desconto não dizem o que a loja vende: ainda falta perguntar
   const nothing = !items.length && !works.length && !wanted.some((id) => id && !["delivery", "hours", "deals", "agenda"].includes(id));
-  const asks = nothing && !story.forbidden && askRounds(talk.turns) < MAX_ASK_ROUNDS && !talk.turns.some((x) => normalize(x.question) === normalize(START.question)) ? [START] : [];
+  const asks = nothing && !story.forbidden && askRounds(talk.turns) < MAX_ASK_ROUNDS && !talk.turns.some((x) => normalize(x.question) === normalize(START.question)) ? [START] : askRounds(talk.turns) < MAX_ASK_ROUNDS ? monthly.flatMap((m) => m.ask ?? []).slice(0, MAX_ASKS) : [];
   // não entendeu nem depois de perguntar: ainda assim mostra por onde começar
   if (nothing && !asks.length) wanted.push(serves || /\bservicos?\b|\baulas?\b|\bencomendas?\b/.test(t) ? "works" : "read-menu");
   const { lead, steps } = settle(want, wanted.flatMap((id): GuideStep[] => (id ? [{ id, why: STEP_INFO[id].why }] : [])), { items: items.length, works: works.length, serves, vehicles, teaches });
@@ -783,8 +913,67 @@ export function localPlan(talk: GuideTalk, store: GuideStore): GuidePlan {
   };
 }
 
-type Scene = { trade: ChargeTrade; names: readonly string[]; said: Said; later: Said; spell: (s: string) => string; existing: ReadonlySet<string> };
-function itemOf(d: Draft, { trade, names, said, later, spell, existing }: Scene) {
+/* ------------------------------ dúvida ou sugestão ------------------------------ */
+
+/** "como cadastro coxinha a 6?": o que vem depois do verbo é o item */
+const SELL_ASK = /^.*?\b(?:cadastr\p{L}+|coloc\p{L}+|vend\p{L}+|anunci\p{L}+|p[oô]r|ponho) /iu;
+const HOW = /\b(?:como|onde|qual|quais|quanto|por que|porque|pq|cade)\b|\bo que (?:e|=|faco)\b/;
+/** O que as regras respondem: a dúvida, quando a pessoa só perguntou; senão, a sugestão */
+export function localReply(talk: GuideTalk, store: GuideStore): GuideReply {
+  const last = talk.turns.at(-1);
+  // resposta a uma pergunta do assistente não é dúvida ("Tem como, sim")
+  const asking = !last ? talk.story : last.question.trim() ? "" : last.answer;
+  const place = placeOf(store);
+  const help = asking && (helpReply(asking) ?? (!talk.before && isChange(asking) ? lastResort(asking, place) : null));
+  if (help) return help;
+  const { before } = talk;
+  if (before?.items.length && last?.answer.trim()) {
+    // a loja pode virar serviço nesta sugestão: os itens da tela já estão nesse ramo
+    const { asService } = localPlan({ story: talk.story, turns: talk.turns }, store);
+    const trade: ChargeTrade = asService ?? store.trade;
+    const health = store.health || asService === "health";
+    const tools: EditTools = {
+      plan: (t) => localPlan(t, asService ? { ...store, trade, service: true } : store),
+      spell: speller(talk.turns.map((t) => t.answer).join(" ")),
+      work: (title, item) => workOf(title, health, item),
+      trade,
+      known: knownItems(store),
+      pharmacy: isPharmacy(store.category),
+    };
+    const at = { ...talk, before };
+    if (!asking) return { ...answerPlan(at, tools), asService };
+    const doubt = readDoubt(asking, place);
+    // "como tiro um item?" é pergunta; "dá pra tirar a torta?" e "quero mudar o preço da coxinha" são pedidos
+    const edited = doubt && HOW.test(plain(doubt.asked)) ? null : editPlan(at, tools);
+    if (doubt && !edited?.changed) return answerDoubt(doubt, place);
+    if (edited) return { ...edited.plan, asService };
+  }
+  const doubt = asking && readDoubt(asking, place);
+  if (doubt) {
+    const items = (story: string) => localPlan({ story, turns: [] }, store).items.length > 0;
+    const told = plain(doubt.rest);
+    // contou o que faz e perguntou no meio: monta a sugestão
+    const [top] = rankTopics(doubt.asked, place);
+    // "vendo feijoada só no sábado, como deixo só no sábado?": a história só explica a pergunta
+    const story = (HAS_VERB.test(told) || /\d/.test(told)) && items(doubt.rest);
+    const mixed = story && (/\d/.test(told) || !top || !answerDoubt(doubt, place).answer || !stems(doubt.asked).some((w) => stems(doubt.rest).includes(w)));
+    if (!mixed && needsPerson(doubt.asked)) return answerDoubt(doubt, place);
+    // "como faço para vender meus bolos?", "como cadastro coxinha a 6?": a pergunta diz o que ela vende
+    if (!mixed && (!top || top.topic.id === "cadastrar-item")) {
+      const tells = plain(doubt.asked);
+      if ((HAS_VERB.test(tells) || SELL_ASK.test(doubt.asked) || /\d|\bmeus?\b|\bminhas?\b/.test(tells)) && items(doubt.asked)) return localPlan(talk, store);
+      const story = doubt.asked.replace(SELL_ASK, "Vendo ");
+      if (!last && story !== doubt.asked && readSaid({ story, turns: [] }).moneys.length && items(story)) return localPlan({ story, turns: [] }, store);
+    }
+    if (!mixed) return answerDoubt(doubt, place);
+  }
+  const plan = localPlan(talk, store);
+  const nothing = asking && !plan.items.length && !plan.works.length && plan.asks.some((a) => a.id === START.id);
+  return (nothing && lastResort(asking, place)) || plan;
+}
+
+type Scene = { trade: ChargeTrade; names: readonly string[]; said: Said; later: Said; spell: (s: string) => string; known: Known };
+function itemOf(d: Draft, { trade, names, said, later, spell, known }: Scene) {
   const goods = isGoods(trade);
   const name = spell(d.name);
   const hint = suggestMode(name, trade);
@@ -804,12 +993,13 @@ function itemOf(d: Draft, { trade, names, said, later, spell, existing }: Scene)
   // "alugo mesa por 40 o dia" numa loja de produto: não há preço por dia, e a loja confirma o valor
   const told = heard && goods && !mine && (d.unit === "hora" || d.unit === "diaria") ? { ...heard, confirm: true } : heard;
   const natural: ChargeMode = goods || trade === "beauty" || trade === "pet" || trade === "health" ? "fixed" : trade === "auto" ? "from" : "quote";
-  const listed = Boolean(d.flavors?.prices);
-  const mode: ChargeMode = listed ? "fixed" : d.mode === "quote" ? (told ? "from" : "quote") : quantity ? "qty" : mine ? "measure" : (d.mode ?? (told ? "fixed" : hint && hint.mode !== "qty" ? hint.mode : natural));
+  const listed = Boolean(d.flavors?.prices || d.flavors?.each);
+  const mode: ChargeMode = listed ? (d.flavors!.each && d.mode === "from" ? "from" : "fixed") : d.mode === "quote" ? (told ? "from" : "quote") : quantity ? "qty" : mine ? "measure" : (d.mode ?? (told ? "fixed" : hint && hint.mode !== "qty" ? hint.mode : natural));
   const flavors = d.flavors && {
     title: d.flavors.title,
-    items: [...new Map(d.flavors.names.map((n) => [normalize(n), { name: d.flavors!.title === "Tamanho" ? n : spell(n), ...(d.flavors!.prices ? { price: d.flavors!.prices[n] } : {}) }])).values()].slice(0, MAX_OPTION_CHOICES),
+    items: [...new Map(d.flavors.names.map((n) => [normalize(n), { name: d.flavors!.title === "Tamanho" && !d.flavors!.each ? n : spell(n), ...(d.flavors!.prices?.[n] ? { price: d.flavors!.prices[n] } : {}) }])).values()].slice(0, MAX_OPTION_CHOICES),
     max: 1,
+    ...(d.flavors.each ? { each: true as const } : {}),
   };
   if (flavors && flavors.title === "Sabor") flavors.max = choiceMax(said.clauses.join("\n"), flavors.items.length, flavors.items.length);
   // "cento 75 coxinha": o valor está solto na frase, a loja confirma
@@ -835,6 +1025,6 @@ function itemOf(d: Draft, { trade, names, said, later, spell, existing }: Scene)
     saysQty: d.qty,
     minutes: d.minutes,
     leadDays: d.days,
-    exists: existing.has(normalize(name)),
+    known,
   });
 }

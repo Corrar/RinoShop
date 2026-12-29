@@ -13,6 +13,12 @@ export const DB_URL_DEFAULTS = {
   connect_timeout: "15",
   /** segundos que uma consulta espera na fila por uma conexão livre */
   pool_timeout: "30",
+  /**
+   * segundos que uma conexão pode ficar parada antes de ser trocada por outra (o padrão do Prisma é 300).
+   * Parada, ela pode morrer sem aviso (o banco dormiu, a instância congelou), e quem a pega espera até o fim da fila.
+   * Medido com 20 s parado: com 30 a página ainda trava 30 s; com 15 responde na hora.
+   */
+  max_idle_connection_lifetime: "15",
 } as const;
 
 /** conexões por instância quando a URL é o pooler do Neon (PgBouncer aguenta bem mais) */

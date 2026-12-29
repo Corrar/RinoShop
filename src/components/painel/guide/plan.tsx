@@ -8,12 +8,13 @@ import { MAX_ANSWER } from "@/lib/store-guide/limits";
 import type { StepsContext } from "@/lib/store-guide/steps";
 import type { GuidePlan } from "@/lib/store-guide/types";
 import { cn } from "@/lib/utils";
-import { line } from "../addons/window";
 import { SwitchRow } from "../charge/ui";
 import { SURFACE } from "../surface";
-import { planSteps, serviceFirst, talkFull, type GuideState, type ItemEdit, type ItemErrors } from "./guide-state";
+import { AskBox } from "./ask-box";
+import { changeExample } from "./guide-examples";
+import { isLost, planSteps, serviceFirst, talkFull, type GuideState, type ItemEdit, type ItemErrors } from "./guide-state";
 import { ItemRow } from "./item-row";
-import { Grow, quietOnPage } from "./parts";
+import { quietOnPage } from "./parts";
 import { Questions } from "./questions";
 import { LeadCard, ServiceCard, StepList, WorksCard } from "./ways";
 
@@ -73,7 +74,7 @@ export function PlanView({
   const full = talkFull(s);
   const asking = plan.asks.length > 0 && !s.skipAsks && !full;
   // sem a IA e sem entender: indicar um caminho seria chute, então só a pergunta
-  const lost = rules && asking && !plan.items.length && !plan.works.length;
+  const lost = isLost(s);
 
   const edit = (id: string, patch: Partial<ItemEdit>) => {
     const was = s.edits[id];
@@ -152,38 +153,7 @@ export function PlanView({
       {full ? (
         <p className="px-1 text-[14px] leading-snug text-fg-2">Para mudar mais, toque em Contar de novo.</p>
       ) : (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (s.change.trim()) onAsk();
-          }}
-          className={cn(SURFACE, "grid grid-cols-[minmax(0,1fr)] gap-3 p-5")}
-        >
-          <label htmlFor="guia-mudar" className="text-[16px] font-semibold leading-snug text-ink">
-            Mudar alguma coisa
-          </label>
-          <div className="flex flex-wrap items-end gap-2.5">
-            <Grow
-              id="guia-mudar"
-              value={s.change}
-              maxLength={MAX_ANSWER}
-              onChange={(e) => onState(() => ({ change: e.target.value }))}
-              onKeyDown={(e) => {
-                // Enter manda; para pular linha, Shift+Enter
-                if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
-                e.preventDefault();
-                e.currentTarget.form?.requestSubmit();
-              }}
-              enterKeyHint="send"
-              placeholder="Ex.: também vendo por quilo"
-              className="px-3.5 py-3 text-[16px] leading-snug text-ink placeholder:text-fg-3"
-              box="min-h-12 min-w-[210px] flex-1 rounded-[16px] border border-line-2 transition-[border-color,box-shadow] focus-within:border-ink focus-within:ring-4 focus-within:ring-ink/[.06]"
-            />
-            <button type="submit" disabled={!s.change.trim()} className={cn(line, "w-full sm:w-auto")}>
-              Refazer
-            </button>
-          </div>
-        </form>
+        <AskBox id="guia-mudar" label="Mudar alguma coisa ou perguntar" value={s.change} max={MAX_ANSWER} placeholder={changeExample(own, place.vehicles)} button="Enviar" onChange={(change) => onState(() => ({ change }))} onSend={onAsk} />
       )}
     </div>
   );

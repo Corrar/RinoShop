@@ -28,6 +28,14 @@ describe("troca de pagamento na entrega", () => {
     for (const more of [{ status: "ACCEPTED" }, { pays: null }, { pays: [] }, { pays: undefined }, { payment: "PIX", pays: ["PIX"] }]) expect(card(more)).not.toContain(BUTTON);
   });
 
+  it("o desconto só vale no Pix: em vez do botão, o cartão diz por quê, só a caminho", () => {
+    const paysNote = "O desconto deste pedido só vale no Pix. Fale com a loja.";
+    const pix = { payment: "PIX", pays: null, paysNote };
+    expect(card(pix)).toContain(paysNote);
+    expect(card(pix)).not.toContain(BUTTON);
+    expect(card({ ...pix, status: "ACCEPTED" })).not.toContain(paysNote);
+  });
+
   it("oferece só o que a loja aceita, sem a forma de agora; dinheiro continua, para mudar o troco", () => {
     expect(waysFor(d({ payment: "PIX" }))).toEqual(["CARD", "CASH"]);
     expect(waysFor(d({ payment: "PIX", pays: ["PIX", "CASH"] }))).toEqual(["CASH"]);

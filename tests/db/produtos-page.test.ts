@@ -100,11 +100,20 @@ describe("loja vazia", () => {
       await as(cat);
       const html = await list();
       expect(html.match(/href="\/painel\/assistente"/g), cat).toHaveLength(1);
-      expect(text(html)).toContain("Não sabe como cadastrar?|Conte o que você faz e eu monto com você.");
+      expect(text(html)).toContain("Não sabe como cadastrar?|Conte o que você faz ou tire uma dúvida.");
       expect(text(html).indexOf("Não sabe como cadastrar?"), cat).toBeLessThan(text(html).indexOf(next));
     }
     await as("mercados", { catalogOnRequest: true });
     expect(await list()).not.toContain("/painel/assistente");
+    // o aviso de sob consulta diz o que o cliente vê de verdade: até 9 itens, ofertas depois da lista; com 10, o cardápio primeiro
+    await db.product.createMany({ data: Array.from({ length: 9 }, (_, i) => ({ storeId, name: `Item ${i}`, price: 500 })) });
+    expect(text(await list())).toContain("abaixo de “Mande sua lista”");
+    await db.product.create({ data: { storeId, name: "Item 9", price: 500 } });
+    expect(text(await list())).toContain("aparecem primeiro na sua página");
+    expect(text(await list())).not.toContain("Mande sua lista");
+    await as("farmacias", { catalogOnRequest: true });
+    expect(text(await list())).toContain("abaixo de “Mande sua lista”");
+    await db.product.deleteMany({ where: { storeId } });
     await as("beleza");
     await db.product.create({ data: { storeId, name: "Corte", price: 4000 } });
     const html = await list();
