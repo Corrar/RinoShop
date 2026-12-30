@@ -1,11 +1,12 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { maskPhone } from "@/components/painel/phone-mask";
 import type { SignupView } from "@/lib/courier/profile";
 import { cn } from "@/lib/utils";
+import { DocField } from "./doc-field";
+import { maskCnpj, maskMobile, maskPlate } from "./doc-mask";
 import { Pick, Tick } from "./sheets";
-import { maskCnpj, maskCpf, Part, said, SField, SInput } from "./signup-kit";
+import { Part, said, SField, SInput } from "./signup-kit";
 
 type Saved = NonNullable<SignupView["profile"]>;
 type Has = "DECLARED" | "NO" | "UNKNOWN";
@@ -19,8 +20,8 @@ const reaisText = (cents: number | null) => (cents === null ? "" : (cents / 100)
 
 /** O que já estava guardado. O CPF nunca volta: a tela só mostra que ele existe, encoberto */
 export const aboutOf = (p: Saved, name: string): About => ({
-  legalName: p.legalName, publicName: p.publicName || (p.legalName ? "" : name.trim().split(/\s+/)[0]), cpf: "", phone: maskPhone(p.phone), alsoCities: p.alsoCities, meiCnpj: maskCnpj(p.meiCnpj),
-  hasBike: p.hasBike ? "yes" : p.legalName ? "no" : null, bikeModel: p.bikeModel, bikeColor: p.bikeColor, bikeYear: p.bikeYear ? String(p.bikeYear) : "", plate: p.plate, hasBag: p.hasBag,
+  legalName: p.legalName, publicName: p.publicName || (p.legalName ? "" : name.trim().split(/\s+/)[0]), cpf: "", phone: maskMobile(p.phone), alsoCities: p.alsoCities, meiCnpj: maskCnpj(p.meiCnpj),
+  hasBike: p.hasBike ? "yes" : p.legalName ? "no" : null, bikeModel: p.bikeModel, bikeColor: p.bikeColor, bikeYear: p.bikeYear ? String(p.bikeYear) : "", plate: maskPlate(p.plate), hasBag: p.hasBag,
   course: answered(p.items.course), redPlate: answered(p.items.redPlate), inspection: answered(p.items.inspection), dailyFrom: reaisText(p.dailyFrom), deliveryFrom: reaisText(p.deliveryFrom),
 });
 
@@ -49,15 +50,13 @@ export function NameFields({ value: a, set, errors, cpfSaved }: Fields & { cpfSa
   const e = first(errors);
   return (
     <>
-      <SField id="legalName" label="Nome completo" hint="Igual ao da CNH." error={e("legalName")}>
-        <SInput id="legalName" name="legalName" value={a.legalName} onChange={(x) => set({ legalName: x.target.value })} autoComplete="name" maxLength={120} {...said("legalName", e("legalName"), 1)} />
+      <SField id="legalName" label="Nome completo" error={e("legalName")}>
+        <SInput id="legalName" name="legalName" value={a.legalName} onChange={(x) => set({ legalName: x.target.value })} autoComplete="name" maxLength={120} {...said("legalName", e("legalName"))} />
       </SField>
-      <SField id="publicName" label="Como quer ser chamado" hint="É o nome que a loja vê. Pode ser o nome social." error={e("publicName")}>
+      <SField id="publicName" label="Como quer ser chamado" hint="A loja vê este. Pode ser o nome social." error={e("publicName")}>
         <SInput id="publicName" name="publicName" value={a.publicName} onChange={(x) => set({ publicName: x.target.value })} autoComplete="given-name" maxLength={40} {...said("publicName", e("publicName"), 1)} />
       </SField>
-      <SField id="cpf" label="CPF" hint={cpfSaved ? `Já guardado: ${cpfSaved}. Só preencha para trocar.` : "Fica cifrado. A loja só vê no contrato fechado."} error={e("cpf")}>
-        <SInput id="cpf" name="cpf" value={a.cpf} onChange={(x) => set({ cpf: maskCpf(x.target.value) })} inputMode="numeric" autoComplete="off" placeholder="000.000.000-00" {...said("cpf", e("cpf"), 1)} />
-      </SField>
+      <DocField kind="cpf" id="cpf" label="CPF" value={a.cpf} onChange={(cpf) => set({ cpf })} hint={cpfSaved ? `Já guardado: ${cpfSaved}. Só preencha para trocar.` : "A loja só vê no contrato fechado."} error={e("cpf")} />
     </>
   );
 }
@@ -66,9 +65,7 @@ export function ContactFields({ value: a, set, errors, cities }: Fields & { citi
   const e = first(errors);
   return (
     <>
-      <SField id="phone" label="Seu WhatsApp" hint="A loja só vê depois do contrato fechado." error={e("phone")}>
-        <SInput id="phone" name="phone" type="tel" value={a.phone} onChange={(x) => set({ phone: maskPhone(x.target.value) })} inputMode="tel" autoComplete="tel-national" placeholder="(18) 90000-0000" {...said("phone", e("phone"), 1)} />
-      </SField>
+      <DocField kind="phone" id="phone" label="Seu WhatsApp" value={a.phone} onChange={(phone) => set({ phone })} autoComplete="tel-national" hint="A loja só vê depois do contrato fechado." error={e("phone")} />
       {cities.length > 0 && (
         <fieldset className="grid min-w-0 gap-1.5">
           <legend className="mb-1.5 text-[14px] font-semibold text-ink">
@@ -110,18 +107,16 @@ export function BikeFields({ value: a, set, errors }: Fields) {
       </div>
       {a.hasBike === "yes" && (
         <>
+          <DocField kind="plate" id="plate" label="Placa" value={a.plate} onChange={(plate) => set({ plate })} error={e("plate")} />
           <SField id="bikeModel" label="Marca e modelo" error={e("bikeModel")}>
             <SInput id="bikeModel" name="bikeModel" value={a.bikeModel} onChange={(x) => set({ bikeModel: x.target.value })} autoComplete="off" maxLength={60} placeholder="Honda CG 160" {...said("bikeModel", e("bikeModel"))} />
           </SField>
-          <div className="grid grid-cols-[1.25fr_1fr_1fr] gap-2.5">
-            <SField id="plate" label="Placa" error={e("plate")}>
-              <SInput id="plate" name="plate" value={a.plate} onChange={(x) => set({ plate: x.target.value.toUpperCase().slice(0, 8) })} autoComplete="off" autoCapitalize="characters" placeholder="ABC1D23" className="px-3!" {...said("plate", e("plate"))} />
-            </SField>
+          <div className="grid grid-cols-2 gap-3">
             <SField id="bikeColor" label="Cor" error={e("bikeColor")}>
-              <SInput id="bikeColor" name="bikeColor" value={a.bikeColor} onChange={(x) => set({ bikeColor: x.target.value })} autoComplete="off" maxLength={30} placeholder="Preta" className="px-3!" {...said("bikeColor", e("bikeColor"))} />
+              <SInput id="bikeColor" name="bikeColor" value={a.bikeColor} onChange={(x) => set({ bikeColor: x.target.value })} autoComplete="off" maxLength={30} placeholder="Preta" {...said("bikeColor", e("bikeColor"))} />
             </SField>
             <SField id="bikeYear" label="Ano" error={e("bikeYear")}>
-              <SInput id="bikeYear" name="bikeYear" value={a.bikeYear} onChange={(x) => set({ bikeYear: x.target.value.replace(/\D/g, "").slice(0, 4) })} inputMode="numeric" autoComplete="off" placeholder="opcional" className="px-3! placeholder:text-[13px]" {...said("bikeYear", e("bikeYear"))} />
+              <SInput id="bikeYear" name="bikeYear" value={a.bikeYear} onChange={(x) => set({ bikeYear: x.target.value.replace(/\D/g, "").slice(0, 4) })} inputMode="numeric" autoComplete="off" placeholder="opcional" {...said("bikeYear", e("bikeYear"))} />
             </SField>
           </div>
           </>
@@ -171,9 +166,7 @@ export function PriceFields({ value: a, set, errors }: Fields) {
 export function MeiField({ value: a, set, errors }: Fields) {
   const e = first(errors);
   return (
-    <SField id="meiCnpj" label="CNPJ do seu MEI" optional error={e("meiCnpj")}>
-      <SInput id="meiCnpj" name="meiCnpj" value={a.meiCnpj} onChange={(x) => set({ meiCnpj: maskCnpj(x.target.value) })} inputMode="numeric" autoComplete="off" placeholder="00.000.000/0000-00" {...said("meiCnpj", e("meiCnpj"))} />
-    </SField>
+    <DocField kind="cnpj" id="meiCnpj" label="CNPJ do seu MEI" optional value={a.meiCnpj} onChange={(meiCnpj) => set({ meiCnpj })} error={e("meiCnpj")} />
   );
 }
 
