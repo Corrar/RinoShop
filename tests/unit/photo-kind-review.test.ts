@@ -38,11 +38,12 @@ describe("nomes comuns de quem fotografa", () => {
     for (const t of YES) expect(guess(t), t).toBe("photo");
   });
   it("outro negócio que só cita foto ou vídeo não muda", () => {
-    for (const t of NO) expect(guess(t), t).toBe("install");
+    // buffet também não instala nada: fica em "Outros serviços"
+    for (const t of NO) expect(guess(t), t).toBe(t.startsWith("Buffet") ? "other" : "install");
   });
   it("a frase não fala mais alto que o nome da loja, e o nome não perde para um detalhe da descrição", () => {
     expect(guess("Gráfica Central", { tagline: "Fotografia" })).toBe("install");
-    expect(guess("Buffet Alegria", { tagline: "Festas e filmagem" })).toBe("install");
+    expect(guess("Buffet Alegria", { tagline: "Festas e filmagem" })).toBe("other");
     expect(guess("Ana Fotografia", { description: "Cenário, roupas e maquiagem inclusos" })).toBe("photo");
     expect(guess("Ana Fotografia", { description: "Revelação na hora e xerox" })).toBe("install");
   });

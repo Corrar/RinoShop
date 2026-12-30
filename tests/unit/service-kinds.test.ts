@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { readyMenus } from "@/lib/ready-items";
 import {
   SERVICE_KINDS,
   cleanServiceKind,
   defaultServiceKind,
+  guessServiceKind,
   optionPresets,
   questionPresets,
   serviceSuggestions,
+  storeServiceKind,
 } from "@/lib/service-kinds";
 import { cleanDuration, parseQuestions } from "@/lib/service-questions";
 
@@ -85,5 +88,30 @@ describe("ramo projetos", () => {
     expect(portfolioSectionTitle(true, "project")).toBe("Projetos realizados");
     expect(portfolioSectionTitle(true, "beauty")).toBe("Trabalhos realizados");
     expect(portfolioSectionTitle(false)).toBe("Galeria");
+  });
+});
+
+describe("quem se cadastra em Serviços sem ser de instalação", () => {
+  const kind = (name: string, more: object = {}) => guessServiceKind({ categorySlug: "servicos", name, ...more });
+  it("profissional de saúde recebe consultas, não ar-condicionado", () => {
+    for (const n of ["Nutricionista Ana Souza", "Ana Souza Nutrição", "Psicóloga Bia Lima", "Consultório de Psicologia", "Fisioterapeuta João", "Clínica Odontológica Sorriso", "Dentista Dr. Caio", "Fonoaudióloga Lia", "Podologia da Rê", "Clínica Médica Central", "Terapeuta ocupacional Iara"]) expect(kind(n), n).toBe("health");
+    expect(kind("Ana Souza", { categoryOther: "Nutricionista" })).toBe("health");
+    const about = { categorySlug: "servicos", name: "Nutricionista Ana Souza", offersServices: false };
+    expect(JSON.stringify(readyMenus(about))).not.toMatch(/ar-condicionado|Visita técnica/i);
+    expect(JSON.stringify(readyMenus(about))).toContain("Consulta");
+  });
+  it("quem só atende a área da saúde não é de saúde", () => {
+    for (const n of ["Conserto de equipamentos odontológicos", "Contabilidade para médicos", "Clínica Veterinária Amigo", "Clínica de Estética Bella", "Nutrição Animal Campo", "Jalecos e uniformes para dentistas", "Clínica do Celular", "Marketing para nutricionistas"]) expect(kind(n), n).not.toBe("health");
+  });
+  it("escritório e projeto também não recebem a lista de instalação", () => {
+    for (const n of ["Silva Advocacia", "Contabilidade Lima", "Imobiliária Centro", "Despachante Souza", "Costureira Nair", "Fretes do Zé", "Lavanderia Limpa", "Buffet Alegria"]) expect(kind(n), n).toBe("other");
+    for (const n of ["Studio Arquitetura", "Souza Engenharia", "Arquiteta Lara"]) expect(kind(n), n).toBe("project");
+  });
+  it("quem instala ou conserta continua com ela, e na dúvida também", () => {
+    for (const n of ["Eletricista Beto", "Engenharia e Instalações Elétricas", "João Refrigeração", "Ana Souza", "Encanador 24h", "Dr. Ar Condicionado", "Reformas e Mudanças"]) expect(kind(n), n).toBe("install");
+  });
+  it("o ramo escolhido no painel e a categoria que já diz o ramo valem mais", () => {
+    expect(storeServiceKind({ categorySlug: "servicos", name: "Nutricionista Ana", serviceKind: "install" })).toBe("install");
+    expect(guessServiceKind({ categorySlug: "beleza", name: "Nutricionista Ana" })).toBe("beauty");
   });
 });

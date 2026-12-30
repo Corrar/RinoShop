@@ -52,3 +52,15 @@ describe("productEmoji", () => {
     expect(productEmoji({ name: "Cocada branca" }, { slug: "acai-e-doces" })).toBe("🍨");
   });
 });
+
+it("limpeza só é dente no dentista", () => {
+  const of = (name: string, slug = "servicos", kind?: string) => productEmoji({ name }, { slug }, kind);
+  expect(of("Limpeza de ar-condicionado")).toBe("🧽");
+  expect(of("Limpeza de sofá")).toBe("🧽");
+  expect(of("Limpeza de pele", "beleza")).toBe("✨");
+  expect(of("Limpeza", "saude")).toBe("🦷");
+  expect(of("Limpeza", "servicos", "health")).toBe("🦷");
+  expect(of("Limpeza dental")).toBe("🦷");
+  expect(of("Limpeza de pele", "saude")).toBe("✨");
+  expect(of("Clareamento")).toBe("🦷");
+});

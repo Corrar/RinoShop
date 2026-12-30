@@ -57,7 +57,9 @@ const PRODUCT_RULES: [RegExp, string][] = [
   [/barba/, "🧔"],
   [/sobrancelha|maquiagem/, "✨"],
   [/corte|escova|cabelo|progressiva/, "💇"],
-  [/clareamento|limpeza|dente|aparelho|implante/, "🦷"],
+  [/limpeza de pele/, "✨"],
+  [/clareamento|dente|dental|dentari|profilaxia|aparelho|implante/, "🦷"],
+  [/limpeza/, "🧽"],
   [/oculos|armacao|lente/, "👓"],
   [/\bracao gado|sal mineral|\bgado\b/, "🐄"],
   // a palavra inteira: "decoracao" termina em "racao"
@@ -131,6 +133,8 @@ export function productEmoji(
   if (serviceKind === "photo") return /\bvideos?|\bfilma|\breels\b/.test(normalize(product.name)) ? "🎥" : "📷";
   // o nome manda: "Lasanha" na seção "Pizzas" continua sendo lasanha; seção e tags só desempatam
   const name = normalize(product.name);
+  // no dentista, "Limpeza" sozinha é a dos dentes
+  if (/^limpezas?$/.test(name) && (category?.slug === "saude" || serviceKind === "health")) return "🦷";
   for (const [re, emoji] of PRODUCT_RULES) if (re.test(name)) return emoji;
   // "Decoração para mesa": o nome diz o que é; como seção ("Decoração" de uma loja de móveis) não quer dizer festa
   if (/^decorac(ao|oes)\b/.test(name)) return "🎉";
