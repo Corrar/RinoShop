@@ -30,7 +30,7 @@ import { OrderTrack } from "@/components/site/order-track";
 import { useBackToClose } from "@/components/ui/use-back-to-close";
 import { useModal } from "@/components/ui/use-modal";
 import { SITE } from "./order-board-text";
-import { ReachSign, TellButton, readyHref } from "./order-tell";
+import { ReachSign, TellButton, readyHref, inviteHref } from "./order-tell";
 import { PAY, ago, hhmm, payChangedText, pixBadge } from "./order-format";
 import { DELETE_ORDER_TEXT } from "@/lib/order-delete";
 import { groupToSay } from "@/lib/variant-bag";
@@ -240,6 +240,7 @@ export function OrderDialog({
     `Olá, ${o.customerName.split(" ")[0]}! Aqui é da loja, sobre o seu pedido ${orderNumber(o.number)} feito pelo Vitraa.`,
   );
   const tell = readyHref(o, storeName, service);
+  const invite = inviteHref(o, storeName, service);
   async function answer(a: FailAnswer) {
     setBusy(true);
     try {
@@ -316,8 +317,10 @@ export function OrderDialog({
               {!o.hasAccount && <span className="text-fg-3"> · pediu sem conta</span>}
             </p>
             {open && <ReachSign reach={o.reach} className="mt-1" />}
+            {invite && <p className="mt-1 text-[13px] leading-snug text-fg-2">Mande o link: o cliente toca em Ativar avisos e recebe o resto sozinho.</p>}
             <div className="mt-3 flex flex-wrap gap-2">
               {tell && <TellButton href={tell} />}
+              {invite && <TellButton href={invite} label="Mandar link dos avisos" />}
               {wa && !tell && (
                 <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-4 text-[13.5px] font-semibold text-ink transition-colors hover:bg-sunken/60">
                   <WhatsAppIcon className="size-4 text-[#25D366]" /> WhatsApp

@@ -1,5 +1,6 @@
 import { BellOff, BellRing, Mail } from "lucide-react";
 import { WhatsAppIcon } from "@/components/site/icons";
+import { isDaysEta } from "@/lib/made-to-order";
 import type { BoardOrder } from "@/lib/orders";
 import { cn } from "@/lib/utils";
 import { reachText, tellHref } from "./order-board-text";
@@ -11,6 +12,9 @@ const needsTelling = (o: BoardOrder) => o.status === "READY" && o.reach === null
 
 /** Conversa do cliente com a mensagem de Pronto (null = não precisa, ou não há telefone) */
 export const readyHref = (o: BoardOrder, storeName: string, service: boolean) => (needsTelling(o) ? tellHref(o, storeName, { service }) : null);
+
+/** Em preparo, com tempo de ligar antes do Pronto: a conversa com a situação do pedido e o link para ativar os avisos. Sem os minutos do aceite, que já estão correndo */
+export const inviteHref = (o: BoardOrder, storeName: string, service: boolean) => (o.status === "ACCEPTED" && o.reach === null && o.trackPath ? tellHref({ ...o, etaMinutes: isDaysEta(o.etaMinutes) ? o.etaMinutes : null }, storeName, { service }) : null);
 
 /** Discreto no cartão (só o ícone, com o nome para quem ouve a tela) e por escrito no pedido aberto */
 export function ReachSign({ reach, iconOnly = false, className }: Pick<BoardOrder, "reach"> & { iconOnly?: boolean; className?: string }) {
@@ -29,13 +33,13 @@ export function ReachSign({ reach, iconOnly = false, className }: Pick<BoardOrde
   );
 }
 
-export const TellButton = ({ href, className }: { href: string; className?: string }) => (
+export const TellButton = ({ href, className, label = "Avisar pelo WhatsApp" }: { href: string; className?: string; label?: string }) => (
   <a
     href={href}
     target="_blank"
     rel="noopener noreferrer"
     className={cn("inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-mint-soft px-4 text-[14px] font-semibold text-ink transition-[filter,transform] hover:brightness-95 active:scale-[.98]", className)}
   >
-    <WhatsAppIcon className="size-[18px] text-mint" /> Avisar pelo WhatsApp
+    <WhatsAppIcon className="size-[18px] text-mint" /> {label}
   </a>
 );

@@ -42,7 +42,8 @@ import { SlotCard } from "@/components/site/slot/slot-card";
 import { servicesText, slotView, waitingSince } from "@/components/site/slot/view";
 import { useSaveOnChange } from "@/components/pwa/offline-copy";
 import { useSavedCopy } from "@/components/pwa/saved-copy-store";
-import { PushButton, PushInvite, usePush } from "@/components/site/push-toggle";
+import { PushButton, PushInvite, pushAsk, usePush } from "@/components/site/push-toggle";
+import { orderHrefOutside } from "@/lib/notification-help";
 import { nameTab, nudge, orderNews } from "@/components/site/order-news";
 import { toast } from "@/components/ui/toast";
 
@@ -209,7 +210,7 @@ export function OrderTracker({
   const open = OPEN.includes(snap.status);
   const push = usePush({ id: order.id, token, pushKey, actions: ORDER_PUSH, auto: true, mine });
   // desligados: o convite no alto; ligados (ou sem como ligar agora): só o controle pequeno
-  const invitePush = push.state === "off" || push.state === "install";
+  const invitePush = pushAsk(push.state) !== null;
   // entregue mas o Pix ainda não foi confirmado: continua consultando para mostrar a confirmação da loja
   const pixPending = snap.pix?.state === "PAY" || snap.pix?.state === "CLAIMED";
   const live = open || pixPending;
@@ -469,7 +470,7 @@ export function OrderTracker({
         />
       )}
 
-      {open && pushKey && invitePush && <PushInvite push={push} strong saved={!accountInvite && !stampOffer} email={mailed && !slotCard && snap.status !== "READY"} reminder={slotCard ? reminderText({ slot: booked, confirmed: snap.status !== "NEW", tz }, new Date(now)) : undefined} />}
+      {open && pushKey && invitePush && <PushInvite push={push} strong href={orderHrefOutside(order.id, token)} saved={!accountInvite && !stampOffer} email={mailed && !slotCard && snap.status !== "READY"} reminder={slotCard ? reminderText({ slot: booked, confirmed: snap.status !== "NEW", tz }, new Date(now)) : undefined} />}
 
       {!onTheWay && codeCard}
 

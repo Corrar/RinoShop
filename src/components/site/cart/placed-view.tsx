@@ -1,20 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { opensWhatsAppApp, whatsappAppLink } from "@/lib/order-whatsapp";
 import { Bell, BellRing, Check, Info } from "lucide-react";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { track } from "@/components/site/track";
 import { SheetHeader } from "@/components/site/store/sheet";
 import { AccountInvite } from "@/components/site/account-invite";
-import { PushInvite, usePush } from "@/components/site/push-toggle";
+import { signupToSaveHref } from "@/app/(site)/pedido/[id]/guardar/links";
+import { inviteState, pushAsk, usePush } from "@/components/site/push-toggle";
 import { orderPushKey } from "@/app/(site)/pedido/[id]/actions";
 import { amIMailed } from "@/app/(site)/pedido/[id]/mail-actions";
 import { ORDER_PUSH } from "@/app/(site)/pedido/[id]/push-actions";
 import { useStorePage } from "./cart-context";
 import type { PlacedBooking } from "./booking-texts";
-import { useOrderAlerts, type OrderAlerts } from "./order-alerts";
+import { AlertsReady, AlertsStep } from "./alerts-step";
+import { shouldAsk, useOrderAlerts, type OrderAlerts } from "./order-alerts";
 import { placedOutcome, type PlacedOutcome } from "./placed-outcome";
 import { orderNumber } from "@/lib/constants";
 import { cn } from "@/lib/utils";
@@ -39,35 +41,99 @@ export type Placed = {
   order?: { id: string; token: string } | null;
   /** os avisos sendo ligados pelo mesmo toque do envio */
   alerts?: OrderAlerts | null;
+  /** o aviso de exemplo da tela que pede para ativar */
+  sample?: string;
   /** o pedido ficou na conta: ela pode receber as mudanças por e-mail */
   linked?: boolean;
   /** pedido feito sem conta: convida a criar uma e guardar este pedido */
   guest?: { id: string; token: string } | null;
 };
 
+/** Enquanto a tela dos avisos está aberta, fechar a sacola (Voltar, fundo, Esc, arrasto) vale como "Continuar sem avisos" */
+export type SkipRef = RefObject<(() => void) | null>;
+type ViewProps = { titleId: string; placed: Placed; onBack?: () => void; skipRef?: SkipRef };
+
 /** onBack: volta para a sacola, quando o pedido anterior já acabou e nada foi enviado agora */
-export function PlacedView({ titleId, placed, onBack }: { titleId: string; placed: Placed; onBack?: () => void }) {
+export function PlacedView(props: ViewProps) {
+  const { placed } = props;
+  const { store } = useStorePage();
+  const live = (placed.outcome ?? placedOutcome({ storeName: store.name, number: orderNumber(placed.number) })).live;
+  const alerts = useOrderAlerts(placed.alerts);
+  const [passed, setPassed] = useState<"on" | "off" | null>(null);
+  // o WhatsApp da loja já abriu por aqui: vale também depois da tela dos avisos, que troca esta
+  const openedRef = useRef(false);
+  const order = placed.order;
+  // não ligou no envio: primeiro os avisos, depois o resto (e só então o WhatsApp da loja, que cobriria a pergunta).
+  // Aberta, a tela só sai com um toque: a resposta pode chegar com o dedo da pessoa a caminho do botão
+  const [gated, setGated] = useState(false);
+  const gate = gated || (live && order && shouldAsk(alerts, globalThis.Notification?.permission) && pushAsk(inviteState(order.id)) !== null);
+  if (gate && !gated) setGated(true);
+  if (gate && order && !passed) return <Gate {...props} order={order} on={alerts === "on"} onPass={setPassed} />;
+  return <Sent {...props} alerts={passed === "on" ? "on" : alerts === "late" ? "off" : alerts} passed={passed !== null} openedRef={openedRef} />;
+}
+
+function Gate({ titleId, placed, order, on, onPass, skipRef }: ViewProps & { order: { id: string; token: string }; /** ligou pela pergunta do envio, respondida agora */ on: boolean; onPass: (to: "on" | "off") => void }) {
+  const { store } = useStorePage();
+  const push = usePush({ id: order.id, token: order.token, pushKey: orderPushKey, actions: ORDER_PUSH, fresh: true });
+  const ask = pushAsk(push.state);
+  // iPhone fora do app: o e-mail é o que chega sem instalar nada
+  const mail = placed.linked === true && !placed.booked && ask === "install";
+  const [email, setEmail] = useState(false);
+  useEffect(() => {
+    if (mail) void amIMailed().then(setEmail, () => {});
+  }, [mail]);
+  // ligou, ou o aparelho não aceitou: não há mais o que pedir
+  const over = on || push.state === "on" ? "on" : ask ? null : "off";
+  const whatsapp = Boolean(placed.autoOpen && placed.whatsapp);
+  useLayoutEffect(() => {
+    // o toque na pergunta do navegador não conta: passados uns segundos, só um toque aqui abre o WhatsApp da loja
+    if (over && !(over === "on" && whatsapp && navigator.userActivation?.isActive === false)) onPass(over);
+  }, [over, whatsapp, onPass]);
+  useEffect(() => {
+    if (!skipRef) return;
+    skipRef.current = () => onPass(over ?? "off");
+    return () => void (skipRef.current = null);
+  }, [skipRef, over, onPass]);
+  if (over === "on") return <AlertsReady titleId={titleId} number={orderNumber(placed.number)} storeName={store.name} onGo={() => onPass("on")} />;
+  if (!ask) return null;
+  return (
+    <AlertsStep
+      titleId={titleId}
+      number={orderNumber(placed.number)}
+      storeName={store.name}
+      ask={ask}
+      push={push}
+      save={placed.guest ? signupToSaveHref(placed.guest.id, placed.guest.token) : null}
+      email={email}
+      sample={placed.sample ?? "Seu pedido foi aceito"}
+      href={placed.href}
+      whatsapp={whatsapp}
+      onSkip={() => onPass("off")}
+    />
+  );
+}
+
+function Sent({ titleId, placed, onBack, alerts, passed, openedRef }: ViewProps & { openedRef: RefObject<boolean>; alerts: "wait" | "on" | "off"; /** veio da tela dos avisos */ passed: boolean }) {
   const { store, closeCart } = useStorePage();
   const o = placed.outcome ?? placedOutcome({ storeName: store.name, number: orderNumber(placed.number) });
-  const opened = useRef(false);
   const wa = placed.whatsapp;
-  const alerts = useOrderAlerts(placed.alerts);
   const waiting = alerts === "wait";
   // o mesmo toque que fez o pedido abre o WhatsApp da loja: no celular, o aplicativo (a tela do
   // pedido fica aqui); no computador, o WhatsApp Web em outra aba. Se o navegador barrar, o botão
   // grande abaixo faz o mesmo com um toque. Ele cobre esta tela: antes, os avisos acabam de ligar.
   useEffect(() => {
-    if (!placed.autoOpen || !wa || waiting || opened.current) return;
-    opened.current = true;
+    if (!placed.autoOpen || !wa || waiting || openedRef.current) return;
+    openedRef.current = true;
     track({ storeId: store.id, type: "WHATSAPP_CLICK", source: store.source, refId: "order-auto" });
     const app = opensWhatsAppApp(navigator.userAgent) ? whatsappAppLink(wa) : null;
     if (app) window.location.href = app;
     else window.open(wa, "_blank", "noopener,noreferrer");
-  }, [placed.autoOpen, wa, waiting, store.id, store.source]);
-  // não ligou no envio: o convite vem logo depois do botão principal
-  const offer = o.live && placed.order && alerts === "off" && (
-    <PushOffer order={placed.order} saved={!placed.guest} linked={placed.linked && !placed.booked} reminder={placed.booked?.reminder} onNavigate={closeCart} />
-  );
+  }, [placed.autoOpen, wa, waiting, openedRef, store.id, store.source]);
+  // o botão que a pessoa tocou saiu com a tela dos avisos
+  const lead = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (passed) lead.current?.focus({ preventScroll: true });
+  }, [passed]);
   return (
     <>
       <SheetHeader title={o.title} titleId={titleId} eyebrow={store.name} onClose={closeCart} />
@@ -77,7 +143,7 @@ export function PlacedView({ titleId, placed, onBack }: { titleId: string; place
           {o.live ? <Check className="size-9 sm:size-10" strokeWidth={2.6} /> : <Info className="size-9 sm:size-10" strokeWidth={2} />}
         </span>
         <p className="text-[12.5px] sm:text-[13px] font-semibold uppercase tracking-[.08em] text-fg-3">Pedido {orderNumber(placed.number)}</p>
-        <p className="text-[18px] sm:text-[21px] font-semibold tracking-[-0.02em] text-ink">{o.lead}</p>
+        <p ref={lead} tabIndex={-1} className="text-[18px] sm:text-[21px] font-semibold tracking-[-0.02em] text-ink outline-none">{o.lead}</p>
         {o.live && alerts !== "off" && <AlertsStatus on={alerts === "on"} reminder={placed.booked?.reminder} />}
         {o.notice && (
           <p role="status" className="max-w-[360px] rounded-[14px] bg-amber-soft p-3 sm:p-3.5 text-left text-[12.5px] sm:text-[13.5px] leading-snug text-fg">
@@ -113,7 +179,7 @@ export function PlacedView({ titleId, placed, onBack }: { titleId: string; place
               rel="noopener noreferrer"
               onClick={() => {
                 // já foi por aqui: não abre outra vez sozinho
-                opened.current = true;
+                openedRef.current = true;
                 track({ storeId: store.id, type: "WHATSAPP_CLICK", source: store.source, refId: "order" });
               }}
               className="inline-flex h-11 sm:h-12 items-center justify-center gap-2 rounded-full bg-[#0E7A3C] text-[14.5px] sm:text-[15px] font-semibold text-white transition-[filter] hover:brightness-110"
@@ -130,7 +196,6 @@ export function PlacedView({ titleId, placed, onBack }: { titleId: string; place
               Voltar para a sacola
             </button>
           )}
-          {wa && offer}
           <Link
             href={placed.href}
             onClick={closeCart}
@@ -141,7 +206,6 @@ export function PlacedView({ titleId, placed, onBack }: { titleId: string; place
           >
             {!o.live ? "Ver pedido" : placed.booked && !o.waiting ? "Ver meu horário" : "Acompanhar pedido"}
           </Link>
-          {!wa && offer}
           {placed.booked && o.live && (
             <Link href="/agenda" onClick={closeCart} className="grid h-11 place-items-center rounded-full bg-sunken text-[14.5px] font-semibold text-ink transition-colors hover:bg-raised sm:h-12 sm:text-[15px]">
               Ver minha agenda
@@ -166,15 +230,4 @@ function AlertsStatus({ on, reminder }: { on: boolean; reminder?: string }) {
       {!on ? "Toque em Permitir para receber os avisos." : reminder ? `Avisos ligados neste aparelho. ${reminder}` : "Avisos ligados neste aparelho."}
     </p>
   );
-}
-
-function PushOffer({ order, saved, linked, reminder, onNavigate }: { order: { id: string; token: string }; saved: boolean; linked?: boolean; reminder?: string; onNavigate: () => void }) {
-  const push = usePush({ id: order.id, token: order.token, pushKey: orderPushKey, actions: ORDER_PUSH, fresh: true });
-  // iPhone fora do app: o e-mail é o que chega sem instalar nada
-  const ask = linked && push.state === "install";
-  const [email, setEmail] = useState(false);
-  useEffect(() => {
-    if (ask) void amIMailed().then(setEmail, () => {});
-  }, [ask]);
-  return <PushInvite push={push} saved={saved} email={email} reminder={reminder} onNavigate={onNavigate} className="my-1 w-full" />;
 }

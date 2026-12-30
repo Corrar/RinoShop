@@ -21,7 +21,7 @@ function device({ ua = "Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile", push
   const Notification = Object.assign(function () {}, { permission, requestPermission: ask });
   const nav = { userAgent: ua, platform: "", maxTouchPoints: 5, standalone, ...(push ? { serviceWorker: {} } : {}) };
   vi.stubGlobal("navigator", nav);
-  vi.stubGlobal("window", { localStorage: { getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => void disk.set(k, v), removeItem: (k: string) => void disk.delete(k) }, addEventListener: () => {}, removeEventListener: () => {}, matchMedia: () => ({ matches: standalone }), ...(push ? { PushManager: class {}, Notification } : {}) });
+  vi.stubGlobal("window", { location: { origin: "https://vitraa.test", pathname: "/loja/x", search: "" }, localStorage: { getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => void disk.set(k, v), removeItem: (k: string) => void disk.delete(k) }, addEventListener: () => {}, removeEventListener: () => {}, matchMedia: () => ({ matches: standalone }), ...(push ? { PushManager: class {}, Notification } : {}) });
   if (push) vi.stubGlobal("Notification", Notification);
 }
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1";
@@ -41,11 +41,19 @@ describe("o que dá para fazer neste aparelho", () => {
     device({ ua: IPHONE, standalone: true });
     expect(deviceState()).toBe("off");
   });
-  it("sem suporte ou com a permissão negada, não convida", () => {
+  it("sem suporte, não convida; com a permissão negada, ensina a liberar", () => {
     device({ push: false });
     expect(deviceState()).toBe("hidden");
     device({ permission: "denied" });
-    expect(deviceState()).toBe("quiet");
+    expect(deviceState()).toBe("blocked");
+  });
+  it("dentro do Instagram ou do Facebook no Android, manda para o Chrome; no iPhone, o caminho é o app", () => {
+    for (const app of ["Instagram 350.0", "[FBAN/EMA;FBAV/400]"]) {
+      device({ push: false, ua: `Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile ${app}` });
+      expect(deviceState()).toBe("inapp");
+    }
+    device({ push: false, ua: `${IPHONE} Instagram 350.0` });
+    expect(deviceState()).toBe("install");
   });
 });
 
@@ -75,11 +83,11 @@ describe("ligar e desligar", () => {
     expect((await flip()).state).toBe("on");
     expect(ask).not.toHaveBeenCalled();
   });
-  it("fechou a pergunta: o convite fica; negou: some", async () => {
+  it("fechou a pergunta: o convite fica; negou: ensina a liberar", async () => {
     ask.mockResolvedValue("default");
     expect(await flip()).toMatchObject({ state: null, tone: "plain" });
     ask.mockResolvedValue("denied");
-    expect(await flip()).toMatchObject({ state: "quiet", tone: "error" });
+    expect(await flip()).toMatchObject({ state: "blocked", tone: "error" });
     expect(actions.watch).not.toHaveBeenCalled();
   });
   it("o servidor falhou: não culpa o aparelho, e dá para tentar de novo", async () => {
@@ -108,18 +116,29 @@ describe("ligar e desligar", () => {
 
 describe("cartão", () => {
   const card = (state: Parameters<typeof PushInvite>[0]["push"]["state"], more: object = {}) =>
-    renderToStaticMarkup(createElement(PushInvite, { push: { state, busy: false, toggle: async () => undefined, dismiss: () => {}, answered: () => {}, takeFocus: () => {} }, ...more }));
+    renderToStaticMarkup(createElement(PushInvite, { push: { state, busy: false, toggle: async () => undefined, answered: () => {}, takeFocus: () => {} }, ...more }));
   it("iPhone: o app não enxerga o Safari, então o pedido precisa estar na conta", () => {
     expect(card("install")).toContain("Guarde antes o pedido na sua conta");
     expect(card("install", { saved: true })).toContain("entre nele com a mesma conta");
     expect(card("install", { saved: true })).not.toContain("Guarde antes");
   });
-  it("no alto da página do pedido dá para dispensar", () => {
-    for (const state of ["off", "install"] as const) expect(card(state, { strong: true })).toContain("Agora não");
-    expect(card("off")).not.toContain("Agora não");
+  it("não dá para dispensar: fica até ligar ou o pedido acabar", () => {
+    device();
+    for (const state of ["off", "install", "blocked", "inapp"] as const) for (const strong of [true, false]) expect(card(state, { strong })).not.toContain("Agora não");
+  });
+  it("bloqueado: os passos para liberar e o botão para tentar de novo", () => {
+    device({ permission: "denied" });
+    expect(card("blocked")).toContain("ao lado do endereço");
+    expect(card("blocked")).toMatch(/<button[^>]*>(?:(?!<\/button>).)*Já permiti/);
+  });
+  it("dentro do Instagram: o pedido abre no Chrome", () => {
+    device({ push: false, ua: "Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile Instagram 350.0" });
+    const h = card("inapp", { href: "/pedido/p1?t=x" });
+    expect(h).toContain("intent://vitraa.test/pedido/p1?t=x#Intent");
+    expect(h).toContain("Copiar link");
   });
   it("botão para ligar; no iPhone, link para o app no lugar do botão", () => {
-    expect(card("off")).toMatch(/<button[^>]*>(?:(?!<\/button>).)*Avisar no celular/);
+    expect(card("off")).toMatch(/<button[^>]*>(?:(?!<\/button>).)*Ativar avisos/);
     expect(card("off")).not.toContain("/baixar");
     expect(card("install")).toContain('href="/baixar"');
     expect(card("install")).toContain("No iPhone");
@@ -147,28 +166,54 @@ describe("cartão", () => {
 describe("tela do pedido enviado", () => {
   const view = (more: Partial<Placed> = {}) =>
     renderToStaticMarkup(createElement(PlacedView, { titleId: "t", placed: { number: 7, href: "/pedido/p1?t=x", whatsapp: "https://wa.me/5518999990000", order: { id: "p1", token: "x" }, ...more } }));
-  it("convida logo depois do botão principal, antes dos outros, sem pedir a permissão", () => {
+  const still = { settled: new Promise<null>(() => {}), on: new Promise<boolean>(() => {}) };
+  beforeEach(() => disk.clear());
+
+  it("primeiro os avisos: a tela diz que o pedido foi enviado e só tem ativar ou continuar sem eles", () => {
     device();
-    for (const guest of [null, { id: "p1", token: "x" }]) {
-      const h = view({ guest });
-      expect(h.indexOf("Avisar no celular")).toBeGreaterThan(h.indexOf("Enviar no WhatsApp"));
-      expect(h.indexOf("Avisar no celular")).toBeLessThan(h.indexOf("Acompanhar pedido"));
+    for (const whatsapp of ["https://wa.me/5518999990000", null]) {
+      const h = view({ whatsapp, autoOpen: whatsapp !== null });
+      expect(h).toContain("Pedido enviado");
+      expect(h).toContain("Ativar avisos");
+      expect(h).toContain("Continuar sem avisos");
+      expect(h).not.toContain("Acompanhar pedido");
+      expect(h).not.toContain("wa.me");
+      expect(h.includes("Depois abrimos o WhatsApp da loja")).toBe(whatsapp !== null);
     }
-    // loja sem WhatsApp: o principal é acompanhar
-    const h = view({ whatsapp: null });
-    expect(h.indexOf("Avisar no celular")).toBeGreaterThan(h.indexOf("Acompanhar pedido"));
     expect(ask).not.toHaveBeenCalled();
   });
-  it("ligando os avisos: diz para permitir, sem mostrar o convite ao mesmo tempo", () => {
+  it("mostra um aviso de exemplo com o passo que a loja dá", () => {
     device();
-    const alerts = { settled: new Promise<void>(() => {}), on: new Promise<boolean>(() => {}) };
-    expect(view({ alerts })).toContain("Toque em Permitir");
-    expect(view({ alerts })).not.toContain("Avisar no celular");
-    device({ permission: "granted" });
-    expect(view({ alerts })).not.toContain("Toque em Permitir");
+    expect(view({ sample: "Seu pedido saiu para entrega" })).toContain("Seu pedido saiu para entrega");
   });
-  it("pedido que já acabou: sem convite", () => {
+  it("bloqueado, iPhone fora do app e dentro do Instagram: a mesma tela, com o caminho de cada um", () => {
+    device({ permission: "denied" });
+    expect(view()).toContain("Já permiti");
+    device({ ua: IPHONE, push: false });
+    // abre em outra aba: a mensagem da loja ainda espera nesta
+    expect(view()).toMatch(/<a[^>]*href="\/baixar"[^>]*target="_blank"|<a[^>]*target="_blank"[^>]*href="\/baixar"/);
+    device({ push: false, ua: "Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile Instagram 350.0" });
+    expect(view()).toContain("intent://vitraa.test/pedido/p1?t=x#Intent");
+  });
+  it("iPhone sem conta: guardar o pedido vem na mesma tela, em outra aba; com conta, não", () => {
+    device({ ua: IPHONE, push: false });
+    expect(view({ guest: { id: "p1", token: "x" } })).toMatch(/<a[^>]*target="_blank"[^>]*href="\/cadastro\?motivo=pedido/);
+    expect(view()).not.toContain("/cadastro");
+  });
+  it("aparelho sem avisos: direto para o pedido enviado", () => {
+    device({ push: false });
+    expect(view()).toContain("Acompanhar pedido");
+    expect(view()).not.toContain("Ativar avisos");
+  });
+  it("com a pergunta do navegador aberta ou já ligando: diz para permitir, sem a tela dos avisos", () => {
     device();
-    for (const status of ["CANCELLED", "COMPLETED"] as const) expect(view({ whatsapp: null, outcome: placedOutcome({ status, storeName: "Loja X", number: "#0007" }) })).not.toContain("Avisar no celular");
+    expect(view({ alerts: still })).toContain("Toque em Permitir");
+    expect(view({ alerts: still })).not.toContain("Ativar avisos");
+    device({ permission: "granted" });
+    expect(view({ alerts: still })).not.toContain("Toque em Permitir");
+  });
+  it("pedido que já acabou: sem avisos", () => {
+    device();
+    for (const status of ["CANCELLED", "COMPLETED"] as const) expect(view({ whatsapp: null, outcome: placedOutcome({ status, storeName: "Loja X", number: "#0007" }) })).not.toContain("Ativar avisos");
   });
 });
