@@ -1,10 +1,10 @@
 import type { MenuProduct, MenuSection } from "@/components/site/store/types";
-import { filterBySize, newestFirst, novelties, sizesInStock, sold } from "./fashion-list";
+import { filterBySize, looseAxes, newestFirst, novelties, sizesInStock, sold } from "./fashion-list";
 import { groupBySection } from "./menu-order";
 import { sectionIds } from "./section-ids";
 import { menuShelves } from "./store-menu";
 import { normalize } from "./utils";
-import { availableColors, hasVariants, variantAxes, withAxes, type Variant } from "./variants";
+import { availableColors, hasVariants, variantAxes, type Variant } from "./variants";
 
 /* ==========================================================================
    A vitrine da loja de roupa (components/site/store/fashion): o que vai para
@@ -55,7 +55,7 @@ export function sizesText(p: Sized): string {
 /** Nomes das cores que têm unidade. Peça antiga, sem quantidade por cor, vende todas as dela */
 export function colorsOf(p: Sized): string[] {
   if (sold(p)) return [];
-  if (!hasVariants(p.variants)) return (variantAxes(withAxes(p.options)).color?.choices ?? []).filter((c) => !c.off).map((c) => c.name);
+  if (!hasVariants(p.variants)) return (looseAxes(p.options).color?.choices ?? []).filter((c) => !c.off).map((c) => c.name);
   const has = new Set(availableColors(p.options, p.variants));
   return (variantAxes(p.options).color?.choices ?? []).filter((c) => has.has(c.id)).map((c) => c.name);
 }
@@ -75,7 +75,7 @@ export function filterPieces(products: readonly MenuProduct[], query: string, si
   const list = filterBySize(products, size);
   const typed = words(query);
   if (!typed.length) return list;
-  const known = new Set(products.flatMap((p) => variantAxes(withAxes(p.options)).size?.choices ?? []).map((c) => normalize(c.name).trim()));
+  const known = new Set(products.flatMap((p) => looseAxes(p.options).size?.choices ?? []).map((c) => normalize(c.name).trim()));
   const sizes = typed.filter((t) => known.has(t));
   const rest = typed.filter((t) => !known.has(t) && !(sizes.length && SIZE_WORD.has(t)));
   return list.filter((p) => {

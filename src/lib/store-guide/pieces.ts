@@ -20,4 +20,4 @@ export function pieceGrid(store: FashionStore, p: PickedProduct): { options: Opt
 
 /** Este item da sugestão entra com 1 unidade de cada tamanho? A mesma regra de `pieceGrid`, antes de gravar */
 export const entersCounted = (i: Pick<GuideItem, "fix" | "leadDays" | "exists">, trade: ChargeTrade): boolean =>
-  trade === "fashion" && !i.exists && !i.leadDays && !i.fix.build && (i.fix.mode === "fixed" || i.fix.mode === "from") && i.fix.flavors?.max === 1 && i.fix.flavors.items.length > 0 && /^(?:tamanho|cor)$/i.test(i.fix.flavors.title);
+  trade === "fashion" && !i.exists && !i.leadDays && !i.fix.build && (i.fix.mode === "fixed" || i.fix.mode === "from") && i.fix.flavors?.max === 1 && /^(?:tamanho|cor)$/i.test(i.fix.flavors.title);

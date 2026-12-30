@@ -160,3 +160,15 @@ describe("Organizar", () => {
     expect((await shop())[1]).toEqual([s3, s2, s1]);
   });
 });
+
+describe("kit em que o cliente monta cada um", () => {
+  const kit = (over: Record<string, unknown>) => piece(null, { name: "Kit 2 camisetas", build: { units: 2, name: "Camiseta" }, options: [size(false, "p", "m")], ...over });
+  it("esgotou: repõe com um número só, e a grade continua recusada", async () => {
+    const id = await kit({ stock: 0, available: false });
+    expect(await restockPiece(id, { variants: [v("p", 2), v("m", 2)], before: [] })).toMatchObject({ ok: false });
+    expect(await restockPiece(id, { stock: 5, before: 0 })).toEqual({ ok: true, stock: 5, variants: [] });
+    expect(await row(id)).toMatchObject({ stock: 5, available: true });
+    expect(await sellPiece(id, null)).toMatchObject({ ok: true });
+    expect(await row(id)).toMatchObject({ stock: 4 });
+  });
+});

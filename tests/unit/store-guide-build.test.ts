@@ -360,3 +360,29 @@ describe("o assunto", () => {
   });
   it.each([["como monto um combo?", "combo"], ["como faço pizza meio a meio?", "meio-a-meio"], ["pizza com 2 sabores", "meio-a-meio"], ["como coloco adicionais?", "adicionais"], ["combo de lanche com bebida", "combo"]])("não toma o lugar dos outros: %s", (q, id) => expect(doubtTopics(q, place)[0]).toBe(id));
 });
+
+describe("loja de roupa: o kit fica inteiro", () => {
+  const CLOTHES = { trade: "fashion", category: "Moda" } as const;
+  const lists = (fix: ItemFix) => [fix.flavors, ...(fix.more ?? [])].flatMap((g) => (g ? [[g.title, g.items.map((x) => x.name)]] : []));
+  const SIZES = ["Tamanho", ["P", "M", "G"]];
+  it.each([
+    ["Kit 3 camisetas por 100, tamanhos P, M e G", 3, 10000, [SIZES]],
+    ["Kit 3 camisetas por 100, o cliente escolhe o tamanho: P, M e G", 3, 10000, [SIZES]],
+    ["kit de 2 camisetas por 80, tamanhos P, M e G", 2, 8000, [SIZES]],
+    ["Kit 3 camisetas por 100. Tamanhos P, M e G", 3, 10000, [SIZES]],
+    ["Kit 3 camisetas básicas por 99, tamanhos P, M, G e GG, o cliente escolhe a cor: preta, branca ou cinza", 3, 9900, [["Tamanho", ["P", "M", "G", "GG"]], ["Cor", ["Preta", "Branca", "Cinza"]]]],
+  ])("%s", (story, units, price, want) => {
+    const i = only(story, CLOTHES);
+    expect(i.fix).toMatchObject({ price, build: { units } });
+    expect(lists(i.fix)).toEqual(want);
+  });
+  it("pede as cores que faltam", () => {
+    const i = only("Kit 3 cuecas por 60, tamanhos P ao GG, o cliente escolhe a cor de cada uma", CLOTHES);
+    expect(i.fix.build?.units).toBe(3);
+    expect(i.asks.map((a) => a.label).join(" ")).toMatch(/cores/);
+  });
+  it("a outra peça da história segue com os tamanhos dela", () => {
+    const { items } = plan("Kit 3 camisetas por 100, tamanhos P, M e G. Vestido 90 do P ao GG", [], undefined, CLOTHES);
+    expect(items.map((i) => [i.name, i.fix.price, i.fix.build?.units, names(i.fix)])).toEqual([["Kit 3 camisetas", 10000, 3, ["P", "M", "G"]], ["Vestido", 9000, undefined, ["P", "M", "G", "GG"]]]);
+  });
+});

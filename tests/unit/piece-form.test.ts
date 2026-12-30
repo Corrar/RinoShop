@@ -6,6 +6,8 @@ import { chargeTrade } from "@/lib/charge-mode";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, refresh: () => {} }), usePathname: () => "/painel/produtos/novo", useSearchParams: () => new URLSearchParams() }));
 
+import { emptyCharge } from "@/components/painel/charge/form";
+import { emptyGrid, placeFix } from "@/components/painel/pieces/grid";
 import { ProductForm, type ProductFormData } from "@/components/painel/product-form";
 import type { Variant } from "@/lib/variants";
 
@@ -133,5 +135,21 @@ describe("cadastro da peça", () => {
     expect(box).toMatch(/>P<\/span>/);
     expect(box).not.toContain("Escolha 1");
     expect(box).toContain("99,00");
+  });
+});
+
+describe("kit com tamanho ou cor", () => {
+  const build = { units: 2, name: "Camiseta" };
+  it("com preço por tamanho, não oferece o que o servidor recusa", () => {
+    const options = [{ ...SIZE, choices: [choice("p"), { ...choice("m"), price: 1000 }] }];
+    for (const axis of ["size" as const, undefined]) expect(render({ name: "Kit 2 camisetas", options: [{ ...options[0], axis }] }, [])).not.toContain("montar cada um");
+  });
+  it("“Arrumar para mim” com a montagem deixa a cor fora da grade; sem ela, a cor vai para a grade", () => {
+    const form = emptyCharge("fashion", "fixed");
+    const cor = { id: "n1", name: "Cor", min: 1, max: 1, choices: [choice("azul"), choice("preto")] };
+    expect(placeFix(emptyGrid(), { form, options: [cor], build })).toEqual({ form, grid: emptyGrid(), options: [cor] });
+    const piece = placeFix(emptyGrid(), { form, options: [cor], build: null });
+    expect(piece.options).toEqual([]);
+    expect(piece.grid.colors.map((c) => c.id)).toEqual(["azul", "preto"]);
   });
 });

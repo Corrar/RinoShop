@@ -49,7 +49,8 @@ function numbers(from: number, to: number, sentence: string): string[] | null {
   return Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => String(from + i * step));
 }
 
-export function takeSizes(story: string): TakenSizes {
+/** `kits`: lugares, na história separada em frases, das que falam de um kit: ali o tamanho é o que o cliente escolhe em cada um */
+export function takeSizes(story: string, kits?: (parts: readonly string[]) => ReadonlySet<number>): TakenSizes {
   const found: Omit<Run, "at">[] = [];
   const keep = (sizes: string[] | null, raw: string) => {
     if (!sizes || sizes.length < 1) return raw;
@@ -58,11 +59,11 @@ export function takeSizes(story: string): TakenSizes {
   };
   const letters = (raw: string) => [...new Set((raw.toUpperCase().match(/[PMGX]+/g) ?? []))];
   // frase por frase: "vírgula" não separa, porque a grade vem depois da lista
-  const marked = story
-    .normalize("NFC")
-    .split(/((?<!\d)\.|\.(?!\d)|[\n;!?])/)
-    .map((s) => {
-      if (pricedSizes(s)) return s;
+  const parts = story.normalize("NFC").split(/((?<!\d)\.|\.(?!\d)|[\n;!?])/);
+  const whole = kits?.(parts);
+  const marked = parts
+    .map((s, i) => {
+      if (whole?.has(i) || pricedSizes(s)) return s;
       return s
         .replace(LETTER_RANGE, (raw: string, a: string, b: string) => {
           const [i, j] = [ORDER.indexOf(a.toLowerCase()), ORDER.indexOf(b.toLowerCase())];

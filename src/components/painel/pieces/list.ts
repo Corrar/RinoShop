@@ -2,7 +2,7 @@ import { priceOptions } from "@/lib/addons";
 import { sold } from "@/lib/fashion-list";
 import { priceText, promoOf, shownPrice } from "@/lib/price-type";
 import { normalize } from "@/lib/utils";
-import { canUseVariants, hasVariants, totalOf, variantAxes, withAxes, withQty, type FashionStore, type Variant, type VariantKey } from "@/lib/variants";
+import { canUseVariants, countsStock, hasVariants, totalOf, variantAxes, withAxes, withQty, type FashionStore, type Variant, type VariantKey } from "@/lib/variants";
 
 /* ==========================================================================
    A lista "Peças" do painel: a linha, as abas, a busca, o toque em "Vendi" e
@@ -42,9 +42,11 @@ export function pieceRow(p: PieceSource, variants: Variant[] | null | undefined,
   const price = shownPrice({ ...p, options: priceOptions(p.options) });
   const promo = promoOf(price);
   const options = withAxes(p.options);
-  const { size, color } = variantAxes(options);
+  const counts = countsStock(store, { ...p, options });
+  // no kit que o cliente monta, o tamanho é de cada unidade: aqui conta o kit
+  const { size, color } = variantAxes(counts && !canUseVariants(store, { ...p, options }) ? [] : options);
   const named = (g: typeof size) => (g?.choices ?? []).map(({ id, name }) => ({ id, name }));
-  const kind: PieceKind = !canUseVariants(store, { ...p, options }) ? "none" : hasVariants(variants) ? "grid" : size || color || p.stock === null ? "ask" : "single";
+  const kind: PieceKind = !counts ? "none" : hasVariants(variants) ? "grid" : size || color || p.stock === null ? "ask" : "single";
   return {
     id: p.id, name: p.name, section: p.section, tags: p.tags, imageUrl: p.imageUrl, emoji,
     price: priceText(price), old: promo?.was ?? null,

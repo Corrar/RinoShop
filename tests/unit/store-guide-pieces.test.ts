@@ -97,3 +97,11 @@ describe("o que a IA sabe de roupa", () => {
     for (const x of ["1 unidade", "novidade", "um item por modelo", "conjunto"]) expect(GUIDE_SYSTEM.toLowerCase(), x).toContain(x);
   });
 });
+
+describe("tamanhos que a tela ainda vai perguntar", () => {
+  it("a lista vazia também entra com 1 de cada: a tela avisa antes", () => {
+    const [dress] = planOf("Vendo vestido do P ao GG 90").items;
+    const empty = { ...dress, fix: { ...dress.fix, flavors: { ...dress.fix.flavors!, items: [] } } };
+    expect(entersCounted(empty, "fashion")).toBe(true);
+  });
+});

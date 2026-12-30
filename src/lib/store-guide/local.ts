@@ -814,10 +814,22 @@ const START: GuideAsk = { id: "ask-comeco", question: "O que combina mais com vo
 /** resposta a isto conta o que a loja faz; as outras só completam o que já foi dito */
 const ASKS_ITEMS = /\bo que (?:voce )?(?:mais )?(?:vende|faz|oferece|cadastr)|\bquais? (?:sao )?(?:os |seus |outros )*(?:produtos|servicos|itens|doces|pratos|lanches)/;
 
+/** As frases da história que falam de um kit em que o cliente escolhe, e a seguinte quando é ela que diz a lista */
+function kitParts(parts: readonly string[]): Set<number> {
+  const picks = (s: string) => JSON.stringify(markBuilds(tidyText(readSaid({ story: s, turns: [] }).text, false), true).marks.flatMap((m) => m.choice ?? []));
+  const out = new Set<number>();
+  for (let i = 0; i < parts.length; i += 2) {
+    const [alone, both] = [picks(parts[i]), picks(`${parts[i]}. ${parts[i + 2] ?? ""}`)];
+    if (alone !== "[]" || both !== picks(parts[i + 2] ?? "")) out.add(i);
+    if (out.has(i) && both !== alone && picks(parts[i + 2] ?? "") === "[]") out.add(i + 2);
+  }
+  return out;
+}
+
 /** A sugestão sem IA. Nunca falha: sem entender, faz uma pergunta */
 export function localPlan(told: GuideTalk, store: GuideStore): GuidePlan {
   // roupa: as grades saem do texto antes, e cada peça recebe a dela no fim
-  const grids = store.trade === "fashion" ? takeSizes(told.story) : { text: told.story, runs: [] };
+  const grids = store.trade === "fashion" ? takeSizes(told.story, store.service ? undefined : kitParts) : { text: told.story, runs: [] };
   const talk = { ...told, story: grids.text };
   const free = talk.turns.filter((t) => !t.question.trim() && t.answer.trim());
   const answers: GuideTalk = { story: "", turns: talk.turns.filter((t) => t.answer.trim()) };
@@ -853,7 +865,7 @@ export function localPlan(told: GuideTalk, store: GuideStore): GuidePlan {
   });
   const all = kept.map((d) => d.name);
   const sizes = sizesFor(all, grids);
-  for (const d of kept) if (sizes.has(d.name) && !d.flavors?.prices) d.flavors = { title: "Tamanho", names: sizes.get(d.name)! };
+  for (const d of kept) if (sizes.has(d.name) && !d.flavors?.prices && !d.build?.choice) d.flavors = { title: "Tamanho", names: sizes.get(d.name)! };
   const priceOf: PriceOf = (d) => {
     const at = { name: d.name, others: all.filter((n) => n !== d.name), fits: (per: Per | undefined) => per === undefined || per === 1 };
     return moneyFor(later, at) ?? d.price ?? moneyFor(said, at);

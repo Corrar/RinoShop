@@ -121,3 +121,23 @@ describe("link direto para peça vendida", () => {
     expect([pieceLink(list, "longo"), pieceLink(list, "nunca-existiu"), pieceLink(list, "saia")]).toEqual(["sold", "sold", "open"]);
   });
 });
+
+describe("kit em que o cliente monta cada um", () => {
+  const each = (n: number) => [
+    { id: `m${n}-tam`, name: `Camiseta ${n}: Tamanho`, unit: `Camiseta ${n}`, min: 1, max: 1, choices: ["P", "M"].map((x) => ({ id: `m${n}-${x.toLowerCase()}`, name: x, price: 0 })) },
+    { id: `m${n}-cor`, name: `Camiseta ${n}: Cor`, unit: `Camiseta ${n}`, min: 1, max: 1, choices: ["Azul", "Preto"].map((x) => ({ id: `m${n}-${x.toLowerCase()}`, name: x, price: 0 })) },
+  ];
+  const kit = piece("Kit 2 camisetas", { options: [...each(1), ...each(2)] });
+  it("mostra os tamanhos no cartão, uma vez só, e aparece no filtro e na busca", () => {
+    expect(sizesText(kit)).toBe("P · M");
+    expect(colorsOf(kit)).toEqual(["Azul", "Preto"]);
+    expect(ids(filterPieces([kit], "", "M"))).toEqual(["Kit 2 camisetas"]);
+    expect(ids(filterPieces([kit], "camiseta azul", null))).toEqual(["Kit 2 camisetas"]);
+    expect(ids(filterPieces([kit], "kit m", null))).toEqual(["Kit 2 camisetas"]);
+    expect(ids(filterPieces([kit], "", "GG"))).toEqual([]);
+  });
+  it("combo de produtos diferentes continua como estava", () => {
+    const combo = piece("Look", { options: [{ id: "x1-tam", name: "Blusa: Tamanho", unit: "Blusa", min: 1, max: 1, choices: [{ id: "x1-p", name: "P", price: 0 }] }] });
+    expect(sizesText(combo)).toBe("");
+  });
+});

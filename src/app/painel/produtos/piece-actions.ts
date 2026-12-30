@@ -9,7 +9,7 @@ import { refreshProductPages } from "@/lib/product-availability";
 import { inOtherCombo } from "@/lib/product-guards";
 import { lockStore } from "@/lib/product-import-save";
 import { alertBackInStockLater } from "@/lib/stock-alert";
-import { canUseVariants, hasVariants, sameVariant, withAxes, type Variant, type VariantKey } from "@/lib/variants";
+import { canUseVariants, countsStock, hasVariants, sameVariant, withAxes, type Variant, type VariantKey } from "@/lib/variants";
 import { loadVariants, lockPieces, sellAtCounter, setVariants, undoCounterSale } from "@/lib/variants-server";
 
 /* A lista "Peças" da loja de roupa: vender no balcão, desfazer e repor */
@@ -62,7 +62,7 @@ export async function restockPiece(productId: string, sent: Restock): Promise<Re
         return { ok: true, stock: total, variants: (await loadVariants([productId], tx)).get(productId) ?? [] };
       }
       if (hasVariants(now)) return no("Esta peça agora conta por tamanho. Atualize a página.");
-      if (!canUseVariants(store, piece)) return no("Esta peça não conta quantidade. Abra a peça para mudar.");
+      if (!countsStock(store, piece)) return no("Esta peça não conta quantidade. Abra a peça para mudar.");
       const stock = sent.before === single && piece.stock !== null ? piece.stock : single!;
       const available = stock <= 0 ? false : wasOut || piece.available;
       await tx.product.update({ where: { id: productId }, data: { stock, available } });

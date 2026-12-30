@@ -143,3 +143,22 @@ describe("sacola", () => {
     expect(lines.map((l) => lineMaxQty(lines, l, base))).toEqual([2, 2, 1]);
   });
 });
+
+describe("editar o que a loja mudou depois", () => {
+  const gift = (id: string, was?: string): OptionGroup => ({ id: "emb", name: "Embalagem", min: 0, max: 1, choices: [{ ...choice(id, "Presente", 500), ...(was ? { was } : {}) }] });
+  it("o adicional que trocou de id continua marcado", () => {
+    const p = { ...base, options: [size, gift("novo1", "pres")] };
+    const stored = bag(["m", "pres"]);
+    const html = show(p, stored, stored[0].key);
+    expect(pill(html, "m").on).toBe(true);
+    expect(html).toMatch(/104,00/);
+  });
+  it("a peça ganhou tamanho único: ele não aparece, então já vai marcado", () => {
+    const only: OptionGroup = { ...size, choices: [choice("u", "Único")] };
+    const p = { ...base, options: [only, color], variants: [v("u", 2, "az"), v("u", 1, "pr")] };
+    // com o tamanho marcado, a cor Preto só tem 1: o botão já soma uma só
+    const stored = bag(["pr"], 2);
+    expect(show(p, stored, stored[0].key)).toMatch(/Salvar[\s\S]*99,00/);
+    expect(show(p, stored, stored[0].key)).not.toContain("198,00");
+  });
+});

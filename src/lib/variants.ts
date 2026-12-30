@@ -96,11 +96,12 @@ export type FashionStore = { categorySlug?: string | null; category?: { slug: st
 export const isFashion = (s: FashionStore): boolean => storeKindOf({ categorySlug: s.categorySlug ?? s.category?.slug, offersServices: s.offersServices }) === "fashion";
 
 type Sellable = { options?: unknown; measure?: unknown; priceType?: string | null; course?: unknown; comboItems?: unknown; leadTimeDays?: number | null; build?: unknown };
-/** Esta peça pode ter quantidade por tamanho? O que não usa estoque, ou usa o de outros itens, não pode */
+/** Esta peça tem uma quantidade? O que não usa estoque, ou usa o de outros itens, não tem */
+export const countsStock = (store: FashionStore, p: Sellable): boolean =>
+  isFashion(store) && !soldByAmount({ measure: p.measure, options: p.options }) && cleanPriceType(p.priceType) !== "QUOTE" && p.course == null && !p.leadTimeDays && parseComboItems(p.comboItems).length === 0;
+/** Pode ter quantidade por tamanho? No kit que o cliente monta o tamanho é de cada unidade: conta-se o kit inteiro */
 export const canUseVariants = (store: FashionStore, p: Sellable): boolean =>
-  isFashion(store) && !soldByAmount({ measure: p.measure, options: p.options }) && cleanPriceType(p.priceType) !== "QUOTE" && p.course == null && !p.leadTimeDays && parseComboItems(p.comboItems).length === 0 &&
-  // no kit que o cliente monta, o tamanho é de cada unidade: não há uma quantidade só para baixar
-  !(parseBuild(p.build) && withAxes(p.options).some((g) => g.axis));
+  countsStock(store, p) && !(parseBuild(p.build) && withAxes(p.options).some((g) => g.axis));
 
 /* ------------------------------ tamanhos prontos ------------------------------ */
 

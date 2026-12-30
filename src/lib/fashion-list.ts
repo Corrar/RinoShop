@@ -1,3 +1,4 @@
+import { groupLabel } from "./cart";
 import { groupBySection } from "./menu-order";
 import { normalize } from "./utils";
 import { availableSizes, hasVariants, variantAxes, withAxes, type Variant } from "./variants";
@@ -49,11 +50,18 @@ export const keepAuto = <T extends When & { id: string; section?: string | null 
     return (list.every((p, i) => i === 0 || at(list[i - 1]) >= at(p)) ? list.sort((a, b) => at(a) - at(b)) : list).map((p) => p.id);
   });
 
+/**
+ * Tamanho e cor da peça que não conta por tamanho. No kit que o cliente monta eles se repetem em cada unidade
+ * ("Camiseta 1: Tamanho"), com as mesmas escolhas: vale a primeira
+ */
+export const looseAxes = (options: unknown) =>
+  variantAxes(withAxes(Array.isArray(options) ? options.filter((g) => !/^m[2-9]-/.test(String(g?.id))).map((g) => (/^m1-/.test(String(g?.id)) ? { ...g, name: groupLabel(String(g.name), g.unit) } : g)) : options));
+
 /** Nomes dos tamanhos que dá para comprar agora. Peça antiga, sem quantidade por tamanho, vende todos os dela */
 function sizeNames(p: Sized): string[] {
   if (sold(p)) return [];
   const counted = hasVariants(p.variants);
-  const { size } = variantAxes(counted ? p.options : withAxes(p.options));
+  const { size } = counted ? variantAxes(p.options) : looseAxes(p.options);
   if (!size) return [];
   const has = counted ? new Set(availableSizes(p.options, p.variants!)) : null;
   return size.choices.filter((c) => (has ? has.has(c.id) : !c.off)).map((c) => c.name);

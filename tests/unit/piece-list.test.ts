@@ -104,3 +104,17 @@ describe("um aviso por vez", () => {
     expect(oneNotice({ ...none, used: 100, inApp: true })).toMatchObject({ key: "limit", href: null });
   });
 });
+
+describe("kit em que o cliente monta cada um", () => {
+  const kit = (stock: number | null) => row({ name: "Kit 2 camisetas", build: { units: 2, name: "Camiseta" }, options: [{ ...SIZE, axis: undefined }], stock, available: stock !== 0 });
+  it("conta o kit, e não o tamanho de cada camiseta", () => {
+    expect(kit(3)).toMatchObject({ kind: "single", sizes: [], colors: [] });
+    expect(unitsText(kit(3))).toBe("3 unidades");
+    expect(tapOf(kit(3))).toEqual({ go: "sell", key: null });
+    expect(kit(0)).toMatchObject({ kind: "single", sizes: [] });
+    expect(kit(null)).toMatchObject({ kind: "ask", sizes: [] });
+  });
+  it("sob encomenda segue sem contar", () => {
+    expect(row({ build: { units: 2, name: "Camiseta" }, leadTimeDays: 5, options: [{ ...SIZE, axis: undefined }] }).kind).toBe("none");
+  });
+});

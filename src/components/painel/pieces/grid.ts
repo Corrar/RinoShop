@@ -1,4 +1,5 @@
 import type { AddonGroupData, SentGroup } from "@/lib/addons";
+import type { Build } from "@/lib/build";
 import { MAX_FLAVOR_CHOICES, MAX_OPTION_CHOICES, type OptionAxis, type OptionGroup } from "@/lib/cart";
 import type { ChargeTrade } from "@/lib/charge-mode";
 import { centsToInput } from "@/lib/format";
@@ -231,6 +232,16 @@ export function sizeSetFor(sizes: readonly Pick<GridChoice, "name">[], categoryS
 export function adoptPrices(form: ChargeForm, g: PieceGrid): ChargeForm {
   if (!form.fixed.on || form.flavorAxis || (form.mode !== "fixed" && form.mode !== "from") || !/^(tamanhos?|numera[cç][aã]o|n[uú]mero)$/i.test(form.title?.trim() ?? "")) return form;
   return { ...form, flavorAxis: "size", fixed: { ...form.fixed, rows: form.fixed.rows.map((r) => ({ ...r, id: g.sizes.find((x) => same(x.name) === same(r.name))?.id ?? r.id })) } };
+}
+
+/**
+ * O conserto do conferente nos campos da peça: tamanho e cor vão para a grade. No kit que o cliente monta eles ficam
+ * nas opções: na grade, uma escolha seria uma peça, e a montagem deixaria de valer
+ */
+export function placeFix(g: PieceGrid, next: { form: ChargeForm; options: SentGroup[]; build: Build | null }): { form: ChargeForm; grid: PieceGrid; options: SentGroup[] } {
+  if (next.build) return { form: next.form, grid: g, options: next.options };
+  const form = adoptPrices(next.form, g);
+  return { form, ...absorb(g, next.options, form) };
 }
 
 type PriceRow = ChargeForm["fixed"]["rows"][number];

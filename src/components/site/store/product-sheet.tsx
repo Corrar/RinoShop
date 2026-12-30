@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { canSchedule } from "@/lib/scheduled-order";
-import { resolveLines, resolveOptions, serviceInCart, unitPrice, type OptionGroup } from "@/lib/cart";
+import { currentIds, resolveLines, resolveOptions, serviceInCart, unitPrice, type OptionGroup } from "@/lib/cart";
 import { dealSaves, type DealLine } from "@/lib/deal";
 import { dealPicks, priceNow } from "@/lib/deal-picks";
 import { productShareText, shownPrice } from "@/lib/price-type";
@@ -115,13 +115,13 @@ function ProductBody({ product: p, titleId, open, backRef }: { product: MenuProd
   const now = from && lines.find((l) => l.key === from.key);
   const [fresh] = useState<SheetDraft>(() => {
     const said = splitChoiceNote(from?.note);
-    // na peça de roupa vai a escolha como estava: o tamanho que acabou sai logo abaixo, com o motivo
-    const had = new Set((p.variants?.length ? null : now?.options) ?? from?.options);
+    // na peça de roupa vai também a escolha como estava: o tamanho que acabou sai logo abaixo, com o motivo
+    const had = new Set([...(p.variants?.length || !now ? currentIds(p.options, from?.options ?? []) : []), ...(now?.options ?? [])]);
     return {
       picked: Object.fromEntries(
         p.options.flatMap((g) => {
           if (g.fixed) return [];
-          const on = from ? g.choices.filter((c) => had.has(c.id)) : (isNew || g.axis) && g.min > 0 && g.choices.length === 1 ? g.choices : g.choices.filter((c) => openWith?.includes(c.id));
+          const on = from && !isOnlySize(g) ? g.choices.filter((c) => had.has(c.id)) : (isNew || g.axis) && g.min > 0 && g.choices.length === 1 ? g.choices : g.choices.filter((c) => openWith?.includes(c.id));
           return on.length ? [[g.id, on.map((c) => c.id)]] : [];
         }),
       ),

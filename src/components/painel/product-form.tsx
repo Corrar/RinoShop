@@ -52,7 +52,7 @@ import { Block, Title } from "./charge/ui";
 import { ActionButton } from "./confirm-button";
 import { PendingButton, useActionForm, useHiddenInputValue } from "./fields";
 import { OpenedMark } from "./opened-mark";
-import { absorb, adoptPrices, axisGroups, axisLines, backRow, emptyGrid, followPrice, gridError, gridTotal, gridVariants, pricedGone, readPiece, restoreGrid, takeLinked, type PieceGrid } from "./pieces/grid";
+import { axisGroups, axisLines, backRow, emptyGrid, followPrice, gridError, gridTotal, gridVariants, placeFix, pricedGone, readPiece, restoreGrid, takeLinked, type PieceGrid } from "./pieces/grid";
 import { PiecePreview } from "./pieces/preview";
 import { SizeGrid } from "./pieces/size-grid";
 import { piecesText } from "./pieces/units";
@@ -482,7 +482,7 @@ export function ProductForm({
   const wrongName = name.trim().length < 2 ? "Coloque o nome do item." : undefined;
   // curso, combo e remédio com receita têm regras próprias; na rodada de fotos a loja só troca a foto
   const checks = !isCourse && !comboOn && !rx && !photoRound;
-  const flavorGroup: OptionGroup[] = flavors.length ? [{ id: "cb", name: title, role: "flavor", min: 1, max: 1, choices: flavors.map((f) => ({ id: f.id, name: f.name, price: 0 })) }] : [];
+  const flavorGroup: OptionGroup[] = flavors.length ? [{ id: "cb", name: title, role: "flavor", ...(fashion && charge.flavorAxis ? { axis: charge.flavorAxis } : {}), min: 1, max: 1, choices: flavors.map((f) => ({ id: f.id, name: f.name, price: 0 })) }] : [];
   // vem mais de um: com o que está na tela agora, vale a mesma regra da venda (lib/build.ts)
   const many = {
     name,
@@ -648,9 +648,8 @@ export function ProductForm({
     // o que não vale no jeito novo fica guardado, só que desligado
     setBuild((b) => (next.build ? { on: true, ...next.build } : { ...b, on: false }));
     if (next.form.mode !== mode) sellAgain({ mode: next.form.mode, lead: newLead });
-    const form = fashion ? adoptPrices(next.form, grid) : next.form;
-    const moved = fashion ? absorb(grid, next.options, form) : { grid, options: next.options };
-    setCharge(form);
+    const moved = fashion ? placeFix(grid, next) : { form: next.form, grid, options: next.options };
+    setCharge(moved.form);
     setGrid(moved.grid);
     setChoice(next.form.mode);
     setOptions(moved.options);
