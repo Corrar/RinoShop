@@ -6,6 +6,7 @@ import { SelfieGuide } from "@/components/motoboy/doc-art";
 import { FoldPart, Part } from "@/components/motoboy/signup-kit";
 import { FileField } from "@/components/motoboy/file-field";
 import { Signup } from "@/components/motoboy/signup";
+import { BikeFields, type About } from "@/components/motoboy/about-fields";
 import { DutyStep } from "@/components/motoboy/signup-review";
 import { SIGNUP_STEPS, stepNo } from "@/components/motoboy/signup-steps";
 import { COURIER_DUTY_TEXT, DUTY_ACCEPT, DUTY_TITLE } from "@/lib/legal";
@@ -100,6 +101,31 @@ describe("telas limpas", () => {
     const html = screen("files");
     expect(html).toContain('name="documents"');
     expect(seen(html)).not.toContain('data-kind="CNH"');
+  });
+  it("documentos: só a CNH. O que a conferência pedir aparece junto", () => {
+    const kinds = (html: string) => [...html.matchAll(/data-kind="(\w+)"/g)].map((m) => m[1]);
+    expect(kinds(screen("files"))).toEqual(["CNH"]);
+    expect(screen("files")).not.toMatch(/selfie|foto do perfil|certificado|documento da moto/i);
+    const asks = (...files: string[]) => ({ key: "FIX", text: "", asks: [{ text: "Mande de novo.", files }], items: {}, files: [{ kind: "CNH" }], birth: "", expires: "", phone: "", meiCnpj: "", plate: "", bikeModel: "", publicName: "", legalName: "", alsoCities: [], dailyFrom: null, deliveryFrom: null });
+    expect(kinds(screen("files", asks("CNH_BACK")))).toEqual(["CNH", "CNH_BACK"]);
+    expect(kinds(screen("files", asks("SELFIE")))).toEqual(["CNH", "SELFIE"]);
+  });
+  it("moto: marca e modelo em listas separadas, e a bag sem resposta pronta", () => {
+    const fields = (more: Partial<About> = {}) => renderToStaticMarkup(h(BikeFields, { value: { hasBike: "yes", bikeBrand: "", bikeModel: "", bikeColor: "", bikeYear: "", plate: "", hasBag: null, ...more } as About, set: () => {}, errors: {} }));
+    const empty = fields();
+    expect(empty).toMatch(/<select[^>]*name="bikeBrand"/);
+    expect(empty).toMatch(/<select[^>]*name="bikeModel"[^>]*disabled=""/);
+    expect(empty.match(/name="hasBag"/g)).toHaveLength(2);
+    expect(empty).not.toMatch(/name="hasBag"[^>]*checked/);
+    // o modelo é o da marca escolhida
+    expect(fields({ bikeBrand: "Honda" })).toContain('value="CG 160"');
+    expect(fields({ bikeBrand: "Yamaha" })).not.toContain('value="CG 160"');
+    // fora da lista: a pessoa digita, e o que estava guardado aparece
+    expect(fields({ bikeBrand: "Honda", bikeModel: "Turuna" })).toMatch(/<input[^>]*value="Turuna"/);
+    expect(fields({ bikeBrand: "Marca", bikeModel: "Nova 200" })).toMatch(/<input[^>]*value="Marca"[\s\S]*<input[^>]*value="Nova 200"/);
+    // sem moto própria, a bag continua obrigatória
+    expect(fields({ hasBike: "no" })).toContain('name="hasBag"');
+    expect(fields({ hasBike: "no" })).not.toContain("<select");
   });
   it("valores em branco: o botão diz que dá para pular", () => {
     expect(screen("pay")).toContain("Pular por agora");

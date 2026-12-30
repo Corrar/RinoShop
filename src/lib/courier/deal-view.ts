@@ -293,6 +293,8 @@ export function itemViews(p: Pick<CourierProfile, "items" | "hasBike">): ItemVie
   const bikeOnly: ItemKey[] = ["plate", "redPlate", "inspection"];
   return (Object.keys(ITEM_LABEL) as ItemKey[])
     .filter((k) => p.hasBike || !bikeOnly.includes(k))
+    // a foto é opcional: quem não mandou não tem o que mostrar
+    .filter((k) => k !== "face" || itemState(items, k) !== "UNKNOWN")
     .map((key) => {
       const state = itemState(items, key);
       return { key, label: ITEM_LABEL[key], state, text: (key === "catA" || key === "phone") && state === "DECLARED" ? "ele declarou" : STATE_LABEL[state] };

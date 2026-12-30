@@ -255,8 +255,8 @@ const courierHelp = (p: string): HelpSection => ({
       link: { href: "/motoboys", label: "Ver a rede de motoboys" },
     },
     {
-      q: "O que acontece com a minha CNH e a minha selfie?",
-      a: `Só servem para conferir o cadastro. ${DOCS_DELETE_TEXT} A loja nunca recebe esses arquivos. O ${p} nunca pede senha do gov.br, foto de cartão, reconhecimento facial por link nem pagamento. Se alguém pedir, não mande e avise a gente.`,
+      q: "O que acontece com a minha CNH?",
+      a: `Só serve para conferir o cadastro. ${DOCS_DELETE_TEXT} A loja nunca recebe a sua CNH. O ${p} nunca pede senha do gov.br, foto de cartão, reconhecimento facial por link nem pagamento. Se alguém pedir, não mande e avise a gente.`,
       link: { href: "/privacidade#motoboys", label: "Ver na política de privacidade" },
     },
     {

@@ -116,7 +116,7 @@ async function joinRider(cpf: string, publicName: string): Promise<Rider> {
   must(
     await profile.savePart(
       user.id, 2,
-      { legalName: `${publicName} Pereira`, publicName, cpf, phone: "(18) 90000-0002", hasBike: "yes", bikeModel: "Honda CG 160", bikeColor: "preta", bikeYear: "2019", plate: "abc-1d23", course: "NO", redPlate: "UNKNOWN", inspection: "UNKNOWN", dailyFrom: "", deliveryFrom: "" },
+      { legalName: `${publicName} Pereira`, publicName, cpf, phone: "(18) 90000-0002", hasBike: "yes", bikeBrand: "Honda", bikeModel: "CG 160", bikeColor: "preta", bikeYear: "2019", plate: "abc-1d23", hasBag: "yes", course: "NO", redPlate: "UNKNOWN", inspection: "UNKNOWN", dailyFrom: "", deliveryFrom: "" },
       now,
     ),
   );

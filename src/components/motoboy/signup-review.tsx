@@ -10,7 +10,6 @@ import { ANSWER_BY } from "@/lib/courier/rules";
 import { COURIER_DUTY_TEXT, DUTY_ACCEPT, DUTY_TITLE } from "@/lib/legal";
 import { runAction } from "@/lib/safe-action";
 import { cn } from "@/lib/utils";
-import type { FileKind } from "./file-field";
 import { GlassCard } from "./glass-card";
 import { Tick } from "./sheets";
 import { Box, FieldError, FoldPart, Question } from "./signup-kit";
@@ -191,46 +190,24 @@ export function MailCode({ email, done, error, onDone }: { email: string; done: 
   );
 }
 
-const FILES = [
-  ["CNH", "CNH"],
-  ["SELFIE", "Selfie"],
-  ["PHOTO", "Foto"],
-] as const;
-
-/** Os três arquivos que o cadastro precisa. Só marca o que o servidor confirmou que recebeu */
-export function FilesGlass({ got, onMissing }: { got: readonly FileKind[]; /** no resumo: volta para mandar */ onMissing?: () => void }) {
-  const n = FILES.filter(([k]) => got.includes(k)).length;
-  const all = n === FILES.length;
+/** No resumo, quando a CNH ainda não chegou */
+export function MissingCnh({ onSend }: { onSend: () => void }) {
   return (
-    <GlassCard tone={all ? "ok" : onMissing ? "fix" : "brand"} label="Documentos e fotos">
+    <GlassCard tone="fix" label="Foto da CNH">
       <div className="flex items-center gap-3">
-        <GlassIcon>{all ? <Check strokeWidth={2.6} /> : <FileUp />}</GlassIcon>
+        <GlassIcon>
+          <FileUp />
+        </GlassIcon>
         <div className="min-w-0 flex-1">
           <p role="status" className="text-[17px] font-bold leading-tight tracking-[-0.02em]">
-            {all ? "Os três chegaram" : `${n} de ${FILES.length} enviados`}
+            Falta a sua CNH
           </p>
-          {(all || onMissing) && <p className="mt-0.5 text-[13.5px] leading-snug text-fg-2">{all ? "A conferência começa depois que você enviar o cadastro." : "Sem eles não dá para enviar."}</p>}
+          <p className="mt-0.5 text-[13.5px] leading-snug text-fg-2">Sem ela não dá para enviar.</p>
         </div>
       </div>
-      <ul className="flex flex-wrap gap-x-4 gap-y-2">
-        {FILES.map(([k, name]) => {
-          const ok = got.includes(k);
-          return (
-            <li key={k} data-chegou={ok} className={cn("flex items-center gap-2 text-[14px]", ok ? "font-semibold text-ink" : "font-medium text-fg-2")}>
-              <span className={cn("grid size-6 shrink-0 place-items-center rounded-full transition-colors duration-300", ok ? "bg-mint-deep text-card" : "border-[1.5px] border-fg-3")} aria-hidden>
-                {ok && <Check className="size-3.5" strokeWidth={3} />}
-              </span>
-              {name}
-              <span className="sr-only">{ok ? ", chegou" : ", falta"}</span>
-            </li>
-          );
-        })}
-      </ul>
-      {!all && onMissing && (
-        <button type="button" onClick={onMissing} className={cn(glassButton, "w-full")}>
-          Mandar o que falta
-        </button>
-      )}
+      <button type="button" onClick={onSend} className={cn(glassButton, "w-full")}>
+        Mandar a CNH
+      </button>
     </GlassCard>
   );
 }

@@ -18,7 +18,7 @@ beforeEach(() => use(memory()));
 afterEach(() => (vi.useRealTimers(), vi.unstubAllGlobals()));
 
 const T = Date.parse("2026-12-27T15:00:00Z"), HOUR = 3_600_000;
-const about: About = { legalName: "Ivo Prado", publicName: "Ivo", cpf: "529.982.247-25", phone: "(18) 90000-0009", alsoCities: ["piacatu"], meiCnpj: "11.222.333/0001-81", hasBike: "yes", bikeModel: "Honda CG 160", bikeColor: "preta", bikeYear: "2019", plate: "EXE1P01", hasBag: true, course: "NO", redPlate: null, inspection: "UNKNOWN", dailyFrom: "90", deliveryFrom: "6" };
+const about: About = { legalName: "Ivo Prado", publicName: "Ivo", cpf: "529.982.247-25", phone: "(18) 90000-0009", alsoCities: ["piacatu"], meiCnpj: "11.222.333/0001-81", hasBike: "yes", bikeBrand: "Honda", bikeModel: "CG 160", bikeColor: "preta", bikeYear: "2019", plate: "EXE1P01", hasBag: "yes", course: "NO", redPlate: null, inspection: "UNKNOWN", dailyFrom: "90", deliveryFrom: "6" };
 const answers: SignupAnswers = { step: 5, one: { birth: "10/03/1995", expires: "20/08/2031", citySlug: "rinopolis", catA: "yes", twoYears: "yes", ear: "yes" }, about, again: { cpf: true, mei: true } };
 const save = (more: Partial<SignupAnswers> = {}, account = "ivo", base = "v1", now = T) => saveSignupDraft(account, base, { ...answers, ...more }, now);
 
@@ -66,6 +66,18 @@ describe("guardar e voltar", () => {
     expect(d.about.legalName.length).toBeLessThanOrEqual(200);
     expect(d.about).not.toHaveProperty("cpf");
   });
+  it("rascunho de antes das listas: separa a marca e pergunta a bag de novo a quem não marcou", () => {
+    save();
+    const key = [...store.keys()][0];
+    const o = JSON.parse(store.get(key)!);
+    const old = (hasBag: boolean) => {
+      const { bikeBrand: _, ...before } = o.about;
+      store.set(key, JSON.stringify({ ...o, about: { ...before, bikeModel: "Honda CG 160", hasBag } }));
+      return readSignupDraft("ivo", "v1", T)!.about;
+    };
+    expect(old(true)).toMatchObject({ bikeBrand: "Honda", bikeModel: "CG 160", hasBag: "yes" });
+    expect(old(false).hasBag).toBeNull();
+  });
   it("armazenamento bloqueado ou cheio não quebra a tela", () => {
     const no = () => { throw new Error("bloqueado"); };
     use({ get length() { return no(); }, key: no, getItem: no, setItem: no, removeItem: no });
@@ -100,7 +112,7 @@ describe("apagar", () => {
 });
 
 describe("em que tela volta", () => {
-  const p = (more: object = {}) => ({ cpf: "x", files: ["CNH", "SELFIE", "PHOTO"].map((kind) => ({ kind })), ...more }) as unknown as SignupView["profile"];
+  const p = (more: object = {}) => ({ cpf: "x", files: ["CNH"].map((kind) => ({ kind })), ...more }) as unknown as SignupView["profile"];
   it("na mesma, sem pular o que o servidor ainda não tem", () => {
     expect(resumeStep(stepNo("bike"), p({ files: [] }))).toBe(stepNo("bike"));
     // o aviso precisa ser marcado de novo antes de enviar

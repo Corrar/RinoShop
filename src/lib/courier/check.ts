@@ -27,7 +27,9 @@ export type Sheet = Record<ItemKey, "MATCH" | "NO" | "UNABLE">;
 
 const KEYS = Object.keys(ITEM_LABEL) as ItemKey[];
 /** o WhatsApp não entra: sem conferência, a loja lê "ele declarou" */
-const MUST: ItemKey[] = ["cpf", "cnh", "face", "catA", "ear"];
+const MUST: ItemKey[] = ["cpf", "cnh", "catA", "ear"];
+/** Selfie e foto não são pedidas na entrada: o rosto só precisa bater quando ele mandou uma das duas */
+const withFace = (files: Set<CourierFileKind>): ItemKey[] => (files.has("SELFIE") || files.has("PHOTO") ? [...MUST, "face"] : MUST);
 /** só conta como conferido com o comprovante na mão */
 const PROOF: Partial<Record<ItemKey, CourierFileKind>> = { course: "COURSE", redPlate: "BIKE_DOC", inspection: "BIKE_DOC" };
 /** nestes, os dados não eram dele: o CPF volta a ficar livre para o dono de verdade */
@@ -72,7 +74,7 @@ function touched(p: Pick<CourierProfile, "items">, files: Set<CourierFileKind>):
 }
 
 /** O que precisa de "Bateu" para aprovar, para a tela da conferência mostrar só isso como obrigatório */
-export const neededRows = (p: { items: Items; member: boolean }, files: CourierFileKind[]): ItemKey[] => (p.member ? touched(p, new Set(files)) : [...MUST]);
+export const neededRows = (p: { items: Items; member: boolean }, files: CourierFileKind[]): ItemKey[] => (p.member ? touched(p, new Set(files)) : [...withFace(new Set(files))]);
 
 type Row = { kind: CourierFileKind; createdAt: Date };
 
@@ -90,12 +92,11 @@ function approval(p: CourierProfile, rows: Row[], i: Decision, sheet: Sheet, fir
   };
   const wrong = KEYS.filter((k) => sheet[k] === "NO" && !nothing(k));
   if (wrong.length) return no(`Não bateu: ${names(wrong)}. Peça correção ou recuse.`);
-  const need = first ? MUST : touched(p, files);
+  const need = first ? withFace(files) : touched(p, files);
   const open = need.filter((k) => sheet[k] !== "MATCH");
   if (open.length) return no(`Falta conferir: ${names(open)}.`);
-  const missing = first ? (["CNH", "SELFIE", "PHOTO"] as const).filter((k) => !files.has(k)) : [];
   // a foto do perfil não tem prazo; o resto ninguém abre depois de 5 dias, então ninguém conferiu
-  if (missing.length || rows.some((r) => r.kind !== "PHOTO" && now.getTime() - r.createdAt.getTime() > FILE_READ_MS))
+  if ((first && !files.has("CNH")) || rows.some((r) => r.kind !== "PHOTO" && now.getTime() - r.createdAt.getTime() > FILE_READ_MS))
     return no("Uma das imagens já passou do prazo ou não está mais aqui. Peça para mandar de novo.", "EXPIRED");
 
   const newCnh = first || files.has("CNH");

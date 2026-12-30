@@ -59,7 +59,7 @@ describe("histórico", () => {
   });
   it("o que o agente decidiu, item por item, e por que passou para uma pessoa", () => {
     const sheet = { cpf: "MATCH", cnh: "MATCH", face: "NO", catA: "UNABLE", ear: "MATCH", phone: "UNABLE", course: "UNABLE" };
-    expect(agentRead({ origin: "AGENT", sheet, action: "FIX" })).toEqual({ ok: "CPF, CNH e EAR", bad: "selfie com código", unseen: "tempo na categoria A" });
+    expect(agentRead({ origin: "AGENT", files: ["CNH", "PHOTO", "SELFIE"], sheet, action: "FIX" })).toEqual({ ok: "CPF, CNH e EAR", bad: "selfie com código", unseen: "tempo na categoria A" });
     // a CNH não mostrou a data da categoria A: valeu a palavra dele, e isso não "bateu"
     expect(agentRead({ origin: "AGENT", sheet: { cpf: "MATCH", catA: "MATCH" }, items: { cpf: "CHECKED", catA: "DECLARED" }, action: "APPROVE" })).toEqual({ ok: "CPF", bad: "", unseen: "tempo na categoria A" });
     // a EAR estava num verso sem o número da CNH: também não "bateu"
@@ -107,8 +107,9 @@ describe("palavras proibidas", () => {
 });
 
 describe("linhas obrigatórias da ficha", () => {
-  it("cadastro novo pede as cinco da lista; quem já está na rede, só o que a mudança mexeu", () => {
+  it("cadastro novo pede o que está na CNH, e o rosto só se ele mandou selfie ou foto; quem já está na rede, só o que a mudança mexeu", () => {
     const all: Items = { cpf: "CHECKED", cnh: "CHECKED", face: "CHECKED", phone: "CHECKED", plate: "DECLARED" };
+    expect(neededRows({ items: {}, member: false }, ["CNH"]).sort()).toEqual(["catA", "cnh", "cpf", "ear"]);
     expect(neededRows({ items: {}, member: false }, ["CNH", "SELFIE", "PHOTO"]).sort()).toEqual(["catA", "cnh", "cpf", "ear", "face"]);
     const photo = neededRows({ items: all, member: true }, ["PHOTO", "PHOTO_NEW"]);
     expect(photo).toContain("face");

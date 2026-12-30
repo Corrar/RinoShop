@@ -1,17 +1,18 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { BIKES, isListed, modelsOf, splitBike } from "@/lib/courier/bike-models";
 import type { SignupView } from "@/lib/courier/profile";
 import { cn } from "@/lib/utils";
 import { DocField } from "./doc-field";
 import { maskCnpj, maskMobile, maskPlate } from "./doc-mask";
-import { Pick, Tick } from "./sheets";
-import { Part, said, SField, SInput } from "./signup-kit";
+import { Pick } from "./sheets";
+import { FieldError, Part, said, SField, SInput, SSelect } from "./signup-kit";
 
 type Saved = NonNullable<SignupView["profile"]>;
 type Has = "DECLARED" | "NO" | "UNKNOWN";
 export type About = {
-  legalName: string; publicName: string; cpf: string; phone: string; alsoCities: string[]; meiCnpj: string; hasBike: "yes" | "no" | null; bikeModel: string; bikeColor: string; bikeYear: string; plate: string; hasBag: boolean;
+  legalName: string; publicName: string; cpf: string; phone: string; alsoCities: string[]; meiCnpj: string; hasBike: "yes" | "no" | null; bikeBrand: string; bikeModel: string; bikeColor: string; bikeYear: string; plate: string; hasBag: "yes" | "no" | null;
   course: Has | null; redPlate: Has | null; inspection: Has | null; dailyFrom: string; deliveryFrom: string;
 };
 
@@ -19,9 +20,9 @@ const answered = (v: Saved["items"][keyof Saved["items"]]): Has | null => (v ===
 const reaisText = (cents: number | null) => (cents === null ? "" : (cents / 100).toFixed(2).replace(".", ",").replace(",00", ""));
 
 /** O que já estava guardado. O CPF nunca volta: a tela só mostra que ele existe, encoberto */
-export const aboutOf = (p: Saved, name: string): About => ({
+export const aboutOf = (p: Saved, name: string, bike = splitBike(p.bikeModel)): About => ({
   legalName: p.legalName, publicName: p.publicName || (p.legalName ? "" : name.trim().split(/\s+/)[0]), cpf: "", phone: maskMobile(p.phone), alsoCities: p.alsoCities, meiCnpj: maskCnpj(p.meiCnpj),
-  hasBike: p.hasBike ? "yes" : p.legalName ? "no" : null, bikeModel: p.bikeModel, bikeColor: p.bikeColor, bikeYear: p.bikeYear ? String(p.bikeYear) : "", plate: maskPlate(p.plate), hasBag: p.hasBag,
+  hasBike: p.hasBike ? "yes" : p.legalName ? "no" : null, bikeBrand: bike.brand, bikeModel: bike.model, bikeColor: p.bikeColor, bikeYear: p.bikeYear ? String(p.bikeYear) : "", plate: maskPlate(p.plate), hasBag: p.hasBag ? "yes" : p.legalName ? "no" : null,
   course: answered(p.items.course), redPlate: answered(p.items.redPlate), inspection: answered(p.items.inspection), dailyFrom: reaisText(p.dailyFrom), deliveryFrom: reaisText(p.deliveryFrom),
 });
 
@@ -31,7 +32,7 @@ export function aboutForm(a: About): FormData {
   const { alsoCities, hasBag, hasBike, course, redPlate, inspection, ...text } = a;
   for (const [k, v] of Object.entries(text)) fd.set(k, v);
   for (const c of alsoCities) fd.append("alsoCities", c);
-  fd.set("hasBag", hasBag ? "yes" : "no");
+  if (hasBag) fd.set("hasBag", hasBag);
   if (hasBike) fd.set("hasBike", hasBike);
   for (const [k, v] of Object.entries({ course, redPlate, inspection })) fd.set(k, v ?? "UNKNOWN");
   return fd;
@@ -103,14 +104,12 @@ export function BikeFields({ value: a, set, errors }: Fields) {
           ]}
           onChange={(hasBike) => set({ hasBike })}
         />
-        {e("hasBike") && <p role="alert" className="mt-1.5 text-[13px] font-medium text-danger">Escolha uma das duas.</p>}
+        {e("hasBike") && <div className="mt-1.5"><FieldError>Escolha uma das duas.</FieldError></div>}
       </div>
       {a.hasBike === "yes" && (
         <>
           <DocField kind="plate" id="plate" label="Placa" value={a.plate} onChange={(plate) => set({ plate })} error={e("plate")} />
-          <SField id="bikeModel" label="Marca e modelo" error={e("bikeModel")}>
-            <SInput id="bikeModel" name="bikeModel" value={a.bikeModel} onChange={(x) => set({ bikeModel: x.target.value })} autoComplete="off" maxLength={60} placeholder="Honda CG 160" {...said("bikeModel", e("bikeModel"))} />
-          </SField>
+          <BikeLists value={a} set={set} errors={errors} />
           <div className="grid grid-cols-2 gap-3">
             <SField id="bikeColor" label="Cor" error={e("bikeColor")}>
               <SInput id="bikeColor" name="bikeColor" value={a.bikeColor} onChange={(x) => set({ bikeColor: x.target.value })} autoComplete="off" maxLength={30} placeholder="Preta" {...said("bikeColor", e("bikeColor"))} />
@@ -119,11 +118,98 @@ export function BikeFields({ value: a, set, errors }: Fields) {
               <SInput id="bikeYear" name="bikeYear" value={a.bikeYear} onChange={(x) => set({ bikeYear: x.target.value.replace(/\D/g, "").slice(0, 4) })} inputMode="numeric" autoComplete="off" placeholder="opcional" {...said("bikeYear", e("bikeYear"))} />
             </SField>
           </div>
-          </>
-        )}
-        <Tick name="hasBag" checked={a.hasBag} onChange={(hasBag) => set({ hasBag })}>
-          Tenho bag (mochila de entrega)
-        </Tick>
+        </>
+      )}
+      <div>
+        <Pick
+          name="hasBag"
+          label="Você tem bag (mochila de entrega)?"
+          value={a.hasBag}
+          options={[
+            { key: "yes", label: "Tenho bag" },
+            { key: "no", label: "Não tenho" },
+          ]}
+          onChange={(hasBag) => set({ hasBag })}
+        />
+        {e("hasBag") && <div className="mt-1.5"><FieldError>Escolha uma das duas.</FieldError></div>}
+      </div>
+    </>
+  );
+}
+
+const OTHER = "outra";
+/** Marca e modelo. Fora da lista, "Outra" e "Outro" abrem um campo para digitar */
+function BikeLists({ value: a, set, errors }: Fields) {
+  const e = first(errors);
+  const listed = BIKES.some((b) => b.brand === a.bikeBrand);
+  const [ownBrand, setOwnBrand] = useState(!listed && a.bikeBrand !== "");
+  const [ownModel, setOwnModel] = useState(listed && a.bikeModel !== "" && !isListed(a.bikeBrand, a.bikeModel));
+  // marca digitada não tem lista de modelos
+  const typed = ownBrand || (listed && ownModel);
+  return (
+    <>
+      <SField id={ownBrand ? "bikeBrandList" : "bikeBrand"} label="Marca da moto" error={ownBrand ? undefined : e("bikeBrand")}>
+        <SSelect
+          id={ownBrand ? "bikeBrandList" : "bikeBrand"}
+          name={ownBrand ? "bikeBrandList" : "bikeBrand"}
+          value={ownBrand ? OTHER : listed ? a.bikeBrand : ""}
+          onChange={(x) => {
+            const own = x.target.value === OTHER;
+            setOwnBrand(own);
+            setOwnModel(false);
+            // o modelo era da outra marca
+            set({ bikeBrand: own ? "" : x.target.value, bikeModel: "" });
+          }}
+          {...said("bikeBrand", ownBrand ? undefined : e("bikeBrand"))}
+        >
+          <option value="" disabled>
+            Escolha a marca
+          </option>
+          {BIKES.map((b) => (
+            <option key={b.brand} value={b.brand}>
+              {b.brand}
+            </option>
+          ))}
+          <option value={OTHER}>Outra</option>
+        </SSelect>
+      </SField>
+      {ownBrand && (
+        <SField id="bikeBrand" label="Qual marca?" error={e("bikeBrand")}>
+          <SInput id="bikeBrand" name="bikeBrand" value={a.bikeBrand} onChange={(x) => set({ bikeBrand: x.target.value })} autoComplete="off" maxLength={30} {...said("bikeBrand", e("bikeBrand"))} />
+        </SField>
+      )}
+      {!ownBrand && (
+        <SField id={typed ? "bikeModelList" : "bikeModel"} label="Modelo da moto" error={typed ? undefined : e("bikeModel")}>
+          <SSelect
+            id={typed ? "bikeModelList" : "bikeModel"}
+            name={typed ? "bikeModelList" : "bikeModel"}
+            disabled={!listed}
+            value={typed ? OTHER : isListed(a.bikeBrand, a.bikeModel) ? a.bikeModel : ""}
+            onChange={(x) => {
+              const own = x.target.value === OTHER;
+              setOwnModel(own);
+              set({ bikeModel: own ? "" : x.target.value });
+            }}
+            className="disabled:opacity-55"
+            {...said("bikeModel", typed ? undefined : e("bikeModel"))}
+          >
+            <option value="" disabled>
+              {listed ? "Escolha o modelo" : "Escolha a marca primeiro"}
+            </option>
+            {modelsOf(a.bikeBrand).map(([model, also]) => (
+              <option key={model} value={model}>
+                {also ? `${model} (${also})` : model}
+              </option>
+            ))}
+            <option value={OTHER}>Outro</option>
+          </SSelect>
+        </SField>
+      )}
+      {typed && (
+        <SField id="bikeModel" label="Qual modelo?" error={e("bikeModel")}>
+          <SInput id="bikeModel" name="bikeModel" value={a.bikeModel} onChange={(x) => set({ bikeModel: x.target.value })} autoComplete="off" maxLength={40} {...said("bikeModel", e("bikeModel"))} />
+        </SField>
+      )}
     </>
   );
 }

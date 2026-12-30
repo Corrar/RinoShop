@@ -14,6 +14,7 @@ import { servedCityByName, servedCityBySlug } from "@/lib/served-cities";
 import { siteUrl } from "@/lib/site";
 import { storeZone } from "@/lib/store-zone";
 import { onlyDigits, phoneDigits } from "@/lib/utils";
+import { bikeText, splitBike } from "./bike-models";
 import { BLOCKS, byPerson, canAskPerson, turnOf, turnsOf } from "./auto-check/state";
 import { maskDoc } from "./contract";
 import { FILE_FRESH_MS, lockProfile, nextSent, noLeak } from "./files";
@@ -66,7 +67,6 @@ export const phoneCodeOf = (p: Pick<CourierProfile, "phoneCode">): string | null
 
 const YES = ["on", "1", "true", "yes"];
 const isYes = (v: unknown) => v === true || (typeof v === "string" && YES.includes(v));
-const box = z.unknown().optional().transform(isYes);
 /** pergunta que precisa de resposta: sim ou não */
 const yesNo = z.unknown().refine((v) => typeof v === "boolean" || (typeof v === "string" && v !== ""), "Responda sim ou não.").transform(isYes);
 const mustBox = (message: string) => z.unknown().refine(isYes, message);
@@ -135,11 +135,12 @@ const partTwo = (o: { bike: boolean; hasName: boolean; hasCpf: boolean }) => {
     alsoCities: cities,
     meiCnpj: blankable(z.string().transform(onlyDigits).refine(validCnpj, "Este CNPJ não existe. Confira os números.")),
     hasBike: yesNo,
-    bikeModel: o.bike ? line(60, 2, "Informe o modelo da moto.") : off,
+    bikeBrand: o.bike ? line(30, 2, "Escolha a marca da moto.") : off,
+    bikeModel: o.bike ? line(40, 1, "Escolha o modelo da moto.") : off,
     bikeColor: o.bike ? line(30, 2, "Informe a cor da moto.") : off,
     bikeYear: o.bike ? blankable(z.coerce.number().int().min(1970, "Confira o ano.").max(new Date().getFullYear() + 1, "Confira o ano.")) : off,
     plate: o.bike ? z.string({ message: "Informe a placa." }).transform(cleanPlate).refine((v) => v !== null, "Confira a placa, ex.: ABC1D23.") : off,
-    hasBag: box,
+    hasBag: yesNo,
     course: answer,
     redPlate: answer,
     inspection: answer,
@@ -273,7 +274,10 @@ async function saveTwo(userId: string, input: unknown, now: Date): Promise<Resul
       if (Object.keys(changed).length) return fieldsFail(changed);
     }
     const newPhone = f.phone !== p.phone;
-    const newBike = f.hasBike && (f.plate !== p.plate || f.bikeModel !== p.bikeModel || f.bikeColor !== p.bikeColor);
+    const bikeModel = f.hasBike ? bikeText(f.bikeBrand ?? "", f.bikeModel ?? "") : "";
+    // completar a marca de um cadastro de antes das listas não é trocar de moto
+    const before = splitBike(p.bikeModel);
+    const newBike = f.hasBike && (f.plate !== p.plate || bikeModel !== bikeText(before.brand, before.model) || f.bikeColor !== p.bikeColor);
     const items: Items = { ...old, course: kept(itemState(old, "course"), f.course) };
     delete items.plate;
     delete items.redPlate;
@@ -287,7 +291,7 @@ async function saveTwo(userId: string, input: unknown, now: Date): Promise<Resul
     const citySlug = f.citySlug ?? p.citySlug;
     return {
       publicName: f.publicName, phone: f.phone, citySlug, alsoCities: f.alsoCities.filter((c) => c !== citySlug), meiCnpj: f.meiCnpj,
-      hasBike: f.hasBike, bikeModel: f.bikeModel ?? "", bikeColor: f.bikeColor ?? "", bikeYear: f.bikeYear, plate: f.plate, hasBag: f.hasBag, dailyFrom: f.dailyFrom, deliveryFrom: f.deliveryFrom, items,
+      hasBike: f.hasBike, bikeModel, bikeColor: f.bikeColor ?? "", bikeYear: f.bikeYear, plate: f.plate, hasBag: f.hasBag, dailyFrom: f.dailyFrom, deliveryFrom: f.deliveryFrom, items,
       ...(f.legalName && !member ? { legalName: f.legalName } : {}),
       ...(f.cpf && !member ? { cpfSealed: seal(f.cpf, SEALED.cpf) } : {}),
       // telefone e moto trocados ficam como "ele declarou": sem arquivo novo não há o que conferir
@@ -363,7 +367,9 @@ export async function confirmEmailCode(userId: string, code: string): Promise<Re
 const RESEND: Record<CourierFileKind, string> = {
   CNH: "a foto da CNH", CNH_BACK: "a foto do verso da CNH", SELFIE: "a selfie", PHOTO: "a foto do perfil", PHOTO_NEW: "a foto do perfil", COURSE: "o certificado do curso", BIKE_DOC: "o documento da moto",
 };
-const NEEDED = { CNH: "Mande a CNH.", SELFIE: "Mande a selfie com o papel.", PHOTO: "Mande a foto do perfil." } as const;
+/** Decisão do dono: no cadastro, só a CNH. O resto é opcional ou só quando a conferência pede */
+const LICENSE: CourierFileKind[] = ["CNH", "CNH_BACK"];
+const stale = (now: Date) => new Date(now.getTime() - FILE_FRESH_MS);
 
 /** O que falta para enviar, por campo. Curso, placa vermelha e vistoria nunca entram aqui: não impedem ninguém */
 async function submitErrors(client: Tx, p: CourierProfile, now: Date): Promise<Record<string, string[]>> {
@@ -376,9 +382,10 @@ async function submitErrors(client: Tx, p: CourierProfile, now: Date): Promise<R
   if (!isDayKey(keyOf(p.birthDate))) e.birth = ["Informe a data de nascimento."];
   if (keyOf(p.cnhExpires) < today) e.expires = ["Sua CNH está vencida. Corrija a validade ou renove."];
   const files = await client.courierFile.findMany({ where: { profileId: p.id }, select: { kind: true, createdAt: true } });
-  for (const [kind, message] of Object.entries(NEEDED)) if (!files.some((f) => f.kind === kind)) e[kind] = [message];
+  if (!files.some((f) => f.kind === "CNH")) e.CNH = ["Mande a CNH."];
+  // o que não é obrigatório e passou do prazo não segura ninguém: sai no envio
   for (const f of files)
-    if (now.getTime() - f.createdAt.getTime() > FILE_FRESH_MS) e[f.kind] = [`Mande de novo ${RESEND[f.kind]}: ${/^o /.test(RESEND[f.kind]) ? "o anterior está perto de ser apagado" : "a anterior está perto de ser apagada"}.`];
+    if (LICENSE.includes(f.kind) && f.createdAt < stale(now)) e[f.kind] = [`Mande de novo ${RESEND[f.kind]}: ${/^o /.test(RESEND[f.kind]) ? "o anterior está perto de ser apagado" : "a anterior está perto de ser apagada"}.`];
   return e;
 }
 
@@ -463,7 +470,10 @@ async function send(userId: string, by: "AGAIN" | { boxes: unknown }, ip: string
       const hash = cpfHash(open(p.cpfSealed, SEALED.cpf)!);
       const problem = await cpfProblem(tx, hash, p.id, now);
       if (problem) return { ok: false, fail: CLASH, banned: problem === "BANNED" };
-      const items: Items = { ...itemsOf(p), cpf: "DECLARED", cnh: "DECLARED", face: "DECLARED", phone: "DECLARED" };
+      await tx.courierFile.deleteMany({ where: { profileId: p.id, kind: { notIn: LICENSE }, createdAt: { lt: stale(now) } } });
+      const { face: _, ...declared } = itemsOf(p);
+      const face = (await tx.courierFile.count({ where: { profileId: p.id, kind: { in: ["SELFIE", "PHOTO"] } } })) > 0;
+      const items: Items = { ...declared, cpf: "DECLARED", cnh: "DECLARED", ...(face ? { face: "DECLARED" as const } : {}), phone: "DECLARED" };
       await tx.courierProfile.update({
         where: { id: p.id },
         data: { status: "PENDING", statusReason: "", statusUntil: null, submittedAt: now, cpfHash: hash, items, ...(auto ? {} : { termsVersion: COURIER_TERMS_VERSION, termsAt: now }), ...(p.phoneCode ? {} : { phoneCode: newPhoneCode() }) },

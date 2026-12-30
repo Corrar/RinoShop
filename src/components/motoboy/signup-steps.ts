@@ -7,10 +7,10 @@ export const SIGNUP_STEPS = [
   { key: "cnh", label: "Sua CNH", fields: ["catA", "twoYears", "ear", "expires"] },
   { key: "name", label: "Seus dados", fields: ["legalName", "publicName", "cpf"] },
   { key: "contact", label: "Contato e cidades", fields: ["phone", "alsoCities"] },
-  { key: "bike", label: "Moto e bag", fields: ["hasBike", "bikeModel", "bikeColor", "bikeYear", "plate", "hasBag"] },
+  { key: "bike", label: "Moto e bag", fields: ["hasBike", "bikeBrand", "bikeModel", "bikeColor", "bikeYear", "plate", "hasBag"] },
   { key: "course", label: "Curso e placa", fields: ["course", "redPlate", "inspection"] },
   { key: "pay", label: "Valores e MEI", fields: ["dailyFrom", "deliveryFrom", "meiCnpj"] },
-  { key: "files", label: "Documentos e fotos", fields: ["CNH", "CNH_BACK", "SELFIE", "PHOTO", "COURSE", "BIKE_DOC"] },
+  { key: "files", label: "Foto da CNH", fields: ["CNH", "CNH_BACK", "SELFIE", "PHOTO", "COURSE", "BIKE_DOC"] },
   { key: "duty", label: "Quem responde pelo quê", fields: ["liability"] },
   { key: "review", label: "Conferir e enviar", fields: ["truth", "terms", "documents", "email", "code"] },
 ] as const satisfies readonly { key: string; label: string; fields: readonly string[] }[];
@@ -27,10 +27,9 @@ export const stepOf = (errors: Errors): number => Math.min(SIGNUP_STEPS.length, 
 /** O servidor confere os dados todos de uma vez: aqui fica só o que a pessoa já viu */
 export const stepErrors = (errors: Errors, step: number): Errors => Object.fromEntries(Object.entries(errors).filter(([k]) => fieldStep(k) <= step));
 
-const NEED = ["CNH", "SELFIE", "PHOTO"];
 /** Com rascunho no aparelho: a tela em que parou, sem passar do que o servidor já tem nem do aviso, que se marca a cada envio */
 export function resumeStep(step: number, p: SignupView["profile"]): number {
-  const last = !p ? stepNo("cnh") : NEED.every((k) => p.files.some((f) => f.kind === k)) ? stepNo("duty") : stepNo("files");
+  const last = !p ? stepNo("cnh") : p.files.some((f) => f.kind === "CNH") ? stepNo("duty") : stepNo("files");
   return Math.min(step, last);
 }
 
@@ -43,11 +42,13 @@ export function firstStep(p: SignupView["profile"]): number {
   // os dados são guardados na tela da moto: sem nenhum arquivo, curso e valores podem não ter sido perguntados
   if (!p.files.length && p.key !== "FIX") return stepNo("course");
   const has = (kind: string) => p.files.some((f) => f.kind === kind);
-  if (!NEED.every(has)) return stepNo("files");
+  if (!has("CNH")) return stepNo("files");
   // pediram o verso, que não é obrigatório para todo mundo
   if (p.key === "FIX" && /verso/.test(p.text) && !has("CNH_BACK")) return stepNo("files");
   // pediram correção e ela não é de arquivo: é algum dado digitado
   const typed = p.key === "FIX" ? openAsks(p.asks, p.files.map((f) => f.kind)) : [];
+  // selfie ou foto de quem já tinha mandado: só o arquivo novo responde
+  if (typed.some((a) => a.files.some((k) => k === "SELFIE" || k === "PHOTO"))) return stepNo("files");
   if (typed.length) return /nascimento/.test(typed[0].text) && !/nome|CPF/.test(typed[0].text) ? stepNo("you") : stepNo("name");
   return stepNo("duty");
 }

@@ -3,11 +3,12 @@
 import { useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStore, useTransition, type ComponentProps, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Loader2, Paperclip, ReceiptText, ShieldCheck, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2, ReceiptText, ShieldCheck, X } from "lucide-react";
 import { savePartAction, submitAction } from "@/app/(site)/motoboys/actions";
 import type { ActionResult } from "@/components/painel/action-state";
 import { deviceAccount } from "@/components/site/cart/device-account";
 import { useStepBack } from "@/components/ui/use-step-back";
+import { bikeText } from "@/lib/courier/bike-models";
 import { type Place, PLACES } from "@/lib/courier/places";
 import type { SignupView } from "@/lib/courier/profile";
 import { dayText, LAW, NO_EAR, openAsks, refusedText } from "@/lib/courier/rules";
@@ -25,7 +26,7 @@ import { FileField, type FileKind } from "./file-field";
 import { AskPerson } from "./profile-panel";
 import { Tick } from "./sheets";
 import { clearSignupDrafts, readSignupDraft, saveSignupDraft, type One } from "./signup-draft";
-import { DutyStep, FilesGlass, MailCode, NextUp, Summary } from "./signup-review";
+import { DutyStep, MailCode, MissingCnh, NextUp, Summary } from "./signup-review";
 import { resumeStep, SIGNUP_STEPS, stepErrors, stepNo, stepOf, type StepKey } from "./signup-steps";
 import { Box, FieldError, FoldPart, Help, Question, said, SField, SSelect } from "./signup-kit";
 import { inkButton, Note, textButton } from "./ui";
@@ -40,7 +41,6 @@ const YES_NO = [
 const STEPS = SIGNUP_STEPS.length;
 /** o servidor guarda os dados em duas partes: a primeira ao passar da CNH, a segunda a cada tela a partir da moto */
 const PART_TWO: readonly StepKey[] = ["name", "contact", "bike", "course", "pay"];
-const NEED = ["CNH", "SELFIE", "PHOTO"] as const;
 
 /**
  * Cadastro com uma coisa por tela, no molde do cadastro da loja. Quem fecha volta para a tela em que parou (signup-steps.ts).
@@ -86,14 +86,14 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
   const [sent, setSent] = useState<FileKind[]>(() => (p?.files ?? []).map((f) => f.kind as FileKind));
   // correção: o arquivo que já foi mandado de novo não é mais assunto
   const asked = openAsks(p?.asks ?? [], sent);
+  /** além da CNH: o que a correção pediu e o verso que já veio ou venceu. O que chegou continua à vista */
+  const wanted = [...(p?.asks ?? []).flatMap((a) => a.files), ...sent.filter((k) => k === "CNH_BACK"), ...Object.keys(errors)];
   const [mailOk, setMailOk] = useState(view.emailConfirmed);
   // confirmar atualiza a página: o cartão continua à vista, agora dizendo que deu certo
   const [mailAsked] = useState(!view.emailConfirmed);
   const [boxes, setBoxes] = useState({ truth: false, documents: false, terms: false, liability: false });
   // abriu depois dos documentos: a autorização é pedida no envio e, marcada, continua à vista
   const [direct, setDirect] = useState(opened > stepNo("files"));
-  /** documento que a pessoa abriu fora da ordem */
-  const [picked, setPicked] = useState<FileKind | null>(null);
   /** veio do resumo para mudar uma coisa só */
   const [editing, setEditing] = useState(false);
   const { key, label } = SIGNUP_STEPS[step - 1];
@@ -261,14 +261,13 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
       else if (docProblem("date", one.expires)) empty.expires = [docProblem("date", one.expires)!];
     }
     if (key === "duty" && !boxes.liability) empty.liability = ["Leia e marque para continuar."];
-    if (key === "files" && !boxes.documents) empty.documents = ["Autorize a conferência para mandar os documentos."];
+    if (key === "files" && !boxes.documents) empty.documents = ["Autorize a conferência para mandar a CNH."];
     if (Object.keys(empty).length) return fail({ ok: false, errors: empty });
     if (key === "files") {
-      const missing = NEED.filter((k) => !sent.includes(k));
-      if (!missing.length) return setDirect(false), goOn();
-      setPicked(missing[0]);
-      setErrors({ [missing[0]]: [MISSING[missing[0]]] });
-      root.current?.querySelector(`[data-kind="${missing[0]}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+      const missing = (["CNH", "SELFIE", "PHOTO"] as const).find((k) => !sent.includes(k) && (k === "CNH" || wanted.includes(k)));
+      if (!missing) return setDirect(false), goOn();
+      setErrors({ [missing]: [MISSING[missing]] });
+      root.current?.querySelector(`[data-kind="${missing}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
       return;
     }
     // a data e a cidade só são guardadas junto com a CNH: antes dela não se sabe se a pessoa pode
@@ -280,14 +279,9 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
 
   const fields = { value: about, set: (part: Partial<About>) => (setAbout((a) => ({ ...a, ...part })), clear(...Object.keys(part))), errors };
   const consent = <Consent own short={key === "files"} byPerson={p?.byPerson} checked={boxes.documents} error={e("documents")} onChange={(documents) => (setBoxes((b) => ({ ...b, documents })), clear("documents"))} />;
-  // celular simples: no máximo duas camadas de desfoque. Com os cartões de vidro, o topo e o rodapé ficam lisos
-  const solid = key === "files" || key === "review";
+  // celular simples: no máximo duas camadas de desfoque. Com os cartões de vidro do resumo, o topo e o rodapé ficam lisos
+  const solid = key === "review";
   const skip = key === "pay" && !about.dailyFrom && !about.deliveryFrom && !about.meiCnpj;
-  const got = NEED.filter((k) => sent.includes(k)).length;
-  /** um documento de cada vez: o que a pessoa abriu ou, senão, o primeiro que falta */
-  const turnOf = picked && !sent.includes(picked) ? picked : NEED.find((k) => !sent.includes(k));
-  const turn = (kind: FileKind) => ({ folded: kind !== turnOf, onOpen: () => setPicked(kind) });
-  const extra: FileKind[] = ["CNH_BACK", "COURSE", "BIKE_DOC"];
   const city = cities.find((c) => c.slug === one.citySlug)?.name;
   const also = new Intl.ListFormat("pt-BR").format(cities.filter((c) => c.slug !== one.citySlug && about.alsoCities.includes(c.slug)).map((c) => c.name));
   const file = (kind: FileKind, title: string, more: Partial<Parameters<typeof FileField>[0]> = {}) => (
@@ -435,25 +429,21 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
 
             {key === "files" && (
               <>
-                <Question id="cadastro-pergunta" title="Documentos e fotos" text={boxes.documents ? "Um de cada vez. O que já foi fica guardado." : "São três: CNH, selfie e foto do perfil."} />
+                <Question id="cadastro-pergunta" title="Foto da CNH" text="É o único documento que a gente pede." />
                 {consent}
                 {/* antes de autorizar, nenhum arquivo sai do celular */}
                 <div hidden={!boxes.documents}>
                   <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-                    <FilesGlass got={sent} />
-                    {file("CNH", "CNH", { pdf: true, ...turn("CNH"), hint: "Melhor o PDF do app da CNH. Ou foto dela aberta, com o QR. Não mande print." })}
-                    {file("SELFIE", "Selfie com o papel", { camera: "user", ...turn("SELFIE"), ...(p?.phoneCode ? { sentText: `Recebido. Código ${p.phoneCode}`, children: <SelfieGuide code={p.phoneCode} /> } : { hint: "Rosto e papel bem visíveis." }) })}
-                    {file("PHOTO", "Foto do perfil", { camera: "user", ...turn("PHOTO"), hint: "Só o rosto. É com ela que a loja confere você na porta." })}
-                    <FoldPart title="Outros documentos" text="Só se tiver. Não precisa para enviar." icon={<Paperclip />} start={extra.some((k) => sent.includes(k))} force={extra.some((k) => Boolean(e(k)) || asked.some((a) => a.files.some((f) => f === k)))}>
-                      <div className="-my-3 grid grid-cols-[minmax(0,1fr)] divide-y divide-line">
-                        {file("CNH_BACK", "Verso da CNH", { look: "row", camera: "environment", hint: "Só se você mandou foto e a observação EAR está no verso." })}
-                        {file("COURSE", "Certificado do curso", { look: "row", pdf: true, hint: "Foto ou PDF." })}
-                        {about.hasBike === "yes" && file("BIKE_DOC", "Documento da moto", { look: "row", pdf: true, hint: "Foto ou PDF." })}
-                      </div>
-                    </FoldPart>
+                    {file("CNH", "CNH", { pdf: true, hint: "Melhor o PDF do app da CNH. Ou foto dela aberta, com o QR. Não mande print." })}
+                    {/* só quando a conferência pediu */}
+                    {wanted.includes("CNH_BACK") && file("CNH_BACK", "Verso da CNH", { camera: "environment", hint: "O lado das observações." })}
+                    {wanted.includes("SELFIE") && file("SELFIE", "Selfie com o papel", { camera: "user", ...(p?.phoneCode ? { sentText: `Recebido. Código ${p.phoneCode}`, children: <SelfieGuide code={p.phoneCode} /> } : { hint: "Rosto e papel bem visíveis." }) })}
+                    {wanted.includes("PHOTO") && file("PHOTO", "Foto do perfil", { camera: "user", hint: "Só o rosto." })}
+                    {wanted.includes("COURSE") && file("COURSE", "Certificado do curso", { pdf: true, hint: "Foto ou PDF." })}
+                    {wanted.includes("BIKE_DOC") && file("BIKE_DOC", "Documento da moto", { pdf: true, hint: "Foto ou PDF." })}
                     <p className="flex items-start gap-2 px-1 pt-1 text-[12.5px] leading-snug text-fg-2">
                       <ShieldCheck className="mt-px size-4 shrink-0" aria-hidden />
-                      Só para conferir o cadastro. {docsText} A loja nunca recebe sua CNH nem sua selfie.
+                      Só para conferir o cadastro. {docsText} A loja nunca recebe sua CNH.
                     </p>
                   </div>
                 </div>
@@ -471,14 +461,14 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
                     ["cnh", "CNH", [`Vale até ${one.expires}`]],
                     ["name", "Nome", [about.legalName, `A loja vê: ${about.publicName}`]],
                     ["contact", "Contato", [about.phone, also ? `Também ${also}` : "Só a minha cidade"]],
-                    ["bike", "Moto", [about.hasBike === "yes" ? [about.bikeModel, about.bikeColor, about.plate].filter(Boolean).join(", ") : "Só com a da loja", about.hasBag ? "Com bag" : "Sem bag"]],
+                    ["bike", "Moto", [about.hasBike === "yes" ? [bikeText(about.bikeBrand, about.bikeModel), about.bikeColor, about.plate].filter(Boolean).join(", ") : "Só com a da loja", about.hasBag === "yes" ? "Com bag" : "Sem bag"]],
                     ["course", "Curso", [{ DECLARED: "Tenho", NO: "Não tenho", UNKNOWN: "Não sei" }[about.course ?? "UNKNOWN"]]],
                     ["pay", "Valores", [[about.dailyFrom && `Diária R$ ${about.dailyFrom}`, about.deliveryFrom && `Entrega R$ ${about.deliveryFrom}`].filter(Boolean).join(", ") || "Não informados"]],
-                    ["files", "Documentos", [`${got} de ${NEED.length} enviados`]],
+                    ["files", "Foto da CNH", [sent.includes("CNH") ? "Recebida" : "Falta mandar"]],
                   ]}
                   onEdit={(k) => go(stepNo(k), true)}
                 />
-                {got < NEED.length && <FilesGlass got={sent} onMissing={() => go(stepNo("files"), true)} />}
+                {!sent.includes("CNH") && <MissingCnh onSend={() => go(stepNo("files"), true)} />}
                 {mailAsked && <MailCode email={email} done={mailOk || view.emailConfirmed} error={e("email")} onDone={() => (setMailOk(true), clear("email"))} />}
 
                 {/* quem volta direto para esta tela com os arquivos já guardados */}
@@ -521,7 +511,7 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
 
 const MISSING = { CNH: "Mande a CNH.", SELFIE: "Mande a selfie com o papel.", PHOTO: "Mande a foto do perfil." };
 const EMPTY_ABOUT: About = {
-  legalName: "", publicName: "", cpf: "", phone: "", alsoCities: [], meiCnpj: "", hasBike: null, bikeModel: "", bikeColor: "", bikeYear: "", plate: "", hasBag: false, course: null, redPlate: null, inspection: null, dailyFrom: "", deliveryFrom: "",
+  legalName: "", publicName: "", cpf: "", phone: "", alsoCities: [], meiCnpj: "", hasBike: null, bikeBrand: "", bikeModel: "", bikeColor: "", bikeYear: "", plate: "", hasBag: null, course: null, redPlate: null, inspection: null, dailyFrom: "", deliveryFrom: "",
 };
 
 /** Pergunta de sim ou não numa linha: a resposta fica à direita */

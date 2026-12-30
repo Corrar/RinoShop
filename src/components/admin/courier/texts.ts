@@ -124,8 +124,8 @@ export function agentRead(data: unknown): { ok: string; bad: string; unseen: str
   if (d.why && !Object.values(sheet).some((m) => m !== "UNABLE")) return null;
   // numa mudança, só conta o que ele mandou; a foto nova vem sem selfie nem código
   const sentAny = (...kinds: CourierFileKind[]) => kinds.some((k) => d.files?.includes(k));
-  const must: ItemKey[] = d.first !== false ? ["cpf", "cnh", "face", "catA", "ear"] : [...(sentAny("CNH", "CNH_BACK") ? (["cpf", "cnh", "catA", "ear"] as const) : []), ...(sentAny("PHOTO_NEW", "SELFIE") ? (["face"] as const) : [])];
-  const label = (k: ItemKey) => (k === "face" && d.first === false && !sentAny("SELFIE") ? "foto do perfil" : ITEM_LABEL[k]);
+  const must: ItemKey[] = d.first !== false ? ["cpf", "cnh", "catA", "ear", ...(sentAny("SELFIE", "PHOTO") ? (["face"] as const) : [])] : [...(sentAny("CNH", "CNH_BACK") ? (["cpf", "cnh", "catA", "ear"] as const) : []), ...(sentAny("PHOTO_NEW", "SELFIE") ? (["face"] as const) : [])];
+  const label = (k: ItemKey) => (k === "face" && sentAny("SELFIE") ? "selfie com código" : ITEM_LABEL[k]);
   const by = (mark: string, keys = Object.keys(ITEM_LABEL) as ItemKey[]) => list.format(keys.filter((k) => sheet[k] === mark).map(label));
   // do que não é obrigatório, "não leu" é o normal: ele nem mandou
   return { ok: by("MATCH"), bad: by("NO"), unseen: by("UNABLE", must), ...(byWord("ear") ? { note: "O verso não mostra o número da CNH da frente: a EAR ficou como ele declarou." } : {}) };

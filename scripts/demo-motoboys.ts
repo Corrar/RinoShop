@@ -6,6 +6,7 @@
  */
 import { randomBytes, randomUUID } from "node:crypto";
 import type { CourierFileKind, Prisma } from "@prisma/client";
+import { splitBike } from "../src/lib/courier/bike-models";
 import type { FileKey, Reading, Sign } from "../src/lib/courier/auto-check/decide";
 import { DEMO_EVENT, demoIp, type DemoMark, mailOf, PREFIX, runAsScript } from "./demo-base";
 import { type Face, paper, portrait, selfie } from "./demo-desenhos";
@@ -225,11 +226,12 @@ async function build(password: string) {
     const expires = `${NOW.getUTCFullYear() + 5}-08-20`;
     const { profileId } = must(await s.savePart(user.id, 1, { birth: r.birth, catA: "yes", twoYears: "yes", ear: "yes", expires, citySlug: r.citySlug, store: `${PREFIX}${SHOPS[r.from].slug}` }, sent)) as { profileId: string };
     const ddd = r.citySlug === "tres-lagoas" ? "67" : "18";
-    const [bikeModel, bikeColor, bikeYear, plate] = r.bike;
+    const [bike, bikeColor, bikeYear, plate] = r.bike;
+    const { brand: bikeBrand, model: bikeModel } = splitBike(bike);
     must(
       await s.savePart(user.id, 2, {
-        legalName: r.name, publicName: r.publicName, cpf: cpfOf(i + 1), phone: phoneOf(ddd, 201 + i), alsoCities: r.also ?? [], meiCnpj: r.mei ? cnpjOf(60 + i) : "", hasBike: "yes", bikeModel, bikeColor, bikeYear, plate,
-        ...(r.bag ? { hasBag: "on" } : {}), course: r.course, redPlate: r.redPlate, inspection: r.inspection, dailyFrom: r.dailyFrom ?? "", deliveryFrom: r.deliveryFrom ?? "",
+        legalName: r.name, publicName: r.publicName, cpf: cpfOf(i + 1), phone: phoneOf(ddd, 201 + i), alsoCities: r.also ?? [], meiCnpj: r.mei ? cnpjOf(60 + i) : "", hasBike: "yes", bikeBrand, bikeModel, bikeColor, bikeYear, plate,
+        ...(r.bag ? { hasBag: "yes" } : { hasBag: "no" }), course: r.course, redPlate: r.redPlate, inspection: r.inspection, dailyFrom: r.dailyFrom ?? "", deliveryFrom: r.deliveryFrom ?? "",
       }, sent),
     );
     const files: [CourierFileKind, Buffer][] = [

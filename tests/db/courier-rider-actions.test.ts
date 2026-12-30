@@ -267,7 +267,7 @@ describe("cadastro", () => {
     expect(await db.courierProfile.count({ where: { userId: me.id } })).toBe(0);
     expect((await a.savePartAction(1, null, fd({ ...one, store: shop.store.slug })))?.ok).toBe(true);
     // a tela 2 manda várias cidades com o mesmo nome de campo
-    const two = fd({ legalName: "Pedro Alves", publicName: "Pedro", cpf: "111.444.777-35", phone: "(18) 90000-0004", hasBike: "no", course: "NO" });
+    const two = fd({ legalName: "Pedro Alves", publicName: "Pedro", cpf: "111.444.777-35", phone: "(18) 90000-0004", hasBike: "no", hasBag: "no", course: "NO" });
     two.append("alsoCities", "tres-lagoas");
     two.append("alsoCities", "piacatu");
     const r = await a.savePartAction(2, null, two);
@@ -276,6 +276,7 @@ describe("cadastro", () => {
     expect(await db.courierProfile.findUniqueOrThrow({ where: { userId: me.id } })).toMatchObject({ alsoCities: ["tres-lagoas", "piacatu"], hasBike: false, invitedById: shop.store.id });
     // enviar sem as caixas nem os documentos: o servidor diz tudo o que falta
     const all = await a.submitAction(null, fd({}));
-    expect(Object.keys(all?.errors ?? {})).toEqual(expect.arrayContaining(["truth", "documents", "terms", "liability", "CNH", "SELFIE", "PHOTO", "email"]));
+    expect(Object.keys(all?.errors ?? {})).toEqual(expect.arrayContaining(["truth", "documents", "terms", "liability", "CNH", "email"]));
+    expect(all?.errors).not.toHaveProperty("SELFIE");
   });
 });

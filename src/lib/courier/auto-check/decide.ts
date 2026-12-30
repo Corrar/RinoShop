@@ -200,7 +200,7 @@ export function decide(r: Reading, t: Typed): Verdict {
     }
   } else if (back) problems.push({ text: "Mande também a frente da CNH: o verso sozinho não mostra seus dados.", bad: [], want: "CNH" });
 
-  /* selfie com o código, e a foto que a loja vê. O rosto das duas não é comparado */
+  /* selfie com o código (não é mais pedida, mas quem já tinha mandado é conferido) e a foto que a loja vê. O rosto das duas não é comparado */
   let face = false;
   if (file("SELFIE")) {
     if (!t.code) return person("RULE");
@@ -213,7 +213,7 @@ export function decide(r: Reading, t: Typed): Verdict {
       else face = true;
     }
     if (!face) sheet.face = "NO";
-  } else face = !t.first;
+  } else face = true;
   if (file("PHOTO")) {
     const wrong = "A foto do perfil precisa mostrar só o seu rosto, de frente e sem nada na frente. Mande outra.";
     if (!usable("PHOTO", wrong)) face = false;

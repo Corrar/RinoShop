@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { FileField, PhotoDoubt } from "@/components/motoboy/file-field";
 import { Signup } from "@/components/motoboy/signup";
-import { FilesGlass, MailCode, mailAnswer } from "@/components/motoboy/signup-review";
+import { MissingCnh, MailCode, mailAnswer } from "@/components/motoboy/signup-review";
 import { stepNo } from "@/components/motoboy/signup-steps";
 import { CodeBoxes, codeDigits } from "@/components/ui/code-boxes";
 import type { SignupView } from "@/lib/courier/profile";
@@ -73,17 +73,10 @@ describe("aviso da foto", () => {
 });
 
 describe("andamento dos arquivos", () => {
-  const files = (got: ("CNH" | "SELFIE" | "PHOTO")[], onMissing?: () => void) => renderToStaticMarkup(h(FilesGlass, { got, onMissing }));
-  it("marca só o que chegou de verdade", () => {
-    const html = files(["CNH", "PHOTO"]);
-    expect(html).toContain("2 de 3 enviados");
-    expect(html.match(/data-chegou="true"/g)).toHaveLength(2);
-    expect(html).not.toContain("%");
-  });
-  it("chegaram os três; faltando, leva para mandar", () => {
-    expect(files(["CNH", "SELFIE", "PHOTO"], nothing)).toContain("Os três chegaram");
-    expect(files(["CNH", "SELFIE", "PHOTO"], nothing)).not.toContain("Mandar o que falta");
-    expect(files(["CNH"], nothing)).toContain("Mandar o que falta");
+  it("no resumo, sem a CNH: diz o que falta e leva para mandar", () => {
+    const html = renderToStaticMarkup(h(MissingCnh, { onSend: nothing }));
+    expect(html).toContain("Falta a sua CNH");
+    expect(html).toContain("Mandar a CNH");
   });
 });
 
@@ -94,12 +87,12 @@ describe("passos 8 e 10", () => {
   };
   it("no máximo duas camadas com desfoque por tela, para celular simples", () => {
     for (const html of [at(stepNo("files")), at(stepNo("review")), at(stepNo("review"), true)]) expect(blurs(html)).toBeLessThanOrEqual(2);
-    // a conta enxerga o vidro: um cartão no passo 8, dois no 10
-    expect(blurs(at(stepNo("files")))).toBe(1);
+    // no passo 8, só o topo e o rodapé; no 10 eles ficam lisos e a conta enxerga os dois cartões de vidro
+    expect(blurs(at(stepNo("files")))).toBe(2);
     expect(blurs(at(stepNo("review")))).toBe(2);
   });
-  it("os dois mostram o andamento", () => {
-    expect(at(stepNo("files"))).toContain("0 de 3 enviados");
-    expect(at(stepNo("review"))).toContain("0 de 3 enviados");
+  it("sem a CNH, o resumo avisa", () => {
+    expect(at(stepNo("review"))).toContain("Falta a sua CNH");
+    expect(at(stepNo("review"))).toContain("Falta mandar");
   });
 });
