@@ -4,13 +4,14 @@ import { cache } from "react";
 import { db } from "@/lib/db";
 import { getStoreLimits } from "@/lib/billing";
 import { getStoreInstagram } from "@/lib/instagram/posts";
+import { withVariants } from "@/lib/variant-order";
 
 /* Consultas extras da página da loja (complementam getStorePage de ./public) */
 
 /** Cardápio completo, incluindo itens indisponíveis (exibidos em cinza) */
 export const getStoreMenu = cache(async (storeId: string) => {
   const limits = await getStoreLimits(storeId);
-  return db.product.findMany({
+  const rows = await db.product.findMany({
     // plano rebaixado: o cardápio público mostra só o que o plano atual permite
     ...(limits.maxProducts != null ? { take: limits.maxProducts } : {}),
     where: { storeId },
@@ -40,8 +41,12 @@ export const getStoreMenu = cache(async (storeId: string) => {
       build: true,
       saleHours: true,
       course: true,
+      createdAt: true,
+      sortOrder: true,
     },
   });
+  // roupa: unidades de cada tamanho e cor ([] = a peça não controla por tamanho)
+  return withVariants(rows);
 });
 
 /** Quantas vezes cada produto foi enviado em pedidos pelo WhatsApp nos últimos 30 dias */

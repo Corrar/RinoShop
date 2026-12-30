@@ -8,6 +8,7 @@ import { STORE_SECTIONS } from "@/lib/store-sections";
 import { GUIDE_TOPICS, topicById, topicsFor } from "@/lib/store-guide/topics";
 
 const ALL = { service: true, vehicles: true, food: true };
+const CLOTHES = { service: false, vehicles: false, food: false, fashion: true };
 const ids = GUIDE_TOPICS.map((t) => t.id);
 
 /** todo o código do app: de onde saem os nomes dos botões */
@@ -18,9 +19,9 @@ function source(dir: string): string {
 }
 
 describe("os assuntos", () => {
-  it("são de 35 a 60, cada um com nome próprio", () => {
+  it("são de 35 a 65, cada um com nome próprio", () => {
     expect(ids.length).toBeGreaterThanOrEqual(35);
-    expect(ids.length).toBeLessThanOrEqual(60);
+    expect(ids.length).toBeLessThanOrEqual(65);
     expect(new Set(ids).size).toBe(ids.length);
     expect(new Set(GUIDE_TOPICS.map((t) => t.question)).size).toBe(ids.length);
   });
@@ -49,10 +50,11 @@ describe("os assuntos", () => {
     expect(missing).toEqual([]);
   });
 
-  it("palavras sem acento, sem repetir no mesmo assunto nem entre dois", () => {
+  // a loja de roupa troca alguns assuntos pelos dela: os dois nunca aparecem juntos
+  it.each([["as lojas em geral", topicsFor({ ...ALL, service: false, vehicles: false }).concat(topicsFor(ALL))], ["a loja de roupa", topicsFor(CLOTHES)]] as const)("palavras sem acento, sem repetir no mesmo assunto nem entre dois: %s", (_who, topics) => {
     const seen = new Map<string, string>();
     const twice: string[] = [];
-    for (const t of GUIDE_TOPICS) {
+    for (const t of new Set(topics)) {
       expect(t.words.length, t.id).toBeGreaterThanOrEqual(3);
       for (const w of t.words) {
         expect(w, t.id).toBe(plain(w));
@@ -68,7 +70,10 @@ describe("os assuntos", () => {
     expect(topicById("nada")).toBeUndefined();
     expect(topicById("constructor")).toBeUndefined();
     // quem já ligou o serviço e a garagem não precisa ouvir como liga, e serviço usa a agenda, não o pedido agendado
-    expect(ids.filter((id) => !topicsFor(ALL).some((t) => t.id === id))).toEqual(["ligar-servico", "ligar-garagem", "pedido-agendado"]);
+    expect(ids.filter((id) => !topicsFor(ALL).some((t) => t.id === id))).toEqual(["roupa-rapido", "roupa-dobrada", "vendi-na-loja", "acabou-tamanho", "peca-unica", "conjunto", "tamanho-e-cor", "so-novidades", "ligar-servico", "ligar-garagem", "pedido-agendado"]);
+    expect(topicsFor({ service: false, vehicles: false, food: false }).filter((t) => t.needs === "fashion")).toEqual([]);
+    const clothes = topicsFor(CLOTHES).map((t) => t.id);
+    for (const id of ["tamanhos", "sabores", "estoque", "esgotado"]) expect(clothes).not.toContain(id);
     const shop = topicsFor({ service: false, vehicles: false, food: false }).map((t) => t.id);
     for (const id of ["agenda", "folga", "curso", "matricula", "veiculos", "meio-a-meio"]) expect(shop).not.toContain(id);
     for (const id of ["cadastrar-item", "foto-nao-vai", "ligar-servico", "entrega", "pix"]) expect(shop).toContain(id);

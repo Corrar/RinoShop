@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { keepAuto } from "@/lib/fashion-list";
 import { cleanSectionName, followRenamedSections, renumber } from "@/lib/menu-order";
 
 /** bem acima de qualquer cardápio real; só barra requisição abusiva */
@@ -20,8 +21,9 @@ const validIds = (v: unknown): v is string[] =>
  * Junto, pode renomear seções e trocar os destaques (`edits`). Só mexe em produtos da própria
  * loja (id de outra loja é ignorado); remédio com receita nunca vira destaque. Devolve quantos
  * produtos a loja tem depois de numerar.
+ * `newest`: loja de roupa, que mostra a mais nova primeiro (ver keepAuto).
  */
-export async function saveMenuOrderFor(storeId: string, ids: string[], edits: MenuEdits = {}): Promise<number> {
+export async function saveMenuOrderFor(storeId: string, ids: string[], edits: MenuEdits = {}, newest = false): Promise<number> {
   if (!validIds(ids)) throw new Error("Ordem inválida.");
   const sectionEntries = Object.entries(edits.sections ?? {});
   if (sectionEntries.length > MAX_ORDER_IDS || !validIds(sectionEntries.map(([id]) => id))) throw new Error("Seções inválidas.");
@@ -46,7 +48,7 @@ export async function saveMenuOrderFor(storeId: string, ids: string[], edits: Me
     const current = await tx.product.findMany({
       where: { storeId },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-      select: { id: true, section: true, sortOrder: true },
+      select: { id: true, section: true, sortOrder: true, createdAt: true },
     });
     if (deals.length) {
       const now = new Map(current.map((p) => [p.id, p.section]));
@@ -57,7 +59,11 @@ export async function saveMenuOrderFor(storeId: string, ids: string[], edits: Me
         if (data.sections || data.getSections) await tx.storeDeal.update({ where: { id: d.id }, data });
       }
     }
-    const next = renumber(current, ids);
+    let next = renumber(current, ids);
+    if (newest) {
+      const byId = new Map(current.map((p) => [p.id, p]));
+      next = keepAuto(next.map((n) => byId.get(n.id)!)).map((id, sortOrder) => ({ id, sortOrder }));
+    }
     if (next.length)
       await tx.$executeRaw`
         UPDATE "Product" AS p SET "sortOrder" = v.ord

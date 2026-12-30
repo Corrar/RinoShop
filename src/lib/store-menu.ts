@@ -11,11 +11,12 @@ type ShelfProduct = { featured: boolean; available: boolean; topRank: number | n
  * - "Mais pedidos", quando a loja já tem pedidos suficientes (2 ou mais no ranking).
  * As duas convivem. Se a loja marcou tudo como destaque, a grade repetiria o cardápio inteiro e
  * não aparece. Com uma seção que já se chama "Destaques", a grade vira "Destaques da loja".
+ * `skip`: o que já está em Novidades (loja de roupa) não se repete.
  */
-export function menuShelves<P extends ShelfProduct>(products: P[], sectionLabels: string[]) {
-  const top = products.filter((p) => p.topRank != null && p.available).sort((a, b) => (a.topRank as number) - (b.topRank as number));
+export function menuShelves<P extends ShelfProduct>(products: P[], sectionLabels: string[], skip?: ReadonlySet<P>) {
+  const top = products.filter((p) => p.topRank != null && p.available && !skip?.has(p)).sort((a, b) => (a.topRank as number) - (b.topRank as number));
   const featured = products.filter((p) => p.featured);
-  const highlights = featured.length < products.length ? featured.filter((p) => p.available).slice(0, HIGHLIGHTS_MAX) : [];
+  const highlights = featured.length < products.length ? featured.filter((p) => p.available && !skip?.has(p)).slice(0, HIGHLIGHTS_MAX) : [];
   const clash = sectionLabels.some((s) => normalize(s).trim() === "destaques");
   return {
     highlights,

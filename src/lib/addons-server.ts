@@ -2,7 +2,7 @@ import "server-only";
 import { isDeepStrictEqual } from "node:util";
 import { Prisma } from "@prisma/client";
 import {
-  MAX_ADDON_GROUPS, adoptCopy, applyLinks, canShare, checkAddonGroup, copyOf, dropCopy, findRepeats, linkCopy, looseCopy, nameTwin, newAddonId, ownGroups, placeOf, pricedTwin, readAddonGroup, readPlaces, rewriteCopy, saleChange, sameKey, shortGroups, unlinkCopy,
+  MAX_ADDON_GROUPS, adoptCopy, applyLinks, canShare, checkAddonGroup, copyOf, dropCopy, findRepeats, linkCopy, looseCopy, nameTwin, newAddonId, ownGroups, ownTwin, placeOf, pricedTwin, readAddonGroup, readPlaces, rewriteCopy, saleChange, sameKey, shortGroups, unlinkCopy,
   type AddonChoice, type AddonChoiceInput, type AddonGroupData, type ItemPlace, type OwnGroup, type RepeatSet,
 } from "./addons";
 import { MAX_OPTION_CHOICES, MAX_OPTION_GROUPS, isOptionId, parseOptionGroups, type OptionGroup } from "./cart";
@@ -323,7 +323,8 @@ export async function link(tx: Tx, storeId: string, g: Row, add: string[], remov
       return [{ item, next: unlinkCopy(item.options, g.id, fresh(place)) }];
     }
     // ligar os dois mostraria "Adicionais" duas vezes ao cliente
-    if (!place && !groups.some((x) => x.lib === g.id) && (pricedTwin(groups, g) || (!change.has(item.id) && nameTwin(groups, g)))) {
+    // tamanho e cor de roupa não dão lugar: a quantidade da peça é deles
+    if (!place && !groups.some((x) => x.lib === g.id) && (pricedTwin(groups, g) || ownTwin(groups, g)?.axis || (!change.has(item.id) && nameTwin(groups, g)))) {
       own.push(item.name);
       return [];
     }

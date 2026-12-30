@@ -4,11 +4,12 @@ import { rateLimit, waitText } from "@/lib/rate-limit";
 import { saveUpload, UploadError } from "@/lib/storage";
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_TEXT } from "@/lib/upload-limits";
 import { db } from "@/lib/db";
+import { isFashion } from "@/lib/variants";
 
 /** fotos que uma loja em análise pode enviar antes da aprovação */
 const PENDING_UPLOADS = 8;
-/** envios por hora de quem vende veículos (as outras lojas têm 60) */
-const GARAGE_UPLOADS = 240;
+/** envios por hora de quem vende veículos ou roupa (as outras lojas têm 60) */
+const MANY_UPLOADS = 240;
 
 export async function POST(request: Request) {
   // confere no banco (conta ativa, papel atual, sessão não revogada) — o token sozinho não basta
@@ -21,9 +22,13 @@ export async function POST(request: Request) {
   if (length > MAX_UPLOAD_BYTES + 64 * 1024)
     return NextResponse.json({ error: `Imagem muito grande (máx. ${MAX_UPLOAD_TEXT}).` }, { status: 413 });
 
-  // garagem: 20 fotos por veículo, vários no mesmo dia
-  const garage = user.role === "MERCHANT" && (await db.store.count({ where: { ownerId: user.id, deletedAt: null, sellsVehicles: true, status: "ACTIVE" } })) > 0;
-  const limit = await rateLimit(`upload:${user.id}`, garage ? GARAGE_UPLOADS : 60, 60 * 60);
+  // garagem: 20 fotos por veículo; roupa: cada foto é uma peça, e chegam muitas no mesmo dia
+  const active =
+    user.role === "MERCHANT"
+      ? await db.store.findMany({ where: { ownerId: user.id, deletedAt: null, status: "ACTIVE" }, select: { sellsVehicles: true, offersServices: true, category: { select: { slug: true } } } })
+      : [];
+  const many = active.some((s) => s.sellsVehicles || isFashion(s));
+  const limit = await rateLimit(`upload:${user.id}`, many ? MANY_UPLOADS : 60, 60 * 60);
   if (!limit.ok)
     return NextResponse.json({ error: `Muitos envios seguidos. Tente de novo ${waitText(limit.retryAfterSec)}.` }, { status: 429 });
 

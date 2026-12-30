@@ -3,6 +3,14 @@ import { db } from "./db";
 import { revalidatePath } from "./public-cache";
 import { alertBackInStockLater } from "./stock-alert";
 
+/** As telas que mostram estoque ou "Esgotado": painel, loja e equipe */
+export function refreshProductPages(slug: string) {
+  revalidatePath("/painel/produtos");
+  revalidatePath("/painel");
+  revalidatePath(`/loja/${slug}`);
+  revalidatePath(`/equipe/${slug}/produtos`);
+}
+
 /**
  * "À venda" ↔ "Esgotado" de um produto da loja (dono pelo painel, atendente pela página da equipe).
  * `next` = estado desejado (vindo do botão); sem ele, inverte. Dois cliques rápidos não se anulam.
@@ -15,10 +23,7 @@ export async function setProductAvailable(store: { id: string; slug: string }, p
   if (available && product.stock === 0)
     return { ok: false, code: "NO_STOCK", message: "O estoque está zerado. Abra o produto e informe a quantidade para voltar à venda." };
   await db.product.update({ where: { id: product.id }, data: { available } });
-  revalidatePath("/painel/produtos");
-  revalidatePath("/painel");
-  revalidatePath(`/loja/${store.slug}`);
-  revalidatePath(`/equipe/${store.slug}/produtos`);
+  refreshProductPages(store.slug);
   if (available) alertBackInStockLater([product.id]);
   return { ok: true };
 }

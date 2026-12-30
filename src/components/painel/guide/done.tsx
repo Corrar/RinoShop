@@ -16,7 +16,7 @@ import { StepList, WorksCard } from "./ways";
 const listed = (names: readonly string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} e ${names.at(-1)}` : (names[0] ?? ""));
 
 /** Pronto: o que entrou, o que ficou de fora e por onde seguir */
-export function DoneView({ saved: { added, skipped }, plan, place, publicHref, top, onAgain, noWorks = false }: { saved: { added: number; skipped: readonly string[] }; plan: GuidePlan; place: StepsContext; /** página da loja; null = ainda fora do ar */ publicHref: string | null; top?: Ref<HTMLHeadingElement>; onAgain: () => void; /** a página da loja ainda não mostra nenhum trabalho (é a revisão da loja que sabe) */ noWorks?: boolean }) {
+export function DoneView({ saved: { added, skipped }, plan, place, publicHref, top, onAgain, noWorks = false, counted = false }: { saved: { added: number; skipped: readonly string[] }; plan: GuidePlan; place: StepsContext; /** página da loja; null = ainda fora do ar */ publicHref: string | null; top?: Ref<HTMLHeadingElement>; onAgain: () => void; /** a página da loja ainda não mostra nenhum trabalho (é a revisão da loja que sabe) */ noWorks?: boolean; /** roupa: entrou 1 unidade de cada tamanho */ counted?: boolean }) {
   const { lead, rest } = planSteps(plan, place);
   const works = plan.works.length > 0;
   // curso sem o serviço ligado abriria uma tela sem mensalidade
@@ -33,7 +33,7 @@ export function DoneView({ saved: { added, skipped }, plan, place, publicHref, t
           {added ? `${itemsText(added)} na loja` : many ? "Eles já estavam na loja" : "Ele já estava na loja"}
         </h1>
         <p className="max-w-[420px] text-pretty text-[15.5px] leading-snug text-fg-2 [overflow-wrap:anywhere]">
-          {added ? "Agora coloque as fotos, para o cliente ver como é." : "Nada mudou nos itens que você já tem."}
+          {added ? `${counted ? "Cada tamanho entrou com 1 unidade. Tem mais? Mude em Produtos. " : ""}Agora coloque as fotos, para o cliente ver como é.` : "Nada mudou nos itens que você já tem."}
         </p>
         {added > 0 && skipped.length > 0 && (
           <p className="max-w-[420px] text-pretty text-[14.5px] leading-snug text-fg-2 [overflow-wrap:anywhere]">

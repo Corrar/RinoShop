@@ -16,7 +16,7 @@ const some = <T extends z.ZodType>(item: T, max: number) => z.array(item).max(ma
 
 const rows = some(z.object({ id, name, price, tier: title.optional(), minutes }), MAX_FLAVOR_CHOICES);
 const list = { price, on: z.boolean(), rows };
-const base = { title, flavorId: id };
+const base = { title, flavorId: id, flavorAxis: z.enum(["size", "color"]).optional() };
 
 const schema = z.discriminatedUnion("mode", [
   z.object({ ...base, mode: z.literal("fixed"), fixed: z.object(list) }),

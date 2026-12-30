@@ -68,7 +68,7 @@ const SURE: [trade: string, said: string, topic: string][] = [
   ["food", "quero tirar o sob consulta", "sob-consulta"],
   ["food", "cliente fala que aparece pergunte no whatsapp e nao ve o preço", "sob-consulta"],
   ["retail", "nao quero que apareça o preço so quando chama no zap", "sob-orcamento"],
-  ["fashion", "como coloco numeração do tenis", "tamanhos"],
+  ["fashion", "como coloco numeração do tenis", "tamanho-e-cor"],
   ["beauty", "como q marca folga amanha", "folga"],
   ["beauty", "tem como coloca antes e depois de cabelo", "trabalhos"],
   ["install", "como mando o orçamento pro cliente", "pedidos-de-orcamento"],

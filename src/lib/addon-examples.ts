@@ -60,6 +60,8 @@ export function addonExamples(o: { kind: StoreKind; categorySlug?: string | null
     const ready = optionPresets(o.serviceKind ?? "other").map(fromPreset);
     return ready.length ? ready : [OTHER_SERVICE];
   }
+  // tamanho e cor de roupa têm quantidade: ficam na peça
+  if (o.kind === "fashion") return [GIFT];
   // o sabor costuma ter preço próprio em cada item: fica no cadastro dele
   return [...catalogExamples(o).presets.filter((p) => p.label !== "Sabor").map(fromPreset), GIFT];
 }

@@ -10,6 +10,14 @@ const SAVED: Record<string, (live: boolean, kind: StoreKind) => string> = {
   ordem: (live, kind) => `${catalogWord(kind) === "cardápio" ? "Cardápio" : "Catálogo"} salvo: ordem, seções e destaques. ${live ? "A sua página já mostra assim." : "A sua página mostra assim quando a loja estiver no ar."}`,
 };
 
+/** Loja de roupa: lá os produtos são peças */
+const PIECES: typeof SAVED = {
+  novo: (live) => `Peça cadastrada! ${live ? "Ela já aparece na sua página." : "Ela aparece na sua página quando a loja estiver no ar."}`,
+  editado: () => "Peça atualizada.",
+  removido: () => "Peça excluída.",
+  fotos: () => "Pronto: todas as peças estão com foto.",
+};
+
 /** Texto do aviso; a chave vem do endereço, então a desconhecida não mostra nada */
 export const productSaved = (key: unknown, storeStatus: string, kind: StoreKind): string | null =>
-  typeof key === "string" && Object.hasOwn(SAVED, key) ? SAVED[key](storeStatus === "ACTIVE", kind) : null;
+  typeof key === "string" && Object.hasOwn(SAVED, key) ? ((kind === "fashion" && Object.hasOwn(PIECES, key) && PIECES[key]) || SAVED[key])(storeStatus === "ACTIVE", kind) : null;

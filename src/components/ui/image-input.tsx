@@ -57,6 +57,7 @@ export function ImageInput({
   crop = false,
   className,
   art,
+  menu = false,
   whole = false,
   handle,
 }: {
@@ -69,6 +70,8 @@ export function ImageInput({
   className?: string;
   /** miniatura com o selo de câmera, para ficar ao lado do nome; sem foto mostra esta ilustração */
   art?: ReactNode;
+  /** com foto, tocar na miniatura pergunta: trocar ou remover (sem o "Remover" sempre à vista) */
+  menu?: boolean;
   /** arte com texto: a prévia mostra a imagem inteira, no formato dela, sem cortar */
   whole?: boolean;
   handle?: Ref<ImageInputHandle>;
@@ -77,6 +80,19 @@ export function ImageInput({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLInputElement>(null);
+  const [asking, setAsking] = useState(false);
+  const artRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!asking) return;
+    const out = (e: PointerEvent) => !artRef.current?.contains(e.target as Node) && setAsking(false);
+    const esc = (e: globalThis.KeyboardEvent) => e.key === "Escape" && setAsking(false);
+    document.addEventListener("pointerdown", out);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", out);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [asking]);
   /** foto escolhida: sendo ajustada, na prévia ou na janela de ajuste */
   const [smart, setSmart] = useState<Smart | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -154,6 +170,12 @@ export function ImageInput({
       setSmart(null);
       fail("Não foi possível abrir esta imagem. Tente outra foto (JPG ou PNG).");
     }
+  }
+
+  function remove() {
+    setAsking(false);
+    setUrl("");
+    announceChange();
   }
 
   function fail(msg: string) {
@@ -297,27 +319,47 @@ export function ImageInput({
         />
       )}
       {art !== undefined ? (
-        <button
-          type="button"
-          aria-label={url ? "Trocar foto" : label}
-          onClick={() => ref.current?.click()}
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            e.preventDefault();
-            onFile(e.dataTransfer.files?.[0]);
-          }}
-          className="relative block size-[76px] rounded-[18px]"
-        >
-          {url ? <img src={url} alt="" className="size-full rounded-[18px] bg-sunken object-cover" /> : art}
-          {busy && (
-            <span className="absolute inset-0 grid place-items-center rounded-[18px] bg-black/55 text-white" role="status" aria-label="Enviando foto…">
-              <Loader2 className="size-5 animate-spin" />
+        <div ref={artRef} className="relative w-fit">
+          <button
+            type="button"
+            aria-label={url ? (menu ? "Mudar a foto" : "Trocar foto") : label}
+            aria-expanded={menu && url ? asking : undefined}
+            onClick={() => (menu && url ? setAsking((v) => !v) : ref.current?.click())}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              onFile(e.dataTransfer.files?.[0]);
+            }}
+            className="relative block size-[76px] rounded-[18px]"
+          >
+            {url ? <img src={url} alt="" className="size-full rounded-[18px] bg-sunken object-cover" /> : art}
+            {busy && (
+              <span className="absolute inset-0 grid place-items-center rounded-[18px] bg-black/55 text-white" role="status" aria-label="Enviando foto…">
+                <Loader2 className="size-5 animate-spin" />
+              </span>
+            )}
+            <span className="absolute -bottom-1.5 -right-1.5 grid size-7 place-items-center rounded-full bg-ink text-on-ink ring-2 ring-card">
+              <Camera className="size-3.5" />
             </span>
+          </button>
+          {asking && url && (
+            <div className="absolute left-0 top-[calc(100%+10px)] z-30 grid w-44 rounded-[18px] border border-line bg-card p-1.5 shadow-pop [&_button]:flex [&_button]:h-11 [&_button]:items-center [&_button]:gap-2.5 [&_button]:rounded-[12px] [&_button]:px-3 [&_button]:text-[14.5px] [&_button]:font-medium [&_svg]:size-[17px]">
+              <button
+                type="button"
+                className="text-ink hover:bg-hover"
+                onClick={() => {
+                  setAsking(false);
+                  ref.current?.click();
+                }}
+              >
+                <Camera /> Trocar foto
+              </button>
+              <button type="button" className="text-danger hover:bg-hover" onClick={remove}>
+                <Trash2 /> Remover
+              </button>
+            </div>
           )}
-          <span className="absolute -bottom-1.5 -right-1.5 grid size-7 place-items-center rounded-full bg-ink text-on-ink ring-2 ring-card">
-            <Camera className="size-3.5" />
-          </span>
-        </button>
+        </div>
       ) : (
       <div
         className={cn(
@@ -368,21 +410,14 @@ export function ImageInput({
         onChange={(e) => onFile(e.target.files?.[0])}
         onInput={(e) => e.stopPropagation()}
       />
-      {((art === undefined && !whole) || url || error) && <div className={cn("flex items-center gap-3 text-xs", whole && "text-[14px]! font-medium [&_button]:min-h-11", art !== undefined && "max-w-[92px] flex-wrap gap-y-0! pt-0.5")}>
+      {((art === undefined && !whole) || (url && !menu) || error) && <div className={cn("flex items-center gap-3 text-xs", whole && "text-[14px]! font-medium [&_button]:min-h-11", art !== undefined && "max-w-[92px] flex-wrap gap-y-0! pt-0.5")}>
         {art === undefined && (!whole || url) && (
           <button type="button" className="inline-flex min-h-8 items-center text-fg-2 hover:text-fg" onClick={() => ref.current?.click()}>
             {url ? "Trocar foto" : "Escolher foto"}
           </button>
         )}
-        {url && (
-          <button
-            type="button"
-            className="inline-flex min-h-8 items-center gap-1 text-danger"
-            onClick={() => {
-              setUrl("");
-              announceChange();
-            }}
-          >
+        {url && !menu && (
+          <button type="button" className="inline-flex min-h-8 items-center gap-1 text-danger" onClick={remove}>
             <Trash2 className="size-3" /> Remover
           </button>
         )}

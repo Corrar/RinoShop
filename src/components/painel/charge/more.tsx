@@ -136,13 +136,21 @@ export const WeighFirst = ({ value, onChange, word }: { value: boolean; onChange
   </Block>
 );
 
-export function Combo({ on, onToggle, value, onChange, choices, lost, price, example, fits }: { on: boolean; onToggle: (v: boolean) => void; value: ComboItem[]; onChange: (v: ComboItem[]) => void; choices: ComboChoice[]; lost: { id: string; name: string }[]; price: number; example: string; /** só preço fixo pode ser combo */ fits: boolean }) {
+export function Combo({ on, onToggle, value, onChange, choices, lost, price, example, fits, sized = false }: { on: boolean; onToggle: (v: boolean) => void; value: ComboItem[]; onChange: (v: ComboItem[]) => void; choices: ComboChoice[]; lost: { id: string; name: string }[]; price: number; example: string; /** só preço fixo pode ser combo */ fits: boolean; /** roupa com quantidade por tamanho */ sized?: boolean }) {
+  // o pedido do combo não pergunta o tamanho: não haveria de qual baixar
+  if (sized && !on)
+    return (
+      <Block label="Combo">
+        <Title hint="Peça com quantidade por tamanho não entra em combo.">Combo</Title>
+      </Block>
+    );
   return (
     <Block label="Combo">
       <Title hint="Junte produtos que você já vende por um preço só. As opções e o estoque de cada um continuam valendo.">Combo</Title>
       <input type="hidden" name="comboShown" value="1" />
       <input type="hidden" name="comboItems" value={JSON.stringify(value)} />
       <OptionCard name="comboOn" checked={on} onChange={onToggle} icon={<Layers />} title="Este produto é um combo" text={`Ex.: ${example}. O pedido chega com cada item escrito.`} />
+      {on && sized && <Wrong>Peça com quantidade por tamanho não pode ser um combo. Cadastre o combo como outra peça.</Wrong>}
       {on && !fits && <Wrong>Combo precisa ter preço fixo e pronta entrega. Troque o jeito de cobrar ou desligue o combo.</Wrong>}
       {on && <ComboEditor choices={choices} lostNames={lost} value={value} onChange={onChange} price={price} />}
     </Block>

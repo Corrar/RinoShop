@@ -36,12 +36,15 @@ import { validatePhotoRows, type PhotoRow } from "@/lib/product-photo/rows";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { productLimitMessage } from "@/lib/plan-rules";
 import { afterItemSaved } from "@/lib/item-check/server";
+import { IN_COMBO, comboRefusal, gridPlan, readGrid, plainAxes, saveGrid, withSentAxes } from "@/lib/piece-save";
 import { inOtherCombo, isReward } from "@/lib/product-guards";
 import { elsewhereText } from "@/lib/opened-mark";
 import { setProductAvailable } from "@/lib/product-availability";
 import { nextWithoutPhoto } from "@/lib/photo-queue";
 import { alertBackInStockLater } from "@/lib/stock-alert";
 import { availableNow } from "@/lib/stock-return";
+import { canUseVariants } from "@/lib/variants";
+import { setVariants } from "@/lib/variants-server";
 import { parseCourse, type Course } from "@/lib/course";
 import { liveEnrollments } from "@/lib/courses-server";
 import { PRODUCT_DESCRIPTION_MAX } from "@/lib/multiline";
@@ -156,7 +159,7 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     if (await inOtherCombo(store.id, id)) return { ok: false, message: "Este produto faz parte de um combo. Tire ele do combo antes de cobrar por mês." };
   }
   // curso não tem opções: o que a tela ainda mandar não vale
-  const { options: sentOptions, share, any, error: optionsError } = await readOptions(isCourse ? null : fd.get("options"), store.id, before?.options);
+  const { options: sentOptions, share, any, error: optionsError } = await readOptions(isCourse ? null : withSentAxes(fd), store.id, before?.options);
   // "Como você cobra?": o servidor refaz a conta com o que foi digitado. Sem o campo é uma aba antiga (ou outro
   // envio), que só conhece preço, tipo e opções
   const wire = fd.has("charge") ? readWire(fd.get("charge")) : null;
@@ -249,6 +252,8 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     ...(svc.questions !== undefined ? { questions: svc.questions } : {}),
   };
 
+  // loja de roupa: quantidade por tamanho e cor
+  const grid = readGrid(fd);
   // combo e horário de venda: só quando a tela mostrou os campos (aba antiga aberta não apaga nada)
   const extra: { comboItems?: ComboItem[]; saleHours?: SaleWindow | typeof Prisma.DbNull; course?: Course | typeof Prisma.DbNull } = {};
   if (fd.has("saleHoursShown")) {
@@ -262,6 +267,8 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     if (checked(fd, "comboOn")) {
       if (comboUnits(items) < 2) return { ok: false, message: "Escolha pelo menos 2 itens para o combo." };
       const parts = await db.product.findMany({ where: { storeId: store.id, id: { in: items.map((i) => i.productId) } }, select: saleRowSelect });
+      const refused = await comboRefusal(id, grid, parts.map((p) => p.id));
+      if (refused) return { ok: false, message: refused };
       if (parts.length !== items.length || !parts.every(comboEligible))
         return { ok: false, message: "Um dos itens do combo não pode mais entrar nele. Tire da lista e salve de novo." };
       // um produto que já vem em outro combo não vira combo (combo dentro de combo)
@@ -276,6 +283,8 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
   if (courseField) extra.course = courseField.course ?? Prisma.DbNull;
   Object.assign(data, extra, isCourse ? { measure: Prisma.DbNull, comboItems: [], saleHours: Prisma.DbNull, questions: [], durationMin: null, serves: null, requiresPrescription: false } : {});
 
+  const canGrid = (current: { measure?: unknown; comboItems?: unknown } | null) =>
+    canUseVariants(store, { options: data.options, priceType, leadTimeDays: v.leadTimeDays, course: isCourse || null, measure: charge ? charge.measure : current?.measure, comboItems: extra.comboItems ?? current?.comboItems });
   // "Vem mais de um?": sem o campo na tela (aba antiga, ou o item virou curso) fica o gravado, enquanto valer
   const sentBuild = !isCourse && fd.has("build") && kind !== "service" ? readJson(fd.get("build")) : undefined;
   if (fd.get("build") && sentBuild !== undefined && !parseBuild(sentBuild)) return { ok: false, message: "Não deu para ler quantos vêm no item. Recarregue a página e tente de novo." };
@@ -335,6 +344,21 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
           data.sortOrder = (max._max.sortOrder ?? -1) + 1;
         }
         const choice = { chosen: checked(fd, "available"), opened: fd.has("availableBefore") ? checked(fd, "availableBefore") : null };
+        const plan = await gridPlan(tx, id, grid, canGrid(product), data.options, product.options);
+        if (plan.marks && (await inOtherCombo(store.id, id, tx))) {
+          if (plan.counts) throw new Refused(IN_COMBO);
+          // só abriu e salvou: marcar o tamanho tiraria de venda o combo que leva esta peça
+          data.options = plainAxes(data.options);
+        }
+        if (plan.counts) {
+          const { stock: _stock, available: _available, ...rest } = data;
+          void _stock;
+          void _available;
+          await tx.product.update({ where: { id: product.id }, data: rest });
+          await saveGrid(tx, id, plan.variants!, grid, choice, product);
+          return true;
+        }
+        if (plan.had) await setVariants(tx, id, null);
         if (untouched) {
           const { stock: _stock, ...rest } = data;
           void _stock;
@@ -355,7 +379,10 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
         setBuild(null);
         // produto novo entra no fim do cardápio (a loja está travada: dois cadastros não pegam o mesmo número)
         const max = await tx.product.aggregate({ where: { storeId: store.id }, _max: { sortOrder: true } });
-        return tx.product.create({ data: { ...data, sortOrder: (max._max.sortOrder ?? -1) + 1, storeId: store.id }, select: { id: true } });
+        const plan = await gridPlan(tx, "", grid, canGrid(null), data.options);
+        const made = await tx.product.create({ data: { ...data, ...(plan.counts ? { stock: null } : {}), sortOrder: (max._max.sortOrder ?? -1) + 1, storeId: store.id }, select: { id: true } });
+        if (plan.counts) await saveGrid(tx, made.id, plan.variants!, grid, { chosen: checked(fd, "available"), opened: null }, null);
+        return made;
       }, STORE_TX);
       if (!created)
         return { ok: false, message: productLimitMessage(limits.maxProducts, await isAndroidApp()) };
@@ -401,7 +428,7 @@ export async function toggleProductAvailable(id: string, next?: boolean) {
 export async function saveMenuOrder(ids: string[], edits?: MenuEdits) {
   const { store } = await requireMerchant();
   try {
-    await saveMenuOrderFor(store.id, ids, edits);
+    await saveMenuOrderFor(store.id, ids, edits, storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "fashion");
   } catch {
     return { ok: false, message: "Não foi possível salvar a ordem. Atualize a página e tente de novo." };
   }

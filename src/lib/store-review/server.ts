@@ -3,11 +3,18 @@ import { saleRowSelect, saleView, type SaleRow } from "@/lib/combo";
 import { db } from "@/lib/db";
 import { loadItemChecks, type CheckStore } from "@/lib/item-check/server";
 import { cleanPriceType } from "@/lib/price-type";
+import { canUseVariants, variantAxes, withAxes } from "@/lib/variants";
 import { storeKindOf } from "@/lib/verticals";
 import { choicePoints } from "./choices";
 import { onRequestLeft } from "./on-request";
 import { reviewStore, type ReviewFacts } from "./rules";
 import type { StoreReview } from "./types";
+
+/** tem mais de um tamanho ou cor, marcado ou não como eixo. Tamanho único não é escolha: usa só o estoque da peça */
+const hasAxes = (options: unknown) => {
+  const { size, color } = variantAxes(withAxes(options));
+  return [size, color].some((g) => (g?.choices.length ?? 0) > 1);
+};
 
 /** countForSale, no banco */
 const FOR_SALE = { available: true, requiresPrescription: false };
@@ -17,8 +24,9 @@ export type ReviewStore = ReviewFacts["store"] & CheckStore & { category: { slug
 
 /** Busca os fatos e aplica as regras, em até 5 idas ao banco (medido em store-review-queries.test.ts). Quem chama já conferiu a loja da sessão */
 export async function loadStoreReview(store: ReviewStore, now = new Date()): Promise<StoreReview> {
+  const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
   const [rows, checks, more] = await Promise.all([
-    db.product.findMany({ where: { storeId: store.id }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }], select: { ...saleRowSelect, section: true, imageUrl: true, updatedAt: true } }),
+    db.product.findMany({ where: { storeId: store.id }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }], select: { ...saleRowSelect, section: true, imageUrl: true, updatedAt: true, ...(kind === "fashion" ? { _count: { select: { variants: true } } } : {}) } }),
     // sem o conferente a revisão sai do mesmo jeito, só não fala do jeito de cobrar
     loadItemChecks(store).then(
       (c) => c.items,
@@ -30,7 +38,6 @@ export async function loadStoreReview(store: ReviewStore, now = new Date()): Pro
     // segunda categoria, trabalhos e veículos à venda, juntos
     db.store.findUnique({ where: { id: store.id }, select: { extraCategory: { select: { slug: true } }, _count: { select: { portfolio: true, vehicles: { where: { status: { not: "SOLD" } } } } } } }),
   ]);
-  const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
   const byId = new Map<string, SaleRow>(rows.map((p) => [p.id, p]));
   const items = rows.map((p) => ({
     name: p.name,
@@ -43,6 +50,7 @@ export async function loadStoreReview(store: ReviewStore, now = new Date()): Pro
     course: p.course != null,
     quote: cleanPriceType(p.priceType) === "QUOTE",
     updatedAt: p.updatedAt,
+    uncounted: kind === "fashion" && p.available && !p._count?.variants && canUseVariants(store, p) && hasAxes(p.options) ? p.id : null,
   }));
   // combo montado uma vez só tem o ponto dele: não conta de novo em "jeito de cobrar"
   const once = (checks ?? []).flatMap((c) => (c.verdict.fix.build ? [{ id: c.id, name: c.name, units: c.verdict.fix.build.units }] : []));

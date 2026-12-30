@@ -1,5 +1,5 @@
 import { goneChoices, saleOptions, shortGroups } from "./addons";
-import { buildOf, soldByAmount, unitName, unitNames, type Build } from "./build";
+import { buildOf, hasAxis, soldByAmount, unitName, unitNames, type Build } from "./build";
 import { OPTION_ID_MAX, parseOptionGroups, unitPrice, wasOf, type GoneChoice, type OptionChoice, type OptionGroup } from "./cart";
 import { choiceAsks, type ChoiceAsk } from "./choice-ask";
 import { brokenMeasure, parseMeasure, type Measure } from "./measure";
@@ -85,11 +85,12 @@ export const saleRowSelect = {
 
 export { soldByAmount };
 
-/** Produto que pode entrar num combo: preço fechado, pronta entrega, sem receita, vendido por item e que não é curso nem outro combo */
+/** Produto que pode entrar num combo: preço fechado, pronta entrega, sem receita, vendido por item e que não é curso, roupa com tamanhos nem outro combo */
 export const comboEligible = (p: Pick<SaleRow, "priceType" | "leadTimeDays" | "requiresPrescription" | "measure" | "options" | "questions" | "comboItems" | "course">) =>
   p.course == null &&
   cleanPriceType(p.priceType) === "FIXED" &&
   !soldByAmount(p) &&
+  !hasAxis(p.options) &&
   !p.leadTimeDays &&
   !p.requiresPrescription &&
   parseQuestions(p.questions).length === 0 &&

@@ -11,6 +11,7 @@ import { normalize } from "@/lib/utils";
 import { speller } from "./spell";
 import { BUILD_ANSWERS, buildAsk, choiceFix, markBuilds, pickMany, readBuildAnswer, type Mark } from "./builds";
 import { TIP_BEFORE_AFTER, askRounds, choiceMax, settle } from "./clean";
+import { sizesFor, takeSizes } from "./clothes";
 import { knownItems, makeItem, uniqueItems, type Known } from "./item";
 import { MAX_ASKS, MAX_ASK_ROUNDS, MAX_GUIDE_ITEMS, MAX_GUIDE_WORKS, MAX_WORK_TEXT } from "./limits";
 import { PIECES, looseIn, moneyFor, moneyIn, ownerOf, readSaid, stem, stems, unrelated, whose, type Per, type Said } from "./said";
@@ -692,7 +693,7 @@ function readStory(raw: string, { taste, serves, grid }: { /** comida e doce */ 
       }
     }
     // "vestido, blusa e calça do P ao GG": a grade é de todos da frase
-    const { sizes } = readSaid({ story: s, turns: [] });
+    const { sizes } = readSaid({ story: s, turns: [] }, grid);
     // "blusinha 39,90 e calça 89,90 do 36 ao 46": número é só do item colado nele
     const near = /^\d/.test(sizes[0] ?? "") && here.some((d) => d.price) ? named(/(?:[^,]|,(?=\d))*\b\d{2} (?:ao?|ate(?: o)?) \d{2}\b/.exec(s)?.[0].split(/ e (?=[a-z]{3})/).at(-1) ?? "") : [];
     if (sizes.length > 1) for (const d of near.length ? near : here.length ? here : before) d.flavors ??= { title: "Tamanho", names: sizes.map((x) => x.toUpperCase()) };
@@ -813,8 +814,23 @@ const START: GuideAsk = { id: "ask-comeco", question: "O que combina mais com vo
 /** resposta a isto conta o que a loja faz; as outras só completam o que já foi dito */
 const ASKS_ITEMS = /\bo que (?:voce )?(?:mais )?(?:vende|faz|oferece|cadastr)|\bquais? (?:sao )?(?:os |seus |outros )*(?:produtos|servicos|itens|doces|pratos|lanches)/;
 
+/** As frases da história que falam de um kit em que o cliente escolhe, e a seguinte quando é ela que diz a lista */
+function kitParts(parts: readonly string[]): Set<number> {
+  const picks = (s: string) => JSON.stringify(markBuilds(tidyText(readSaid({ story: s, turns: [] }).text, false), true).marks.flatMap((m) => m.choice ?? []));
+  const out = new Set<number>();
+  for (let i = 0; i < parts.length; i += 2) {
+    const [alone, both] = [picks(parts[i]), picks(`${parts[i]}. ${parts[i + 2] ?? ""}`)];
+    if (alone !== "[]" || both !== picks(parts[i + 2] ?? "")) out.add(i);
+    if (out.has(i) && both !== alone && picks(parts[i + 2] ?? "") === "[]") out.add(i + 2);
+  }
+  return out;
+}
+
 /** A sugestão sem IA. Nunca falha: sem entender, faz uma pergunta */
-export function localPlan(talk: GuideTalk, store: GuideStore): GuidePlan {
+export function localPlan(told: GuideTalk, store: GuideStore): GuidePlan {
+  // roupa: as grades saem do texto antes, e cada peça recebe a dela no fim
+  const grids = store.trade === "fashion" ? takeSizes(told.story, store.service ? undefined : kitParts) : { text: told.story, runs: [] };
+  const talk = { ...told, story: grids.text };
   const free = talk.turns.filter((t) => !t.question.trim() && t.answer.trim());
   const answers: GuideTalk = { story: "", turns: talk.turns.filter((t) => t.answer.trim()) };
   const more = [...free.filter((t) => HAS_VERB.test(plain(t.answer))).map((t) => t.answer), ...talk.turns.filter((t) => ASKS_ITEMS.test(plain(t.question))).map((t) => t.answer)];
@@ -848,6 +864,8 @@ export function localPlan(talk: GuideTalk, store: GuideStore): GuidePlan {
     return !gone.some((g) => g.length > 0 && (g.every((w) => own.includes(w)) || (g.length > 1 && g[0] === own[0] && g.every((w) => all.includes(w)))));
   });
   const all = kept.map((d) => d.name);
+  const sizes = sizesFor(all, grids);
+  for (const d of kept) if (sizes.has(d.name) && !d.flavors?.prices && !d.build?.choice) d.flavors = { title: "Tamanho", names: sizes.get(d.name)! };
   const priceOf: PriceOf = (d) => {
     const at = { name: d.name, others: all.filter((n) => n !== d.name), fits: (per: Per | undefined) => per === undefined || per === 1 };
     return moneyFor(later, at) ?? d.price ?? moneyFor(said, at);

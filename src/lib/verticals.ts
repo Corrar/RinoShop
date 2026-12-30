@@ -33,7 +33,7 @@ export function notePlaceholder(kind: StoreKind, short = false, sweets = false, 
     case "food":
       return short ? "Ex.: sem cebola" : "Ex.: sem cebola, maionese à parte…";
     case "fashion":
-      return short ? "Ex.: tamanho M, cor azul" : "Ex.: tamanho M, cor azul, para presente…";
+      return short ? "Ex.: é para presente" : "Ex.: é para presente, pode vir sem o preço…";
     case "service":
       return short ? "Ex.: sábado de manhã" : "Ex.: melhor dia e horário para você…";
     default:
@@ -63,6 +63,11 @@ export function freeDeliveryName(kind: StoreKind | undefined): "Deslocamento gr�
 /** "cardápio" só para comida; o resto tem catálogo */
 export function catalogWord(kind: StoreKind): "cardápio" | "catálogo" {
   return kind === "food" ? "cardápio" : "catálogo";
+}
+
+/** O nome da área do painel com o que a loja vende: em roupa são peças */
+export function itemsTitle(kind: StoreKind): "Peças" | "Produtos" {
+  return kind === "fashion" ? "Peças" : "Produtos";
 }
 
 /** O que a loja fotografa para cadastrar: "cardápio" só para comida */

@@ -18,6 +18,7 @@ import {
   Package,
   Printer,
   ReceiptText,
+  Shirt,
   ShoppingBag,
   Sparkles,
   Star,
@@ -51,6 +52,7 @@ import { arrivedCount, courierMenu } from "@/lib/courier/queries-store";
 import { acceptingNow, pauseKey } from "@/lib/order-pause";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { growthLinks, painelCreateActions } from "@/lib/painel-app-mode";
+import { isFashion } from "@/lib/variants";
 import { logout } from "./conta/actions";
 
 export const metadata: Metadata = {
@@ -82,6 +84,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
   };
   const isService = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
   // quem já marca hora tem Agenda mesmo que o ramo não seja de serviço
+  const pieces = isFashion(store);
   const hasAgenda = isService || parseBooking(store.booking).mode === "TIME";
   const navIcon: Record<string, ReactNode> = {
     "/painel/divulgar": <QrCode />,
@@ -99,7 +102,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
         { href: "/painel/pedidos", label: "Pedidos", icon: <ReceiptText />, badge: ordersBadge, hint: "Pedidos do app e orçamentos" },
         ...(hasAgenda ? [{ href: "/painel/agenda", label: "Agenda", icon: <CalendarDays />, hint: "Quem vem hoje e os seus horários" }] : []),
         ...(store.sellsVehicles ? [{ href: "/painel/veiculos", label: "Veículos", icon: <Car />, hint: "Carros, motos e caminhões à venda" }] : []),
-        { href: "/painel/produtos", label: "Produtos", icon: <Package />, hint: "O que você vende, com fotos e preços" },
+        { href: "/painel/produtos", label: pieces ? "Peças" : "Produtos", icon: pieces ? <Shirt /> : <Package />, hint: "O que você vende, com fotos e preços" },
         { href: "/painel/assistente", label: "Assistente", icon: <Sparkles />, hint: "Conte o que você faz e eu monto com você" },
       ],
     },
@@ -228,11 +231,12 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
     { href: "/painel/pedidos", label: "Pedidos", icon: <ReceiptText />, badge: ordersBadge },
     store.sellsVehicles
       ? { href: "/painel/veiculos", label: "Veículos", icon: <Car /> }
-      : { href: "/painel/produtos", label: "Produtos", icon: <Package /> },
+      : { href: "/painel/produtos", label: pieces ? "Peças" : "Produtos", icon: pieces ? <Shirt /> : <Package /> },
   ];
   const createIcon: Record<string, ReactNode> = {
     "/painel/veiculos/novo": <Car />,
     "/painel/produtos/novo": <Package />,
+    "/painel/produtos/pecas": <Shirt />,
     "/painel/assistente": <Sparkles />,
     "/painel/promocoes/novo": <BadgePercent />,
     "/painel/cupons/novo": <TicketPercent />,
@@ -242,7 +246,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
   const create = {
     label: "Criar",
     title: "O que você quer fazer?",
-    items: painelCreateActions(inApp, store.sellsVehicles).map((a) => ({ ...a, icon: createIcon[a.href] })),
+    items: painelCreateActions(inApp, store.sellsVehicles, pieces).map((a) => ({ ...a, icon: createIcon[a.href] })),
   };
 
   // topo do celular: a loja (logo, nome e se está aberta) e o atalho para vê-la no app

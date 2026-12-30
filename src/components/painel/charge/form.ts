@@ -1,4 +1,4 @@
-import { MAX_FLAVOR_CHOICES, MAX_OPTION_CHOICES, MAX_OPTION_GROUPS, parseOptionGroups, type OptionGroup } from "@/lib/cart";
+import { MAX_FLAVOR_CHOICES, MAX_OPTION_CHOICES, MAX_OPTION_GROUPS, parseOptionGroups, type OptionAxis, type OptionGroup } from "@/lib/cart";
 import {
   PACK_GROUP, PACK_PRESETS, buildFlavors, buildMeasure, buildPacks, chargeMode, fixedError, flavorPlural, flavorTitle, flavorWord, measureError, packError, readFlavors, readMeasure, readPacks,
   type ChargeMode, type ChargeTrade, type Finish,
@@ -34,6 +34,8 @@ export type ChargeForm = {
   /** nome do grupo de sabores escolhido pela loja; null = o do ramo */
   title: string | null;
   flavorId: string;
+  /** o preço muda pelo tamanho (ou cor) que tem quantidade; os outros grupos levam o eixo neles */
+  flavorAxis?: OptionAxis;
   fixed: PriceList;
   measure: MeasurePart;
   qty: QtyPart;
@@ -41,7 +43,7 @@ export type ChargeForm = {
 };
 
 /** O que vai para o servidor: só a parte do jeito escolhido */
-export type ChargeWire = { title: string; flavorId: string } & (
+export type ChargeWire = { title: string; flavorId: string; flavorAxis?: OptionAxis } & (
   | { mode: "fixed" | "from"; fixed: PriceList }
   | { mode: "measure"; measure: MeasurePart }
   | { mode: "qty"; qty: QtyPart }
@@ -214,7 +216,7 @@ export function readCharge(p: ChargeProduct, trade: ChargeTrade): { form: Charge
     return { form, rest: q.rest };
   }
   const f = readFlavors({ price, options: p.options });
-  if (f.flavor) Object.assign(form, { title: f.flavor.name, flavorId: f.flavor.id });
+  if (f.flavor) Object.assign(form, { title: f.flavor.name, flavorId: f.flavor.id, flavorAxis: f.flavor.axis });
   form.fixed = {
     price: f.flavor ? "" : priceIn(p.price),
     on: Boolean(f.flavor),
@@ -286,7 +288,7 @@ export function dropPack(q: QtyPart, id: string): QtyPart {
 }
 
 export function chargeWire(f: ChargeForm, trade: ChargeTrade): ChargeWire {
-  const base = { title: flavorName(f, trade), flavorId: f.flavorId };
+  const base = { title: flavorName(f, trade), flavorId: f.flavorId, ...(f.flavorAxis ? { flavorAxis: f.flavorAxis } : {}) };
   switch (f.mode) {
     case "fixed":
     case "from":
@@ -355,7 +357,7 @@ export function resolveCharge(w: ChargeWire, others: readonly OptionGroup[]): Re
     if (!rows.length) fail(list.rows[0] ? nameKey(list.rows[0].id) : "charge", `Coloque pelo menos ${one}, ou responda que o preço é um só.`);
     if (rows.length > MAX_FLAVOR_CHOICES) fail("charge", `São até ${MAX_FLAVOR_CHOICES} ${many} por item.`);
     names(rows, word);
-    return { id: w.flavorId, name: title, items: rows.map((r) => ({ ...r, name: clean(r.name), price: price(priceKey(r.id), r.price, clean(r.name) && ` de ${clean(r.name)}`) })) };
+    return { id: w.flavorId, name: title, ...(w.flavorAxis ? { axis: w.flavorAxis } : {}), items: rows.map((r) => ({ ...r, name: clean(r.name), price: price(priceKey(r.id), r.price, clean(r.name) && ` de ${clean(r.name)}`) })) };
   };
   const done = (built: { price: number; options: OptionGroup[]; measure?: Measure } | null, reason: () => string | null): Resolved => {
     if (!Object.keys(errors).length && !built) fail("charge", reason() ?? "Confira os preços deste item.");
@@ -369,7 +371,7 @@ export function resolveCharge(w: ChargeWire, others: readonly OptionGroup[]): Re
   };
 
   // papel e preço por medida só valem no jeito que os criou
-  const plain = others.filter((g) => g.role !== "pack").map((g): OptionGroup => ({ id: g.id, name: g.name, min: g.min, max: g.max, choices: g.choices.map((c) => ({ id: c.id, name: c.name, price: c.price, ...(c.minutes ? { minutes: c.minutes } : {}), ...(c.off ? { off: true } : {}), ...(c.was ? { was: c.was } : {}) })), ...(g.lib ? { lib: g.lib } : {}) }));
+  const plain = others.filter((g) => g.role !== "pack").map((g): OptionGroup => ({ id: g.id, name: g.name, min: g.min, max: g.max, choices: g.choices.map((c) => ({ id: c.id, name: c.name, price: c.price, ...(c.minutes ? { minutes: c.minutes } : {}), ...(c.off ? { off: true } : {}), ...(c.was ? { was: c.was } : {}) })), ...(g.axis ? { axis: g.axis } : {}), ...(g.lib ? { lib: g.lib } : {}) }));
 
   switch (w.mode) {
     case "quote":

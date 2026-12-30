@@ -50,6 +50,10 @@ import {
 } from "@/lib/booking";
 import { busyBlocks } from "@/lib/booking-server";
 import { alertBackInStockLater } from "@/lib/stock-alert";
+import { sayAxes, soldNotice } from "@/lib/variant-bag";
+import { orderVariant, returnVariants, soldOutText, withVariants } from "@/lib/variant-order";
+import type { VariantKey } from "@/lib/variants";
+import { VariantError, takeVariants } from "@/lib/variants-server";
 import { acceptingNow } from "@/lib/order-pause";
 import { buyerOf, erasedCouponUse } from "@/lib/coupon-past";
 import { rewardReferral } from "@/lib/referral";
@@ -97,7 +101,6 @@ import { changeShort } from "@/lib/change-for";
 import { reachableOrders } from "@/lib/whatsapp/reach";
 import type { OrderReach } from "@/lib/order-reach";
 import { touchReach } from "@/lib/order-touch";
-import { choiceAsks } from "@/lib/choice-ask";
 import { dealAsks, dealCond, dealLiveFor, inDeal, parseDeal, tierNow, type Deal } from "@/lib/deal";
 import {
   AMOUNT_MAX, MEASURE_UNITS, amountText, isMeasurePart, needsWeighing, readItemMeasure, validAmount, weighsTooLittle, weighsTooMuch,
@@ -176,6 +179,8 @@ export type OrderItem = {
    * Cancelar devolve só o que foi baixado: o controle pode ter sido ligado depois do pedido.
    */
   stocked?: boolean;
+  /** roupa: o tamanho e a cor que o pedido baixou, para o cancelamento devolver os mesmos (só no JSON gravado; readOrderItems não devolve) */
+  variant?: VariantKey;
   /** combo: os produtos que vieram nele (gravado no JSON para o estoque; na tela eles aparecem em `options`) */
   parts?: (ComboPart & { stocked?: boolean })[];
   /** pedido com item a pesar: o desconto combinado (gravado no JSON do primeiro item que pesa; readOrderItems não devolve) */
@@ -242,7 +247,7 @@ export async function priceOrder(input: OrderInput & { preferredSlot?: string | 
     productsOutsidePlan([store.id]),
   ]);
   // além do limite do plano: a página da loja não mostra, então também não vende
-  const products = found.filter((p) => !outside.has(p.id));
+  const products = await withVariants(found.filter((p) => !outside.has(p.id)));
   // combo: os itens dele também contam (escolhas, estoque e horário vêm de cada um)
   const rows = new Map<string, SaleRow>(products.map((p) => [p.id, p]));
   const partIds = products.flatMap((p) => parseComboItems(p.comboItems).map((i) => i.productId)).filter((id) => !rows.has(id));
@@ -276,9 +281,11 @@ export async function priceOrder(input: OrderInput & { preferredSlot?: string | 
         asks: views.get(p.id)!.asks,
         windows: views.get(p.id)!.windows,
         section: p.section,
+        variants: p.variants,
       },
     ]),
   );
+  const optionsById = new Map(products.map((p) => [p.id, p.options]));
   const bag = input.lines.map((l) => {
     const note = cleanNote(l.note);
     const options = l.options ?? [];
@@ -297,6 +304,12 @@ export async function priceOrder(input: OrderInput & { preferredSlot?: string | 
   const lines = resolveLines(bag, byId);
   // adicional que acabou: o mesmo texto que a sacola mostra ao se acertar sozinha
   if (bag.some((l) => goneNames(byId.get(l.productId), l.options).length)) throw new OrderError(settleBag(bag, byId)!.text);
+  // roupa: o tamanho (ou a cor) acabou depois de entrar na sacola
+  for (const l of bag) {
+    const p = byId.get(l.productId);
+    const said = p && soldNotice(p, l.options);
+    if (said) throw new OrderError(said);
+  }
   // opções que não batem mais com o cardápio: melhor avisar do que cobrar diferente
   for (const l of input.lines) {
     const p = byId.get(l.productId);
@@ -371,7 +384,7 @@ export async function priceOrder(input: OrderInput & { preferredSlot?: string | 
     qty: l.qty,
     unitPrice: l.unitPrice,
     note: l.note,
-    options: l.chosen,
+    options: sayAxes(byId.get(l.productId)?.options, l.chosen),
     ...(l.units ? { units: l.units } : {}),
     ...(sectionById.get(l.productId) ? { section: sectionById.get(l.productId) } : {}),
     ...(leadById.get(l.productId) ? { leadDays: leadById.get(l.productId) } : {}),
@@ -379,6 +392,7 @@ export async function priceOrder(input: OrderInput & { preferredSlot?: string | 
     ...(l.measure ? { measure: l.measure } : {}),
     ...(l.answered?.length ? { answers: l.answered } : {}),
     ...(l.durationMin ? { durationMin: l.durationMin } : {}),
+    ...orderVariant(optionsById.get(l.productId), l.chosen),
     ...(views.get(l.productId)?.parts.length ? { parts: views.get(l.productId)!.parts } : {}),
   }));
   // promoção do dia: vale pela hora do pedido (ou a marcada), no relógio da loja
@@ -1018,6 +1032,12 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
   // horário livre, preço certo e nada a combinar: já nasce aceito
   const confirmed = autoConfirms({ booking, timed: timed !== null, mode: priced.mode, leadTimeDays: priced.leadTimeDays, items: priced.items });
   const token = orderToken(input.idemKey);
+  // o que baixa do estoque: por medida não usa, mesmo que o produto ainda tenha um número gravado de antes;
+  // o combo baixa o dele (se tiver) e o de cada produto que vem nele
+  const taking = [
+    ...data.items.filter((i) => !i.measure).map((i) => ({ productId: i.productId, qty: i.qty, name: i.name, key: i.variant ?? null })),
+    ...data.items.flatMap((i) => (i.parts ?? []).map((p) => ({ productId: p.productId, qty: p.qty * i.qty, name: `${p.name} (${i.name})`, key: null }))),
+  ];
   const created = await retryLockConflict(() => db.$transaction(async (tx) => {
     // Ordem das travas, a mesma em todo pedido: loja, cupom, cartão fidelidade, produtos (por id).
     // A loja vem primeiro porque o número do pedido (orderSeq) precisa dela de qualquer jeito, e
@@ -1055,12 +1075,10 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
     // a loja não confere um por um: uma pessoa só não pode encher a agenda
     if (timed && booking.auto && (await openSlots(tx, priced.storeId, input.customer.phone, userId, tz)) >= MAX_OPEN_SLOTS)
       throw new OrderError(`Você já tem ${MAX_OPEN_SLOTS} horários marcados nesta loja. Para marcar mais, fale com ela pelo WhatsApp.`);
-    // o combo baixa o estoque dele (se tiver) e o de cada produto que vem nele
-    const stocked = await reserveStock(tx, priced.storeId, [
-      // por medida não usa estoque, mesmo que o produto ainda tenha um número gravado de antes
-      ...data.items.filter((i) => !i.measure),
-      ...data.items.flatMap((i) => (i.parts ?? []).map((p) => ({ productId: p.productId, qty: p.qty * i.qty, name: `${p.name} (${i.name})` }))),
-    ]);
+    // roupa: baixa o tamanho e a cor de cada linha; as outras peças seguem pelo estoque comum
+    const sized = await takeVariants(tx, priced.storeId, taking);
+    const plain = await reserveStock(tx, priced.storeId, taking.filter((t) => !sized.has(t.productId)));
+    const stocked = new Set([...sized, ...plain]);
     // por último, com tudo o mais certo: assim a resposta sobre o WhatsApp só sai para um pedido que entraria
     if (data.couponId) await checkCouponPhone(tx, data.couponId, priced.storeId, input.customer.phone);
     const toWeigh = data.items.findIndex((i) => needsWeighing([i]));
@@ -1121,7 +1139,9 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
         data: productIds.map((refId) => ({ storeId: priced.storeId, type: "PRODUCT_ORDER", source: "DIRECT", refId })),
       });
     return { id: order.id, number: order.number!, token, total: order.total, status: order.status, linked: userId !== null };
-  }));
+  })).catch(async (e) => {
+    throw e instanceof VariantError ? new OrderError(await soldOutText(taking, e.message)) : e;
+  });
   // prêmio gasto: o cartão na Carteira do Google mostra um prêmio a menos
   if (created && data.loyaltyDiscount > 0 && userId) {
     const uid = userId;
@@ -1272,10 +1292,11 @@ async function releaseStock(tx: Prisma.TransactionClient, orderId: string, rawIt
         // os produtos de um combo também voltam (quantidade do combo × quantos vêm nele)
         .flatMap((i) => [i, ...(Array.isArray(i?.parts) ? i.parts.map((p) => ({ ...p, qty: Number(p?.qty) * Number(i.qty) })) : [])] as Record<string, unknown>[])
         .filter((i) => i?.stocked === true && typeof i.productId === "string" && typeof i.qty === "number")
-        .map((i) => ({ productId: i.productId as string, qty: i.qty as number }))
-    : await tx.orderItem.findMany({ where: { orderId, productId: { not: null } }, select: { productId: true, qty: true } });
+        .map((i) => ({ productId: i.productId as string, qty: i.qty as number, variant: i.variant }))
+    : (await tx.orderItem.findMany({ where: { orderId, productId: { not: null } }, select: { productId: true, qty: true } })).map((l) => ({ ...l, productId: l.productId! }));
   const back = new Map<string, number>();
-  for (const l of lines) back.set(l.productId!, (back.get(l.productId!) ?? 0) + l.qty);
+  // roupa volta no tamanho e na cor que saiu; o que sobra volta no estoque da peça
+  for (const l of await returnVariants(tx, lines)) back.set(l.productId, (back.get(l.productId) ?? 0) + l.qty);
   // na ordem do id, igual ao pedido
   for (const [productId, qty] of [...back].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)))
     await tx.$executeRaw`

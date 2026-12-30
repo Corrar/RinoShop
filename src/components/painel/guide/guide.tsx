@@ -7,6 +7,7 @@ import { useStepBack } from "@/components/ui/use-step-back";
 import type { ChargeTrade } from "@/lib/charge-mode";
 import { reportActionFailure } from "@/lib/safe-action";
 import { requestGuide } from "@/lib/store-guide/client";
+import { entersCounted } from "@/lib/store-guide/pieces";
 import type { StepsContext } from "@/lib/store-guide/steps";
 import { isAnswer, type GuideTalk } from "@/lib/store-guide/types";
 import type { StoreReview } from "@/lib/store-review/types";
@@ -198,7 +199,7 @@ export function StoreGuide({ storeId, trade, place, publicHref, ai, support, rev
 
   const kept = s.plan !== null;
 
-  if (s.stage === "done" && s.saved && s.plan) return <DoneView saved={s.saved} plan={s.plan} place={place} publicHref={publicHref} top={top} onAgain={again} noWorks={review?.findings.some((f) => f.id === "trabalhos")} />;
+  if (s.stage === "done" && s.saved && s.plan) return <DoneView saved={s.saved} plan={s.plan} place={place} publicHref={publicHref} top={top} onAgain={again} noWorks={review?.findings.some((f) => f.id === "trabalhos")} counted={pickedItems(s).some((i) => entersCounted(i, (s.asService && s.plan?.asService) || trade))} />;
   if (s.stage === "answer" && s.answer)
     return (
       <AnswerView

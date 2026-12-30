@@ -5,12 +5,13 @@ import { useId, useState } from "react";
 import { deliveryFeeLabel, type StoreKind } from "@/lib/verticals";
 import { BadgePercent, Gift, Pencil, Trash2 } from "lucide-react";
 import { saleText } from "@/lib/sale-hours";
-import { optionsText, type CartLine, type CartTotals, type FulfillmentMode } from "@/lib/cart";
+import { type CartLine, type CartTotals, type FulfillmentMode } from "@/lib/cart";
 import { deliveryTimeText } from "@/lib/delivery-text";
 import { money } from "@/lib/format";
 import { amountText, isMeasurePart, maxAmount } from "@/lib/measure";
 import { aboutText, estimateText, showsSubtotal } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
+import { choicesText, roomFor } from "@/lib/variant-bag";
 import { choiceNote, missingChoice, noteRoom, splitChoiceNote, type ChoiceAsk } from "@/lib/choice-ask";
 import { ChoiceField } from "@/components/site/store/choice-field";
 import { ItemArt } from "@/components/site/item-art";
@@ -137,6 +138,8 @@ export function TotalsList({
 export function lineMaxQty(lines: CartLine[], line: CartLine, product?: MenuProduct) {
   const stock = product?.stock;
   if (stock == null) return 99;
+  const room = roomFor(product!, line.options ?? [], lines, line.key);
+  if (room != null) return Math.max(1, Math.min(99, room));
   const others = lines.reduce((s, l) => (l.productId === line.productId && l.key !== line.key ? s + l.qty : s), 0);
   return Math.max(1, Math.min(99, stock - others));
 }
@@ -183,7 +186,8 @@ export function CartLineRow({
   const [draft, setDraft] = useState(said.rest);
   const room = noteRoom(said.choices);
   const measure = line.measure ? (product?.measure ?? null) : null;
-  const editsAll = Boolean(onEdit && product && (usesNewSheet(product) || unitSteps(product.options).length));
+  // roupa também: é por ali que se troca o tamanho
+  const editsAll = Boolean(onEdit && product && (usesNewSheet(product) || unitSteps(product.options).length || product.options.some((g) => g.axis)));
   // o peso já está entre o − e o +
   const chosen = measure ? line.chosen.filter((c) => !isMeasurePart(c.id)) : line.chosen;
   // escolhendo de novo, a unidade vazia não é decisão do cliente
@@ -221,7 +225,7 @@ export function CartLineRow({
             {rows.after && <p className="line-clamp-3">{rows.after}</p>}
           </div>
         ) : (
-          chosen.length > 0 && <p className="mt-0.5 line-clamp-3 text-[12.5px] sm:text-[13px] leading-snug text-fg-2">{optionsText(chosen)}</p>
+          chosen.length > 0 && <p className="mt-0.5 line-clamp-3 text-[12.5px] sm:text-[13px] leading-snug text-fg-2">{choicesText(product?.options, chosen)}</p>
         )}
         {line.windows && (
           <p className={cn("mt-1 text-[12px] sm:text-[12.5px] leading-snug", product?.offHours ? "font-medium text-coral" : "text-fg-2")}>

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const phone = vi.hoisted(() => ({ sub: { endpoint: "e" } as unknown }));
 vi.mock("@/components/painel/order-sound", async (real) => ({ ...(await real<object>()), currentPushEndpoint: async () => null, subscribePush: async () => phone.sub }));
 
-const { AlertsRow, OPEN_WA_MS, alertsLine, alertsSteps, alertsStore, askAlerts, connectAlerts } = await import("@/components/site/cart/order-alerts");
+const { AlertsHint, OPEN_WA_MS, alertsLine, alertsSample, alertsSteps, askAlerts, connectAlerts, shouldAsk } = await import("@/components/site/cart/order-alerts");
 const { autoAlerts, inviteState } = await import("@/components/site/push-toggle");
 
 const ask = vi.fn();
@@ -45,27 +45,33 @@ describe("a linha da sacola", () => {
     device({ push: false, ua: "iPhone Safari" });
     expect(alertsLine()).toBeNull();
   });
-  it("vem ligada, e desligar vale para os próximos pedidos", () => {
-    expect(alertsStore.get()).toBe(true);
-    alertsStore.set(false);
-    expect([...disk.values()]).toEqual(["false"]);
-    expect(alertsStore.get()).toBe(false);
-  });
   it("diz os passos que a loja dá, com as palavras de cada tipo de pedido", () => {
     expect(alertsSteps({ mode: "DELIVERY" })).toBe("Aceito, saiu para entrega e entregue");
     expect(alertsSteps({ mode: "PICKUP" })).toBe("Aceito e pronto para retirar");
     expect(alertsSteps({ mode: null })).toBe("Aceito e pronto");
     for (const o of [{ mode: "DELIVERY", service: true }, { mode: "PICKUP", service: true, booked: true }]) expect(alertsSteps(o)).not.toMatch(/entrega|retirar/);
   });
-  it("é um interruptor de 44 px que conta o que está ligado", () => {
-    const row = (more: object) => renderToStaticMarkup(createElement(AlertsRow, { line: "ask", on: true, onChange: () => {}, steps: "Aceito e pronto", ...more }));
-    expect(row({})).toMatch(/role="switch"[^>]*aria-checked="true"|aria-checked="true"[^>]*role="switch"/);
-    expect(row({})).toContain("min-h-11");
-    expect(row({})).toContain("Aceito e pronto");
-    expect(row({ line: "on" })).toContain("neste aparelho");
-    expect(row({ line: "on" })).toContain("desligar");
-    expect(row({ on: false })).toContain('aria-checked="false"');
-    expect(row({ on: false })).not.toContain("Aceito e pronto");
+  it("avisa que é para permitir, sem como desligar", () => {
+    const h = renderToStaticMarkup(createElement(AlertsHint, { steps: "Aceito e pronto" }));
+    expect(h).toContain("Permitir");
+    expect(h).toContain("aceito e pronto");
+    expect(h).not.toMatch(/<button|role="switch"/);
+  });
+  it("o exemplo de aviso fala do que vai acontecer com este pedido", () => {
+    expect(alertsSample({ mode: "DELIVERY" })).toBe("Seu pedido saiu para entrega");
+    expect(alertsSample({ mode: "PICKUP" })).toBe("Pedido pronto para retirar");
+    expect(alertsSample({ mode: null })).toBe("Seu pedido está pronto");
+    for (const o of [{ mode: "DELIVERY", service: true }, { mode: "PICKUP", service: true, booked: true }]) expect(alertsSample(o)).not.toMatch(/entrega|retirar/);
+    // o horário pode ser hoje ou daqui a dias: o exemplo não diz quando
+    expect(alertsSample({ mode: "PICKUP", service: true, booked: true })).toBe("Lembrete do seu horário");
+  });
+  it("a tela que pede para ativar não aparece para quem já permitiu e só está com a internet lenta", () => {
+    expect(shouldAsk("wait", "default")).toBe(false);
+    expect(shouldAsk("on", "granted")).toBe(false);
+    expect(shouldAsk("late", "granted")).toBe(false);
+    expect(shouldAsk("late", "default")).toBe(true);
+    expect(shouldAsk("off", "granted")).toBe(true);
+    expect(shouldAsk("off", undefined)).toBe(true);
   });
 });
 
@@ -175,7 +181,7 @@ describe("ligar o aviso do pedido criado", () => {
 });
 
 describe("página do pedido liga sozinha", () => {
-  it("só com a permissão dada, sem ter recusado este pedido nem desligado na sacola", async () => {
+  it("só com a permissão dada, sem ter desligado neste pedido", async () => {
     expect(autoAlerts("p1", true)).toBe(false);
     device({ permission: "granted" });
     expect(autoAlerts("p1", true)).toBe(true);

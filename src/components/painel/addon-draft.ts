@@ -1,5 +1,5 @@
 import { applyLinks, copyOf, newAddonId, sameName, type AddonGroupData, type AddonGroupInput, type SentGroup } from "@/lib/addons";
-import { MAX_OPTION_CHOICES, parseOptionGroups, type OptionGroup } from "@/lib/cart";
+import { MAX_OPTION_CHOICES, parseOptionGroups, type OptionAxis, type OptionGroup } from "@/lib/cart";
 import { centsToInput, parseMoney } from "@/lib/format";
 import type { PresetChoice } from "@/lib/service-kinds";
 
@@ -20,6 +20,8 @@ export type DraftGroup = {
   loose?: true;
   /** guardar nos adicionais da loja ao salvar */
   share?: boolean;
+  /** tamanho ou cor da roupa, com quantidade em cada um */
+  axis?: OptionAxis;
   name: string;
   min: number;
   max: number;
@@ -52,7 +54,7 @@ export function toDraft(groups: readonly SentGroup[], saved: readonly OptionGrou
     // o que está igual ao gravado não é mexida da pessoa
     for (const c of choices) if (c.off === known.get(c.id)) delete c.off;
     const [min, max] = [g.min ?? 0, g.max ?? 1];
-    return { id: g.id, ...(g.lib === null ? { loose: true as const } : {}), ...(g.share ? { share: true } : {}), name: g.name ?? "", min, max: openMax(min, max, choices.length), choices };
+    return { id: g.id, ...(g.lib === null ? { loose: true as const } : {}), ...(g.share ? { share: true } : {}), ...(g.axis ? { axis: g.axis } : {}), name: g.name ?? "", min, max: openMax(min, max, choices.length), choices };
   });
 }
 
@@ -77,6 +79,7 @@ export const serialize = (groups: readonly DraftGroup[]): SentGroup[] =>
             name: g.name,
             min: g.min,
             max: g.max,
+            ...(g.axis ? { axis: g.axis } : {}),
             // `per`: a escolha que já somava por kg continua somando
             choices: sentChoices(g).map((c, i) => ({ ...c, ...(g.choices[i].per ? { per: true as const } : {}), ...(g.choices[i].off === undefined ? {} : { off: g.choices[i].off }) })) as OptionGroup["choices"],
             ...(g.loose ? { lib: null } : {}),

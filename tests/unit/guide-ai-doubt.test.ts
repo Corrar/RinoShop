@@ -21,7 +21,7 @@ describe("dúvida respondida pela IA", () => {
     expect(run({ reply: "Crie o grupo Sabor em Adicionais.", topics: ["nada", "meio-a-meio", "meio-a-meio", "agenda", 5, "sabores", "adicionais", "tamanhos"] })).toMatchObject({ topics: ["meio-a-meio", "sabores", "adicionais"] });
     // loja de roupa não faz meio a meio: fica o que as palavras acharem
     const fashion = run({ reply: "Use o meio a meio.", topics: ["meio-a-meio"] }, "como coloco os tamanhos?", store({ trade: "fashion" }));
-    expect(fashion).toMatchObject({ answer: "", topics: ["tamanhos"], support: false });
+    expect(fashion).toMatchObject({ answer: "", topics: ["tamanho-e-cor"], support: false });
   });
 
   it.each([
@@ -90,6 +90,8 @@ describe("o que a IA recebe para responder", () => {
     const text = guideText(ask("como coloco meio a meio?"), store({ trade: "fashion" }));
     const data = JSON.parse(text.slice(text.indexOf("<caso>") + 6, text.indexOf("</caso>")));
     expect(data.assuntos_que_nao_servem).toEqual(expect.arrayContaining(["meio-a-meio", "agenda", "curso", "veiculos"]));
-    expect(data.assuntos_que_nao_servem).not.toContain("tamanhos");
+    // a loja de roupa tem a resposta dela para tamanho
+    expect(data.assuntos_que_nao_servem).toContain("tamanhos");
+    expect(data.assuntos_que_nao_servem).not.toContain("tamanho-e-cor");
   });
 });

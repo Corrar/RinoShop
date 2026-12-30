@@ -9,7 +9,7 @@ import { useFormDraft } from "@/components/ui/use-draft";
 import { useStepBack } from "@/components/ui/use-step-back";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { shortGroups, type SentGroup } from "@/lib/addons";
-import { suggestBuild, unitNames, type BuildItem } from "@/lib/build";
+import { parseBuild, suggestBuild, unitNames, type BuildItem } from "@/lib/build";
 import { buildCare } from "@/lib/build-care";
 import type { OptionGroup } from "@/lib/cart";
 import { catalogExamples } from "@/lib/catalog-examples";
@@ -27,7 +27,9 @@ import { afterWindows } from "@/lib/sheet-history";
 import { optionPresetsFor, questionPresets, type ServiceKind } from "@/lib/service-kinds";
 import { durationRangeText, type ServiceQuestion } from "@/lib/service-questions";
 import { availableAfterStock } from "@/lib/stock-return";
+import { toast } from "@/components/ui/toast";
 import { splitTags } from "@/lib/utils";
+import type { Variant } from "@/lib/variants";
 import { servesPeople, type StoreKind } from "@/lib/verticals";
 import { COURSE_EMOJI, productEmoji } from "@/lib/visuals";
 import type { ActionState } from "./action-state";
@@ -50,6 +52,10 @@ import { Block, Title } from "./charge/ui";
 import { ActionButton } from "./confirm-button";
 import { PendingButton, useActionForm, useHiddenInputValue } from "./fields";
 import { OpenedMark } from "./opened-mark";
+import { axisGroups, axisLines, backRow, emptyGrid, followPrice, gridError, gridTotal, gridVariants, placeFix, pricedGone, readPiece, restoreGrid, takeLinked, type PieceGrid } from "./pieces/grid";
+import { PiecePreview } from "./pieces/preview";
+import { SizeGrid } from "./pieces/size-grid";
+import { piecesText } from "./pieces/units";
 import type { ComboChoice } from "./product-combo";
 import { SharedLeaveWindow, useSharedEdit, type SaveShared, type SharedDraft } from "./shared-edit";
 import { ServiceQuestionsEditor } from "./service-questions-editor";
@@ -94,9 +100,12 @@ export type ProductFormData = {
 
 const DEFAULT_HOURS: SaleWindow = { days: [1, 2, 3, 4, 5], from: "11:00", to: "14:00" };
 /** campos que ficam dentro de "Mais opções": um erro neles abre a parte */
-const IN_MORE = ["description", "promoPrice", "serves", "stock", "saleHours", "section", "tags"];
+const IN_MORE = ["description", "promoPrice", "serves", "stock", "saleHours", "section", "tags", "options", "leadTimeDays"];
 
 const NO_ADDONS: readonly LibraryGroup[] = [];
+const NO_VARIANTS: readonly Variant[] = [];
+/** na loja de roupa estes ficam em "Tamanhos e quantidade", não nas opções */
+const AXIS_WORD = /^(tamanhos?|cor(es)?)$/i;
 /** parou de digitar: só então o jeito indicado muda de lugar */
 const TYPING_MS = 600;
 
@@ -123,7 +132,10 @@ export function ProductForm({
   school = null,
   kept = false,
   opened,
+  variants = NO_VARIANTS,
 }: {
+  /** loja de roupa: quantas tem de cada tamanho e cor */
+  variants?: readonly Variant[];
   /** item salvo: como ele estava quando a tela abriu (openedMark) */
   opened?: string;
   /** a loja já disse que este item está certo assim: só pergunta de novo se ele mudar */
@@ -159,17 +171,26 @@ export function ProductForm({
   const { state, pending, onSubmit, err: serverErr } = useActionForm(action);
   const services = kind === "service";
   const isNew = !product.id;
+  // na loja de roupa a peça nova já abre com preço fixo: "Como você cobra?" fica em "Mais opções"
+  const pieces = kind === "fashion";
+  const asksFirst = isNew && !pieces;
   const ref = useRef<HTMLFormElement>(null);
   // de onde o formulário parte; os outros grupos de opções seguem no editor deles
   const originCourse = isNew ? emptyCourse() : readCourse(product);
   // o valor por mês não vira o preço dos outros jeitos
-  const origin = isNew || originCourse.on ? { form: emptyCharge(trade, "fixed"), rest: product.options } : readCharge(product, trade);
+  // o item em que o cliente monta cada um não conta por tamanho: segue no cadastro comum
+  const fashion = pieces && !originCourse.on && !parseBuild(product.build);
+  const origin = isNew || originCourse.on ? { form: emptyCharge(trade, "fixed"), rest: product.options, grid: emptyGrid() } : fashion ? readPiece(product, variants, trade) : { ...readCharge(product, trade), grid: emptyGrid() };
   const [charge, setCharge] = useState(origin.form);
+  // roupa: tamanhos, cores e quantidades. `wasThere`: as de quando a tela abriu (um pedido pode baixar enquanto isso)
+  const [grid, setGrid] = useState(origin.grid);
+  const [wasThere, setWasThere] = useState(variants);
+  const lines = axisLines(grid, charge);
   const [course, setCourse] = useState(originCourse);
   // item novo: já respondeu "Como você cobra?"
-  const [picked, setPicked] = useState(!isNew);
+  const [picked, setPicked] = useState(!asksFirst);
   const [swap, setSwap] = useState(false);
-  const [choice, setChoice] = useState<Way | null>(isNew ? null : originCourse.on ? "course" : origin.form.mode);
+  const [choice, setChoice] = useState<Way | null>(asksFirst ? null : originCourse.on ? "course" : origin.form.mode);
   const [suggested, setSuggested] = useState<Way | null>(null);
   const [help, setHelp] = useState<number | null>(null);
   const mode = charge.mode;
@@ -182,7 +203,7 @@ export function ProductForm({
   // nome e descrição depois que a loja parou de digitar: os avisos e o jeito indicado seguem estes
   const [still, setStill] = useState({ name: product.name, description: product.description });
   // tocou em um jeito: o nome não troca mais a escolha dela
-  const [byHand, setByHand] = useState(!isNew);
+  const [byHand, setByHand] = useState(!asksFirst);
   const [promo, setPromo] = useState(centsToInput(product.promoPrice));
   const [tags, setTags] = useState(splitTags(product.tags));
   const [description, setDescription] = useState(product.description);
@@ -206,7 +227,9 @@ export function ProductForm({
   // estoque digitado e o do servidor naquela hora (null = não mexeu: segue o do servidor, que muda quando entra pedido)
   const serverStock = product.stock == null ? "" : String(product.stock);
   const [typedStock, setTypedStock] = useState<{ typed: string; from: string } | null>(null);
-  const stockText = typedStock?.typed ?? serverStock;
+  const typedText = typedStock?.typed ?? serverStock;
+  const unitsOf = (g: PieceGrid, f = charge) => (gridVariants(g, axisLines(g, f)) ? String(gridTotal(g, axisLines(g, f))) : typedText);
+  const stockText = unitsOf(grid);
   // "À venda" de quando a tela abriu: sem mexer nele, o servidor mantém o de agora
   const [openedAvailable] = useState(product.available);
   // sob orçamento não há o que contar; o estoque que já estava gravado nele continua à vista
@@ -216,6 +239,15 @@ export function ProductForm({
     const before = { typed: hidesStock(mode) ? "" : stockText, lead };
     const after = { typed: hidesStock(next.mode ?? mode) ? "" : (next.typed ?? stockText), lead: next.lead === undefined ? lead : next.lead };
     setAvailable((a) => availableAfterStock(product, before, after, a));
+  };
+  const changeGrid = (fn: (g: PieceGrid) => PieceGrid) => {
+    sellAgain({ typed: unitsOf(fn(grid)) });
+    setGrid(fn);
+    setTouched(true);
+  };
+  const pickStock = (v: string) => {
+    sellAgain({ typed: v });
+    setTypedStock(v === serverStock ? null : { typed: v, from: serverStock });
   };
   const pickLead = (v: number | null) => {
     sellAgain({ lead: v });
@@ -238,9 +270,9 @@ export function ProductForm({
   // rascunho: ligação, câmera ou aba fechada pelo celular no meio do cadastro não perde nada
   const draft = useFormDraft(
     `produto:${product.id ?? "novo"}`,
-    { picked, charge, course, name, promo, tags, description, section, available, featured, rx, image, lead, comboOn, combo, build, alone, hoursOn, saleHours, serves, duration, returns, options, shared: edit.changed ? edit.shared : null, questions, stock: typedStock },
+    { picked, charge, course, name, promo, tags, description, section, available, featured, rx, image, lead, comboOn, combo, build, alone, hoursOn, saleHours, serves, duration, returns, options, shared: edit.changed ? edit.shared : null, questions, stock: typedStock, grid: { now: grid, from: wasThere } },
     {
-      picked: !isNew,
+      picked: !asksFirst,
       charge: origin.form,
       course: originCourse,
       name: product.name,
@@ -266,10 +298,11 @@ export function ProductForm({
       shared: null as SharedDraft | null,
       questions: product.questions ?? [],
       stock: null as { typed: string; from: string } | null,
+      grid: { now: origin.grid, from: variants },
     },
     {
       picked: (v) => {
-        setPicked(v);
+        setPicked(v || !asksFirst);
         setSwap(false);
         setHelp(null);
       },
@@ -312,6 +345,10 @@ export function ProductForm({
       },
       // entrou pedido depois do rascunho: o estoque de agora vale mais que o número digitado antes
       stock: (v) => setTypedStock(v?.from === serverStock ? v : null),
+      grid: (v) => {
+        setGrid(restoreGrid(v.now, v.from, variants));
+        setWasThere(variants);
+      },
     },
     state,
   );
@@ -368,13 +405,13 @@ export function ProductForm({
   /* ---- "Como você cobra?" e a volta ---- */
 
   const asking = !picked || swap;
-  const step = (asking ? (picked ? 1 : 0) : 0) + (isNew && picked ? 1 : 0) + (asking && help != null ? help + 1 : 0);
+  const step = (asking ? (picked ? 1 : 0) : 0) + (asksFirst && picked ? 1 : 0) + (asking && help != null ? help + 1 : 0);
   const goBack = () => {
     if (asking && help != null) return setHelp(help > 0 ? help - 1 : null);
     if (swap) {
       setSwap(false);
       setChoice(way);
-    } else if (isNew && picked) {
+    } else if (asksFirst && picked) {
       setChoice(way);
       setPicked(false);
     }
@@ -438,13 +475,14 @@ export function ProductForm({
   const flavors = isCourse ? [] : flavorItems(charge);
   const title = flavorName(charge, trade);
   const wire = isCourse ? courseCharge(course, trade) : chargeWire(charge, trade);
-  const rest = isCourse ? [] : filledGroups(options, origin.rest, addons);
+  const axes = fashion ? axisGroups(grid, charge) : [];
+  const rest = isCourse ? [] : [...axes, ...filledGroups(options, origin.rest, addons)];
   const monthly = isCourse ? resolveCourse(course) : null;
   const resolved: Resolved = monthly && !monthly.ok ? monthly : resolveCharge(wire, rest);
   const wrongName = name.trim().length < 2 ? "Coloque o nome do item." : undefined;
   // curso, combo e remédio com receita têm regras próprias; na rodada de fotos a loja só troca a foto
   const checks = !isCourse && !comboOn && !rx && !photoRound;
-  const flavorGroup: OptionGroup[] = flavors.length ? [{ id: "cb", name: title, role: "flavor", min: 1, max: 1, choices: flavors.map((f) => ({ id: f.id, name: f.name, price: 0 })) }] : [];
+  const flavorGroup: OptionGroup[] = flavors.length ? [{ id: "cb", name: title, role: "flavor", ...(fashion && charge.flavorAxis ? { axis: charge.flavorAxis } : {}), min: 1, max: 1, choices: flavors.map((f) => ({ id: f.id, name: f.name, price: 0 })) }] : [];
   // vem mais de um: com o que está na tela agora, vale a mesma regra da venda (lib/build.ts)
   const many = {
     name,
@@ -470,13 +508,27 @@ export function ProductForm({
   const soon = (way === "quote" || way === "qty") && checks && !keeps && !asking ? checkHere({ ...now, name: still.name, description: still.description }, trade) : null;
   const soonWrong = soon && !soon.verdict.ok && soon.verdict.fix.mode !== "quote" && (way === "quote" || soon.verdict.fix.build) ? soon.verdict : null;
   const hinted = nameHint(still.name, trade, choice);
-  const err = (k: string) => (tried ? ((k === "name" ? wrongName : undefined) ?? (resolved.ok ? undefined : resolved.errors[k])) : undefined) ?? serverErr(k)?.[0];
-  const part: PartProps = { form: charge, change: (fn) => setCharge(fn), trade, err, wire: JSON.stringify(wire) };
+  const wrongSizes = fashion ? gridError(lines) : null;
+  const err = (k: string) => (tried ? ((k === "name" ? wrongName : k === "sizes" ? (wrongSizes ?? undefined) : undefined) ?? (resolved.ok ? undefined : resolved.errors[k])) : undefined) ?? serverErr(k)?.[0];
+  // peça: o que está no padrão fica em "Mais opções"; à vista, só o que a loja mudou. O prazo e as opções não mudam de lugar com a tela aberta
+  const [wasPlain] = useState({ lead: product.leadTimeDays == null, addons: !startOptions.length });
+  const away = { mode: fashion && way === "fixed", prices: fashion && (way === "fixed" || way === "from") && !charge.fixed.on, lead: fashion && way !== "quote" && wasPlain.lead, addons: fashion && wasPlain.addons };
+  // "O preço muda pelo tamanho?": os tamanhos vão para a lista de preços e voltam dela, com as quantidades
+  const changePrice: PartProps["change"] = (fn) => {
+    if (!fashion) return setCharge(fn);
+    const gone = pricedGone(charge, fn(charge), grid);
+    if (gone) toast.success(`Você tirou ${gone.row.name}, que tinha ${piecesText(gone.units)}.`, { label: "Desfazer", run: () => setCharge((f) => backRow(f, gone)) });
+    setCharge((f) => followPrice(f, fn(f), grid).form);
+    setGrid(followPrice(charge, fn(charge), grid).grid);
+    // os preços por tamanho sobem para o lugar do preço, e a tela vai junto
+    if (fn(charge).fixed.on !== charge.fixed.on) window.setTimeout(() => document.getElementById("precos")?.scrollIntoView({ block: "center", behavior: "smooth" }), 60);
+  };
+  const part: PartProps = { form: charge, change: changePrice, trade, err, wire: JSON.stringify(wire) };
 
   const serviceTrade: ServiceKind = serviceKind ?? "other";
   const ex = catalogExamples({ kind, categorySlug: category.slug, serviceKind: serviceTrade });
   // o que o app vai perguntar ao cliente porque ainda não há opção cadastrada
-  const asks = isCourse ? [] : choiceAsks({ name, description, options: [...flavorGroup, ...rest], requiresPrescription: rx }, kind);
+  const asks = isCourse ? [] : choiceAsks({ name, description, options: [...flavorGroup, ...rest], requiresPrescription: rx }, kind).filter((a) => !fashion || !AXIS_WORD.test(a.key));
   const pharmacy = category.slug === "farmacias" || product.requiresPrescription;
 
   const canPromo = way !== "course" && way !== "qty" && way !== "quote";
@@ -491,6 +543,10 @@ export function ProductForm({
   const showStock = !isCourse && !services && !leadNow && !hidesStock(mode);
   // por medida, "1 kg serve" já responde; por quantidade, depende de quantas o cliente leva
   const showServes = !isCourse && !noStock(mode) && mode !== "quote" && (servesPeople(category.slug) || Boolean(product.serves));
+  // encomenda e orçamento não contam unidade: ficam só os nomes dos tamanhos
+  const counts = fashion && (mode === "fixed" || mode === "from") && !leadNow;
+  const sized = counts && gridVariants(grid, lines) !== null;
+  const linkedSizes = fashion && !lines.sizes.length ? takeLinked(grid, options, addons, charge) : null;
   const showCombo = !isCourse && !services && (comboOn || (mode === "fixed" && comboChoices.length > 0));
   const manyFlavors = flavors.length ? flavorTalk(title).many : null;
   // no orçamento e no curso a descrição é o que mais conta: fica junto do nome
@@ -499,9 +555,11 @@ export function ProductForm({
     isCourse && "Etiquetas, destaque",
     !descriptionFirst && "Descrição",
     canPromo && "promoção",
+    away.lead && "encomenda",
+    away.addons && "adicionais",
     showServes && "quantas pessoas serve",
     services && !descriptionFirst && "perguntas",
-    showStock && "estoque",
+    showStock && !fashion && "estoque",
     showCombo && "combo",
     !isCourse && !services && !leadNow && "horários",
     !section.trim() && "seção",
@@ -511,16 +569,20 @@ export function ProductForm({
     .replace(/^./, (c) => c.toUpperCase())
     .concat(section.trim() && ` · Seção: ${section.trim()}`);
   const lost = isCourse ? [] : lostFinishes(charge);
-  const openOptions = () => document.getElementById("opcoes")?.scrollIntoView({ block: "start", behavior: "smooth" });
+  const openOptions = () => {
+    if (away.addons) setMore(true);
+    // espera "Mais opções" abrir
+    window.setTimeout(() => document.getElementById("opcoes")?.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
+  };
   // erro que não é de um campo: na barra de salvar, que está sempre à vista
   const general = err("charge") ?? err("course");
-  const save = storeLive && !photoRound;
+  const save = storeLive && !photoRound && !pieces;
 
   function submit(e: React.FormEvent<HTMLFormElement>) {
     setTried(true);
-    if (wrongName || !resolved.ok) {
+    if (wrongName || wrongSizes || !resolved.ok) {
       e.preventDefault();
-      const bad = { ...(wrongName ? { name: wrongName } : {}), ...(resolved.ok ? {} : resolved.errors) };
+      const bad = { ...(wrongName ? { name: wrongName } : {}), ...(wrongSizes ? { sizes: wrongSizes } : {}), ...(resolved.ok ? {} : resolved.errors) };
       if (IN_MORE.some((k) => k in bad)) setMore(true);
       const form = e.currentTarget;
       // espera o erro aparecer (e "Mais opções" abrir) para medir o lugar certo
@@ -586,10 +648,12 @@ export function ProductForm({
     // o que não vale no jeito novo fica guardado, só que desligado
     setBuild((b) => (next.build ? { on: true, ...next.build } : { ...b, on: false }));
     if (next.form.mode !== mode) sellAgain({ mode: next.form.mode, lead: newLead });
-    setCharge(next.form);
+    const moved = fashion ? placeFix(grid, next) : { form: next.form, grid, options: next.options };
+    setCharge(moved.form);
+    setGrid(moved.grid);
     setChoice(next.form.mode);
-    setOptions(next.options);
-    setOptionsSeed((s) => ({ n: s.n + 1, value: next.options }));
+    setOptions(moved.options);
+    setOptionsSeed((s) => ({ n: s.n + 1, value: moved.options }));
     setQuestions(justReady && next.form.mode !== "quote" ? [] : next.questions);
     setQuestionsSeed((n) => n + 1);
     if (newLead !== undefined) setLead(newLead);
@@ -632,7 +696,7 @@ export function ProductForm({
         goOn.current = ok;
         setLeaving(false);
         // recusou: o motivo está no próprio grupo
-        if (!ok) document.getElementById("opcoes")?.scrollIntoView({ block: "start" });
+        if (!ok) openOptions();
       });
     }
     if (how === "here") {
@@ -644,6 +708,47 @@ export function ProductForm({
     setLeaving(false);
     edit.setShared(null);
   };
+
+  const chosenMode = (
+    <ChosenMode
+      mode={way}
+      name={wayName(way, trade)}
+      plain={pieces}
+      onSwap={() => {
+        setChoice(way);
+        setSwap(true);
+      }}
+    />
+  );
+  const readyOrOrder = (
+    <ReadyOrOrder
+      lead={lead}
+      onLead={pickLead}
+      err={err}
+      note={!product.available && product.stock === 0 && available ? "Ao salvar, o produto volta à venda. Se não quiser, desmarque “À venda” em “Mais opções”." : null}
+    />
+  );
+  const addonsBlock = (
+    <Addons
+      seed={optionsSeed.n}
+      services={services}
+      example={fashion ? "Embrulho para presente, ajuste de barra." : ex.options}
+      err={err}
+      initial={optionsSeed.value}
+      saved={origin.rest}
+      library={addons}
+      productId={product.id}
+      onChange={(v) => {
+        setOptions(v);
+        setTouched(true);
+      }}
+      edit={saveAddon && edit}
+      suggestions={asks.filter((a) => a.choices.length > 0).map((a) => ({ label: a.key, min: 1, max: a.max, choices: a.choices }))}
+      presets={(services ? optionPresetsFor(serviceTrade, mode) : ex.presets).filter((p) => !(fashion && AXIS_WORD.test(p.label)) && (!flavors.length || p.label.toLowerCase() !== title.toLowerCase()))}
+      withMinutes={services && duration != null}
+      priced={flavors.length ? title : undefined}
+    />
+  );
 
   return (
     <>
@@ -699,27 +804,20 @@ export function ProductForm({
         <div className="empty:hidden lg:col-span-2">
           <DraftNotice show={draft.restored} onDiscard={draft.discard} />
         </div>
-        {isNew && (
+        {asksFirst && (
           <div className="lg:col-span-2">
             <StepHeader title="Novo item" onBack={goBack} />
           </div>
         )}
 
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-          <ChosenMode
-            mode={way}
-            name={wayName(way, trade)}
-            onSwap={() => {
-              setChoice(way);
-              setSwap(true);
-            }}
-          />
+          {!away.mode && chosenMode}
           {soonWrong && way === "quote" && (
             <ModeNotice action={`Usar ${wayName(soonWrong.fix.mode, trade)}`} onUse={() => takeIndicated(soonWrong)}>
               {soonWrong.reason}
             </ModeNotice>
           )}
-          <PhotoName image={imageSeed} seed={imageSeed} emoji={emoji} name={name} onName={setName} example={isCourse ? "Inglês para iniciantes" : ex.name} err={err}>
+          <PhotoName menu={pieces} image={imageSeed} seed={imageSeed} emoji={emoji} name={name} onName={setName} example={isCourse ? "Inglês para iniciantes" : ex.name} err={err}>
             {descriptionFirst && <Description value={description} onChange={setDescription} example={isCourse ? "O que o aluno aprende e para quem é." : ex.description} rows={3} err={err} />}
           </PhotoName>
 
@@ -732,10 +830,48 @@ export function ProductForm({
               <input type="hidden" name="serves" value="" />
             </>
           )}
-          {(way === "fixed" || way === "from") && <FixedPrice {...part} />}
+          {(way === "fixed" || way === "from") && (
+            <div id="precos" className="scroll-mt-24 empty:hidden">
+              <FixedPrice {...part} plain={fashion} />
+              {fashion && !away.prices && <FlavorPrices {...part} />}
+            </div>
+          )}
           {way === "qty" && <Quantities {...part} />}
           {way === "measure" && <MeasureFields {...part} />}
-          {!isCourse && way !== "quote" && <FlavorPrices {...part} />}
+          {fashion && !isCourse && (
+            <SizeGrid
+              grid={grid}
+              lines={lines}
+              change={changeGrid}
+              counts={counts}
+              category={category.slug}
+              opened={wasThere}
+              stock={{ value: typedText, onChange: pickStock }}
+              linked={linkedSizes !== null}
+              onLinked={() => {
+                if (!linkedSizes) return;
+                setGrid(linkedSizes.grid);
+                setOptions(linkedSizes.options);
+                setOptionsSeed((s) => ({ n: s.n + 1, value: linkedSizes.options }));
+                setTouched(true);
+              }}
+              wrong={err("sizes") ?? err("stock")}
+            />
+          )}
+          {fashion && (
+            <>
+              <input type="hidden" name="axes" value={JSON.stringify(axes)} />
+              <input type="hidden" name="variants" value={sized ? JSON.stringify(gridVariants(grid, lines)) : ""} />
+              <input type="hidden" name="variantsBefore" value={JSON.stringify(wasThere)} />
+              {showStock && !sized && (
+                <>
+                  <input type="hidden" name="stock" value={typedText} />
+                  <input type="hidden" name="stockBefore" value={serverStock} />
+                </>
+              )}
+            </>
+          )}
+          {!isCourse && way !== "quote" && !(fashion && (way === "fixed" || way === "from")) && <FlavorPrices {...part} />}
           {way === "measure" && <Finishes {...part} />}
           {way === "quote" && (
             <>
@@ -778,40 +914,16 @@ export function ProductForm({
           ) : mode === "quote" ? (
             leadNow && <SavedLead lead={leadNow} onRemove={() => pickLead(null)} />
           ) : (
-            <ReadyOrOrder
-              lead={lead}
-              onLead={pickLead}
-              err={err}
-              note={!product.available && product.stock === 0 && available ? "Ao salvar, o produto volta à venda. Se não quiser, desmarque “À venda” em “Mais opções”." : null}
-            />
+            !away.lead && readyOrOrder
           )}
-          {!isCourse && (
-            <Addons
-              seed={optionsSeed.n}
-              services={services}
-              example={ex.options}
-              err={err}
-              initial={optionsSeed.value}
-              saved={origin.rest}
-              library={addons}
-              productId={product.id}
-              onChange={(v) => {
-                setOptions(v);
-                setTouched(true);
-              }}
-              edit={saveAddon && edit}
-              suggestions={asks.filter((a) => a.choices.length > 0).map((a) => ({ label: a.key, min: 1, max: a.max, choices: a.choices }))}
-              presets={(services ? optionPresetsFor(serviceTrade, mode) : ex.presets).filter((p) => !flavors.length || p.label.toLowerCase() !== title.toLowerCase())}
-              withMinutes={services && duration != null}
-              priced={flavors.length ? title : undefined}
-            />
-          )}
+          {!isCourse && !away.addons && addonsBlock}
           {soonWrong && way === "qty" && (
             <ModeNotice action="Montar cada um" onUse={() => takeIndicated(soonWrong, "montar")}>
               {soonWrong.reason} Com preço fixo, ele monta cada um.{soonWrong.care && ` ${soonWrong.care}`}
             </ModeNotice>
           )}
-          {!isCourse && !services && (
+          {/* na peça de roupa, só quando o nome diz que vem mais de um (ou já está ligado) */}
+          {!isCourse && !services && (!fashion || noBuild || guess || build.on) && (
             <Many
               value={build}
               food={kind === "food"}
@@ -836,20 +948,24 @@ export function ProductForm({
           <input type="hidden" name="linksBefore" value={JSON.stringify(openedLinks)} />
         </div>
 
-        <Preview
-          className="lg:sticky lg:top-6 lg:row-span-2"
-          name={name}
-          line={previewLine({ flavors: mode === "quote" || isCourse ? 0 : flavors.length, many: manyFlavors ?? "", lead: available && !services && !isCourse ? leadNow : null, description })}
-          image={image}
-          emoji={emoji}
-          price={isCourse ? null : previewPrice(charge, trade, hasPromo ? promoCents : null)}
-          course={isCourse ? coursePreview(course) : null}
-          available={available && !shortGroups(rest).length}
-          featured={featured}
-          duration={services && !isCourse && !byHour && duration ? durationRangeText(duration, resolved.ok ? resolved.options : rest) : ""}
-          options={rest}
-          units={built ? unitNames(built, name) : undefined}
-        />
+        {fashion ? (
+          <PiecePreview className="max-lg:hidden lg:sticky lg:top-6 lg:row-span-2" name={name} image={image} emoji={emoji} price={previewPrice(charge, trade, hasPromo ? promoCents : null)} lead={leadNow} options={axisGroups({ ...grid, sizes: lines.sizes, colors: lines.colors }, { ...charge, flavorAxis: undefined })} variants={gridVariants(grid, lines)} />
+        ) : (
+          <Preview
+            className="lg:sticky lg:top-6 lg:row-span-2"
+            name={name}
+            line={previewLine({ flavors: mode === "quote" || isCourse ? 0 : flavors.length, many: manyFlavors ?? "", lead: available && !services && !isCourse ? leadNow : null, description })}
+            image={image}
+            emoji={emoji}
+            price={isCourse ? null : previewPrice(charge, trade, hasPromo ? promoCents : null)}
+            course={isCourse ? coursePreview(course) : null}
+            available={available && !shortGroups(rest).length}
+            featured={featured}
+            duration={services && !isCourse && !byHour && duration ? durationRangeText(duration, resolved.ok ? resolved.options : rest) : ""}
+            options={rest}
+            units={built ? unitNames(built, name) : undefined}
+          />
+        )}
 
         <MoreOptions open={more} onToggle={() => setMore((v) => !v)} summary={summary}>
           {!descriptionFirst && (
@@ -858,6 +974,9 @@ export function ProductForm({
             </Block>
           )}
           {canPromo && <Promotion value={promo} onChange={setPromo} base={base} many={manyFlavors} rx={rx} err={err} />}
+          {away.prices && <FlavorPrices {...part} />}
+          {away.lead && readyOrOrder}
+          {away.addons && addonsBlock}
           {showServes && <Serves value={serves} onChange={setServes} err={err} />}
           {services && !descriptionFirst && (
             <Block label="Perguntas ao cliente">
@@ -867,17 +986,7 @@ export function ProductForm({
           )}
           {/* deixou de ser orçamento: as perguntas dele não ficam escondidas no item */}
           {!services && !descriptionFirst && origin.form.mode === "quote" && <input type="hidden" name="questions" value="[]" />}
-          {showStock && (
-            <Stock
-              value={stockText}
-              server={serverStock}
-              err={err}
-              onChange={(v) => {
-                sellAgain({ typed: v });
-                setTypedStock(v === serverStock ? null : { typed: v, from: serverStock });
-              }}
-            />
-          )}
+          {showStock && !fashion && <Stock value={stockText} server={serverStock} err={err} onChange={pickStock} />}
           {/* estoque de quando não era orçamento: sai ao salvar */}
           {way === "quote" && !showStock && serverStock && <input type="hidden" name="stockBefore" value={serverStock} />}
           {way === "measure" && <WeighFirst value={charge.measure.weigh} word={UNIT[charge.measure.unit].group === "Peso" ? "pesar" : "medir"} onChange={(weigh) => setCharge((f) => ({ ...f, measure: { ...f.measure, weigh } }))} />}
@@ -896,6 +1005,7 @@ export function ProductForm({
               price={hasPromo ? promoCents : base}
               example={ex.combo}
               fits={mode === "fixed" && !lead}
+              sized={sized}
             />
           )}
           {!isCourse && !services && !leadNow && <SaleHours on={hoursOn} onToggle={setHoursOn} value={saleHours} onChange={setSaleHours} example={ex.saleHours} err={err} />}
@@ -922,9 +1032,10 @@ export function ProductForm({
             course={isCourse}
             err={err}
           />
+          {away.mode && chosenMode}
         </MoreOptions>
 
-        <div data-save-bar className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-2 rounded-[20px] bg-card p-2.5 shadow-pop lg:bottom-4 lg:col-span-2">
+        <div data-save-bar={pieces && !asking ? "so" : ""} className={`sticky ${pieces ? "bottom-[max(12px,env(safe-area-inset-bottom))]" : "bottom-[calc(72px+env(safe-area-inset-bottom))]"} z-20 flex flex-wrap items-center gap-2 rounded-[20px] bg-card p-2.5 shadow-pop lg:bottom-4 lg:col-span-2`}>
           {(general || state?.message) && (
             <div className="min-w-0 basis-full">
               <FormMessage state={general ? { ok: false, message: general } : state} />
@@ -935,7 +1046,7 @@ export function ProductForm({
               <Trash2 className="size-4" /> <span className="max-sm:sr-only">Excluir</span>
             </ActionButton>
           )}
-          <PendingButton pending={pending || checking} size="lg" pendingText={checking ? "Conferindo…" : "Salvando…"} className="min-w-0 flex-1 font-semibold">
+          <PendingButton pending={pending || checking} size="lg" variant={pieces ? "ink" : undefined} pendingText={checking ? "Conferindo…" : "Salvando…"} className="min-w-0 flex-1 font-semibold">
             {photoRound ? "Salvar e ir para o próximo" : isCourse && course.format === "CLASS" && !classCount ? "Salvar e criar turmas" : save ? "Salvar e ver na loja" : "Salvar"}
           </PendingButton>
         </div>

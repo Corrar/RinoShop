@@ -7,6 +7,7 @@ import { StoreLogo } from "@/components/brand/store-visuals";
 import { VerifiedBadge } from "@/components/brand/verified-badge";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { systemBar } from "@/components/theme/bar-color";
+import { PieceIcon } from "@/components/site/piece-art";
 import { UploadedImage } from "@/components/ui/uploaded-image";
 import { cn } from "@/lib/utils";
 import { fillsColumn, mixHex, photoTop } from "./photo-color";
@@ -40,6 +41,7 @@ function onPhoto(box: HTMLElement | null, read: () => void) {
 /** Foto do item (ou a arte do app sobre a cor da loja), com a etiqueta da loja no pé */
 export function SheetHero({ product: p, artRef, pillRef }: { product: MenuProduct; artRef: RefObject<HTMLDivElement | null>; pillRef: RefObject<HTMLButtonElement | null> }) {
   const { store } = useStorePage();
+  const fashion = store.kind === "fashion";
   // só depois de carregar dá para saber: foto clara não leva sombra em cima; foto em pé aparece inteira no computador
   const [look, setLook] = useState({ light: false, fill: true });
   useEffect(
@@ -62,7 +64,7 @@ export function SheetHero({ product: p, artRef, pillRef }: { product: MenuProduc
     >
       {/* no celular fica à direita: a etiqueta da loja ocupa a esquerda */}
       <span aria-hidden className="absolute right-[10%] top-[calc(44%+var(--safe-top)/2)] -translate-y-1/2 select-none text-[clamp(104px,32vw,150px)] leading-none drop-shadow-[0_14px_16px_rgb(0_0_0/.22)] max-[380px]:top-[calc(40%+var(--safe-top)/2)] max-[380px]:text-[clamp(92px,28vw,104px)] sm:right-1/2 sm:top-[46%] sm:translate-x-1/2 sm:text-[156px]">
-        <Emoji char={p.emoji} />
+        {fashion ? <PieceIcon name={p.name} emoji={p.emoji} strokeWidth={1.1} className="size-[1em] text-ink opacity-60" /> : <Emoji char={p.emoji} />}
       </span>
     </span>
   );
@@ -70,7 +72,8 @@ export function SheetHero({ product: p, artRef, pillRef }: { product: MenuProduc
     <div
       className={cn(
         "relative shrink-0 sm:h-auto sm:min-h-[min(440px,70dvh)]",
-        p.imageUrl ? "h-[max(32dvh,216px)]" : "h-[max(26dvh,200px)]",
+        // roupa: a foto em pé aparece quase inteira
+        !p.imageUrl ? "h-[max(26dvh,200px)]" : fashion ? "h-[min(125vw,56svh)]" : "h-[max(32dvh,216px)]",
       )}
     >
       {/* o pé da foto passa por baixo dos cantos da folha */}
@@ -79,7 +82,7 @@ export function SheetHero({ product: p, artRef, pillRef }: { product: MenuProduc
           <>
             {/* no computador a coluna é em pé: a foto enche o alto dela e se desfaz nela mesma, borrada; a foto em pé aparece inteira */}
             <UploadedImage src={p.imageUrl} alt="" sizes="(max-width: 639px) 1px, 240px" className="scale-125 object-cover opacity-80 blur-2xl max-sm:hidden" fallback={null} />
-            <UploadedImage key={p.imageUrl} src={p.imageUrl} alt={p.name} sizes="(max-width: 639px) 100vw, 480px" priority className={cn("object-cover", look.fill ? TALL : "sm:object-contain")} fallback={art} />
+            <UploadedImage key={p.imageUrl} src={p.imageUrl} alt={p.name} sizes="(max-width: 639px) 100vw, 480px" priority className={cn("object-cover", fashion && "max-sm:object-top", look.fill ? TALL : "sm:object-contain")} fallback={art} />
           </>
         ) : (
           art

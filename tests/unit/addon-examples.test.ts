@@ -25,7 +25,7 @@ describe("modelos de adicionais", () => {
     expect(addonExamples({ kind: "food", categorySlug: "lanches" })[0].choices.every((c) => c.price > 0)).toBe(true);
     // os minutos do banho por porte continuam no modelo
     expect(addonExamples({ kind: "service", serviceKind: "pet" })[0].choices[1]).toMatchObject({ minutes: 15, price: 1500 });
-    // tamanho de roupa não herda preço do porte do veículo
-    expect(addonExamples({ kind: "fashion", categorySlug: "moda" })[0].choices.every((c) => c.price === 0)).toBe(true);
+    // tamanho e cor de roupa têm quantidade: ficam na peça
+    expect(addonExamples({ kind: "fashion", categorySlug: "moda" }).map((e) => e.name)).toEqual(["Para presente"]);
   });
 });

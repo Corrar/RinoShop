@@ -80,6 +80,7 @@ const PHOTO_SERVICE: StoryExample = { label: "A foto não vai", text: "A foto n�
 const WORKS: StoryExample = { label: "Como mostro meus trabalhos?", text: "Como mostro meus trabalhos?" };
 const HALF: StoryExample = { label: "Como coloco meio a meio?", text: "Como coloco meio a meio?" };
 const SIZES: StoryExample = { label: "Como coloco tamanho e cor?", text: "Como coloco tamanho e cor?" };
+const COUNTER: StoryExample = { label: "Vendi na loja, e agora?", text: "Vendi na loja. Como tiro do app?" };
 const PERKG: StoryExample = { label: "Como vendo por quilo?", text: "Como vendo por quilo?" };
 const HOURS: StoryExample = { label: "Como marco horários?", text: "Como o cliente marca um horário?" };
 
@@ -90,7 +91,8 @@ export function askExamples(trade: ChargeTrade, vehicles = false): readonly [Sto
   if (vehicles && trade === "retail") return [VEHICLE, PHOTO_SERVICE];
   if (trade === "food") return [HALF, PHOTO];
   if (trade === "sweets") return [PERKG, PHOTO];
-  if (trade === "fashion" || trade === "retail") return [SIZES, PHOTO];
+  if (trade === "fashion") return [SIZES, COUNTER];
+  if (trade === "retail") return [SIZES, PHOTO];
   // saúde não mostra trabalho pronto como propaganda
   return [trade === "health" ? HOURS : WORKS, PHOTO_SERVICE];
 }

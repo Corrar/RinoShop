@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { ButtonLink } from "@/components/ui/button";
 import { Crown } from "lucide-react";
 import { EmptyState, PageHeader } from "@/components/ui/misc";
+import { PieceHead } from "@/components/painel/pieces/head";
 import { ProductForm } from "@/components/painel/product-form";
 import { storeKindOf } from "@/lib/verticals";
 import { chargeTrade } from "@/lib/charge-mode";
@@ -43,11 +44,11 @@ export default async function NovoProdutoPage({ searchParams }: PageProps<"/pain
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       {/* sem o limite, o título é o de cada tela do cadastro ("Como você cobra?") */}
-      {reached && <PageHeader eyebrow="Produtos" title="Novo produto" />}
+      {kind === "fashion" ? <PieceHead title="Nova peça" /> : reached && <PageHeader eyebrow="Produtos" title="Novo produto" />}
       {reached ? (
         <EmptyState
           icon={<Crown />}
-          title={`Seu plano permite até ${limits.maxProducts} produtos`}
+          title={`Seu plano permite até ${limits.maxProducts} ${kind === "fashion" ? "peças" : "produtos"}`}
           description={
             inApp
               ? "Para cadastrar outro, exclua um produto que você não vende mais."

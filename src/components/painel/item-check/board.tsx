@@ -19,7 +19,7 @@ import { CheckCard } from "./card";
 type Scan = { state: "running"; total: number; left: number } | { state: "failed"; left: number; limited: boolean } | { state: "done" } | null;
 
 /** Produtos › Conferir. A lista vem do servidor e se atualiza sozinha a cada toque; aqui ficam só as respostas e a espera */
-export function ItemCheckBoard({ items: saved, pending, word, category, serviceKind }: { items: ItemCheckView[]; /** itens que a conferência ainda não olhou */ pending: number; word: "cardápio" | "catálogo"; category: { slug: string; icon?: string | null }; serviceKind: string | null }) {
+export function ItemCheckBoard({ items: saved, pending, word, place = "Produtos", category, serviceKind }: { items: ItemCheckView[]; /** itens que a conferência ainda não olhou */ pending: number; word: "cardápio" | "catálogo"; /** o nome da área: em roupa, "Peças" */ place?: string; category: { slug: string; icon?: string | null }; serviceKind: string | null }) {
   const router = useRouter();
   // continuam aqui quando o cartão sai: "Desfazer" devolve o item com o que a loja tinha digitado
   const [answers, setAnswers] = useState<Record<string, ItemAnswers>>({});
@@ -117,9 +117,9 @@ export function ItemCheckBoard({ items: saved, pending, word, category, serviceK
             <Check className="size-7" strokeWidth={2.5} aria-hidden />
           </span>
           <h2 className="mt-3 text-[20px] font-semibold tracking-[-0.02em] text-ink">Tudo certo por aqui</h2>
-          <p className="max-w-sm text-pretty text-[14.5px] leading-snug text-fg-2">Se algum item puder ficar mais fácil de pedir, o aviso aparece em Produtos.</p>
+          <p className="max-w-sm text-pretty text-[14.5px] leading-snug text-fg-2">Se algum item puder ficar mais fácil de pedir, o aviso aparece em {place}.</p>
           <Link href="/painel/produtos" className={cn(line, "mt-4")}>
-            Voltar para Produtos
+            Voltar para {place}
           </Link>
         </div>
       )}
