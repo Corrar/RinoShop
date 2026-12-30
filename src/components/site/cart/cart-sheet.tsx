@@ -46,13 +46,12 @@ import { useCity } from "../city-context";
 import { Block, ModeCard, CouponBlock, LoyaltyBlock, TextField, NeighborhoodField } from "./checkout-fields";
 import { deliveryCityNote, keptDataText, payHint, sentCity } from "./checkout-texts";
 import { bagConfirms, changeRuleText, placedBooking } from "./booking-texts";
-import { AlertsRow, alertsSteps, alertsStore, askAlerts, connectAlerts, useAlertsLine } from "./order-alerts";
-import { decline } from "../push-toggle";
+import { AlertsHint, alertsSample, alertsSteps, askAlerts, connectAlerts, useAlertsLine } from "./order-alerts";
 import { orderPushKey } from "@/app/(site)/pedido/[id]/actions";
 import { ORDER_PUSH } from "@/app/(site)/pedido/[id]/push-actions";
 import { newKey, pendingKey, setPendingKey } from "./order-key";
 import { placedOutcome, type PlacedOutcome } from "./placed-outcome";
-import { PlacedView, type Placed } from "./placed-view";
+import { PlacedView, type Placed, type SkipRef } from "./placed-view";
 import { periodIssue, schedulePick } from "./schedule-pick";
 import { savedCopy } from "@/components/pwa/saved-copy-store";
 import { useNow } from "./use-now";
@@ -77,9 +76,11 @@ export function CartSheet() {
   const titleId = useId();
   // pedido sendo enviado: fechar agora esconderia a confirmação e o WhatsApp
   const [locked, setLocked] = useState(false);
+  // na tela que pede para ativar os avisos, fechar segue para o pedido enviado e o WhatsApp da loja
+  const skipRef = useRef<(() => void) | null>(null);
   return (
-    <Sheet open={cartOpen} onClose={closeCart} labelledBy={titleId} size="md" busy={locked}>
-      <CartBody titleId={titleId} key={store.id} locked={locked} onLock={setLocked} />
+    <Sheet open={cartOpen} onClose={() => (skipRef.current ?? closeCart)()} onStep={() => Boolean(skipRef.current && (skipRef.current(), true))} labelledBy={titleId} size="md" busy={locked}>
+      <CartBody titleId={titleId} key={store.id} locked={locked} onLock={setLocked} skipRef={skipRef} />
     </Sheet>
   );
 }
@@ -100,7 +101,7 @@ function PickedSlot({ slot, tz, at, minutes, professional }: { slot: string | nu
   );
 }
 
-function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolean; onLock: (v: boolean) => void }) {
+function CartBody({ titleId, locked, onLock, skipRef }: { titleId: string; locked: boolean; onLock: (v: boolean) => void; skipRef: SkipRef }) {
   const ctx = useStorePage();
   const { store, lines, totals, mode, modes, customer, setCustomer, productsById, cartOpen } = ctx;
   const closeCart = () => {
@@ -131,7 +132,6 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
     saveAddress({ ...parts, [k]: v }, accountId, k === "street" ? (servedCityByName(store.city, store.state)?.slug ?? "") : undefined);
   const [tried, setTried] = useState(false);
   // avisos do pedido, ligados no mesmo toque do envio
-  const alertsOn = useLocalStore(alertsStore);
   const alertsRow = useAlertsLine();
   const router = useRouter();
   const [sending, setSending] = useState(false);
@@ -213,6 +213,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
   const timeShown = agendaFailed ? timeDays : (timeData?.days ?? null);
   // a sacola tem serviço com duração e a loja marca horário: o horário é obrigatório
   const useTime = store.kind === "service" && timeMode && bookMinutes > 0;
+  const alertsFor = { mode, service: store.kind === "service", booked: useTime };
   const timeOk = Boolean(slotDayPick && timePick && timeDays?.find((d) => d.day === slotDayPick)?.times.includes(timePick));
   const timeFull = useTime && Array.isArray(timeDays) && timeDays.length > 0 && timeDays.every((d) => d.times.length === 0);
   // os horários são os da profissional escolhida: se ela está lotada, outra ainda pode ter vaga
@@ -474,7 +475,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
       else toast(p.outcome.toast, "info", { href: p.href, label: "Ver pedido" });
     };
     // a pergunta do navegador só sai dentro do toque; o envio segue ao lado, sem esperar a resposta
-    const answer = alertsRow && alertsOn ? askAlerts(idemKey) : null;
+    const answer = alertsRow ? askAlerts(idemKey) : null;
     let reloading = false;
     setSending(true);
     onLock(true);
@@ -534,8 +535,6 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
       const href = trackingHref({ id: res.orderId, token: res.token });
       // sem conta: a tela do pedido enviado convida a criar uma
       const order = { id: res.orderId, token: res.token };
-      // desligou na sacola: a página do pedido não liga sozinha
-      if (alertsRow && !alertsOn) decline(order.id);
       const guest = res.linked || accountId || store.loggedIn ? null : order;
       // o primeiro envio pode ter chegado (a resposta se perdeu), a sacola pode ter mudado depois e a loja pode já
       // ter aceitado ou cancelado: a tela diz o que aconteceu com o pedido que ela recebeu
@@ -548,10 +547,11 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
         storeName: store.name,
         number: orderNumber(res.number),
       });
+      const sample = alertsSample(alertsFor);
       const alerts = answer && outcome.live ? connectAlerts({ answer, order, pushKey: orderPushKey, actions: ORDER_PUSH }) : null;
       const bookedTexts = booked && outcome.live ? placedBooking({ slot: booked, hours: store.changeHours, confirmed: !outcome.waiting, tz: store.tz }) : undefined;
       if (!outcome.openWhatsApp) {
-        confirmPlaced({ number: res.number, href, order, guest, alerts, linked: res.linked, whatsapp: null, outcome, booked: bookedTexts });
+        confirmPlaced({ number: res.number, href, order, guest, alerts, sample, linked: res.linked, whatsapp: null, outcome, booked: bookedTexts });
         if (!outcome.keepBag) ctx.clearSent(ctx.cart && { ...ctx.cart, coupon: sentCoupon });
         return;
       }
@@ -571,7 +571,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
         serviceKind: store.serviceKind,
         tz: store.tz,
       });
-      confirmPlaced({ number: res.number, href, order, guest, alerts, linked: res.linked, whatsapp: whatsappLink(store.whatsapp, message), outcome, booked: bookedTexts, autoOpen: true, scheduledWhen: slotText(scheduledSlot, undefined, { tz: store.tz }) || undefined });
+      confirmPlaced({ number: res.number, href, order, guest, alerts, sample, linked: res.linked, whatsapp: whatsappLink(store.whatsapp, message), outcome, booked: bookedTexts, autoOpen: true, scheduledWhen: slotText(scheduledSlot, undefined, { tz: store.tz }) || undefined });
       // `ctx` é o do momento do envio: o que a pessoa pôs na sacola depois continua lá
       ctx.clearSent(ctx.cart && { ...ctx.cart, coupon: sentCoupon });
     } catch (e) {
@@ -600,7 +600,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
     void sendNow.current();
   }
 
-  if (placed) return <PlacedView titleId={titleId} placed={placed} onBack={() => setPlaced(null)} />;
+  if (placed) return <PlacedView titleId={titleId} placed={placed} skipRef={skipRef} onBack={() => setPlaced(null)} />;
 
   if (!lines.length) {
     return (
@@ -1114,8 +1114,8 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
           </button>
         )}
         {/* uma linha por vez: enquanto falta algo no pedido, é isso que importa */}
-        {!gapText && !closed && !paused && alertsRow && (
-          <AlertsRow line={alertsRow} on={alertsOn} onChange={(v) => alertsStore.set(v)} disabled={sending} steps={alertsSteps({ mode, service: store.kind === "service", booked: useTime })} />
+        {!gapText && !closed && !paused && alertsRow === "ask" && (
+          <AlertsHint steps={alertsSteps(alertsFor)} />
         )}
         <button
           type="button"

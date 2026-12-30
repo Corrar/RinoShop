@@ -1,6 +1,7 @@
 /** O que a loja lê e manda quando o pedido anda: quem recebe sozinho e a mensagem pronta de quem não recebe. */
 import { describe, expect, it } from "vitest";
 import type { BoardOrder } from "@/lib/orders";
+import { inviteHref, readyHref } from "@/components/painel/order-tell";
 import { readyMessage, reachText, tellHref, tellMessage, toldText } from "@/components/painel/order-board-text";
 
 const o = {
@@ -83,5 +84,26 @@ describe("mensagem pronta", () => {
     expect(url.pathname).toBe("/5518999990000");
     expect(url.searchParams.get("text")).toBe(tellMessage(o, "Doceria"));
     expect(tellHref({ ...o, customerPhone: "" }, "Doceria")).toBeNull();
+  });
+});
+
+describe("cliente sem avisos com o pedido em preparo", () => {
+  const board = (over: object = {}) => ({ ...o, status: "ACCEPTED", ...over }) as unknown as BoardOrder;
+  it("a loja manda o link para ele ativar, sem esperar ficar pronto", () => {
+    const href = decodeURIComponent(inviteHref(board(), "Doceria", false)!);
+    expect(href).toContain("5518999990000");
+    expect(href).toContain("Acompanhe e ligue os avisos");
+    expect(href).toContain("já está sendo preparado");
+  });
+  it("mandado no meio do preparo: não repete os minutos do aceite, que já correram; a data da encomenda fica", () => {
+    expect(decodeURIComponent(inviteHref(board({ etaMinutes: 30 }), "Doceria", false)!)).not.toContain("min.");
+    expect(decodeURIComponent(inviteHref(board({ etaMinutes: 2880 }), "Doceria", false)!)).toContain("30/12");
+  });
+  it("não aparece para quem já recebe, no pedido que a loja ainda não aceitou, sem link nem sem telefone", () => {
+    for (const over of [{ reach: "device" }, { reach: "email" }, { status: "NEW" }, { trackPath: null }, { customerPhone: "" }]) expect(inviteHref(board(over), "Doceria", false), JSON.stringify(over)).toBeNull();
+  });
+  it("pronto: a mensagem é a de pronto, uma só", () => {
+    expect(inviteHref(board({ status: "READY" }), "Doceria", false)).toBeNull();
+    expect(readyHref(board({ status: "READY" }), "Doceria", false)).toContain("wa.me");
   });
 });
