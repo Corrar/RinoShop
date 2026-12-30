@@ -48,6 +48,11 @@ describe("a tela", () => {
     expect(h).not.toMatch(/Repor|\/painel\//);
     expect(h).not.toContain("Jaqueta jeans");
   });
+  it("o atendente só busca: nada de frases, sugestão nem preço", () => {
+    const h = html();
+    expect(h).toContain('placeholder="Buscar peça"');
+    expect(h).not.toMatch(/dizer|Agora não|Baixar|Confirmar/);
+  });
   it("sem peça, e tudo vendido", () => {
     expect(html([])).toContain("A loja ainda não cadastrou peças.");
     expect(html([gone])).toContain("Nenhuma peça à venda agora.");

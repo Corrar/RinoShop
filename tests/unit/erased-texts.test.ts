@@ -107,9 +107,17 @@ describe("código de conta excluída nos textos", () => {
     expect(agentLine).toMatch(/responsável/);
   });
 
+  it("privacidade: diz o que a loja de roupa manda para a IA nas peças", () => {
+    const ai = plain(privacy).split("\n").find((l) => l.includes("Ferramentas do painel do lojista")) ?? "";
+    expect(ai).toMatch(/fotos de peças novas \(junto com os nomes das seções\)/);
+    expect(ai).toMatch(/frase escrita na busca de Peças, só quando o app não entende sozinho/);
+    for (const x of ["nome", "seção", "tamanhos", "cores", "preço", "quantidade"]) expect(ai.match(/nome, seção[^)]*das peças/)?.[0]).toContain(x);
+    expect(ai).toMatch(/o que parece nome ou telefone de cliente/);
+  });
+
   it("versão nova dos termos, e a rede de motoboys continua na dela", () => {
-    expect(legal.TERMS_VERSION).toBe("2026-12-29c");
-    expect(legal.TERMS_UPDATED).toBe("29 de dezembro de 2026");
+    expect(legal.TERMS_VERSION).toBe("2026-12-30");
+    expect(legal.TERMS_UPDATED).toBe("30 de dezembro de 2026");
     expect(legal.COURIER_TERMS_VERSION).toBe("2026-12-27b");
     for (const h of [privacy, leave]) expect(h).toContain(`Atualizado em ${legal.TERMS_UPDATED}`);
   });

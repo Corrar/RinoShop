@@ -26,6 +26,7 @@ import { isFashion } from "@/lib/variants";
 import { loadVariants } from "@/lib/variants-server";
 import { CourseClasses } from "@/components/painel/courses/classes";
 import { saveGroup } from "../adicionais/actions";
+import { cleanPhotos } from "@/lib/piece-photos";
 import { deleteProduct, saveProduct } from "../actions";
 import { withPicks } from "../combo-picks";
 import { SavedToast } from "@/components/painel/limit-meter";
@@ -94,7 +95,7 @@ export default async function EditarProdutoPage({ params, searchParams }: PagePr
         live={store.status === "ACTIVE"}
         serviceKind={storeServiceKind({ ...store, categorySlug: store.category.slug })}
         photoRound={photoRound}
-        product={{ ...product, options: parseOptionGroups(product.options), questions: parseQuestions(product.questions), comboItems, saleHours: parseSaleHours(product.saleHours) }}
+        product={{ ...product, photos: fashion ? cleanPhotos(product.photos, product.imageUrl) : [], options: parseOptionGroups(product.options), questions: parseQuestions(product.questions), comboItems, saleHours: parseSaleHours(product.saleHours) }}
         variants={variants}
         comboChoices={comboChoices}
         comboLost={comboLost}

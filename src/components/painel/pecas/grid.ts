@@ -61,6 +61,7 @@ export function addColor(g: Grid, color: Choice): Grid {
 
 /** Tirando a última cor, as quantidades dela voltam a ser da peça */
 export function dropColor(g: Grid, id: string): Grid {
+  if (!g.colors.some((c) => c.id === id)) return g;
   const colors = g.colors.filter((c) => c.id !== id);
   const q = { ...g.q };
   for (const s of g.sizes) {

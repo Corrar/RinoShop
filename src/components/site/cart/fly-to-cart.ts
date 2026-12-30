@@ -66,6 +66,13 @@ function arrived() {
   cartLanded();
 }
 
+/** A cópia nasce com as filas no começo: devolve o que as põe na foto à vista, para chamar com ela já na página */
+export function keepScroll(from: Element, copy: Element) {
+  const copies = copy.querySelectorAll("*");
+  const rolled = [...from.querySelectorAll("*")].flatMap((el, i) => (el.scrollLeft ? [{ part: copies[i], left: el.scrollLeft }] : []));
+  return () => rolled.forEach((r) => (r.part.scrollLeft = r.left));
+}
+
 export function flyToCart(from: Element | null) {
   if (typeof window === "undefined") return;
   flying++;
@@ -76,6 +83,7 @@ export function flyToCart(from: Element | null) {
   }
   // a foto (ou o emoji) da arte, sem botões nem ids repetidos
   const ghost = from.cloneNode(true) as HTMLElement;
+  const scrollBack = keepScroll(from, ghost);
   ghost.removeAttribute("id");
   ghost.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"));
   ghost.querySelectorAll("button, a").forEach((n) => n.remove());
@@ -132,6 +140,7 @@ export function flyToCart(from: Element | null) {
       ball.appendChild(ghost);
       lane.appendChild(ball);
       document.body.appendChild(lane);
+      scrollBack();
 
       const opts = { duration: f.duration, fill: "forwards" as const };
       lane.animate([{ transform: "translateX(0)" }, { transform: `translateX(${f.dx}px)` }], {

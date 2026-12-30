@@ -15,7 +15,7 @@ type Calls = {
   /** a folha "Qual você vendeu?" já pode fechar */
   onDone: () => void;
 };
-export type Now = { stock?: number | null; variants?: Variant[] };
+export type Now = { stock?: number | null; variants?: Variant[]; /** à venda ou não, quando quem respondeu foi o banco */ available?: boolean };
 
 /** O "Vendi" da lista, no painel e na tela do atendente: cada peça espera só a venda dela, e as outras seguem livres */
 export function useSales(pieces: PieceRow[], { sell, undo, onDone }: Calls) {
@@ -42,8 +42,15 @@ export function useSales(pieces: PieceRow[], { sell, undo, onDone }: Calls) {
       const from = latest.current;
       const kept = m.from === from ? m.rows : {};
       const p = kept[id] ?? from.find((x) => x.id === id);
-      return p ? { from, rows: { ...kept, [id]: afterMove(p, now) } } : m;
+      if (!p) return m;
+      const row = afterMove(p, now);
+      return { from, rows: { ...kept, [id]: now.available === undefined ? row : { ...row, available: now.available } } };
     });
+  /** a lista vai andar: segura o "Vendi" um instante */
+  const settle = () => {
+    settling.current = true;
+    setTimeout(() => (settling.current = false), SETTLE_MS);
+  };
   const back = async (p: PieceRow, key: VariantKey | null, sale: string) => {
     const r = await runAction(() => undo(p.id, key, sale));
     if (r?.ok) move(p.id, r);
@@ -55,10 +62,7 @@ export function useSales(pieces: PieceRow[], { sell, undo, onDone }: Calls) {
     lock(p.id, false);
     if (!r) return;
     const news = r.ok || r.variants || r.stock !== undefined;
-    if (news && leaves(p, afterMove(p, r))) {
-      settling.current = true;
-      setTimeout(() => (settling.current = false), SETTLE_MS);
-    }
+    if (news && leaves(p, afterMove(p, r))) settle();
     if (r.ok) {
       const which = key ? keyText(p, key) : "";
       onDone();
@@ -71,5 +75,5 @@ export function useSales(pieces: PieceRow[], { sell, undo, onDone }: Calls) {
       router.refresh();
     }
   };
-  return { list, busy, lock, held, move, take };
+  return { list, busy, lock, held, move, take, settle };
 }

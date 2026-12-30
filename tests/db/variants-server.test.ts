@@ -137,6 +137,12 @@ describe("takeVariants e giveBackVariants", () => {
 });
 
 describe("ao mesmo tempo", () => {
+  it("pedido e cancelamento não entram no que girou: saem dos pedidos", async () => {
+    const id = await piece([v("p", 2)]);
+    await take([{ id, key: k("p") }]);
+    await db.$transaction((tx) => giveBackVariants(tx, [{ productId: id, qty: 1, key: k("p") }]));
+    expect(await db.pieceMove.count({ where: { productId: id } })).toBe(0);
+  });
   it("dez pedidos pela última unidade: um leva", async () => {
     const id = await piece([v("p", 1), v("m", 9)]);
     const done = await Promise.allSettled(Array.from({ length: 10 }, () => take([{ id, key: k("p") }])));
@@ -207,6 +213,8 @@ describe("balcão", () => {
     expect(r).toMatchObject({ ok: true, left: 0, stock: 0, variants: [] });
     expect(await row(id)).toEqual({ stock: 0, available: false });
     expect(await sellAtCounter(loja, id, null)).toMatchObject({ code: "GONE" });
+    // a recusada não entra no que girou, e o recibo aponta para a linha da venda
+    expect(await db.pieceMove.findMany({ where: { productId: id }, select: { id: true, qty: true } })).toEqual([{ id: r.ok && r.sale.split(".")[0], qty: 2 }]);
     expect(await undoCounterSale(loja, id, null, r.ok ? r.sale : "", 2)).toMatchObject({ ok: true, stock: 2 });
     expect(await row(id)).toEqual({ stock: 2, available: true });
   });

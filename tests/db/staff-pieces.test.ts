@@ -60,9 +60,12 @@ describe("atendente", () => {
     expect(await stock(dress)).toEqual([2, 2]);
     expect(await sellStaffPiece(shop.slug, dress, P)).toMatchObject({ ok: false, code: "GONE" });
     if (!r.ok) throw new Error("não vendeu");
+    const spun = () => db.pieceMove.findMany({ where: { productId: dress }, select: { storeId: true, kind: true, sizeId: true, qty: true } });
+    expect(await spun()).toEqual([{ storeId: shop.id, kind: "COUNTER", sizeId: P.s, qty: 1 }]);
     expect(await undoStaffPiece(shop.slug, dress, P, r.sale)).toMatchObject({ ok: true, stock: 3 });
     expect(await undoStaffPiece(shop.slug, dress, P, r.sale)).toMatchObject({ ok: true, stock: 3 });
     expect(await stock(dress)).toEqual([3, 3]);
+    expect(await spun()).toEqual([]);
   });
   it("peça de um tamanho só: um toque, e ela sai de venda", async () => {
     expect(await sellStaffPiece(shop.slug, bag, null)).toMatchObject({ ok: true, stock: 0 });

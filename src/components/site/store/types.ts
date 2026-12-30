@@ -4,6 +4,7 @@ import type { LoyaltyRules, RewardProduct } from "@/lib/loyalty";
 import type { CardLook } from "@/lib/loyalty-look";
 import type { ChangeHours } from "@/lib/booking";
 import type { StoreKind } from "@/lib/verticals";
+import type { PiecePhoto } from "@/lib/piece-photos";
 import type { Variant } from "@/lib/variants";
 import type { DeliveryZone, GoneChoice, OptionGroup, PaymentMethod } from "@/lib/cart";
 import type { CartCoupon } from "@/lib/cart";
@@ -29,6 +30,8 @@ export type MenuProduct = {
   /** "Serve até N pessoas" (null = não informado; por kg fica em measure.serves) */
   serves?: number | null;
   imageUrl: string | null;
+  /** roupa: as outras fotos (a principal é `imageUrl`); ausente = só uma */
+  photos?: PiecePhoto[];
   section: string;
   available: boolean;
   /** estoque com controle (null = sem controle) */

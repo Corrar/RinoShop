@@ -6,6 +6,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh() {} }), unstabl
 vi.mock("@/app/painel/produtos/pecas/actions", () => ({ publishPieces: vi.fn() }));
 import { CommonCard } from "@/components/painel/pecas/common-card";
 import { Done } from "@/components/painel/pecas/done";
+import { PhotoStrip } from "@/components/painel/pecas/photo-strip";
 import { PieceRow } from "@/components/painel/pecas/piece-row";
 import { NewPieces } from "@/components/painel/pecas/new-pieces";
 import { blankCommon, blockedText, newPiece, type Common, type Field } from "@/components/painel/pecas/work";
@@ -32,6 +33,38 @@ describe("linha da peça", () => {
     expect(row({ url: null, price: "50" }, { busy: true })).not.toMatch(/não subiu|Tentar/);
     // voltou do rascunho sem o arquivo
     expect(row({ url: null, price: "50" })).toContain("Pôr foto");
+  });
+});
+
+describe("o que o ajudante fez", () => {
+  const more = [{ key: "x", url, joined: true as const }, { key: "y", url }];
+  it("a linha: selo com o número de fotos e o preço que veio da etiqueta", () => {
+    expect(row({ more, price: "50" })).toContain("3 fotos");
+    expect(row({ price: "50" })).not.toMatch(/fotos/);
+    expect(row({ ai: { price: 8990 } })).toMatch(/Preço da etiqueta.*89,90/);
+    expect(row({ ai: { price: 8990 }, price: "50" })).not.toContain("etiqueta");
+    // uma das outras não subiu
+    expect(row({ price: "50", more: [{ key: "x", url: null }] }, { error: "Sem internet." })).toMatch(/Sem internet.*Tentar de novo/);
+  });
+  const strip = (piece = {}, picked: string | null = null) => renderToStaticMarkup(h(PhotoStrip, { piece: { ...newPiece(), key: "a", url, ...piece }, photos: {}, picked, onPick() {}, onMain() {}, onDrop() {}, onPhotos() {}, onRetry() {}, onSeparate() {} }));
+  it("as fotos da peça: uma só é um botão; os botões de cada foto aparecem ao tocar nela", () => {
+    expect(strip()).toMatch(/Pôr foto/);
+    expect(strip()).not.toMatch(/principal|Separar|Tirar/);
+    expect(strip({ more })).toMatch(/Separar/);
+    expect(strip({ more })).not.toMatch(/Usar como principal|Tirar/);
+    expect(strip({ more: [more[1]] })).not.toContain("Separar");
+    expect(strip({ more }, "x")).toMatch(/Usar como principal.*Tirar foto/);
+    expect(strip({ more }, "a")).not.toContain("Usar como principal");
+    expect(strip({ more: Array.from({ length: 5 }, (_, i) => ({ key: `k${i}`, url })) })).not.toContain("Pôr foto");
+    expect(strip({ more: [{ key: "x", url: null }] })).toContain("Enviar de novo");
+  });
+  it("tamanhos de costume: um botão, só com seção que tem costume e sem tamanhos", () => {
+    const [p, m, g] = presetSizes[0].sizes.slice(1, 4);
+    const usual = [{ section: "Vestidos", sizes: [p, m, g] }, { section: "Bolsas", sizes: [presetSizes[presetSizes.length - 1].sizes[0]] }];
+    const card = (over: Partial<Common>) => renderToStaticMarkup(h(CommonCard, { common: { ...common, sizes: [], ...over }, sections: ["Vestidos", "Bolsas"], usual, categorySlug: "moda", onChange() {} }));
+    expect(card({})).toContain("Usar P, M e G");
+    expect(card({ section: "Bolsas" })).toContain("Usar tamanho único");
+    for (const c of [{ section: "" }, { section: "Saias" }, { sizes: [p] }]) expect(card(c)).not.toContain("Usar ");
   });
 });
 
@@ -65,6 +98,18 @@ describe("resto da tela", () => {
     const full = renderToStaticMarkup(h(NewPieces, { ...base, room: 0, full: "Seu plano permite até 15 produtos." }));
     expect(full).toContain("Seu plano permite até 15 produtos.");
     expect(full).not.toContain("Escolher fotos");
+  });
+  it("com a leitura ligada, a tela vazia chama as fotos da mesma peça; desligada, o texto de sempre", () => {
+    const text = (over: object) => renderToStaticMarkup(h(NewPieces, { storeSlug: "x", categorySlug: "moda", sections: [], href: null, status: "ACTIVE", planHref: null, room: null, full: "", ...over }));
+    expect(text({ reads: true })).toContain("Pode mandar frente, costas e etiqueta. Eu junto as da mesma peça. Até 30 por vez.");
+    expect(text({ reads: true, status: "PENDING" })).toMatch(/Eu junto as da mesma peça\. Com a loja em análise, dá para enviar até 8 fotos\./);
+    expect(text({})).toContain("Cada foto vira uma peça. Até 30 por vez.");
+  });
+  it("seção de todas vazia: \"Já preenchida\" quando cada peça já tem a dela", () => {
+    const card = (placed?: boolean) => renderToStaticMarkup(h(CommonCard, { common: blankCommon(), sections: ["Vestidos"], placed, categorySlug: "moda", onChange() {} }));
+    expect(card(true)).toMatch(/Já preenchida/);
+    expect(card(true)).not.toMatch(/>Escolher</);
+    expect(card()).toMatch(/>Escolher</);
   });
   it("no fim: quantas entraram, ver a loja e pôr mais; em análise, sem link para página que não existe", () => {
     const live = renderToStaticMarkup(h(Done, { count: 12, href: "/loja/x", onMore() {} }));

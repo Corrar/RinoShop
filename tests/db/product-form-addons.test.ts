@@ -38,7 +38,7 @@ async function screen(id: string): Promise<FormData> {
   const p = await row(id);
   const html = renderToStaticMarkup(
     createElement(ProductForm, {
-      product: { ...p, options: parseOptionGroups(p.options), questions: [], comboItems: [], saleHours: null } as ProductFormData,
+      product: { ...p, options: parseOptionGroups(p.options), questions: [], comboItems: [], saleHours: null, photos: [] } as ProductFormData,
       sections: ["Lanches"], category: { slug: "lanches", icon: "" }, kind: "food", trade: "food", live: true, addons: await listAddonGroups(storeId), action: async () => null,
     }),
   );

@@ -37,6 +37,8 @@ import { isAndroidApp } from "@/lib/app-mode-server";
 import { productLimitMessage } from "@/lib/plan-rules";
 import { afterItemSaved } from "@/lib/item-check/server";
 import { IN_COMBO, comboRefusal, gridPlan, readGrid, plainAxes, saveGrid, withSentAxes } from "@/lib/piece-save";
+import { heldOf, noteChange } from "@/lib/piece-moves";
+import { savedPhotos } from "@/lib/piece-photos";
 import { inOtherCombo, isReward } from "@/lib/product-guards";
 import { elsewhereText } from "@/lib/opened-mark";
 import { setProductAvailable } from "@/lib/product-availability";
@@ -44,7 +46,7 @@ import { nextWithoutPhoto } from "@/lib/photo-queue";
 import { alertBackInStockLater } from "@/lib/stock-alert";
 import { availableNow } from "@/lib/stock-return";
 import { canUseVariants } from "@/lib/variants";
-import { setVariants } from "@/lib/variants-server";
+import { lockPieces, setVariants } from "@/lib/variants-server";
 import { parseCourse, type Course } from "@/lib/course";
 import { liveEnrollments } from "@/lib/courses-server";
 import { PRODUCT_DESCRIPTION_MAX } from "@/lib/multiline";
@@ -297,6 +299,14 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     if (sentBuild !== undefined || (now?.build != null && why)) Object.assign(data, { build: wanted && !why ? wanted : Prisma.DbNull });
   };
 
+  // roupa: as outras fotos. Sem o campo na tela (aba antiga) ficam as gravadas
+  const setPhotos = (now: unknown) => {
+    if (kind !== "fashion") return;
+    const r = savedPhotos({ sent: readJson(fd.get("photos")) ?? undefined, opened: readJson(fd.get("photosBefore")) ?? undefined, now, main: v.imageUrl });
+    if (!r) throw new Refused("Este item mudou em outro aparelho ou aba depois que você abriu esta tela: fotos. Nada foi salvo. Recarregue a página e troque as fotos de novo.");
+    Object.assign(data, { imageUrl: r.main, photos: r.photos });
+  };
+
   let saved = id;
   // o grupo da loja pode mudar enquanto este item é salvo: a loja fica travada e o conteúdo dele é lido de novo aqui
   const opened = readJson(fd.get("linksBefore"));
@@ -315,6 +325,8 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     if (before) {
       const found = await db.$transaction(async (tx) => {
         await lockStore(tx, store.id);
+        // roupa: o que chegou é a diferença para o que há agora, e um pedido no meio entraria na conta
+        const was = kind === "fashion" && (await lockPieces(tx, [id], store.id)).length ? await heldOf(tx, id) : null;
         // de novo: entre a primeira leitura e aqui um pedido pode ter baixado o estoque
         const product = await tx.product.findFirst({ where: { id, storeId: store.id } });
         if (!product) return false;
@@ -333,6 +345,7 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
         // mudou em outro aparelho com esta tela aberta: salvar devolveria o preço antigo
         const elsewhere = elsewhereText("product", fd.get("opened"), product, data);
         if (elsewhere) throw new Refused(elsewhere);
+        setPhotos(product.photos);
         // estoque igual ao de quando abriu o formulário: não regrava (pedidos que baixaram o
         // estoque nesse meio-tempo não voltam). Só o número digitado de novo substitui.
         const untouched = !svc.clearStock && !isCourse && !byAmount && !v.leadTimeDays && String(fd.get("stockBefore") ?? "") === String(v.stock ?? "");
@@ -356,6 +369,7 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
           void _available;
           await tx.product.update({ where: { id: product.id }, data: rest });
           await saveGrid(tx, id, plan.variants!, grid, choice, product);
+          if (was) await noteChange(tx, store.id, id, was);
           return true;
         }
         if (plan.had) await setVariants(tx, id, null);
@@ -364,6 +378,7 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
           void _stock;
           await tx.product.update({ where: { id: product.id }, data: { ...rest, available: availableNow(choice, product) } });
         } else await tx.product.update({ where: { id: product.id }, data: { ...data, available: availableNow(choice, product, data) } });
+        if (was) await noteChange(tx, store.id, id, was);
         return true;
       }, STORE_TX);
       if (!found) return { ok: false, message: "Produto não encontrado." };
@@ -377,6 +392,7 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
           return null;
         await readAgain(tx, null);
         setBuild(null);
+        setPhotos([]);
         // produto novo entra no fim do cardápio (a loja está travada: dois cadastros não pegam o mesmo número)
         const max = await tx.product.aggregate({ where: { storeId: store.id }, _max: { sortOrder: true } });
         const plan = await gridPlan(tx, "", grid, canGrid(null), data.options);

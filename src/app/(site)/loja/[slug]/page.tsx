@@ -1,3 +1,4 @@
+import { menuPhotos } from "@/lib/store-menu";
 import { storeZone } from "@/lib/store-zone";
 import { parseCourse } from "@/lib/course";
 import { storeCourses } from "@/lib/courses-server";
@@ -429,6 +430,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
       measure: sale.measure,
       serves: sale.measure ? null : p.serves,
       imageUrl: p.imageUrl,
+      ...menuPhotos(kind, p),
       section: p.section,
       available: sale.available,
       stock: sale.stock,

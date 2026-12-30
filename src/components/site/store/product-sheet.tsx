@@ -502,7 +502,7 @@ function ProductBody({ product: p, titleId, open, backRef }: { product: MenuProd
         onScroll={onScroll}
         className="no-scrollbar relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [scroll-padding-bottom:calc(env(safe-area-inset-bottom)+112px)] [scroll-padding-top:calc(var(--safe-top)+64px)] sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] sm:max-md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:grid-rows-[minmax(0,1fr)] sm:overflow-hidden"
       >
-        <SheetHero product={p} artRef={artRef} pillRef={pillRef} />
+        <SheetHero product={p} color={picked[axisOf(p.options, "color")?.id ?? ""]?.[0] ?? null} artRef={artRef} pillRef={pillRef} />
         <div
           onScroll={onScroll}
           className="no-scrollbar relative z-10 flex flex-1 flex-col rounded-t-[28px] bg-card shadow-[0_-4px_18px_rgb(0_0_0/.09)] sm:min-h-0 sm:overflow-y-auto sm:rounded-none sm:shadow-none sm:[scroll-padding-bottom:112px]"

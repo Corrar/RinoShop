@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { remindUnansweredEnrollments } from "@/lib/enrollment-notify";
 import { runLessonPilot } from "@/lib/lesson-pilot";
+import { runPieceAuto } from "@/lib/piece-agent/auto-server";
 import { sendDailySummaries } from "@/lib/queries/daily-summary";
 import { remindUnansweredQuotes } from "@/lib/quote-notify";
 
@@ -16,6 +17,7 @@ const digest = (s: string) => createHash("sha256").update(s).digest();
  * (lib/queries/daily-summary.ts). O lojista desliga em Pedidos › Relatório.
  * Antes dele, lembra a loja (uma vez) do pedido de orçamento ou de matrícula que ficou sem resposta e passa o piloto
  * da escola (lib/lesson-pilot.ts): aulas de ontem, lembretes do dia, convites e filas de espera.
+ * Depois dele, no tempo que sobrar, baixa o preço das peças paradas nas lojas de roupa que ligaram (lib/piece-agent/auto-server.ts).
  * A Vercel manda `Authorization: Bearer <CRON_SECRET>`; sem o segredo configurado, recusa tudo.
  */
 export async function GET(req: Request) {
@@ -34,6 +36,11 @@ export async function GET(req: Request) {
   });
   const lessons = await runLessonPilot();
   // folga para o banco e a resposta; o tempo dos lembretes sai da conta
-  const result = await sendDailySummaries({ budgetMs: (maxDuration - 20) * 1000 - (Date.now() - started) });
-  return NextResponse.json({ ok: true, ...result, quotes, enrollments, lessons }, { headers: { "Cache-Control": "no-store" } });
+  const left = () => (maxDuration - 20) * 1000 - (Date.now() - started);
+  const result = await sendDailySummaries({ budgetMs: left() });
+  const pieces = await runPieceAuto({ budgetMs: left() }).catch((e) => {
+    console.error("cron: preço das peças paradas", e);
+    return null;
+  });
+  return NextResponse.json({ ok: true, ...result, quotes, enrollments, lessons, pieces }, { headers: { "Cache-Control": "no-store" } });
 }

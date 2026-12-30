@@ -9,6 +9,36 @@ export function coverStrip(img: { w: number; h: number }, box: { w: number; h: n
 /** alto claro (fundo branco de produto): a sombra vira uma faixa suja */
 const LIGHT = 205;
 
+/** computador: a foto vai até um pouco mais alta que larga; coluna mais alta que isso, o pé dela se desfaz */
+export const TALL =
+  "sm:h-[min(100%,120cqw)]! sm:[mask-image:linear-gradient(to_bottom,#000_calc(100%-90px),transparent)]";
+
+/** a foto que está à vista (não a borrada do computador): numa fila delas, a que está no meio da caixa */
+export function photoIn(box: HTMLElement | null) {
+  const all = [...(box?.querySelectorAll("img") ?? [])].filter((i) => i.clientWidth > 0 && i.alt);
+  if (!box || all.length < 2) return all[0];
+  const r = box.getBoundingClientRect();
+  const mid = r.left + r.width / 2;
+  return all.find((i) => {
+    const b = i.getBoundingClientRect();
+    return b.left <= mid && mid < b.right;
+  });
+}
+
+/** a fila de fotos avisa que a foto à vista é outra */
+export const SHOWN = "rs:foto";
+
+/** Chama `read` agora, quando uma foto dentro da caixa carregar ("load" não sobe pela árvore: ouve na descida) e quando a foto à vista mudar */
+export function onPhoto(box: HTMLElement | null, read: () => void) {
+  read();
+  box?.addEventListener("load", read, true);
+  box?.addEventListener(SHOWN, read);
+  return () => {
+    box?.removeEventListener("load", read, true);
+    box?.removeEventListener(SHOWN, read);
+  };
+}
+
 export type TopTone = { color: string; light: boolean };
 
 const hex = (rgb: number[]) => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
