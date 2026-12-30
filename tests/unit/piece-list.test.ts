@@ -73,6 +73,52 @@ describe("abas e busca", () => {
     expect(filterPieces(list, "venda", "saias").map((p) => p.id)).toEqual(["d"]);
     expect(filterPieces(list, "venda", "verao vestido").map((p) => p.id)).toEqual(["a", "c"]);
   });
+  it("tamanho na busca: só as peças que têm aquele tamanho com unidade", () => {
+    const NUM = axis("eixo_tam", "Tamanho", "size", [["n38", "38"], ["n40", "40"]]);
+    const shop = [
+      row({ id: "midi", name: "Vestido midi", options: [SIZE], stock: 2 }, [q("tam_p", "", 2), q("tam_m", "", 0)]),
+      row({ id: "longo", name: "Vestido longo", options: [SIZE], stock: 2 }, [q("tam_p", "", 1), q("tam_m", "", 1)]),
+      row({ id: "antigo", name: "Vestido de festa", options: [{ ...SIZE, axis: undefined }], stock: 5 }),
+      row({ id: "saia", name: "Saia jeans", section: "Saias", tags: "", options: [NUM], stock: 1 }, [q("n38", "", 1), q("n40", "", 0)]),
+      row({ id: "macacao", name: "Macacão", section: "Macacões", tags: "", options: [NUM], stock: 1 }, [q("n40", "", 1)]),
+      row({ id: "kit", name: "Kit 38 presilhas", section: "Acessórios", tags: "", stock: 1 }),
+    ];
+    const ids = (text: string) => filterPieces(shop, "venda", text).map((p) => p.id);
+    expect(ids("vestido m")).toEqual(["longo", "antigo"]);
+    expect(ids("Vestido P")).toEqual(["midi", "longo", "antigo"]);
+    expect(ids("vestido tamanho m")).toEqual(["longo", "antigo"]);
+    expect(ids("saia 38")).toEqual(["saia"]);
+    // sozinho: quem tem o tamanho, e o nome que tem o número
+    expect(ids("38")).toEqual(["kit", "saia"]);
+    expect(ids("40")).toEqual(["macacao"]);
+    // ninguém tem: a busca de sempre, que não acha por tamanho
+    expect(ids("saia 40")).toEqual([]);
+    // digitando "macacão", a primeira letra não pode esconder o macacão
+    expect(ids("m")).toEqual(expect.arrayContaining(["macacao", "midi", "longo"]));
+    expect(ids("ma")).toEqual(["macacao"]);
+    expect(ids("vestido mi")).toEqual(["midi"]);
+  });
+  it("tamanho com mais de uma palavra ou duplo", () => {
+    const of = (id: string, name: string, sizes: string[], over: Partial<PieceSource> = {}) =>
+      row({ id, name, section: "", tags: "", options: [axis("t", "Tamanho", "size", sizes.map((s, i): [string, string] => [`${id}${i}`, s]))], stock: sizes.length, ...over }, sizes.map((_, i) => q(`${id}${i}`, "", 1)));
+    const shop = [of("infantil", "Conjunto infantil", ["2 anos", "4 anos"]), of("jeans", "Conjunto jeans", ["4", "6"]), of("bebe", "Macacão bebê", ["4 meses", "6 meses"]), of("chinelo", "Chinelo", ["37/38", "39/40"]), of("longo", "Vestido longo", ["M", "Plus size"]), of("curto", "Vestido curto", ["G"], { tags: "plus size" })];
+    const ids = (text: string) => filterPieces(shop, "venda", text).map((p) => p.id);
+    expect(ids("conjunto 4 anos")).toEqual(["infantil", "jeans"]);
+    expect(ids("4 anos")).toEqual(["infantil", "jeans"]);
+    expect(ids("conjunto 4")).toEqual(["infantil", "jeans"]);
+    expect(ids("conjunto infantil 4")).toEqual(["infantil"]);
+    expect(ids("macacao 6 meses")).toEqual(["bebe"]);
+    expect(ids("4 meses")).toEqual(["bebe"]);
+    expect(ids("chinelo 39/40")).toEqual(["chinelo"]);
+    expect(ids("chinelo 40")).toEqual(["chinelo"]);
+    expect(ids("chinelo 41")).toEqual([]);
+    expect(ids("vestido plus size")).toEqual(["longo", "curto"]);
+  });
+  it("o nome inteiro vale mais que o tamanho", () => {
+    const two = [row({ id: "a", name: "Conjunto 2 peças", section: "", tags: "", stock: 1 }), row({ id: "b", name: "Conjunto infantil", section: "", tags: "", options: [axis("t", "Tamanho", "size", [["i2", "2"]])], stock: 1 }, [q("i2", "", 1)])];
+    expect(filterPieces(two, "venda", "conjunto 2").map((p) => p.id)).toEqual(["a", "b"]);
+    expect(filterPieces(two, "venda", "conjunto 2 pecas").map((p) => p.id)).toEqual(["a"]);
+  });
   it("links antigos caem na aba certa", () => {
     expect(tabFrom("repor")).toBe("vendidas");
     expect(tabFrom("esgotados")).toBe("vendidas");

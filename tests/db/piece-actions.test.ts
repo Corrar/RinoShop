@@ -52,6 +52,8 @@ async function piece(grid: ReturnType<typeof v>[] | null, over: Record<string, u
   return p.id;
 }
 const row = (id: string) => db.product.findUniqueOrThrow({ where: { id }, select: { stock: true, available: true, options: true } });
+/** o que ficou guardado para saber o que gira */
+const spun = async (productId: string) => (await db.pieceMove.findMany({ where: { productId }, orderBy: { sizeId: "asc" } })).map((m) => ({ kind: m.kind, s: m.sizeId, q: m.qty }));
 const grid = async (id: string) => Object.fromEntries(((await loadVariants([id])).get(id) ?? []).map((x) => [x.s, x.q]));
 
 describe("Vendi", () => {
@@ -60,9 +62,19 @@ describe("Vendi", () => {
     const r = await sellPiece(id, { s: "p", c: "" });
     expect(r).toMatchObject({ ok: true, stock: 2, left: 0 });
     if (!r.ok) return;
+    expect(await spun(id)).toEqual([{ kind: "COUNTER", s: "p", q: 1 }]);
     expect(await undoPiece(id, { s: "p", c: "" }, r.sale)).toMatchObject({ ok: true, stock: 3 });
     expect(await undoPiece(id, { s: "p", c: "" }, r.sale)).toMatchObject({ ok: true, stock: 3 });
     expect(await grid(id)).toEqual({ p: 1, m: 2 });
+    expect(await spun(id)).toEqual([]);
+  });
+  it("a que estava fora da loja: o Desfazer devolve a unidade, e ela continua guardada", async () => {
+    const id = await piece([v("p", 1), v("m", 0)]);
+    await db.product.update({ where: { id }, data: { available: false } });
+    const r = await sellPiece(id, { s: "p", c: "" });
+    expect(r.ok && (await undoPiece(id, { s: "p", c: "" }, r.sale))).toMatchObject({ ok: true, stock: 1 });
+    expect(await row(id)).toMatchObject({ stock: 1, available: false });
+    expect([alerted, await spun(id)]).toEqual([[], []]);
   });
   it("outra loja não vende nem repõe a peça desta", async () => {
     const id = await piece([v("p", 1), v("m", 0)]);
@@ -81,6 +93,24 @@ describe("Vendi", () => {
 });
 
 describe("Repor", () => {
+  it("guarda por tamanho o que chegou e o que a contagem baixou", async () => {
+    const id = await piece([v("p", 1), v("m", 4)]);
+    expect(await restockPiece(id, { variants: [v("p", 5), v("m", 2)], before: [v("p", 1), v("m", 4)] })).toMatchObject({ ok: true });
+    expect(await spun(id)).toEqual([{ kind: "ADJUST", s: "m", q: 2 }, { kind: "RESTOCK", s: "p", q: 4 }]);
+    const one = await piece(null, { options: [], stock: 2 });
+    await restockPiece(one, { stock: 5, before: 2 });
+    await restockPiece(one, { stock: 1, before: 5 });
+    expect(await spun(one)).toEqual(expect.arrayContaining([{ kind: "RESTOCK", s: "", q: 3 }, { kind: "ADJUST", s: "", q: 4 }]));
+    // salvou sem mudar nada
+    await restockPiece(one, { stock: 1, before: 1 });
+    expect(await spun(one)).toHaveLength(2);
+  });
+  it("a primeira contagem da peça não é reposição", async () => {
+    const [sizes, one] = [await piece(null), await piece(null, { options: [] })];
+    expect(await restockPiece(sizes, { variants: [v("p", 1), v("m", 2)], before: [] })).toMatchObject({ ok: true, stock: 3 });
+    expect(await restockPiece(one, { stock: 5, before: null })).toMatchObject({ ok: true, stock: 5 });
+    expect([await spun(sizes), await spun(one)]).toEqual([[], []]);
+  });
   it("a vendida volta à venda e quem pediu aviso é avisado", async () => {
     const id = await piece([v("p", 0), v("m", 0)]);
     expect((await row(id)).available).toBe(false);

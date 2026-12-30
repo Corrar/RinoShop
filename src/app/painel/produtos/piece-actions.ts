@@ -5,6 +5,7 @@ import { STORE_BUSY, STORE_TX } from "@/lib/addons-server";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { isTooBusy } from "@/lib/lock-retry";
+import { noteChange } from "@/lib/piece-moves";
 import { refreshProductPages } from "@/lib/product-availability";
 import { inOtherCombo } from "@/lib/product-guards";
 import { lockStore } from "@/lib/product-import-save";
@@ -47,6 +48,7 @@ export async function restockPiece(productId: string, sent: Restock): Promise<Re
       const piece = await tx.product.findFirst({ where: { id: productId, storeId: store.id } });
       if (!piece) return no("Peça não encontrada. Atualize a página.");
       const now = (await loadVariants([productId], tx)).get(productId) ?? [];
+      const was = { stock: piece.stock, available: piece.available, variants: now };
       const wasOut = (piece.stock ?? 1) <= 0;
       if (grid?.length) {
         const options = withAxes(piece.options);
@@ -59,13 +61,14 @@ export async function restockPiece(productId: string, sent: Restock): Promise<Re
         const total = await setVariants(tx, productId, grid, { before: list("before" in sent ? sent.before : null) });
         if (total === null) return no("Os tamanhos desta peça mudaram. Atualize a página.");
         back = wasOut && total > 0;
-        return { ok: true, stock: total, variants: (await loadVariants([productId], tx)).get(productId) ?? [] };
+        return { ok: true, stock: total, variants: [...(await noteChange(tx, store.id, productId, was)).variants] };
       }
       if (hasVariants(now)) return no("Esta peça agora conta por tamanho. Atualize a página.");
       if (!countsStock(store, piece)) return no("Esta peça não conta quantidade. Abra a peça para mudar.");
       const stock = sent.before === single && piece.stock !== null ? piece.stock : single!;
       const available = stock <= 0 ? false : wasOut || piece.available;
       await tx.product.update({ where: { id: productId }, data: { stock, available } });
+      await noteChange(tx, store.id, productId, was);
       back = wasOut && stock > 0;
       return { ok: true, stock, variants: [] };
     }, { ...STORE_TX, isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });

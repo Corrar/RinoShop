@@ -1,19 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, startTransition, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, Ellipsis, Loader2, Plus, Search, Shirt, X } from "lucide-react";
+import { Fragment, startTransition, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
+import { Ellipsis, Loader2, Plus, Search, Shirt, X } from "lucide-react";
 import { toggleProductAvailable } from "@/app/painel/produtos/actions";
 import { sellPiece, undoPiece } from "@/app/painel/produtos/piece-actions";
 import { useLocalStore } from "@/components/site/cart/local-store";
 import { PieceArt } from "@/components/site/piece-art";
 import { GlassTabs } from "@/components/ui/glass";
+import type { MovesDone, NextStep } from "@/lib/piece-agent/types";
 import { runAction } from "@/lib/safe-action";
 import { cn } from "@/lib/utils";
 import { dark, line } from "../addons/window";
-import { piecesWaiting, storeOf } from "../pecas/saved";
 import { listStore, waitingText } from "../photo/saved";
 import { SURFACE } from "../surface";
+import { HelperCard } from "./helper/helper-card";
+import { AutoSheet, StaleSheet, type Auto } from "./helper/price-sheets";
+import { SayCard, Unclear, sayAloud } from "./helper/say-card";
+import { useSay } from "./helper/use-say";
+import { enterDoes, type Quiet } from "./helper/view";
+import { useWaiting, waitingPieces } from "./helper/waiting";
 import { TABS, countTabs, filterPieces, soldNow, tapOf, uncounted, unitsOf, unitsText, type Notice, type PieceRow, type PieceTab } from "./list";
 import { MoreSheet, RestockSheet, SellSheet } from "./sheets";
 import { useSales } from "./use-sales";
@@ -21,22 +27,47 @@ import { useSales } from "./use-sales";
 const NEW_HREF = "/painel/produtos/pecas";
 /** linhas por vez: 300 peças de uma vez travam o celular simples */
 const STEP = 40;
+/** uma frase com várias mudanças cabe folgada */
+const MAX_TEXT = 200;
 
-type Open = { kind: "sell" | "restock"; id: string } | { kind: "more" } | null;
+type Open = { kind: "sell" | "restock"; id: string } | { kind: "more" | "stale" | "auto" } | null;
 
-export function PiecesList({ pieces, tab: first, search, toCount, notice, full, photo, storeSlug, asks }: { pieces: PieceRow[]; tab: PieceTab; /** busca que veio no endereço */ search: string; /** veio do aviso da revisão: só as que faltam contar */ toCount: boolean; notice: Notice | null; /** chegou ao limite do plano */ full: boolean; photo: boolean; storeSlug: string; /** produtos sob consulta: o cliente pergunta no WhatsApp */ asks: boolean }) {
+export function PiecesList({ pieces, tab: first, search, toCount, notice, steps, quiet, auto: saved, full, photo, storeSlug, asks, canRead }: { pieces: PieceRow[]; tab: PieceTab; /** busca que veio no endereço */ search: string; /** veio do aviso da revisão: só as que faltam contar */ toCount: boolean; notice: Notice | null; /** o que fazer agora, do mais importante para o menos */ steps: NextStep[]; /** as paradas, para "Baixar o preço" */ quiet: Quiet[]; auto: Auto; /** chegou ao limite do plano */ full: boolean; photo: boolean; storeSlug: string; /** produtos sob consulta: o cliente pergunta no WhatsApp */ asks: boolean; /** a leitura da frase difícil está ligada */ canRead: boolean }) {
   const [tab, setTab] = useState(first);
   const [q, setQ] = useState(search);
   const [counting, setCounting] = useState(toCount);
   const [limit, setLimit] = useState(STEP);
   const [open, setOpen] = useState<Open>(null);
-  const { list, busy, lock, held, move, take } = useSales(pieces, { sell: sellPiece, undo: undoPiece, onDone: () => setOpen(null) });
+  // ligou ou desligou aqui: vale já, sem esperar a página nova
+  const [turned, setTurned] = useState<Pick<Auto, "on" | "pct"> | null>(null);
+  const auto = { ...saved, ...turned };
+  const { list, busy, lock, held, move, take, settle } = useSales(pieces, { sell: sellPiece, undo: undoPiece, onDone: () => setOpen(null) });
+  const field = useRef<SearchField>(null);
+  const cardBox = useRef<HTMLElement>(null);
+  const moved = (done: MovesDone["done"]) => done.forEach((d) => move(d.id, d));
+  const say = useSay({
+    q,
+    list,
+    canRead,
+    onDone: moved,
+    onApplied: (text) => {
+      // o cartão some e as linhas sobem: o segundo toque cairia no "Vendi" de outra peça
+      settle();
+      field.current?.clear(text);
+    },
+  });
+  const card = say.said.kind === "moves" ? say.said : null;
 
   const counts = useMemo(() => countTabs(list), [list]);
   const missing = useMemo(() => (counting ? uncounted(list) : []), [counting, list]);
   // contou a última: a lista volta inteira
   const only = missing.length > 0 && !q.trim();
-  const shown = useMemo(() => (only ? missing : filterPieces(list, tab, q)), [only, missing, list, tab, q]);
+  const off = say.asking === "off";
+  const shown = useMemo(() => {
+    const found = only ? missing : filterPieces(list, tab, q);
+    // "Use Vendi ou Repor na peça": sem ninguém com a frase no nome, a lista volta para a pessoa achar a peça
+    return off && !found.length ? filterPieces(list, tab, "") : found;
+  }, [only, missing, list, tab, q, off]);
   const piece = open && "id" in open ? list.find((p) => p.id === open.id) : undefined;
 
   const tapSell = (p: PieceRow) => {
@@ -63,6 +94,16 @@ export function PiecesList({ pieces, tab: first, search, toCount, notice, full, 
     window.history.replaceState(window.history.state, "", "/painel/produtos");
   };
 
+  const goTo = (step: NextStep) => {
+    if (!("open" in step.go)) return;
+    if (step.go.open === "restock") return setOpen({ kind: "restock", id: step.go.id });
+    if (step.go.open !== "count") return setOpen({ kind: step.go.open });
+    setTab("venda");
+    setLimit(STEP);
+    setCounting(true);
+    window.history.replaceState(window.history.state, "", "/painel/produtos?filtro=semquantidade");
+  };
+
   const more = (
     <button type="button" aria-label="Mais opções" onClick={() => setOpen({ kind: "more" })} className="grid size-11 shrink-0 place-items-center rounded-full bg-card text-ink shadow-float transition-transform active:scale-[.97] motion-reduce:transition-none sm:size-12">
       <Ellipsis className="size-5" />
@@ -70,7 +111,9 @@ export function PiecesList({ pieces, tab: first, search, toCount, notice, full, 
   );
   const sheets = (
     <>
-      {open?.kind === "more" && <MoreSheet empty={!list.length} full={full} photo={photo} onClose={() => setOpen(null)} />}
+      {open?.kind === "more" && <MoreSheet empty={!list.length} full={full} photo={photo} onAuto={auto.on ? () => setOpen({ kind: "auto" }) : undefined} onClose={() => setOpen(null)} />}
+      {open?.kind === "stale" && <StaleSheet quiet={quiet} rows={list} auto={auto} onAuto={setTurned} onDone={moved} onClose={() => setOpen(null)} />}
+      {open?.kind === "auto" && <AutoSheet auto={auto} rows={list} onAuto={setTurned} onClose={() => setOpen(null)} />}
       {open?.kind === "sell" && piece && <SellSheet piece={piece} busy={busy.has(piece.id)} onPick={(key) => void take(piece, key)} onCount={() => setOpen({ kind: "restock", id: piece.id })} onClose={() => setOpen(null)} />}
       {open?.kind === "restock" && piece && (
         <RestockSheet
@@ -105,10 +148,18 @@ export function PiecesList({ pieces, tab: first, search, toCount, notice, full, 
           </Link>
         )}
       </Header>
-      {!only && <OneNotice notice={notice} storeSlug={storeSlug} />}
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
         <SearchBox
+          ref={field}
           first={search}
+          onEnter={(text) => {
+            // o cartão ainda é o da letra anterior
+            if (text !== q) return;
+            const go = enterDoes(say.said);
+            // o foco sai do campo, e o teclado do celular fecha: a pessoa vê o cartão e toca em Confirmar
+            if (go === "next") cardBox.current?.querySelector<HTMLElement>("[data-next]")?.focus();
+            else if (go === "ask") void say.understand();
+          }}
           onSearch={(text) => {
             setQ(text);
             setLimit(STEP);
@@ -119,10 +170,41 @@ export function PiecesList({ pieces, tab: first, search, toCount, notice, full, 
             Sem quantidade {missing.length} <X aria-label="Mostrar todas" />
           </button>
         )}
-        {!q.trim() && !only && <GlassTabs label="Mostrar" value={tab} onSelect={pickTab} fill items={TABS.map((t) => ({ ...t, count: counts[t.key] }))} />}
+        {/* embaixo do campo: ele não sai do lugar quando a pessoa começa a escrever e a sugestão espera */}
+        {!q.trim() && !only && (
+          <div className="empty:hidden lg:order-last lg:col-span-full">
+            <HelperCard notice={notice} steps={steps} rows={list} storeSlug={storeSlug} onGo={goTo} onHide={() => field.current?.rest()} />
+          </div>
+        )}
+        {!q.trim() && !only && !card && <GlassTabs label="Mostrar" value={tab} onSelect={pickTab} fill items={TABS.map((t) => ({ ...t, count: counts[t.key] }))} />}
       </div>
 
-      {shown.length ? (
+      <p aria-live="polite" className="sr-only">
+        {sayAloud(say.said, list, say.errors, say.notes, say.asking)}
+      </p>
+      {card && (
+        <SayCard
+          box={cardBox}
+          said={card}
+          rows={list}
+          errors={say.errors}
+          notes={say.notes}
+          rest={say.rest}
+          busy={say.busy}
+          onConfirm={() => {
+            field.current?.rest();
+            void say.confirm();
+          }}
+          onPick={say.pick}
+          onClose={() => {
+            say.drop();
+            field.current?.rest();
+          }}
+        />
+      )}
+      {say.said.kind === "unclear" && <Unclear now={say.asking} notes={say.notes} onCount={(id) => setOpen({ kind: "restock", id })} onAsk={() => void say.understand()} onCancel={say.cancel} />}
+
+      {card || (say.said.kind === "unclear" && !shown.length) ? null : shown.length ? (
         <ul className={cn(SURFACE, "divide-y divide-line px-3 sm:px-5")}>
           {shown.slice(0, limit).map((p, i) => (
             <Row key={p.id} piece={p} first={i < 6} busy={busy.has(p.id)} count={only} onSell={() => tapSell(p)} onRestock={() => setOpen({ kind: "restock", id: p.id })} onBack={() => void back(p)} />
@@ -133,33 +215,46 @@ export function PiecesList({ pieces, tab: first, search, toCount, notice, full, 
           {q.trim() ? `Nenhuma peça com “${q.trim()}”.` : tab === "venda" ? "Nenhuma peça à venda agora." : tab === "acabando" ? "Nenhuma peça na última unidade." : "Nenhuma peça vendida por inteiro."}
         </p>
       )}
-      {shown.length > limit && <MoreRows key={limit} onMore={() => setLimit((n) => n + STEP)} />}
+      {!card && shown.length > limit && <MoreRows key={limit} onMore={() => setLimit((n) => n + STEP)} />}
       {sheets}
     </>
   );
 }
 
+type SearchField = { /** esvazia, se ainda tiver este texto: a pessoa pode já estar escrevendo outra coisa */ clear: (text: string) => void; /** tira o foco do botão que sumiu, sem abrir o teclado */ rest: () => void };
 /** O campo responde na hora, e a lista filtra logo atrás: com 300 peças, uma letra não espera a outra */
-function SearchBox({ first, onSearch }: { first: string; onSearch: (text: string) => void }) {
+function SearchBox({ ref, first, onSearch, onEnter }: { ref: Ref<SearchField>; first: string; onSearch: (text: string) => void; onEnter: (text: string) => void }) {
   const [text, setText] = useState(first);
   const field = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const type = (v: string) => {
     setText(v);
     startTransition(() => onSearch(v));
   };
+  useImperativeHandle(ref, () => ({
+    clear: (was) => void (field.current?.value === was && type("")),
+    rest: () => box.current?.focus({ preventScroll: true }),
+  }));
   return (
-    <div role="search" className="relative">
+    <div ref={box} role="search" tabIndex={-1} className="relative outline-none">
       <Search className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-fg-3" aria-hidden />
       <input
         ref={field}
         type="search"
         value={text}
         onChange={(e) => type(e.target.value)}
-        placeholder="Buscar peça"
-        aria-label="Buscar peça"
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+          // o foco vai para o Confirmar: sem isto, o mesmo Enter tocaria nele
+          e.preventDefault();
+          if (!e.repeat) onEnter(text);
+        }}
+        placeholder="Buscar ou dizer: vendi a blusa M"
+        aria-label="Buscar peça ou dizer o que mudou"
+        maxLength={MAX_TEXT}
         autoComplete="off"
         enterKeyHint="search"
-        className="h-12 w-full rounded-full bg-card pl-11 pr-12 text-[16px] text-ink shadow-float outline-none placeholder:text-fg-3 focus:ring-[1.5px] focus:ring-ink [&::-webkit-search-cancel-button]:hidden"
+        className="h-12 w-full rounded-full bg-card pl-11 pr-12 text-[16px] text-ink shadow-float outline-none placeholder:text-fg-3 placeholder-shown:pr-4 focus:ring-[1.5px] focus:ring-ink [&::-webkit-search-cancel-button]:hidden"
       />
       {text && (
         <button type="button" onClick={() => (type(""), field.current?.focus())} aria-label="Limpar busca" className="absolute right-0.5 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full text-fg-2 hover:text-ink">
@@ -177,10 +272,6 @@ const Header = ({ children }: { children?: React.ReactNode }) => (
   </header>
 );
 
-const waitingPieces = (n: number) => (n === 1 ? "1 peça esperando você" : `${n} peças esperando você`);
-/** peças escolhidas em "Novas peças" que ainda não foram para a loja (ficam no aparelho) */
-const useWaiting = (storeSlug: string) => (useLocalStore(storeOf(storeSlug)) ? piecesWaiting(storeSlug) : 0);
-
 /** Loja sem peças: um começo só, que vira "Continuar" para quem parou no meio */
 function EmptyShelf({ storeSlug, asks }: { storeSlug: string; asks: boolean }) {
   const left = useWaiting(storeSlug);
@@ -189,7 +280,7 @@ function EmptyShelf({ storeSlug, asks }: { storeSlug: string; asks: boolean }) {
     ? { title: waitingPieces(left), text: "Falta completar e publicar.", href: NEW_HREF, label: "Continuar" }
     : read
       ? { title: read, text: "Falta conferir e colocar na loja.", href: "/painel/produtos/foto", label: "Continuar" }
-      : { title: "Coloque suas peças na loja", text: asks ? "Se quiser, mostre algumas. O cliente continua perguntando no WhatsApp." : "Escolha várias fotos de uma vez. Cada foto vira uma peça.", href: NEW_HREF, label: "Novas peças" };
+      : { title: "Coloque suas peças na loja", text: asks ? "Se quiser, mostre algumas. O cliente continua perguntando no WhatsApp." : "Escolha várias fotos de uma vez e confira cada peça antes de publicar.", href: NEW_HREF, label: "Novas peças" };
   return (
     <section className={cn(SURFACE, "grid justify-items-center gap-1.5 px-6 py-12 text-center")}>
       <span className="grid size-14 place-items-center rounded-full bg-sunken text-ink">
@@ -201,36 +292,6 @@ function EmptyShelf({ storeSlug, asks }: { storeSlug: string; asks: boolean }) {
         {!left && !read && <Plus />} {go.label}
       </Link>
     </section>
-  );
-}
-
-/** Um aviso só. O que ficou pela metade no aparelho (lista lida da foto, peças novas) passa na frente, menos do que trava a venda */
-function OneNotice({ notice, storeSlug }: { notice: Notice | null; storeSlug: string }) {
-  const waiting = waitingText(useLocalStore(listStore(storeSlug)));
-  const left = useWaiting(storeSlug);
-  const mine = waiting
-    ? { title: waiting, text: "Falta conferir e colocar na loja.", href: "/painel/produtos/foto" }
-    : left
-      ? { title: waitingPieces(left), text: "Falta completar e publicar.", href: NEW_HREF }
-      : null;
-  const n = notice?.key === "stuck" ? notice : (mine ?? notice);
-  if (!n) return null;
-  const inside = (
-    <>
-      <span className="grid min-w-0 flex-1 gap-0.5 leading-snug">
-        <b className="text-[15px] font-semibold text-ink [overflow-wrap:anywhere]">{n.title}</b>
-        <span className="text-[13px] text-fg-2">{n.text}</span>
-      </span>
-      {n.href && <ChevronRight className="size-[18px] shrink-0 text-fg-3" aria-hidden />}
-    </>
-  );
-  const box = cn(SURFACE, "flex min-h-14 items-center gap-3 px-5 py-3.5");
-  return n.href ? (
-    <Link href={n.href} className={cn(box, "transition-transform active:scale-[.99] motion-reduce:transition-none")}>
-      {inside}
-    </Link>
-  ) : (
-    <div className={box}>{inside}</div>
   );
 }
 

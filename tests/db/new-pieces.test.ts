@@ -103,6 +103,21 @@ describe("publicar", () => {
     expect([both.stock, (both.options as { axis: string }[]).map((g) => g.axis)]).toEqual([2, ["size", "color"]]);
     expect([only.stock, (only.options as { axis: string }[]).map((g) => g.axis)]).toEqual([5, ["color"]]);
   });
+  it("as outras fotos: só as nossas, com cor que a peça tem", async () => {
+    const photo = (n: number) => `/api/uploads/00000000-0000-4000-8000-00000000000${n}.webp`;
+    const [preto, rosa] = [{ id: "cor_preto", name: "Preto" }, { id: "cor_rosa", name: "Rosa" }];
+    const p = input({ colors: [preto, rosa], variants: [{ s: "tam_p", c: "cor_preto", q: 1 }, { s: "tam_p", c: "cor_rosa", q: 1 }], photos: [{ url: photo(2), c: "cor_rosa" }, { url: photo(3), c: "cor_verde" }, { url: "https://fora.exemplo/a.jpg" }, { url: PHOTO }, { url: photo(2) }] });
+    await publishPieces([p, input(), input({ photos: "x" as never })]);
+    expect((await products()).map((x) => x.photos)).toEqual([[{ url: photo(2), c: "cor_rosa" }, { url: photo(3) }], [], []]);
+    // a resposta se perdeu e a pessoa trocou a principal: vale a correção, sem repetir a peça
+    const fixed = { ...p, imageUrl: photo(2), photos: [{ url: PHOTO, c: "cor_preto" }] };
+    expect(await publishPieces([fixed])).toEqual({ saved: [p.key] });
+    expect((await products())[0]).toMatchObject({ imageUrl: photo(2), photos: [{ url: PHOTO, c: "cor_preto" }] });
+    expect(await products()).toHaveLength(3);
+    await db.product.updateMany({ where: { storeId: moda }, data: { createdAt: new Date(Date.now() - 2 * 3_600_000) } });
+    await publishPieces([p]);
+    expect((await products())[0]).toMatchObject({ imageUrl: photo(2) });
+  });
   it("limite do plano: entram as que cabem, e o texto diz quantas ficaram", async () => {
     max = 2;
     const list = [input(), input(), input()];

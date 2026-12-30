@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/auth";
 import { listReports, type ReportRow } from "@/lib/reports";
 import { reportReasonLabel } from "@/lib/report-reasons";
 import { relative } from "@/lib/format";
+import { cleanPhotos } from "@/lib/piece-photos";
 import { cn } from "@/lib/utils";
 import { ActionButton } from "@/components/admin/action-form";
 import { resolutionLabel, SHOP_STATUS, storeAppHref } from "@/components/admin/texts";
@@ -119,6 +120,8 @@ function ReportCard({ r }: { r: ReportRow }) {
   const review = r.review;
   const appHref = storeAppHref(r.store);
   const target = TARGET[r.target as keyof typeof TARGET] ?? TARGET.STORE;
+  // peça de roupa com várias fotos: a denúncia pode ser de qualquer uma
+  const shots = cleanPhotos(r.product?.photos, r.product?.imageUrl);
   return (
     <li className={cn("grid gap-3 rounded-[22px] bg-card p-5 shadow-float", !isOpen && "opacity-80")}>
       <div className="flex flex-wrap items-center gap-2 text-[13px]">
@@ -165,6 +168,15 @@ function ReportCard({ r }: { r: ReportRow }) {
               </Link>
             </p>
             {r.product?.description && <p className="mt-1 line-clamp-3 whitespace-pre-line break-words text-[13px] leading-relaxed text-fg-2">{r.product.description}</p>}
+            {shots.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {shots.map((s, i) => (
+                  <span key={s.url} className="relative block size-16 overflow-hidden rounded-2xl bg-sunken">
+                    <UploadedImage src={s.url} alt={`Outra foto ${i + 1}`} sizes="64px" className="object-cover" />
+                  </span>
+                ))}
+              </div>
+            )}
             <div className="mt-1.5 flex flex-wrap items-center gap-2 empty:hidden">
               {r.product && appHref && (
                 <Link href={`${appHref}?produto=${r.product.id}`} target="_blank" className="text-[13px] text-fg-2 underline underline-offset-2">

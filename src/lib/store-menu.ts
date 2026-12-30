@@ -1,3 +1,4 @@
+import { cleanPhotos, type PiecePhoto } from "@/lib/piece-photos";
 import { normalize } from "@/lib/utils";
 
 /** quantos destaques da loja aparecem na grade do topo do cardápio (3 linhas de 3 no celular) */
@@ -23,4 +24,10 @@ export function menuShelves<P extends ShelfProduct>(products: P[], sectionLabels
     highlightsLabel: clash ? "Destaques da loja" : "Destaques",
     top: top.length >= 2 ? top : [],
   };
+}
+
+/** As outras fotos da peça, para a ficha: só na loja de roupa, e só quando há */
+export function menuPhotos(kind: string, p: { imageUrl: string | null; photos: unknown }): { photos?: PiecePhoto[] } {
+  const photos = kind === "fashion" && p.imageUrl ? cleanPhotos(p.photos, p.imageUrl) : [];
+  return photos.length ? { photos } : {};
 }

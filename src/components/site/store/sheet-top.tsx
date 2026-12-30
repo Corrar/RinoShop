@@ -10,7 +10,10 @@ import { systemBar } from "@/components/theme/bar-color";
 import { PieceIcon } from "@/components/site/piece-art";
 import { UploadedImage } from "@/components/ui/uploaded-image";
 import { cn } from "@/lib/utils";
-import { fillsColumn, mixHex, photoTop } from "./photo-color";
+import { photoToShow } from "@/lib/piece-photos";
+import { axisOf } from "@/lib/variant-bag";
+import { TALL, fillsColumn, mixHex, onPhoto, photoIn, photoTop } from "./photo-color";
+import { PhotoStrip, StripArrows, StripDots, useStrip } from "./photo-strip";
 import { storeTag } from "./store-tag";
 import { splitUnit } from "./unit-path";
 import type { MenuProduct } from "./types";
@@ -24,22 +27,8 @@ const SHADE = 0.32;
 /** quanto da cor da loja o alto da arte (item sem foto) tem, em média */
 const ART_TOP = 0.36;
 
-/** computador: a foto vai até um pouco mais alta que larga; coluna mais alta que isso, o pé dela se desfaz */
-const TALL =
-  "sm:h-[min(100%,120cqw)]! sm:[mask-image:linear-gradient(to_bottom,#000_calc(100%-90px),transparent)]";
-
-/** a foto que está à vista (não a borrada do computador) */
-const photoIn = (box: HTMLElement | null) => [...(box?.querySelectorAll("img") ?? [])].find((i) => i.clientWidth > 0 && i.alt);
-
-/** Chama `read` agora e quando uma foto dentro da caixa carregar ("load" não sobe pela árvore: ouve na descida) */
-function onPhoto(box: HTMLElement | null, read: () => void) {
-  read();
-  box?.addEventListener("load", read, true);
-  return () => box?.removeEventListener("load", read, true);
-}
-
-/** Foto do item (ou a arte do app sobre a cor da loja), com a etiqueta da loja no pé */
-export function SheetHero({ product: p, artRef, pillRef }: { product: MenuProduct; artRef: RefObject<HTMLDivElement | null>; pillRef: RefObject<HTMLButtonElement | null> }) {
+/** Foto do item (ou a arte do app sobre a cor da loja), com a etiqueta da loja no pé. Peça com várias fotos: passam com o dedo */
+export function SheetHero({ product: p, color = null, artRef, pillRef }: { product: MenuProduct; /** roupa: a cor escolhida leva à foto dela */ color?: string | null; artRef: RefObject<HTMLDivElement | null>; pillRef: RefObject<HTMLButtonElement | null> }) {
   const { store } = useStorePage();
   const fashion = store.kind === "fashion";
   // só depois de carregar dá para saber: foto clara não leva sombra em cima; foto em pé aparece inteira no computador
@@ -52,6 +41,10 @@ export function SheetHero({ product: p, artRef, pillRef }: { product: MenuProduc
       }),
     [artRef],
   );
+  const extras = (p.imageUrl && p.photos) || [];
+  const colors = axisOf(p.options, "color")?.choices.map((c) => c.id) ?? [];
+  const strip = useStrip(extras.length + 1, artRef, color, (id, at) => photoToShow(extras, id, colors, at));
+  const many = extras.length > 0;
   const art = (
     <span
       role="img"
@@ -78,7 +71,9 @@ export function SheetHero({ product: p, artRef, pillRef }: { product: MenuProduc
     >
       {/* o pé da foto passa por baixo dos cantos da folha */}
       <div ref={artRef} className="@container absolute inset-x-0 -bottom-7 top-0 overflow-hidden bg-sunken sm:bottom-0">
-        {p.imageUrl ? (
+        {p.imageUrl && many ? (
+          <PhotoStrip strip={strip} urls={[p.imageUrl, ...extras.map((x) => x.url)]} name={p.name} art={art} />
+        ) : p.imageUrl ? (
           <>
             {/* no computador a coluna é em pé: a foto enche o alto dela e se desfaz nela mesma, borrada; a foto em pé aparece inteira */}
             <UploadedImage src={p.imageUrl} alt="" sizes="(max-width: 639px) 1px, 240px" className="scale-125 object-cover opacity-80 blur-2xl max-sm:hidden" fallback={null} />
@@ -91,12 +86,21 @@ export function SheetHero({ product: p, artRef, pillRef }: { product: MenuProduc
           <span
             aria-hidden
             // foto clara: a sombra só cobre a faixa do relógio, quando a página passa por baixo dela
-            className={cn("absolute inset-x-0 top-0 sm:hidden", look.light ? "h-[calc(var(--safe-top)*1.5)]" : "h-[calc(var(--safe-top)+84px)]")}
+            className={cn("absolute inset-x-0 top-0 sm:hidden", many && "pointer-events-none", look.light ? "h-[calc(var(--safe-top)*1.5)]" : "h-[calc(var(--safe-top)+84px)]")}
             style={{ backgroundImage: `linear-gradient(to bottom, rgb(0 0 0 / ${SHADE}), transparent)` }}
           />
         )}
       </div>
-      <StorePill pillRef={pillRef} className="absolute bottom-4 left-4 max-w-[calc(100%-32px)] sm:bottom-5 sm:left-5 sm:max-w-[calc(100%-40px)] sm:max-md:left-3 sm:max-md:max-w-[calc(100%-24px)]" />
+      {many && <StripArrows {...strip} />}
+      {many ? (
+        // os pontinhos ficam sempre acima da etiqueta, que cresce quando o texto dela não cabe numa linha
+        <div className="pointer-events-none absolute inset-x-4 bottom-4 grid grid-cols-[minmax(0,1fr)] gap-2.5 sm:inset-x-5 sm:bottom-5 sm:max-md:inset-x-3">
+          <StripDots {...strip} />
+          <StorePill pillRef={pillRef} className="pointer-events-auto max-w-full justify-self-start" />
+        </div>
+      ) : (
+        <StorePill pillRef={pillRef} className="absolute bottom-4 left-4 max-w-[calc(100%-32px)] sm:bottom-5 sm:left-5 sm:max-w-[calc(100%-40px)] sm:max-md:left-3 sm:max-md:max-w-[calc(100%-24px)]" />
+      )}
     </div>
   );
 }

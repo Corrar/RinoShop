@@ -260,7 +260,10 @@ export default async function PrivacyPage() {
               da equipe decide.
             </li>
             <li>
-              Ferramentas do painel do lojista: a leitura de fotos de cardápio ou produtos para cadastrar itens, a leitura da
+              Ferramentas do painel do lojista: a leitura de fotos de cardápio ou produtos para cadastrar itens, a leitura das
+              fotos de peças novas (junto com os nomes das seções), a frase escrita na busca de Peças, só quando o app não entende
+              sozinho (junto com nome, seção, tamanhos, cores, preço e quantidade das peças; antes de mandar, o app tira da frase
+              o que parece nome ou telefone de cliente), a leitura da
               arte ou da frase que a loja manda para preencher uma promoção (junto com os nomes das seções e dos itens dela), o
               enquadramento automático de logo, capa e banner, a conferência do ramo digitado no cadastro da empresa, a
               conferência do jeito de cobrar dos itens (nome, descrição, preço, opções e perguntas do item) e o assistente do

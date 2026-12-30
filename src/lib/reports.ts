@@ -159,7 +159,7 @@ export async function listReports() {
     store: {
       select: { id: true, name: true, slug: true, status: true, ownerId: true, owner: { select: { active: true } }, category: { select: { active: true } } },
     },
-    product: { select: { id: true, name: true, description: true, imageUrl: true, section: true } },
+    product: { select: { id: true, name: true, description: true, imageUrl: true, photos: true, section: true } },
     review: { select: { id: true, rating: true, comment: true, photoUrl: true, hiddenAt: true, createdAt: true, user: { select: { name: true, email: true } } } },
   } as const;
   const [open, resolved] = await Promise.all([

@@ -467,7 +467,7 @@ async function undoOne(tx: Tx, storeId: string, u: Undo, cur: Row | undefined): 
     data: u.products.map(({ updatedAt: _updatedAt, ...p }) => {
       void _updatedAt;
       const json = (v: unknown) => v as Prisma.InputJsonValue;
-      return { ...p, storeId, available: p.available && !over.has(addonKey(asChoice(p).name)), createdAt: new Date(p.createdAt), questions: json(p.questions), options: json(p.options), comboItems: json(p.comboItems), build: p.build == null ? Prisma.DbNull : json(p.build), measure: p.measure == null ? Prisma.DbNull : json(p.measure), saleHours: p.saleHours == null ? Prisma.DbNull : json(p.saleHours), course: p.course == null ? Prisma.DbNull : json(p.course) };
+      return { ...p, storeId, available: p.available && !over.has(addonKey(asChoice(p).name)), createdAt: new Date(p.createdAt), photos: json(p.photos ?? []), questions: json(p.questions), options: json(p.options), comboItems: json(p.comboItems), build: p.build == null ? Prisma.DbNull : json(p.build), measure: p.measure == null ? Prisma.DbNull : json(p.measure), saleHours: p.saleHours == null ? Prisma.DbNull : json(p.saleHours), course: p.course == null ? Prisma.DbNull : json(p.course) };
     }),
   });
   if (u.orders.length)

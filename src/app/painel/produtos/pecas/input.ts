@@ -1,3 +1,5 @@
+import type { PiecePhoto } from "@/lib/piece-photos";
+
 /** O que a tela "Novas peças" manda para o servidor, e o que volta. */
 export const MAX_PIECES = 30;
 
@@ -6,6 +8,8 @@ export type PieceInput = {
   key: string;
   name: string;
   imageUrl: string;
+  /** as outras fotos; `c` = id de uma das cores da peça */
+  photos?: PiecePhoto[];
   section: string;
   price: number;
   promo: number | null;

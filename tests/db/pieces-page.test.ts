@@ -10,6 +10,13 @@ vi.mock("@/lib/auth", () => ({ requireMerchant: async () => me }));
 vi.mock("@/lib/app-mode-server", () => ({ isAndroidApp: async () => false }));
 vi.mock("@/lib/billing", () => ({ getStoreLimits: async () => ({ maxProducts: max, maxCoupons: null }) }));
 vi.mock("@/lib/public-cache", () => ({ revalidatePath: () => {} }));
+const reading = vi.hoisted(() => ({ on: true }));
+vi.mock("@/lib/product-photo/enabled", () => ({ productPhotoEnabled: () => reading.on }));
+const facts = vi.hoisted(() => ({ load: null as null | (() => Promise<never>) }));
+vi.mock("@/lib/piece-agent/facts-server", async (original) => {
+  const real = await original<typeof import("@/lib/piece-agent/facts-server")>();
+  return { ...real, loadFacts: (...a: Parameters<typeof real.loadFacts>) => (facts.load ? facts.load() : real.loadFacts(...a)) };
+});
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
   useRouter: () => ({ push: () => {}, refresh: () => {} }),
@@ -46,8 +53,11 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   await db.product.deleteMany({ where: { storeId } });
+  await db.storeDeal.deleteMany({ where: { storeId } });
   max = null;
-  await as("moda");
+  reading.on = true;
+  facts.load = null;
+  await as("moda", { pieceAgent: {} });
 });
 afterAll(async () => {
   await db.store.deleteMany({ where: { ownerId } });
@@ -100,6 +110,56 @@ describe("lista de peças", () => {
     expect(t).not.toMatch(/sem foto/);
     // a foto que falta se põe na própria linha
     expect(t).toContain("|Pôr foto|");
+  });
+  it("a sugestão sai dos números da loja: cliente esperando a peça esgotada", async () => {
+    const id = await piece("Vestido Floral", [v("p", 0), v("m", 0)], { stock: 0, available: false });
+    await piece("Bolsa", null, { stock: 2 });
+    await db.stockAlert.create({ data: { productId: id, endpoint: "https://aviso.teste/1", p256dh: "chave-falsa", auth: "chave-falsa" } });
+    const html = await list();
+    expect(text(html)).toContain("|1 cliente pediu para avisar quando voltar.|Repor|");
+    expect(html.match(/aria-label="Agora não"/g)).toHaveLength(1);
+  });
+  it("parada há muito tempo: um botão para baixar o preço", async () => {
+    await piece("Bolsa", null, { stock: 2, createdAt: new Date(Date.now() - 90 * 86_400_000) });
+    expect(text(await list())).toContain("|Baixar o preço|");
+  });
+  it("parada que já está numa promoção do dia não entra na folha de baixar o preço", async () => {
+    const createdAt = new Date(Date.now() - 90 * 86_400_000);
+    await piece("Bolsa", null, { stock: 2, createdAt, section: "Bolsas" });
+    await piece("Vestido Floral", null, { stock: 2, createdAt });
+    await db.storeDeal.create({ data: { storeId, title: "Vestidos 30% off", days: [0, 1, 2, 3, 4, 5, 6], discountType: "PERCENT", discountValue: 30, sections: ["Vestidos"] } });
+    expect(text(await list())).toContain("Baixar o preço de 1 peça?");
+  });
+  it("cliente esperando a peça sob encomenda: o cartão não manda repor", async () => {
+    const id = await piece("Vestido sob medida", null, { stock: null, available: false, leadTimeDays: 7 });
+    await db.stockAlert.create({ data: { productId: id, endpoint: "https://aviso.teste/2", p256dh: "chave-falsa", auth: "chave-falsa" } });
+    expect(text(await list())).not.toMatch(/quando voltar\.\|Repor\|/);
+  });
+  it("Entender só aparece com a leitura ligada e a loja que pode usar", async () => {
+    await piece("Blusa preta", null, { stock: 2 });
+    await piece("Bolsa preta", null, { stock: 2 });
+    const ask = { q: "vendi a pretinha M" };
+    expect(text(await list(ask))).toContain("|Entender|");
+    reading.on = false;
+    expect(text(await list(ask))).not.toContain("|Entender|");
+    reading.on = true;
+    await as("moda", { status: "SUSPENDED" });
+    expect(text(await list(ask))).not.toContain("|Entender|");
+    await as("moda", { status: "ACTIVE" });
+  });
+  it("os fatos falharam ou demoram: a lista abre sem a sugestão", async () => {
+    await piece("Bolsa", null, { stock: 2, createdAt: new Date(Date.now() - 90 * 86_400_000) });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    facts.load = () => Promise.reject(new Error("banco fora"));
+    const t = text(await list());
+    expect(t).toContain("|Bolsa|");
+    expect(t).not.toContain("Baixar o preço");
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+    facts.load = () => new Promise(() => {});
+    const from = Date.now();
+    expect(text(await list())).toContain("|Bolsa|");
+    expect(Date.now() - from).toBeLessThan(4_000);
   });
   it("loja sem peças: um começo, com uma ação", async () => {
     const html = await list();

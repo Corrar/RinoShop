@@ -109,14 +109,51 @@ export const countTabs = (list: readonly PieceRow[]): Record<PieceTab, number> =
   vendidas: list.filter((p) => inTab(p, "vendidas")).length,
 });
 
+/** Os jeitos de dizer um tamanho, sem acento: "4 anos" e "4"; "39/40", "39" e "40" */
+export function sizeNames(name: string): string[] {
+  const full = normalize(name);
+  const bare = full.replace(/ (anos?|mes(es)?)$/, "");
+  const both = /^([a-z0-9]{1,4})\s*[/-]\s*([a-z0-9]{1,4})(?:\s+(?:anos?|mes(?:es)?))?$/i.exec(name.trim());
+  return [...new Set([full, bare, ...(both ? [normalize(both[1]), normalize(both[2])] : [])])].filter(Boolean);
+}
+/** Os tamanhos que dá para vender hoje. Peça que não conta por tamanho mostra os que tem cadastrados */
+const sizesNow = (p: PieceRow) => p.sizes.filter((s) => p.kind !== "grid" || p.v.some((v) => v.s === s.id && v.q > 0));
+/** "4 anos" acha a peça de tamanho "4 anos" e a de tamanho "4", mas não a de "4 meses" */
+const saysSize = (said: string, name: string) => sizeNames(name).includes(said) || normalize(name) === said.replace(/ anos?$/, "");
+
+/** "vestido m": os vestidos que têm M. null = ninguém casa como tamanho, e vale a busca comum */
+function withSize(list: readonly PieceRow[], words: readonly string[], has: (p: PieceRow, w: string) => boolean): PieceRow[] | null {
+  const names = new Set(list.flatMap((p) => p.sizes.flatMap((s) => sizeNames(s.name))));
+  const [said, rest]: [string[], string[]] = [[], []];
+  for (let i = 0; i < words.length; ) {
+    // o nome mais comprido primeiro: "4 anos" antes de "4"
+    let n = Math.min(4, words.length - i);
+    while (n > 0 && !names.has(words.slice(i, i + n).join(" "))) n--;
+    if (n) said.push(words.slice(i, i + n).join(" "));
+    else rest.push(words[i]);
+    i += n || 1;
+  }
+  if (!said.length) return null;
+  // uma letra só pode ser o começo de "macacão": mostra o que tem o tamanho sem esconder nenhum nome
+  const fits = (p: PieceRow) => sizesNow(p).some((s) => said.some((x) => saysSize(x, s.name)));
+  if (words.length === 1 && said[0].length === 1) return list.filter((p) => has(p, said[0]) || fits(p));
+  // "vestido tamanho m", "conjunto 4 anos" na loja que escreve só "4"
+  const kinds = rest.filter((w) => !/^(tamanho|tam|numero|n|anos?)$/.test(w));
+  const bySize = list.filter((p) => kinds.every((w) => has(p, w)) && fits(p));
+  if (!bySize.length) return null;
+  // "Conjunto 2 peças" continua aparecendo em "conjunto 2"; "plus size" também é seção e etiqueta
+  const inName = (p: PieceRow) => words.every((w) => normalize(p.name).split(" ").includes(w));
+  const inText = (p: PieceRow) => said.every((x) => /[a-z]{4}/.test(x)) && words.every((w) => has(p, w));
+  return list.filter((p) => inName(p) || inText(p) || bySize.includes(p));
+}
+
 /** Procurando, vale a loja inteira: a pessoa não sabe em que aba a peça está */
 export function filterPieces(list: readonly PieceRow[], tab: PieceTab, q: string): PieceRow[] {
   const words = normalize(q).split(/\s+/).filter(Boolean);
   if (!words.length) return list.filter((p) => inTab(p, tab));
-  const found = list.filter((p) => {
-    const text = normalize(`${p.name} ${p.section} ${p.tags} ${p.colors.map((c) => c.name).join(" ")}`);
-    return words.every((w) => text.includes(w));
-  });
+  const texts = new Map(list.map((p) => [p, normalize(`${p.name} ${p.section} ${p.tags} ${p.colors.map((c) => c.name).join(" ")}`)]));
+  const has = (p: PieceRow, w: string) => texts.get(p)!.includes(w);
+  const found = withSize(list, words, has) ?? list.filter((p) => words.every((w) => has(p, w)));
   // "saia": as saias antes do short que mora em "Saias e shorts"
   const inName = (p: PieceRow) => words.every((w) => normalize(p.name).includes(w));
   return [...found.filter(inName), ...found.filter((p) => !inName(p))];

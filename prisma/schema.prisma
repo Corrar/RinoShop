@@ -153,6 +153,8 @@ model Store {
   booking                Json        @default("{}")
   /// limites das aulas marcadas e chaves do piloto automático da escola (parseLessonRules, em lib/lesson-rules.ts)
   lessonRules            Json        @default("{}")
+  /// ajudante das peças (roupa): { auto: { on, pct }, last: { at, items: [{ id, promo }] }, kept: [ids] } (lib/piece-agent/auto.ts)
+  pieceAgent             Json        @default("{}")
   /// segredo do link da agenda (.ics) que o lojista assina no Google Agenda; null = desativado
   calendarToken          String?     @unique
   /// segredo do QR code de avaliação que fica no balcão (só quem esteve na loja vê); trocar invalida os cartazes antigos
@@ -234,6 +236,7 @@ model Store {
   addonGroups          AddonGroup[]
   coupons              Coupon[]
   deals                StoreDeal[]
+  pieceMoves           PieceMove[]
   googleCalendar       StoreGoogleCalendar?
   whatsappApi          StoreWhatsApp?
   whatsappContacts     WhatsAppContact[]
@@ -356,6 +359,8 @@ model Product {
   price                Int // centavos
   promoPrice           Int? // centavos
   imageUrl             String?
+  /// roupa: as outras fotos da peça [{ url, c? }], até 5; c = id da cor que a foto mostra (lib/piece-photos.ts)
+  photos               Json     @default("[]")
   section              String   @default("Destaques") // seção no cardápio/catálogo
   tags                 String   @default("")
   available            Boolean  @default(true)
@@ -409,6 +414,7 @@ model Product {
   enrollments    Enrollment[]
   /// roupa: quantidade por tamanho e cor. Com linhas aqui, `stock` é a soma delas (lib/variants-server.ts)
   variants       ProductVariant[]
+  pieceMoves     PieceMove[]
 
   @@index([storeId])
 }
@@ -426,6 +432,26 @@ model ProductVariant {
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@unique([productId, sizeId, colorId])
+}
+
+/// Roupa: o que saiu no balcão e o que chegou, para o ajudante saber o que gira. A venda pelo app sai dos pedidos
+model PieceMove {
+  id        String   @id @default(cuid())
+  storeId   String
+  productId String
+  sizeId    String   @default("")
+  colorId   String   @default("")
+  /// sempre positivo; quem diz o lado é `kind`
+  qty       Int
+  /// COUNTER (vendida no balcão) | RESTOCK (chegou)
+  kind      String
+  createdAt DateTime @default(now())
+
+  store   Store   @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, createdAt])
+  @@index([productId])
 }
 
 /// grupo de adicionais da loja, usado em vários itens. Cada item ligado guarda uma cópia em Product.options, com

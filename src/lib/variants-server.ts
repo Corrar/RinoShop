@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { db } from "./db";
-import { retryLockConflict } from "./lock-retry";
+import { isTooBusy, retryLockConflict } from "./lock-retry";
 import { refreshProductPages } from "./product-availability";
 import { giveBackRateLimit, rateLimit } from "./rate-limit";
 import { alertBackInStockLater } from "./stock-alert";
@@ -38,14 +38,14 @@ export async function loadVariants(productIds: readonly string[], client: Tx = d
   return out;
 }
 
-type Locked = { id: string; name: string; options: unknown; stock: number | null };
+type Locked = { id: string; name: string; options: unknown; stock: number | null; available: boolean };
 /**
  * Trava as peças na ordem do id. `storeId` ausente = já conferido por quem chamou. O cancelamento, que devolve variações e
  * estoque comum em dois passos, trava todas de uma vez antes: assim não cruza com um pedido entrando
  */
 export async function lockPieces(tx: Tx, ids: readonly string[], storeId?: string): Promise<Locked[]> {
   const rows = await tx.$queryRaw<(Locked & { storeId: string })[]>`
-    SELECT "id", "name", "options", "stock", "storeId" FROM "Product" WHERE "id" = ANY(${[...new Set(ids)]}::text[]) ORDER BY "id" COLLATE "C" FOR UPDATE`;
+    SELECT "id", "name", "options", "stock", "available", "storeId" FROM "Product" WHERE "id" = ANY(${[...new Set(ids)]}::text[]) ORDER BY "id" COLLATE "C" FOR UPDATE`;
   return storeId === undefined ? rows : rows.filter((r) => r.storeId === storeId);
 }
 
@@ -175,13 +175,15 @@ export async function setVariants(tx: Tx, productId: string, variants: readonly 
 
 /* ------------------------------ balcão ------------------------------ */
 
-type Shop = { id: string; slug: string };
+/** Tempo para esperar uma importação que está com a loja travada (o mesmo de STORE_TX, lib/addons-server.ts) */
+const WAIT = { timeout: 20_000, maxWait: 10_000 } as const;
+export type Shop = { id: string; slug: string };
 /** `left` = quantas sobraram desta variação; `stock` e `variants` = a peça agora, para a tela se atualizar */
 export type CounterDone = { ok: true; left: number; stock: number; variants: Variant[] };
 export type CounterRefused = {
   ok: false;
-  /** GONE: outro levou antes; CHOOSE: falta dizer o tamanho; NO_QTY: a peça não tem quantidade informada */
-  code: "NOT_FOUND" | "CHOOSE" | "NO_QTY" | "GONE" | "INVALID";
+  /** GONE: outro levou antes; CHOOSE: falta dizer o tamanho; NO_QTY: a peça não tem quantidade informada; BUSY: a loja está sendo gravada */
+  code: "NOT_FOUND" | "CHOOSE" | "NO_QTY" | "GONE" | "INVALID" | "BUSY";
   message: string;
   stock?: number | null;
   variants?: Variant[];
@@ -189,41 +191,78 @@ export type CounterRefused = {
 
 const refuse = (code: CounterRefused["code"], message: string, now?: { stock: number | null; variants: Variant[] }): CounterRefused => ({ ok: false, code, message, ...now });
 const NOT_FOUND = refuse("NOT_FOUND", "Peça não encontrada. Atualize a página.");
+const BUSY = refuse("BUSY", "A loja está sendo atualizada. Tente de novo em instantes.");
 const okQty = (qty: number) => Number.isInteger(qty) && qty > 0 && qty <= MAX_VARIANT_QTY;
+/** o mesmo limite do campo "Quantidade" da peça */
+const MAX_STOCK = 99_999;
 
-async function counterMove(store: Shop, productId: string, key: VariantKey | null, qty: number, sell: boolean): Promise<{ result: CounterDone | CounterRefused; back: boolean }> {
-  const no = (result: CounterRefused) => ({ result, back: false });
+/**
+ * O que girou (PieceMove). COUNTER = vendida no balcão; RESTOCK = chegou. `id` é o da linha: o recibo do "Desfazer" aponta para
+ * ela. `once` = o id veio da chave do pedido: se a linha já existe, a primeira vez chegou e nada é feito de novo
+ */
+export type UnitMove = { kind: "COUNTER" | "RESTOCK"; id: string; undo?: boolean; once?: boolean };
+export type Moved = { result: CounterDone | CounterRefused; /** voltou à venda: avisar quem esperava */ back: boolean; /** o id que a linha ficou tendo */ row: string };
+/** A linha da peça que estava fora da loja leva esta marca no id: ao desfazer, ela continua fora */
+const HIDDEN = "-fora";
+
+/**
+ * Baixa ou soma unidades, dentro da transação de quem chama, e guarda (ou, no desfazer, apaga) a linha do que girou. Desfazer
+ * uma reposição de que já saiu peça tira só o que ainda tem: nunca fica negativo. Não muda nada quando recusa.
+ */
+export async function moveUnitsIn(tx: Tx, store: Shop, productId: string, key: VariantKey | null, qty: number, { kind, id, undo = false, once = false }: UnitMove): Promise<Moved> {
+  const no = (result: CounterRefused): Moved => ({ result, back: false, row: id });
   if (typeof productId !== "string" || !okQty(qty) || (key && (typeof key.s !== "string" || typeof key.c !== "string"))) return no(refuse("INVALID", "Não deu para ler a quantidade. Atualize a página."));
-  return retryLockConflict(() =>
-    db.$transaction(async (tx) => {
-      const [piece] = await lockPieces(tx, [productId], store.id);
-      if (!piece) return no(NOT_FOUND);
-      const read = async () => (await loadVariants([productId], tx)).get(productId) ?? [];
-      const variants = await read();
-      const now = { stock: piece.stock, variants };
-      let done: number;
-      if (variants.length) {
-        if (!key || !variants.some((v) => sameVariant(v, key))) return no(refuse("CHOOSE", key ? "Este tamanho não existe mais na peça. Escolha outro." : "Escolha o tamanho.", now));
-        done = sell ? await takeOne(tx, productId, key, qty) : await giveOne(tx, productId, key, qty);
-        if (done) await refreshSum(tx, productId, !sell);
-      } else {
-        // tamanho único: só Product.stock
-        if (piece.stock === null) return no(refuse("NO_QTY", "Informe a quantidade desta peça para usar o Vendi.", now));
-        if (key) return no(refuse("CHOOSE", "Esta peça não tem mais quantidade por tamanho. Atualize a página.", now));
-        done = sell
-          ? await tx.$executeRaw`UPDATE "Product" SET "stock" = "stock" - ${qty}, "available" = "available" AND ("stock" - ${qty}) > 0, "updatedAt" = now() WHERE "id" = ${productId} AND "stock" >= ${qty}`
-          : await tx.$executeRaw`UPDATE "Product" SET "available" = CASE WHEN "stock" <= 0 THEN true ELSE "available" END, "stock" = "stock" + ${qty}, "updatedAt" = now() WHERE "id" = ${productId}`;
-      }
-      if (!done) {
-        const left = key ? qtyOf(variants, key) : piece.stock ?? 0;
-        const what = key ? `${piece.name} (${variantText(piece.options, key)})` : piece.name;
-        return no(refuse("GONE", left > 0 ? `Só ${left === 1 ? "resta 1 unidade" : `restam ${left} unidades`} de ${what}.` : `${what} acabou: outro pedido levou antes.`, now));
-      }
-      const after = variants.length ? await read() : [];
-      const stock = variants.length ? totalOf(after) : piece.stock! + (sell ? -qty : qty);
-      return { result: { ok: true as const, left: key ? qtyOf(after, key) : stock, stock, variants: after }, back: !sell && (piece.stock ?? 0) <= 0 };
-    }),
-  );
+  // a linha guardada aponta para a loja: a trava dela vem antes da peça, na ordem do pedido e do Repor, senão um trava o outro
+  await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${store.id} FOR KEY SHARE`;
+  const [piece] = await lockPieces(tx, [productId], store.id);
+  if (!piece) return no(NOT_FOUND);
+  const read = async () => (await loadVariants([productId], tx)).get(productId) ?? [];
+  const variants = await read();
+  const now = { stock: piece.stock, variants };
+  if (once) {
+    // com a peça travada: das duas que chegam juntas, a segunda já vê a linha da primeira
+    const done = await tx.pieceMove.findFirst({ where: { id: { in: [id, id + HIDDEN] }, storeId: store.id, productId } });
+    if (done && done.qty !== qty) return no(refuse("INVALID", `A mudança em ${piece.name} já foi salva com outra quantidade. Confira a peça.`, now));
+    if (done) return { result: { ok: true, left: key ? qtyOf(variants, key) : (piece.stock ?? 0), stock: piece.stock ?? 0, variants }, back: false, row: done.id };
+  }
+  const sell = (kind === "COUNTER") !== undo;
+  if (variants.length) {
+    if (!key || !variants.some((v) => sameVariant(v, key))) return no(refuse("CHOOSE", key ? "Este tamanho não existe mais na peça. Escolha outro." : "Escolha o tamanho.", now));
+  } else {
+    // tamanho único: só Product.stock
+    if (piece.stock === null) return no(refuse("NO_QTY", sell || undo ? "Informe a quantidade desta peça para usar o Vendi." : "Esta peça ainda não tem quantidade. Use o Repor para informar.", now));
+    if (key) return no(refuse("CHOOSE", "Esta peça não tem mais quantidade por tamanho. Atualize a página.", now));
+  }
+  const has = key ? qtyOf(variants, key) : piece.stock!;
+  const what = key ? `${piece.name} (${variantText(piece.options, key)})` : piece.name;
+  const n = undo && kind === "RESTOCK" ? Math.min(qty, Math.max(0, has)) : qty;
+  if (sell && has < n) return no(refuse("GONE", has > 0 ? `Só ${has === 1 ? "resta 1 unidade" : `restam ${has} unidades`} de ${what}.` : `${what} acabou: outro pedido levou antes.`, now));
+  if (!sell && !undo && has + n > (key ? MAX_VARIANT_QTY : MAX_STOCK)) return no(refuse("INVALID", `${what} passaria do limite de ${key ? MAX_VARIANT_QTY : MAX_STOCK} unidades.`, now));
+  // desfazer a venda da última só volta à venda se ela estava
+  const on = !sell && !(undo && id.endsWith(HIDDEN));
+  if (n && key) {
+    await (sell ? takeOne(tx, productId, key, n) : giveOne(tx, productId, key, n));
+    await refreshSum(tx, productId, on);
+  } else if (n)
+    await (sell
+      ? tx.$executeRaw`UPDATE "Product" SET "stock" = "stock" - ${n}, "available" = "available" AND ("stock" - ${n}) > 0, "updatedAt" = now() WHERE "id" = ${productId}`
+      : tx.$executeRaw`UPDATE "Product" SET "available" = CASE WHEN ${on} AND "stock" <= 0 THEN true ELSE "available" END, "stock" = "stock" + ${n}, "updatedAt" = now() WHERE "id" = ${productId}`);
+  const row = undo || piece.available ? id : id + HIDDEN;
+  if (undo) await tx.pieceMove.deleteMany({ where: { id, storeId: store.id, productId } });
+  else await tx.pieceMove.create({ data: { id: row, storeId: store.id, productId, sizeId: key?.s ?? "", colorId: key?.c ?? "", qty, kind } });
+  const after = variants.length ? await read() : [];
+  const stock = variants.length ? totalOf(after) : piece.stock! + (sell ? -n : n);
+  return { result: { ok: true, left: key ? qtyOf(after, key) : stock, stock, variants: after }, back: on && (piece.stock ?? 0) <= 0, row };
+}
+
+/** O mesmo, numa transação própria. Não atualiza as telas nem avisa ninguém: quem chama faz isso uma vez no fim */
+export async function moveUnits(store: Shop, productId: string, key: VariantKey | null, qty: number, move: UnitMove): Promise<Moved> {
+  try {
+    return await retryLockConflict(() => db.$transaction((tx) => moveUnitsIn(tx, store, productId, key, qty, move), WAIT));
+  } catch (e) {
+    if (isTooBusy(e)) return { result: BUSY, back: false, row: move.id };
+    throw e;
+  }
 }
 
 /** O "Desfazer" vale por uma hora, e uma vez por venda: tocar duas vezes não cria uma peça que não existe */
@@ -236,8 +275,8 @@ function saleSeal(store: Shop, productId: string, key: VariantKey | null, qty: n
   const secret = createHash("sha256").update(`balcao:${process.env.AUTH_SECRET ?? ""}`).digest();
   return createHmac("sha256", secret).update(JSON.stringify([store.id, productId, key && [key.s, key.c], qty, id, until])).digest("base64url");
 }
-function newSale(...of: [Shop, string, VariantKey | null, number]): string {
-  const [id, until] = [randomUUID(), String(Date.now() + UNDO_S * 1000)];
+function newSale(id: string, ...of: [Shop, string, VariantKey | null, number]): string {
+  const until = String(Date.now() + UNDO_S * 1000);
   return `${id}.${until}.${saleSeal(...of, id, until)}`;
 }
 /** O id da venda, ou null se o recibo não é desta venda ou venceu */
@@ -250,13 +289,13 @@ function saleId(sale: unknown, ...of: [Shop, string, VariantKey | null, number])
 
 /**
  * "Vendi": baixa a peça vendida no balcão, com a mesma trava do pedido. Não cria pedido. `key` null = peça de tamanho
- * único (só Product.stock). `sale` identifica esta venda para o "Desfazer". Quem chama confere o dono ou a equipe.
+ * único (só Product.stock). `sale`, com o id da linha guardada, identifica esta venda para o "Desfazer". Quem chama confere o dono ou a equipe.
  */
 export async function sellAtCounter(store: Shop, productId: string, key: VariantKey | null, qty = 1): Promise<(CounterDone & { sale: string }) | CounterRefused> {
-  const { result } = await counterMove(store, productId, key, qty, true);
+  const { result, row } = await moveUnits(store, productId, key, qty, { kind: "COUNTER", id: randomUUID() });
   // recusado porque outro levou: as outras telas também precisam do número novo
   if (result.ok || result.code === "GONE") refreshProductPages(store.slug);
-  return result.ok ? { ...result, sale: newSale(store, productId, key, qty) } : result;
+  return result.ok ? { ...result, sale: newSale(row, store, productId, key, qty) } : result;
 }
 
 export async function undoCounterSale(store: Shop, productId: string, key: VariantKey | null, sale: string, qty = 1): Promise<CounterDone | CounterRefused> {
@@ -269,9 +308,9 @@ export async function undoCounterSale(store: Shop, productId: string, key: Varia
     const variants = (await loadVariants([productId])).get(productId) ?? [];
     return { ok: true, left: key ? qtyOf(variants, key) : (p.stock ?? 0), stock: p.stock ?? 0, variants };
   }
-  let move: Awaited<ReturnType<typeof counterMove>>;
+  let move: Moved;
   try {
-    move = await counterMove(store, productId, key, qty, false);
+    move = await moveUnits(store, productId, key, qty, { kind: "COUNTER", id, undo: true });
   } catch (e) {
     await giveBackRateLimit(once);
     throw e;

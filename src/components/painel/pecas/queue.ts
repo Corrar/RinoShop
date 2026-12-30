@@ -53,6 +53,7 @@ export function uploadQueue<J, R>({ size, run, onStart, onDone, onFail }: Option
       waiting.delete(key);
       running.delete(key);
     },
-    left: () => waiting.size + running.size,
+    /** na fila ou subindo */
+    has: (key: string) => waiting.has(key) || running.has(key),
   };
 }

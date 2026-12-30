@@ -10,7 +10,7 @@ import { sameOrigin } from "@/lib/small-post";
 import { isFashion } from "@/lib/variants";
 
 /**
- * Nome sugerido das peças novas. É rota e não ação de servidor: as ações andam em fila no navegador, e uma sugestão lenta
+ * O que dá para ler nas fotos das peças novas. É rota e não ação de servidor: as ações andam em fila no navegador, e uma leitura lenta
  * seguraria o "Publicar". Sem `maxDuration`, para dividir a função das outras rotas (limite da Vercel).
  */
 export async function POST(request: Request) {
@@ -28,7 +28,7 @@ export async function POST(request: Request) {
       },
       limit: takeNames,
       back: backNames,
-      ask: (photos, signal) => askNames(photos, undefined, signal),
+      ask: (photos, sections, signal) => askNames(photos, sections, undefined, signal),
     },
   );
   return NextResponse.json(r.json, { status: r.status, headers: { "Cache-Control": "no-store" } });

@@ -10,12 +10,13 @@ import { db } from "@/lib/db";
 import { MAX_MONEY_CENTS, money } from "@/lib/format";
 import { isOwnImage } from "@/lib/images";
 import { isTooBusy } from "@/lib/lock-retry";
+import { cleanPhotos, type PiecePhoto } from "@/lib/piece-photos";
 import { productLimitMessage } from "@/lib/plan-rules";
 import { refreshProductPages } from "@/lib/product-availability";
 import { importSection } from "@/lib/product-import";
 import { lockStore } from "@/lib/product-import-save";
 import { normalize } from "@/lib/utils";
-import { axisGroup, cleanVariants, isFashion, MAX_VARIANT_QTY, qtyOf, totalOf, type Variant } from "@/lib/variants";
+import { axisGroup, cleanVariants, isFashion, MAX_VARIANT_QTY, qtyOf, totalOf, variantAxes, type Variant } from "@/lib/variants";
 import { loadVariants, setVariants } from "@/lib/variants-server";
 import { MAX_PIECES, type PieceInput, type PublishResult } from "./input";
 
@@ -27,7 +28,14 @@ const FIX_MS = 60 * 60 * 1000;
 const productId = (storeId: string, key: string) => `c${createHash("sha256").update(`${storeId}:${key}`).digest("hex").slice(0, 24)}`;
 const line = (v: unknown) => (typeof v === "string" ? v.replace(/\p{Surrogate}|\0/gu, "").replace(/\s+/g, " ").trim() : "");
 
-type Ready = { id: string; key: string; name: string; section: string; price: number; promoPrice: number | null; imageUrl: string; options: OptionGroup[]; variants: Variant[]; stock: number | null };
+type Ready = { id: string; key: string; name: string; section: string; price: number; promoPrice: number | null; imageUrl: string; photos: PiecePhoto[]; options: OptionGroup[]; variants: Variant[]; stock: number | null };
+
+/** Cor que a peça não tem sai da foto; a foto fica */
+function photosOf(raw: unknown, main: string | null, options: unknown): PiecePhoto[] {
+  const colors = new Set(variantAxes(options).color?.choices.map((c) => c.id));
+  return cleanPhotos(raw, main).map(({ url, c }) => (c && colors.has(c) ? { url, c } : { url }));
+}
+const samePhotos = (a: readonly PiecePhoto[], b: readonly PiecePhoto[]) => a.length === b.length && a.every((p, i) => p.url === b[i].url && p.c === b[i].c);
 
 /** A peça conferida, ou o que falta nela */
 function readPiece(storeId: string, o: PieceInput): Ready | string {
@@ -42,7 +50,7 @@ function readPiece(storeId: string, o: PieceInput): Ready | string {
   const groups = [axisGroup("size", Array.isArray(o.sizes) ? o.sizes.flatMap((s) => s ?? []) : []), axisGroup("color", Array.isArray(o.colors) ? o.colors.flatMap((s) => s ?? []) : [])];
   const options = parseOptionGroups(groups.filter((g) => g.choices.length));
   const variants = cleanVariants(o.variants, options);
-  const base = { id: productId(storeId, o.key), key: o.key, name, section: line(o.section).slice(0, 40), price, promoPrice: promo ?? null, imageUrl: o.imageUrl, options };
+  const base = { id: productId(storeId, o.key), key: o.key, name, section: line(o.section).slice(0, 40), price, promoPrice: promo ?? null, imageUrl: o.imageUrl, photos: photosOf(o.photos, o.imageUrl, options), options };
   if (options.length) return totalOf(variants) > 0 ? { ...base, variants, stock: null } : "Coloque a quantidade de pelo menos um tamanho.";
   if (!Number.isInteger(o.stock) || o.stock! < 1 || o.stock! > MAX_VARIANT_QTY) return "Escolha o tamanho.";
   return { ...base, variants, stock: o.stock };
@@ -85,13 +93,17 @@ export async function publishPieces(input: PieceInput[]): Promise<PublishResult>
 
       const again = all.filter((p) => byId.has(p.id));
       const units = await loadVariants(again.map((p) => p.id), tx);
+      const looks = new Map((again.length ? await tx.product.findMany({ where: { id: { in: again.map((p) => p.id) } }, select: { id: true, imageUrl: true, photos: true, options: true } }) : []).map((p) => [p.id, p]));
       const check: string[] = [];
       for (const p of again) {
         const cur = byId.get(p.id)!;
         if (Date.now() - cur.createdAt.getTime() > FIX_MS) continue;
         if (!sameUnits(p, cur.stock, units.get(p.id) ?? [])) check.push(p.name);
-        if (cur.name !== p.name || cur.section !== p.section || cur.price !== p.price || cur.promoPrice !== p.promoPrice)
-          await tx.product.update({ where: { id: p.id }, data: { name: p.name, section: p.section, price: p.price, promoPrice: p.promoPrice } });
+        const look = looks.get(p.id)!;
+        // as cores não mudam por aqui: a foto só leva a que a peça já tem na loja
+        const photos = photosOf(p.photos, p.imageUrl, look.options);
+        if (cur.name !== p.name || cur.section !== p.section || cur.price !== p.price || cur.promoPrice !== p.promoPrice || look.imageUrl !== p.imageUrl || !samePhotos(photos, cleanPhotos(look.photos, look.imageUrl)))
+          await tx.product.update({ where: { id: p.id }, data: { name: p.name, section: p.section, price: p.price, promoPrice: p.promoPrice, imageUrl: p.imageUrl, photos } });
       }
 
       const fresh = all.filter((p) => !byId.has(p.id));

@@ -5,8 +5,8 @@ import { Field, Input, Select } from "@/components/ui/field";
 
 const OTHER = "\0outra";
 
-/** A seção da loja onde a peça aparece: uma das que existem, ou outra escrita na hora */
-export function SectionField({ value, sections, onChange }: { value: string; sections: readonly string[]; onChange: (section: string) => void }) {
+/** A seção da loja onde a peça aparece: uma das que existem, ou outra escrita na hora. `empty` = o que o campo vazio diz */
+export function SectionField({ value, sections, empty = "Escolher", onChange }: { value: string; sections: readonly string[]; empty?: string; onChange: (section: string) => void }) {
   // seção escrita à mão que voltou do rascunho
   const [writing, setWriting] = useState(() => value !== "" && !sections.includes(value));
   return (
@@ -16,7 +16,7 @@ export function SectionField({ value, sections, onChange }: { value: string; sec
       ) : (
         <Select className="text-[16px]" value={value} onChange={(e) => (e.target.value === OTHER ? (setWriting(true), onChange("")) : onChange(e.target.value))}>
           <option value="" disabled>
-            Escolher
+            {empty}
           </option>
           {sections.map((s) => (
             <option key={s} value={s}>

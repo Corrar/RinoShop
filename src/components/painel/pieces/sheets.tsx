@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDownUp, FileSpreadsheet, ListPlus, Loader2, Plus, ScanText } from "lucide-react";
+import { ArrowDownUp, FileSpreadsheet, ListPlus, Loader2, Percent, Plus, ScanText } from "lucide-react";
 import { restockPiece } from "@/app/painel/produtos/piece-actions";
 import { toast } from "@/components/ui/toast";
 import { runAction } from "@/lib/safe-action";
@@ -100,7 +100,7 @@ export function RestockSheet({ piece, onDone, onClose }: { piece: PieceRow; onDo
 }
 
 /** Tudo o que não é do dia a dia */
-export function MoreSheet({ empty, full, photo, onClose }: { empty: boolean; /** chegou ao limite do plano */ full: boolean; photo: boolean; onClose: () => void }) {
+export function MoreSheet({ empty, full, photo, onAuto, onClose }: { empty: boolean; /** chegou ao limite do plano */ full: boolean; photo: boolean; /** só com o automático ligado: ver e desligar */ onAuto?: () => void; onClose: () => void }) {
   const router = useRouter();
   const go = (href: string) => () => {
     onClose();
@@ -115,6 +115,7 @@ export function MoreSheet({ empty, full, photo, onClose }: { empty: boolean; /**
         {!full && photo && <Action icon={<ScanText />} label="Ler tabela de preços" onClick={go("/painel/produtos/foto")} />}
         {!full && <Action icon={<FileSpreadsheet />} label="Importar planilha" onClick={go("/painel/produtos/importar")} />}
         <Action icon={<ListPlus />} label="Adicionais" onClick={go("/painel/produtos/adicionais")} />
+        {onAuto && <Action icon={<Percent />} label="Baixar preço sozinho: ligado" onClick={onAuto} />}
       </Actions>
     </Window>
   );

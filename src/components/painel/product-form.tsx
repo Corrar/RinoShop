@@ -20,6 +20,7 @@ import { focusFirstError } from "@/lib/form-focus";
 import { centsToInput, parseMoney } from "@/lib/format";
 import { completeFix, fixLoses, type ItemDraft, type ItemFix, type ItemWrong } from "@/lib/item-check/types";
 import { UNIT } from "@/lib/measure";
+import { makeMain, type PiecePhoto } from "@/lib/piece-photos";
 import { startQuestions } from "@/lib/quote-questions";
 import type { LessonSchool } from "@/lib/queries/lesson-school";
 import type { SaleWindow } from "@/lib/sale-hours";
@@ -56,6 +57,7 @@ import { axisGroups, axisLines, backRow, emptyGrid, followPrice, gridError, grid
 import { PiecePreview } from "./pieces/preview";
 import { SizeGrid } from "./pieces/size-grid";
 import { piecesText } from "./pieces/units";
+import { ExtraPhotos } from "./extra-photos";
 import type { ComboChoice } from "./product-combo";
 import { SharedLeaveWindow, useSharedEdit, type SaveShared, type SharedDraft } from "./shared-edit";
 import { ServiceQuestionsEditor } from "./service-questions-editor";
@@ -67,6 +69,8 @@ export type ProductFormData = {
   price: number | null;
   promoPrice: number | null;
   imageUrl: string | null;
+  /** roupa: as outras fotos da peça */
+  photos?: PiecePhoto[];
   section: string;
   tags: string;
   available: boolean;
@@ -266,11 +270,18 @@ export function ProductForm({
   const [questionsSeed, setQuestionsSeed] = useState(0);
   const [imageSeed, setImageSeed] = useState(product.imageUrl ?? "");
   const image = useHiddenInputValue(ref, "imageUrl", imageSeed);
+  // roupa: as outras fotos. `photosWere`: as de quando a tela abriu (outro aparelho pode mudar enquanto isso)
+  const [photosWere] = useState(product.photos ?? []);
+  const [photos, setPhotos] = useState(photosWere);
+  const changePhotos = (fn: (list: PiecePhoto[]) => PiecePhoto[]) => {
+    setPhotos(fn);
+    setTouched(true);
+  };
 
   // rascunho: ligação, câmera ou aba fechada pelo celular no meio do cadastro não perde nada
   const draft = useFormDraft(
     `produto:${product.id ?? "novo"}`,
-    { picked, charge, course, name, promo, tags, description, section, available, featured, rx, image, lead, comboOn, combo, build, alone, hoursOn, saleHours, serves, duration, returns, options, shared: edit.changed ? edit.shared : null, questions, stock: typedStock, grid: { now: grid, from: wasThere } },
+    { picked, charge, course, name, promo, tags, description, section, available, featured, rx, image, photos, lead, comboOn, combo, build, alone, hoursOn, saleHours, serves, duration, returns, options, shared: edit.changed ? edit.shared : null, questions, stock: typedStock, grid: { now: grid, from: wasThere } },
     {
       picked: !asksFirst,
       charge: origin.form,
@@ -284,6 +295,7 @@ export function ProductForm({
       featured: product.featured && !product.requiresPrescription,
       rx: product.requiresPrescription,
       image: product.imageUrl ?? "",
+      photos: product.photos ?? [],
       lead: product.leadTimeDays,
       comboOn: (product.comboItems?.length ?? 0) > 0,
       combo: product.comboItems ?? [],
@@ -324,6 +336,7 @@ export function ProductForm({
       featured: setFeatured,
       rx: setRx,
       image: setImageSeed,
+      photos: setPhotos,
       lead: setLead,
       comboOn: setComboOn,
       combo: setCombo,
@@ -818,6 +831,23 @@ export function ProductForm({
             </ModeNotice>
           )}
           <PhotoName menu={pieces} image={imageSeed} seed={imageSeed} emoji={emoji} name={name} onName={setName} example={isCourse ? "Inglês para iniciantes" : ex.name} err={err}>
+            {/* na rodada de fotos a loja só põe a principal: sem os campos, as outras ficam como estão */}
+            {pieces && !photoRound && (
+              <>
+                <input type="hidden" name="photos" value={JSON.stringify(photos)} />
+                <input type="hidden" name="photosBefore" value={JSON.stringify(photosWere)} />
+                {(image || photos.length > 0) && (
+                  <ExtraPhotos
+                    value={photos}
+                    onChange={changePhotos}
+                    onMain={(url) => {
+                      changePhotos((list) => makeMain(list, url, image, lines.colors.map((c) => c.id)));
+                      setImageSeed(url);
+                    }}
+                  />
+                )}
+              </>
+            )}
             {descriptionFirst && <Description value={description} onChange={setDescription} example={isCourse ? "O que o aluno aprende e para quem é." : ex.description} rows={3} err={err} />}
           </PhotoName>
 

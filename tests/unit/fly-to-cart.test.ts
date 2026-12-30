@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flightPlan, rollValue, restingBox } from "@/components/site/cart/fly-to-cart";
+import { flightPlan, keepScroll, rollValue, restingBox } from "@/components/site/cart/fly-to-cart";
 
 const box = (left: number, top: number, width: number, height: number) => ({ left, top, width, height });
 
@@ -64,5 +64,18 @@ describe("restingBox", () => {
   it("sacola à vista fica como está; o que passou longe do pé também", () => {
     expect(restingBox(box(876), 933).top).toBe(876);
     expect(restingBox(box(2000), 933).top).toBe(2000);
+  });
+});
+
+describe("a cópia que voa", () => {
+  it("mostra a foto à vista: a fila copiada fica rolada como a da tela", () => {
+    const part = (scrollLeft = 0) => ({ scrollLeft });
+    const tree = (...parts: { scrollLeft: number }[]) => ({ querySelectorAll: () => parts }) as unknown as Element;
+    const copy = [part(), part(), part()];
+    const set = keepScroll(tree(part(), part(840), part()), tree(...copy));
+    // fora da página a cópia não rola: só quando `set` é chamado
+    expect(copy.map((x) => x.scrollLeft)).toEqual([0, 0, 0]);
+    set();
+    expect(copy.map((x) => x.scrollLeft)).toEqual([0, 840, 0]);
   });
 });
