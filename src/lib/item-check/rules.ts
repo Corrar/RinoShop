@@ -1,5 +1,6 @@
 import { isGoods } from "@/components/painel/charge/form";
 import { choiceAsks } from "@/lib/choice-ask";
+import { SYMBOLIC, careVerdict, quoteOnlyVerdict } from "./care";
 import { itemText, minUnits, packsIn, pricesIn, verdictOf, type Finding } from "./build";
 import { buildReason, mayBuild } from "./many";
 import { CUSTOM, EVENT, bigJob, plain, suggestMode } from "./suggest";
@@ -16,8 +17,6 @@ export type RuleCheck = {
   doubtful: boolean;
 };
 
-/** preço que ninguém cobra de verdade num trabalho grande: a loja só preencheu o campo */
-const SYMBOLIC = 100;
 /** entre os produtos, só estes são trabalho grande. Balão de festa, adesivo personalizado e forminha decorada custam centavos mesmo */
 const BIG_GOODS = /^(bolos?|tortas?|buffets?|coffee break|festas?|mesas?|kits? (de |para )?(festas?|eventos?)|casamentos?|eventos?|decorac\w+|cestas?|almocos?|jantar(es)?|churrascos?|vestidos?|ternos?|uniformes?|move(l|is))\b/;
 const bigWork = (d: ItemDraft) => bigJob(d.name, d.trade) && (!isGoods(d.trade) || BIG_GOODS.test(plain(d.name)));
@@ -136,7 +135,26 @@ const ODD = /\b(sabores?|tamanhos?|cores|modelos|variad[oa]s|diversos|sortid[oa]
 /** tamanho da embalagem, tempo de entrega, duração: falam do item, não de como ele é cobrado */
 const NOT_ODD = /\d[\d.,]* ?(kg|quilos?|litros?|horas?|h|diarias?|m2|metros?)\b|\b(na hora|hora marcada|horas? extras?|(tamanho|modelo) (unico|da foto|unica)|tamanho (pp|p|m|g|gg|xg|\d{2})\b(?! ?([,/-]|e|a|ao|ou)? ?(pp|p|m|g|gg|xg|\d+)\b)|cores (iguais|parecidas|da estacao)|metro extra)\b/g;
 
+/** As regras de todos e, em serviço, as da profissão. O erro no jeito de cobrar vem antes: arrumado, aparece o próximo */
 export function checkRules(d: ItemDraft): RuleCheck {
+  const { care } = d;
+  if (!care || d.name.length < 2) return baseRules(d);
+  if (care.quoteOnly) return { verdict: quoteOnlyVerdict(d) ?? careVerdict(d) ?? OK, doubtful: false };
+  const said = baseRules(d);
+  const base: RuleCheck = usualHere(d, said) ? { verdict: OK, doubtful: false } : said;
+  const own = base.verdict.ok ? careVerdict(d) : null;
+  return own ? { verdict: own, doubtful: false } : base;
+}
+
+/** "Diária de 8 horas" com preço fechado é comum em quem cuida de idosos: a dúvida que vem só do nome não vale. O que a loja escreveu na descrição continua valendo */
+function usualHere(d: ItemDraft, { verdict: v, doubtful }: RuleCheck): boolean {
+  if (d.care?.usual !== d.mode || (d.mode !== "quote" && d.price <= SYMBOLIC)) return false;
+  if (v.ok) return doubtful && d.mode === "quote";
+  const byName = baseRules({ ...d, description: "" }).verdict;
+  return v.fix.mode !== d.mode && !byName.ok && byName.fix.mode === v.fix.mode;
+}
+
+function baseRules(d: ItemDraft): RuleCheck {
   const text = itemText(d);
   const wrong = (f: Omit<Finding, "confidence">): RuleCheck => ({ verdict: verdictOf(d, { ...f, confidence: "high" }), doubtful: false });
   const fine = (doubtful = false): RuleCheck => ({ verdict: OK, doubtful });

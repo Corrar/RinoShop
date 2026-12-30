@@ -252,7 +252,7 @@ describe("exemplos", () => {
     expect(storyExamples("health").map((e) => e.text).join(" ")).not.toMatch(/antes e depois|cura|garant/i);
   });
   it("quem vende veículo vê um exemplo de veículo primeiro", () => {
-    expect(storyExamples("auto", true)[0].text).toMatch(/carros/);
-    expect(storyExamples("auto", true)).toHaveLength(4);
+    expect(storyExamples("auto", { vehicles: true })[0].text).toMatch(/carros/);
+    expect(storyExamples("auto", { vehicles: true })).toHaveLength(4);
   });
 });

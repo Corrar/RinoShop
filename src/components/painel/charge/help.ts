@@ -32,3 +32,10 @@ export const HELP: readonly HelpStep[] = [
     ],
   },
 ];
+
+/** Quem presta serviço não vende bolo nem cento: as mesmas perguntas, com as palavras dele */
+export const SERVICE_HELP: readonly HelpStep[] = [
+  { ...HELP[0], hint: "Pense no atendimento mais comum deste serviço." },
+  { ...HELP[1], ask: "Você cobra pelo tempo ou pela medida?", hint: "Como a hora, a diária ou o metro quadrado.", answers: [{ ...HELP[1].answers[0], text: "Quanto mais o cliente precisa, mais paga" }, ...HELP[1].answers.slice(1)] },
+  { ...HELP[2], ask: "Você tem pacotes prontos?", hint: "Como 4 ou 10 sessões, cada pacote com o seu preço.", answers: [{ ...HELP[2].answers[0], text: "Cada pacote tem um preço" }, ...HELP[2].answers.slice(1)] },
+];

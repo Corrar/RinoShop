@@ -12,6 +12,7 @@ import { parseSlot, slotText } from "./preferred-slot";
 import type { StoreZone } from "@/lib/store-zone";
 import { missingChoice, type ChoiceAsk } from "./choice-ask";
 import { askDeal, bestDeal, type Deal, type DealAsk, type DealFee } from "./deal";
+import type { Monthly, VisitWord } from "./monthly";
 import { soldText, soldVariant } from "./variant-bag";
 import type { Variant } from "./variants";
 import { ANSWER_MAX, answerLabel, cleanAnswers, type Answered, type ServiceQuestion } from "./service-questions";
@@ -297,6 +298,9 @@ export function groupLabel(group: string, unit?: unknown): string {
   return name.charAt(0).toLocaleUpperCase("pt-BR") + name.slice(1);
 }
 
+/** Serviço por mês (lib/monthly.ts): quantas por mês e a palavra da profissão; o servidor não precisa da palavra */
+export type MonthOffer = Monthly & { word?: VisitWord };
+
 /** Produto mínimo necessário para precificar uma linha */
 export type CartProduct = {
   id: string;
@@ -320,6 +324,8 @@ export type CartProduct = {
   requiresPrescription?: boolean;
   /** curso: tem pedido de matrícula, nunca entra na sacola */
   course?: unknown;
+  /** serviço por mês (MonthOffer): a duração é a escolha, e vai um por linha. Ausente ou null = não é */
+  monthly?: unknown;
   /** dias e horários de venda (ausente = sempre); combo soma os dos itens */
   windows?: SaleWindow[];
   /** adicionais que acabaram: já saíram de `options`, servem só para a sacola dizer o nome */
@@ -381,6 +387,8 @@ export type CartLine = StoredLine & {
   durationMin?: number | null;
   /** só vende em alguns dias ou horários */
   windows?: SaleWindow[];
+  /** serviço por mês: fora de promoção por quantidade, e sem − e + */
+  monthly?: MonthOffer;
   /** seção do cardápio, para a promoção do dia */
   section?: string;
   /** centavos por unidade que são de adicional opcional (já dentro de unitPrice): a promoção de preço especial não os cobre */
@@ -733,7 +741,8 @@ export function resolveLines(stored: StoredLine[], products: Map<string, CartPro
     const measure: ItemMeasure | null = m && amount != null ? { unit: m.unit, asked: amount, amount, rate, weigh: m.weigh } : null;
     const at = (base: number) => (amount == null ? base + picked.reduce((s, c) => s + c.price, 0) : measuredPrice(base, picked, amount));
     const u = at(rate);
-    const count = measure ? 1 : qty;
+    // 2 vezes "3 meses" não existe: quem quer mais tempo escolhe outra duração
+    const count = measure || p.monthly ? 1 : qty;
     const lineType: LineType = measure?.weigh ? "ABOUT" : priceType;
     // perguntas do serviço: se mudaram e falta resposta, a linha fica e a sacola pede a resposta
     const ans = cleanAnswers(p.questions ?? [], l.answers);
@@ -757,6 +766,7 @@ export function resolveLines(stored: StoredLine[], products: Map<string, CartPro
       ...(changed ? { needsAmount: true } : {}),
       ...(p.durationMin ? { durationMin: p.durationMin } : {}),
       ...(p.windows?.length ? { windows: p.windows } : {}),
+      ...(p.monthly ? { monthly: p.monthly as MonthOffer } : {}),
       ...(p.section?.trim() ? { section: p.section } : {}),
       ...(extras ? { extras } : {}),
       ...(units ? { units } : {}),

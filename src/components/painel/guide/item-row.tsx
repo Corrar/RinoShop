@@ -2,40 +2,77 @@
 
 import Link from "next/link";
 import { Check } from "lucide-react";
+import { Label, Select } from "@/components/ui/field";
 import type { ChargeTrade } from "@/lib/charge-mode";
 import { elapsedText } from "@/lib/format";
+import { MONTHLY_ONCE } from "@/lib/monthly";
+import { monthlyOn } from "@/lib/store-guide/months";
 import type { GuideItem } from "@/lib/store-guide/types";
+import { RETURN_DAYS } from "@/lib/service-product";
 import { cn } from "@/lib/utils";
 import { MODE_ICON, Wrong } from "../charge/ui";
 import { Asks } from "../item-check/asks";
-import { MAX_ITEM_NAME, fieldId, lookOf, optionAsks, wayText, type ItemEdit } from "./guide-state";
+import { MAX_ITEM_NAME, fieldId, lookOf, optionAsks, timesOf, wayText, type ItemEdit } from "./guide-state";
 import { OptionPrices } from "./option-prices";
 import { Grow, quietOnPage } from "./parts";
 import { Seen } from "./seen";
 
-const factsOf = (i: GuideItem) => [...(i.section ? [`Seção ${i.section}`] : []), ...(i.minutes ? [elapsedText(i.minutes)] : []), ...(i.leadDays ? [`Prazo de ${i.leadDays} ${i.leadDays === 1 ? "dia" : "dias"}`] : [])];
+const factsOf = (i: GuideItem) => [...(monthlyOn(i)?.visits ? [`${monthlyOn(i)!.visits} por mês`] : []), ...(i.section ? [`Seção ${i.section}`] : []), ...(i.minutes && !i.common ? [elapsedText(i.minutes)] : []), ...(i.returnDays && !i.common ? [`O cliente volta em ${i.returnDays} dias`] : []), ...(i.leadDays ? [`Prazo de ${i.leadDays} ${i.leadDays === 1 ? "dia" : "dias"}`] : [])];
+
+const MINUTES = [15, 30, 45, 60, 90, 120, 150, 180, 240, 300, 360, 480];
+/** O costume da profissão, para trocar ali mesmo */
+function Time({ id, label, none, value, list, text, onPick }: { id: string; label: string; none: string; value: number | null; list: readonly number[]; text: (n: number) => string; onPick: (v: number | null) => void }) {
+  const all = value && !list.includes(value) ? [...list, value].sort((a, b) => a - b) : list;
+  return (
+    <div className="grid min-w-0 content-end gap-1.5">
+      <Label htmlFor={id} className="text-[14px]">
+        {label}
+      </Label>
+      <Select id={id} value={value ?? ""} onChange={(e) => onPick(Number(e.target.value) || null)} className="h-11 text-[16px]">
+        <option value="">{none}</option>
+        {all.map((n) => (
+          <option key={n} value={n}>
+            {text(n)}
+          </option>
+        ))}
+      </Select>
+    </div>
+  );
+}
 
 /** Um item sugerido: marcar, acertar o nome, ver o jeito de cobrar e completar o que falta */
-export function ItemRow({ item, edit, trade, errors, onEdit }: { item: GuideItem; edit: ItemEdit; trade: ChargeTrade; errors: Record<string, string>; onEdit: (patch: Partial<ItemEdit>) => void }) {
-  if (item.exists)
+export function ItemRow({ item, edit, trade, errors, onEdit, onChange }: { item: GuideItem; edit: ItemEdit; trade: ChargeTrade; errors: Record<string, string>; onEdit: (patch: Partial<ItemEdit>) => void; /** muda o preço do item que a loja já tem */ onChange?: () => void }) {
+  if (item.exists) {
+    const { change, existsId } = item;
+    const href = existsId && `/painel/produtos/${existsId}`;
     return (
-      <li className="flex items-center gap-3 py-4 pl-[41px]">
-        <div className="grid min-w-0 flex-1 gap-0.5">
-          <p className="text-[16px] font-semibold leading-snug text-fg-2 [overflow-wrap:anywhere]">{item.name}</p>
-          <p className="text-[14px] leading-snug text-fg-2">Já está na sua loja.</p>
+      <li className="flex flex-wrap items-center gap-x-3 gap-y-2.5 py-4 sm:pl-[41px]">
+        <div className="grid min-w-[180px] flex-1 gap-0.5 [overflow-wrap:anywhere]">
+          <p className="text-[16px] font-semibold leading-snug text-fg-2">{item.name}</p>
+          <p className="text-[14px] leading-snug text-fg-2">
+            Já está na sua loja.{change && ` ${change.text}`}
+            {change?.now && <span className="block">{change.now}</span>}
+          </p>
         </div>
-        {item.existsId && (
-          <Link href={`/painel/produtos/${item.existsId}`} aria-label={`Editar ${item.name}`} className={cn(quietOnPage, "shrink-0")}>
-            Editar
+        {change?.deeds && (
+          <button type="button" onClick={onChange} aria-label={`${change.label} de ${item.name}`} className={cn(quietOnPage, "shrink-0")}>
+            {change.label}
+          </button>
+        )}
+        {href && !change?.deeds && (
+          <Link aria-label={`${change?.label ?? "Editar"} de ${item.name}`.replace("Editar de", "Editar")} href={href} className={cn(quietOnPage, "shrink-0")}>
+            {change?.label ?? "Editar"}
           </Link>
         )}
       </li>
     );
+  }
   const { on } = edit;
   const name = edit.name.trim() || item.name;
   const id = (key: string) => fieldId(item.id, key);
   const options = optionAsks(item);
   const answer = (key: string, v: string) => onEdit({ answers: { ...edit.answers, [key]: v } });
+  const times = timesOf(item, edit);
   const wrongName = on ? errors.name : undefined;
   return (
     <li className="@container grid grid-cols-[minmax(0,1fr)] gap-3.5 py-4">
@@ -76,7 +113,7 @@ export function ItemRow({ item, edit, trade, errors, onEdit }: { item: GuideItem
               </div>
             )}
             <p className={cn("flex items-center gap-1.5 text-[14px] font-semibold [&_svg]:size-4 [&_svg]:shrink-0", on ? "text-ink" : "text-fg-2")}>
-              {MODE_ICON[item.fix.mode]} {wayText(item, trade)}
+              {MODE_ICON[monthlyOn(item) ? "monthly" : item.fix.mode]} {wayText(item, trade)}
             </p>
             {on && item.why && <p className="mt-1 text-pretty text-[14px] leading-snug text-fg-2 [overflow-wrap:anywhere]">{item.why}</p>}
           </div>
@@ -84,7 +121,15 @@ export function ItemRow({ item, edit, trade, errors, onEdit }: { item: GuideItem
       </div>
       {on && (
         <div className={cn("grid grid-cols-[minmax(0,1fr)] gap-4 @2xl:pl-[41px]", item.asks.length > 0 && "@2xl:grid-cols-2 @2xl:gap-6")}>
-          <Seen look={lookOf(item, trade, edit.name, edit.answers)} about={item.description} facts={factsOf(item)} />
+          <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-3.5">
+            <Seen look={lookOf(item, trade, edit.name, edit.answers)} about={item.description} facts={factsOf(item)} note={monthlyOn(item) ? MONTHLY_ONCE : undefined} />
+            {item.common && (
+              <div className="grid grid-cols-2 gap-3">
+                {item.minutes && <Time id={id("tempo")} label="Quanto dura?" none="Não dizer" value={times.minutes} list={MINUTES} text={elapsedText} onPick={(minutes) => onEdit({ minutes })} />}
+                {item.returnDays && <Time id={id("volta")} label="O cliente volta em" none="Sem aviso" value={times.returnDays} list={RETURN_DAYS} text={(n) => `${n} dias`} onPick={(returnDays) => onEdit({ returnDays })} />}
+              </div>
+            )}
+          </div>
           {item.asks.length > 0 && (
             <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-3.5 @2xl:pt-1">
               {options.length > 0 && <OptionPrices item={item} asks={options} answers={edit.answers} errors={errors} idOf={id} onChange={answer} />}

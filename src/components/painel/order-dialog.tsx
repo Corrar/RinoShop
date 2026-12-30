@@ -2,8 +2,8 @@
 
 import { isScheduled } from "@/lib/scheduled-order";
 import { splitChoiceNote } from "@/lib/choice-ask";
-import { answerLabel, durationText } from "@/lib/service-questions";
-import { lineMinutes } from "@/lib/booking";
+import { CONSULT } from "@/lib/monthly";
+import { answerLabel } from "@/lib/service-questions";
 import { googleCalendarLink } from "@/lib/calendar-feed";
 import { MINUTES_PER_DAY, leadBadge } from "@/lib/made-to-order";
 import Link from "next/link";
@@ -31,7 +31,7 @@ import { useBackToClose } from "@/components/ui/use-back-to-close";
 import { useModal } from "@/components/ui/use-modal";
 import { SITE } from "./order-board-text";
 import { ReachSign, TellButton, readyHref, inviteHref } from "./order-tell";
-import { PAY, ago, hhmm, payChangedText, pixBadge } from "./order-format";
+import { PAY, ago, hhmm, payChangedText, pixBadge, itemTimeText } from "./order-format";
 import { DELETE_ORDER_TEXT } from "@/lib/order-delete";
 import { groupToSay } from "@/lib/variant-bag";
 import { PrintOrderButton } from "./printer/print-order-button";
@@ -144,6 +144,7 @@ export function OrderDialog({
   cnpj,
   storeCity,
   service = false,
+  visitWord = CONSULT[0],
   saving = false,
   picking = false,
   stopping = false,
@@ -152,6 +153,8 @@ export function OrderDialog({
   storeCity: string;
   /** loja de serviço: atendimento no endereço ou no local */
   service?: boolean;
+  /** "consulta", "corte": cada vez do serviço por mês */
+  visitWord?: string;
   o: BoardOrder;
   now: number;
   /** confirmando a entrega pela pergunta do quadro */
@@ -453,7 +456,7 @@ export function OrderDialog({
                         {answerLabel(a.q)} <b className="font-semibold text-ink">{a.a}</b>
                       </span>
                     ))}
-                    {it.durationMin && <span className="block text-[12.5px] text-fg-2">Duração: {durationText(lineMinutes(it)).replace("≈ ", "")}</span>}
+                    {it.durationMin && <span className="block text-[12.5px] text-fg-2">{itemTimeText(it, visitWord)}</span>}
                     {splitChoiceNote(it.note).choices.map((c) => (
                       <span key={c.key} className="block text-[12.5px] text-fg-2">
                         {c.key}: <b className="font-semibold text-ink">{c.value}</b>

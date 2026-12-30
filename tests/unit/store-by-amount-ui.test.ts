@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addLine, computeTotals, parseOptionGroups, resolveLines, type StoredLine } from "@/lib/cart";
 import { defaultMeasure } from "@/lib/measure";
 import { money } from "@/lib/format";
+import { MONTHLY_ONCE, buildMonthly } from "@/lib/monthly";
 import type { MenuProduct } from "@/components/site/store/types";
 
 let ctx: Record<string, unknown> = {};
@@ -42,7 +43,9 @@ const doce: MenuProduct = {
   ]),
 };
 const lanche: MenuProduct = { ...base, id: "lanche", name: "Lanche", price: 2000, options: parseOptionGroups([{ id: "g", name: "Tamanho", min: 1, max: 1, choices: [{ id: "g1", name: "Grande", price: 500 }] }]) };
-const all = new Map([bolo, simples, doce, lanche].map((p) => [p.id, p]));
+const MES = buildMonthly({ prices: { 1: 25_000, 3: 60_000 }, visits: 1, rest: [] })!;
+const mes: MenuProduct = { ...base, id: "mes", name: "Acompanhamento", price: MES.price, options: MES.options, monthly: { ...MES.monthly, word: ["consulta", "consultas"] } };
+const all = new Map([bolo, simples, doce, lanche, mes].map((p) => [p.id, p]));
 
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 const setup = (productId: string, stored: StoredLine[] = [], editKey: string | null = null) => {
@@ -157,5 +160,20 @@ describe("sacola", () => {
     const t = text(html);
     expect(t).toContain(`Total ≈ ${m(205)}`);
     expect(t).toContain("O total certo sai quando a loja pesar. Ela confirma com você antes de cobrar.");
+  });
+});
+
+describe("ficha do serviço por mês", () => {
+  it("nova: as durações com o preço do período, o aviso curto e sem quantidade", () => {
+    const t = text(setup("mes")).replace(/\u00a0/g, " ");
+    for (const s of ["Duração", `1 mês ${m(250)}`, `3 meses ${m(600)}`, "1 consulta por mês", MONTHLY_ONCE]) expect(t, s).toContain(s);
+    expect(t.split(MONTHLY_ONCE)).toHaveLength(2);
+    expect(setup("mes")).not.toContain('aria-label="Aumentar');
+  });
+  it("editando: a duração escolhida e o preço dela", () => {
+    const bag = addLine([], "mes", 1, "", ["mes_3"]);
+    const t = text(setup("mes", bag, bag[0].key)).replace(/\u00a0/g, " ");
+    expect(t).toContain(`${m(600)} pelos 3 meses`);
+    expect(t).toContain("3 meses, 1 consulta por mês");
   });
 });

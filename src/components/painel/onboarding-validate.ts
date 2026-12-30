@@ -13,7 +13,7 @@ export const OTHER_MAX = 40;
 /** "Outro": o ramo escrito pelo lojista (vira palavra de busca da loja); sem texto sem sentido */
 export function otherError(text: string): string | undefined {
   const t = text.trim();
-  if (t.length < 2) return "Conte em poucas palavras o que você vende.";
+  if (t.length < 2) return "Conte em poucas palavras o que sua loja faz.";
   if (isNoiseSearch(normalize(t))) return "Escreva o nome do ramo, por exemplo: Floricultura, Bicicletaria.";
   return undefined;
 }
@@ -79,4 +79,22 @@ export function toggleCategory(ids: string[], id: string, otherOn: boolean): str
   if (ids.includes(id)) return ids.filter((x) => x !== id);
   if (ids.length + (otherOn ? 1 : 0) >= MAX_CATEGORIES) return ids;
   return [...ids, id];
+}
+
+/** `auto`: a que a pesquisa marcou sozinha; `off`: a que a pessoa desmarcou */
+export type Picks = { ids: string[]; auto: string | null; off: string | null };
+/**
+ * A pesquisa achou uma categoria só: ela já vem marcada, e a próxima pesquisa troca. O que a pessoa tocou nunca muda,
+ * e a segunda categoria é sempre ela que escolhe. `before`: o que estava escrito antes.
+ */
+export function searchPick(s: Picks, on: { q: string; before: string; found: string | null; loading: boolean; otherOn: boolean }): Picks {
+  const q = on.q.trim();
+  if (!q) return { ids: s.ids, auto: null, off: null };
+  // apagar letras não diz nada; o agente ainda está conferindo o ramo
+  if (on.loading || (on.q !== on.before && on.before.startsWith(on.q))) return s;
+  const found = q.length >= 3 && on.found !== s.off ? on.found : null;
+  if (found === s.auto) return s;
+  const ids = s.ids.filter((id) => id !== s.auto);
+  if (!found || ids.length || on.otherOn) return { ...s, ids, auto: null };
+  return { ...s, ids: [found], auto: found };
 }

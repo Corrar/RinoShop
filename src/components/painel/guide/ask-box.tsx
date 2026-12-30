@@ -6,7 +6,7 @@ import { SURFACE } from "../surface";
 import { Grow, Thinking, quietOnPage } from "./parts";
 
 /** Um pedido ou uma pergunta sem voltar ao começo. Enter manda */
-export function AskBox({ id, label, value, max, placeholder, button, waiting = false, onChange, onSend, onCancel }: { id: string; label: string; value: string; max: number; placeholder: string; button: string; /** a resposta está vindo: a espera fica no lugar do campo */ waiting?: boolean; onChange: (v: string) => void; onSend: () => void; onCancel?: () => void }) {
+export function AskBox({ id, label, value, max, placeholder, button, note, waiting = false, onChange, onSend, onCancel }: { id: string; label: string; value: string; max: number; placeholder: string; button: string; /** um cuidado, embaixo do campo */ note?: string; /** a resposta está vindo: a espera fica no lugar do campo */ waiting?: boolean; onChange: (v: string) => void; onSend: () => void; onCancel?: () => void }) {
   return (
     <form
       noValidate
@@ -43,6 +43,7 @@ export function AskBox({ id, label, value, max, placeholder, button, waiting = f
               }}
               enterKeyHint="send"
               placeholder={placeholder}
+              aria-describedby={note ? `${id}-aviso` : undefined}
               className="px-3.5 py-3 text-[16px] leading-snug text-ink placeholder:text-fg-3"
               box="min-h-12 min-w-[210px] flex-1 rounded-[16px] border border-line-2 transition-[border-color,box-shadow] focus-within:border-ink focus-within:ring-4 focus-within:ring-ink/[.06]"
             />
@@ -50,6 +51,11 @@ export function AskBox({ id, label, value, max, placeholder, button, waiting = f
               {button}
             </button>
           </div>
+          {note && (
+            <p id={`${id}-aviso`} className="text-[13.5px] leading-snug text-fg-2">
+              {note}
+            </p>
+          )}
         </>
       )}
     </form>

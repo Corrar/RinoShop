@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
+import { tradeOf } from "@/lib/trade-kits";
 
 let storeId = "";
 /** o que o salvar disparou: ponto no mapa, visual do cartão na Carteira e nova conferência da loja */
@@ -265,5 +266,108 @@ describe("mudar o nome do professor na agenda", () => {
     // mexeu em outra coisa, com a agenda antiga na tela: nada muda
     expect(await send(pros("Ana", "Leo"), "tagline")).toMatchObject({ ok: true });
     expect((await db.courseClass.findMany({ where: { storeId }, orderBy: { start: "asc" } })).map((c) => c.teacher)).toEqual(["Leo", "Ana Paula"]);
+  });
+});
+
+describe("profissão em Minha loja", () => {
+  const now = () => db.store.findUniqueOrThrow({ where: { id: storeId }, select: { trade: true, serviceKind: true, booking: true, tagline: true } });
+  const send = (over: Record<string, string>) => updateStore(null as never, form({ categoryId: cats.open, ...over }));
+  beforeEach(() => db.store.update({ where: { id: storeId }, data: { categoryId: cats.open, extraCategoryId: null, trade: null, serviceKind: "install", booking: {}, openingHours: "{}", tagline: "" } }));
+
+  it("escolheu a profissão: grava e o ramo acompanha, mesmo com o ramo antigo na tela", async () => {
+    expect(await send({ trade: "nutri", serviceKind: "install", changed: "trade" })).toMatchObject({ ok: true });
+    expect(await now()).toMatchObject({ trade: "nutri", serviceKind: "health" });
+  });
+  it("mudou os dois na mesma tela: vale o ramo que a pessoa marcou", async () => {
+    expect(await send({ trade: "nutri", serviceKind: "other", changed: "trade,serviceKind" })).toMatchObject({ ok: true });
+    expect(await now()).toMatchObject({ trade: "nutri", serviceKind: "other" });
+  });
+  it("Outra fica gravada e não mexe no ramo nem na agenda; valor inventado não entra", async () => {
+    await db.store.update({ where: { id: storeId }, data: { trade: "nutri", serviceKind: "health", booking: { mode: "TIME", step: 30, pros: [] } } });
+    expect(await send({ trade: "other", serviceKind: "health", changed: "trade" })).toMatchObject({ ok: true });
+    expect(await now()).toMatchObject({ trade: "other", serviceKind: "health", booking: { mode: "TIME" } });
+    expect(await send({ trade: "pirata", changed: "trade" })).toMatchObject({ ok: true });
+    expect((await now()).trade).toBeNull();
+  });
+  it("reconhecida pelo nome: trocar o nome guarda a profissão antes, e o painel não muda sem ela pedir", async () => {
+    const named = (trade: string | null) => db.store.update({ where: { id: storeId }, data: { name: "Nutri Ana", trade, serviceKind: "health" } });
+    await named(null);
+    expect(await send({ name: "Nutri Ana Prado", serviceKind: "health", changed: "name" })).toMatchObject({ ok: true });
+    expect((await now()).trade).toBeNull();
+    expect(await send({ name: "Ana Prado", trade: "nutri", serviceKind: "health", changed: "name" })).toMatchObject({ ok: true });
+    expect(await now()).toMatchObject({ trade: "nutri", serviceKind: "health" });
+    // trocou o nome e a profissão juntos: vale a que ela escolheu
+    await named(null);
+    expect(await send({ name: "Ana Prado", trade: "other", serviceKind: "health", changed: "name,trade" })).toMatchObject({ ok: true });
+    expect((await now()).trade).toBe("other");
+    // já tinha dito Outra: continua
+    await named("other");
+    expect(await send({ name: "Ana Prado", changed: "name" })).toMatchObject({ ok: true });
+    expect((await now()).trade).toBe("other");
+    // mudou de ramo na mesma tela: é outro negócio
+    await named(null);
+    expect(await send({ name: "Ana Reparos", serviceKind: "install", changed: "name,serviceKind" })).toMatchObject({ ok: true });
+    expect((await now()).trade).toBeNull();
+  });
+  it("a profissão do cadastro (barbeiro) continua, dá para trocar, e sai quando a categoria nova não serve para ela", async () => {
+    const real = Object.fromEntries((await db.category.findMany({ where: { slug: { in: ["beleza", "servicos", "moda"] } }, select: { id: true, slug: true } })).map((c) => [c.slug, c.id]));
+    const start = () => db.store.update({ where: { id: storeId }, data: { categoryId: real.beleza, trade: "barbeiro", serviceKind: "beauty", offersServices: false } });
+    await start();
+    expect(await send({ categoryId: real.beleza, trade: "barbeiro", serviceKind: "beauty", tagline: "Oi", changed: "tagline" })).toMatchObject({ ok: true });
+    expect(await now()).toMatchObject({ trade: "barbeiro", tagline: "Oi" });
+    expect(await send({ categoryId: real.beleza, trade: "unhas", serviceKind: "beauty", changed: "trade" })).toMatchObject({ ok: true });
+    expect(await now()).toMatchObject({ trade: "unhas", serviceKind: "beauty" });
+    await start();
+    expect(await send({ categoryId: real.servicos, trade: "barbeiro", serviceKind: "beauty", changed: "categoryId" })).toMatchObject({ ok: true });
+    expect((await now()).trade).toBe("barbeiro");
+    expect(await send({ categoryId: real.servicos, trade: "eletricista", serviceKind: "beauty", changed: "trade" })).toMatchObject({ ok: true });
+    expect(await now()).toMatchObject({ trade: "eletricista", serviceKind: "install" });
+    expect(await send({ categoryId: real.moda, trade: "eletricista", changed: "categoryId" })).toMatchObject({ ok: true });
+    expect((await now()).trade).toBeNull();
+  });
+  it("a nutricionista virou outra coisa: a profissão sai com a categoria, e não fica presa num campo que sumiu", async () => {
+    const real = Object.fromEntries((await db.category.findMany({ where: { slug: { in: ["saude", "servicos", "pizzarias"] } }, select: { id: true, slug: true } })).map((c) => [c.slug, c.id]));
+    const start = (d = {}) => db.store.update({ where: { id: storeId }, data: { categoryId: real.saude, extraCategoryId: null, trade: "nutri", serviceKind: "health", offersServices: false, ...d } });
+    const move = (over: Record<string, string>) => send({ trade: "nutri", serviceKind: "health", changed: "categoryId", ...over });
+    await start();
+    expect(await move({ categoryId: real.pizzarias })).toMatchObject({ ok: true });
+    expect((await now()).trade).toBeNull();
+    // o nome ainda diz a profissão, gravada ou não: o ramo de saúde também sai, senão o painel dela continuaria
+    for (const trade of ["nutri", null]) {
+      await start({ name: "Nutri Ana", trade });
+      expect(await move({ name: "Nutri Ana", categoryId: real.pizzarias })).toMatchObject({ ok: true });
+      expect(await now(), String(trade)).toMatchObject({ trade: null, serviceKind: null });
+      expect(tradeOf({ ...(await db.store.findUniqueOrThrow({ where: { id: storeId } })), categorySlug: "pizzarias" })).toBeNull();
+    }
+    // de Saúde para Serviços, com Saúde na segunda ou ainda prestando serviço: continua
+    await start();
+    expect(await move({ categoryId: real.servicos })).toMatchObject({ ok: true });
+    expect((await now()).trade).toBe("nutri");
+    await start();
+    expect(await move({ categoryId: real.pizzarias, extraCategoryId: real.saude, changed: "categoryId,extraCategoryId" })).toMatchObject({ ok: true });
+    expect((await now()).trade).toBe("nutri");
+    await start({ offersServices: true });
+    expect(await move({ categoryId: real.pizzarias })).toMatchObject({ ok: true });
+    expect((await now()).trade).toBe("nutri");
+    await db.store.update({ where: { id: storeId }, data: { offersServices: false } });
+  });
+  it("profissão que não serve para a categoria, mandada pelo navegador, não entra nem muda o ramo", async () => {
+    const { id } = await db.category.findUniqueOrThrow({ where: { slug: "beleza" }, select: { id: true } });
+    await db.store.update({ where: { id: storeId }, data: { categoryId: id, trade: "barbeiro", serviceKind: "beauty", offersServices: false } });
+    expect(await send({ categoryId: id, trade: "eletricista", changed: "trade" })).toMatchObject({ ok: true });
+    expect(await now()).toMatchObject({ trade: null, serviceKind: "beauty" });
+  });
+  it("tela que não mudou, ou aberta antes do campo existir, deixa a profissão como está", async () => {
+    await db.store.update({ where: { id: storeId }, data: { trade: "nutri" } });
+    expect(await send({ trade: "", changed: "tagline", tagline: "Oi" })).toMatchObject({ ok: true });
+    expect(await send({ tagline: "Olá" })).toMatchObject({ ok: true });
+    expect(await now()).toMatchObject({ trade: "nutri", tagline: "Olá" });
+  });
+  it("nasceu com horário marcado e ainda sem horário de funcionamento: o resto salva; ligar sem horário continua recusado", async () => {
+    const time = JSON.stringify({ mode: "TIME", step: 30, pros: [] });
+    await db.store.update({ where: { id: storeId }, data: { booking: JSON.parse(time) } });
+    expect(await send({ booking: time, openingHours: "{}", offersServices: "on", changed: "services" })).toMatchObject({ ok: true });
+    await db.store.update({ where: { id: storeId }, data: { booking: {} } });
+    expect(await send({ booking: time, openingHours: "{}", changed: "booking" })).toMatchObject({ ok: false, errors: { booking: expect.any(Array) } });
   });
 });

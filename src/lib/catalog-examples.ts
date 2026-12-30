@@ -177,6 +177,11 @@ const BY_SERVICE: Partial<Record<ServiceKind, Partial<CatalogExamples>>> = {
     tags: "infantil, estúdio, ao ar livre",
     questions: "a ocasião, a data ou o lugar da foto",
   },
+  health: {
+    options: "Particular ou convênio, no consultório ou em casa.",
+    combo: "consulta e dois retornos",
+    questions: "se é a primeira consulta ou qual é o convênio",
+  },
 };
 
 function service(kind: ServiceKind): CatalogExamples {

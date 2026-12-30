@@ -1,6 +1,8 @@
 import { untilText } from "@/components/site/slot/view";
 import type { ChangeHours } from "@/lib/booking";
 import { slotText } from "@/lib/preferred-slot";
+import type { MonthOffer } from "@/lib/cart";
+import { firstVisit } from "@/lib/monthly";
 import type { LineType } from "@/lib/price-type";
 import { slotInstant } from "@/lib/scheduled-order";
 import { autoConfirms, nextSlotReminder } from "@/lib/slot-change";
@@ -13,6 +15,14 @@ type Line = { priceType?: LineType | null; measure?: { weigh?: boolean } | null 
 /** Esta sacola entra confirmada? O servidor decide de novo no envio */
 export const bagConfirms = (o: { auto: boolean | undefined; timed: boolean; mode: string | null; leadDays: number | null; lines: readonly Line[] }): boolean =>
   autoConfirms({ booking: { mode: "TIME", step: 30, pros: [], ...(o.auto ? { auto: true as const } : {}) }, timed: o.timed, mode: o.mode, leadTimeDays: o.leadDays, items: o.lines });
+
+/** O título do horário na sacola. Por mês, o que se escolhe é só a primeira do pacote. `timed`: a loja marca hora */
+export function bagSlotText(lines: readonly { monthly?: Pick<MonthOffer, "word" | "visits"> }[], timed: boolean): string {
+  const pack = lines.find((l) => l.monthly)?.monthly;
+  if (!pack) return timed ? "Quando você quer ser atendido?" : "Quando você prefere?";
+  const { day, prefer } = firstVisit(pack.word);
+  return timed ? day : prefer;
+}
 
 const ASK_STORE = "Para remarcar ou cancelar, fale com a loja.";
 

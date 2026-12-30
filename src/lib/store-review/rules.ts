@@ -7,6 +7,7 @@ import { worksFirst } from "@/lib/ready-items";
 import { storeServiceKind } from "@/lib/service-kinds";
 import { missingItems } from "@/lib/store-readiness";
 import { sectionHref } from "@/lib/store-sections";
+import { packOf } from "@/lib/trade-packs";
 import { normalize } from "@/lib/utils";
 import { catalogWord, storeKindOf } from "@/lib/verticals";
 import type { ChoicePoints } from "./choices";
@@ -47,6 +48,8 @@ export type ReviewItem = {
 export type ReviewFacts = {
   store: {
     status: string;
+    /** o serviço que a loja escolheu no cadastro (trade-kits) */
+    trade?: string | null;
     offersServices: boolean;
     serviceKind: string | null;
     name: string;
@@ -164,7 +167,8 @@ export function reviewStore({ store, items, choices, problems, vehicles, works, 
   const about = { ...store, categorySlug: store.category.slug };
   const trade = storeServiceKind(about);
   const health = isHealthStore({ serviceKind: store.serviceKind, categorySlug: store.category.slug, extraCategorySlug: extraCategory });
-  const result = !health && !school && !garage && (worksFirst(about) || (service && trade !== "other" && trade !== "health"));
+  // quem não pode mostrar resultado como propaganda não ouve que falta trabalho
+  const result = !health && !school && !garage && !packOf(about)?.careful.noResults && (worksFirst(about) || (service && trade !== "other" && trade !== "health"));
 
   // na ordem de quem trava mais, dentro de cada peso
   const checks: Check[] = [

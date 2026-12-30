@@ -344,7 +344,8 @@ describe("estado vazio: diz se o botão aparece nesta loja", () => {
       for (const html of [await ownerHtml(), (as(ana), await teamHtml())]) {
         const t = text(html);
         expect(t).toContain("não aparece na página da sua loja");
-        expect(t).toContain("“A partir de” ou “Sob orçamento”");
+        // o nome da área é o que está no menu de quem presta serviço
+        expect(t).toContain("“A partir de” ou “Sob orçamento” em Serviços.");
         expect(t).not.toContain(PROMISE);
       }
       as(owner);
@@ -362,7 +363,9 @@ describe("estado vazio: diz se o botão aparece nesta loja", () => {
     };
     await setStore({ serviceKind: "health" });
     await says("Saúde e farmácia não têm");
-    await setStore({ serviceKind: null, extraCategoryId: await cat("farmacias") });
+    await setStore({ serviceKind: "install", trade: "nutri" });
+    await says("Saúde e farmácia não têm");
+    await setStore({ serviceKind: null, trade: null, extraCategoryId: await cat("farmacias") });
     await says("Saúde e farmácia não têm");
     await setStore({ extraCategoryId: null, catalogOnRequest: true });
     await says("“Produtos sob consulta”");
@@ -386,7 +389,7 @@ describe("loja sem produtos: contadores e consulta", () => {
     try {
       const home = await HomePage({ params: Promise.resolve({}), searchParams: Promise.resolve({}) });
       const html = renderToStaticMarkup(home);
-      expect(text(html)).toContain("Responder 2 orçamentos");
+      expect(text(html)).toContain("2 orçamentos para responder");
       expect(text(html)).not.toContain("Tudo em dia");
       const menu = renderToStaticMarkup(await PainelLayout({ params: Promise.resolve({}), children: createElement("i") }));
       const badges = [...menu.matchAll(/<a[^>]*href="\/painel\/pedidos"[^>]*>([\s\S]*?)<\/a>/g)].map((m) => text(m[1]));
@@ -396,7 +399,7 @@ describe("loja sem produtos: contadores e consulta", () => {
       await db.order.deleteMany({ where: { storeId } });
     }
     await reply(q.id);
-    expect(renderToStaticMarkup(await HomePage({ params: Promise.resolve({}), searchParams: Promise.resolve({}) }))).toContain(`Responder 1 orçamento<`);
+    expect(renderToStaticMarkup(await HomePage({ params: Promise.resolve({}), searchParams: Promise.resolve({}) }))).toContain(`1 orçamento para responder<`);
   });
 
   it("a consulta conta e mostra o mais novo, e qualquer mudança troca a versão", async () => {

@@ -6,7 +6,7 @@ import type { ChangeHours } from "@/lib/booking";
 import type { StoreKind } from "@/lib/verticals";
 import type { PiecePhoto } from "@/lib/piece-photos";
 import type { Variant } from "@/lib/variants";
-import type { DeliveryZone, GoneChoice, OptionGroup, PaymentMethod } from "@/lib/cart";
+import type { DeliveryZone, GoneChoice, MonthOffer, OptionGroup, PaymentMethod } from "@/lib/cart";
 import type { CartCoupon } from "@/lib/cart";
 import type { Measure } from "@/lib/measure";
 import type { EventSource } from "@/lib/constants";
@@ -66,6 +66,8 @@ export type MenuProduct = {
   requiresPrescription: boolean;
   /** curso com mensalidade: `price` é o valor por mês, e ele nunca vai para a sacola */
   course?: StoreCourse;
+  /** serviço por mês: as durações são a quantidade de `options`, e o preço de cada uma é o do período todo */
+  monthly?: MonthOffer;
   /** roupa: quando a peça entrou na loja (ms), para as Novidades */
   createdAt?: number;
 };

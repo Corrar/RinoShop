@@ -1,13 +1,16 @@
+import type { Prisma } from "@prisma/client";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { ArrowRight, Banknote, Bike, CalendarClock, Check, ChevronDown, ChevronRight, ClipboardList, Clock, Gift, GraduationCap, ImageOff, Megaphone, MessageCircleQuestionMark, PackagePlus, PackageX, QrCode, Star, TicketPercent, UsersRound } from "lucide-react";
+import { ArrowRight, BadgePercent, Banknote, Bike, CalendarClock, Check, ChevronDown, ChevronRight, ClipboardList, Clock, ContactRound, Gift, GraduationCap, ImageOff, Images, Megaphone, MessageCircleQuestionMark, MessageSquareText, PackageCheck, PackagePlus, PackageX, Printer, QrCode, Star, TicketPercent, UserRoundCheck, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { AcceptingSwitch } from "@/components/painel/accepting-switch";
 import { AlertsCard } from "@/components/painel/alerts-card";
 import { Ring } from "@/components/painel/ring";
-import { SalesCard, type QueueCell } from "@/components/painel/sales-card";
+import { SalesCard } from "@/components/painel/sales-card";
+import { HomeLead } from "@/components/painel/home/home-lead";
+import { LeadStepCard } from "@/components/painel/home/lead-parts";
 import { StoreStatusBanner } from "@/components/painel/status-banner";
 import { NextUp } from "@/components/painel/agenda/next-up";
 import { GuideInvite } from "@/components/painel/guide-invite";
@@ -18,19 +21,28 @@ import { ItemArt } from "@/components/site/item-art";
 import { PilotCertificate } from "@/components/pilot/pilot";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { countStuckItems } from "@/lib/addons-server";
+import { agendaDay } from "@/lib/agenda-blocks";
 import { nextToday } from "@/lib/agenda-home";
 import { requireMerchant } from "@/lib/auth";
 import { parseBooking, timeBookingOn } from "@/lib/booking";
+import { clientsReady } from "@/lib/clients/secret";
 import { deskDays } from "@/lib/courier/queries-store";
 import { db } from "@/lib/db";
+import { discreetStore } from "@/lib/discreet-store";
 import { date, elapsedText, money, number } from "@/lib/format";
+import { ACCEPTED, agendaOpens, cellsOf, homeOf, keepsSecret, type HomeGroup, type HomeShortcut } from "@/lib/home-kit";
+import { loadLead } from "@/lib/home/lead";
+import { NO_LEAD, type HomeCtx } from "@/lib/home/types";
+import { homeUse } from "@/lib/home/use";
 import { openState } from "@/lib/hours";
 import { orderPanelUrl } from "@/lib/order-details";
 import { acceptingNow, resumeText } from "@/lib/order-pause";
 import { promoShortcut } from "@/lib/painel-app-mode";
 import { attentionItems, type AttentionItem, type AttentionKey } from "@/lib/painel-attention";
+import { isShown, panelKit } from "@/lib/painel-kit";
+import { slotDay } from "@/lib/preferred-slot";
 import { pushPublicKey } from "@/lib/push";
-import { getBestSellers, getDailySeries, getStoreChecklist, getStoreToday, getWaitingOrders, type WaitingOrder } from "@/lib/queries/merchant";
+import { getBestSellers, getDailySeries, getStoreChecklist, getStoreToday, getWaitingOrders, hiddenPanelAreas, type WaitingOrder } from "@/lib/queries/merchant";
 import { getEnrollmentDesk } from "@/lib/enrollments";
 import { getQuoteDesk } from "@/lib/queries/quote-desk";
 import { validCouponWhere } from "@/lib/queries/public";
@@ -42,6 +54,7 @@ import { onRequestReady } from "@/lib/store-review/server";
 import { sectionHref } from "@/lib/store-sections";
 import { needsVerification, verificationEnabled, verifyStore } from "@/lib/store-verification/run";
 import { storeZone } from "@/lib/store-zone";
+import { packOf } from "@/lib/trade-packs";
 import { cn, initials, whatsappLink } from "@/lib/utils";
 import { storeKindOf } from "@/lib/verticals";
 import { productEmoji } from "@/lib/visuals";
@@ -80,11 +93,28 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const now = new Date();
   const tz = storeZone(store.state);
   // horário marcado ligado: o Início mostra quem vem agora
-  const timed = timeBookingOn(parseBooking(store.booking), store.openingHours);
-  const [today, week, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, vehicleCount, soldOut, noPhoto, devices, pushKey, waitingOrders, bestSellers, quotes, stuck, desk, enrollments, agenda, onRequest] = await Promise.all([
+  const booking = parseBooking(store.booking);
+  const timed = timeBookingOn(booking, store.openingHours);
+  // ligada, mas sem horário de funcionamento: ninguém marca, e quem já marcou continua à vista
+  const byHour = booking.mode === "TIME";
+  const kit = panelKit(store, clientsReady());
+  const day = slotDay(now, 0, tz);
+  // quem tem ficha marca consulta mesmo sem abrir horários no app
+  const agendaToday = byHour || kit.people ? agendaDay(store.id, day, now) : null;
+  const loadHome = async () => {
+    const extraCategory = store.extraCategoryId ? await db.category.findUnique({ where: { id: store.extraCategoryId }, select: { slug: true } }) : null;
+    const discreet = discreetStore({ ...store, extraCategory });
+    const pack = packOf({ ...store, categorySlug: store.category.slug, timed: byHour });
+    const home = homeOf(store, kit, pack, await homeUse(store, kit, { timed: byHour, discreet }));
+    const ctx: HomeCtx = { store, home, kit, pack, timed, discreet, inApp, now, today: day, tz, day: agendaToday };
+    const [lead, accepted] = await Promise.all([loadLead(ctx), home.group in OFF_LEAD ? db.order.groupBy({ by: ["status"], where: { storeId: store.id, channel: "APP", status: { in: ["ACCEPTED", "READY"] }, ...OFF_LEAD[home.group]!(day) }, _count: true }) : []]);
+    return { ctx, found: lead, accepted };
+  };
+  const [{ ctx, found, accepted }, today, week, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, vehicleCount, soldOut, noPhoto, devices, pushKey, waitingOrders, bestSellers, quotes, stuck, desk, enrollments, agenda, onRequest, hidden] = await Promise.all([
+    loadHome(),
     getStoreToday(store.id, tz, now),
     getDailySeries(store.id, 7, tz),
-    getStoreChecklist(store),
+    getStoreChecklist(store, kit),
     db.product.count({ where: { storeId: store.id } }),
     db.coupon.count({ where: { storeId: store.id, ...validCouponWhere(now) } }),
     db.review.count({ where: { storeId: store.id, reply: null, comment: { not: "" }, hiddenAt: null } }),
@@ -97,14 +127,17 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     db.product.count({ where: { storeId: store.id, imageUrl: null } }),
     db.pushSubscription.count({ where: { userId: user.id } }),
     pushPublicKey(),
-    getWaitingOrders(store.id, now, 3),
-    getBestSellers(store.id, tz, now),
+    // a mais: os que já estão na agenda de hoje saem do cartão
+    getWaitingOrders(store.id, now, WAITING + 4),
+    // quem atende paciente não mostra os mais pedidos (home.bestTitle)
+    kit.tabs.includes("clients") ? [] : getBestSellers(store.id, tz, now),
     getQuoteDesk(store.id),
     countStuckItems(store.id),
     deskDays(store.id, now),
     getEnrollmentDesk(store.id),
-    timed ? nextToday(store.id, now, tz) : null,
+    agendaToday && nextToday(store.id, now, tz, agendaToday),
     onRequestReady(store),
+    hiddenPanelAreas(store, kit, tz, now),
   ]);
 
   const hours = openState(store.openingHours, now, tz);
@@ -114,28 +147,50 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const minAdPrice = cheapestAd?.pricePerDay ?? null;
   const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
   const service = kind === "service";
+  const { home, pack } = ctx;
+  const agendaOn = agendaOpens(ctx);
+  const byAgenda = home.group === "clients" || home.group === "timed";
+  // suspensa ou recusada: o próximo passo é falar com o suporte, no aviso do topo
+  const down = !live && store.status !== "PENDING";
+  // bloco só com conselho cede o lugar ao que vem antes: cadastrar o primeiro item, ou o suporte
+  const onlyAdvice = !found.data || found.advice || ("step" in found.data && found.data.step !== null);
+  // o convite para ligar a hora marcada vem junto do primeiro cadastro: um não atrapalha o outro
+  const lead = onlyAdvice && (down || (noItems && found.block !== "step")) ? { ...found, block: null, ...NO_LEAD, cells: found.cells } : found;
+  const first = noItems && onlyAdvice && !down && today.waiting === 0 ? firstStep(pack || service ? "serviço" : "produto", byAgenda ? "marcar" : "pedir") : null;
+  // o nome do serviço pode dizer o que a pessoa trata: aqui aparecem só o nome dela e a hora
+  const secret = keepsSecret(ctx);
+  const answers = lead.answers ?? [];
+  const waitingRows = waitingOrders.filter((o) => !answers.includes(o.id)).slice(0, WAITING).map((o) => (secret ? { ...o, items: "", imageUrl: null } : o));
+  // o bloco principal, ou o cartão de quem espera resposta, já mostra a pessoa: nada em dobro
+  const twice = agenda?.next?.status === "NEW" && agenda.after === 0 && waitingRows.some((o) => o.id === agenda.next!.orderId);
+  const nextUp = lead.covers.includes("next") || twice ? null : agenda && (secret && agenda.next ? { ...agenda, next: { ...agenda.next, services: "" } } : agenda);
   const queue = today.waiting + today.preparing + today.ready;
   // garagem sem produtos: não recebe pedido pelo app, o cliente chama no WhatsApp (se sobrou
   // pedido de um produto apagado, a fila continua aparecendo até ele ser resolvido)
-  const garageOnly = store.sellsVehicles && productCount === 0 && queue === 0;
+  const garageOnly = home.group === "garage" && productCount === 0 && queue === 0;
   const accepting = acceptingNow(store, now);
   const resume = resumeText(store, now, tz);
   const visits = week.reduce((n, d) => n + d.views, 0);
   const contacts = week.reduce((n, d) => n + d.contacts, 0);
   const weekRevenue = today.week.reduce((n, d) => n + d.revenue, 0);
   const weekOrders = today.week.reduce((n, d) => n + d.orders, 0);
+  // regra da profissão: nada de desconto nem de anúncio como propaganda
+  const noPromo = kit.quiet.includes("ads") || Boolean(pack?.careful.noPromo);
+  const stepsLeft = noPromo ? checklist.items.filter((i) => i.key !== "cupom") : checklist.items;
+  const stepsDone = stepsLeft.filter((i) => i.done).length;
   const photoStep = checklist.items.some((i) => i.key === "fotos" && !i.done);
 
   // nenhum aparelho do dono recebe aviso de pedido
   const alertsOff = live && !garageOnly && Boolean(pushKey) && devices === 0;
-  const attention = attentionItems({
+  const waitingFor = attentionItems({
     pixToCheck: today.pixToCheck,
     pixOrderId: today.pixOrderId,
     newQuotes: quotes.newQuotes,
     quoteId: quotes.newestQuote?.id ?? null,
     newEnrollments: enrollments.newEnrollments,
     enrollmentId: enrollments.newestEnrollment?.id ?? null,
-    noItems: live ? noItems : null,
+    // o primeiro cadastro já é o passo principal, ou o primeiro da lista "Deixe a loja pronta"
+    noItems: null,
     unanswered,
     onRequest: live ? onRequest : 0,
     soldOut,
@@ -146,46 +201,115 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     pendingPayments: pendingPromos,
     inApp,
   });
+  // com os números do grupo no cartão, os três da fila dão lugar a eles
+  const values = garageOnly ? { vehicles: vehicleCount, views: visits } : lead.cells;
+  const cells = cellsOf(home, values, { new: today.waiting, preparing: today.preparing, ready: today.ready }, { service, agenda: agendaOn, people: kit.people });
+  const showsQueue = cells.some((c) => c.key === "preparing");
+  const toDeliver = showsQueue ? 0 : accepted.reduce((n, s) => n + s._count, 0);
+  const attention: TodoItem[] = waitingFor.filter((i) => !lead.covers.includes(i.key));
+  if (toDeliver) {
+    const at = attention.findIndex((i) => !i.urgent);
+    attention.splice(at < 0 ? attention.length : at, 0, {
+      key: "entregar",
+      label: `${toDeliver === 1 ? "1 pedido" : `${number(toDeliver)} pedidos`} para ${home.salesTitle === "Vendas" ? "entregar" : "atender"}`,
+      hint: "Você já aceitou. Falta concluir.",
+      href: accepted.some((s) => s.status === "ACCEPTED") ? ACCEPTED : "/painel/pedidos?aba=READY",
+    });
+  }
 
   const promo = promoShortcut(inApp, pendingPromos, activePromos);
-  const shortcuts: { href: string; icon: ReactNode; label: string; caption: string; alert?: boolean }[] = [
-    { href: sectionHref("horarios"), icon: <Clock />, label: "Horários", caption: hours.label },
-    agenda
-      ? { href: "/painel/agenda", icon: <CalendarClock />, label: "Agenda", caption: agenda.next ? `${agenda.after + 1} ainda hoje` : "Dias e horários" }
-      : service
-      ? { href: sectionHref("servico"), icon: <CalendarClock />, label: "Agenda", caption: "Dias e vagas" }
-      : { href: sectionHref("entrega"), icon: <Bike />, label: "Entrega", caption: store.deliveryAvailable ? "Taxa e tempo" : "Só retirada" },
-    { href: "/painel/cupons", icon: <TicketPercent />, label: "Cupons", caption: activeCoupons ? `${activeCoupons} ${activeCoupons === 1 ? "ativo" : "ativos"}` : "Criar cupom" },
-    { href: "/painel/fidelidade", icon: <Gift />, label: "Fidelidade", caption: store.loyaltyEnabled ? `${store.loyaltyGoal} compras` : "Desligado" },
-    { href: "/painel/divulgar", icon: <QrCode />, label: "Divulgar", caption: "Cartaz e link" },
+  type Shortcut = { href: string; icon: ReactNode; label: string; caption: string; alert?: boolean };
+  const agendaShortcut: Shortcut = agendaOn
+    ? { href: "/painel/agenda", icon: <CalendarClock />, label: "Agenda", caption: agenda?.next ? `${agenda.after + 1} ainda hoje` : "Dias e horários" }
+    : home.group === "classes"
+      ? { href: "/painel/aulas", icon: <CalendarClock />, label: "Aulas", caption: "Regras e horários" }
+      : { href: sectionHref(byHour ? "horarios" : "servico"), icon: <CalendarClock />, label: "Agenda", caption: byHour ? "Falta o horário" : "Dias e vagas" };
+  const team: Shortcut = { href: "/painel/equipe", icon: <UsersRound />, label: "Equipe", caption: "Quem ajuda na loja" };
+  const count = (k: "back" | "people") => (typeof lead.cells[k] === "number" ? lead.cells[k] : 0);
+  const allShortcuts: Record<HomeShortcut, Shortcut> = {
+    hours: { href: sectionHref("horarios"), icon: <Clock />, label: "Horários", caption: hours.label },
+    agenda: agendaShortcut,
+    // quem marca hora ou presta serviço sem entregar nada tem a agenda no lugar
+    delivery:
+      timed || service
+        ? agendaShortcut
+        : { href: sectionHref("entrega"), icon: <Bike />, label: "Entrega", caption: store.deliveryAvailable ? "Taxa e tempo" : "Só retirada" },
+    coupons: { href: "/painel/cupons", icon: <TicketPercent />, label: "Cupons", caption: activeCoupons ? `${activeCoupons} ${activeCoupons === 1 ? "ativo" : "ativos"}` : "Criar cupom" },
+    loyalty: { href: "/painel/fidelidade", icon: <Gift />, label: "Fidelidade", caption: store.loyaltyEnabled ? `${store.loyaltyGoal} compras` : "Desligado" },
+    share: { href: "/painel/divulgar", icon: <QrCode />, label: "Divulgar", caption: "Cartaz e link" },
     // app da Play Store: sem "a pagar" nem convite para anunciar
-    promo
-      ? { href: "/painel/destaques", icon: <Megaphone />, label: "Destaques", ...promo }
-      : { href: "/painel/equipe", icon: <UsersRound />, label: "Equipe", caption: "Quem ajuda na loja" },
-  ];
+    ads: promo ? { href: "/painel/destaques", icon: <Megaphone />, label: "Destaques", ...promo } : team,
+    deal: { href: "/painel/promocoes", icon: <BadgePercent />, label: "Promoção", caption: "Desconto do dia" },
+    printer: { href: "/painel/impressora", icon: <Printer />, label: "Impressora", caption: "Pedido no papel" },
+    quotes: {
+      href: "/painel/pedidos/orcamentos",
+      icon: <MessageSquareText />,
+      label: "Orçamentos",
+      caption: quotes.newQuotes ? `${quotes.newQuotes} para responder` : "Pedidos de preço",
+      alert: quotes.newQuotes > 0,
+    },
+    works: { href: "/painel/trabalhos", icon: <Images />, label: "Trabalhos", caption: "Fotos do que faz" },
+    services: { href: "/painel/produtos", icon: <ClipboardList />, label: kit.items, caption: productCount ? `${productCount} ${productCount === 1 ? "cadastrado" : "cadastrados"}` : "Cadastrar" },
+    clients: { href: "/painel/pacientes", icon: <ContactRound />, label: "Pacientes", caption: count("people") ? `${count("people")} ${count("people") === 1 ? "ficha" : "fichas"}` : "Cadastrar" },
+    back: { href: "/painel/pacientes?filtro=voltar", icon: <UserRoundCheck />, label: "Para voltar", caption: count("back") ? `${count("back")} para chamar` : "Ninguém agora" },
+    enrollments: {
+      href: "/painel/pedidos/matriculas",
+      icon: <GraduationCap />,
+      label: "Matrículas",
+      caption: enrollments.newEnrollments ? `${enrollments.newEnrollments} para responder` : "Alunos e aulas",
+      alert: enrollments.newEnrollments > 0,
+    },
+    team,
+  };
+  const shortcuts = home.shortcuts.map((k) => allShortcuts[k]).filter((s) => isShown(s.href, hidden));
 
   const firstName = user.name.split(" ")[0];
 
   // "Tudo em dia" só quando é verdade: loja no ar, avisos ligados, sem passo pendente e sem pedido, orçamento nem matrícula esperando
-  const allDone = live && !alertsOff && checklist.done === checklist.total && today.waiting === 0 && quotes.newQuotes === 0 && enrollments.newEnrollments === 0;
-  const cells: QueueCell[] = garageOnly
-    ? [
-        { label: vehicleCount === 1 ? "Veículo à venda" : "Veículos à venda", value: vehicleCount, href: "/painel/veiculos" },
-        { label: visits === 1 ? "Visita em 7 dias" : "Visitas em 7 dias", value: visits, href: "/painel/desempenho?periodo=7" },
-      ]
-    : [
-        { label: "Novos", value: today.waiting, href: "/painel/pedidos", alert: today.waiting > 0 },
-        { label: service ? "Confirmados" : "Em preparo", value: today.preparing, href: "/painel/pedidos?aba=ACCEPTED" },
-        { label: "Prontos", value: today.ready, href: "/painel/pedidos?aba=READY" },
-      ];
+  const allDone = live && !alertsOff && waitingFor.length === 0 && toDeliver === 0 && !lead.pending && stepsDone === stepsLeft.length && today.waiting === 0 && quotes.newQuotes === 0 && enrollments.newEnrollments === 0;
   const hour = Number(date(now, { hour: "2-digit", hourCycle: "h23", timeZone: tz }).replace(/\D/g, ""));
   const greeting = hour < 5 || hour >= 18 ? "Boa noite" : hour < 12 ? "Bom dia" : "Boa tarde";
 
   const dayText = date(now, { weekday: "long", day: "numeric", month: "long", timeZone: tz });
 
-  // computador: os primeiros passos completam a coluna mais curta
-  const side = waitingOrders.length + attention.length > 3;
-  const steps = checklist.done < checklist.total && <Checklist {...checklist} />;
+  // só fala dos pedidos "de baixo" quando a fila está logo abaixo, no cartão; "Consultas pedidas hoje" é o que entrou pelo app
+  const nothingToday = queue > 0 && showsQueue ? "Nenhum pedido novo hoje. Os de baixo são de outros dias" : home.group === "timed" && home.salesTitle !== "Vendas" ? "Nenhum horário pedido hoje" : home.salesTitle === "Vendas" ? "Nenhum pedido ainda hoje" : "Nenhum pedido pelo app hoje";
+
+  // computador: com bloco principal ou pedido esperando, eles ficam com a primeira coluna e as vendas abrem a segunda.
+  // Sem eles, vendas na primeira, e os primeiros passos completam a coluna mais curta
+  const front = first !== null || lead.data !== null || waitingRows.length > 0;
+  const side = !front && attention.length > 3;
+  const sales = garageOnly ? (
+    <SalesCard
+      title="Contatos"
+      days={week.map((d, i) => ({
+        key: d.day,
+        value: d.contacts,
+        figure: number(d.contacts),
+        note: d.contacts ? "Gente que chamou no WhatsApp ou ligou" : i === 6 ? "Quando alguém chamar no WhatsApp ou ligar, aparece aqui" : "Ninguém chamou neste dia",
+      }))}
+      week={{ figure: number(contacts), note: "Gente que chamou no WhatsApp ou ligou" }}
+      cells={cells}
+    />
+  ) : (
+    <SalesCard
+      // o dinheiro é do que foi pedido no dia, não de quem vem nele
+      title={home.salesTitle === "Vendas" ? "Vendas" : `${home.salesTitle} ${home.salesTitle === "Consultas" ? "pedidas" : "pedidos"}`}
+      prefix="R$"
+      days={today.week.map((d, i) => ({
+        key: d.day,
+        value: d.revenue,
+        figure: bare(d.revenue),
+        note: i < 6 ? orderCount(d.orders) : [d.orders ? orderCount(d.orders) : nothingToday, today.yesterday.revenue > 0 && `ontem ${money(today.yesterday.revenue)}`].filter(Boolean).join(" · "),
+      }))}
+      week={{ figure: bare(weekRevenue), note: orderCount(weekOrders) }}
+      cells={cells}
+    >
+      {live && <AcceptingSwitch accepting={accepting} resume={resume} />}
+    </SalesCard>
+  );
+  // um passo de cada vez: a lista vem depois do primeiro cadastro
+  const steps = !first && !down && stepsDone < stepsLeft.length && <Checklist items={stepsLeft} done={stepsDone} total={stepsLeft.length} />;
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-8">
@@ -199,7 +323,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
       {/* motoboy na porta: vem antes de tudo, porque ele está esperando */}
       <DoorStrip days={desk.filter((d) => d.arrived && !d.ok)} />
 
-      {agenda && <NextUp {...agenda} now={now} tz={tz} />}
+      {nextUp && <NextUp {...nextUp} now={now} tz={tz} />}
 
       {welcome &&
         (store.pilotNumber ? (
@@ -229,46 +353,16 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
 
       {/* a ordem é a da urgência, no celular e na leitura; no computador, duas colunas */}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:items-start">
-        <div>
-          {garageOnly ? (
-            <SalesCard
-              title="Contatos"
-              days={week.map((d, i) => ({
-            key: d.day,
-            value: d.contacts,
-            figure: number(d.contacts),
-            note: d.contacts ? "Gente que chamou no WhatsApp ou ligou" : i === 6 ? "Quando alguém chamar no WhatsApp ou ligar, aparece aqui" : "Ninguém chamou neste dia",
-          }))}
-              week={{ figure: number(contacts), note: "Gente que chamou no WhatsApp ou ligou" }}
-              cells={cells}
-            />
-          ) : (
-            <SalesCard
-              title="Vendas"
-              prefix="R$"
-              days={today.week.map((d, i) => ({
-                key: d.day,
-                value: d.revenue,
-                figure: bare(d.revenue),
-                note:
-                  i < 6
-                    ? orderCount(d.orders)
-                    : [
-                        d.orders ? orderCount(d.orders) : queue > 0 ? "Nenhum pedido novo hoje. Os de baixo são de outros dias" : "Nenhum pedido ainda hoje",
-                        today.yesterday.revenue > 0 && `ontem ${money(today.yesterday.revenue)}`,
-                      ]
-                        .filter(Boolean)
-                        .join(" · "),
-              }))}
-              week={{ figure: bare(weekRevenue), note: orderCount(weekOrders) }}
-              cells={cells}
-            >
-              {live && <AcceptingSwitch accepting={accepting} resume={resume} />}
-            </SalesCard>
-          )}
-        </div>
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 empty:hidden lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          {waitingOrders.length > 0 && <Waiting orders={waitingOrders} total={today.waiting} service={service} />}
+        {front && (
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+            {first && <LeadStepCard {...first} />}
+            <HomeLead lead={lead} ctx={ctx} />
+            {waitingRows.length > 0 && <Waiting orders={waitingRows} total={Math.max(waitingRows.length, today.waiting - answers.length)} service={service} />}
+          </div>
+        )}
+        {/* sempre no mesmo lugar da árvore: chegar pedido não apaga o dia que a pessoa escolheu no gráfico */}
+        <div className={cn("lg:row-start-1", front ? "lg:col-start-2" : "lg:col-start-1")}>{sales}</div>
+        <div className={cn("grid grid-cols-[minmax(0,1fr)] gap-6 empty:hidden lg:col-start-2", front ? "lg:row-start-2" : "lg:row-span-2 lg:row-start-1")}>
           {attention.length > 0 ? (
             <Attention items={attention} />
           ) : (
@@ -282,13 +376,13 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
             )
           )}
           {/* loja sem nada: quem não sabe por onde começar conta o caso dela */}
-          {noItems && <GuideInvite />}
+          {noItems && !down && <GuideInvite />}
           {!side && steps}
         </div>
         {side && steps && <div className="lg:col-start-1 lg:row-start-2">{steps}</div>}
       </div>
 
-      {bestSellers.length > 0 && <BestSellers items={bestSellers} category={store.category} serviceKind={store.serviceKind} />}
+      {home.bestTitle && bestSellers.length > 0 && <BestSellers title={home.bestTitle} items={bestSellers} category={store.category} serviceKind={store.serviceKind} />}
 
       <section className={cn(SURFACE, "p-5 sm:p-6")} aria-labelledby="atalhos">
         <h2 id="atalhos" className={HEADING}>
@@ -330,11 +424,27 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
             />}
           </Link>
         )}
-        {live && activePromos === 0 && !inApp && <PromoBanner city={store.city} fromPrice={minAdPrice} />}
+        {live && activePromos === 0 && !inApp && !noPromo && <PromoBanner city={store.city} fromPrice={minAdPrice} />}
       </div>
     </div>
   );
 }
+
+/** quantos pedidos sem resposta o cartão mostra */
+const WAITING = 3;
+/** Grupos que não mostram a fila de pedidos: quais dos aceitos e prontos o bloco deles deixa de fora */
+const OFF_LEAD: Partial<Record<HomeGroup, (today: string) => Prisma.OrderWhereInput>> = {
+  // a agenda mostra os que têm hora
+  clients: () => NO_TIME,
+  timed: () => NO_TIME,
+  classes: () => NO_TIME,
+  // "Trabalhos marcados" mostra os de hoje em diante
+  quotes: (today) => ({ OR: [{ preferredSlot: null }, { preferredSlot: { lt: today } }] }),
+  fashion: () => ({}),
+};
+const NO_TIME: Prisma.OrderWhereInput = { OR: [{ preferredSlot: null }, { NOT: { preferredSlot: { contains: ":" } } }] };
+
+const firstStep = (what: "serviço" | "produto", ask: "marcar" | "pedir") => ({ title: `Cadastre seu primeiro ${what}`, hint: `O cliente vê o que você ${what === "serviço" ? "faz" : "vende"} e já pode ${ask}.`, href: "/painel/produtos" });
 
 const HEADING = "text-[19px] font-bold leading-tight tracking-[-0.025em] text-ink";
 const bare = (cents: number) => money(cents).replace(/^R\$\s*/, "");
@@ -389,12 +499,12 @@ function Waiting({ orders, total, service }: { orders: WaitingOrder[]; total: nu
 }
 
 /** O que mais saiu na semana, com foto: dá para ver num olhar o que não pode faltar */
-function BestSellers({ items, category, serviceKind }: { items: Awaited<ReturnType<typeof getBestSellers>>; category: { slug: string; icon: string }; serviceKind: string | null }) {
+function BestSellers({ title, items, category, serviceKind }: { title: string; items: Awaited<ReturnType<typeof getBestSellers>>; category: { slug: string; icon: string }; serviceKind: string | null }) {
   return (
     <section aria-labelledby="mais-vendidos">
       <div className="flex items-baseline justify-between gap-3 px-1">
         <h2 id="mais-vendidos" className={HEADING}>
-          Mais vendidos
+          {title}
         </h2>
         <span className="text-[13px] text-fg-2">em 7 dias</span>
       </div>
@@ -405,7 +515,7 @@ function BestSellers({ items, category, serviceKind }: { items: Awaited<ReturnTy
               <ItemArt name={p.name} imageUrl={p.imageUrl} emoji={productEmoji(p, category, serviceKind)} dim={!p.available} rounded="rounded-[24px]" className="aspect-square w-full transition-transform group-active:scale-[.97]" />
               <b className="mt-2.5 block truncate px-1 text-[14px] font-semibold leading-tight tracking-[-0.01em] text-ink">{p.name}</b>
               <span className="mt-0.5 block truncate px-1 text-[13px] leading-snug text-fg-2">
-                {p.sold === 1 ? "1 vendido" : `${number(p.sold)} vendidos`}
+                {title === "Mais pedidos" ? `${number(p.sold)} ${p.sold === 1 ? "vez" : "vezes"}` : p.sold === 1 ? "1 vendido" : `${number(p.sold)} vendidos`}
               </span>
               {!p.available || (p.stock != null && p.stock <= 3) ? (
                 <span className="block truncate px-1 text-[13px] font-semibold leading-snug text-coral">{!p.available || p.stock === 0 ? "Esgotado" : p.stock === 1 ? "Resta 1" : `Restam ${p.stock}`}</span>
@@ -418,7 +528,9 @@ function BestSellers({ items, category, serviceKind }: { items: Awaited<ReturnTy
   );
 }
 
-const ATTENTION_ICON: Record<AttentionKey, ReactNode> = {
+type TodoItem = Omit<AttentionItem, "key"> & { key: AttentionKey | "entregar" };
+const ATTENTION_ICON: Record<TodoItem["key"], ReactNode> = {
+  entregar: <PackageCheck />,
   pix: <Banknote />,
   orcamento: <ClipboardList />,
   matricula: <GraduationCap />,
@@ -432,7 +544,7 @@ const ATTENTION_ICON: Record<AttentionKey, ReactNode> = {
 };
 
 /** O que espera o lojista, do mais urgente para o que pode esperar */
-function Attention({ items }: { items: AttentionItem[] }) {
+function Attention({ items }: { items: TodoItem[] }) {
   return (
     <section className="glass glass-flat overflow-hidden rounded-[28px] pb-1.5 pt-5" aria-labelledby="resolver">
       <h2 id="resolver" className={cn(HEADING, "px-5")}>

@@ -9,6 +9,7 @@ import { productShareText, shownPrice } from "@/lib/price-type";
 import { QUOTE_NOTE, askedQuestions } from "@/lib/quote-questions";
 import { cleanAnswers, durationRangeText, durationText } from "@/lib/service-questions";
 import { lineMinutes } from "@/lib/booking";
+import { eachVisitTime } from "@/lib/monthly";
 import { money } from "@/lib/format";
 import { itemPath } from "@/lib/item-ask";
 import { rxOrderable } from "@/lib/rx";
@@ -31,6 +32,7 @@ import type { EnrollKind } from "@/lib/enrollment";
 import { CourseBody, type CourseAsk } from "./course-body";
 import { AskBlock, NoteField, OptionGroupBlock, QuestionBlock } from "./sheet-fields";
 import { AskAboutItem, SheetBar } from "./sheet-bar";
+import { MonthNote } from "./month-note";
 import { ProductInfo, StoreNotice } from "./sheet-info";
 import { likeThis, nextUnit, pathOf, repeatAll, repeatPicks, twinOf, unitReady, unitSteps, unitSummary } from "./unit-path";
 import { dropDraft, readDraft, saveDraft, type SheetDraft } from "./sheet-draft";
@@ -216,7 +218,7 @@ function ProductBody({ product: p, titleId, open, backRef }: { product: MenuProd
   const path = steps.length ? pathOf(steps, picked, at, seen) : null;
   const twin = steps.length ? twinOf(steps, at) : -1;
   const alike = steps.length ? likeThis(steps, at) : [];
-  const single = store.kind === "service";
+  const single = store.kind === "service" || Boolean(p.monthly);
   // …mas o mesmo serviço com respostas diferentes (dois carros) são atendimentos diferentes
   const perAnswer = single && p.questions.length > 0;
   // por medida não há estoque em unidades, e o mesmo item soma na linha dele
@@ -247,7 +249,7 @@ function ProductBody({ product: p, titleId, open, backRef }: { product: MenuProd
   // aberta por quem se leva, com a compra já na sacola: o preço de cima e o do botão são os da promoção
   const gift = orderable && !offHours ? giftPrice(p, deals, others, totals, buying) : null;
   // aberta por quem se compra: o que dá para levar junto
-  const main: DealLine = draft ?? { productId: p.id, qty: measure || single ? 1 : qty, lineTotal: Math.max(total, least, priceNow(p) * qty), section: p.section, priceType: p.priceType, measure };
+  const main: DealLine = draft ?? { productId: p.id, qty: measure || single ? 1 : qty, lineTotal: Math.max(total, least, priceNow(p) * qty), section: p.section, priceType: p.priceType, measure, monthly: p.monthly };
   const withMain = [...others, main];
   const step = !from && orderable && !offHours && p.available ? giftStep(deals, withMain, totals, buying) : null;
   const giftList = step && ["buy", "both"].includes(dealRole(p, step.deal) ?? "") ? dealPicks(step, products, withMain, { kind: store.kind }).filter((g) => g.id !== p.id) : [];
@@ -513,7 +515,7 @@ function ProductBody({ product: p, titleId, open, backRef }: { product: MenuProd
                 product={p}
                 titleId={titleId}
                 titleRef={titleRef}
-                timeText={timeText}
+                timeText={p.monthly ? eachVisitTime(timeText, p.monthly.word) : timeText}
                 offHours={offHours}
                 gift={gift}
                 tag={!giftList.length || !ready}
@@ -544,7 +546,7 @@ function ProductBody({ product: p, titleId, open, backRef }: { product: MenuProd
                     )}
                     {/* o que é obrigatório primeiro; o opcional depois, fechado */}
                     {questions.first.map(questionBlock)}
-                    {needed.map(groupBlock)}
+                    {needed.map((g) => (p.monthly && g.role === "pack" ? [groupBlock(g), <MonthNote key={`${g.id}-nota`} product={p} picked={ids} />] : groupBlock(g)))}
                     {answerable &&
                       p.asks.map((a) => (
                         <AskBlock

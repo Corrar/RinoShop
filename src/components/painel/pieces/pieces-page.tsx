@@ -8,28 +8,14 @@ import { db } from "@/lib/db";
 import { loadItemChecks } from "@/lib/item-check/server";
 import { autoCuts, nextSteps, salesKnown } from "@/lib/piece-agent/next";
 import { parseAgent } from "@/lib/piece-agent/auto";
-import { loadFacts } from "@/lib/piece-agent/facts-server";
-import type { PieceFacts } from "@/lib/piece-agent/types";
+import { factsInTime } from "@/lib/piece-agent/facts-in-time";
 import { productPhotoEnabled } from "@/lib/product-photo/enabled";
 import { loadVariants } from "@/lib/variants-server";
 import { productEmoji } from "@/lib/visuals";
 import { productSaved } from "@/app/painel/produtos/saved";
-import { quietOf } from "./helper/view";
+import { openFrom, quietOf } from "./helper/view";
 import { oneNotice, pieceRow, tabFrom, uncounted } from "./list";
 import { PiecesList } from "./pieces-list";
-
-/** a sugestão é um extra: a lista não espera mais do que isto por ela */
-const FACTS_WAIT_MS = 1_500;
-/** Os fatos para escolher a sugestão; [] = falhou ou demorou, e a página abre sem ela */
-async function factsInTime(store: Store): Promise<PieceFacts[]> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<PieceFacts[]>((done) => (timer = setTimeout(done, FACTS_WAIT_MS, [])));
-  const facts = loadFacts(store).catch((e): PieceFacts[] => {
-    console.error("[ajudante] fatos em Peças", e);
-    return [];
-  });
-  return Promise.race([facts, late]).finally(() => clearTimeout(timer));
-}
 
 /** Painel › Peças: a lista da loja de roupa, da mais nova para a mais antiga */
 export async function PiecesPage({ store, filtro, busca, salvo }: { store: Store & { category: Category }; filtro: unknown; busca: unknown; salvo: unknown }) {
@@ -53,12 +39,16 @@ export async function PiecesPage({ store, filtro, busca, salvo }: { store: Store
   const photo = productPhotoEnabled();
   const agent = parseAgent(store.pieceAgent);
   const steps = facts.length ? nextSteps({ facts, uncounted: uncounted(rows).length, agent, full }) : [];
+  const quiet = quietOf(steps, facts);
+  // veio de uma miniatura do Início: a folha da peça já abre
+  const start = openFrom(filtro, rows, quiet);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5 sm:gap-6">
       <SavedToast message={productSaved(salvo, store.status, "fashion")} />
       <PiecesList
         pieces={rows}
-        tab={tabFrom(filtro)}
+        tab={start?.tab ?? tabFrom(filtro)}
+        start={start?.open}
         search={typeof busca === "string" ? busca.slice(0, 60) : ""}
         toCount={filtro === "semquantidade"}
         notice={oneNotice({
@@ -69,7 +59,7 @@ export async function PiecesPage({ store, filtro, busca, salvo }: { store: Store
           inApp,
         })}
         steps={steps}
-        quiet={quietOf(steps, facts)}
+        quiet={quiet}
         auto={{ ...agent.auto, items: autoCuts(facts, agent).map((p) => p.id), waits: facts.length > 0 && !salesKnown(facts) }}
         full={full}
         photo={photo}

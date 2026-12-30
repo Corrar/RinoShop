@@ -6,9 +6,11 @@ import { askTool, failReason } from "@/lib/product-photo/agent";
 import { SERVICE_KINDS } from "@/lib/service-kinds";
 import { beforeData } from "./before";
 import { askRounds } from "./clean";
+import type { DeedPlace } from "./deeds/types";
 import { placeOf } from "./doubt";
 import { MAX_ASKS, MAX_ASK_ROUNDS, MAX_GUIDE_ITEMS, MAX_GUIDE_KNOWN, MAX_GUIDE_STEPS, MAX_GUIDE_WORKS, MAX_REPLY_TOPICS, MAX_SHOTS } from "./limits";
 import { GUIDE_TOPICS, topicsFor } from "./topics";
+import { CRAFT_TASK, craftData, craftFor } from "./trade";
 import { GUIDE_LEADS, GUIDE_STEPS, type GuideStore, type GuideTalk } from "./types";
 
 /* ==========================================================================
@@ -34,6 +36,14 @@ Na duvida, olhe em # Assuntos do painel:
 - topics: de 1 a ${MAX_REPLY_TOPICS} ids de assuntos que respondem, o principal primeiro, porque o botão da tela é o dele. Nenhum serve? Deixe vazio, com reply vazio e support true. Não use os de assuntos_que_nao_servem.
 - reply: até 4 frases curtas, só com o que está nesses assuntos, respondendo exatamente o que ela perguntou, no caso dela. Diga o que tocar, com os nomes dos botões escritos igual, entre “ ”. O app não faz o que ela quer? Diga isso com clareza e mostre a saída que está no assunto. Nunca invente tela, botão, prazo, valor nem recurso.
 - support: true quando é um problema que pode não se resolver com esses passos, ou quando nenhum assunto serve. Senão, false.
+
+# Ordens (orders)
+Só quando hoje existe e ela manda mudar o que já está na loja: um item de itens_que_ja_existem, a agenda ou o horário. "A consulta agora é 200", "tira o brownie", "fecho sexta à tarde". Quem confere e faz é o app. Nesse caso, items, works, steps e asks ficam vazios. Contar o que faz, com preço, não é ordem: é sugestao. Pergunta também não é ordem. Com sugestao_na_tela, só é ordem se ela falou de um item que já está na loja e não está na sugestão. Na dúvida, orders vazio.
+- do: price (preço), time (duração), return (em quantos dias o cliente volta), name (trocar o nome), hide (esconder ou acabou), show (voltar a mostrar), add (item novo que ela mandou colocar), close (fechar um dia ou período da agenda), hours (o horário de um dia da semana, para sempre).
+- item: o nome igual ao de itens_que_ja_existem. name: o nome novo, só em name e add.
+- value: só o número que ela escreveu, em reais no price e no add, em minutos no time, em dias no return. months: só no add de pacote por mês, uma linha por duração.
+- day e endDay: AAAA-MM-DD, contando a partir de hoje. start e end: HH:MM. weekday: 0 é domingo.
+- O que ela não disse fica -1 nos números e vazio nos textos. Nunca calcule um valor nem complete o que falta.
 
 # Como pensar no caso
 Antes de responder, descubra na história:
@@ -82,6 +92,7 @@ Comece pelos que mais saem: quase sempre de 2 a 6, nunca mais de ${MAX_GUIDE_ITE
 - mode e unit: unit só com measure; nos outros, vazio.
 - price: o valor como a pessoa escreveu ("12,90"). No measure, o de uma medida; no from, o menor. Vazio se ela não disse, no quote sem valor de referência, no qty, ou quando o preço está em cada opção de choices.
 - packs: só no qty, as quantidades que ela disse, com o nome ("Cento"), quantas unidades são e o preço se ela disse. Se a mesma coisa também sai de uma em uma, a avulsa entra junto, com units 1 ("Sessão 90, pacote de 10 por 800" é um item só). Vazio se ela não falou em quantidade.
+- Serviço por mês (acompanhamento, plano, manutenção, treino do mês) também é qty: um item só, com um pack por duração, name "3 meses" e units 3, que é o número de meses. O preço é o do período todo. "250 por mês" é o pack "1 mês". Só existem 1, 3, 6 e 12 meses: se ela disse outra duração, conte em advice que não dá. O nome do item não leva a duração. Nada é cobrado sozinho depois: não prometa assinatura nem renovação. Aula e curso com mensalidade continuam em course.
 - choices: o que o cliente escolhe. items só com nomes que a pessoa escreveu; vazio se ela disse que tem sabores ou tamanhos sem dizer quais. price de cada opção só quando ela deu preços diferentes. max é quantas o cliente pode escolher: 1, a não ser que ela diga outra coisa ("meio a meio" são 2, "pode misturar" é a lista toda). Também serve para o que muda o preço de um serviço: porte do cachorro, tipo de veículo, feminino e masculino. null quando não há o que escolher.
 - build: quando o item vem com 2 a 6 unidades iguais e o cliente escolhe o que vai em cada uma ("combo de 2 açaís por 30, o cliente escolhe os complementos", "kit com 3 pizzas, um sabor em cada"). units é quantas vêm e name é o nome de uma, no singular ("Açaí"). O mode é fixed ou from, nunca qty, e price é o do conjunto. Em choices vai o que se escolhe para uma unidade, uma vez só: o app repete para cada uma, então não crie "Açaí 1" e "Açaí 2". Vazio de nomes se ela não disse quais. null em todos os outros casos: o número faz parte do nome ("Guaraná 2 L", "Pizza 4 queijos", "Serve 2 pessoas"), as unidades já vêm prontas, são quantidades para escolher ("10 brigadeiros por 15, 20 por 28") ou são produtos diferentes juntos ("2 lanches e 1 suco" com nada para escolher). Ela falou de um combo com unidades iguais e não disse se o cliente escolhe? build null, e pergunte em asks ("No combo de 2 açaís, o cliente escolhe o que vai em cada um?").
 - minutes: duração do serviço, se ela disse. Senão 0.
@@ -199,6 +210,11 @@ export const guideTool: Anthropic.Beta.Messages.BetaTool = {
         leadDays: { type: "integer", description: "0 = não disse" },
       }),
     ),
+    // sem campo opcional nem nulo, que o modo estrito limita: -1 e vazio querem dizer "não disse" (clean.ts)
+    orders: {
+      ...list(shape({ do: oneOf(["price", "time", "return", "name", "hide", "show", "add", "close", "hours"]), item: text, name: text, value: { type: "number" }, minutes: whole, months: list(shape({ months: whole, value: { type: "number" } })), day: text, endDay: text, weekday: whole, start: text, end: text })),
+      description: "só quando ela manda mudar o que já está na loja",
+    },
     works: list(shape({ title: text, before_after: { type: "boolean" }, tip: text, shots: list(text), text })),
     steps: list(shape({ id: oneOf(GUIDE_STEPS), why: text })),
   }),
@@ -231,8 +247,9 @@ function chargesOf({ existing, charges = [] }: GuideStore): Partial<Record<Charg
 }
 
 /** O caso como vai para a IA: o que a pessoa escreveu e o que já existe na loja, sem nome de loja nem de pessoa */
-export function guideText(talk: GuideTalk, store: GuideStore): string {
+export function guideText(talk: GuideTalk, store: GuideStore, place?: DeedPlace): string {
   const serve = new Set(topicsFor(placeOf(store)).map((t) => t.id));
+  const craft = craftFor(talk, store);
   const data = {
     loja: {
       ramo: store.category,
@@ -243,6 +260,9 @@ export function guideText(talk: GuideTalk, store: GuideStore): string {
       itens_que_ja_existem: store.existing.slice(0, MAX_GUIDE_KNOWN),
       ...(store.charges?.length ? { como_ja_cobra: chargesOf(store) } : {}),
     },
+    ...(craft ? { profissao: craftData(craft) } : {}),
+    // só vai quando o que ela escreveu agora pode ser uma ordem
+    ...(place ? { hoje: place.today } : {}),
     historia: talk.story,
     conversa: talk.turns.map((t) => (t.question ? { pergunta: t.question, resposta: t.answer || "(não respondeu)" } : { pedido_de_mudanca: t.answer })),
     ...(talk.before ? { sugestao_na_tela: beforeData(talk.before) } : {}),
@@ -250,11 +270,11 @@ export function guideText(talk: GuideTalk, store: GuideStore): string {
     assuntos_que_nao_servem: GUIDE_TOPICS.filter((t) => !serve.has(t.id)).map((t) => t.id),
   };
   // numa linha só e com "<" escapado: o texto da pessoa não consegue fechar a marca
-  return `<caso>${JSON.stringify(data).replaceAll("<", "\\u003c")}</caso>\n\n${taskOf(talk)} ${askRule(talk)}`;
+  return `<caso>${JSON.stringify(data).replaceAll("<", "\\u003c")}</caso>\n\n${taskOf(talk)} ${askRule(talk)}${craft ? ` ${CRAFT_TASK}` : ""}`;
 }
 
 /** Pede a sugestão; recusa, erro ou resposta que não terminou viram null (metade de um plano não serve) */
-export async function askGuide(talk: GuideTalk, store: GuideStore, { client, signal }: { client?: Anthropic; signal?: AbortSignal } = {}): Promise<unknown> {
+export async function askGuide(talk: GuideTalk, store: GuideStore, { client, signal, place }: { client?: Anthropic; signal?: AbortSignal; place?: DeedPlace } = {}): Promise<unknown> {
   // o timeout do SDK só vale até a resposta começar; este vale para a resposta inteira
   const limit = AbortSignal.timeout(TIMEOUT_MS);
   try {
@@ -267,7 +287,7 @@ export async function askGuide(talk: GuideTalk, store: GuideStore, { client, sig
         system: [{ type: "text", text: GUIDE_SYSTEM, cache_control: { type: "ephemeral" } }],
         // entender o caso pede mais que leitura ("low"); acima disto a espera passa do que a tela aguenta
         output_config: { effort: "medium" },
-        messages: [{ role: "user", content: guideText(talk, store) }],
+        messages: [{ role: "user", content: guideText(talk, store, place) }],
       },
       signal ? AbortSignal.any([signal, limit]) : limit,
     );

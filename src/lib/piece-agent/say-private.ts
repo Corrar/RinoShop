@@ -1,4 +1,5 @@
 import type { PieceRow } from "@/components/painel/pieces/list";
+import { CONTACT } from "@/lib/private-text";
 import { normalize } from "@/lib/utils";
 import { indexOf, isSize, readWord, type Index } from "./say-find";
 import { FOR, isKnown, LITTLE, NOISE, personEnd } from "./say-people";
@@ -20,17 +21,8 @@ const UNKNOWN = `[${HIDDEN}]`;
 const COMMON = new Set(
   "e acho que ficou ficaram fico pegou pegaram pegar peguei leva levar leve gostou quis quer queria pediu fez faz faca fazer fiz vou foi era some somem sumir sai sair tudo nada pra mais menos barato barata cara caro mesmo mesma outra outro outras outros ambos ambas dois duas par ainda ja sobre tambem preco precos valor promocao promo desconto descontos oferta liquidacao normal cheio antigo loja vitrine site app ar estoque zero zeradas dar da dei deu dando feito junto juntas juntos lancar lancei coloquei botei passei passa passar veio vieram trouxe trouxeram mandou chega chegar chegando entrar entrando novinho novinha usado usada paga pagou pago pagar embora casal conjunto kits kit look looks jogo parzinho vendida vendido vendidas vendidos falta faltou faltam reposicao baixa baixas nao nem sem so um uma tres quatro cinco seis sete oito nove dez onze doze quinze vinte trinta quarenta cinquenta sessenta setenta oitenta noventa cem cento duzentos trezentos meia duzia duzias reais real conto contos eh aumenta deixa novamente volta voltar disponivel esgotada esgotado acabando ultima ultimo unidade unidades und un pc pcs peca x xadrez".split(" "),
 );
-const CONTACT = [
-  /\S*@\S+/g,
-  /\b(?:https?:|www\.)\S+/gi,
-  // telefone, com ou sem DDD; CPF e CNPJ; CEP
-  /(?:\+?55[\s.-]*)?\(?\b\d{2}\)?[\s.-]*9?[\s.-]*\d{4}[\s.-]*\d{4}\b/g,
-  /\b9?[\s.-]?\d{4}[\s.-]?\d{4}\b/g,
-  /\b\d{2,3}\.?\d{3}\.?\d{3}(?:\/?\d{4})?-?\d{2}\b/g,
-  /\b\d{5}-?\d{3}\b/g,
-  /\b(?:\d[\s.-]){7,}\d\b/g,
-  /\b\d{5,}\b/g,
-];
+/** aqui número comprido nunca é preço */
+const LONG = /\b\d{5,}\b/g;
 const PLACE = /\b(?:rua|r\.|av\.?|avenida|travessa|alameda|rodovia|estrada|bairro|cep|endere[cç]o|quadra|ap(?:to)?\.?\s*\d|apartamento|condom[ií]nio|resid[eê]ncial)(?![\p{L}])/iu;
 const TOOK = /^(levou|levaram|comprou|compraram|pegou|pegaram|devolveu|devolveram|pediu|trocou|quis|gostou|ficou|pagou)$/;
 const TITLES = /^(clientes?|dona|sra?|senhora?)$/;
@@ -49,7 +41,7 @@ function cutPlace(ix: Index, text: string): string {
 /** A frase como ela pode sair do servidor; null = sem os cortes não sobra uma peça, e não adianta perguntar */
 export function forAi(text: string, list: readonly PieceRow[]): string | null {
   const ix = indexOf(list);
-  const clean = CONTACT.reduce((s, re) => s.replace(re, " "), cutPlace(ix, text));
+  const clean = [...CONTACT, LONG].reduce((s, re) => s.replace(re, " "), cutPlace(ix, text));
   const parts = [...clean.matchAll(/[\p{L}\p{M}\d]+|[^\p{L}\p{M}\d]+/gu)].map((m) => ({ raw: m[0], word: /[\p{L}\d]/u.test(m[0]) }));
   const at = parts.flatMap((p, i) => (p.word ? [i] : []));
   const norm = at.map((i) => normalize(parts[i].raw));

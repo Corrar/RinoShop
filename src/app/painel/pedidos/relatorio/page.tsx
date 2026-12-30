@@ -10,7 +10,7 @@ import { countNewQuotes } from "@/lib/quotes";
 import { estimateText } from "@/lib/price-type";
 import { publicStoreHref } from "@/lib/store-live";
 import { cn } from "@/lib/utils";
-import { storeKindOf } from "@/lib/verticals";
+import { itemsTitle, storeKindOf } from "@/lib/verticals";
 import { PERIODS, getOrderInsights, resolvePeriod, type OrderInsights } from "@/lib/queries/merchant";
 import { Progress } from "@/components/painel/ui";
 import { delta } from "@/components/painel/kpi";
@@ -33,7 +33,8 @@ export default async function PainelPedidosRelatorioPage({ searchParams }: PageP
   const period = resolvePeriod(sp.periodo);
   const tz = storeZone(store.state);
   // loja de serviço: as mesmas palavras do quadro e do histórico
-  const service = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
+  const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
+  const area = itemsTitle(kind);
   const [data, newCount, newQuotes, enrollments] = await Promise.all([getOrderInsights(store.id, period.days, tz), countNewOrders(store.id), countNewQuotes(store.id), enrollmentTab(store.id)]);
   const periodText = period.days ? `nos últimos ${period.days} dias` : "desde o início";
   const hrefFor = (key: string) => (key === "30" ? "/painel/pedidos/relatorio" : `/painel/pedidos/relatorio?periodo=${key}`);
@@ -66,7 +67,7 @@ export default async function PainelPedidosRelatorioPage({ searchParams }: PageP
           </p>
           <div className="mt-4 grid w-full max-w-sm gap-2.5 sm:flex sm:w-auto sm:max-w-none">
             <Link href="/painel/produtos" className={btn("dark")}>
-              Revisar produtos
+              Revisar {area.toLowerCase()}
             </Link>
             <Link href="/painel/cupons/novo" className={btn("line")}>
               Criar cupom
@@ -74,7 +75,7 @@ export default async function PainelPedidosRelatorioPage({ searchParams }: PageP
           </div>
         </section>
       ) : (
-        <Insights modes={service ? SERVICE_MODE : MODE} tz={tz} data={data} periodText={periodText} publicHref={publicStoreHref(store)} />
+        <Insights area={area} modes={kind === "service" ? SERVICE_MODE : MODE} tz={tz} data={data} periodText={periodText} publicHref={publicStoreHref(store)} />
       )}
 
       <section className={cn(SURFACE, "flex items-center gap-3 px-5 py-4")}>
@@ -82,10 +83,10 @@ export default async function PainelPedidosRelatorioPage({ searchParams }: PageP
           <BellRing className="size-5" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-semibold text-ink">Resumo de ontem no celular</p>
-          <p className="text-[13px] leading-snug text-fg-2">De manhã, quando teve pedido: quantos, quanto vendeu e o mais pedido.</p>
+          <p className="text-[15px] font-semibold text-ink">{store.clientsTermsAt ? "Resumo do dia no celular" : "Resumo de ontem no celular"}</p>
+          <p className="text-[13px] leading-snug text-fg-2">{store.clientsTermsAt ? "De manhã: as consultas de hoje e quantos chamar de volta." : "De manhã, quando teve pedido: quantos, quanto vendeu e o mais pedido."}</p>
         </div>
-        <AvailabilityToggle available={store.dailySummary} action={setDailySummary} name="Resumo de ontem" onLabel="Ligado" offLabel="Desligado" compact />
+        <AvailabilityToggle available={store.dailySummary} action={setDailySummary} name="Resumo no celular" onLabel="Ligado" offLabel="Desligado" compact />
       </section>
     </div>
   );
@@ -98,7 +99,7 @@ function btn(kind: "dark" | "line") {
   );
 }
 
-function Insights({ data, periodText, publicHref, tz, modes }: { modes: Modes; data: OrderInsights; periodText: string; publicHref: string | null; tz: StoreZone }) {
+function Insights({ data, periodText, publicHref, tz, modes, area }: { area: string; modes: Modes; data: OrderInsights; periodText: string; publicHref: string | null; tz: StoreZone }) {
   const coverage = data.sent ? data.valued / data.sent : 0;
   const hasValue = data.priced > 0 || data.revenue > 0;
   return (
@@ -136,7 +137,7 @@ function Insights({ data, periodText, publicHref, tz, modes }: { modes: Modes; d
       )}
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-        <TopProducts data={data} />
+        <TopProducts data={data} area={area} />
         <div className="grid content-start gap-5">
           <PeakHours byHour={data.byHour} byWeekday={data.byWeekday} />
           <Fulfillment modes={modes} data={data} />
@@ -150,14 +151,14 @@ function Insights({ data, periodText, publicHref, tz, modes }: { modes: Modes; d
 
 /* --------------------------------- produtos --------------------------------- */
 
-function TopProducts({ data }: { data: OrderInsights }) {
+function TopProducts({ data, area }: { data: OrderInsights; area: string }) {
   const max = Math.max(1, ...data.top.map((t) => t.orders || t.qty));
   return (
     <section className={cn(SURFACE, "p-5 sm:p-6")}>
       <SectionHead
         title="Mais pedidos"
         caption="É esse ranking que aparece como “Mais pedidos” na sua loja."
-        more={{ href: "/painel/produtos", label: "Produtos" }}
+        more={{ href: "/painel/produtos", label: area }}
       />
       <div className="mt-5">
         {data.top.length === 0 ? (

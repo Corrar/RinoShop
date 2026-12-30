@@ -23,7 +23,7 @@ export const isMedicine = (name: string, pharmacy = false): boolean => MEDICINE.
 export const isPharmacy = (category: string): boolean => /^(?:farmacias?|drogarias?)\b/.test(category.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase());
 export const MEDICINE_OUT = "Remédio fica fora da lista: o cliente pergunta ou manda a receita, e você responde.";
 /** erro no nome, na hora de gravar */
-export const MEDICINE_NAME = "Remédio precisa da marca de receita. Coloque em Produtos, no cadastro comum.";
+export const MEDICINE_NAME = "Remédio precisa da marca de receita. Use o cadastro comum.";
 export const FORBIDDEN_TEXT = "Esse tipo de produto não pode ser vendido no Vitraa. Se você trabalha com outra coisa, conte aqui ou use o cadastro comum de produtos.";
 
 const VEHICLE = /\b(carros?|motos?|motocicletas?|caminh(ao|oes)|caminhonetes?|picapes?|veiculos?|automove(l|is)|seminovos?|vans?|onibus|tratores?)\b/;

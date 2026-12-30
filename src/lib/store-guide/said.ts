@@ -41,25 +41,30 @@ const WORDS: Record<string, number> = {
 };
 const W = `(?:${Object.keys(WORDS).join("|")})`;
 /** o que se conta em pedaços ou vezes */
-export const PIECES = "(?:unidades?|unids?|uns?|und|pecas?|doces|docinhos|salgados|salgadinhos|brigadeiros|beijinhos|coxinhas|esfihas|sessoes|sessao|aulas?|banhos?|lavagens|visitas?|fotos?|escovas?|massagens|convites|lembrancinhas)";
+export const PIECES = "(?:unidades?|unids?|uns?|und|pecas?|doces|docinhos|salgados|salgadinhos|brigadeiros|beijinhos|coxinhas|esfihas|sessoes|sessao|aulas?|banhos?|lavagens|visitas?|fotos?|escovas?|massagens|cortes|consultas|convites|lembrancinhas)";
 const COUNTED = `(?:reais|real|contos?|pilas?|centavos|min\\w*|horas?|dias?|semanas?|mes|meses|anos?|pessoas|sabores|${PIECES})`;
-const SPELLED = new RegExp(String.raw`(?<!meio |\d )\b(${W}(?: (?:e )?${W})*)(?= ${COUNTED}\b)`, "g");
-const spelled = (t: string) =>
-  t.replace(SPELLED, (run: string) => {
-    let [total, part] = [0, 0];
-    for (const w of run.split(/ (?:e )?/)) {
-      if (w === "mil") [total, part] = [total + (part || 1) * 1000, 0];
-      else part += WORDS[w];
-    }
-    return String(total + part);
-  });
+const SPELLED = new RegExp(String.raw`(?<!meio |\d )\b(${W}(?: (?:e )?${W})*)(?= ${COUNTED}\b| (?:a|ate) ${W}(?: (?:e )?${W})* (?:reais|real)\b)`, "g");
+const count = (run: string): number => {
+  let [total, part] = [0, 0];
+  for (const w of run.split(/ (?:e )?/)) {
+    if (w === "mil") [total, part] = [total + (part || 1) * 1000, 0];
+    else part += WORDS[w];
+  }
+  return total + part;
+};
+/** "por seiscentos", no fim do trecho: é preço, mesmo sem "reais". "Por cento" não é */
+const SPELLED_PRICE = new RegExp(String.raw`(?<=\b(?:por|custa|cobro) )(${W}(?: (?:e )?${W})*)(?= *(?:$|[,.;\n]))`, "g");
+const spelled = (t: string) => t.replace(SPELLED, (run: string) => String(count(run))).replace(SPELLED_PRICE, (run: string) => (run !== "cento" && count(run) >= 20 ? String(count(run)) : run));
+
+/** "5 kg" vira "5kg", nos dois lados de uma comparação de nomes */
+export const glueSizes = (name: string): string => name.replace(/(\d) ?(kg|kilos?|quilos?|gr?|gramas?|ml|litros?|lts?|l)(?![\p{L}\d])/giu, (_, n: string, u: string) => `${n}${/^[kq]/i.test(u) ? "kg" : /^g/i.test(u) ? "g" : /^m/i.test(u) ? "ml" : "l"}`);
 
 /* ------------------------------ como se escreve no celular ------------------------------ */
 
 const whole = (words: string) => new RegExp(String.raw`(?<![\p{L}\d])(?:${words})(?![\p{L}\d])`, "giu");
 /** abreviação de conversa. Vale com ou sem acento, para a dúvida (doubt.ts) e para a história */
 const CHAT: readonly (readonly [RegExp, string])[] = [
-  [whole("oq|oque|o q"), "o que"], [whole("q(?! ?\\d)"), "que"], [whole("vcs"), "vocês"], [whole("vc"), "você"], [whole("pq"), "porque"], [whole("dps"), "depois"], [whole("hj"), "hoje"], [whole("kd"), "cadê"], [whole("blz"), "beleza"],
+  [whole("oq|oque|o q"), "o que"], [whole("q(?! ?\\d)"), "que"], [whole("vcs"), "vocês"], [whole("vc"), "você"], [whole("pq"), "porque"], [whole("dps"), "depois"], [whole("hj"), "hoje"], [whole("agr"), "agora"], [whole("td"), "tudo"], [whole("tds"), "todos"], [whole("kd"), "cadê"], [whole("blz"), "beleza"],
   // "n 38" é número; "n conecta" é não
   [whole("n(?= \\p{L}{2})"), "não"], [whole("t[aá]"), "está"], [whole("t[oô]"), "estou"],
   // "quero cadastra", "vou troca"
@@ -67,12 +72,19 @@ const CHAT: readonly (readonly [RegExp, string])[] = [
 ];
 export const unshort = (text: string) => CHAT.reduce((x, [re, to]) => x.replace(re, to), text);
 
+/** "7.9", "7,9": sete e noventa. "5,5 kg" e "1.5 m" são medida */
+export const TENTHS = /(?<![\d.,/:a-z-])(\d{1,4})[.,](\d)(?= *(?:$|[;!?\n]|,(?!\d)| (?:reais|e|o|a|cada|por)\b))/g;
+/** "por 30, 40 min": o preço e o tempo do mesmo item */
+const PRICE_TIME = /(?<=\b(?:por|custa|cobro|=|[a-z]{4,}) (?:r\$ ?)?)(?<!\b(?:leva|dura|demora|entre|sessao|sessoes|aulas?|pacote|minutos) )(\d{1,4}(?:,\d{2})?)(?: reais)?, ?(?=\d{1,3} ?min)/g;
 const TYPED: readonly (readonly [RegExp, string])[] = [
+  [TENTHS, "$1,$20"], [PRICE_TIME, "$1 reais de "],
   // "x tudo 28 x salada 22": sem o traço, o "x" pareceria conta
   [/\bx (?=(?:tudo|salada|burgue?r|burguer|bacon|egg|ovo|frango|calabresa|file|queijo|coracao|costela|picanha|tropical)\b)/g, "x-"],
   [/\b(?:tb|tbm|tmb|tbem|tambm)\b/g, "tambem"], [/\bp\/ ?(?=[a-z])/g, "para "], [/\bp (?=(?:festas?|casament\w+|aniversari\w+|eventos?|criancas?|empresas?|levar|viagem)\b)/g, "para "],
   [/\bapartir\b/g, "a partir"], [/\ba partir (?=(?:r\$ ?)?\d)/g, "a partir de "], [/\bfasso\b/g, "faco"], [/\bconcert(?=[oa]s?\b|amos\b)/g, "consert"], [/\bemcomend/g, "encomend"], [/\bdusia/g, "duzia"],
   [/\bsento(?= (?:r\$ ?)?\d| de [a-z])|(?<=\b(?:o|por|no|meio) )sento\b/g, "cento"],
+  // "30–40 min", com o traço que o celular escreve
+  [/(\d) ?[–—] ?(?=\d{1,3} ?(?:min|h))/g, "$1-"],
   [/\bfem\b\.?/g, "feminino"], [/\bmasc\b\.?/g, "masculino"], [/\bpeq\b\.?/g, "pequeno"], [/\b(?:gde|grd)\b\.?/g, "grande"],
 ];
 const typed = (t: string) => TYPED.reduce((x, [re, to]) => x.replace(re, to), t);
@@ -90,6 +102,16 @@ const sizeRuns = (t: string) =>
     return `${all.map((x) => `${x.size} r$ ${centsToInput(x.cents)}`).join(", ")}${tail}`;
   });
 
+/** "18 a P, 22 a M e 25 a G", "R$ 40 P, R$ 50 M": o preço veio antes, e a lista vira a mesma de cima. Precisa de um tamanho que não seja medida: "20 m, 30 g" fica como está */
+const SIZE_AFTER = String.raw`(?:r\$ ?)?(\d{1,4}(?:[.,]\d{2})?)(?: ?reais)?,? ?(?:(?:e|=|o|a|no|na|pro|(?:para|pra)(?: [oa])?|cada) )?(pp|p|m|gg|g|xg)\b`;
+const SIZE_BACK = new RegExp(String.raw`(?<![\w$.,/-]|\$ |\b(?:pp|p|m|gg|g|xg) ?[=:-]? ?)${SIZE_AFTER}(?:(?:,? e |,? ?\n ?|, ?| ?\/ ?| )${SIZE_AFTER})+(?! ?[=:-]? ?(?:r\$ ?)?\d)`, "g");
+const sizesBack = (t: string) =>
+  t.replace(SIZE_BACK, (run: string) => {
+    const all = [...run.matchAll(new RegExp(SIZE_AFTER, "g"))].map((m) => ({ size: m[2], cents: parseMoney(m[1]) }));
+    const steps = all.slice(1).map((x, i) => Math.sign(LETTERS.indexOf(x.size) - LETTERS.indexOf(all[i].size)));
+    return all.every((x) => x.cents > 0) && all.some((x) => !/^[mg]$/.test(x.size)) && steps.every((d) => d !== 0 && d === steps[0]) ? all.map((x) => `${x.size} r$ ${centsToInput(x.cents)}`).join(", ") : run;
+  });
+
 /** "moto cg 160", "biz 125": a cilindrada faz parte do nome da moto. O "_" cola as duas; a tela mostra espaço */
 const ENGINE = "(?:100|110|125|150|160|190|200|223|230|250|300|400|450|500|600|650|660|750|800|900|1000|1200)";
 const BIKE = new RegExp(String.raw`\b((?:(?:cg|biz|titan|bros|cb|cbx|cbr|crf|xre|xtz|xt|nx|nxr|ybr|pcx|nmax)|(?<=\bmotos?(?: [a-z]+){0,2} )(?:mt|fan|start|pop|twister|fazer|factor|lander|crosser)|(?<=\b(?:cg|biz|titan)(?:[ _]\d+)? (?:e |ou )?)(?:fan|pop))(?: (?:titan|fan|start|factor))?) (${ENGINE})(?![\d.,]*\d| ?(?:reais|real|contos?|pilas?)\b)`, "g");
@@ -105,15 +127,51 @@ const measureRuns = (t: string) =>
     return all.length > 1 && all.every((x) => x.cents > 0) ? all.map((x) => `${x.size} r$ ${centsToInput(x.cents)}`).join(", ") : run;
   });
 
+/** "1, 3 e 6 meses" são três durações: sem isto, o "1" viraria R$ 1,00 */
+const MONTH_LIST = /(?<![\d.,$/-] ?)\b\d{1,2}(?:(?:, ?| e | ou |\/)\d{1,2})+ ?mes(?:es)?\b/g;
+const monthLists = (t: string) =>
+  t.replace(MONTH_LIST, (run: string) => {
+    const all = run.match(/\d+/g)!.map(Number);
+    if (!all.every((n, i) => n >= 1 && n <= 24 && (!i || n > all[i - 1]))) return run;
+    let n = 0;
+    return run.replace(/ ?mes(?:es)?$/, "").replace(/\d+/g, (d) => `${d} ${all[n++] === 1 ? "mes" : "meses"}`);
+  });
+
 /* ------------------------------ preços ------------------------------ */
 
 const AMOUNT = /(?<![a-z0-9.,/:_-])(r\$ ?)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d{1,7}(?:[.,]\d{1,2})?)(?!\d)( ?mil\b)?( ?centavos\b| ?(?:reais|real|contos?|pilas?)\b(?: e (\d{1,2}) centavos\b)?)?/g;
 /** depois de um número solto, só isto deixa ele ser preço: "12 a fatia", "35 e barba", fim da frase */
-const AFTER_OK = /^(?:$|\s*[,;!?)\n]|\s*\.(?!\d)|\s*:(?!\d)|\s*\/ ?(?:kg|kilo|quilo|m2|m\b|metro|hora|h\b|dia|litro|un)| (?:o|a|os|as|cada|por|e|ou|no|na|pra|para|com|mas|cento|meio cento|duzia|a cada|pelo|pela|leva|levam|demora|demoram|dura|duram|sai|levo|busco|entrego|faco|aceito|so|somente|apenas|precisa|sob encomenda|por encomenda)\b)/;
+const AFTER_OK = /^(?:$|\s*[,;!?)\n]|\s*\.(?!\d)|\s*:(?!\d)|\s*\/ ?(?:kg|kilo|quilo|m2|m\b|metro|hora|h\b|dia|litro|un)| (?:o|a|os|as|cada|por|e|ou|no|na|pra|para|com|mas|cento|meio cento|duzia|a cada|pelo|pela|leva|levam|demora|demoram|dura|duram|sai|levo|busco|entrego|faco|aceito|so|somente|apenas|precisa|sob encomenda|por encomenda|em promocao|agora(?= *(?:$|[,.;\n]))|hoje|n?es[st]a semana|ate (?:domingo|segunda|terca|quarta|quinta|sexta|sabado|amanha|hoje|dia \d|o fim|o final))\b)/;
+/** "violão 70 de 45 minutos", "inglês 80 45 minutos", "corte 40 em meia hora": o tempo vem depois, e o número de antes é o preço */
+const TIME_NEXT = /^(?:,? ?[-|/(])? ?(?:(?:de|em|com|dura|leva) )?(?:(?:\d{1,3} ?(?:a |ate |ou |[-/] ?|(?=\d))?)?\d{1,3} ?min\w*|(?:\d{1,2} ?(?:a |ate |ou |[-/]) ?)?\d{1,2} ?h(?:rs?|s|oras?)?(?: ?\d{2})?|meia hora)\b/;
+/** "30-40 min", "60/90 minutos", "45 60 min", "10-19h": dois números com a unidade só no fim, o primeiro menor e perto do segundo. Com traço ou barra é faixa de tempo ou horário */
+const SPAN = /^( ?[-/] ?| )(\d{1,3}) ?(?:(min)\w*|h(?:rs?|s|oras?)?(?: ?\d{2})?)\b/;
+/** o preço logo depois do tempo: "30-40 min 45 reais", "40/50 min, R$ 45" */
+const PRICE_NEXT = /^[ ,:=-]*(?:(?:por|a|custa|sai|de) )?(?:r\$ ?\d|\d[\d.,]* ?(?:reais|real|contos?|pilas?)\b)/;
+/** "maybe": só espaço entre os dois ("barba 25 30min"). Pode ser preço e tempo, e quem diz é a loja */
+function spanOf(n: number, before: string, after: string): "time" | "maybe" | null {
+  const m = SPAN.exec(after);
+  if (!m) return null;
+  if (PRICE_NEXT.test(after.slice(m[0].length))) return "time";
+  const last = Number(m[2]);
+  // "por 40 45 min", "a partir de 40 45 minutos": ela disse que o primeiro é o preço
+  if (m[1] === " " && /\b(?:por|custa|cobro|sai|valor|preco|partir de)\s*:?\s*$/.test(before)) return null;
+  if (n >= last || last > (m[3] ? n * 2 : 24)) return null;
+  return m[1] === " " && m[3] && !TIME_BEFORE.test(before) ? "maybe" : "time";
+}
+/** "meu horário é 10 às 18". "12 a unidade, as 3 por 30" é preço */
+function toHour(n: number, after: string): boolean {
+  const m = /^ as (\d{1,2})(?:h|(?!\d|,\d))(?! ?(?:por|reais|sai\w*|unid\w*)\b)/.exec(after);
+  return Boolean(m) && n < Number(m![1]) && Number(m![1]) <= 24;
+}
+/** "leva de 30 40 minutos", "pacote 4 de 1 hora": aí o número conta outra coisa. "A partir de 150 de 2 horas" é o preço */
+const TIME_BEFORE = /\b(?:leva\w*|demora\w*|dura\w*|(?<!\bpartir )de|em|uns|umas|das|as|pacotes?|kits?|combos?|turmas?)\s*$/;
 const SIZE_UNIT = /^ ?(?:kg|kilos?|quilos?|g|gr|gramas|m2?|metros?|cm|mm|l|litros?|ml|h|hs|horas?|min\w*)\b/;
 /** antes de um número solto, isto diz que ele conta outra coisa */
 const BEFORE_NOT = /\b(?:(?:kits?|pacotes?|caixas?|combos?|bandejas?) (?:com|de)|(?:rua|avenida|av|travessa|rodovia)(?: [a-z.]+){0,5}|tenho|temos|ha|faz|desde|idade|com|tamanhos?|tam|numeros?|n|numeracao|aro|casa|sala|lote|quadra|km|das|as|os|ate|dia|dias|entre|anos?|whats\w*|zap|tel(?:efone)?s?|fone|(?<!\bd[eo] )cel\w*|cep|cpf|cnpj|em|mais de|cerca de|quase|umas?|uns|atendo|somos|do|ao|x|maior de)\s*:?\s*$/;
 
+/** "sessão 150, 4 sessões 500": o número cai, então não é "25, 50 e 100 unidades" */
+const drops = (n: number, after: string) => Number(/^, ?(\d+)/.exec(after)?.[1] ?? Infinity) < n;
 function readMoney(t: string): string {
   let out = "";
   let last = 0;
@@ -133,7 +191,10 @@ function readMoney(t: string): string {
         // "25, 50 e 100 unidades", "30 a 40 minutos": quem diz o que é vem no fim da lista
         const rest = after.replace(/^(?: ?(?:a|ate|e|ou|x) ?\d[\d.,]*)+/, "");
         const list = after.replace(/^(?:(?:, ?| ?(?:a|ate|e|ou) ?)\d[\d.,]*)+/, "");
-        if (!AFTER_OK.test(rest) || !AFTER_OK.test(after) || (list !== after && new RegExp(`^ ?${PIECES}\\b`).test(list))) continue;
+        // o que ficou em dúvida é lido em looseIn, para a loja confirmar
+        if (spanOf(n, before, after) || toHour(n, after)) continue;
+        const timed = n >= 10 && TIME_NEXT.test(after) && !TIME_BEFORE.test(before);
+        if ((!timed && (!AFTER_OK.test(rest) || !AFTER_OK.test(after))) || (list !== after && !drops(n, after) && new RegExp(`^ ?${PIECES}\\b`).test(list))) continue;
         if (BEFORE_NOT.test(before) || /^ por (?:cento\b(?! (?:de|do|da)\b)|(?:r\$ ?)?\d)/.test(after) || (/\($/.test(before) && /^\)/.test(after)) || /^\)? ?\d{4,}/.test(after)) continue;
         // "desde 1998", "em 2010"
         if (!asks && n >= 1900 && n <= 2100) continue;
@@ -149,17 +210,52 @@ function readMoney(t: string): string {
   return out + t.slice(last);
 }
 
+const GROUP = "(?:(?:o|a|por|cada|no|na) )?(?:meio cento|cento|meia duzia|duzia|unidade)";
+const CASH = String.raw`(?:(?:por|a|=|:|sai) ?)?r\$ \d+,\d{2}`;
+/** "2,50 o cento 200": há outro valor depois de "o cento", então ele é o do cento, e o de antes é o da unidade */
+const ONE_THEN = new RegExp(String.raw`(r\$ \d+,\d{2})((?: ${GROUP}:? ${CASH})+)(?! ?${GROUP})`, "g");
+/** "o cento 200 a unidade 2,50": cada valor vem depois do nome dele */
+const NAMED = new RegExp(String.raw`(?<!r\$ \d+,\d{2} )\b(${GROUP}:? ${CASH}) (?=${GROUP}:? r\$)`, "g");
+/** "2,50 cada e 200 o cento": ao lado do preço de outra quantidade, "cada" é a unidade */
+const SIDE = String.raw`(?:o |por |a )?(?:meio cento|cento|meia duzia|duzia)\b`;
+const EACH = [new RegExp(String.raw`(r\$ \d+,\d{2}) cada(?: um[a]?)?(?=,? ?(?:e |, )?r\$ \d+,\d{2} ${SIDE})`, "g"), new RegExp(String.raw`(?<=r\$ \d+,\d{2} ${SIDE},? ?(?:e )?)(r\$ \d+,\d{2}) cada(?: um[a]?)?\b(?! [a-z])`, "g")];
+const groups = (all: string) => pairs(EACH.reduce((t, re) => t.replace(re, "$1 a unidade"), all));
+const pairs = (t: string) => t.replace(ONE_THEN, (_, one: string, rest: string) => `${one}${rest.replace(new RegExp(` (${GROUP}:? ${CASH})`, "g"), ", $1")}`).replace(NAMED, "$1, ");
+
 /** o que um número solto costuma contar quando não é preço */
 const COUNTED_THING = new RegExp(String.raw`^ ?(?:x\b(?!-)|mil\b|%|(?:por|de|d[ao]s?|ate|a|o|${PIECES}|reais|real|anos?|dias?|semanas?|mes|meses|vezes|pessoas?|convidados|sabor(?:es)?|recheios?|cores|tamanhos|tipos?|modelos?|opcoes|pedacos?|fatias?|bolas?|andar|andares|portas?|lugares|bocas|quartos?|filh[oa]s?|funcionari[oa]s?|ajudantes?|clientes?|alunos?|turmas?|itens|produtos?|marcas|cadeiras?|mesas?|folhas|paginas|btus?|watts?|volts?|polegadas)\b)`);
-const LOOSE = /(?<=[a-z]{2} |[a-z]{2} ?[:=] ?)(\d{1,5}(?:[.,]\d{2})?)(?= [a-z])/g;
-/** Números soltos que podem ser preço, com o lugar deles no texto */
-export function looseIn(t: string): { at: number; end: number; cents: number }[] {
+const LOOSE = /(?<=[a-z]{2} |[a-z]{2} ?[:=] ?)(\d{1,5}(?:[.,]\d{2})?)(?= (?:[a-z]|\d{1,3} ?min))/g;
+/** Números soltos que podem ser preço, com o lugar deles no texto. `timed`: o tempo vem colado ("barba 25 30min") */
+export function looseIn(t: string): { at: number; end: number; cents: number; timed?: true }[] {
   return [...t.matchAll(LOOSE)].flatMap((m) => {
     const [before, after] = [t.slice(0, m.index), t.slice(m.index + m[1].length)];
     const n = parseMoney(m[1]) / 100;
-    if (SIZE_UNIT.test(after) || COUNTED_THING.test(after) || BEFORE_NOT.test(before) || !(n > 0) || (n >= 1900 && n <= 2100)) return [];
+    if (/^ \d/.test(after)) return spanOf(n, before, after) === "maybe" && !BEFORE_NOT.test(before) ? [{ at: m.index, end: m.index + m[1].length, cents: parseMoney(m[1]), timed: true as const }] : [];
+    if (SIZE_UNIT.test(after) || COUNTED_THING.test(after) || BEFORE_NOT.test(before) || toHour(n, after) || !(n > 0) || (n >= 1900 && n <= 2100)) return [];
     return [{ at: m.index, end: m.index + m[1].length, cents: parseMoney(m[1]) }];
   });
+}
+
+/** quem diz uma faixa de preço conta de dinheiro, e não de hora, de gente ou de medida */
+const PRICED = String.raw`(?:r\$ )?(\d{1,5}(?:,\d{2})?)(?![\d,.]*\d|%| ?(?:kg|kilos?|quilos?|g|gr|gramas|m2?|metros?|cm|mm|l|litros?|ml|h|hs|horas?|min\w*|anos?|dias?|semanas?|mes|meses|vezes|pessoas?|convidados|quilometros|km|${PIECES})\b)`;
+/** "entre 40 e 80", "de 40 a 80", "40 a 80 reais", "no mínimo 40 e no máximo 80" */
+const RANGES = [String.raw`\bentre ${PRICED} (?:e|a|ate) ${PRICED}`, String.raw`(?:\bde |(?<![\w$,.])(?<!\$ ))${PRICED}(?: (?:a|ate) (?:o )?| ?- ?)${PRICED}`, String.raw`\bminimo (?:de |e |= )?${PRICED}(?:,| e)? (?:n?o )?maximo (?:de |e |= )?${PRICED}`].map((re) => new RegExp(re));
+/** A faixa de preço que um texto de readSaid diz: o menor e o maior, em centavos, e o trecho dela */
+export function rangeIn(t: string): { min: number; max: number; said: string } | null {
+  for (const re of RANGES) {
+    const m = re.exec(t);
+    // sem nenhum preço lido, "de 8 a 12" é horário ou dia. "Entre 40 e 80 dependendo do cabelo" não é
+    if (!m || !(/r\$/.test(m[0]) || (/^entre/.test(m[0]) && Math.max(parseMoney(m[1]), parseMoney(m[2])) > 2400))) continue;
+    const both = [m[1], m[2]].map(parseMoney);
+    if (both.every((c) => c > 0) && both[0] !== both[1]) return { min: Math.min(...both), max: Math.max(...both), said: m[0] };
+  }
+  return null;
+}
+
+/** "fica entre 40 e 80" → "a partir de r$ 40,00": o maior valor nunca é o preço */
+export function fromLeast(t: string): string {
+  const range = rangeIn(t);
+  return range ? t.replace(range.said, `a partir de r$ ${centsToInput(range.min)}`).replace(/\b(?:(?:fica|varia|vai|custa|sai|no) )+(?=a partir de r\$)/, "") : t;
 }
 
 /** Os preços de um texto qualquer, em centavos (o que a IA escreveu, por exemplo) */
@@ -227,7 +323,7 @@ function perOf(before: string, after: string): Per | undefined {
 
 /* ------------------------------ tempo e prazo ------------------------------ */
 
-const CLOCK = /\b(?:das|as|ate|desde|entre|abr\w+|fech\w+|aberto|partir das)\s*$/;
+const CLOCK = /\b(?:das|as|ate|desde|entre|abr\w+|fech\w+|aberto|partir das)\s*$|\b(?:9|1\d|2[0-4]) ?[-/] ?$/;
 function minutesIn(c: string): number[] {
   const out: number[] = [];
   const add = (re: RegExp, value: (m: RegExpExecArray) => number, clock = false) => {
@@ -278,7 +374,7 @@ export function unitsIn(t: string): number[] {
   const nums = (s: string) => (s.match(/\d+/g) ?? []).map(Number);
   return [
     ...packsIn(t).map((p) => p.units),
-    ...[...t.matchAll(new RegExp(String.raw`(?<![\d.,])${list} ?${PIECES}\b`, "g"))].flatMap((m) => nums(m[1])),
+    ...[...t.matchAll(new RegExp(String.raw`(?<![\d.,]|\$ )${list} ?${PIECES}\b`, "g"))].flatMap((m) => nums(m[1])),
     ...[...t.matchAll(new RegExp(String.raw`\b(?:kits?|pacotes?|caixas?|caixinhas?|bandejas?|combos?|cartelas?) (?:com |de |c\/ ?)${list}\b(?! ?(?:g|gr|kg|ml|cm|l|litros?|anos|pessoas|reais|min\w*|h|horas?)\b)`, "g"))].flatMap((m) => nums(m[1])),
     ...(/\b(?:unidade|avuls[oa]s?)\b/.test(t) ? [1] : []),
   ].filter((n) => n >= 1 && n <= 10_000);
@@ -300,7 +396,7 @@ function bare(answer: string, about: string): string {
 /** `clothes`: loja de roupa ou calçado */
 export function readSaid(talk: GuideTalk, clothes = false): Said {
   // "a fatia é 15": sem o acento, o "é" viraria o "e" que separa dois itens
-  const read = (text: string, about = "") => ({ about, text: readMoney(bikes(measureRuns(sizeRuns(spelled(bare(typed(plain(unshort(text.normalize("NFC")).replace(/(?<=\s)é(?=\s)/giu, "="))), about)))))) });
+  const read = (text: string, about = "") => ({ about, text: groups(readMoney(bikes(measureRuns(sizesBack(sizeRuns(spelled(bare(monthLists(typed(plain(unshort(text.normalize("NFC")).replace(/(?<=\s)é(?=\s)/giu, "=")))), about)))))))) });
   // pergunta só dá contexto: quem escreveu foi o assistente, e o que está nela não prova nada
   const turns = talk.turns.filter((t) => t.answer.trim()).map((t) => read(t.answer, plain(t.question)));
   const all = [read(talk.story), ...turns];
@@ -356,7 +452,7 @@ export function ownerOf(m: SaidMoney, name: string, others: readonly string[]): 
 }
 
 /** dinheiro que não é preço de item: "entrega R$ 5", "faturo R$ 3.000", "acima de R$ 100" */
-const NOT_PRICE = /\b(entregas?|entrego|fretes?|taxas?|descontos?|acima de|fatur\w+|ganho|ganhei|alugue(l|is)|invest\w+|gast\w+|pago|divida|minimo|matriculas?|sinal|entrada|brindes?|cupom|ingredientes?|custos?|recomend\w+)\b/;
+const NOT_PRICE = /\b(entregas?|entrego|fretes?|taxas?|descontos?|acima de|fatur\w+|ganho|ganhei|alugue(l|is)|horarios?|expediente|intervalos?|idade|equipe|senha|invest\w+|gast\w+|pago|divida|minimo|matriculas?|sinal|entrada|brindes?|cupom|ingredientes?|custos?|recomend\w+)\b/;
 export const unrelated = (clause: string, name: string) => {
   const m = clause.match(new RegExp(NOT_PRICE, "g"));
   const own = new Set(stems(name));

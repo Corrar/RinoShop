@@ -1,5 +1,6 @@
 import { parseHours } from "./hours";
 import { date } from "./format";
+import { KITS, type TradeKit } from "./trade-kits";
 import { storeKindOf } from "./verticals";
 
 /**
@@ -30,6 +31,8 @@ export type ReadinessCounts = {
   coupons: number;
   /** veículos à venda (só garagem) */
   vehicles?: number;
+  /** pacientes, nas profissões que têm ficha: só quantos */
+  clients?: number;
   /** baixou ou compartilhou o kit de divulgação, ou já recebeu visita pelo QR */
   shared: boolean;
 };
@@ -50,11 +53,13 @@ export function missingItems(
   return storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service" ? "serviços" : "produtos";
 }
 
-export function checklistItems(store: ReadinessStore, c: ReadinessCounts) {
+/** `kit`: o da profissão (panelKit). A nutricionista atende, não expõe produto: os passos dela são outros */
+export function checklistItems(store: ReadinessStore, c: ReadinessCounts, kit: TradeKit = KITS.standard) {
   const hours = parseHours(store.openingHours);
+  const care = kit.id === "nutri";
   const items: ChecklistItem[] = [
     { key: "logo", short: "o logo", label: "Envie o logo", hint: "Lojas com logo recebem mais cliques.", done: Boolean(store.logoUrl), href: "/painel/loja?secao=visual" },
-    { key: "capa", short: "a foto de capa", label: "Coloque uma foto de capa", hint: "A fachada ajuda o cliente a te achar.", done: Boolean(store.coverUrl), href: "/painel/loja?secao=visual" },
+    ...(care ? [] : [{ key: "capa", short: "a foto de capa", label: "Coloque uma foto de capa", hint: "A fachada ajuda o cliente a te achar.", done: Boolean(store.coverUrl), href: "/painel/loja?secao=visual" }]),
     { key: "horarios", short: "os horários", label: "Informe os horários", hint: "Mostramos “Aberto agora” automaticamente.", done: Object.values(hours).some((d) => d.length > 0), href: "/painel/loja?secao=horarios" },
     ...(store.sellsVehicles
       ? [
@@ -71,6 +76,8 @@ export function checklistItems(store: ReadinessStore, c: ReadinessCounts) {
     // produtos sob consulta: o painel diz que não precisa cadastrar o estoque, então os passos saem da lista
     ...(!needsProducts(store)
       ? []
+      : care
+      ? [{ key: "produtos", short: "cadastrar 1 serviço", label: "Cadastre seu primeiro serviço", hint: "A consulta, com preço e tempo.", done: c.products > 0, href: "/painel/produtos" }]
       : [
           {
             key: "produtos",
@@ -89,9 +96,13 @@ export function checklistItems(store: ReadinessStore, c: ReadinessCounts) {
             href: "/painel/produtos",
           },
         ]),
-    { key: "descricao", short: "a descrição", label: "Escreva uma descrição", hint: "Conte o que você vende em 2 ou 3 frases.", done: store.description.trim().length >= 20, href: "/painel/loja?secao=sobre" },
+    { key: "descricao", short: "a descrição", label: "Escreva uma descrição", hint: care ? "Conte como você atende em 2 ou 3 frases." : "Conte o que você vende em 2 ou 3 frases.", done: store.description.trim().length >= 20, href: "/painel/loja?secao=sobre" },
     // cupom vale na sacola: veículo e loja só sob consulta não passam por ela
-    ...(store.sellsVehicles || (store.catalogOnRequest && c.products === 0) ? [] : [{ key: "cupom", short: "um cupom", label: "Crie um cupom", hint: "Um cupom de boas-vindas ajuda no primeiro pedido.", done: c.coupons > 0, href: "/painel/cupons/novo" }]),
+    ...(care || store.sellsVehicles || (store.catalogOnRequest && c.products === 0) ? [] : [{ key: "cupom", short: "um cupom", label: "Crie um cupom", hint: "Um cupom de boas-vindas ajuda no primeiro pedido.", done: c.coupons > 0, href: "/painel/cupons/novo" }]),
+    // quem só guarda fichas de uma profissão antiga não é chamado a cadastrar mais
+    ...(kit.people && kit.tabs.includes("clients")
+      ? [{ key: "paciente", short: "cadastrar o primeiro paciente", label: "Cadastre seu primeiro paciente", hint: "Nome e WhatsApp já bastam.", done: (c.clients ?? 0) > 0, href: "/painel/pacientes/novo" }]
+      : []),
     { key: "divulgar", short: "divulgar a loja (cartaz, status e link)", label: "Divulgue sua loja", hint: "Baixe o cartaz, poste no status ou mande o link.", done: c.shared, href: "/painel/divulgar" },
   ];
   // loja sem nada cadastrado: o resto não traz pedido, e esse passo passa na frente
@@ -110,10 +121,10 @@ export function lastOrderLabel(at: Date, now = new Date()): string {
   return date(at, sameYear ? { day: "2-digit", month: "2-digit" } : { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
-/** Mensagem pronta sobre os itens que podem ficar melhores: ensina o caminho e não fala do que está na loja */
-export function itemsMessage(storeName: string, count: number, site: string): string {
+/** Mensagem pronta sobre os itens que podem ficar melhores: ensina o caminho e não fala do que está na loja. `area`: o nome no menu dela (itemsTitle) */
+export function itemsMessage(storeName: string, count: number, site: string, area = "Produtos"): string {
   const n = count === 1 ? "1 item da sua loja que pode ficar mais fácil de pedir" : `${count} itens da sua loja que podem ficar mais fáceis de pedir`;
-  return `Oi, ${storeName}! Aqui é do Vitraa. Vi ${n}. No app, toque em Painel › Produtos › Conferir: o app mostra como é hoje e como fica, e você arruma com um toque. Dá para desfazer. O link é ${site}/painel/produtos/conferir. Se quiser, eu te ajudo por aqui.`;
+  return `Oi, ${storeName}! Aqui é do Vitraa. Vi ${n}. No app, toque em Painel › ${area} › Conferir: o app mostra como é hoje e como fica, e você arruma com um toque. Dá para desfazer. O link é ${site}/painel/produtos/conferir. Se quiser, eu te ajudo por aqui.`;
 }
 
 /** Mensagem pronta para o admin chamar o lojista no WhatsApp */

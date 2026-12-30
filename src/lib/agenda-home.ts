@@ -1,15 +1,15 @@
 import "server-only";
 import type { AgendaBlock } from "./agenda-board";
-import { agendaDay, type AgendaItem } from "./agenda-blocks";
+import { agendaDay, type AgendaDay, type AgendaItem } from "./agenda-blocks";
 import { toMinutes } from "./booking";
 import { db } from "./db";
 import { minutesNow, slotDay } from "./preferred-slot";
 import { DEFAULT_ZONE, type StoreZone } from "./store-zone";
 
-/** O atendimento de agora ou o próximo de hoje, e quantos ainda vêm depois dele (cartão do Início) */
-export async function nextToday(storeId: string, now = new Date(), tz: StoreZone = DEFAULT_ZONE): Promise<{ next: AgendaItem | null; after: number }> {
+/** O atendimento de agora ou o próximo de hoje, e quantos ainda vêm depois dele (cartão do Início). `agenda`: a de hoje, se já foi pedida */
+export async function nextToday(storeId: string, now = new Date(), tz: StoreZone = DEFAULT_ZONE, agenda?: Promise<AgendaDay>): Promise<{ next: AgendaItem | null; after: number }> {
   const at = minutesNow(now, tz);
-  const { items } = await agendaDay(storeId, slotDay(now, 0, tz), now);
+  const { items } = await (agenda ?? agendaDay(storeId, slotDay(now, 0, tz), now));
   const left = items.filter((i) => !["COMPLETED", "DONE", "MISSED"].includes(i.status) && toMinutes(i.time) + i.minutes > at);
   return { next: left[0] ?? null, after: Math.max(0, left.length - 1) };
 }

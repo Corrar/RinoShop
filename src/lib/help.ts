@@ -157,18 +157,28 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
         },
         {
           q: "Não sei como cadastrar o que eu vendo ou faço. Quem me ajuda?",
-          a: "O Assistente. 1. No painel, abra Assistente e conte com as suas palavras o que você vende ou faz, como “faço bolo de festa e vendo fatia na sexta”. 2. Se faltar algo, ele pergunta: toque numa resposta ou siga sem responder. 3. Ele mostra os itens montados e o motivo de cada jeito de cobrar. Confira, complete o que faltar e toque em “Colocar na loja”. Se o melhor for mostrar trabalhos, abrir a agenda ou anunciar veículos, ele leva você até a tela certa. O Assistente não inventa preço, e nada entra na loja sem você tocar no botão.",
+          a: "O Assistente. 1. No painel, abra Assistente e conte com as suas palavras o que você vende ou faz, como “faço bolo de festa e vendo fatia na sexta”. 2. Se faltar algo, ele pergunta: toque numa resposta ou siga sem responder. 3. Ele mostra os itens montados e o motivo de cada jeito de cobrar. Confira, complete o que faltar e toque em “Colocar na loja”. Se o melhor for mostrar trabalhos, abrir a agenda ou anunciar veículos, ele leva você até a tela certa. O Assistente não inventa preço, e do que ele montou nada entra na loja sem você tocar no botão.",
           link: { href: "/painel/assistente", label: "Abrir o Assistente" },
+        },
+        {
+          q: "O Assistente também faz mudanças na loja?",
+          a: "Sim. No painel, abra Assistente e escreva a ordem, como “a consulta agora é 200” ou “fecho sexta à tarde”. Ordem clara ele faz na hora e mostra o antes e o depois. Para mexer em tudo, escreva “aumenta tudo 10%”: ele mostra cada preço e só muda com o seu toque. Mudou de ideia? Toque em “Desfazer” ou escreva “desfaz”. Com dúvida, ele pergunta. Ele muda preço, tempo, nome, itens à mostra, agenda e horário. Ele não apaga, não cobra e não manda mensagem para cliente. Não escreva ali dado de saúde nem nome de paciente.",
+          link: { href: "/painel/assistente", label: "Abrir o Assistente" },
+        },
+        {
+          q: "O painel muda conforme a minha profissão?",
+          a: "Sim. No painel, abra Minha loja, depois “Agenda e serviço”, e escolha em “Profissão”. O menu, os atalhos e os exemplos passam a ser os da sua área. Nutricionista ganha também Pacientes, com ficha, avaliação, plano e relatório. A parte de fichas ainda é só para nutricionista. Se a sua profissão não está na lista, toque em “Outra”.",
+          link: { href: "/painel/loja?secao=servico", label: "Escolher a profissão" },
         },
         {
           q: "Como cadastro um item com vários sabores?",
           a: "Cadastre um item só, com a lista de sabores dentro dele. Se o preço é o mesmo, coloque o preço e crie o grupo Sabor em “Opções e adicionais”, dizendo quantos o cliente pode escolher. Se cada sabor tem um preço, responda “Sim, muda” em “O preço muda pelo sabor?”. Escrito só na descrição, o cliente não consegue tocar e escolher.",
-          link: { href: "/painel/produtos", label: "Abrir Produtos" },
+          link: { href: "/painel/produtos", label: "Abrir meus itens" },
         },
         {
           q: "Quando usar sob orçamento?",
           a: "Quando o preço só dá para saber depois de conversar: bolo decorado, festa, reforma ou projeto. O cliente conta o que quer e você responde com o valor. Se o item tem um preço certo, como uma fatia de bolo, use preço fixo: o cliente vê o valor e já pede. O que sai por cento, por kg ou por hora também tem o jeito próprio em “Como você cobra?”.",
-          link: { href: "/painel/produtos", label: "Abrir Produtos" },
+          link: { href: "/painel/produtos", label: "Abrir meus itens" },
         },
         {
           q: "Como recebo os pedidos?",
@@ -207,6 +217,42 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
           q: "Tenho uma garagem. Como anuncio meus carros e motos?",
           a: "No painel, abra Veículos e ligue a garagem. Depois toque em Novo veículo: até 20 fotos, ano, quilometragem, preço, formas de pagamento e se aceita troca. O cliente chama no WhatsApp para negociar, e você marca Reservado ou Vendido com um toque.",
           link: { href: "/painel/veiculos", label: "Abrir Veículos" },
+        },
+      ],
+    },
+    {
+      id: "pacientes",
+      title: "Para quem atende pacientes",
+      items: [
+        {
+          q: "Como cadastro um paciente?",
+          a: "No painel de nutricionista, abra Pacientes e toque em “Novo paciente”. Nome e WhatsApp já bastam. Quem marca horário pelo app pode ganhar a ficha sozinho. Na primeira vez, a tela pede seu nome, a região e o número do CRN, e você toca em “Começar”. Na ficha ficam “Avaliar”, “Plano” e “Relatório”.",
+          link: { href: "/painel/pacientes", label: "Abrir Pacientes" },
+        },
+        {
+          q: "O paciente pode preencher os dados dele?",
+          a: "Pode. Abra a ficha e toque em “Pedir para preencher”. O botão aparece enquanto faltam dados. O WhatsApp abre com a mensagem pronta e você envia. O link vale 7 dias e uma resposta só. O que ele responde completa o que está vazio, sem trocar o que você já anotou. Confira e toque em “Ok, vi”. Quem marcou pelo app também pode tocar em “Adiante seu atendimento” no pedido.",
+          link: { href: "/painel/pacientes", label: "Abrir Pacientes" },
+        },
+        {
+          q: "Como chamo de volta quem precisa de retorno?",
+          a: "Ao salvar a avaliação, responda “Voltar em quantos dias?”. Quando chega a hora, a pessoa aparece em Pacientes, na aba “Para voltar”. Toque no botão de chamar e passe uma por uma: “Chamar no WhatsApp” abre a mensagem pronta, e só você envia. Dá também para marcar o horário sugerido, tocar em “Pular” ou em “Não vai voltar”. Quem foi chamado sai da fila por 7 dias.",
+          link: { href: "/painel/pacientes?filtro=voltar", label: "Ver quem é para voltar" },
+        },
+        {
+          q: "Como faço acompanhamento por mês?",
+          a: "Para vender: em Serviços, crie o serviço e escolha “Por mês” em “Como você cobra?”. Ponha o preço de 1, 3, 6 ou 12 meses. O preço é do período todo, e nada é cobrado sozinho depois. Para acompanhar: na ficha, em “Acompanhamento”, toque na duração que a pessoa fechou. Depois use “Marcar as próximas”. Quando faltam 7 dias ou menos, ela aparece em “Para voltar”, e você renova se ela quiser.",
+          link: { href: "/painel/produtos/novo", label: "Criar um serviço" },
+        },
+        {
+          q: "Como envio o relatório ao paciente?",
+          a: "Na ficha, toque em “Relatório”. Precisa ter o CRN e uma avaliação. Leia o “Recado para o paciente”, ligue “Juntar o plano alimentar” se quiser e toque em “Gerar link”. Depois, “Enviar no WhatsApp” ou “Copiar link”. O link vale 7 dias, e um novo cancela o anterior. Com o nascimento na ficha, ele pede o dia e o mês antes de abrir. “Cancelar link” fecha o acesso, mas não apaga o PDF que a pessoa já salvou.",
+          link: { href: "/painel/pacientes", label: "Abrir Pacientes" },
+        },
+        {
+          q: "Como apago os dados de um paciente?",
+          a: "Ficha vazia: abra e toque em “Apagar”, no fim da tela. Se já tem consulta, avaliação, plano, relatório, resposta ou acompanhamento, o app não apaga. Use “Arquivar” para tirar da lista: os dados continuam guardados. Se o paciente pediu para apagar, veja antes o que a sua profissão manda guardar e fale com o atendimento. Quando você exclui a conta, todas as fichas são apagadas: baixe antes em “Baixar todas as fichas”.",
+          link: { href: "/privacidade#pacientes", label: "Ver a privacidade das fichas" },
         },
       ],
     },

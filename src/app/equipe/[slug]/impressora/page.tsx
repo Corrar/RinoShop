@@ -14,6 +14,7 @@ import { OrderAlert } from "@/components/painel/order-alert";
 import { AutoPrint } from "@/components/painel/printer/auto-print";
 import { PrinterSettings } from "@/components/painel/printer/printer-settings";
 import { TeamHeader } from "@/components/equipe/team-header";
+import { storeArea } from "@/lib/verticals";
 import { TeamTabs } from "@/components/equipe/team-tabs";
 
 export const metadata: Metadata = { title: "Impressora" };
@@ -31,7 +32,7 @@ export default async function TeamPrinterPage({ params }: PageProps<"/equipe/[sl
     <>
       <OrderAlert initialCount={newCount} slug={store.slug} lastNumber={store.orderSeq} quotes={quotes} enrollments={enrollments} team={store.slug} />
       <TeamHeader store={store} subtitle={`${m.name} · Atendente`} />
-      <TeamTabs slug={store.slug} active={null} newCount={newCount} newQuotes={quotes.newQuotes} enrollments={enrollTab} />
+      <TeamTabs slug={store.slug} active={null} newCount={newCount} newQuotes={quotes.newQuotes} enrollments={enrollTab} area={storeArea(store)} />
       <AutoPrint slug={store.slug} {...print} team={store.slug} />
       <PrinterSettings slug={store.slug} {...print} tz={storeZone(store.state)} products={products} support={settings.supportPhone} team={store.slug} />
     </>

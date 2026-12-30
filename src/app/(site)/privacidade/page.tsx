@@ -10,7 +10,7 @@ import { MAX_FIXES } from "@/lib/courier/check-view";
 import { ANSWER_BY } from "@/lib/courier/rules";
 import { FAIL_KEEP_DAYS } from "@/lib/delivery-fail";
 import { HANDOFF_KEEP_DAYS } from "@/lib/handoff";
-import { AI_CHECK_TEXT, DB_HISTORY_TEXT, DOCS_DELETE_TEXT, TERMS_UPDATED } from "@/lib/legal";
+import { AI_CHECK_TEXT, CLIENTS_KEEP_DAYS, DB_HISTORY_TEXT, DOCS_DELETE_TEXT, TERMS_UPDATED } from "@/lib/legal";
 
 export const metadata: Metadata = { title: "Política de privacidade", alternates: { canonical: "/privacidade" } };
 
@@ -128,7 +128,7 @@ export default async function PrivacyPage() {
           <b>Avisos no celular:</b> se você permitir as notificações, guardamos o endereço de entrega dos avisos que o seu
           navegador cria (um identificador do aparelho no serviço de notificações do Google, da Apple ou da Mozilla). Os avisos
           de um pedido, de um orçamento ou de uma matrícula param quando ele termina; se o serviço costuma se repetir, guardamos esse endereço por
-          mais uns dias, até o lembrete “Hora de voltar?” (no máximo 104 dias). Com as notificações permitidas, guardamos também a loja e a
+          mais uns dias, até o lembrete “Hora de voltar?” ou o do próximo horário do seu pacote (no máximo 104 dias). Com as notificações permitidas, guardamos também a loja e a
           quantidade de itens da sacola que ficou esperando, por até 30 dias, para lembrar você dela.
         </li>
         <li>
@@ -197,7 +197,7 @@ export default async function PrivacyPage() {
         <li>
           Com a agenda da loja: se a loja liga a agenda de atendimentos (Google Agenda ou link de agenda), os pedidos que ela
           aceita aparecem na agenda dela com o seu nome, WhatsApp, os itens do pedido, suas respostas e observações e, no
-          atendimento em domicílio, o endereço. Pedido cancelado é retirado da agenda. No
+          atendimento em domicílio, o endereço. Em farmácia e saúde, o WhatsApp, as respostas e as observações não vão para a agenda. Pedido cancelado é retirado da agenda. No
           Google Agenda, o {s.platformName} só cria e atualiza a agenda &ldquo;Vitraa&rdquo; na conta da própria loja: não lê os
           outros compromissos dela e não usa dados da conta Google para publicidade nem os repassa a terceiros.
         </li>
@@ -268,7 +268,8 @@ export default async function PrivacyPage() {
               enquadramento automático de logo, capa e banner, a conferência do ramo digitado no cadastro da empresa, a
               conferência do jeito de cobrar dos itens (nome, descrição, preço, opções e perguntas do item) e o assistente do
               cadastro (o que a loja conta sobre o que vende ou faz, as dúvidas e respostas dela, a sugestão que está na tela com os
-              preços, a categoria, os nomes das seções e dos itens e o jeito de cobrar que ela já usa).
+              preços, a categoria, a profissão, os nomes das seções e dos itens, o jeito de cobrar que ela já usa e as ordens que ela escreve
+              para mudar preço, item, agenda ou horário).
             </li>
           </ul>
         </li>
@@ -292,6 +293,51 @@ export default async function PrivacyPage() {
           OpenStreetMap, do OpenFreeMap e da Geoapify, no Reino Unido e na União Europeia), com as medidas de segurança exigidas pela LGPD.
         </li>
         <li>Com autoridades, quando a lei ou uma ordem judicial exigir.</li>
+      </ul>
+
+      <h2 id="pacientes" className="scroll-mt-24">Fichas de pacientes</h2>
+      <p>
+        Nutricionistas podem guardar no {s.platformName} a ficha de quem atendem: nome, WhatsApp, medidas, saúde, plano alimentar, consultas e relatórios.
+        Quem decide o que anotar, por quanto tempo guardar e para quem enviar é a profissional. O {s.platformName} guarda em nome dela.
+      </p>
+      <ul>
+        <li>
+          No app, só a conta da profissional abre as fichas. A equipe do {s.platformName} não tem tela para isso. Saúde, medidas, avaliações, planos, respostas e
+          relatórios ficam cifrados no banco, e a chave fica no sistema do {s.platformName}.
+        </li>
+        <li>
+          Sem cifra ficam o nome, o WhatsApp, as consultas (dia, hora, tipo e se a pessoa veio), a data de voltar, as datas dos registros e o acompanhamento por mês
+          (nome do pacote, duração, começo, fim e quantas consultas).
+        </li>
+        <li>
+          O {s.platformName} não usa as fichas para mais nada: elas não vão para inteligência artificial, propaganda nem Google Agenda. O pedido feito pelo app
+          continua um pedido comum: a loja e quem atende nela veem o nome, o WhatsApp e o serviço, e a agenda ligada ao Google recebe o nome e o serviço.
+        </li>
+        <li>
+          Nada do que está escrito na ficha vai em aviso no celular. No dia de voltar, só quem marcou pelo app a última consulta
+          concluída, e ligou os avisos, pode receber um lembrete, sem o nome dela nem o assunto.
+        </li>
+        <li>
+          O relatório é uma cópia que ela envia por um link secreto, que vale 7 dias. Ela vê quando ele foi aberto e pode cancelar antes. O PDF que você salvar é seu
+          e não some com o link.
+        </li>
+        <li>
+          Se você marca horário com ela pelo app, a ficha pode nascer com o seu nome e WhatsApp. Se ela pede, ou se você toca
+          em &ldquo;Adiante seu atendimento&rdquo; no seu pedido, você responde sobre a sua saúde por um link secreto, que vale 7 dias e um envio só. Guardamos com as respostas o texto
+          que você aceitou. Só ela vê as respostas. De menor de idade, quem responde é o responsável, e o link mostra o primeiro nome da pessoa.
+        </li>
+        <li>
+          Ela pode baixar uma cópia das fichas. Esse arquivo sai sem cifra e fica no aparelho dela, por conta dela.
+        </li>
+        <li>
+          As fichas não têm prazo para sumir sozinhas. Se a profissional exclui a conta, são apagadas junto. Se a loja dela sai do app por outro motivo, em {CLIENTS_KEEP_DAYS} dias:
+          até lá, ela só pode baixar a cópia, e os links que enviou param na hora.
+          Se você exclui a sua conta, a ficha continua com a profissional.
+        </li>
+        <li>
+          Para ver, corrigir ou apagar a sua ficha, fale com a profissional. Ela pode ter o dever de guardar uma parte. No painel, ela só apaga ficha vazia: com
+          consulta, avaliação, plano, relatório ou resposta, ela pode arquivar, mas os dados continuam guardados. Se precisar de ajuda, fale com <LegalContact s={s} />.
+        </li>
       </ul>
 
       <h2 id="motoboys" className="scroll-mt-24">Rede de motoboys</h2>
@@ -370,7 +416,7 @@ export default async function PrivacyPage() {
         mudança; os aceitos, depois de 1 ano. Matrículas recusadas ou canceladas e aulas experimentais são apagadas depois de 1
         ano; os dias e horários em que você pode fazer as aulas saem antes, assim que o pedido termina. O pedido de matrícula
         ainda sem resposta, ou na lista de espera, fica até a escola responder ou você cancelar, pela sua conta ou pelo link
-        do pedido. A matrícula de quem estuda ou já estudou fica com a escola até ela apagar ou você excluir a conta. Os prazos menores (IP, erros, localização, entrega) e os da rede de motoboys estão descritos acima.
+        do pedido. A matrícula de quem estuda ou já estudou fica com a escola até ela apagar ou você excluir a conta. Os prazos menores (IP, erros, localização, entrega), os das fichas de pacientes e os da rede de motoboys estão descritos acima.
         Depois que a conta é excluída, em alguns casos fica por 12 meses um{" "}
         <a href="#codigo" className="font-medium text-coral hover:underline">
           código que não mostra os seus dados

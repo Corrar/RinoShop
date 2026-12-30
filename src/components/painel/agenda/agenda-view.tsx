@@ -8,6 +8,7 @@ import { ProAvatar } from "@/components/agenda/pro-avatar";
 import type { TimelineGap } from "@/components/agenda/timeline";
 import { useStoreNow } from "@/components/agenda/use-store-now";
 import { blockTime, unblockTime } from "@/app/painel/agenda/actions";
+import { changeVisit, linkToClient, orderMissed, rescheduleVisit, saveVisit } from "@/app/painel/agenda/visit-actions";
 import { buttonClass } from "@/components/ui/button";
 import { GlassTabs } from "@/components/ui/glass";
 import { toast } from "@/components/ui/toast";
@@ -15,7 +16,7 @@ import type { AgendaItem } from "@/lib/agenda-blocks";
 import { blocksToOpen, dayClosed, itemsOf, needsRemind, workingPros, type AgendaBlock, type BoardDay } from "@/lib/agenda-board";
 import { proTones, type AgendaTone } from "@/lib/agenda-colors";
 import { AGENDA_VIEWS, agendaHref, agendaLimits, clashes, dayNotes, daysHave, isNote, miniItems, periodTitle, stepPeriod, suggestStart, toneFor, weekDays, type AgendaPlace, type AgendaViewId, type Look, type MiniDay } from "@/lib/agenda-views";
-import type { Professional } from "@/lib/booking";
+import { toMinutes, type Professional } from "@/lib/booking";
 import { addDays, diffDays, sameMonth, weekdayOf, weekOf } from "@/lib/calendar-grid";
 import { minutesNow, slotDay } from "@/lib/preferred-slot";
 import { reportActionFailure } from "@/lib/safe-action";
@@ -24,16 +25,19 @@ import { cn } from "@/lib/utils";
 import { SURFACE } from "../surface";
 import { BlockSheet, type NewBlock } from "./block-sheet";
 import { DayBoard, dayInfoOf, ListBoard, MonthBoard, WeekBoard } from "./boards";
-import { AskSheet, BlockInfo, ConflictSheet, ItemSheet } from "./event-sheets";
-import { NewSheet, type NewSeed } from "./new-sheet";
+import { AskSheet, BlockInfo, ConflictSheet, ItemSheet, type VisitActs } from "./event-sheets";
+import { NewSheet } from "./new-sheet";
 import { DaysOff, Returns, type ReturnRow } from "./side";
 import { countText, isNew, useWide } from "./ui";
+import { useAsked } from "./use-asked";
+import { personOf, VisitSheet, type NewVisit, type People, type Person } from "./visit-sheet";
+import type { NewSeed } from "./when-fields";
 
 type Change = { add?: AgendaBlock[]; remove?: string[] };
 type Ask = { title: string; blocks: AgendaBlock[] };
-type Open = { kind: "item"; item: AgendaItem } | { kind: "block"; block: AgendaBlock } | { kind: "new"; seed: NewSeed; old?: AgendaBlock } | { kind: "period" } | { kind: "ask"; ask: Ask } | { kind: "conflict"; items: AgendaItem[]; ids: string[]; old?: AgendaBlock };
+type Open = { kind: "item"; item: AgendaItem } | { kind: "block"; block: AgendaBlock } | { kind: "new"; seed: NewSeed; old?: AgendaBlock } | { kind: "visit"; seed: NewSeed; client: Person | null; /** remarcando esta */ old?: AgendaItem } | { kind: "period" } | { kind: "ask"; ask: Ask } | { kind: "conflict"; items: AgendaItem[]; ids: string[]; old?: AgendaBlock };
 
-const ARROW = "hit relative grid size-9 shrink-0 place-items-center rounded-full text-ink transition-colors hover:bg-hover disabled:opacity-30 [&_svg]:size-5";
+const ARROW = "grid size-11 shrink-0 place-items-center rounded-full text-ink transition-colors hover:bg-hover disabled:opacity-30 max-[339px]:w-9 [&_svg]:size-5";
 /** de quanto em quanto tempo a tela aberta busca quem marcou agora */
 const REFRESH_MS = 60_000;
 let seq = 0;
@@ -57,6 +61,7 @@ export function AgendaView({
   startPro,
   returns,
   longer,
+  people,
 }: AgendaPlace & {
   /** os dias inteiros da visão (no Mês, nenhum) */
   days: BoardDay[];
@@ -72,6 +77,8 @@ export function AgendaView({
   returns: ReturnRow[];
   /** folgas de vários dias ou mais para a frente */
   longer: AgendaBlock[];
+  /** a loja tem fichas de pacientes (null = não tem, e nada aqui muda) */
+  people: People | null;
 }) {
   const router = useRouter();
   const wide = useWide();
@@ -221,7 +228,9 @@ export function AgendaView({
   /** quem já está nessa hora, para avisar antes de salvar (só dos dias que estão na tela) */
   function clash(b: NewBlock): string[] {
     const d = daysHave(board, b.day);
-    return d ? clashes(d, b, open?.kind === "new" ? open.old?.id : undefined) : [];
+    if (!d) return [];
+    const moving = open?.kind === "visit" ? open.old?.id : undefined;
+    return clashes(moving ? { ...d, items: d.items.filter((i) => i.id !== moving) } : d, b, open?.kind === "new" ? open.old?.id : undefined);
   }
   /** folha que grava: devolve o erro para ela mostrar, ou fecha e avisa */
   const saveFrom = (message: (b: NewBlock) => string, old?: AgendaBlock) => async (b: NewBlock) => {
@@ -243,6 +252,41 @@ export function AgendaView({
     }
   };
 
+  /* ----------------------------- consultas ----------------------------- */
+
+  /** muda e avisa; `undo` põe o Desfazer no aviso */
+  function visitDo(run: () => Promise<{ ok: boolean; message: string }>, undo?: () => void) {
+    startSave(async () => {
+      try {
+        const r = await run();
+        if (r.ok) toast.success(r.message, undo && { label: "Desfazer", run: undo });
+        else toast.error(r.message);
+      } catch (e) {
+        reportActionFailure(e);
+      }
+    });
+  }
+  const whenOf = (i: AgendaItem) => ({ day: i.day, time: i.time, minutes: i.minutes, proId: i.proId });
+  /** a folha de consulta: devolve o erro para ela mostrar, ou fecha e avisa */
+  const saveVisitFrom = (old?: AgendaItem) => async (v: NewVisit) => {
+    const { day, time, minutes, proId } = v;
+    try {
+      const r = old ? await rescheduleVisit(old.id, { day, time, minutes, proId }) : await saveVisit(v);
+      if (!r.ok) return r.message;
+      close();
+      const id = r.id!;
+      toast.success(r.message, {
+        label: "Desfazer",
+        // o dia antigo pode já ter passado: aí o servidor explica
+        run: () => visitDo(() => (old ? rescheduleVisit(id, whenOf(old)) : changeVisit(id, "CANCELLED"))),
+      });
+      return null;
+    } catch (e) {
+      reportActionFailure(e);
+      return "Não deu certo agora. Tente de novo.";
+    }
+  };
+
   /* ------------------------------ toques ------------------------------ */
 
   function onEvent(id: string) {
@@ -251,16 +295,22 @@ export function AgendaView({
     const b = blocks.find((x) => x.id === id);
     if (b && !isNew(b)) setOpen({ kind: "block", block: b });
   }
-  const onGap = (g: TimelineGap, who: string | null | undefined) => setOpen({ kind: "new", seed: { day: g.day, start: g.start, end: g.end, proId: who } });
-  function addNew() {
+  const openNew = (seed: NewSeed, client: Person | null = null) => setOpen(people ? { kind: "visit", seed, client } : { kind: "new", seed });
+  const onGap = (g: TimelineGap, who: string | null | undefined) => openNew({ day: g.day, start: g.start, end: g.end, proId: who });
+  function addNew(client: Person | null = null) {
     const at = aim.day < today ? today : aim.day;
     const known = daysHave(board, at);
     const after = at === today ? now.minute : 0;
     const step = known?.step ?? 30;
     // sem vaga no dia (ou dia que não está na tela): a próxima meia hora de hoje, ou 9h
     const start = (known && suggestStart(known, pro, after)) ?? (at === today ? Math.min(Math.ceil(after / step) * step, 1380) : 540);
-    setOpen({ kind: "new", seed: { day: at, start, end: Math.min(start + 60, 1440), proId: team ? (pro ?? undefined) : null } });
+    openNew({ day: at, start, end: Math.min(start + 60, 1440), proId: team ? (pro ?? undefined) : null }, client);
   }
+  useAsked((id) => {
+    // recarregar ou voltar não abre a folha outra vez. Sem as chaves do Next, o roteador também troca de endereço
+    window.history.replaceState(null, "", agendaHref({ ...aim, pro }, today));
+    addNew(people?.clients.find((c) => c.id === id));
+  });
 
   const closed = here ? dayClosed(here, pro) : false;
   const opens = here ? here.open.length > 0 && workingPros(here, pro).length > 0 : false;
@@ -278,6 +328,29 @@ export function AgendaView({
     else release([b.id], "Horário liberado.", [b]);
   }
 
+  const actsOf = (i: AgendaItem): VisitActs => {
+    const client = personOf(people, i);
+    return {
+      onMove: () => setOpen({ kind: "visit", client, old: i, seed: { day: i.day, start: toMinutes(i.time), end: toMinutes(i.time) + i.minutes, proId: i.proId } }),
+      onStatus: (to) => {
+        close();
+        // o pedido do app só muda aqui por falta
+        const set = (s: typeof to | "BOOKED") => () => (i.kind === "order" ? orderMissed(i.id, s === "MISSED") : changeVisit(i.id, s));
+        visitDo(set(to), () => visitDo(set("BOOKED")));
+      },
+      onAgain: () => addNew(client),
+      onLink: (c) => {
+        const link = (clientId: string | null) => async () => {
+          const r = await linkToClient(i.id, clientId);
+          // a folha que está aberta passa a mostrar a ficha, ou a pergunta
+          if (r.ok) setOpen((o) => (o?.kind === "item" && o.item.id === i.id ? { kind: "item", item: { ...o.item, clientId } } : o));
+          return r;
+        };
+        visitDo(link(c?.id ?? null), () => visitDo(link(i.clientId)));
+      },
+    };
+  };
+
   /* ------------------------------- tela ------------------------------- */
 
   const count = (w: boolean) => {
@@ -289,7 +362,7 @@ export function AgendaView({
   const head = (w: boolean) => (
     <>
       <span aria-live="polite" className="block truncate">{periodTitle(aim.view, aim.day, today, w)}</span>
-      <span className="block truncate text-[13px] font-normal leading-snug tracking-normal text-fg-2">{[moving ? "Buscando…" : hint && !count(w) ? "Toque num horário livre para anotar" : countText(count(w)), chosen?.name].filter(Boolean).join(" · ")}</span>
+      <span className="block truncate text-[13px] font-normal leading-snug tracking-normal text-fg-2">{hint && !moving && !count(w) ? "Toque num horário" : [moving ? "Buscando…" : countText(count(w)), chosen?.name].filter(Boolean).join(" · ")}</span>
     </>
   );
   /** servidor não sabe o tamanho da tela: manda os dois, e o navegador fica com o dele */
@@ -348,8 +421,8 @@ export function AgendaView({
           {/* no celular as abas já dizem onde se está: a linha a menos vira mais uma hora de agenda na tela */}
           <h1 className="mr-auto text-[38px] font-bold leading-[1.05] tracking-[-0.03em] text-ink max-lg:sr-only">Agenda</h1>
           <GlassTabs label="Visão da agenda" kind="radio" fill value={aim.view} onSelect={(k) => go({ view: k as AgendaViewId, day: aim.day }, "push")} items={AGENDA_VIEWS.map((v) => ({ key: v.id, label: v.label }))} className="min-w-0 flex-1 lg:w-[380px] lg:flex-none" />
-          <button type="button" onClick={addNew} aria-label="Novo compromisso" className={buttonClass("ink", "sm", "hit relative h-11! shrink-0 gap-1! text-[14px] font-semibold! max-[389px]:w-11! max-[389px]:px-0! min-[390px]:pl-3! min-[390px]:pr-4!")}>
-            <Plus className="size-[18px]" aria-hidden /> <span className="max-[389px]:hidden">Novo</span>
+          <button type="button" onClick={() => addNew()} aria-label={people ? "Nova consulta" : "Novo compromisso"} className={buttonClass("ink", "sm", "hit relative h-11! shrink-0 gap-1! text-[14px] font-semibold! max-[389px]:w-11! max-[389px]:px-0! min-[390px]:pl-3! min-[390px]:pr-4!")}>
+            <Plus className="size-[18px]" aria-hidden /> <span className="max-[389px]:hidden">{people ? "Nova" : "Novo"}</span>
           </button>
         </header>
         {team && (
@@ -377,11 +450,11 @@ export function AgendaView({
 
       <div className={cn("grid grid-cols-[minmax(0,1fr)] gap-5", beside && "lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-6")}>
         <section className={cn(SURFACE, "overflow-hidden")} aria-label="Agenda" aria-busy={moving}>
-          <div className="flex min-h-[60px] items-center gap-0.5 py-2 pl-4 pr-2 sm:pl-5">
+          <div className="flex min-h-[60px] items-center py-2 pl-4 pr-1 sm:pl-5 sm:pr-2">
             <h2 className="mr-auto min-w-0 text-[17px] font-bold leading-tight tracking-[-0.02em] text-ink max-[379px]:text-[15.5px]">
               {aim.view === "dia" ? (
                 <>
-                  <button type="button" onClick={() => setMonth(!month)} aria-expanded={month} className="hit-y relative flex max-w-full items-center gap-1 rounded-[10px] text-left lg:hidden">
+                  <button type="button" onClick={() => setMonth(!month)} aria-expanded={month} className="flex min-h-11 max-w-full items-center gap-1 rounded-[10px] text-left lg:hidden">
                     {title}
                     <span className="sr-only">, {month ? "ver só a semana" : "ver o mês inteiro"}</span>
                     <ChevronDown aria-hidden className={cn("size-[18px] shrink-0 text-fg-2 transition-transform duration-300 motion-reduce:transition-none", month && "rotate-180")} />
@@ -398,12 +471,9 @@ export function AgendaView({
                 setNudge((n) => n + 1);
                 go({ view: aim.view, day: today });
               }}
-              aria-label="Hoje"
-              className="hit-y relative mr-0.5 grid h-8 shrink-0 place-items-center rounded-full border-[1.5px] border-line-2 px-3 text-[13px] font-semibold text-ink transition-colors hover:border-ink max-[379px]:w-8 max-[379px]:rounded-[10px] max-[379px]:px-0"
+              className="mr-0.5 h-11 min-w-11 shrink-0 rounded-full border-[1.5px] border-line-2 px-3 text-[13px] font-semibold text-ink transition-colors hover:border-ink max-[379px]:px-1.5"
             >
-              {/* tela estreita: a folhinha com o número de hoje */}
-              <span className="max-[379px]:hidden">Hoje</span>
-              <span aria-hidden className="tabular-nums min-[380px]:hidden">{Number(today.slice(8))}</span>
+              Hoje
             </button>
             <button type="button" onClick={() => stepBy(-1)} disabled={aim.day <= agendaLimits(today).min} aria-label="Anterior" className={ARROW}>
               <ChevronLeft aria-hidden />
@@ -419,7 +489,7 @@ export function AgendaView({
             {view === "semana" && wide !== true && <WeekBoard key={`c${nudge}`} days={board.filter((d) => weekDays(day, false).includes(d.day))} {...taps} onDay={openDay} className="lg:hidden" />}
             {view === "semana" && wide !== false && <WeekBoard key={`l${nudge}`} days={board.filter((d) => weekDays(day, true).includes(d.day))} {...taps} onDay={openDay} className="max-lg:hidden" />}
             {view === "mes" && <MonthBoard minis={byDay} day={aim.day} today={today} pro={pro} look={look} onDay={openDay} onView={(to) => go({ view: "mes", day: to })} />}
-            {view === "lista" && <ListBoard days={board} pro={pro} look={look} today={today} onEvent={onEvent} onRelease={askOrRelease} onDay={openDay} />}
+            {view === "lista" && <ListBoard days={board} pro={pro} look={look} today={today} files={people !== null} onEvent={onEvent} onRelease={askOrRelease} onDay={openDay} />}
           </div>
 
           {remind > 0 && (
@@ -435,7 +505,22 @@ export function AgendaView({
         {aside}
       </div>
 
-      {open?.kind === "item" && <ItemSheet i={open.item} now={look.now} tz={tz} tone={toneFor(look, open.item.proId)} onClose={close} />}
+      {open?.kind === "item" && <ItemSheet i={open.item} now={look.now} tz={tz} tone={toneFor(look, open.item.proId)} people={people} onClose={close} {...actsOf(open.item)} />}
+      {open?.kind === "visit" && people && (
+        <VisitSheet
+          people={people}
+          seed={open.seed}
+          client={open.client}
+          moving={Boolean(open.old)}
+          clash={clash}
+          today={today}
+          pros={pros}
+          onDraft={setDraft}
+          onClose={close}
+          onSave={saveVisitFrom(open.old)}
+          onBlock={open.old ? undefined : (seed) => setOpen({ kind: "new", seed })}
+        />
+      )}
       {open?.kind === "block" && (
         <BlockInfo
           b={open.block}

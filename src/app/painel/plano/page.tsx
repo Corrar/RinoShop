@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpRight, Check, Crown, Megaphone, Receipt, Sparkles } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
-import { isFashion } from "@/lib/variants";
+import { itemsTitle, storeKindOf } from "@/lib/verticals";
 import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { canPayCurrentPlan, getStoreLimits } from "@/lib/billing";
@@ -110,7 +110,7 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
           </div>
         </div>
         <div className="grid min-w-0 grid-cols-2 gap-5 lg:gap-6">
-          <Usage label={isFashion(store) ? "Peças" : "Produtos"} used={productCount} max={limits.maxProducts} enforced={limits.enforced} href="/painel/produtos" inApp={inApp} />
+          <Usage label={itemsTitle(storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }))} used={productCount} max={limits.maxProducts} enforced={limits.enforced} href="/painel/produtos" inApp={inApp} />
           <Usage label="Cupons ativos" used={couponCount} max={limits.maxCoupons} enforced={limits.enforced} href="/painel/cupons" inApp={inApp} />
         </div>
       </section>

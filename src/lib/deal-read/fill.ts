@@ -4,7 +4,7 @@ import { DEAL_PLAIN, DEAL_QTY_MAX, DEAL_TYPES, GET_KINDS, GET_QTY_MAX, TIERS_MAX
 import { centsToInput, MAX_MONEY_CENTS, money, parseMoney } from "@/lib/format";
 import { stem } from "@/lib/search-text";
 import { normalize } from "@/lib/utils";
-import type { StoreKind } from "@/lib/verticals";
+import { itemsTitle, type StoreKind } from "@/lib/verticals";
 import type { AskField, Cant } from "./agent";
 import { oneLine, sameSection, type DealMenu } from "./menu";
 
@@ -44,9 +44,9 @@ export type DealReading = DealFillResult | { nothing: true; message: string };
 
 const NOTHING = "Não achei uma promoção aí. Envie a arte com a regra ou escreva, por exemplo: toda sexta leve 3 pague 2 nas esfihas.";
 
-/** O que o app não faz. `stop`: sem isso a promoção seria outra, então o desconto fica em branco */
+/** O que o app não faz. `stop`: sem isso a promoção seria outra, então o desconto fica em branco. {area}: o nome da área de itens no menu da loja */
 const CANT_TEXT: Record<Exclude<Cant, "PERIOD">, { field: AskField; stop?: true; text: string }> = {
-  COMBO: { field: "discount", stop: true, text: "Itens diferentes juntos por um preço são um combo. Cadastre o combo em Produtos ou escolha outro desconto aqui." },
+  COMBO: { field: "discount", stop: true, text: "Itens diferentes juntos por um preço são um combo. Cadastre o combo em {area} ou escolha outro desconto aqui." },
   TWO_DISCOUNTS: { field: "discount", stop: true, text: "Aí tem dois descontos juntos, e o app faz um por promoção. Escolha um." },
   RAFFLE: { field: "discount", stop: true, text: "O app não faz sorteio nem prêmio. Escolha um desconto, se quiser." },
   SEVERAL: { field: "title", text: "Aí tem mais de uma promoção. Preenchi a primeira; crie as outras depois." },
@@ -212,7 +212,7 @@ const ddmm = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
 const listed = (names: readonly string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}` : (names[0] ?? ""));
 const PLAIN = { startDay: null, endDay: null, from: "00:00", to: "00:00" };
 
-/** null = o modelo respondeu fora do formato. `today`: o dia de hoje no relógio da loja; `kind`: serviço diz "no local" em vez de "na retirada" */
+/** null = o modelo respondeu fora do formato. `today`: o dia de hoje no relógio da loja; `kind`: serviço diz "no local" em vez de "na retirada", e a área de itens tem o nome do menu */
 export function fillDeal(raw: unknown, menu: DealMenu, today: string, kind?: StoreKind): DealReading | null {
   if (!raw || typeof raw !== "object" || typeof (raw as { promo?: unknown }).promo !== "boolean") return null;
   const r = raw as Record<string, unknown>;
@@ -367,7 +367,7 @@ export function fillDeal(raw: unknown, menu: DealMenu, today: string, kind?: Sto
   } else ask("discount", "Não entendi o pedido mínimo. Confira o valor.");
 
   /* o que o app não faz, e o nome */
-  for (const c of cant) if (c !== "PERIOD") ask(CANT_TEXT[c].field, CANT_TEXT[c].text);
+  for (const c of cant) if (c !== "PERIOD") ask(CANT_TEXT[c].field, CANT_TEXT[c].text.replace("{area}", itemsTitle(kind ?? "retail")));
   if (!found.length && !cant.length && !lost.length && !unsure.size) return { nothing: true, message: NOTHING };
   const title = fit(str(r.title), DEAL_TITLE_MAX);
   if (title.length >= 2) fill.title = title;

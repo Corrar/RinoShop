@@ -1,5 +1,5 @@
 import { icsEscape, icsFold, oneLine, slotTimes, utcStamp } from "@/lib/calendar-feed";
-import type { MyAgendaItem } from "@/lib/my-agenda";
+import { itemKey, type MyAgendaItem } from "@/lib/my-agenda";
 
 /**
  * "Pôr na minha agenda": o horário do cliente no Google Agenda, no iPhone ou no Outlook. Só vai o serviço, a loja, o
@@ -37,7 +37,7 @@ export function customerIcs(i: MyAgendaItem, page: string, now = new Date()): st
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     "BEGIN:VEVENT",
-    `UID:horario-${i.orderId.replace(/[^A-Za-z0-9_-]/g, "")}@vitraa.com.br`,
+    `UID:horario-${itemKey(i).replace(/[^A-Za-z0-9_-]/g, "")}@vitraa.com.br`,
     `DTSTAMP:${utcStamp(now)}`,
     `SEQUENCE:${Math.floor(now.getTime() / 60_000)}`,
     `DTSTART:${t.start}`,

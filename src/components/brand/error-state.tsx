@@ -46,7 +46,7 @@ export function ErrorState({
       <p className="text-[14px] leading-relaxed text-fg-2">
         {offline
           ? "Confira sua conexão e tente de novo."
-          : "Já registramos o problema. Tente de novo — na maioria das vezes resolve na hora."}
+          : "Já registramos o problema. Tente de novo: quase sempre resolve na hora."}
       </p>
       <div className="mt-4 flex flex-wrap justify-center gap-2">
         <button

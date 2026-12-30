@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import { eraseAccount, isErasedEmail, REMOVED_CUSTOMER } from "@/lib/account-deletion";
+import { sealJson } from "@/lib/clients/secret";
 import { cpfHash, open, seal } from "@/lib/courier/secret";
 import { courierWorld, CPF } from "./courier-fixtures";
 import { makeDay, makeDeal, subscribe } from "./courier-ops-kit";
@@ -239,6 +240,61 @@ describe("eraseAccount", () => {
     if (admin.ok) expect(admin.cancelledOrders).toEqual([o.id]);
     expect((await db.order.findUniqueOrThrow({ where: { id: o.id } })).status).toBe("CANCELLED");
     expect((await db.store.findUniqueOrThrow({ where: { id: store.id } })).status).toBe("DELETED");
+  });
+
+  it("profissional com fichas: pacientes, consultas, avaliações e relatórios saem todos, com o nome e o registro dela", async () => {
+    const owner = await newUser("MERCHANT");
+    const store = await newStore(owner.id);
+    const stays = await newStore((await newUser("MERCHANT")).id);
+    const customer = await newUser();
+    const o = await newOrder(store.id, customer.id);
+    await db.store.update({ where: { id: store.id }, data: { trade: "nutri", proName: "Fulana", councilId: "CRN-3 1", clientsTermsAt: new Date() } });
+    for (const s of [store, stays]) {
+      const id = `${s.id}-ficha`;
+      await db.storeClient.create({ data: { id, storeId: s.id, name: "Paciente", data: "x" } });
+      await db.clientRecord.create({ data: { id: `${id}-r`, storeId: s.id, clientId: id, kind: "NUTRI", day: "2026-12-30", data: "x" } });
+      await db.storeVisit.create({ data: { storeId: s.id, clientId: id, slot: "2027-01-05|09:00", minutes: 60 } });
+      await db.clientReport.create({ data: { id: `${id}-l`, storeId: s.id, clientId: id, data: "x" } });
+      await db.clientIntake.create({ data: { id: `${id}-i`, storeId: s.id, clientId: id, data: "x", expiresAt: new Date(), doneAt: new Date() } });
+    }
+    await db.order.update({ where: { id: o.id }, data: { clientId: `${store.id}-ficha` } });
+
+    expect((await eraseAccount(owner.id)).ok).toBe(true);
+    const left = (storeId: string) => Promise.all([db.storeClient.count({ where: { storeId } }), db.clientRecord.count({ where: { storeId } }), db.storeVisit.count({ where: { storeId } }), db.clientReport.count({ where: { storeId } }), db.clientIntake.count({ where: { storeId } })]);
+    expect(await left(store.id)).toEqual([0, 0, 0, 0, 0]);
+    expect(await left(stays.id)).toEqual([1, 1, 1, 1, 1]);
+    expect(await db.store.findUniqueOrThrow({ where: { id: store.id } })).toMatchObject({ proName: null, councilId: null });
+    expect(await db.order.findUniqueOrThrow({ where: { id: o.id } })).toMatchObject({ clientId: null, userId: customer.id });
+  });
+
+  it("cliente: o pedido deixa de apontar para a ficha, e a ficha continua com a profissional", async () => {
+    const store = await newStore((await newUser("MERCHANT")).id);
+    const customer = await newUser();
+    const o = await newOrder(store.id, customer.id);
+    const id = `${store.id}-ficha`;
+    await db.storeClient.create({ data: { id, storeId: store.id, name: "Paciente", data: "x" } });
+    await db.order.update({ where: { id: o.id }, data: { clientId: id } });
+    expect((await eraseAccount(customer.id)).ok).toBe(true);
+    expect((await db.order.findUniqueOrThrow({ where: { id: o.id } })).clientId).toBeNull();
+    expect(await db.storeClient.count({ where: { id } })).toBe(1);
+  });
+
+  it("cliente: as respostas de saúde que ainda esperavam a agenda dizer de quem eram saem; as da ficha certa ficam", async () => {
+    const store = await newStore((await newUser("MERCHANT")).id);
+    const customer = await newUser();
+    const clientId = `${store.id}-ficha`;
+    await db.storeClient.create({ data: { id: clientId, storeId: store.id, name: "Davi Reis", data: "x" } });
+    const answer = async (over: object) => {
+      const o = await newOrder(store.id, customer.id);
+      const id = `${o.id}-${"a1".repeat(9)}`;
+      const data = sealJson("intake", store.id, id, { birth: "1985-05-10", about: { medicines: "remedio-inventado" }, consent: { at: "", text: "" }, held: true, ...over });
+      await db.clientIntake.create({ data: { id, storeId: store.id, clientId, data, expiresAt: new Date(), doneAt: new Date() } });
+      return id;
+    };
+    await answer({ loose: true });
+    const kept = await answer({});
+    expect((await eraseAccount(customer.id)).ok).toBe(true);
+    expect((await db.clientIntake.findMany({ where: { storeId: store.id } })).map((r) => r.id)).toEqual([kept]);
   });
 
   it("lojista cuja loja já foi excluída pelo admin também consegue sair", async () => {

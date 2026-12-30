@@ -6,6 +6,7 @@ import { deliveryFeeLabel, type StoreKind } from "@/lib/verticals";
 import { BadgePercent, Gift, Pencil, Trash2 } from "lucide-react";
 import { saleText } from "@/lib/sale-hours";
 import { type CartLine, type CartTotals, type FulfillmentMode } from "@/lib/cart";
+import { MONTHLY_ONCE } from "@/lib/monthly";
 import { deliveryTimeText } from "@/lib/delivery-text";
 import { money } from "@/lib/format";
 import { amountText, isMeasurePart, maxAmount } from "@/lib/measure";
@@ -18,6 +19,7 @@ import { ItemArt } from "@/components/site/item-art";
 import { usesNewSheet } from "@/components/site/store/by-amount";
 import { chosenRows, unitSteps } from "@/components/site/store/unit-path";
 import { glue } from "@/components/site/store/deal-view";
+import { monthSaid } from "@/components/site/store/month-text";
 import { QtyStepper } from "@/components/site/store/product-bits";
 import type { MenuProduct, StoreBasics } from "@/components/site/store/types";
 
@@ -189,7 +191,7 @@ export function CartLineRow({
   // roupa também: é por ali que se troca o tamanho
   const editsAll = Boolean(onEdit && product && (usesNewSheet(product) || unitSteps(product.options).length || product.options.some((g) => g.axis)));
   // o peso já está entre o − e o +
-  const chosen = measure ? line.chosen.filter((c) => !isMeasurePart(c.id)) : line.chosen;
+  const chosen = measure ? line.chosen.filter((c) => !isMeasurePart(c.id)) : monthSaid(line.monthly, line.chosen);
   // escolhendo de novo, a unidade vazia não é decisão do cliente
   const rows = chosenRows(chosen, line.needsOptions ? [] : product?.options);
   const undecided = missingChoice(product?.asks, line.note);
@@ -227,6 +229,7 @@ export function CartLineRow({
         ) : (
           chosen.length > 0 && <p className="mt-0.5 line-clamp-3 text-[12.5px] sm:text-[13px] leading-snug text-fg-2">{choicesText(product?.options, chosen)}</p>
         )}
+        {line.monthly && <p className="mt-0.5 text-[12.5px] leading-snug text-fg-2">{MONTHLY_ONCE}</p>}
         {line.windows && (
           <p className={cn("mt-1 text-[12px] sm:text-[12.5px] leading-snug", product?.offHours ? "font-medium text-coral" : "text-fg-2")}>
             Só {saleText(line.windows)}
@@ -341,7 +344,7 @@ export function CartLineRow({
               removable
               label={`Quantidade de ${line.name}`}
             />
-          ) : single && line.qty === 1 ? (
+          ) : (single || line.monthly) && line.qty === 1 ? (
             <button
               type="button"
               onClick={() => onQty(0)}

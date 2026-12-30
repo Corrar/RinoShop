@@ -15,11 +15,13 @@ import { keepItem } from "./before";
 import { STARTS_BUILD, STOPS_BUILD, choiceFix, countNotPrice, fitBuild, readBuildAnswer, renameUnits, unitsAsked, wordTitle } from "./builds";
 import { askRounds } from "./clean";
 import { uniqueItems, type Known } from "./item";
-import { MAX_ASK_ROUNDS, MAX_GUIDE_ITEMS } from "./limits";
-import { looseIn, readSaid, stem, stems, type SaidMoney } from "./said";
+import { MAX_ASKS, MAX_ASK_ROUNDS, MAX_GUIDE_ITEMS } from "./limits";
+import { isMonthAsk, monthAnswer, monthPacks, monthQuestion, monthlyOn, oddText, takeMonths, type MonthDoubt, type MonthsTold } from "./months";
+import { cleanMonths, monthsName } from "@/lib/monthly";
+import { fromLeast, looseIn, readSaid, stem, stems, type SaidMoney } from "./said";
 import { SIZE_ADJECTIVE, addOption, byOption, isSizes, isVague, optionsIn, sizeTalk, spread, vagueText, withOptions } from "./sizes";
 import { STEP_INFO } from "./steps";
-import type { GuideAsk, GuideBefore, GuideBeforeItem, GuideItem, GuidePlan, GuideTalk, GuideWork } from "./types";
+import type { GuideAsk, GuideBefore, GuideBeforeItem, GuideItem, GuidePlan, GuideTalk, GuideTurn, GuideWork } from "./types";
 import { FORBIDDEN, MEDICINE_OUT, NOT_ALLOWED, isMedicine } from "./words";
 
 /* ==========================================================================
@@ -31,18 +33,25 @@ import { FORBIDDEN, MEDICINE_OUT, NOT_ALLOWED, isMedicine } from "./words";
 type Kept = { b: GuideBeforeItem; /** perguntas que já vêm com um valor para conferir */ asks?: ItemAsk[] };
 /** O que vem de local.ts: montar pela conversa, devolver o acento e a ideia de trabalho */
 export type EditTools = {
-  plan: (talk: GuideTalk) => GuidePlan;
+  /** `sold` false: o "vendo" do texto foi posto aqui, a pessoa escreveu outra coisa */
+  plan: (talk: GuideTalk, as?: { sold: boolean; list: boolean }) => GuidePlan;
   spell: (plainName: string) => string;
   work: (title: string, item?: GuideItem) => GuideWork;
   trade: ChargeTrade;
   known: Known;
+  /** o item por mês que ela pediu; null = esta loja não vende por mês */
+  months: ((told: MonthsTold, spell: (s: string) => string) => Omit<GuideItem, "id">) | null;
   pharmacy: boolean;
+  /** a profissão não deixa este item mostrar valor: ele continua sob orçamento */
+  hides: (i: GuideBeforeItem) => boolean;
+  /** a resposta diz que ela não faz: o item da profissão sai */
+  drops: (round: readonly GuideTurn[]) => string[];
 };
 
 const REMOVE = /\b(?:tir(?:a|e|ar|em|o)|remov[aeo]r?|apag(?:a|ar|ue)|exclu(?:i|a|ir)|delet(?:a|ar|e)|elimin(?:a|ar|e)|nao (?:faco|fazemos|vendo|vendemos|quero|tenho|trabalho com)(?: mais)?)\b/;
 const ADD = /\b(?:(?:quero|queria|pode|poderia|da para|da pra|falta|faltou) )*(?:acrescent(?:a|ar|e)|adicion(?:a|ar|e)|inclu(?:i|a|ir)|coloc(?:a|ar)|coloque|bot(?:a|ar|e)|poe|cadastr(?:a|ar|e)|falta|faltou|faltaram|(?:tambem )?(?:vendo|faco|tenho))\b/;
 /** muda o que já existe: não é item novo */
-const CHANGE = /\b(?:mud\w+|troc\w+|alter\w+|corrig\w+|arrum\w+|agora|passou|passa|virou|aument\w+|baix\w+|abaix\w+|sub(?:iu|a|ir)|sobe|diminu\w+|reduz\w*|preco|valor)\b/;
+const CHANGE = /\b(?:mud\w+|troc\w+|reajust\w+|alter\w+|corrig\w+|arrum\w+|agora|passou|passa|virou|aument\w+|baix\w+|abaix\w+|sub(?:iu|a|ir)|sobe|diminu\w+|reduz\w*|preco|valor)\b/;
 const UP = /\b(?:aument\w+|sob[ea]|sub(?:iu|a|ir)|reajust\w+)\b|\b(?:acrescent|adicion)\w+ (?:mais )?r\$|\b(?:poe|bot\w+|coloc\w+|ponha) mais r\$|\bmais r\$ [\d,]+ (?:em|n[oa]s?)\b/;
 const DOWN = /\b(?:baix\w+|abaix\w+|diminu\w+|reduz\w*|desc[ea])\b|\btir\w+ r\$/;
 /** "tira a torta, deixa a coxinha": o que fica não é tirado */
@@ -72,6 +81,7 @@ const AFTER = /^(?:agora|hoje|passou|passa|custa|custam|sai|saem|fica|vale|leva|
 /** conversa em volta do pedido */
 const CHAT = new Set("favor por pode poderia tambem obrigado obrigada item itens produto produtos lista cardapio sugestao dai aqui quero queria isso esse essa mais".split(" ").map(stem));
 
+const VERBS_IN = String.raw`\b(?:mud\w+|troc\w+|reajust\w+|alter\w+|corrig\w+|arrum\w+|agora|pass\w+|vir\w+|preco|valor|coloc\w+|coloque|bot(?:a|ar|e)|poe|cadastr\w+|acrescent\w+|adicion\w+|inclu\w+)\b`;
 /** De que tamanho este pedaço fala, e de qual item */
 const talkOf = (text: string, list: readonly Kept[], last?: Kept) => sizeTalk(text, list, (k) => k.b, last);
 /** "a média é 19" → "a marmita média é 19": com o nome do item, o resto do caminho é um só */
@@ -81,6 +91,36 @@ function withName(text: string, list: readonly Kept[], last?: Kept): string {
   return (talk.named ? text : `${text.slice(0, talk.at)}${plain(talk.item.b.name)} ${text.slice(talk.at)}`).replace(/\btamanhos? (?=[a-z0-9])/, "");
 }
 /** De quais itens este pedaço fala. Nenhum = não achou; mais de um só quando a pessoa falou no plural */
+/** "60", "agora é 60", "a partir de 50": com um item só na lista, é o preço dele */
+const BARE_PRICE = /^(?:(?:e|=|agora|quero|custa|fica|muda|coloca|por|para|pra|o|preco) )*(?:a partir d[eao] )?r\$ [\d.,]*\d$/;
+/** "coloca corte e barba 60": o nome que ela quer colocar, quando ele não é o de um item da lista. "Coloca 50 no corte" e "coloca o preço do corte" falam do que já existe */
+const ADDING = /^(?:(?:e|ai|tambem|quero|queria|pode|poderia|da para|da pra|por favor|agora) )*(?:acrescent(?:a|ar|e)|adicion(?:a|ar|e)|inclu(?:i|a|ir)|coloc(?:a|ar)|coloque|bot(?:a|ar|e)|poe|cadastr(?:a|ar|e)) (?!mais r\$)(.+?)(?:,? (?:(?:e|=|por|a|para|pra|custa|sai|com|agora|a partir d[eao]|preco|valor|de) )*r\$|$)/;
+const ASIDE = / (?:mais (?:barat|car|em conta)[oa]?s?|(?:n[oa]|em|com|pro|para o) (?:promoc(?:ao|oes)|oferta|pix|cartao|credito|debito|dinheiro)|a vista|de cabelo|por favor|agora|hoje)\b/g;
+function newName(text: string, list: readonly Kept[]): string | null {
+  // "o meu corte", "corte no pix", "a barba mais barata": essas palavras não dizem outro serviço
+  const name = ADDING.exec(text)?.[1].replace(ASIDE, "").replace(/^(?:(?:tambem|mais|um|uma|o|a|os|as|meus?|minhas?|nossos?|nossas?|nov[oa]s?) )+/, "").trim();
+  // "pacote de 4 consultas 700" é uma quantidade do que já existe
+  if (!name || /^r\$|\d|\b(?:precos?|valor(?:es)?|tempo|prazo|secao|categoria|foto)\b/.test(name)) return null;
+  const words = (t: string) => [...new Set(stems(t))].filter((w) => !CHAT.has(w));
+  const own = words(name.split(" ").filter((w) => /^(?:mais|so|cada|medi[oa]|pequen[oa]|grande)$/.test(w) || !AFTER.test(w)).join(" "));
+  // com o mesmo nome, ou só o começo dele ("coloca bolo 50"), é o item da lista
+  const known = list.some((k) => own.every((w) => words(k.b.name).includes(w)));
+  const near = list.some((k) => words(k.b.name).some((w) => own.includes(w)));
+  return own.length && !known && near ? name.replace(/ e (?:o|a|os|as) /g, " e ") : null;
+}
+/** "a pizza de queijo 40", "o meu corte agora é 40 no pix": o que cerca o nome e não diz outro serviço */
+const AROUND = new RegExp(`${VERBS_IN}|\\b(?:r\\$ ?[\\d.,]+|reais|real|tabela|cobr\\w+|ficou|ficar|ser|foi|quer\\w+|deix\\w+|dess[ea]|dest[ea]|novo|nova|unidades?|litros?|quilos?|kilos?|metros?|horas?|errad[oa]|cert[oa]|meus?|minhas?|noss[oa]s?|todos?|todas?)\\b`, "g");
+/** O nome dito é o do item? "Corte e barba" não é "Corte", e "consulta 150" pode não ser "Consulta infantil": aí o preço não muda sozinho.
+    Faltando só uma palavra, "a consulta agora é 150" já fala do que está na lista. "Pequena por 16" também: "marmita" está nas duas */
+const KNOWN = /^(?:(?:e|mas) )?(?:os?|as?|n[oa]s?|d[oa]s?) |\b(?:muda|mudar|mude|agora|passou|passa|preco|valor|virou|coloc\w+ (?:os? |as? )?(?:preco |valor )?(?:de )?r\$)\b/;
+function saysName(text: string, k: Kept, list: readonly Kept[]): { ok: boolean; name: string } {
+  const own = stems(k.b.name);
+  const said = stems(text);
+  const rest = text.replace(ASIDE, " ").replace(AROUND, " ").replace(/ +/g, " ").trim();
+  const extra = stems(rest.split(" ").filter((w) => !AFTER.test(w)).join(" ")).filter((w) => !own.includes(w) && !CHAT.has(w) && !optionsIn(k.b.fix, w).length);
+  const name = rest.replace(/^(?:(?:o|a|os|as|e|do|da|de|no|na|um|uma|para|pra) )+/, "").replace(/(?: (?:o|a|e|de|do|da|no|na|por|para|pra|agora|=|custa|sai|fica))+$/, "").trim();
+  return { ok: !extra.length && (KNOWN.test(text) || own.every((w) => said.includes(w) || list.some((x) => x !== k && stems(x.b.name).includes(w)))), name };
+}
 function find(text: string, list: readonly Kept[]): Kept[] {
   const words = text.match(/[a-z0-9$=%,]+/g) ?? [];
   const said = new Set(stems(text));
@@ -109,6 +149,15 @@ function find(text: string, list: readonly Kept[]): Kept[] {
   // "tira as marmitas": todas
   const head = stems(best[0].b.name)[0];
   return words.some((w) => w.endsWith("s") && stem(w) === head && !new RegExp(`\\b${w}\\b`).test(plain(best[0].b.name))) ? best : [];
+}
+
+/** De quais itens da lista este nome fala. `exact` false = só lembra: "consulta" com "Consulta infantil" e "Consulta de casal" */
+export function itemsNamed(name: string, items: readonly GuideBeforeItem[]): { name: string; exact: boolean }[] {
+  const list = items.map((b): Kept => ({ b }));
+  const own = find(name, list);
+  if (own.length === 1 && saysName(`o ${name}`, own[0], list).ok) return [{ name: own[0].b.name, exact: true }];
+  const said = stems(name);
+  return list.filter((k) => stems(k.b.name).some((w) => said.includes(w))).map((k) => ({ name: k.b.name, exact: false }));
 }
 
 /* ------------------------------ separar os pedidos ------------------------------ */
@@ -169,6 +218,16 @@ function requests(text: string, list: readonly Kept[]): string[] {
         continue;
       }
       if (prev && REMOVE.test(prev) && KEEP.test(p) && !/r\$|\d/.test(p)) continue;
+      // "coloca corte e barba 60", com os dois já na lista: o nome é um só, e o preço é dele
+      if (prev && join === " e " && names && !VERBS.test(p) && !/r\$|\d/.test(prev) && /r\$/.test(p) && ADDING.test(prev) && find(prev, list).length) {
+        out[out.length - 1] = `${prev} e ${p}`;
+        continue;
+      }
+      // "adiciona corte e barba 60 e sobrancelha 15": são dois
+      if (prev && !names && !VERBS.test(p) && /r\$ [\d,]+$/.test(prev) && /r\$/.test(p) && newName(prev, list)) {
+        out.push(`${ADD.exec(prev)![0]} ${p}`);
+        continue;
+      }
       if (!prev) out.push(p);
       else if (VERBS.test(p)) out.push(p);
       // "tira o kibe e a torta": o verbo continua valendo
@@ -247,11 +306,13 @@ const titleOf = (word: string) => (/^cor/.test(word) ? "Cor" : /^tamanho/.test(w
 
 /* ------------------------------ o caminho ------------------------------ */
 
-const LOST = "Não entendi uma parte do pedido, e ela ficou como estava. Escreva o nome do item e o que muda, por exemplo: a coxinha agora é 8.";
+export const LOST = "Não entendi uma parte do pedido, e ela ficou como estava. Escreva o nome do item e o que muda, por exemplo: a coxinha agora é 8.";
+/** "Corte e barba por R$ 60,00: item novo ou mudar Corte?" */
+const NEW_OR = /^(.+) por r\$ ([\d.]+,\d{2}): item novo ou mudar (.+)\?$/;
 const leadQuestion = (name: string) => `Com quantos dias de antecedência o cliente pede ${name}?`;
 
 /** O último pedido, feito na sugestão da tela. `changed` false = nada foi entendido, e está tudo como estava */
-export function editPlan(talk: GuideTalk & { before: GuideBefore }, tools: EditTools): { plan: GuidePlan; changed: boolean } {
+export function editPlan(talk: GuideTalk & { before: GuideBefore }, tools: EditTools, /** ela já respondeu se é item novo ou mudança */ sure?: "new" | "change"): { plan: GuidePlan; changed: boolean } {
   const { trade, spell } = tools;
   const goods = isGoods(trade);
   let list: Kept[] = talk.before.items.map((b) => ({ b }));
@@ -259,10 +320,15 @@ export function editPlan(talk: GuideTalk & { before: GuideBefore }, tools: EditT
   const notes = new Set<string>();
   const asks: GuideAsk[] = [];
   const lose = () => void notes.add(LOST);
+  /** o que dava para entender de dois jeitos não muda nada: vira pergunta, com o valor escrito. Sem vaga para perguntar, o aviso do fim diz o valor */
+  const ask = (a: Omit<GuideAsk, "id">) => {
+    if (askRounds(talk.turns) < MAX_ASK_ROUNDS && asks.length < MAX_ASKS && !asks.some((x) => x.question === a.question)) asks.push({ id: `ask-mudanca-${asks.length + 1}`, ...a });
+  };
   const put = (k: Kept, over: Partial<GuideBeforeItem>) => {
     list = list.map((x) => (x === k ? { b: { ...k.b, ...over } } : x));
   };
-  const text = readSaid({ story: "", turns: talk.turns.slice(-1) }).text.trim();
+  // "o corte fica entre 40 e 80" muda para "a partir de 40"
+  const text = fromLeast(readSaid({ story: "", turns: talk.turns.slice(-1) }).text.trim());
 
   const at0 = (t: string) => find(t, list).length > 0;
   /** escreveu "3 reais": é preço mesmo */
@@ -473,7 +539,8 @@ export function editPlan(talk: GuideTalk & { before: GuideBefore }, tools: EditT
       return void done.push(`Coloquei ${andList(fresh)} em ${k.b.name}.`);
     }
 
-    const at = EVERY.test(t) ? list : find(t, list);
+    const called = !cost || sure === "change" ? null : sure ? (ADDING.exec(t)?.[1].replace(/ por$/, "") ?? null) : newName(t, list);
+    const at = EVERY.test(t) || (list.length === 1 && BARE_PRICE.test(t)) ? list : called ? [] : find(t, list);
     const names = andList(at.map((k) => k.b.name));
 
     /* aumento e desconto, em reais ou em porcentagem */
@@ -498,12 +565,23 @@ export function editPlan(talk: GuideTalk & { before: GuideBefore }, tools: EditT
         at.forEach((k) => put(k, { leadDays: null }));
         return void done.push(`${names} não é mais por encomenda.`);
       }
+      if (cost && at.length === 1 && !sure && !BARE_PRICE.test(t)) {
+        const said = saysName(t, one, list);
+        if (!said.ok && said.name) return ask({ question: `${spell(said.name).charAt(0).toLocaleUpperCase("pt-BR")}${spell(said.name).slice(1, 60)} por ${money(cost.cents)}: item novo ou mudar ${one.b.name}?`, options: ["Item novo", `Mudar ${one.b.name}`] });
+      }
+      // no item por mês, o valor precisa de uma duração, mesmo quando só há uma
+      if (cost && at.length === 1 && monthlyOn(one.b)) return ask(monthQuestion(one.b.name, { kind: "which", months: one.b.fix.packs!.flatMap((p) => cleanMonths(p.units) ?? []), cents: [cost.cents] }));
       if (cost) {
         const next = at.map((k) => ({ k, fix: priced(k.b.fix, cost, t, goods) }));
         if (next.some((x) => !x.fix)) return lose();
         next.forEach((x) => put(x.k, { fix: x.fix! }));
         const size = hasSize(one.b.fix) ? ` ${optionsIn(one.b.fix, t)[0]?.name ?? ""}`.trimEnd() : "";
-        done.push(typeof cost.per === "number" && cost.per > 1 ? `${cost.per} unidades de ${names} agora custam ${money(cost.cents)}.` : `${names}${at.length > 1 ? "" : size} agora ${at.length > 1 ? "custam" : "custa"} ${money(cost.cents)}.`);
+        // na profissão que não divulga valor, o atendimento volta a ficar sob orçamento (mindful): a frase não pode dizer outra coisa
+        const kept = at.filter((k) => tools.hides(k.b));
+        const shown = at.filter((k) => !kept.includes(k));
+        const who = andList(shown.map((k) => k.b.name));
+        if (kept.length) done.push(`${andList(kept.map((k) => k.b.name))} ${kept.length > 1 ? "continuam" : "continua"} sob orçamento.`);
+        if (shown.length) done.push(typeof cost.per === "number" && cost.per > 1 ? `${cost.per} unidades de ${who} agora custam ${money(cost.cents)}.` : `${who}${shown.length > 1 ? "" : size} agora ${shown.length > 1 ? "custam" : "custa"} ${/\ba partir d[eao] r\$/.test(t) ? "a partir de " : ""}${money(cost.cents)}.`);
         used = true;
       } else if (QUOTE.test(t)) {
         at.forEach((k) => put(k, { fix: { mode: "quote", ...(k.b.fix.flavors ? { flavors: { ...k.b.fix.flavors, items: k.b.fix.flavors.items.map(({ name: n }) => ({ name: n })) } } : {}) } }));
@@ -538,6 +616,8 @@ export function editPlan(talk: GuideTalk & { before: GuideBefore }, tools: EditT
           used = true;
         }
       }
+      // "a barba 30 45 min": o tempo mudou, e o número que pode ser o preço não some calado
+      if (!cost && used) for (const m of said.loose) notes.add(`O preço de ${names} continua igual. Se agora é ${money(m.cents)}, escreva “${plain(one.b.name)} ${money(m.cents)}”.`);
       if (used) return;
       return ADD.test(t) && stems(t.replace(ADD, " ")).every((w) => CHAT.has(w) || at.some((k) => stems(k.b.name).includes(w))) ? void notes.add(`${names} já está na lista.`) : lose();
     }
@@ -546,32 +626,131 @@ export function editPlan(talk: GuideTalk & { before: GuideBefore }, tools: EditT
     if (isMedicine(t, tools.pharmacy)) return void notes.add(MEDICINE_OUT);
     if (!ADD.test(t) && (!cost || CHANGE.test(t) || list.some((k) => stems(t).includes(stems(k.b.name)[0])))) return lose();
     const story = t.replace(ADD, "vendo ").replace(/^.*?vendo +(?:tambem |mais )?(?:(?:o|a|os|as|um|uma) )?/, "vendo ");
-    const fresh = tools.plan({ story: ADD.test(t) ? story : `vendo ${t}`, turns: [] }).items.filter((i) => !list.some((k) => normalize(k.b.name) === normalize(i.name)));
+    // "corte e barba 60" é um item só, com o nome que ela escreveu
+    const whole = called && !/\bhoras?\b|,/.test(called) && cost!.per == null && called.split(" ").length <= 6 ? called : null;
+    const made = tools.plan({ story: whole ? `vendo ${whole.replace(/ e /g, " + ")} ${/\ba partir d[eao] r\$/.test(t) ? "a partir de " : ""}${t.slice(t.indexOf("r$"))}` : ADD.test(t) ? story : `vendo ${t}`, turns: [] }, { sold: /\bvend(?:o|emos)\b/.test(t), list: false }).items;
+    const fresh = (whole && made.length === 1 ? [{ ...made[0], name: spell(whole) }] : made).filter((i) => !list.some((k) => normalize(k.b.name) === normalize(i.name)));
     if (!fresh.length) return lose();
     const room = fresh.slice(0, Math.max(0, MAX_GUIDE_ITEMS - list.length));
     if (room.length < fresh.length) notes.add(`A lista já tem ${MAX_GUIDE_ITEMS} itens, que é o máximo por vez. Coloque estes na loja e depois conte o resto.`);
     if (!room.length) return;
-    const added = room.map((i): Kept => ({ b: { name: spell(plain(i.name)), description: i.description, section: i.section, fix: i.fix, minutes: i.minutes, leadDays: i.leadDays, on: true }, asks: i.asks }));
+    const added = room.map((i): Kept => ({ b: { name: spell(plain(i.name)), description: i.description, section: i.section, fix: i.fix, minutes: i.minutes, leadDays: i.leadDays, ...(i.returnDays ? { returnDays: i.returnDays } : {}), ...(i.common ? { common: true } : {}), ...(i.monthly ? { monthly: i.monthly } : {}), on: true }, asks: i.asks }));
     list = [...list, ...added];
     done.push(`Coloquei ${andList(added.map((k) => k.b.name))}.`);
   };
+  /** O que o pedido diz de duração e preço, e o resto dele. Só com o preço novo inteiro: "aumenta 50 nos 3 meses" não vira 50 */
+  const byMonth = (all: string): string => {
+    if (!tools.months || !/\bmes(?:es)?\b|mensa|trimestr|semestr|anua|\b(?:1|meio) ano\b|\b(?:30|60|90|180|360|365) dias\b/.test(all)) return all;
+    const mine = () => list.filter((k) => monthlyOn(k.b));
+    const sums = /\b(?:aument|baix|abaix|reduz|diminu|descont|sub[aei]|sob[ea]|acrescim|mais r\$|menos r\$)|%/.test(all) && !/\b(?:para|pra|por) (?:r\$ )?\d/.test(all);
+    if (sums) {
+      if (!/\d ?mes(?:es)?\b/.test(all) || !mine().length) return all;
+      notes.add("Escreva o preço novo de cada duração, por exemplo: 3 meses 650.");
+      return "";
+    }
+    const out = REMOVE.test(all) ? /\b(\d{1,2}) ?mes(?:es)?\b/.exec(all) : null;
+    if (out) {
+      const at = mine().filter((k) => k.b.fix.packs!.some((p) => p.units === Number(out[1])));
+      const named = at.filter((k) => stems(k.b.name).some((w) => stems(all).includes(w)));
+      const k = named.length === 1 ? named[0] : at.length === 1 ? at[0] : undefined;
+      if (!k || k.b.fix.packs!.length < 2) return all;
+      put(k, { fix: { ...k.b.fix, packs: k.b.fix.packs!.filter((p) => p.units !== Number(out[1])) } });
+      done.push(`Tirei ${monthsName(Number(out[1]))} de ${k.b.name}.`);
+      return "";
+    }
+    const { text: rest, items, odd } = takeMonths(all);
+    // dava para ler de dois jeitos: nada muda, e a pergunta mostra o valor
+    const doubt = (name: string, doubts: readonly MonthDoubt[] = []) => {
+      for (const d of doubts) ask(monthQuestion(name, d));
+    };
+    for (const told of items) {
+      const words = stems(told.name);
+      const at = mine().filter((k) => !words.length || words.every((w) => stems(k.b.name).includes(w)));
+      if (at.length > 1) {
+        notes.add(`Diga de qual serviço são os ${monthPacks(told.prices).map((p) => p.name).join(" e ")}.`);
+        continue;
+      }
+      if (at[0]) {
+        const old = at[0].b.fix.packs!;
+        doubt(at[0].b.name, told.doubts);
+        const said = monthPacks(told.prices).filter((p) => p.price || !told.doubts?.some((d) => (d.months as number[]).includes(p.units)));
+        if (told.doubts?.length && !said.length) continue;
+        const packs = monthPacks(Object.fromEntries([...old, ...said].map((p) => [p.units, p.price ?? old.find((o) => o.units === p.units)?.price ?? null])));
+        const next = said.filter((p) => p.price);
+        const visits = told.visits ?? at[0].b.monthly!.visits;
+        if (!next.length && visits === at[0].b.monthly!.visits) {
+          notes.add(`${at[0].b.name} já é por mês. Escreva o preço de cada duração.`);
+          continue;
+        }
+        put(at[0], { fix: { ...at[0].b.fix, packs }, monthly: { visits } });
+        done.push(next.length ? `Em ${at[0].b.name}: ${next.map((p) => `${p.name} por ${money(p.price!)}`).join(" e ")}.` : `${at[0].b.name} agora tem ${visits} por mês.`);
+        continue;
+      }
+      const made = tools.months(told, spell);
+      if (isMedicine(plain(made.name), tools.pharmacy) || FORBIDDEN.test(plain(made.name))) return all;
+      if (list.length >= MAX_GUIDE_ITEMS) {
+        notes.add(`A lista já tem ${MAX_GUIDE_ITEMS} itens, que é o máximo por vez. Coloque estes na loja e depois conte o resto.`);
+        continue;
+      }
+      const name = list.some((k) => normalize(k.b.name) === normalize(made.name)) ? `${made.name} por mês` : made.name;
+      list = [...list, { b: { name, description: made.description, section: made.section, fix: made.fix, minutes: null, leadDays: null, monthly: made.monthly, on: true }, asks: made.asks }];
+      done.push(`Coloquei ${name}.`);
+      doubt(name, told.doubts);
+    }
+    const lost = oddText(odd);
+    if (lost) notes.add(lost);
+    if (!items.length) return all;
+    // "coloca", "muda", "agora": o que sobrou era só o verbo do pedido
+    return stems(rest.replace(ADD, " ").replace(CHANGE, " ")).every((w) => CHAT.has(w)) && !/\d/.test(rest) ? "" : rest;
+  };
   if (THANKS.test(text) && PRAISE.test(text)) return { plan: finish(talk, tools, list, { advice: "Que bom! Confira a lista e coloque na loja. Se quiser mudar algo depois, é só escrever.", asks, heard: "Deixei tudo como estava." }), changed: false };
-  requests(text, list).forEach(apply);
+  const left = byMonth(text);
+  if (left) requests(left, list).forEach(apply);
 
-  if (!done.length && !notes.size) lose();
+  if (!done.length && !notes.size && !asks.length) lose();
   const advice = [...done, ...notes, done.length && !asks.length && !done.some((x) => x.startsWith("Deixei só")) ? "O resto ficou igual." : ""].filter(Boolean).join(" ");
-  return { plan: finish(talk, tools, list, { advice, asks, heard: done.length ? "Mudei só o que você pediu." : "Deixei tudo como estava." }), changed: done.length > 0 };
+  return { plan: finish(talk, tools, list, { advice, asks, heard: done.length ? "Mudei só o que você pediu." : asks.length ? "Só falta confirmar com você." : "Deixei tudo como estava." }), changed: done.length > 0 };
 }
 
+export const beforeOf = (p: GuidePlan): GuideBefore => ({
+  lead: p.lead,
+  items: p.items.map((i) => ({ name: i.name, description: i.description, section: i.section, fix: i.fix, minutes: i.minutes, leadDays: i.leadDays, returnDays: i.returnDays, monthly: i.monthly, common: i.common, on: !i.off })),
+  works: p.works.map((w) => w.title),
+  steps: p.steps.map((s) => s.id),
+});
 /** A rodada foi de respostas às perguntas: elas completam o que está na tela, e nada mais muda */
 export function answerPlan(talk: GuideTalk & { before: GuideBefore }, tools: EditTools): GuidePlan {
   let from = talk.turns.length;
   while (from > 0 && talk.turns[from - 1].question.trim()) from--;
+  // "Item novo" ou "Mudar Corte": o pedido de antes, agora sem dúvida
+  const picks = talk.turns.slice(from).flatMap((t) => {
+    const m = NEW_OR.exec(plain(t.question));
+    const a = plain(t.answer);
+    const sure = /\bnovo\b|\boutro\b/.test(a) ? "new" : /\bmud|\btroc|\bmesmo\b/.test(a) ? "change" : null;
+    return m && sure ? [{ t, sure, text: sure === "new" ? `coloca ${m[1]} por r$ ${m[2]}` : `${m[3]} agora = r$ ${m[2]}` } as const] : [];
+  });
+  if (picks.length) {
+    const others = talk.turns.slice(from).filter((t) => t.answer.trim() && !picks.some((p) => p.t === t));
+    let done = others.length ? answerPlan({ ...talk, turns: [...talk.turns.slice(0, from), ...others] }, tools) : null;
+    let before = done ? beforeOf(done) : talk.before;
+    for (const p of picks) {
+      done = editPlan({ ...talk, turns: [...talk.turns.slice(0, from), { question: "", answer: p.text }], before }, tools, p.sure).plan;
+      before = beforeOf(done);
+    }
+    return done!;
+  }
   const round = talk.turns.slice(from).filter((t) => t.answer.trim());
   const [was, now] = [tools.plan({ story: talk.story, turns: talk.turns.slice(0, from) }), tools.plan({ story: talk.story, turns: talk.turns })];
   const same = (a: { name: string }) => (b: { name: string }) => normalize(a.name) === normalize(b.name);
   let changed = false;
-  const list = talk.before.items.map((b): Kept => {
+  const out = tools.drops(round).map(normalize);
+  const list = talk.before.items.filter((b) => !out.includes(normalize(b.name))).map((b): Kept => {
+    const month = monthlyOn(b) ? round.flatMap((t) => monthAnswer(t) ?? []).filter((m) => normalize(m.name) === normalize(b.name).slice(0, 60)) : [];
+    if (month.length) {
+      changed = true;
+      const prices = Object.fromEntries([...b.fix.packs!.map((p) => [p.units, p.price ?? null]), ...month.flatMap((m) => Object.entries(m.prices))]);
+      return { b: { ...b, fix: { ...b.fix, packs: monthPacks(prices) } } };
+    }
     const days = round.filter((t) => normalize(t.question) === normalize(leadQuestion(b.name))).map((t) => Number(/\d{1,3}/.exec(readSaid({ story: `${t.answer} dias`, turns: [] }).text)?.[0]))[0];
     if (days && days <= LEAD_DAYS_MAX) {
       changed = true;
@@ -582,15 +761,23 @@ export function answerPlan(talk: GuideTalk & { before: GuideBefore }, tools: Edi
     // o valor que ela digitou na tela só muda quando a pergunta era deste item
     const about = round.some((t) => stems(b.name).every((w) => stems(t.question).includes(w)));
     const empty = !shifted(b.fix, (c) => c);
-    if (!about && !empty) return { b };
+    // a descrição que a própria lista escreveu acompanha a resposta ("Atendimento online.")
+    const description = !b.description || b.description === old?.description ? next.description : b.description;
+    if (!about && !empty) {
+      changed ||= description !== b.description;
+      return { b: { ...b, description } };
+    }
     changed = true;
-    return { b: { ...b, fix: next.fix, description: b.description || next.description, minutes: b.minutes ?? next.minutes, leadDays: b.leadDays ?? next.leadDays }, asks: next.asks };
+    return { b: { ...b, fix: next.fix, monthly: next.monthly, description, minutes: b.minutes ?? next.minutes, leadDays: b.leadDays ?? next.leadDays }, asks: next.asks };
   });
+  changed ||= list.length < talk.before.items.length;
   // "o que você vende?" pode trazer item novo
   const fresh = now.items.filter((i) => !was.items.some(same(i)) && !list.some((k) => same(i)(k.b)));
-  for (const i of fresh.slice(0, MAX_GUIDE_ITEMS - list.length)) list.push({ b: { name: i.name, description: i.description, section: i.section, fix: i.fix, minutes: i.minutes, leadDays: i.leadDays, on: true }, asks: i.asks });
+  for (const i of fresh.slice(0, MAX_GUIDE_ITEMS - list.length)) list.push({ b: { name: i.name, description: i.description, section: i.section, fix: i.fix, minutes: i.minutes, leadDays: i.leadDays, returnDays: i.returnDays, common: i.common, monthly: i.monthly, on: true }, asks: i.asks });
   const more = changed || fresh.length > 0;
-  return finish(talk, tools, list, { heard: more ? "Completei com a sua resposta." : "Deixei tudo como estava.", advice: more ? "Completei com o que você respondeu. O resto ficou igual." : now.advice, asks: now.asks });
+  // a dúvida de duração que uma mudança já resolveu não volta
+  const asks = now.asks.filter((a) => !isMonthAsk(a.question) || list.some(({ b }) => monthlyOn(b) && normalize(a.question).startsWith(normalize(`Em ${b.name.slice(0, 60)}`)) && b.fix.packs!.some((p) => !p.price)));
+  return finish(talk, tools, list, { heard: more ? "Completei com a sua resposta." : "Deixei tudo como estava.", advice: more ? "O resto ficou igual." : now.advice, asks });
 }
 
 function finish({ before }: { before: GuideBefore }, { trade, known, work }: EditTools, list: readonly Kept[], text: Pick<GuidePlan, "heard" | "advice" | "asks">): GuidePlan {

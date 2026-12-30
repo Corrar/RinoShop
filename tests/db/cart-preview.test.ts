@@ -113,6 +113,12 @@ describe("getCartPreview", () => {
     expect(p?.subtotal).toBe(4000);
   });
 
+  it("nutricionista cadastrada em Serviços: como na farmácia", async () => {
+    const s = await makeStore("Lívia Exemplo Nutricionista", "ACTIVE", false, { categoryId: (await db.category.findUniqueOrThrow({ where: { slug: "servicos" }, select: { id: true } })).id });
+    const p = await getCartPreview(s.id, [{ productId: await product(s.id, "Consulta para diabetes", 9000), qty: 1, options: [] }]);
+    expect(p).toMatchObject({ discreet: true, items: [], count: 1 });
+  });
+
   it("pedidos pausados: a prévia avisa", async () => {
     const paused = await makeStore("Loja Pausada", "ACTIVE", false, { acceptingOrders: false });
     const b = await product(paused.id, "Bolo", 3000);

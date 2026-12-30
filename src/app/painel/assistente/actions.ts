@@ -104,8 +104,10 @@ export async function addGuideItems(input: GuideSave): Promise<GuideSaved> {
               ...(grids[i] ? { stock: totalOf(grids[i].variants) } : {}),
               // vem mais de um e o cliente monta cada um
               build: p.build ?? Prisma.DbNull,
+              monthly: p.monthly ?? Prisma.DbNull,
               questions: p.questions,
               durationMin: p.durationMin,
+              returnDays: service ? p.returnDays : null,
               // serviço não tem prazo de encomenda, como no cadastro
               leadTimeDays: service ? null : p.leadTimeDays,
               sortOrder: last + 1 + i,

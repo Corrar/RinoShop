@@ -115,7 +115,7 @@ const OFF_TEXT: Record<QuoteButtonOff, string> = {
   onRequest: "“Produtos sob consulta” está ligado em Minha loja, e o cliente já pergunta direto pelo WhatsApp. Com essa opção desligada, o botão aparece em quem presta serviço e em loja sem produtos cadastrados.",
   vehicles: "Na garagem, o cliente negocia cada veículo pelo WhatsApp. Se você também presta serviço, ligue “Minha loja presta serviços” em Minha loja e cadastre os serviços.",
   products: "Ele aparece em quem presta serviço e em loja sem produtos cadastrados. Se você presta serviço, ligue “Minha loja presta serviços” em Minha loja.",
-  fixedPrices: "Seus serviços têm preço fixo, e o cliente já escolhe e marca direto. Para o botão aparecer, deixe pelo menos um serviço como “A partir de” ou “Sob orçamento” em Produtos.",
+  fixedPrices: "Seus serviços têm preço fixo, e o cliente já escolhe e marca direto. Para o botão aparecer, deixe pelo menos um serviço como “A partir de” ou “Sob orçamento” em Serviços.",
   paused: "Os pedidos estão pausados agora. Ele volta quando a loja voltar a receber pedidos.",
 };
 

@@ -63,10 +63,9 @@ describe("valor por mês", () => {
     const p = plan(story, "food", [{ question: ask.question, answer: "Não sei dizer" }]);
     expect([p.asks, p.items[0].description, p.items[0].asks]).toEqual([[], "Valor por mês.", [expect.objectContaining({ key: "price", value: 30000 })]]);
   });
-  it("em serviço, pergunta as visitas", () => {
-    const [ask] = plan("Faço limpeza de piscina, 250 por mês", "other").asks;
-    expect(ask).toEqual({ id: "ask-mes-1", question: "Limpeza de piscina por R$ 250,00 no mês: são quantas visitas?", options: ["1", "2", "4"] });
-    expect(lines(plan("Faço limpeza de piscina, 250 por mês", "other", [{ question: ask.question, answer: "quatro" }]))).toEqual(["Limpeza de piscina qty 4=25000"]);
+  it("em serviço, é item por mês e nada precisa ser perguntado", () => {
+    const p = plan("Faço limpeza de piscina, 250 por mês", "other");
+    expect([p.asks, lines(p), p.items[0].monthly]).toEqual([[], ["Limpeza de piscina qty 1=25000"], { visits: null }]);
   });
   it("aula por mês continua no caminho do curso, e o aluguel da loja não é item", () => {
     expect(plan("Dou aula de violão em turma, 150 por mês", "other").asks).toEqual([]);

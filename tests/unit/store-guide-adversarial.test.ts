@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { money } from "@/lib/format";
 import { localReply } from "@/lib/store-guide/local";
 import type { GuideBefore, GuideBeforeItem, GuidePlan, GuideReply, GuideStore, GuideTalk } from "@/lib/store-guide/types";
+import { PACKS } from "@/lib/trade-packs";
 
 /* ==========================================================================
    Frases como o lojista escreve no celular: gíria, erro, sem pontuação, áudio
@@ -16,7 +17,7 @@ const say = (trade: string, story: string) => localReply({ story, turns: [] }, s
 
 /** O desfecho numa linha: "certeza foto-nao-vai", "qual destes a, b", "suporte", "conte mais" ou a lista de itens */
 function outcome(r: GuideReply): string {
-  if ("nothing" in r) return "nada";
+  if ("nothing" in r || "orders" in r) return "nada";
   if ("answer" in r) return r.answer ? `certeza ${r.topics[0] ?? "quanto cobrar"}` : r.topics.length ? `qual destes ${r.topics.join(", ")}` : "suporte";
   return r.items.length ? r.items.map(itemText).join("; ") : r.steps.length ? `passo ${r.steps.map((s) => s.id).join(", ")}` : "conte mais";
 }
@@ -203,10 +204,14 @@ const STORIES: [trade: string, said: string, items: string][] = [
   ["food", "marmitex 18 so de segunda a sexta entrego gratis", "Marmitex 18"],
   ["sweets", "vendo salgados festa cento 90 e doces cento 110", "Salgados festa 50=? 100=90; Doces 50=? 100=110"],
   ["auto", "troco pneu 20 balanceamento 15 alinhamento 60", "Troca de pneu 20; Balanceamento 15; Alinhamento 60"],
-  ["install", "sou pedreiro como que eu uso isso", "Diária de pedreiro diaria"],
 ];
 
 describe("história falada vira item, com o preço no lugar", () => {
+  it("só disse o ofício: a lista de costume dele, sem preço, em vez de uma diária solta", () => {
+    const r = say("install", "sou pedreiro como que eu uso isso");
+    expect("items" in r && r.items.map((i) => i.name)).toEqual(PACKS.pedreiro.services.map((s) => s.name));
+    expect("items" in r && r.items.every((i) => i.fix.price == null)).toBe(true);
+  });
   it.each(STORIES)("[%s] %s", (trade, said, items) => {
     expect(outcome(say(trade, said))).toBe(items);
   });
@@ -246,7 +251,9 @@ const list = (over: Record<number, string | null>, ...more: string[]) => [...ALL
 const CHANGES: [said: string, items: string][] = [
   ["tira a coxinha", list({ 0: null })],
   ["a coxinha agora é 8", list({ 0: "Coxinha 8" })],
-  ["coxinha 8 torta 50", list({ 0: "Coxinha 8", 1: "Torta de frango 50" })],
+  // "torta 50" pode ser outra torta: a de frango só muda depois da resposta
+  ["coxinha 8 torta 50", list({ 0: "Coxinha 8" })],
+  ["coxinha 8, a torta de frango 50", list({ 0: "Coxinha 8", 1: "Torta de frango 50" })],
   ["a coxinha 8 e a torta 50 e o brigadeiro 140", list({ 0: "Coxinha 8", 1: "Torta de frango 50", 3: "Brigadeiro 100=140" })],
   ["a marmita media é 19", list({ 2: "Marmita P 15|M 19|G 23" })],
   ["marmita pequena 16", list({ 2: "Marmita P 16|M 18|G 23" })],
@@ -285,6 +292,11 @@ const CHANGES: [said: string, items: string][] = [
 describe("pedido de mudança mexe só no que a pessoa disse", () => {
   it.each(CHANGES)("%s", (said, items) => {
     expect(outcome(localReply(change(said), store("food")))).toBe(items);
+  });
+
+  it("valor com o nome pela metade é perguntado, e não some", () => {
+    const [ask] = (localReply(change("coxinha 8 torta 50"), store("food")) as GuidePlan).asks;
+    expect([ask.question.replace(/\u00a0/g, " "), ask.options]).toEqual(["Torta por R$ 50,00: item novo ou mudar Torta de frango?", ["Item novo", "Mudar Torta de frango"]]);
   });
 
   it("diz de qual tamanho foi o preço", () => {

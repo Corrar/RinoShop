@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { addDays, weekdayOf } from "@/lib/calendar-grid";
 import type { PaymentMethod } from "@/lib/cart";
-import { DEAL_QTY_MAX, DEAL_TYPES, GET_KINDS, GET_QTY_MAX, TIERS_MAX, TIERS_MIN, buyPlan, bySet, dealGap, dealLive, dealSaves, giftOff, inDeal, inGift, nextDealDay, reais, sameItems, type Deal, type DealReceive, type DealTier, type GetKind } from "@/lib/deal";
+import { DEAL_QTY_MAX, DEAL_TYPES, GET_KINDS, GET_QTY_MAX, TIERS_MAX, TIERS_MIN, buyPlan, byCount, bySet, dealGap, dealLive, dealSaves, giftOff, inDeal, inGift, nextDealDay, reais, sameItems, type Deal, type DealReceive, type DealTier, type GetKind } from "@/lib/deal";
 import { dealToday } from "@/lib/deal-today";
 import { storeFeeRange } from "@/lib/delivery-text";
 import { MAX_MONEY_CENTS, money, parseMoney } from "@/lib/format";
@@ -269,11 +269,12 @@ export const dealSavedText = (key: unknown): string | null => (typeof key === "s
 /* ------------------------------ itens e resumo ----------------------------- */
 
 /** Item da loja que o cliente põe na sacola. `price`: o menor preço que ele paga hoje */
-export type DealItem = { id: string; name: string; section: string; price: number; /** com o tamanho ou a escolha obrigatória mais cara, quando muda o preço */ top?: number; /** vendido por peso ou medida: não serve de exemplo de conta */ loose?: boolean };
+export type DealItem = { id: string; name: string; section: string; price: number; /** com o tamanho ou a escolha obrigatória mais cara, quando muda o preço */ top?: number; /** vendido por peso ou medida: não serve de exemplo de conta */ loose?: boolean; /** serviço por mês: não conta como unidade */ monthly?: boolean };
 
-type Rule = Pick<Deal, "sections" | "productIds"> & { discountType?: string };
-/** Itens que participam; em "leve e pague" e no preço especial, o vendido por peso ou medida fica de fora */
-export const joining = <T extends DealItem>(d: Rule, items: readonly T[]): T[] => items.filter((i) => inDeal(d, { productId: i.id, section: i.section, measure: i.loose }));
+type Rule = Pick<Deal, "sections" | "productIds"> & { discountType?: string; minQty?: number; tiers?: Deal["tiers"] };
+const itemLine = (i: DealItem) => ({ productId: i.id, section: i.section, measure: i.loose, monthly: i.monthly });
+/** Itens que participam; em "leve e pague" e no preço especial, o vendido por peso ou medida fica de fora; por mês, em nenhuma que conte itens */
+export const joining = <T extends DealItem>(d: Rule, items: readonly T[]): T[] => items.filter((i) => inDeal(d, itemLine(i)));
 
 /** O que a sacola teria com `qty` deste item */
 const bagOf = (item: DealItem, qty: number) => [{ productId: item.id, section: item.section, qty, lineTotal: item.price * qty }];
@@ -289,7 +290,7 @@ export function dealExample(d: Deal, items: readonly DealItem[], o: { fee?: numb
     const free = `entrega de ${money(o.fee)} sai de graça`;
     return d.minTotal > 0 ? `Pedido de ${money(d.minTotal)}: a ${free}` : `A ${free}`;
   }
-  const paid = joining(d, items).filter((i) => i.price > 0 && !i.loose).sort((a, b) => a.price - b.price);
+  const paid = joining(d, items).filter((i) => i.price > 0 && !i.loose && !i.monthly).sort((a, b) => a.price - b.price);
   if (d.discountType === "BUY") return buyExample(d, paid, taking(d, items));
   if (d.discountType === "TIERS") {
     const [first] = d.tiers;
@@ -313,7 +314,7 @@ export function dealExample(d: Deal, items: readonly DealItem[], o: { fee?: numb
 
 /** BUY: os itens que o cliente leva com vantagem, do mais barato ao mais caro */
 export const taking = (d: Deal, items: readonly DealItem[]): DealItem[] =>
-  items.filter((i) => i.price > 0 && inGift(d, { productId: i.id, section: i.section, measure: i.loose })).sort((a, b) => a.price - b.price);
+  items.filter((i) => i.price > 0 && inGift(d, itemLine(i))).sort((a, b) => a.price - b.price);
 
 /** "Hambúrguer clássico + Suco de uva: de R$ 40,00 por R$ 32,99" */
 function buyExample(d: Deal, paid: readonly DealItem[], gifts: readonly DealItem[]): string | null {
@@ -356,6 +357,7 @@ export function dealDelivery(store: Parameters<typeof freeDeliveryIdle>[0]): { i
 export function dealWarning(d: Deal, items: readonly DealItem[], o: { idle?: CouponIdle | null } = {}): string | null {
   const paid = joining(d, items).filter((i) => i.price > 0).sort((a, b) => a.price - b.price);
   const [cheap, dear] = [paid[0], paid[paid.length - 1]];
+  if (byCount(d) && !cheap && joining({ sections: d.sections, productIds: d.productIds }, items).some((i) => i.monthly)) return "Itens por mês não entram em promoção que conta itens.";
   if (bySet(d) && !cheap && joining({ ...d, discountType: undefined }, items).some((i) => i.loose)) return "Itens vendidos por peso ou medida não entram nesse tipo de promoção.";
   switch (d.discountType) {
     case "PERCENT":

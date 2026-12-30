@@ -11,6 +11,7 @@ import { pushPublicKey } from "@/lib/push";
 import { OrdersHeader } from "@/components/painel/orders-tabs";
 import { OpenNotice, openNotice } from "@/components/painel/board-open";
 import { OrderBoard } from "@/components/painel/order-board";
+import { visitWordOf } from "@/lib/visit-word";
 import { listCouriers } from "@/lib/staff";
 import { deskCash } from "@/lib/courier/rides";
 import { deskDays } from "@/lib/courier/queries-store";
@@ -61,6 +62,7 @@ export default async function PainelPedidosPage(props: { searchParams: Promise<R
       )}
       {notice && <OpenNotice kind={notice} number={found?.number ?? null} history />}
       <OrderBoard
+        visitWord={visitWordOf({ ...store, categorySlug: store.category.slug })[0]}
         slug={store.slug}
         initial={orders}
         tz={tz}

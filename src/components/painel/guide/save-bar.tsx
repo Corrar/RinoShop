@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { ProblemNote, Thinking, quietOnPage, type Problem } from "./parts";
 
 /** A barra do pé: colocar na loja, a espera de quando refaz e o que não deu certo. Sempre à vista, em qualquer ponto da tela */
-export function SaveBar({ count, some = true, waiting, saving, problem, wrong, onSave, onCancel, onRetry, onClose }: { count: number; /** há item para colocar nesta sugestão */ some?: boolean; waiting: boolean; saving: boolean; /** a sugestão nova não veio */ problem: Problem | null; /** o que impediu de gravar */ wrong?: string | null; onSave: () => void; onCancel: () => void; onRetry: () => void; onClose: () => void }) {
+export function SaveBar({ count, some = true, unsent = false, waiting, saving, problem, wrong, onSave, onCancel, onRetry, onClose }: { count: number; /** há item para colocar nesta sugestão */ some?: boolean; /** respondeu uma pergunta e ela ainda não valeu: o botão usa a resposta */ unsent?: boolean; waiting: boolean; saving: boolean; /** a sugestão nova não veio */ problem: Problem | null; /** o que impediu de gravar */ wrong?: string | null; onSave: () => void; onCancel: () => void; onRetry: () => void; onClose: () => void }) {
   return (
     <div
       data-save-bar
@@ -31,9 +31,9 @@ export function SaveBar({ count, some = true, waiting, saving, problem, wrong, o
             </p>
           )}
           {some && (
-            <Button type="button" size="lg" disabled={saving || !count} onClick={onSave} className="w-full font-semibold">
+            <Button type="button" size="lg" disabled={saving || (!count && !unsent)} onClick={onSave} className="w-full font-semibold">
               {saving && <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden />}
-              {saving ? "Colocando na loja" : count ? `Colocar ${itemsText(count)} na loja` : "Marque o que quer colocar"}
+              {saving ? "Colocando na loja" : unsent ? "Usar a resposta e conferir" : count ? `Colocar ${itemsText(count)} na loja` : "Marque o que quer colocar"}
             </Button>
           )}
         </>

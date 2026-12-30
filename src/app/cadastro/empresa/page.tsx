@@ -10,9 +10,12 @@ import { HOME_CITY } from "@/lib/city-search";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { planNoteFor } from "@/lib/painel-app-mode";
 import { Logo } from "@/components/brand/logo";
+import { taglineExample } from "@/lib/trade-fill";
 import { storeKindOf } from "@/lib/verticals";
 import { OnboardingLook, OnboardingWizard } from "@/components/painel/onboarding-wizard";
 import { OTHER_CATEGORY_SLUG } from "@/lib/constants";
+import { ClientsKept } from "@/components/painel/clients-kept";
+import { keptClients } from "@/lib/clients/gate";
 import { registerBusiness, saveStoreLook } from "./actions";
 
 // a verificação da loja (agente) roda depois da resposta desta página: até 5 min
@@ -72,6 +75,7 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
               name: store.name,
               kind: storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }),
               tagline: store.tagline,
+              example: taglineExample({ ...store, categorySlug: store.category.slug }),
               brandColor: store.brandColor,
               logoUrl: store.logoUrl,
               categoryName: store.category.name,
@@ -87,15 +91,19 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
   }
 
   // cadastro: uma pergunta por tela, sem propaganda em volta
+  const kept = user && (await keptClients(user.id));
   return (
-    <OnboardingWizard
-      action={registerBusiness}
-      loggedUser={user ? { name: user.name, email: user.email, phone: user.phone } : null}
-      categories={categories}
-      neighborhoods={neighborhoods}
-      plan={planNote}
-      support={{ phone: settings.supportPhone, email: settings.supportEmail }}
-      socialProviders={user ? [] : enabledProviders()}
-    />
+    <>
+      {kept && <ClientsKept until={kept.until} />}
+      <OnboardingWizard
+        action={registerBusiness}
+        loggedUser={user ? { name: user.name, email: user.email, phone: user.phone } : null}
+        categories={categories}
+        neighborhoods={neighborhoods}
+        plan={planNote}
+        support={{ phone: settings.supportPhone, email: settings.supportEmail }}
+        socialProviders={user ? [] : enabledProviders()}
+      />
+    </>
   );
 }

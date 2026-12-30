@@ -20,7 +20,7 @@ const LETTERS = ["D", "S", "T", "Q", "Q", "S", "S"];
 const NAMES = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 const weekday = (key: string) => new Date(`${key}T12:00:00Z`).getUTCDay();
 
-/** "de hoje", "de ontem", "de terça" (i = posição na semana; 6 é hoje) */
+/** "hoje", "ontem", "terça" (i = posição na semana; 6 é hoje) */
 const dayName = (key: string, i: number) => (i === 6 ? "hoje" : i === 5 ? "ontem" : NAMES[weekday(key)]);
 
 /**
@@ -35,7 +35,7 @@ export function SalesCard({
   cells,
   children,
 }: {
-  /** "Vendas" ou "Contatos" */
+  /** "Vendas", "Atendimentos", "Contatos"… */
   title: string;
   /** "R$", menor que o número */
   prefix?: string;
@@ -63,7 +63,7 @@ export function SalesCard({
     <section aria-labelledby="vendas" className="glass @container rounded-[32px] p-5 sm:p-7">
       <div className="flex items-center justify-between gap-3">
         <h2 id="vendas" className="min-w-0 text-balance text-[15px] font-semibold leading-tight tracking-[-0.01em] text-ink">
-          {title} {range === "semana" ? "em 7 dias" : `de ${dayName(day.key, index)}`}
+          {title} {range === "semana" ? "em 7 dias" : `${/pedid[oa]s$/.test(title) ? "" : "de "}${dayName(day.key, index)}`}
         </h2>
         {chart && (
           <GlassTabs
@@ -100,16 +100,17 @@ export function SalesCard({
 
       <ul className={cn("flex gap-2", chart ? "mt-4" : "mt-6")}>
         {cells.map((c) => (
-          <li key={c.label} className="min-w-0 flex-1">
+          // nunca mais estreita que a palavra: "Confirmados" cabe inteira e as vizinhas cedem
+          <li key={c.label} className="min-w-min flex-1">
             <Link
               href={c.href}
               className={cn(
-                "grid gap-1 rounded-[20px] px-3 py-3 leading-none transition-[background-color,transform] active:scale-[.97]",
+                "grid h-full content-start gap-1 rounded-[20px] px-3 py-3 leading-none transition-[background-color,transform] active:scale-[.97]",
                 c.alert ? "bg-[#c8371f] text-white hover:bg-[#b5311b]" : "bg-ink/[.06] text-ink hover:bg-ink/[.1]",
               )}
             >
               <b className="text-[24px] font-bold tracking-[-0.03em] tabular-nums">{c.value}</b>
-              <span className={cn("truncate text-[min(13px,3.9cqi)] font-medium leading-tight", c.alert ? "text-white" : "text-fg-2")}>{c.label}</span>
+              <span className={cn("text-[min(13px,3.9cqi)] font-medium leading-tight", c.alert ? "text-white" : "text-fg-2")}>{c.label}</span>
             </Link>
           </li>
         ))}

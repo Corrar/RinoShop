@@ -81,8 +81,8 @@ export function StoreStatusBanner({
         </Banner>
       ) : (
         <Banner key="pending" tone="amber" icon={<Clock />} title="Sua loja está em análise">
-          Nossa equipe confere os dados em até 1 dia útil. Enquanto isso, aproveite para deixar tudo caprichado —
-          assim que for aprovada ela aparece para toda a Região.
+          Nossa equipe confere os dados em até 1 dia útil. Enquanto isso, deixe a página pronta. Assim
+          que for aprovada, ela aparece para toda a Região.
         </Banner>
       ),
     );

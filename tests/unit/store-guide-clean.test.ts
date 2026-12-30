@@ -137,7 +137,7 @@ describe("casos de cidade pequena: o que a pessoa escreveu fica, o resto vira pe
     }));
     expect(p.works[0].kind).toBe("GALLERY");
     expect(p.works[0].tip).not.toMatch(/antes/i);
-    expect(p.advice).toBe("Cadastre a consulta.");
+    expect(p.advice).toBe("Cadastre a consulta. O conselho não deixa anunciar preço, serviço de graça nem antes e depois.");
   });
 });
 

@@ -56,5 +56,10 @@ const SERVICE_CANCEL_REASONS = [
   "Pedido duplicado",
   "Cliente pediu para cancelar",
 ];
+/** O motivo que o "Faltou" da agenda grava no pedido (setOrderMissed) */
+export const NO_SHOW = "Não compareceu";
+/** Cancelado porque a pessoa não foi: para ela, é uma falta, e não a loja que cancelou */
+export const wasNoShow = (o: { status: string; cancelledBy: string | null; cancelReason?: string | null }): boolean => o.status === "CANCELLED" && o.cancelledBy === "STORE" && o.cancelReason === NO_SHOW;
+
 /** Motivos que a loja escolhe ao cancelar; o cliente lê o escolhido */
 export const cancelReasons = (service: boolean): string[] => (service ? SERVICE_CANCEL_REASONS : [...CANCEL_REASONS]);

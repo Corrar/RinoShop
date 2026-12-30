@@ -8,9 +8,10 @@ import { Crown } from "lucide-react";
 import { EmptyState, PageHeader } from "@/components/ui/misc";
 import { PieceHead } from "@/components/painel/pieces/head";
 import { ProductForm } from "@/components/painel/product-form";
-import { storeKindOf } from "@/lib/verticals";
+import { itemsTitle, storeKindOf } from "@/lib/verticals";
 import { chargeTrade } from "@/lib/charge-mode";
 import { storeServiceKind } from "@/lib/service-kinds";
+import { monthWays, professionOf } from "@/lib/trade-fill";
 import { importSection } from "@/lib/product-import";
 import { cleanSectionName } from "@/lib/menu-order";
 import { listComboChoices } from "@/lib/combo-server";
@@ -20,7 +21,7 @@ import { saveGroup } from "../adicionais/actions";
 import { saveProduct } from "../actions";
 import { withPicks } from "../combo-picks";
 
-export const metadata: Metadata = { title: "Novo produto" };
+export const metadata: Metadata = { title: "Novo item" };
 
 export default async function NovoProdutoPage({ searchParams }: PageProps<"/painel/produtos/novo">) {
   const { store } = await requireMerchant();
@@ -39,20 +40,26 @@ export default async function NovoProdutoPage({ searchParams }: PageProps<"/pain
   const last = await db.product.findFirst({ where: { storeId: store.id }, orderBy: { createdAt: "desc" }, select: { leadTimeDays: true, section: true } });
 
   const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
-  const [comboChoices, addons, school] = await Promise.all([listComboChoices(store.id).then((l) => withPicks(store.id, kind, l)), listAddonGroups(store.id), kind === "service" ? lessonSchool(store) : null]);
+  const [comboChoices, addons, school, mine] = await Promise.all([
+    listComboChoices(store.id).then((l) => withPicks(store.id, kind, l)),
+    listAddonGroups(store.id),
+    kind === "service" ? lessonSchool(store) : null,
+    // o que já está na loja sai das fichas, e a consulta serve para conferir o retorno
+    kind === "service" ? db.product.findMany({ where: { storeId: store.id }, select: { name: true, price: true, priceType: true, course: true } }) : [],
+  ]);
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       {/* sem o limite, o título é o de cada tela do cadastro ("Como você cobra?") */}
-      {kind === "fashion" ? <PieceHead title="Nova peça" /> : reached && <PageHeader eyebrow="Produtos" title="Novo produto" />}
+      {kind === "fashion" ? <PieceHead title="Nova peça" /> : reached && <PageHeader eyebrow={itemsTitle(kind)} title={kind === "service" ? "Novo serviço" : "Novo produto"} />}
       {reached ? (
         <EmptyState
           icon={<Crown />}
-          title={`Seu plano permite até ${limits.maxProducts} ${kind === "fashion" ? "peças" : "produtos"}`}
+          title={`Seu plano permite até ${limits.maxProducts} ${kind === "fashion" ? "peças" : kind === "service" ? "serviços" : "produtos"}`}
           description={
             inApp
-              ? "Para cadastrar outro, exclua um produto que você não vende mais."
-              : "Para cadastrar mais, escolha um plano maior. Você também pode excluir produtos que não vende mais."
+              ? `Para cadastrar outro, exclua um ${kind === "service" ? "serviço que você não faz" : "produto que você não vende"} mais.`
+              : `Para cadastrar mais, escolha um plano maior. Você também pode excluir ${kind === "service" ? "serviços que não faz" : "produtos que não vende"} mais.`
           }
           action={
             <div className="flex flex-wrap justify-center gap-2">
@@ -76,6 +83,10 @@ export default async function NovoProdutoPage({ searchParams }: PageProps<"/pain
           addons={addons}
           saveAddon={saveGroup}
           school={school}
+          profession={professionOf({ ...store, categorySlug: store.category.slug }, mine)}
+          ways={monthWays({ ...store, categorySlug: store.category.slug }, mine.some((p) => p.course != null))}
+          storeId={store.id}
+          sectionPicked={Boolean(secao)}
           kind={kind}
           trade={chargeTrade({ ...store, categorySlug: store.category.slug })}
           live={store.status === "ACTIVE"}

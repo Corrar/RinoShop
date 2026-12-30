@@ -10,11 +10,10 @@ import { importSection } from "@/lib/product-import";
 import { lockStore } from "@/lib/product-import-save";
 import { revalidatePath } from "@/lib/public-cache";
 import { isServiceStore, readyKind, readyProduct, type ReadyProduct } from "@/lib/ready-items";
+import { sameSection } from "@/lib/trade-fill";
 import { normalize } from "@/lib/utils";
 import { storeKindOf } from "@/lib/verticals";
-import { READY_EXTRA_MAX, type ReadyInput } from "./ready-input";
-
-const ITEMS_MAX = 20;
+import { READY_EXTRA_MAX, READY_ITEMS_MAX, type ReadyInput } from "./ready-input";
 
 /** Item que a pessoa escreveu ("Outro serviço que não está na lista"): nome e preço fechado */
 function readExtra(raw: unknown, section: string): ReadyProduct | string {
@@ -38,7 +37,7 @@ export async function addReadyItems(input: ReadyInput): Promise<{ ok: boolean; m
   const items = Array.isArray(input?.items) ? input.items : [];
   const extra = Array.isArray(input?.extra) ? input.extra : [];
   if (items.length + extra.length === 0) return { ok: false, message: "Marque pelo menos um item." };
-  if (items.length > ITEMS_MAX || extra.length > READY_EXTRA_MAX) return { ok: false, message: "São itens demais de uma vez. Coloque em partes." };
+  if (items.length > READY_ITEMS_MAX || extra.length > READY_EXTRA_MAX) return { ok: false, message: "São itens demais de uma vez. Coloque em partes." };
 
   const about = { ...store, categorySlug: store.category.slug };
   const service = (it: { menu?: unknown } | null) => it?.menu === "services";
@@ -61,7 +60,8 @@ export async function addReadyItems(input: ReadyInput): Promise<{ ok: boolean; m
   // leitura dos nomes, limite e gravação com a loja travada: o segundo toque já encontra os itens
   const result = await db.$transaction(async (tx) => {
     await lockStore(tx, store.id);
-    const existing = await tx.product.findMany({ where: { storeId: store.id }, select: { name: true, sortOrder: true } });
+    const existing = await tx.product.findMany({ where: { storeId: store.id }, select: { name: true, section: true, sortOrder: true } });
+    const sections = existing.map((p) => p.section);
     const key = (name: string) => normalize(name) || name;
     const have = new Set(existing.map((p) => key(p.name)));
     const fresh = wanted.filter((p) => !have.has(key(p.name)) && have.add(key(p.name)));
@@ -73,7 +73,7 @@ export async function addReadyItems(input: ReadyInput): Promise<{ ok: boolean; m
     const last = existing.reduce((m, p) => Math.max(m, p.sortOrder), -1);
     if (fresh.length)
       await tx.product.createMany({
-        data: fresh.map(({ measure, ...p }, i) => ({ ...p, storeId: store.id, sortOrder: last + 1 + i, ...(measure ? { measure } : {}) })),
+        data: fresh.map(({ measure, ...p }, i) => ({ ...p, section: sameSection(p.section, sections) ?? p.section, storeId: store.id, sortOrder: last + 1 + i, ...(measure ? { measure } : {}) })),
       });
     if (turnOn) await tx.store.update({ where: { id: store.id }, data: { offersServices: true, ...(store.serviceKind ? {} : { serviceKind: readyKind(about) }) } });
     return fresh.length;

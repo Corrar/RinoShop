@@ -15,7 +15,7 @@ import { GlassTabs } from "@/components/ui/glass";
 import { storeTones } from "@/lib/agenda-colors";
 import { PHONE_DAYS } from "@/lib/agenda-views";
 import { addDays, dayName, monthStart, sameMonth, shiftMonth, weekdayOf } from "@/lib/calendar-grid";
-import { byDay, MY_VIEWS, orderHref, splitAgenda, startsAt, todayFor, weekStart, zoneFor, type MyAgendaItem, type MyAgendaView } from "@/lib/my-agenda";
+import { byDay, followed, itemKey, MY_VIEWS, orderHref, splitAgenda, startsAt, todayFor, weekStart, zoneFor, type MyAgendaItem, type MyAgendaView } from "@/lib/my-agenda";
 import { cn } from "@/lib/utils";
 import { AddSheet } from "./add-sheet";
 import { AgendaRow } from "./agenda-row";
@@ -88,7 +88,7 @@ export function AgendaScreen({ own, signedIn, view: first, nowIso, site }: { own
   }
 
   const add = (item: MyAgendaItem) => setAdding({ item, open: true });
-  const row = (i: MyAgendaItem, dated = false) => <AgendaRow key={i.orderId} item={i} tone={tones[i.store.id]} token={tokenOf(i)} now={now} dated={dated} onAdd={add} />;
+  const row = (i: MyAgendaItem, dated = false) => <AgendaRow key={itemKey(i)} item={i} tone={tones[i.store.id]} token={tokenOf(i)} now={now} dated={dated} onAdd={add} />;
   const invite = !signedIn && (
     <div className="overflow-hidden rounded-[22px] bg-card shadow-float">
       <RowLink href="/entrar?next=%2Fagenda" icon={<UserRound />} title="Entre na sua conta" hint="Veja em qualquer aparelho" />
@@ -135,7 +135,7 @@ export function AgendaScreen({ own, signedIn, view: first, nowIso, site }: { own
       min={min}
       max={max}
       onOpen={(id) => {
-        const i = items.find((x) => x.orderId === id);
+        const i = items.find((x) => itemKey(x) === id);
         if (i) router.push(orderHref(i, tokenOf(i)));
       }}
       onDay={openDay}
@@ -209,7 +209,7 @@ export function AgendaScreen({ own, signedIn, view: first, nowIso, site }: { own
       </div>
       {adding && <AddSheet open={adding.open} onClose={() => setAdding({ ...adding, open: false })} item={adding.item} token={tokenOf(adding.item)} site={site} now={now} />}
       {/* remarcou, cancelou ou a loja confirmou: a página busca de novo. Os do aparelho já se atualizam no useAgenda. Aula não é pedido: esta consulta não a conhece */}
-      <LiveRefresh orders={upcoming.filter((i) => !i.enrollmentId && !tokenOf(i)).map((i) => ({ id: i.orderId, status: i.status, scheduledAhead: false, slot: i.time && `${i.day}|${i.time}` }))} />
+      <LiveRefresh orders={followed(items.filter((i) => !tokenOf(i)), now)} />
     </Frame>
   );
 }

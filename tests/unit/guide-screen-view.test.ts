@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, refresh: () => {}, back: () => {} }) }));
 vi.mock("@/app/painel/assistente/actions", () => ({ addGuideItems: vi.fn(), turnOnGuideService: vi.fn() }));
+vi.mock("@/app/painel/assistente/deed-actions", () => ({ doDeeds: vi.fn(), undoDeeds: vi.fn(), doReady: vi.fn() }));
 vi.mock("@/app/painel/assistente/review-actions", () => ({ turnOffOnRequest: vi.fn(), undoOffOnRequest: vi.fn() }));
 
 import { DoneView } from "@/components/painel/guide/done";
@@ -34,7 +35,7 @@ describe("contar", () => {
   it("título, campo, exemplos do ramo, microfone e um botão", () => {
     const html = tell();
     const t = text(html);
-    for (const x of ["Como posso ajudar?", "Conte o que você vende, tire uma dúvida ou peça ajuda.", "Bolo e fatia", "microfone do teclado", "Enviar"]) expect(t, x).toContain(x);
+    for (const x of ["Como posso ajudar?", "Peça e eu faço na hora. Ou conte o que você vende e tire suas dúvidas.", "Bolo e fatia", "microfone do teclado", "Enviar"]) expect(t, x).toContain(x);
     expect(html).toMatch(/<textarea[^>]*maxLength="1200"/i);
     expect(html).not.toContain("—");
   });
@@ -84,7 +85,7 @@ describe("sugestão", () => {
   it("perguntas: opções de tocar, outra resposta e seguir sem responder", () => {
     const asks = [{ id: "q", question: "Você entrega?", options: ["Sim", "Não"] }];
     const t = text(view(state({ asks })));
-    for (const x of ["Você entrega?", "Sim", "Não", "Outra resposta", "Refazer com as respostas", "Seguir sem responder"]) expect(t, x).toContain(x);
+    for (const x of ["Você entrega?", "Sim", "Não", "Outra resposta", "Seguir sem responder"]) expect(t, x).toContain(x);
     expect(text(view(state({ asks }, { skipAsks: true })))).not.toContain("Seguir sem responder");
     expect(view(state({ asks }, { replies: { q: { text: "Sim", own: false } } }))).toMatch(/aria-pressed="true"[^>]*>Sim/);
   });

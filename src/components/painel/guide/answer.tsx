@@ -11,16 +11,17 @@ import { SURFACE } from "../surface";
 import { AskBox } from "./ask-box";
 import type { Answered } from "./guide-state";
 import { ProblemNote, quietOnPage, type Problem } from "./parts";
+import { onScreen, topicOnScreen, type Area } from "./guide-topics";
 import { TopicRows } from "./topics";
 
 const titleSize = (text: string) => (text.length > 90 ? "text-[20px] leading-[1.25] sm:text-[25px]" : "text-[26px] leading-[1.12] sm:text-[34px]");
 
 /** A resposta a uma dúvida: o que a pessoa perguntou, a resposta, o botão da tela certa e o que mais pode servir */
-export function AnswerView({ answered: { question, reply, from }, more, changes, plan, support, waiting, problem, top, doors, onMore, onSend, onBack, onPlan, onCancel, onRetry }: { answered: Answered; /** o campo do pé */ more: string; /** o que ela escrever mexe na sugestão que já existe */ changes: boolean; /** há uma sugestão guardada */ plan: boolean; /** por onde falar com o suporte */ support: string; waiting: boolean; problem: Problem | null; top?: Ref<HTMLHeadingElement>; /** a revisão já sabe qual é o item deste assunto: o botão vai direto nele */ doors?: Record<string, { label: string; href: string } | undefined>; onMore: (v: string) => void; onSend: () => void; onBack: () => void; onPlan: () => void; onCancel: () => void; onRetry: () => void }) {
-  const known = reply.topics.map(topicById).filter((t) => t !== undefined);
+export function AnswerView({ answered: { question, reply, from }, more, changes, plan, support, area = "Produtos", note, waiting, problem, top, doors, onMore, onSend, onBack, onPlan, onCancel, onRetry }: { answered: Answered; /** o campo do pé */ more: string; /** o que ela escrever mexe na sugestão que já existe */ changes: boolean; /** há uma sugestão guardada */ plan: boolean; /** por onde falar com o suporte */ support: string; /** o nome da área de itens no menu desta loja */ area?: Area; /** um cuidado, embaixo do campo */ note?: string; waiting: boolean; problem: Problem | null; top?: Ref<HTMLHeadingElement>; /** a revisão já sabe qual é o item deste assunto: o botão vai direto nele */ doors?: Record<string, { label: string; href: string } | undefined>; onMore: (v: string) => void; onSend: () => void; onBack: () => void; onPlan: () => void; onCancel: () => void; onRetry: () => void }) {
+  const known = reply.topics.map(topicById).filter((t) => t !== undefined).map((t) => topicOnScreen(t, area));
   const [main, ...others] = known;
   const door = main && (doors?.[main.id] ?? main);
-  const said = reply.answer.trim();
+  const said = onScreen(reply.answer.trim(), area);
   const title = said ? question : known.length ? "Qual destes é o seu caso?" : "Essa eu ainda não sei responder";
   const back = from === "plan" && plan;
   // sem resposta e sem assunto, o suporte é o único caminho
@@ -88,6 +89,7 @@ export function AnswerView({ answered: { question, reply, from }, more, changes,
         max={changes ? MAX_ANSWER : MAX_STORY}
         placeholder={changes ? "Pergunte ou peça uma mudança" : "Pergunte ou conte o que vende"}
         button="Enviar"
+        note={note}
         waiting={waiting}
         onChange={onMore}
         onSend={onSend}

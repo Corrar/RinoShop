@@ -152,7 +152,7 @@ export function MonthBoard({ minis, day, today, pro, look, onDay, onView }: { mi
   );
 }
 
-export function ListBoard({ days, pro, look, today, onEvent, onRelease, onDay }: { days: BoardDay[]; pro: string | null; look: Look; today: string; onEvent: (id: string) => void; onRelease: (b: AgendaBlock) => void; onDay: (day: string) => void }) {
+export function ListBoard({ days, pro, look, today, files, onEvent, onRelease, onDay }: { days: BoardDay[]; pro: string | null; look: Look; today: string; /** loja com fichas: o toque abre a folha, e não o pedido */ files: boolean; onEvent: (id: string) => void; onRelease: (b: AgendaBlock) => void; onDay: (day: string) => void }) {
   const list = listDays(days, pro);
   const pros = days[0]?.pros ?? [];
   if (!list.length) return <Quiet>Nada marcado nesses dias.</Quiet>;
@@ -174,7 +174,7 @@ export function ListBoard({ days, pro, look, today, onEvent, onRelease, onDay }:
           <ul className="divide-y divide-line">
             {g.rows.map((r) =>
               r.item ? (
-                <ItemRow key={r.item.id} i={r.item} now={look.now} tz={look.tz} tone={toneFor(look, r.item.proId)} showPro={pros.length > 1 && !pro} />
+                <ItemRow key={r.item.id} i={r.item} now={look.now} tz={look.tz} tone={toneFor(look, r.item.proId)} showPro={pros.length > 1 && !pro} onOpen={files ? () => onEvent(r.item.id) : undefined} />
               ) : isNote(r.block) ? (
                 <li key={r.block.id}>
                   <button type="button" onClick={() => onEvent(r.block.id)} aria-label={`${noteKind(r.block)}: ${blockText(r.block, pros)}`} className="group flex w-full items-start gap-2.5 px-4 py-3.5 text-left transition-colors hover:bg-hover active:bg-hover sm:px-5">

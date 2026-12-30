@@ -10,6 +10,9 @@ import { lockPage } from "@/lib/page-lock";
 import { cn, initials } from "@/lib/utils";
 import { Logo } from "@/components/brand/logo";
 
+/** número de aviso: o vermelho mais escuro, para o branco pequeno ficar legível */
+const BADGE = "bg-[#c8371f] grid place-items-center rounded-full font-bold tabular-nums leading-none text-white";
+
 export type ShellNavItem = {
   href: string;
   label: string;
@@ -154,7 +157,7 @@ export function AppShell({
                 <span className={cn(active ? "text-brand" : "text-fg-2 group-hover:text-ink")}>{it.icon}</span>
                 <span className="truncate">{it.label}</span>
                 {it.badge != null && it.badge !== 0 && (
-                  <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1.5 text-[11px] font-bold tabular-nums leading-none text-white">
+                  <span className={cn(BADGE, "ml-auto h-5 min-w-5 px-1.5 text-[11px]")}>
                     {it.badge}
                   </span>
                 )}
@@ -200,7 +203,7 @@ export function AppShell({
                       {it.hint && <small className="text-[12.5px] leading-snug text-fg-2">{it.hint}</small>}
                     </span>
                     {alert ? (
-                      <span className="grid h-6 min-w-6 shrink-0 place-items-center rounded-full bg-brand px-2 text-[12px] font-bold tabular-nums leading-none text-white">
+                      <span className={cn(BADGE, "h-6 min-w-6 shrink-0 px-2 text-[12px]")}>
                         {it.badge}
                       </span>
                     ) : (
@@ -366,6 +369,8 @@ export function AppShell({
           />
           <section
             ref={createRef}
+            role="dialog"
+            aria-modal={creating || undefined}
             aria-label={create.title}
             className={cn(
               "absolute inset-x-0 bottom-0 grid gap-4 rounded-t-[28px] bg-bg px-4 pt-2",
@@ -394,6 +399,10 @@ export function AppShell({
                 </li>
               ))}
             </ul>
+            {/* o botão de fechar da barra fica fora da janela: o leitor de tela precisa de um aqui dentro */}
+            <button type="button" onClick={close} className="sr-only">
+              Fechar
+            </button>
           </section>
         </div>
       )}
@@ -487,7 +496,7 @@ function TabIcon({ badge, dot, children }: { badge?: string | number; dot?: bool
     <span className="relative grid h-[28px] w-[44px] place-items-center">
       {children}
       {badge != null && badge !== 0 && (
-        <span className="absolute -right-1 -top-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand px-1 text-[10.5px] font-bold tabular-nums leading-none text-white ring-2 ring-card">
+        <span className={cn(BADGE, "absolute -right-1 -top-1.5 h-[18px] min-w-[18px] px-1 text-[10.5px] ring-2 ring-card")}>
           {badge}
         </span>
       )}

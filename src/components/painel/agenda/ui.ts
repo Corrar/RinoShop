@@ -6,7 +6,7 @@ export { useWide } from "@/components/agenda/use-wide";
 
 export const TITLE = "text-[18px] font-bold leading-tight tracking-[-0.02em] text-ink";
 export const PILL =
-  "hit-y relative inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] border-line-2 bg-card px-3.5 text-[13px] font-semibold text-ink transition-colors hover:border-ink disabled:opacity-50 [&_svg]:size-4";
+  "inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] border-line-2 bg-card px-4 text-[13px] font-semibold text-ink transition-colors hover:border-ink disabled:opacity-50 [&_svg]:size-4";
 export const FIELD =
   "h-12 w-full min-w-0 rounded-[14px] border-[1.5px] border-line-2 bg-card px-3 text-[16px] font-normal text-ink outline-none placeholder:text-fg-3 focus:border-ink aria-[invalid=true]:border-danger";
 

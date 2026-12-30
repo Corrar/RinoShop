@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "./db";
+import { discreetSelect, discreetStore } from "./discreet-store";
 import { deliverPush } from "./push";
 import {
   CART_COOLDOWN_MS,
@@ -7,7 +8,6 @@ import {
   CART_MIN_IDLE_MS,
   CART_PRUNE_MS,
   cartReminderPush,
-  isDiscreetStore,
   reminderDue,
 } from "./cart-reminder-rules";
 
@@ -71,11 +71,8 @@ export async function sendCartReminders({
       remindedAt: true,
       store: {
         select: {
-          name: true,
           slug: true,
-          serviceKind: true,
-          category: { select: { slug: true } },
-          extraCategory: { select: { slug: true } },
+          ...discreetSelect,
         },
       },
     },
@@ -95,11 +92,7 @@ export async function sendCartReminders({
       items: r.items,
       storeName: r.store.name,
       storeSlug: r.store.slug,
-      discreet: isDiscreetStore({
-        categorySlug: r.store.category.slug,
-        extraCategorySlug: r.store.extraCategory?.slug ?? null,
-        serviceKind: r.store.serviceKind,
-      }),
+      discreet: discreetStore(r.store),
     });
     try {
       const { sent, dead } = await deliverPush([r], payload, DELIVERY);

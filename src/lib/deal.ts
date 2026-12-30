@@ -97,6 +97,8 @@ export type DealLine = {
   extras?: number;
   /** vendido por peso ou medida: não entra em PAY nem em PRICE ("1 unidade" não diz quanto é) */
   measure?: unknown;
+  /** serviço por mês: não conta como unidade ("leve 3 pague 2" de 3 meses não existe) */
+  monthly?: unknown;
 };
 
 /**
@@ -291,24 +293,28 @@ export function nextDealDay(d: Deal, now: Date, tz: StoreZone = DEFAULT_ZONE): s
 const key = (s: string | null | undefined) => normalize((s ?? "").trim());
 
 type Scope = Pick<Deal, "sections" | "productIds">;
-type Item = Pick<DealLine, "productId" | "section" | "priceType" | "measure">;
+type Item = Pick<DealLine, "productId" | "section" | "priceType" | "measure" | "monthly">;
 const listed = (d: Scope, l: Item) =>
   (!d.sections.length && !d.productIds.length) || d.productIds.includes(l.productId) || (Boolean(l.section?.trim()) && d.sections.some((s) => key(s) === key(l.section)));
 
-/** O item participa? Em BUY, é o que o cliente compra (o que ele leva está em inGift). Sob orçamento não tem preço para descontar; por peso ou medida não entra em PAY nem em PRICE */
-export function inDeal(d: Scope & { discountType?: string }, l: Item): boolean {
-  return l.priceType !== "QUOTE" && !(l.measure && bySet(d)) && listed(d, l);
+/** A regra conta itens? "Leve 3 pague 2", "cada um por R$ X", "compre e leve", "a partir de 2 itens" e faixa por quantidade */
+export const byCount = (d: { discountType?: string; minQty?: number; tiers?: readonly DealTier[] }) =>
+  bySet(d) || d.discountType === "BUY" || (d.minQty ?? 1) > 1 || (d.discountType === "TIERS" && (d.tiers ?? []).some((t) => t.by === "QTY"));
+
+/** O item participa? Em BUY, é o que o cliente compra (o que ele leva está em inGift). Sob orçamento não tem preço para descontar; por peso ou medida não entra em PAY nem em PRICE, e por mês não entra em nada que conte itens */
+export function inDeal(d: Scope & { discountType?: string; minQty?: number; tiers?: readonly DealTier[] }, l: Item): boolean {
+  return l.priceType !== "QUOTE" && !(l.measure && bySet(d)) && !(l.monthly && byCount(d)) && listed(d, l);
 }
 
 /** BUY: o item pode ser levado com vantagem? Por peso, medida ou sob orçamento, nunca */
 export function inGift(d: Scope & Pick<Deal, "discountType" | "getSections" | "getProductIds">, l: Item): boolean {
-  if (d.discountType !== "BUY" || l.priceType === "QUOTE" || l.measure) return false;
+  if (d.discountType !== "BUY" || l.priceType === "QUOTE" || l.measure || l.monthly) return false;
   return listed(sameItems(d) ? d : { sections: d.getSections, productIds: d.getProductIds }, l);
 }
 
 /** A loja tem o que a promoção pede? Em BUY, algo para comprar e algo para levar */
-export const dealHasItems = (d: Deal, items: readonly { id: string; section: string; priceType?: string | null; measure?: unknown }[]): boolean => {
-  const some = (hit: (l: Item) => boolean) => items.some((p) => hit({ productId: p.id, section: p.section, priceType: p.priceType as DealLine["priceType"], measure: p.measure }));
+export const dealHasItems = (d: Deal, items: readonly { id: string; section: string; priceType?: string | null; measure?: unknown; monthly?: unknown }[]): boolean => {
+  const some = (hit: (l: Item) => boolean) => items.some((p) => hit({ productId: p.id, section: p.section, priceType: p.priceType as DealLine["priceType"], measure: p.measure, monthly: p.monthly }));
   return some((l) => inDeal(d, l)) && (d.discountType !== "BUY" || some((l) => inGift(d, l)));
 };
 

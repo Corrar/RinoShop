@@ -193,6 +193,16 @@ describe("sendBackInStockAlerts", () => {
     expect(sent[0].body).not.toMatch(/Remédio Teste|Drogaria Teste/);
   });
 
+  it("nutricionista cadastrada em Serviços: nem o nome dela nem o do produto", async () => {
+    const nutri = await makeStore("Lívia Exemplo Nutricionista", { categoryId: (await db.category.findUniqueOrThrow({ where: { slug: "servicos" }, select: { id: true } })).id });
+    const p = await product(nutri.id, "Plano Teste");
+    const e = endpoint();
+    await watchProduct(sub(e), p.id);
+    await setAvailable(p.id, true);
+    await run([p.id]);
+    expect(sent[0].body).not.toMatch(/Plano Teste|Lívia/);
+  });
+
   it("serviço de push fora do ar: a espera fica para a próxima rodada", async () => {
     const p = await product(loja.id, "Quindim");
     const e = endpoint("-down");

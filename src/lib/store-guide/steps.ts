@@ -1,4 +1,5 @@
 import { sectionHref } from "@/lib/store-sections";
+import type { MonthWays } from "@/lib/trade-fill";
 import type { GuideItem, GuideLead, GuidePlan, GuideStep, GuideStepId } from "./types";
 
 /** Para onde cada passo leva: o texto do botão, o endereço, o nome do ícone (lucide) e o motivo quando a sugestão não diz um */
@@ -9,7 +10,7 @@ export const STEP_INFO: Record<GuideStepId, StepInfo> = {
   agenda: { label: "Abrir a agenda", href: "/painel/agenda", icon: "CalendarClock", why: "O cliente escolhe um horário livre sem precisar perguntar." },
   course: { label: "Cadastrar curso ou aula", href: "/painel/produtos/novo", icon: "GraduationCap", why: "Escolha “Por mês (curso)” para cobrar mensalidade e receber matrícula." },
   vehicles: { label: "Mostrar veículos", href: "/painel/veiculos", icon: "Car", why: "Cada veículo tem página com fotos, ficha e contato para negociar." },
-  "read-menu": { label: "Ler lista ou cardápio", href: "/painel/produtos/foto", icon: "ScanText", why: "Mande a foto da sua lista e os itens entram de uma vez." },
+  "read-menu": { label: "Ler minha lista", href: "/painel/produtos/foto", icon: "ScanText", why: "Mande a foto da sua lista e os itens entram de uma vez." },
   "on-request": { label: "Vender sob consulta", href: sectionHref("tipo"), icon: "MessageCircleQuestion", why: "Com muitos produtos, o cliente pergunta o que quer e você responde." },
   delivery: { label: "Arrumar a entrega", href: sectionHref("entrega"), icon: "Bike", why: "Diga onde entrega e quanto cobra, para o cliente já saber." },
   hours: { label: "Arrumar os horários", href: sectionHref("horarios"), icon: "Clock", why: "Assim o cliente sabe em que dias e horas você atende." },
@@ -26,18 +27,29 @@ export type StepsContext = {
   service: boolean;
   /** já trabalha com produtos sob consulta */
   onRequest?: boolean;
+  /** os jeitos por mês do cadastro desta loja (monthWays), quando ela já atende como serviço */
+  month?: MonthWays;
+  /** atende saúde: a tela avisa para não escrever dados de pacientes, e não guarda o que fala deles */
+  discreet?: boolean;
+  /** tem a área de pacientes */
+  clients?: boolean;
+  /** o cliente já marca horário aqui: não é dica abrir a agenda */
+  agendaOn?: boolean;
+  /** a categoria da loja (o slug): em loja de produtos, os exemplos e as dúvidas são os dela */
+  shop?: string;
 };
 export type ShownStep = GuideStep & StepInfo;
 
 /** Os passos que servem para esta loja, prontos para virar botão */
-export function stepsFor(plan: Pick<GuidePlan, "steps" | "lead" | "asService">, { photoReading, vehicles, service, onRequest = false }: StepsContext): ShownStep[] {
+export function stepsFor(plan: Pick<GuidePlan, "steps" | "lead" | "asService">, { photoReading, vehicles, service, onRequest = false, month, agendaOn = false }: StepsContext): ShownStep[] {
   const serves = service || plan.asService !== null;
   const fits: Partial<Record<GuideStepId, boolean>> = {
     // sem a leitura, a tela só mandaria de volta para os produtos
     "read-menu": photoReading,
     // agenda e mensalidade são de quem presta serviço
-    agenda: serves,
-    course: serves,
+    agenda: serves && !agendaOn,
+    // quem não tem “Por mês (curso)” no cadastro abriria uma tela sem ele
+    course: serves && (!service || month?.course !== false),
     vehicles: vehicles || plan.lead === "vehicles",
     "on-request": !onRequest,
   };

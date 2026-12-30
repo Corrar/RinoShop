@@ -17,6 +17,7 @@ const deps = (over: Partial<GuideDeps> = {}) => ({
   active: vi.fn(async () => true),
   tries: vi.fn(async () => true),
   shop: vi.fn(async (): Promise<GuideStore | null> => store),
+  deeds: vi.fn(async () => null),
   limit: vi.fn(async () => true),
   back: vi.fn(async () => {}),
   ask: vi.fn(async (): Promise<unknown> => RAW),

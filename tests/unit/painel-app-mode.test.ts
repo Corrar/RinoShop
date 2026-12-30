@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { KITS } from "@/lib/trade-kits";
 import { growthLinks, painelCreateActions, painelTabExtra, planNoteFor, planPageView, promoShortcut } from "@/lib/painel-app-mode";
 
 // Regra da Play (ver lib/app-mode.ts): no app Android nada de preço, "a pagar", contador
@@ -78,8 +79,8 @@ describe("painelCreateActions: botão central Criar da barra do celular", () => 
       "/painel/divulgar",
     ]));
   it("loja de roupa: Novas peças no lugar de Novo produto", () => {
-    expect(painelCreateActions(false, false, true)[0]).toMatchObject({ href: "/painel/produtos/pecas", label: "Novas peças" });
-    expect(painelCreateActions(false, false, true).map((a) => a.label)).not.toContain("Novo produto");
+    expect(painelCreateActions(false, KITS.fashion)[0]).toMatchObject({ href: "/painel/produtos/pecas", label: "Novas peças" });
+    expect(painelCreateActions(false, KITS.fashion).map((a) => a.label)).not.toContain("Novo produto");
   });
   it("no app Android: sem destaque (nada de compra dentro do app)", () => {
     const hrefs = painelCreateActions(true).map((a) => a.href);

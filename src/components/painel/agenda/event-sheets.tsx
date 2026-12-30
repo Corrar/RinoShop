@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { BellRing, CalendarClock, ClipboardList, Lock, UserRound } from "lucide-react";
+import { BellRing, CalendarClock, ClipboardList, Lock, Plus, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { ProAvatar } from "@/components/agenda/pro-avatar";
 import { buttonClass } from "@/components/ui/button";
@@ -12,11 +12,13 @@ import { fromMinutes, toMinutes, type Professional } from "@/lib/booking";
 import { isNote, noteKind } from "@/lib/agenda-views";
 import { dayTitle, spanText } from "@/lib/calendar-grid";
 import { orderPanelUrl } from "@/lib/order-details";
+import { slotDay, slotPassed } from "@/lib/preferred-slot";
 import type { StoreZone } from "@/lib/store-zone";
 import { cn } from "@/lib/utils";
 import { CourierSheet } from "../courier/sheet";
 import { STATE_TONE, WhatsLink } from "./item-row";
-import { ddmm } from "./ui";
+import { ddmm, PILL } from "./ui";
+import type { People } from "./visit-sheet";
 
 const Row = ({ icon, children }: { icon: ReactNode; children: ReactNode }) => (
   <li className="flex min-h-12 items-center gap-3 px-4 py-2.5 text-[15px] leading-snug text-ink [&>svg]:size-[18px] [&>svg]:shrink-0 [&>svg]:text-fg-3">
@@ -26,20 +28,51 @@ const Row = ({ icon, children }: { icon: ReactNode; children: ReactNode }) => (
 );
 const CARD = "divide-y divide-line overflow-hidden rounded-[20px] bg-card shadow-float";
 
-/** Toque num atendimento: quem é, o quê, quando, com quem, o lembrete e o pedido */
-export function ItemSheet({ i, now, tz, tone, onClose }: { i: AgendaItem; now: Date; tz: StoreZone; tone: AgendaTone; onClose: () => void }) {
+/** O que a loja com fichas faz com a consulta aberta */
+export type VisitActs = {
+  onMove: () => void;
+  onStatus: (to: "DONE" | "MISSED" | "CANCELLED") => void;
+  /** outra consulta para a mesma pessoa */
+  onAgain: () => void;
+  /** a consulta do app é desta pessoa; null = não é a da ficha ligada */
+  onLink: (client: { id: string; name: string } | null) => void;
+};
+
+/** Toque num atendimento: quem é, o quê, quando, com quem, o lembrete e o pedido. `people`: a loja tem fichas (null = não tem) */
+export function ItemSheet({ i, now, tz, tone, people, onClose, onMove, onStatus, onAgain, onLink }: { i: AgendaItem; now: Date; tz: StoreZone; tone: AgendaTone; people: People | null; onClose: () => void } & VisitActs) {
   const state = itemState(i, now, tz);
   const start = toMinutes(i.time);
+  const visit = i.kind === "visit";
+  const booked = visit && i.status === "BOOKED";
+  const began = slotPassed({ day: i.day, time: i.time }, now, tz);
+  const file = people && i.clientId ? `/painel/pacientes/${i.clientId}` : null;
+  // pedido ainda sem resposta, consulta que faltou e a de outro dia que ainda vem não têm o que avaliar
+  const assess = file && !["NEW", "MISSED"].includes(i.status) && i.day <= slotDay(now, 0, tz) ? `${file}/avaliar?${visit ? "visita" : "pedido"}=${i.id}` : null;
+  const guess = people && i.kind === "order" && !i.clientId ? (people.matches[i.id] ?? []) : null;
   return (
     <CourierSheet
       title={i.name}
       text={i.kind === "trial" ? "Aula experimental" : i.kind === "lesson" ? "Aula" : i.number ? `Pedido nº ${i.number}` : undefined}
       onClose={onClose}
       footer={
-        i.orderId ? (
-          <Link href={orderPanelUrl(i.orderId)} className={buttonClass("ink", "lg", "w-full")}>
-            Abrir pedido
-          </Link>
+        file || i.orderId ? (
+          <>
+            {assess && (
+              <Link href={assess} className={buttonClass("ink", "lg", "w-full")}>
+                Avaliar
+              </Link>
+            )}
+            {file && (
+              <Link href={file} className={buttonClass(assess ? "secondary" : "ink", "lg", "w-full")}>
+                Abrir ficha
+              </Link>
+            )}
+            {i.orderId && (
+              <Link href={orderPanelUrl(i.orderId)} className={file ? buttonClass("ghost", "md", "h-11! w-full") : buttonClass("ink", "lg", "w-full")}>
+                Abrir pedido
+              </Link>
+            )}
+          </>
         ) : undefined
       }
     >
@@ -60,6 +93,52 @@ export function ItemSheet({ i, now, tz, tone, onClose }: { i: AgendaItem; now: D
           <WhatsLink phone={i.phone} text={i.remindText} label={`Lembrar ${i.name} no WhatsApp`}>
             Lembrar no WhatsApp
           </WhatsLink>
+        )}
+        {people && visit && (
+          <div className="flex flex-wrap gap-2">
+            {booked && began && (
+              <>
+                <button type="button" onClick={() => onStatus("DONE")} className={PILL}>
+                  Concluir
+                </button>
+                <button type="button" onClick={() => onStatus("MISSED")} className={PILL}>
+                  Faltou
+                </button>
+              </>
+            )}
+            <button type="button" onClick={booked ? onMove : onAgain} className={PILL}>
+              {booked ? "Remarcar" : "Marcar de novo"}
+            </button>
+            {booked && (
+              <button type="button" onClick={() => onStatus("CANCELLED")} className={PILL}>
+                Cancelar
+              </button>
+            )}
+          </div>
+        )}
+        {file && i.kind === "order" && (
+          <div className="flex flex-wrap gap-2">
+            {began && ["ACCEPTED", "READY"].includes(i.status) && (
+              <button type="button" onClick={() => onStatus("MISSED")} className={PILL}>
+                Faltou
+              </button>
+            )}
+            <button type="button" onClick={() => onLink(null)} className={PILL}>
+              Não é esta pessoa
+            </button>
+          </div>
+        )}
+        {guess && (
+          <div className="flex w-full flex-wrap gap-2">
+            {guess.map((c) => (
+              <button key={c.id} type="button" onClick={() => onLink(c)} className={cn(PILL, "max-w-full")}>
+                <span className="truncate">É {c.name}?</span>
+              </button>
+            ))}
+            <Link href={`/painel/pacientes/novo?pedido=${i.id}`} className={PILL}>
+              <Plus aria-hidden /> Criar ficha
+            </Link>
+          </div>
         )}
       </div>
     </CourierSheet>

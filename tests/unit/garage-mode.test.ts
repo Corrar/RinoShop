@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { itemHref } from "@/components/site/item-href";
 import { isCarServiceNiche, isGarageNiche } from "@/lib/niche-search";
 import { painelCreateActions } from "@/lib/painel-app-mode";
+import { KITS } from "@/lib/trade-kits";
 import { kitCopy, kitShareText } from "@/lib/promo-kit";
 import { digestNumbers, nextStep } from "@/lib/weekly-digest";
 import { looksLikeOrder } from "@/lib/store-verification/checks";
@@ -33,7 +34,7 @@ describe("lava-jato e estética automotiva: ramo no cadastro", () => {
 
 describe("garagem: painel", () => {
   it("Criar começa por Novo veículo só na garagem", () => {
-    expect(painelCreateActions(false, true)[0].href).toBe("/painel/veiculos/novo");
+    expect(painelCreateActions(false, KITS.garage)[0].href).toBe("/painel/veiculos/novo");
     expect(painelCreateActions(false).map((a) => a.href)).not.toContain("/painel/veiculos/novo");
   });
 

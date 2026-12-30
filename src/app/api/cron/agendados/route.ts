@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { purgeCourier } from "@/lib/courier/purge";
 import { queueDueDays } from "@/lib/courier/queue";
 import { purgeMarks } from "@/lib/erased-marks";
+import { queueDueVisits } from "@/lib/pack-reminder";
 import { queueDueReminders } from "@/lib/scheduled-queue";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +33,8 @@ export async function GET(req: Request) {
   const purged = await part("documentos de motoboy", purgeCourier(new Date()));
   const marks = await part("marcas de conta apagada", purgeMarks());
   const orders = await part("pedidos agendados", queueDueReminders());
+  const visits = await part("horários do pacote", queueDueVisits());
   const courierDays = await part("dias de motoboy", queueDueDays());
-  const ok = Boolean(purged && !purged.failed && orders && courierDays && marks !== null);
-  return NextResponse.json({ ok, purged, orders, courierDays, marks }, { status: ok ? 200 : 500, headers: { "Cache-Control": "no-store" } });
+  const ok = Boolean(purged && !purged.failed && orders && visits && courierDays && marks !== null);
+  return NextResponse.json({ ok, purged, orders, visits, courierDays, marks }, { status: ok ? 200 : 500, headers: { "Cache-Control": "no-store" } });
 }

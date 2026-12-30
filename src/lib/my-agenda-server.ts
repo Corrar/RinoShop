@@ -4,10 +4,12 @@ import { servicesText } from "@/components/site/slot/view";
 import { visibleStoreWhere } from "@/lib/billing";
 import { CLASS_FORMAT } from "@/lib/class-format";
 import { openSessions } from "@/lib/courses-server";
+import { packsOf, type Pack } from "@/lib/clients/pack-visits";
 import { db } from "@/lib/db";
 import type { MyAgendaItem } from "@/lib/my-agenda";
+import { NO_SHOW } from "@/lib/order-details";
 import { readOrderItems, tokenMatches } from "@/lib/orders";
-import { BOOKING_DAYS_AHEAD, parseSlot, slotDay } from "@/lib/preferred-slot";
+import { BOOKING_DAYS_AHEAD, parseSlot, slotDay, slotPassed } from "@/lib/preferred-slot";
 import { isScheduled, slotInstant } from "@/lib/scheduled-order";
 import { storeZone } from "@/lib/store-zone";
 import { storeKindOf } from "@/lib/verticals";
@@ -30,12 +32,25 @@ const select = {
   preferredSlot: true,
   slotMinutes: true,
   professionalName: true,
+  storeId: true,
+  clientId: true,
+  cancelledBy: true,
+  cancelReason: true,
+  hiddenAt: true,
   store: { select: { ...storeSelect, offersServices: true, category: { select: { slug: true } } } },
 } satisfies Prisma.OrderSelect;
 type Row = Prisma.OrderGetPayload<{ select: typeof select }>;
 
 /** cancelado e o que a pessoa tirou do histórico não entram */
-const shown = { channel: "APP", hiddenAt: null, status: { not: "CANCELLED" }, preferredSlot: { not: null } } satisfies Prisma.OrderWhereInput;
+const isShown = (o: Row) => o.hiddenAt === null && o.status !== "CANCELLED";
+/** e os que podem ter pacote: as outras consultas continuam depois da falta na primeira e fora do histórico */
+const shown = {
+  channel: "APP",
+  OR: [
+    { hiddenAt: null, status: { not: "CANCELLED" }, preferredSlot: { not: null } },
+    { clientId: { not: null }, OR: [{ status: { not: "CANCELLED" } }, { cancelledBy: "STORE", cancelReason: NO_SHOW }] },
+  ],
+} satisfies Prisma.OrderWhereInput;
 
 /** `store.address` é o da rua; o bairro só entra se ainda não estiver escrito nela */
 function addressOf(s: StoreRow): string {
@@ -52,6 +67,11 @@ function toItem(o: Row, open: ReadonlySet<string>): MyAgendaItem | null {
   const slot = parseSlot(o.preferredSlot);
   const s = o.store;
   if (!slot || isScheduled(o) || storeKindOf({ categorySlug: s.category?.slug, offersServices: s.offersServices }) !== "service") return null;
+  return itemOf(o, slot, open);
+}
+
+function itemOf(o: Row, slot: NonNullable<ReturnType<typeof parseSlot>>, open: ReadonlySet<string>): MyAgendaItem {
+  const s = o.store;
   const items = readOrderItems(o.items);
   return {
     orderId: o.id,
@@ -77,9 +97,26 @@ async function openStores(rows: readonly { store: { id: string } }[]): Promise<R
   const ids = [...new Set(rows.map((r) => r.store.id))];
   return new Set((await db.store.findMany({ where: { AND: [{ id: { in: ids } }, await visibleStoreWhere()] }, select: { id: true } })).map((s) => s.id));
 }
-async function toItems(rows: Row[]): Promise<MyAgendaItem[]> {
-  const open = await openStores(rows);
-  return rows.map((o) => toItem(o, open)).filter((i) => i !== null);
+async function toItems(rows: Row[], now = new Date()): Promise<MyAgendaItem[]> {
+  const [open, packs] = await Promise.all([openStores(rows), packsOf(rows)]);
+  return rows.flatMap((o) => {
+    const pack = packs.get(o.id);
+    const own = isShown(o) ? toItem(o, open) : null;
+    if (own && pack?.own && pack.of) own.pack = { n: pack.own, of: pack.of };
+    return [...(own ? [own] : []), ...(pack ? packItems(o, pack, open, now) : [])];
+  });
+}
+
+/** As consultas que a loja marcou pelo pacote. Só o que é do pedido: nada da ficha (pack-visits.ts) */
+function packItems(o: Row, pack: Pack, open: ReadonlySet<string>, now: Date): MyAgendaItem[] {
+  return pack.visits.flatMap((v) => {
+    const slot = parseSlot(v.slot)!;
+    const tz = storeZone(o.store.state);
+    // tirou o pedido do histórico: o que passou sai junto, o que vem continua marcado na loja
+    if (o.hiddenAt !== null && (v.done || slotPassed(slot, now, tz))) return [];
+    const item = itemOf(o, slot, open);
+    return [{ ...item, visitId: v.id, ...(v.n && pack.of && { pack: { n: v.n, of: pack.of } }), minutes: v.minutes, professional: v.professionalName, status: v.done ? "COMPLETED" : "ACCEPTED", mode: null }];
+  });
 }
 
 /* aula tirada (pela pessoa, pela escola ou porque a matrícula acabou) fica CANCELLED: as outras aconteceram ou vão acontecer */
@@ -135,11 +172,11 @@ async function classItems(rows: Prisma.EnrollmentGetPayload<{ select: typeof cla
 /** Os atendimentos e as aulas desta conta, por vir e passados */
 export async function myAgenda(userId: string, now = new Date()): Promise<MyAgendaItem[]> {
   const [orders, lessons, classes] = await Promise.all([
-    db.order.findMany({ where: { ...shown, userId }, orderBy: { preferredSlot: "desc" }, take: MAX, select }),
+    db.order.findMany({ where: { ...shown, userId }, orderBy: { preferredSlot: { sort: "desc", nulls: "last" } }, take: MAX, select }),
     db.courseLesson.findMany({ where: { status: { not: "CANCELLED" }, enrollment: { userId } }, orderBy: { slot: "desc" }, take: MAX, select: lessonSelect }),
     db.enrollment.findMany({ where: { ...inClass, userId }, orderBy: { createdAt: "desc" }, take: MAX_DEVICE_ORDERS, select: classSelect }),
   ]);
-  return (await Promise.all([toItems(orders), lessonItems(lessons), classItems(classes, now)])).flat();
+  return (await Promise.all([toItems(orders, now), lessonItems(lessons), classItems(classes, now)])).flat();
 }
 
 /**
@@ -166,12 +203,12 @@ export async function deviceLessons(list: readonly { id: string; token: string }
   return (await Promise.all([lessonItems(lessons.filter((l) => theirs(l.enrollment))), classItems(classes.filter(theirs), now)])).flat();
 }
 
-/** Um atendimento, para quem pediu na conta ou tem a chave. `mine`: é da conta de quem está vendo */
-export async function agendaItem(id: string, token: string | null, viewerId: string | null): Promise<{ item: MyAgendaItem; mine: boolean } | null> {
+/** Um atendimento, para quem pediu na conta ou tem a chave. `visitId`: a consulta do pacote dele, em vez da primeira. `mine`: é da conta de quem está vendo */
+export async function agendaItem(id: string, token: string | null, viewerId: string | null, visitId?: string): Promise<{ item: MyAgendaItem; mine: boolean } | null> {
   const o = await db.order.findFirst({ where: { ...shown, id }, select });
   if (!o) return null;
   const mine = viewerId !== null && o.userId === viewerId;
   if (!mine && !(o.userId === null && tokenMatches(o.tokenHash, token))) return null;
-  const [item] = await toItems([o]);
+  const item = (await toItems([o])).find((i) => i.visitId === visitId);
   return item ? { item, mine } : null;
 }

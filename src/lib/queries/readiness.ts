@@ -3,6 +3,8 @@ import { db } from "@/lib/db";
 import { activationMessage, checklistItems, isStalled, itemsMessage, needsProducts, type ReadinessCounts } from "@/lib/store-readiness";
 import { CONTACT_REFS } from "@/lib/constants";
 import { itemProblemCounts } from "@/lib/item-check/server";
+import { clientsReady } from "@/lib/clients/secret";
+import { panelKit, panelStoreSelect } from "@/lib/painel-kit";
 import { siteUrl } from "@/lib/site";
 import { whatsappLink } from "@/lib/utils";
 import { validCouponWhere } from "@/lib/queries/public";
@@ -14,7 +16,7 @@ import { validCouponWhere } from "@/lib/queries/public";
 export async function readinessCounts(storeIds: string[], now = new Date()): Promise<Map<string, ReadinessCounts>> {
   const where = { storeId: { in: storeIds } };
   const byStore = { by: ["storeId"] as ["storeId"], _count: { _all: true } as const };
-  const [registered, products, photos, coupons, kit, qr, vehicles] = await Promise.all([
+  const [registered, products, photos, coupons, kit, qr, vehicles, clients] = await Promise.all([
     db.product.groupBy({ ...byStore, where }),
     db.product.groupBy({ ...byStore, where: { ...where, available: true } }),
     db.product.groupBy({ ...byStore, where: { ...where, available: true, imageUrl: { not: null } } }),
@@ -25,13 +27,15 @@ export async function readinessCounts(storeIds: string[], now = new Date()): Pro
     db.storeEvent.groupBy({ ...byStore, where: { ...where, type: "KIT_SHARE" } }),
     db.storeEvent.groupBy({ ...byStore, where: { ...where, type: "VIEW", source: "QR" } }),
     db.vehicle.groupBy({ ...byStore, where: { ...where, status: { not: "SOLD" } } }),
+    // só quantos: nada da ficha sai daqui
+    db.storeClient.groupBy({ ...byStore, where }),
   ]);
   const index = (rows: { storeId: string; _count: { _all: number } }[]) => new Map(rows.map((r) => [r.storeId, r._count._all]));
-  const [all, p, ph, c, k, q, v] = [registered, products, photos, coupons, kit, qr, vehicles].map(index);
+  const [all, p, ph, c, k, q, v, cl] = [registered, products, photos, coupons, kit, qr, vehicles, clients].map(index);
   return new Map(
     storeIds.map((id) => [
       id,
-      { registered: all.get(id) ?? 0, products: p.get(id) ?? 0, withPhoto: ph.get(id) ?? 0, coupons: c.get(id) ?? 0, vehicles: v.get(id) ?? 0, shared: (k.get(id) ?? 0) + (q.get(id) ?? 0) > 0 },
+      { registered: all.get(id) ?? 0, products: p.get(id) ?? 0, withPhoto: ph.get(id) ?? 0, coupons: c.get(id) ?? 0, vehicles: v.get(id) ?? 0, clients: cl.get(id) ?? 0, shared: (k.get(id) ?? 0) + (q.get(id) ?? 0) > 0 },
     ]),
   );
 }
@@ -59,9 +63,9 @@ export async function activationRows(now = new Date()) {
     where: { status: "ACTIVE", deletedAt: null, isTest: false },
     orderBy: { createdAt: "asc" },
     select: {
+      ...panelStoreSelect,
       id: true,
       slug: true,
-      name: true,
       city: true,
       whatsapp: true,
       createdAt: true,
@@ -70,7 +74,6 @@ export async function activationRows(now = new Date()) {
       description: true,
       openingHours: true,
       catalogOnRequest: true,
-      sellsVehicles: true,
     },
   });
   const ids = stores.map((s) => s.id);
@@ -88,9 +91,11 @@ export async function activationRows(now = new Date()) {
   const lastOf = (list: { storeId: string; _max: { createdAt: Date | null } }[]) => new Map(list.map((r) => [r.storeId, r._max.createdAt]));
   const [quoteOf, contactOf] = [lastOf(quotes), lastOf(contacts)];
   const orderOf = new Map(orders.map((r) => [r.storeId, r]));
+  const clientsOn = clientsReady();
   const rows = stores.map((s) => {
     const count = counts.get(s.id) ?? { products: 0, withPhoto: 0, coupons: 0, shared: false };
-    const checklist = checklistItems(s, count);
+    const kit = panelKit(s, clientsOn);
+    const checklist = checklistItems(s, count, kit);
     const o = orderOf.get(s.id);
     const lastOrderAt = o?._max.createdAt ?? null;
     const itemProblems = problems.get(s.id) ?? 0;
@@ -110,7 +115,7 @@ export async function activationRows(now = new Date()) {
       whatsappHref: whatsappLink(s.whatsapp, activationMessage(s.name, checklist.items, s.sellsVehicles)),
       /** itens que parecem cadastrados do jeito errado, na mesma conta que a loja vê em Produtos */
       itemProblems,
-      itemsHref: itemProblems > 0 ? whatsappLink(s.whatsapp, itemsMessage(s.name, itemProblems, siteUrl())) : null,
+      itemsHref: itemProblems > 0 ? whatsappLink(s.whatsapp, itemsMessage(s.name, itemProblems, siteUrl(), kit.items)) : null,
     };
   });
   // menos completas primeiro (fração, para lojas com e sem "produtos sob consulta"); empate: a mais antiga

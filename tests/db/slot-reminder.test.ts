@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { db } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
 
-const push = vi.hoisted(() => ({ sent: [] as { title: string; body: string; url: string; tag: string }[], code: 0 }));
+const push = vi.hoisted(() => ({ sent: [] as { title: string; body: string; url: string; tag: string }[], to: [] as string[], code: 0 }));
 vi.mock("web-push", () => {
   class WebPushError extends Error {
     body = "";
@@ -12,8 +12,9 @@ vi.mock("web-push", () => {
       super();
     }
   }
-  const sendNotification = async (_s: unknown, body: string) => {
+  const sendNotification = async (s: { endpoint: string }, body: string) => {
     if (push.code) throw new WebPushError(push.code);
+    push.to.push(s.endpoint);
     push.sent.push(JSON.parse(body));
   };
   return { default: { sendNotification, generateVAPIDKeys: () => ({ publicKey: "p", privateKey: "k" }) }, WebPushError };
@@ -33,6 +34,7 @@ const { handleReminder, queueDueReminders, queueReminder } = await import("@/lib
 const { remindCustomerSlot } = await import("@/lib/slot-reminder");
 const { markReturnSent, returnsDue, sendReturnReminders } = await import("@/lib/return-reminder");
 const { notifyOrderStatus } = await import("@/lib/push");
+const { listClients } = await import("@/lib/clients/server");
 const { orderToken } = await import("@/lib/orders");
 
 const TAG = `lembra-${randomUUID().slice(0, 8)}`;
@@ -93,7 +95,7 @@ beforeAll(async () => {
   plain = (await db.product.create({ data: { storeId, name: "Esmalte", price: 1000 }, select: { id: true } })).id;
 });
 beforeEach(() => {
-  push.sent.length = mail.sent.length = 0;
+  push.sent.length = push.to.length = mail.sent.length = 0;
   push.code = 0;
   mail.ok = true;
 });
@@ -106,6 +108,47 @@ afterAll(async () => {
   await db.store.delete({ where: { id: storeId } });
   await db.user.deleteMany({ where: { id: { in: [ownerId, anaId] } } });
   await db.$disconnect();
+});
+
+describe("mudança do pedido em loja de saúde", () => {
+  it("o aviso na tela não diz a loja nem o serviço; nas outras lojas, diz", async () => {
+    const id = await order();
+    await watch(id);
+    await notifyOrderStatus(id);
+    expect(push.sent[0].title).toContain("Studio Exemplo");
+    await db.store.update({ where: { id: storeId }, data: { trade: "nutri" } });
+    try {
+      await notifyOrderStatus(id);
+      expect(push.sent[1]).toMatchObject({ title: "Vitraa", body: "Sua consulta foi confirmada." });
+      expect(JSON.stringify(push.sent[1])).not.toMatch(/Studio|Manicure/);
+    } finally {
+      await db.store.update({ where: { id: storeId }, data: { trade: null } });
+    }
+  });
+});
+
+describe("nutricionista cadastrada em Serviços, com o ramo antigo", () => {
+  it("nem o lembrete do horário nem o Hora de voltar dizem a loja ou o serviço", async () => {
+    const [services, before] = await Promise.all([db.category.findUniqueOrThrow({ where: { slug: "servicos" } }), db.store.findUniqueOrThrow({ where: { id: storeId } })]);
+    await db.store.update({ where: { id: storeId }, data: { categoryId: services.id, serviceKind: "install", name: "Studio Exemplo Nutricionista" } });
+    try {
+      const id = await order();
+      await watch(id);
+      expect(await remindCustomerSlot(id, at("2027-03-11", "15:00"))).toBe(true);
+      const done = await order({ status: "COMPLETED", completedAt: at("2027-03-01", "10:00"), customerPhone: "18990000002" });
+      await watch(done, "b");
+      expect(await sendReturnReminders({ now: at("2027-03-22", "10:00"), storeIds: [storeId] })).toMatchObject({ sent: 1 });
+      expect(push.sent).toHaveLength(2);
+      expect(JSON.stringify(push.sent.map(({ title, body }) => [title, body]))).not.toMatch(/Studio|Manicure/);
+      // e a conversa pronta do WhatsApp não leva o nome do serviço
+      await order({ status: "COMPLETED", completedAt: at("2027-03-01", "10:00"), customerPhone: "18990000001" });
+      const [due] = await returnsDue(storeId, at("2027-03-22", "10:00"));
+      expect(due.service).toBe("Manicure");
+      expect(due.text).toContain("dias do seu atendimento. Quer marcar");
+    } finally {
+      await db.store.update({ where: { id: storeId }, data: { categoryId: before.categoryId, serviceKind: null, name: before.name } });
+    }
+  });
 });
 
 describe("lembretes do horário marcado", () => {
@@ -288,5 +331,127 @@ describe("hora de voltar", () => {
     expect(await listed(plus(21))).toEqual([id]);
     await watch(id, "b");
     expect(await run(plus(34))).toMatchObject({ sent: 0, pruned: 1 });
+  });
+});
+
+describe("hora de voltar de quem tem ficha: vale a data que a profissional marcou", () => {
+  const DONE = at("2027-01-10", "16:00");
+  const run = (now: Date) => sendReturnReminders({ now, storeIds: [storeId] });
+  const day = (d: string) => at(d, "10:41");
+  const listed = async (now: Date) => (await returnsDue(storeId, now)).map((r) => r.orderId);
+  const client = (data: object = {}) =>
+    db.storeClient.create({ data: { id: randomUUID(), storeId, name: "Maria Lima", phone: "18990000000", data: "x", lastSeenOn: "2027-01-10", returnOn: "2027-02-09", ...data } });
+  const done = (clientId: string | null, data: Partial<Prisma.OrderUncheckedCreateInput> = {}, productId = nails) =>
+    order({ status: "COMPLETED", createdAt: at("2027-01-08", "10:00"), completedAt: DONE, preferredSlot: "2027-01-10|15:00", clientId, ...data }, productId);
+  const sheet = (id: string) => db.storeClient.findUniqueOrThrow({ where: { id } });
+  afterEach(async () => {
+    await db.order.deleteMany({ where: { storeId } });
+    await db.storeClient.deleteMany({ where: { storeId } });
+  });
+
+  it("o endereço do aparelho sai em 104 dias, como diz a privacidade, mesmo com um retorno mais longe", async () => {
+    const c = await client({ returnOn: "2027-06-20" });
+    const id = await done(c.id);
+    await watch(id);
+    const after = (days: number) => new Date(DONE.getTime() + days * 86_400_000);
+    expect(await run(after(103))).toMatchObject({ sent: 0, pruned: 0 });
+    expect(await run(after(104))).toMatchObject({ sent: 0, pruned: 1 });
+  });
+
+  it("avisa no dia da ficha, e não no do serviço, com texto que não diz a loja; a ficha anota e ninguém recebe duas vezes", async () => {
+    const c = await client();
+    // a mesma conta, nos dois aparelhos dela
+    const [a, b] = [await done(c.id, { userId: anaId }), await done(c.id, { userId: anaId }, plain)];
+    await watch(a);
+    await watch(b, "b");
+    // 20 dias do serviço: ainda não
+    expect(await run(day("2027-01-31"))).toMatchObject({ sent: 0, pruned: 0 });
+    expect(await run(day("2027-02-09"))).toMatchObject({ sent: 1, failed: 0 });
+    // os dois aparelhos, uma vez cada
+    expect(push.sent).toHaveLength(2);
+    expect(push.sent[0]).toMatchObject({ title: "Hora de voltar?", body: "Já dá para marcar o próximo horário. Toque para escolher.", url: `/loja/${TAG}` });
+    expect((await sheet(c.id)).calledOn).toBe("2027-02-09");
+    expect([(await row(a)).watches, (await row(b)).watches]).toEqual([[], []]);
+    for (const d of ["2027-02-09", "2027-02-10", "2027-02-20"]) expect(await run(day(d))).toMatchObject({ sent: 0 });
+    // nem a Agenda pede para chamar: é a fila de pacientes que cuida
+    expect(await listed(day("2027-02-12"))).toEqual([]);
+  });
+  it("só a conta ou o aparelho da última consulta concluída: quem marcou antes com o nome dela não recebe", async () => {
+    const c = await client();
+    const older = { completedAt: at("2026-12-01", "16:00"), preferredSlot: "2026-12-01|15:00", createdAt: at("2026-11-28", "10:00") };
+    const other = await done(c.id, { ...older, userId: ownerId });
+    await watch(other, "outro");
+    await watch(await done(c.id, { ...older, userId: anaId }), "tablet");
+    await watch(await done(c.id, { userId: anaId }), "celular");
+    // marcou e ainda não veio: não prova de quem é
+    const open = await order({ clientId: c.id, preferredSlot: "2027-01-05|15:00", userId: ownerId });
+    await watch(open, "aberto");
+    expect(await run(day("2027-02-09"))).toMatchObject({ sent: 1 });
+    expect(push.to.map((e) => e.split(`${TAG}-`)[1]).sort()).toEqual(["celular", "tablet"]);
+    expect((await row(other)).returnRemindedAt).toBeNull();
+    expect((await row(open)).watches).toHaveLength(1);
+  });
+  it("a última concluída não ligou o aviso: ninguém recebe, e a pessoa já está na fila no dia", async () => {
+    const c = await client();
+    await watch(await done(c.id, { completedAt: at("2026-12-01", "16:00"), preferredSlot: "2026-12-01|15:00" }), "outro");
+    await done(c.id);
+    expect((await listClients(storeId, { back: "2027-02-09" })).map((x) => x.id)).toEqual([c.id]);
+    expect(await run(day("2027-02-09"))).toMatchObject({ sent: 0, failed: 0 });
+    expect(push.sent).toEqual([]);
+    expect((await sheet(c.id)).calledOn).toBeNull();
+  });
+  it("quem já marcou, já foi chamado, não vai voltar ou está no arquivo não recebe", async () => {
+    const cases: object[] = [{ calledOn: "2027-02-09" }, { returnOn: null }, { archivedAt: new Date() }];
+    for (const data of cases) {
+      const c = await client(data);
+      await watch(await done(c.id), c.id);
+      expect(await run(day("2027-02-10")), JSON.stringify(data)).toMatchObject({ sent: 0 });
+    }
+    const c = await client();
+    await watch(await done(c.id), "marcou");
+    await db.storeVisit.create({ data: { storeId, clientId: c.id, slot: "2027-02-20|10:00", minutes: 30 } });
+    expect(await run(day("2027-02-10"))).toMatchObject({ sent: 0 });
+    expect(push.sent).toEqual([]);
+  });
+  it("não chegou: a ficha não fica como chamada e tenta amanhã; aparelho que cancelou passa para a fila", async () => {
+    const c = await client();
+    const id = await done(c.id);
+    await watch(id);
+    push.code = 503;
+    expect(await run(day("2027-02-09"))).toMatchObject({ sent: 0, failed: 1 });
+    expect((await sheet(c.id)).calledOn).toBeNull();
+    push.code = 410;
+    expect(await run(day("2027-02-10"))).toMatchObject({ sent: 0, removed: 1 });
+    expect((await sheet(c.id)).calledOn).toBeNull();
+    expect((await row(id)).watches).toEqual([]);
+  });
+  it("a conclusão guarda o aparelho de quem tem ficha; sem retorno marcado, a inscrição sai em 14 dias", async () => {
+    const c = await client({ returnOn: null });
+    const id = await done(c.id, {}, plain);
+    await watch(id);
+    await notifyOrderStatus(id);
+    push.sent.length = 0;
+    expect(await run(day("2027-01-20"))).toMatchObject({ pruned: 0 });
+    expect(await run(day("2027-01-25"))).toMatchObject({ sent: 0, pruned: 1 });
+  });
+  it("retorno longe segura a inscrição; 14 dias depois dele, sai", async () => {
+    const c = await client({ returnOn: "2027-03-11" });
+    await watch(await done(c.id, {}, plain));
+    expect(await run(day("2027-02-28"))).toMatchObject({ pruned: 0 });
+    expect(await run(day("2027-03-27"))).toMatchObject({ sent: 0, pruned: 1 });
+  });
+  it("ficha sem avaliação ainda: vale o prazo do serviço, menos para quem a loja já marcou", async () => {
+    const c = await client({ returnOn: null, lastSeenOn: null });
+    const id = await done(c.id);
+    expect(await listed(day("2027-01-31"))).toEqual([id]);
+    await db.storeVisit.create({ data: { storeId, clientId: c.id, slot: "2027-02-05|10:00", minutes: 30 } });
+    expect(await listed(day("2027-01-31"))).toEqual([]);
+  });
+  it("pedido solto de quem tem ficha avaliada não aparece na Agenda: a pessoa já está na fila; o filho com o mesmo número aparece", async () => {
+    await client();
+    const own = await done(null, { customerName: "maria" });
+    expect(await listed(day("2027-02-01"))).toEqual([]);
+    await db.order.update({ where: { id: own }, data: { customerName: "Davi" } });
+    expect(await listed(day("2027-02-01"))).toEqual([own]);
   });
 });

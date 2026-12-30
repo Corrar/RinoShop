@@ -15,6 +15,7 @@ import { courierDeliveries, listCouriers, memberOf } from "@/lib/staff";
 import { printStore } from "@/lib/printer/store";
 import { OpenNotice, openNotice } from "@/components/painel/board-open";
 import { OrderBoard } from "@/components/painel/order-board";
+import { visitWordOf } from "@/lib/visit-word";
 import { DoorCheck } from "@/components/painel/courier/door-check";
 import { CashDesk } from "@/components/painel/courier/cash-desk";
 import { DoorStrip } from "@/components/painel/courier/door-strip";
@@ -23,6 +24,7 @@ import { LeaveButton } from "@/components/equipe/leave-button";
 import { OpenRiderApp } from "@/components/motoboy-app/shell/open-app-link";
 import { AutoPrint } from "@/components/painel/printer/auto-print";
 import { TeamHeader } from "@/components/equipe/team-header";
+import { storeArea } from "@/lib/verticals";
 import { TeamTabs } from "@/components/equipe/team-tabs";
 
 export const metadata: Metadata = { title: "Pedidos" };
@@ -78,7 +80,7 @@ export default async function TeamStorePage(props: PageProps<"/equipe/[slug]">) 
   return (
     <>
       <TeamHeader store={store} subtitle={`${m.name} · Atendente`} />
-      <TeamTabs slug={store.slug} active="pedidos" newCount={orders.filter((o) => o.status === "NEW").length} newQuotes={quotes.newQuotes} enrollments={enrollTab} />
+      <TeamTabs slug={store.slug} active="pedidos" newCount={orders.filter((o) => o.status === "NEW").length} newQuotes={quotes.newQuotes} enrollments={enrollTab} area={storeArea(store)} />
       <AutoPrint slug={store.slug} {...print} team={store.slug} />
       <DoorStrip days={desk} slug={store.slug} className="mb-5" />
       <CashDesk people={cash} className="mb-5" />
@@ -88,6 +90,7 @@ export default async function TeamStorePage(props: PageProps<"/equipe/[slug]">) 
         </div>
       )}
       <OrderBoard
+        visitWord={visitWordOf({ ...store, categorySlug: store.category.slug })[0]}
         team={store.slug}
         slug={store.slug}
         initial={orders}

@@ -1046,6 +1046,7 @@ html:has([data-abas="sempre"]) {
     overflow: visible !important;
     transform: none !important;
     animation: none !important;
+    background: none !important; /* a cor da tela pintaria o resto da folha */
   }
   /* 72mm é a largura útil da bobina de 80 mm; na de 58 mm, ocupa o que tiver */
   .print-area {

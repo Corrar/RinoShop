@@ -20,9 +20,10 @@ type Pickable = Parameters<typeof shownPrice>[0] & {
   topRank: number | null;
   requiresPrescription: boolean;
   course?: unknown;
+  monthly?: unknown;
 };
 
-type Priced = Parameters<typeof shownPrice>[0] & Pick<DealLine, "section" | "measure"> & { id: string };
+type Priced = Parameters<typeof shownPrice>[0] & Pick<DealLine, "section" | "measure" | "monthly"> & { id: string };
 
 /** O que a pessoa paga por 1, pelo preço mostrado (com tamanho obrigatório, o menor) */
 export function priceNow(p: Parameters<typeof shownPrice>[0]): number {
@@ -37,7 +38,7 @@ export function priceNow(p: Parameters<typeof shownPrice>[0]): number {
 export function pickPrice(hint: Pick<DealHint, "deal" | "gift">, p: Priced, lines: readonly DealLine[]): number {
   const price = priceNow(p);
   if (hint.gift <= 0) return price;
-  const line = { productId: p.id, qty: 1, lineTotal: price, section: p.section, priceType: p.priceType, measure: p.measure };
+  const line = { productId: p.id, qty: 1, lineTotal: price, section: p.section, priceType: p.priceType, measure: p.measure, monthly: p.monthly };
   return price - Math.max(0, dealSaves(hint.deal, [...lines, line]) - dealSaves(hint.deal, lines));
 }
 
@@ -60,7 +61,7 @@ export function dealPicks<P extends Pickable>(hint: DealHint, products: readonly
     const price = priceNow(p);
     if (!p.available || p.offHours || p.course || p.requiresPrescription || p.priceType === "QUOTE" || price <= 0) return [];
     if ((p.stock !== null && have >= p.stock) || (p.leadTimeDays ?? 0) > lead || (o.kind === "service" && have > 0)) return [];
-    const item = { productId: p.id, section: p.section, priceType: p.priceType, measure: p.measure };
+    const item = { productId: p.id, section: p.section, priceType: p.priceType, measure: p.measure, monthly: p.monthly };
     if (gift > 0) {
       if (!inGift(deal, item) || giftOff(deal, price) <= 0) return [];
     } else if (deal.discountType === "BUY" && missing > 0) {
@@ -68,7 +69,7 @@ export function dealPicks<P extends Pickable>(hint: DealHint, products: readonly
       if (!inDeal(deal, item)) return [];
     } else if (deal.discountType === "TIERS" && !inDeal(deal, item)) return [];
     else if (missing > 0) {
-      const line: DealLine = { productId: p.id, qty: missing, lineTotal: price * missing, section: p.section, priceType: p.priceType, measure: p.measure };
+      const line: DealLine = { productId: p.id, qty: missing, lineTotal: price * missing, section: p.section, priceType: p.priceType, measure: p.measure, monthly: p.monthly };
       // em conjunto com preço, o item barato demais completaria a quantidade sem baixar nada
       if (!inDeal(deal, line) || dealSaves({ ...deal, minTotal: 0 }, [...lines, line], 1) <= 0) return [];
     }

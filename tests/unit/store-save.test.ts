@@ -36,6 +36,7 @@ const OLD_FORM = {
   offersServices: false,
   catalogOnRequest: false,
   sellsVehicles: false,
+  trade: null,
   serviceKind: "other",
   serviceAgenda: {},
   booking: { mode: "PERIOD" },
@@ -123,8 +124,8 @@ describe("o que mudou na tela desde o último salvar", () => {
 
   it("sabe quais campos a tela não está mostrando", () => {
     const h = (s: Partial<Parameters<typeof hiddenFields>[0]>) => hiddenFields({ delivery: true, service: false, timeBooking: false, gps: true, ...s }).sort();
-    expect(h({})).toEqual(["agenda", "booking", "serviceKind"]);
-    expect(h({ delivery: false, gps: false })).toEqual(["agenda", "booking", "fee", "gps", "serviceKind", "tMax", "tMin", "zones", "zonesOnly"]);
+    expect(h({})).toEqual(["agenda", "booking", "serviceKind", "trade"]);
+    expect(h({ delivery: false, gps: false })).toEqual(["agenda", "booking", "fee", "gps", "serviceKind", "tMax", "tMin", "trade", "zones", "zonesOnly"]);
     // horário marcado esconde a agenda por período
     expect(h({ service: true })).toEqual(["scheduled"]);
     expect(h({ service: true, timeBooking: true })).toEqual(["agenda", "scheduled"]);

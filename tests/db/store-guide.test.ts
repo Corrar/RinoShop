@@ -15,6 +15,8 @@ import { addGuideItems, turnOnGuideService } from "@/app/painel/assistente/actio
 import { chargeMode } from "@/lib/charge-mode";
 import { loadItemChecks } from "@/lib/item-check/server";
 import type { ItemAsk, ItemFix } from "@/lib/item-check/types";
+import { readMonthly } from "@/lib/monthly";
+import { guideStoreOf } from "@/lib/store-guide/store";
 import type { GuidePick, GuideSave } from "@/lib/store-guide/types";
 
 let storeId = "";
@@ -36,7 +38,7 @@ const send = (picks: GuidePick[], asService: GuideSave["asService"] = null) => a
 const choices = (options: unknown) => (options as { name: string; role?: string; max: number; choices: { name: string; price: number }[] }[]).map((g) => [g.role ?? g.name, g.choices.map((c) => [c.name, c.price])]);
 
 beforeAll(async () => {
-  for (const c of await db.category.findMany({ where: { slug: { in: ["beleza", "acai-e-doces", "presentes", "casa-e-construcao", "farmacias"] } }, select: { id: true, slug: true } })) cats[c.slug] = c.id;
+  for (const c of await db.category.findMany({ where: { slug: { in: ["beleza", "acai-e-doces", "presentes", "casa-e-construcao", "farmacias", "saude"] } }, select: { id: true, slug: true } })) cats[c.slug] = c.id;
   ownerId = (await db.user.create({ data: { name: "Assistente Vitest", email: `assistente-${randomUUID()}@teste.local`, passwordHash: "x", role: "MERCHANT" } })).id;
   const make = async () => (await db.store.create({ data: { slug: `assistente-vitest-${randomUUID().slice(0, 8)}`, ownerId, categoryId: cats.beleza, name: "Assistente Vitest" } })).id;
   storeId = await make();
@@ -172,9 +174,18 @@ describe("addGuideItems", () => {
 
   it("loja que já atende como serviço fica com o ramo dela, e a duração entra", async () => {
     await as("beleza", { serviceKind: "beauty" });
-    expect((await send([priced("Corte", "40", { minutes: 30, leadDays: 3 })], "photo")).ok).toBe(true);
+    expect((await send([priced("Corte", "40", { minutes: 30, leadDays: 3, returnDays: 30 })], "photo")).ok).toBe(true);
     expect(await flags()).toEqual({ offersServices: false, serviceKind: "beauty" });
-    expect((await rows())[0]).toMatchObject({ name: "Corte", durationMin: 30, leadTimeDays: null, section: "Catálogo" });
+    expect((await rows())[0]).toMatchObject({ name: "Corte", durationMin: 30, leadTimeDays: null, returnDays: 30, section: "Catálogo" });
+  });
+
+  it("por mês grava o preço fechado de cada duração; item comum não vira por mês", async () => {
+    await as("beleza", { serviceKind: "health" });
+    const months: ItemFix = { mode: "qty", packs: [{ units: 1, name: "1 mês", price: 25000 }, { units: 3, name: "3 meses", price: 60000 }] };
+    expect((await send([pick("Acompanhamento", months, { monthly: { visits: 1 } }), priced("Consulta", "200")])).ok).toBe(true);
+    const [plan, single] = await rows();
+    expect([plan.monthly, single.monthly]).toEqual([{ visits: 1 }, null]);
+    expect(readMonthly({ price: plan.price, options: plan.options, monthly: plan.monthly })).toMatchObject({ prices: { 1: 25000, 3: 60000 }, visits: 1 });
   });
 
   it("falta resposta: diz o campo de cada item, e nada é gravado", async () => {
@@ -231,5 +242,28 @@ describe("turnOnGuideService", () => {
     await as("beleza", { serviceKind: "beauty" });
     expect(await turnOnGuideService("other")).toEqual({ ok: true });
     expect(await flags()).toEqual({ offersServices: false, serviceKind: "beauty" });
+  });
+});
+
+describe("a profissão vai junto, e o nome da loja não", () => {
+  const set = (data: { name?: string; trade?: string | null; categoryOther?: string | null }) => db.store.updateMany({ where: { id: { in: [storeId, otherId] } }, data });
+  it("lida do cadastro, a mesma que a tela usa", async () => {
+    await db.store.updateMany({ where: { id: { in: [storeId, otherId] } }, data: { categoryId: cats.beleza, offersServices: true, serviceKind: "beauty" } });
+    await set({ name: "Ateliê Lua Manicure", trade: null });
+    const store = await guideStoreOf(ownerId);
+    expect(store?.pack).toBe("unhas");
+    expect(JSON.stringify(store)).not.toContain("Lua");
+    await set({ name: "Assistente Vitest" });
+    expect((await guideStoreOf(ownerId))?.pack).toBeNull();
+    // salão não tem paciente
+    expect(await guideStoreOf(ownerId)).toMatchObject({ discreet: false, clients: false });
+  });
+  it("loja de saúde é discreta, tem Pacientes e o jeito de cobrar por mês da tela dela", async () => {
+    const where = { id: { in: [storeId, otherId] } };
+    await db.store.updateMany({ where, data: { categoryId: cats.saude, offersServices: true, serviceKind: "health", trade: "nutri" } });
+    const store = await guideStoreOf(ownerId);
+    expect(store).toMatchObject({ discreet: true, clients: true, health: true });
+    expect(store?.month).toEqual({ course: false, monthly: true });
+    await db.store.updateMany({ where, data: { trade: null } });
   });
 });

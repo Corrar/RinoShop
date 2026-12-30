@@ -1,6 +1,7 @@
 /** Listas prontas da loja vazia: o que cada ramo vê e o que é gravado com os preços conferidos. */
 import { describe, expect, it } from "vitest";
-import { collectReady, slotKey, type ExtraRow } from "@/app/painel/produtos/ready-input";
+import { READY_ITEMS_MAX, collectReady, pickAll, slotKey, type ExtraRow } from "@/app/painel/produtos/ready-input";
+import { buildMonthly } from "@/lib/monthly";
 import { parseOptionGroups, resolveOptions, unitPrice } from "@/lib/cart";
 import { chargeMode, readMeasure, readPacks } from "@/lib/charge-mode";
 import { centsToInput } from "@/lib/format";
@@ -10,6 +11,7 @@ import { readyMenus, readyProduct, worksFirst, type ReadyProduct, type ReadyStor
 import { startQuestions } from "@/lib/quote-questions";
 import { SERVICE_KINDS } from "@/lib/service-kinds";
 import { cleanDuration } from "@/lib/service-questions";
+import { PACKS } from "@/lib/trade-packs";
 
 const CATEGORIES = ["restaurantes", "lanches", "pizzarias", "acai-e-doces", "padarias", "mercados", "farmacias", "moda", "calcados", "beleza", "saude", "pet", "casa-e-construcao", "eletronicos", "automotivo", "servicos", "agro", "presentes", "outros"];
 const build = (s: ReadyStore, menu: "services" | "items", id: string, prices: unknown) => {
@@ -127,18 +129,82 @@ describe("modelos prontos com o jeito de cobrar", () => {
           seen++;
           if (r.mode !== "quote") expect(r.slots.length, r.name).toBeGreaterThan(0);
           if (r.slots.length > 1) expect(r.slots.every((x) => x.label), r.name).toBe(true);
-          const p = build(s, menu.key, r.id, r.slots.map((x) => x.example));
+          const p = build(s, menu.key, r.id, r.slots.map((x) => x.example ?? 10_000));
           expect(p.name.length).toBeLessThanOrEqual(80);
           expect(p.section.length).toBeLessThanOrEqual(40);
           expect(chargeMode(p), r.name).toBe(r.mode);
           expect(optionPriceError(p.options), r.name).toBeNull();
           expect(parseOptionGroups(JSON.parse(JSON.stringify(p.options))), r.name).toEqual(p.options);
           if (p.durationMin != null) expect(cleanDuration(p.durationMin)).toBe(p.durationMin);
-          if (r.mode !== "quote") expect(p.price, r.name).toBe(Math.min(...r.slots.map((x) => x.example)));
+          if (r.mode !== "quote") expect(p.price, r.name).toBe(Math.min(...r.slots.map((x) => x.example ?? 10_000)));
         }
       }
     }
     expect(seen).toBeGreaterThan(100);
+  });
+});
+
+describe("lista pronta da profissão", () => {
+  const nutri: ReadyStore = { categorySlug: "saude", serviceKind: "health", trade: "nutri", name: "Nutri do Teste" };
+
+  it("nutricionista: o retorno e a descrição da consulta vão junto", () => {
+    const row = readyMenus(nutri).services!.rows.find((r) => r.name === "Consulta nutricional")!;
+    expect(row).toMatchObject({ minutes: 60, back: 30 });
+    const p = build(nutri, "services", row.id, [18_000]);
+    expect(p).toMatchObject({ price: 18_000, durationMin: 60, returnDays: 30, description: PACKS.nutri.services.find((s) => s.name === row.name)!.description });
+  });
+
+  it("nutricionista: “Acompanhamento” por mês, desmarcado e sem preço inventado", () => {
+    const menu = readyMenus(nutri).services!;
+    const row = menu.rows.at(-1)!;
+    expect(row).toMatchObject({ name: "Acompanhamento", mode: "qty", minutes: 60, how: "preço fechado por mês", slots: [{ label: "1 mês", example: null }, { label: "3 meses", example: null }] });
+    expect(menu.picked).not.toContain(row.id);
+    const built = buildMonthly({ prices: { 1: 25_000, 3: 60_000 }, visits: null, rest: [] })!;
+    expect(build(nutri, "services", row.id, [25_000, 60_000])).toMatchObject({ section: "Consultas", priceType: "FIXED", ...built });
+    // só 3 meses: a outra fica de fora
+    expect(build(nutri, "services", row.id, [null, 60_000]).options[0].choices.map((c) => c.name)).toEqual(["3 meses"]);
+    for (const bad of [[], [null, null], [25_000], [0, 60_000]]) expect(readyProduct(nutri, "services", row.id, bad), JSON.stringify(bad)).toBe("price");
+    // em outra profissão, e em item que não é por mês, nada muda
+    expect(readyMenus({ ...nutri, trade: "psico" }).services!.rows.some((r) => r.slots.some((s) => s.example === null))).toBe(false);
+    expect(readyProduct(nutri, "services", "retorno", [null])).toBe("price");
+  });
+  it("a tela manda só as durações com preço, e pede uma quando faltam todas", () => {
+    const menus = [readyMenus(nutri).services!];
+    const send = (prices: Record<string, string>) => collectReady(menus, new Set(["services/acompanhamento"]), prices, []);
+    expect(send({ "services/acompanhamento/1": "600" })).toEqual({ input: { items: [{ menu: "services", id: "acompanhamento", prices: [null, 60_000] }], extra: [] } });
+    expect(send({})).toEqual({ error: "Coloque o preço de Acompanhamento, 1 mês.", field: "services/acompanhamento/0" });
+    expect(send({ "services/acompanhamento/0": "250", "services/acompanhamento/1": "abc" })).toMatchObject({ field: "services/acompanhamento/1" });
+  });
+
+  it("produto comum não ganha retorno nem descrição", () => {
+    const p = build({ categorySlug: "acai-e-doces" }, "items", "mesa-de-festa", []);
+    expect("returnDays" in p || "description" in p).toBe(false);
+    expect(readyMenus({ categorySlug: "acai-e-doces" }).items!.rows.every((r) => r.back === null)).toBe(true);
+  });
+
+  it("sob orçamento sem pergunta própria usa as da profissão", () => {
+    const adv: ReadyStore = { categorySlug: "servicos", name: "Advogada do Teste", serviceKind: "project" };
+    for (const r of readyMenus(adv).services!.rows) {
+      expect(r.mode, r.name).toBe("quote");
+      expect(build(adv, "services", r.id, []).questions!.length, r.name).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("marcar todos", () => {
+  const menu = readyMenus({ categorySlug: "beleza", name: "Barbearia" }).services!;
+  it("marca a lista inteira e, de novo, desmarca só ela", () => {
+    const all = pickAll(menu, new Set(["items/outro", "services/barba"]));
+    expect(all.size).toBe(menu.rows.length + 1);
+    expect([...pickAll(menu, all)]).toEqual(["items/outro"]);
+  });
+  it("a maior lista cabe no envio, com as duas abas marcadas", () => {
+    for (const categorySlug of CATEGORIES)
+      for (const k of SERVICE_KINDS) {
+        const m = readyMenus({ categorySlug, serviceKind: k.id, offersServices: true });
+        expect((m.services?.rows.length ?? 0) + (m.items?.rows.length ?? 0), categorySlug).toBeLessThanOrEqual(READY_ITEMS_MAX);
+      }
+    for (const pack of Object.values(PACKS)) expect(pack.services.length, pack.id).toBeLessThanOrEqual(READY_ITEMS_MAX);
   });
 });
 
@@ -155,7 +221,7 @@ describe("começo por trabalhos", () => {
 describe("collectReady: o que a tela manda", () => {
   const m = readyMenus({ categorySlug: "pet" });
   const menus = [m.items!, m.services!];
-  const prices = Object.fromEntries(menus.flatMap((x) => x.rows.flatMap((r) => r.slots.map((s, i) => [slotKey(x.key, r.id, i), centsToInput(s.example)]))));
+  const prices = Object.fromEntries(menus.flatMap((x) => x.rows.flatMap((r) => r.slots.map((s, i) => [slotKey(x.key, r.id, i), centsToInput(s.example!)]))));
   const read = (picked: string[], more: Record<string, string> = {}, extras: ExtraRow[] = []) => collectReady(menus, new Set(picked), { ...prices, ...more }, extras);
 
   it("junta as duas abas, com o que a pessoa digitou", () => {

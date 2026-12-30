@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, refresh: () => {}, back: () => {} }) }));
 
 import { AnswerView } from "@/components/painel/guide/answer";
-import { commonTopics, groupTopics, searchTopics, topicsOf } from "@/components/painel/guide/guide-topics";
+import { areaOf, commonTopics, groupTopics, onScreen, searchTopics, topicsOf } from "@/components/painel/guide/guide-topics";
 import { AllTopics, CommonTopics, TopicRows } from "@/components/painel/guide/topics";
 import { SERVICE_KINDS, cleanServiceKind } from "@/lib/service-kinds";
 import { GUIDE_TOPICS, topicById } from "@/lib/store-guide/topics";
@@ -60,6 +60,22 @@ describe("dúvidas comuns", () => {
   });
 });
 
+describe("o nome da área de itens é o do menu da loja", () => {
+  const all = (trade: Parameters<typeof topicsOf>[0], o: object = {}) => topicsOf(trade, place(o)).map((t) => `${t.answer} ${t.label}`).join(" ").replaceAll("“Produtos sob consulta”", "");
+  it("cada ramo lê o seu, e o nome da opção continua inteiro", () => {
+    expect(["food", "sweets", "fashion", "retail", "health", "beauty"].map((t) => areaOf(t as never))).toEqual(["Cardápio", "Cardápio", "Peças", "Produtos", "Serviços", "Serviços"]);
+    for (const [trade, area] of [["food", "Cardápio"], ["fashion", "Peças"], ["health", "Serviços"]] as const) {
+      expect(all(trade), trade).toContain(`Abrir ${area}`);
+      expect(all(trade), trade).not.toContain("Produtos");
+    }
+    expect(all("health", { service: true })).toContain("Vá em Serviços e toque em “Novo serviço”");
+    expect(onScreen("Ligue “Produtos sob consulta” em Minha loja. Depois abra Produtos.", "Serviços")).toBe("Ligue “Produtos sob consulta” em Minha loja. Depois abra Serviços.");
+    // loja de produtos: os mesmos textos, só sem falar em cardápio
+    const said = (t: { answer: string; question: string }) => `${t.question} ${t.answer}`;
+    for (const t of topicsOf("retail", place())) if (!/cardápio/.test(said(topicById(t.id)!))) expect(t).toEqual(topicById(t.id));
+  });
+});
+
 describe("a resposta", () => {
   const show = (reply: object = {}, more: object = {}) =>
     renderToStaticMarkup(createElement(AnswerView, { answered: { question: "a foto não vai de jeito nenhum", from: "tell", reply: { answer: "A foto pode estar grande. Tente outra.", topics: ["foto-nao-vai", "foto-ajustar"], support: false, source: "ai", ...reply }, ...(more as { answered?: object }).answered }, more: "", changes: false, plan: false, support: "https://exemplo.test/ajuda", waiting: false, problem: null, onMore: none, onSend: none, onBack: none, onPlan: none, onCancel: none, onRetry: none, ...Object.fromEntries(Object.entries(more).filter(([k]) => k !== "answered")) }));
@@ -82,6 +98,12 @@ describe("a resposta", () => {
     expect(show(combo)).toMatch(/href="\/painel\/produtos"[^>]*>Abrir Produtos/);
     // um passo por linha
     expect(combo.answer.split("\n").map((l) => l.slice(0, 2))).toEqual(["1.", "2.", "3."]);
+  });
+  it("a resposta e o botão também dizem o nome do menu", () => {
+    const t = text(show({ answer: topicById("cadastrar-item")!.answer, topics: ["apagar-item", "cadastrar-item"] }, { area: "Serviços" }));
+    expect(t).toContain("Vá em Serviços");
+    expect(t).toContain("Abrir Serviços");
+    expect(t).not.toContain("Produtos");
   });
   it("problema: o suporte aparece junto, em outra aba", () => {
     expect(show({ support: true })).toMatch(/href="https:\/\/exemplo\.test\/ajuda" target="_blank" rel="noopener noreferrer"[^>]*>[\s\S]*Falar com o suporte/);

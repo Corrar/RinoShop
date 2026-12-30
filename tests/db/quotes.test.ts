@@ -132,6 +132,7 @@ describe("criar", () => {
       await newStore("saude", o.id, {}, "saude"),
       await newStore("farmacia", o.id, { offersServices: true }, "farmacias"),
       await newStore("ramo-saude", o.id, { serviceKind: "health" }),
+      await newStore("nutri", o.id, { name: "Lívia Exemplo Nutricionista", serviceKind: "install" }),
       await newStore("analise", o.id, { status: "PENDING" }),
       await newStore("pausada", o.id, { acceptingOrders: false }),
     ];
@@ -464,6 +465,22 @@ describe("avisos", () => {
     await N.notifyQuoteDecision(r.id);
     expect(mail.sent).toHaveLength(1);
     expect(mail.sent[0].subject).toMatch(/aceit/i);
+  });
+  it("nutricionista cadastrada em Serviços: o aviso não diz quem pediu nem o quê", async () => {
+    const r = await Q.createQuote(input(store.id, { text: "tenho diabetes" }), [], null, who());
+    await db.store.update({ where: { id: store.id }, data: { trade: "nutri" } });
+    await db.pushSubscription.create({ data: { userId: owner.id, endpoint: `https://fcm.googleapis.com/fcm/send/${TAG}-dona`, p256dh: "k", auth: "a" } });
+    try {
+      await N.notifyNewQuote(r.id);
+      await db.pushSubscription.deleteMany({ where: { userId: owner.id } });
+      await N.notifyNewQuote(r.id);
+      expect(sent.map((x) => [x.data.title, x.data.body])).toEqual([["Pedido de orçamento", "Toque para ver e responder."]]);
+      expect(mail.sent).toHaveLength(1);
+      expect(mail.sent[0].text + mail.sent[0].html).not.toMatch(/Ana|Lima|diabetes/);
+    } finally {
+      await db.pushSubscription.deleteMany({ where: { userId: owner.id } });
+      await db.store.update({ where: { id: store.id }, data: { trade: null } });
+    }
   });
   it("sem resposta desde ontem: lembra a loja uma vez só", async () => {
     const o = await newUser("dono-lembra", "MERCHANT");

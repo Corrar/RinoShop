@@ -10,7 +10,7 @@ import type { GuideAnswer, GuideStore } from "./types";
    ========================================================================== */
 
 export type Place = TopicPlace;
-export const placeOf = (s: Pick<GuideStore, "service" | "sellsVehicles" | "trade">): Place => ({ service: s.service, vehicles: s.sellsVehicles, food: s.trade === "food" || s.trade === "sweets", fashion: s.trade === "fashion" });
+export const placeOf = (s: Pick<GuideStore, "service" | "sellsVehicles" | "trade" | "clients" | "month">): Place => ({ clients: s.clients, month: s.month, service: s.service, vehicles: s.sellsVehicles, food: s.trade === "food" || s.trade === "sweets", fashion: s.trade === "fashion" });
 
 /* ------------------------------ palavras ------------------------------ */
 
@@ -49,12 +49,24 @@ function near(a: string, b: string): boolean {
 
 /* ------------------------------ o assunto ------------------------------ */
 
-const phrases = new Map<string, string[][]>();
-const phrasesOf = (t: GuideTopic) => phrases.get(t.id) ?? phrases.set(t.id, t.words.map(roots).filter((p) => p.length > 0)).get(t.id)!;
+const phrases = new WeakMap<GuideTopic, string[][]>();
+const phrasesOf = (t: GuideTopic) => phrases.get(t) ?? phrases.set(t, t.words.map(roots).filter((p) => p.length > 0)).get(t)!;
 const weigh = (p: readonly string[]) => p.reduce((sum, w) => sum + (LINK.has(w) ? 0.5 : 1), 0);
 
+/** "o produto não aparece": quase sempre é a loja. Quando a frase cita outro lugar ("na agenda", "na comanda"), vale o assunto dele */
+const HIDDEN = "loja-nao-aparece";
+/** as palavras que a própria frase já tem: não dizem outro lugar */
+const HIDDEN_WORDS = new Set(roots("servico produto item consulta aparece sumiu loja nao"));
+/** O lugar de onde sumiu: o que vem logo depois ("não aparece na agenda", "sumiu da promoção", "não aparecem para importar") ou no começo ("na agenda os serviços..."). "Mudei o horário e o produto sumiu" só conta o que ela fez antes */
+const GONE_FROM = /\b(?:nao aparec\w+|sumi(?:u|ram)) (?:(?:mais|la|ali|direito|ainda|hoje|nem|so) )*((?:n[oa]s?|d[oa]s?|em|com|sem|para importar|pra importar)\b.*?)(?= (?:depois|desde|quando|porque|pq|e|mas|ja)\b|[,.;!?\n]|$)/;
+const GONE_IN = /^(?:(?:oi|ola|e|mas|la|aqui) )*((?:n[oa]s?|em) [^,.;]*?)(?=,| (?:os?|as?|meus?|minhas?) )/;
+/** "a foto do produto sumiu": quem sumiu foi a foto */
+const GONE_PART = /\b([a-z]{3,}) d[oa]s? (?:meus? |minhas? )?(?:servicos?|produtos?|item|itens|consultas?) (?:nao aparec|sumi)/;
+const goneFrom = (t: string) => (/\bn[oa] (?:minha )?loja\b/.test(t) ? "" : [GONE_FROM, GONE_IN, GONE_PART].map((re) => re.exec(t)?.[1] ?? "").join(" "));
 /** O que ela pergunta com palavra que toda história também tem ("vendi", "cobram", "pedir"): a frase inteira diz o assunto */
 const PLAIN_ASK: readonly [RegExp, string][] = [
+  [/\b(?:como|onde|nao consigo|nao consegui)\b.*\bcri(?:ar|o) (?:(?:um|uma|o|a|os|as|meus?|minhas?|mais) )*(?:servicos?|produtos?|item|itens)\b/, "cadastrar-item"],
+  [/\b(?:servicos?|produtos?|item|itens|consultas?) (?:nao aparec\w+|sumi(?:u|ram))\b/, HIDDEN],
   [/\bvoces? cobram?\b|\b(?:tem|paga|pago|cobra) mensalidade[ ?]*$|\bvoces? (?:ficam?|descontam?|tiram?) .*\b(?:mes|vendas?|pedidos?|porcento|porcentagem|taxa|comissao)\b|\bquanto (?:custa|e|paga\w*|pago) .*\b(?:app|aplicativo|vitraa|plano|mensalidade d[eo]|assinatura)\b|\b(?:vitraa|app|aplicativo) (?:custa|cobra|e (?:de graca|gratis|pago))\b|\bmeu plano\b|^(?:isso |o app |aqui )?(?:e|=) (?:de graca|gratis|pago)\b(?: (?:isso|aqui|o app|mesmo))?[ ?]*$|\b(?:preciso|tenho que|vou ter que) pagar (?:alguma coisa|algo|nada|por isso)\b/, "quanto-custa"],
   [/^(?!.*\b(?:funcionari\w+|equipe|atendente|entregador|wi ?-?fi)\b).*\b(?:minha|a|da|de|nova|outra|esqueci|perdi) senha\b/, "senha-e-email"],
   [/\bquanto (?:que )?(?:eu )?(?:ja )?(?:vendi|ganhei|faturei|fiz|deu)\b|\b(?:ver|vejo|olh(?:o|ar)|acompanh(?:o|ar)|saber) (?:as |minhas |quantas |o total d[ae]s? )*vendas\b|\bo que (?:eu )?mais (?:vendo|vendi|vende|sai)\b|\b(?:qual|quais)\b.*\bmais (?:vendid\w+|pedid\w+|sai|saem)\b/, "ver-vendas"],
@@ -83,7 +95,10 @@ export function rankTopics(text: string, place: Place): Match[] {
   const known = new Set(topics.flatMap((t) => phrasesOf(t).flat()));
   // palavra que já é de algum assunto não é erro de digitação de outra ("cartaz" e "cartão")
   const said = new Set(roots(text.slice(0, 1200)).flatMap((w) => (known.has(w) ? [w] : [...known].filter((k) => near(w, k)))));
-  const named = plainAsk(plain(text), place);
+  const ask = plainAsk(plain(text), place);
+  const from = new Set(ask === HIDDEN ? roots(goneFrom(plain(text))).flatMap((w) => (known.has(w) ? [w] : [...known].filter((k) => near(w, k)))) : []);
+  const elsewhere = from.size > 0 && topics.some((t) => t.id !== HIDDEN && phrasesOf(t).some((p) => p.every((w) => said.has(w)) && p.some((w) => from.has(w) && !HIDDEN_WORDS.has(w) && !LINK.has(w))));
+  const named = elsewhere ? undefined : ask;
   return topics
     .flatMap((topic): Match[] => {
       if (topic.id === named) return [{ topic, score: 4, used: said }];
@@ -136,7 +151,7 @@ const HUMAN = new RegExp(
   ].join("|"),
 );
 /** o que o assistente não tem como responder: parecer com um assunto só engana */
-const UNKNOWN = /\bquanto (?:que )?(?:eu )?(?:recebi|tenho (?:a|para|pra) receber|vou receber)\b|\b(?:verificad[oa]|avaliac\w+|estrelas?|imposto|contador|nota fiscal|cnpj|gorjeta|garcom)\b|\bpedido minimo\b|\bobservac\w+\b|\bpag\w+ (?:um |o )?(?:sinal|adiantado|antes)\b|\bendereco do pedido\b|\b(?:letra|impressora|impresora|comanda|etiqueta)\b.*\b(?:tort[oa]|pequen[oa]|apagad[oa]|cortad[oa]|clar[oa])\b|\bnao (?:veio|apareceu|aparece|compareceu)\b.*\braiva\b|\bcliente\b.*\bnao (?:veio|apareceu|compareceu)\b|\b(?:marc\w+|agend\w+) e nao (?:aparec\w+|vem|veio|vai)\b|\bvoces? (?:entregam?|faz(?:em)? entregas?|tem (?:motoboy|entregador))\b|\b(?:preciso de|falta|sem) (?:um )?(?:entregador|motoboy)\b|\bqu(?:e|al) (?:e )?(?:o )?preco d[oa]s? (?!meus?|minhas?)[a-z]+ hoje\b/;
+const UNKNOWN = /\bquanto (?:que )?(?:eu )?(?:recebi|tenho (?:a|para|pra) receber|vou receber)\b|\b(?:verificad[oa]|avaliac\w+(?! (?:fisica|nutricional|d[aeo]s? (?:(?:meus?|minhas?|uma?) )?pacientes?))|estrelas?|imposto|contador|nota fiscal|cnpj|gorjeta|garcom)\b|\bpedido minimo\b|\bobservac\w+\b|\bpag\w+ (?:um |o )?(?:sinal|adiantado|antes)\b|\bendereco do pedido\b|\b(?:letra|impressora|impresora|comanda|etiqueta)\b.*\b(?:tort[oa]|pequen[oa]|apagad[oa]|cortad[oa]|clar[oa])\b|\bnao (?:veio|apareceu|aparece|compareceu)\b.*\braiva\b|\bcliente\b.*\bnao (?:veio|apareceu|compareceu)\b|\b(?:marc\w+|agend\w+) e nao (?:aparec\w+|vem|veio|vai)\b|\bvoces? (?:entregam?|faz(?:em)? entregas?|tem (?:motoboy|entregador))\b|\b(?:preciso de|falta|sem) (?:um )?(?:entregador|motoboy)\b|\bqu(?:e|al) (?:e )?(?:o )?preco d[oa]s? (?!meus?|minhas?)[a-z]+ hoje\b/;
 /** fala do painel sem perguntar nem vender: "não quero entregar longe", "mudei o número", "o cliente quer trocar" */
 const ABOUT = new RegExp(String.raw`^${HELLO}(?:(?:eu )?(?:nao quero|mudei|troquei|cancelei|apaguei|exclui|perdi|quero que|queria que)\b|(?:o |a |os |as |um |uma |meu |minha )?(?:clientes? (?:quer\w*|fal\w+|disse|diz|pediu|pede|pagou|reclam\w+|deu|nao|acha\w*|esta|pergunt\w+|marc\w+)|pedidos?|impress?ora|letra|foto)\b)`);
 /** pedido de ajuda sem pergunta: "quero mudar meu horário". O que serve só para o painel vale sozinho */
@@ -145,7 +160,7 @@ const DO = new RegExp(String.raw`^${HELLO}(?:eu )?(?:quero|queria|preciso|gostar
 const SELLS = /\b(?:faco|fazemos|vendo|vendemos|trabalho|trabalhamos|atendo|atendemos|sou|somos|conserto|alugo)\b/;
 const TELLS = /\b(?:faco|fazemos|vendo|vendemos|trabalho|trabalhamos|atendo|atendemos|sou|somos|dou|tenho|temos|aceito|aceitamos|alugo|conserto|r\$|\d)\b/;
 /** nome que também é coisa que se vende: "aulas", "carros e motos", "cento de coxinha" */
-const SOLD = new Set(["curso", "veiculos", "ligar-garagem", "combo", "monta-cada-um", "por-quantidade", "por-medida", "sabores", "tamanhos", "encomenda", "trabalhos", "adicionais", "ligar-servico"]);
+const SOLD = new Set(["curso", "por-mes", "veiculos", "ligar-garagem", "combo", "monta-cada-um", "por-quantidade", "por-medida", "sabores", "tamanhos", "encomenda", "trabalhos", "adicionais", "ligar-servico"]);
 
 export type Doubt = { /** as perguntas e os problemas */ asked: string; /** o que sobrou: pode ser história */ rest: string; trouble: boolean };
 
@@ -178,7 +193,7 @@ export function readDoubt(story: string, place: Place): Doubt | null {
       const from = TELLS.test(t.slice(0, at)) || rankTopics(t.slice(at), place).length ? at : 0;
       asked.push(s.slice(from));
       rest.push(s.slice(0, from));
-    } else if (top && wants(t, top)) asked.push(s);
+    } else if (top && (wants(t, top) || (top.score >= 1.5 && /\?\W*$/.test(t) && !TELLS.test(t)))) asked.push(s);
     else rest.push(s);
   }
   // "como funciona?" e "pode me ajudar?" não dizem sobre o quê
@@ -218,6 +233,10 @@ export function lastResort(story: string, place: Place): GuideAnswer | null {
   if (CHANGE_ITEM.test(t)) return answerDoubt({ asked: "mudar preco", rest: "", trouble: false }, place);
   // "tira a coxinha da loja", sem sugestão na tela: é com o item que já está em Produtos
   if (/^(?:tir|apag|exclu|remov|delet)\w+ .+ (?:da (?:minha )?loja|do cardapio|do app|da lista)$/.test(t)) return answerDoubt({ asked: "apagar produto", rest: "", trouble: false }, place);
+  // "2 dias de antecedência", "dou 10% de desconto em tudo": a tela certa existe
+  if (/\b(?:antecedencia|prazo)\b|\b(?:encomenda|encomendar) .*\d+ (?:dias?|horas?|semanas?)\b/.test(t)) return answerDoubt({ asked: "prazo encomenda", rest: "", trouble: false }, place);
+  if (/\bestoque\b/.test(t)) return answerDoubt({ asked: "controlar estoque", rest: "", trouble: false }, place);
+  if (/\bdescontos?\b|\bpromoc(?:ao|oes)\b/.test(t)) return answerDoubt({ asked: "fazer promocao desconto", rest: "", trouble: false }, place);
   if (ABOUT.test(t) || UNKNOWN.test(t)) return answerDoubt({ asked: story, rest: "", trouble: true }, place);
   const does = DO.exec(t);
   const top = rankTopics(t, place)[0];

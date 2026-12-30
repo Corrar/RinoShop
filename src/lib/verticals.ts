@@ -65,10 +65,9 @@ export function catalogWord(kind: StoreKind): "cardápio" | "catálogo" {
   return kind === "food" ? "cardápio" : "catálogo";
 }
 
-/** O nome da área do painel com o que a loja vende: em roupa são peças */
-export function itemsTitle(kind: StoreKind): "Peças" | "Produtos" {
-  return kind === "fashion" ? "Peças" : "Produtos";
-}
+const ITEMS_TITLE = { food: "Cardápio", fashion: "Peças", service: "Serviços", retail: "Produtos" } as const;
+/** O nome da área do painel com o que a loja vende */
+export const itemsTitle = (kind: StoreKind) => ITEMS_TITLE[kind];
 
 /** O que a loja fotografa para cadastrar: "cardápio" só para comida */
 export function photoListWord(kind: StoreKind): "cardápio" | "tabela de preços" {
@@ -105,3 +104,6 @@ export function deliveryHint(kind: StoreKind): string {
 export function deliveryFeeLabel(kind: StoreKind): string {
   return kind === "service" ? "Taxa de deslocamento" : "Taxa de entrega";
 }
+
+/** O nome da área de itens, a partir da loja como vem do banco */
+export const storeArea = (s: { category: { slug: string }; offersServices: boolean }) => itemsTitle(storeKindOf({ categorySlug: s.category.slug, offersServices: s.offersServices }));
