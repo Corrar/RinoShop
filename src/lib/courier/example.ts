@@ -49,7 +49,7 @@ export function exampleBoard(state: ExampleState, now: Date): RiderBoard {
       open: open[state],
       done: [{ id: "exemplo-99", number: 99, neighborhood: "Centro", completedAt: new Date(now.getTime() - HOUR).toISOString(), tz }],
     }],
-    days: [], now: now.toISOString(), center: city.center, earnedCents: 8700, cashCents: 0, available: true, pause: null,
+    days: [], now: now.toISOString(), center: city.center, earnedCents: 8700, cashCents: 0, available: true, pause: null, bike: state === "livre" ? "Troca de óleo: faltam 80 km" : null,
   };
 }
 

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { Motorbike } from "lucide-react";
+import { list, Row } from "@/components/motoboy-app/profile/rows";
 import { EmergencyButton } from "@/components/motoboy-app/help/emergency";
 import { AppRows } from "@/components/motoboy-app/profile/app-rows";
 import { FixedProfile } from "@/components/motoboy-app/profile/fixed-profile";
@@ -69,6 +71,9 @@ export default async function RiderProfilePage() {
           <PushCard pushKey={pushKey} always text="Entrega nova e recado da loja, na hora." done="Pronto. A gente avisa quando tiver entrega." />
         </>
       )}
+      <div className={list}>
+        <Row href="/motoboy/moto" icon={<Motorbike />} title="Minha moto" hint="Km, troca de óleo e gasolina por km" />
+      </div>
       <EmergencyButton className="bg-card! shadow-float" />
       <AppRows supportPhone={settings.supportPhone} supportEmail={settings.supportEmail} />
     </div>

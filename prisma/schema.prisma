@@ -57,6 +57,7 @@ model User {
   courierEntries    CourierEntry[]
   cashAnswers       CashDrop[]
   riderBreak        RiderBreak?
+  riderBike         RiderBike?
 }
 
 /// Entrar com Google / Apple: uma linha por conta externa ligada ao usuário
@@ -2054,10 +2055,22 @@ model CourierEntry {
   /// dia da anotação, no fuso de quem anotou
   day       DateTime @db.Date
   note      String   @default("")
+  /// km da moto na hora do gasto (gasolina e manutenção), se a pessoa escreveu
+  km        Int?
   createdAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, day])
+}
+
+/// "Minha moto" no app de quem entrega: km e lembretes. Só a própria pessoa vê
+model RiderBike {
+  userId String    @id
+  km     Int?
+  kmDay  DateTime? @db.Date
+  /// lembretes: OIL | CHAIN | BRAKES | TIRES { every, last } em km, LICENSE | INSURANCE { due } (bike-text.ts)
+  care   Json      @default("{}")
+  user   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 /// Entrega concluída por alguém da equipe: serve ao histórico de quem entregou e ao dinheiro que ficou na mão dele.

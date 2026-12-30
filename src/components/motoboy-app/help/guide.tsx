@@ -29,6 +29,7 @@ const GUIDE: { group: string; items: [string, string][] }[] = [
       ["Recebi em dinheiro. E agora?", "O app soma o que é da loja em Ganhos, “Dinheiro das entregas”. Ao levar, toque em “Já entreguei à loja”. A loja confere."],
       ["Quem me paga?", "A loja, direto a você, do jeito que vocês combinaram. O Vitraa não paga nem recebe por entregas."],
       ["Como anoto a gasolina?", "Em Ganhos, toque em “Anotar gasto”. Só você vê suas anotações."],
+      ["O app lembra da troca de óleo?", "Lembra. Em Perfil, “Minha moto”, anote os km e crie o lembrete. Quando estiver perto, aparece um aviso no Início."],
     ],
   },
   {
