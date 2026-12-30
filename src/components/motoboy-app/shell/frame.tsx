@@ -5,10 +5,12 @@ import { usePathname } from "next/navigation";
 import { Wordmark } from "@/components/brand/logo";
 import { RIDER_APP } from "./app";
 import { InstallRider } from "./install";
+import { EXAMPLE } from "./tabs";
 
 /** No Início o mapa começa no topo da tela: sem cabeçalho, e a página cuida da área segura de cima. Nas outras, o nome do app em cima */
 export function RiderFrame({ children }: { children?: ReactNode }) {
-  const home = usePathname() === RIDER_APP.start;
+  const path = usePathname();
+  const home = path === RIDER_APP.start || path === `${EXAMPLE}/entregas`;
   return (
     <>
       {!home && (

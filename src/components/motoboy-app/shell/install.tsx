@@ -12,7 +12,7 @@ import { useInAppBrowser } from "@/lib/in-app-browser";
 import { cn } from "@/lib/utils";
 import { RIDER_APP } from "./app";
 import { useOwnLoad } from "./own-load";
-import { riderTab } from "./tabs";
+import { isExample, riderTab } from "./tabs";
 
 const DAY = 86_400_000;
 /** até quando o cartão fica escondido neste aparelho; vencido, volta a 0 */
@@ -24,7 +24,8 @@ export function InstallRider({ className }: { className?: string }) {
   const own = useOwnLoad();
   const inApp = useInAppBrowser();
   const hiddenUntil = useLocalStore(hiddenStore);
-  const tab = riderTab(usePathname());
+  const path = usePathname();
+  const tab = isExample(path) ? null : riderTab(path);
   const [open, setOpen] = useState(false);
   const titleId = useId();
 

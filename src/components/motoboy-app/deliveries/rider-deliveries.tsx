@@ -44,7 +44,7 @@ const OVER = 28;
 const TOP = 68;
 
 /** A tela inicial: o mapa no alto e, subindo por cima dele, os pedidos novos, o dia de hoje e as entregas de todas as lojas */
-export function RiderDeliveries({ board: base, ways, pushKey, openId }: { board: RiderBoard; ways: boolean; pushKey: string | null; openId: string | null }) {
+export function RiderDeliveries({ board: base, ways, pushKey, openId, example = false }: { board: RiderBoard; ways: boolean; pushKey: string | null; openId: string | null; /** dados inventados: não consulta o servidor, não liga o GPS e não mexe no que este aparelho guardou */ example?: boolean }) {
   const router = useRouter();
   const [offline, setOffline] = useState(false);
   // a última consulta vale enquanto a página não trouxer uma lista mais nova (depois de um botão)
@@ -60,7 +60,7 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId }: { board:
     setOffline(!next);
     if (next) setLive({ base, board: next });
   }, [base, router]);
-  useEffect(() => startLive(reload), [reload]);
+  useEffect(() => (example ? undefined : startLive(reload)), [reload, example]);
 
   useEffect(() => {
     if (!openId) return;
@@ -98,11 +98,12 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId }: { board:
   const pins = pinsOf(board, pick, order);
   const ids = [...offers, ...open].map((x) => x.d.id).join();
   useEffect(() => {
+    if (example) return;
     routes.keep(ids.split(","));
     // entrega terminada não fica guardada no aparelho
     const kept = orderStore.get().filter((id) => ids.split(",").includes(id));
     if (kept.length < orderStore.get().length) orderStore.set(kept);
-  }, [routes, ids]);
+  }, [routes, ids, example]);
   // tocar no cartão, fora dos botões dele, traz o pedido para o mapa; a janela aberta pelo cartão não conta
   const tap = (id: string) => (e: MouseEvent<HTMLElement>) => {
     const at = e.target as Element;
@@ -205,7 +206,7 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId }: { board:
       <h1 className="sr-only">Início</h1>
       {/* o mapa fica parado e o painel sobe por cima; com pedido novo ele encolhe, para o "Aceitar pedido" caber em celular baixo */}
       <div className={cn("isolate overflow-hidden bg-sunken", ride ? "fixed inset-0 z-[44]" : "sticky top-0", !ride && (offers.length ? (barred ? "h-[clamp(140px,calc(100dvh-32.5rem),340px)]" : "h-[clamp(200px,calc(100dvh-28.5rem),340px)]") : "h-[clamp(220px,40dvh,380px)]"))}>
-        <LiveMap router={routes} ways={ways} focus={focus} pins={pins} ride={ride && focus ? stopsOf(board, order, focus) : null} center={board.center} top={TOP} bottom={ride ? nav.cover : OVER}>
+        <LiveMap still={example} router={routes} ways={ways} focus={focus} pins={pins} ride={ride && focus ? stopsOf(board, order, focus) : null} center={board.center} top={TOP} bottom={ride ? nav.cover : OVER}>
           {(position) => <MapTop earnedCents={board.earnedCents} available={board.available} pushKey={pushKey} position={position} />}
         </LiveMap>
       </div>
