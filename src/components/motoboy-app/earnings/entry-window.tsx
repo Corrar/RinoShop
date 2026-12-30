@@ -4,12 +4,12 @@ import { useId, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
 import { removeEntryAction, saveEntryAction } from "@/app/motoboy/ganhos/actions";
 import { Choices } from "@/components/motoboy/sheets";
-import { said, SField, SInput } from "@/components/motoboy/signup-kit";
+import { said, SField, SInput, SSelect } from "@/components/motoboy/signup-kit";
 import { textButton } from "@/components/motoboy/ui";
 import { useAct } from "@/components/motoboy/use-act";
 import { dark, line, Window } from "@/components/painel/addons/window";
 import { MoneyInput } from "@/components/painel/fields";
-import { isKm, parseKm } from "@/lib/courier/bike-text";
+import { CARE_KINDS, CARES, isKm, parseKm, type CareKind } from "@/lib/courier/bike-text";
 import { ENTRY_KINDS, ENTRY_NOTE_MAX, hasKm, type EntryKind } from "@/lib/courier/earnings-text";
 import { centsToInput, money, parseMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -27,6 +27,7 @@ export function EntryWindow({ start, firstDay, today, onClose }: { start: EntryS
   const [day, setDay] = useState(start.day);
   const [note, setNote] = useState(start.note ?? "");
   const [km, setKm] = useState(start.km === undefined ? "" : String(start.km));
+  const [care, setCare] = useState<CareKind | "">("");
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [asking, setAsking] = useState(false);
   const what = income ? "ganho" : "gasto";
@@ -39,7 +40,7 @@ export function EntryWindow({ start, firstDay, today, onClose }: { start: EntryS
     if (kms !== null && !isKm(kms)) return setErrors({ km: ["Escreva só os números. Exemplo: 18420"] });
     setErrors({});
     act(async () => {
-      const r = await saveEntryAction(start.id ?? null, { kind, cents, day, note, km: kms });
+      const r = await saveEntryAction(start.id ?? null, { kind, cents, day, note, km: kms, care: kind === "MAINTENANCE" && care ? care : null });
       if (!r.ok) setErrors(r.errors ?? {});
       return r;
     }, onClose);
@@ -81,6 +82,18 @@ export function EntryWindow({ start, firstDay, today, onClose }: { start: EntryS
     >
       <form id={id} onSubmit={save} noValidate className="grid grid-cols-[minmax(0,1fr)] gap-4">
         {!income && <Choices name={`${id}-tipo`} label="Com o quê?" value={kind} options={KINDS} onChange={setKind} />}
+        {kind === "MAINTENANCE" && !start.id && (
+          <SField id={`${id}-feito`} label="O que foi feito?" optional hint="Se tiver lembrete em Minha moto, ele recomeça sozinho.">
+            <SSelect id={`${id}-feito`} value={care} onChange={(e) => setCare(e.target.value as CareKind | "")} {...said(`${id}-feito`, undefined, true)}>
+              <option value="">Outra coisa</option>
+              {CARE_KINDS.filter((k) => CARES[k].by === "km").map((k) => (
+                <option key={k} value={k}>
+                  {CARES[k].label}
+                </option>
+              ))}
+            </SSelect>
+          </SField>
+        )}
         <SField id={`${id}-valor`} label="Valor" error={errors.cents?.[0]}>
           <MoneyInput id={`${id}-valor`} value={value} onChange={(e) => setValue(e.target.value)} maxLength={12} className="[&_input]:h-12 [&_input]:text-[18px]" {...said(`${id}-valor`, errors.cents?.[0])} />
         </SField>

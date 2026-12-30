@@ -1,6 +1,6 @@
 /** Minha moto: quando cada lembrete avisa e quanto a gasolina custa por km. */
 import { describe, expect, it } from "vitest";
-import { bikeAlert, careOf, careStatus, fuelPerKm, kmText, parseKm } from "@/lib/courier/bike-text";
+import { addMark, bikeAlert, careOf, careStatus, fuelPerKm, kmText, marksOf, nextYear, odoNow, parseKm } from "@/lib/courier/bike-text";
 import { bannedIn } from "@/lib/courier/rules";
 
 const today = "2027-02-10";
@@ -61,6 +61,59 @@ describe("gasolina por km", () => {
   it("trocou de moto: conta só depois da troca", () => {
     expect(fuelPerKm([e("2027-01-01", 3_000, 50_000), e("2027-01-05", 3_000, 200), e("2027-01-10", 2_000, 300)])).toBe(20);
   });
+});
+
+describe("km de hoje, calculado pelas anotações", () => {
+  const m = (day: string, km: number) => ({ day, km });
+  const two = [m("2027-01-28", 1_000), m("2027-02-07", 1_500)]; // 50 km por dia
+  it("soma o ritmo aos dias que passaram", () => {
+    expect(odoNow(two, today)).toEqual({ km: 1_650, guess: true, pace: 50 });
+    expect(odoNow(two, "2027-02-07")).toEqual({ km: 1_500, guess: false, pace: 50 });
+  });
+  it("sem base não calcula", () => {
+    expect(odoNow([], today)).toEqual({ km: null, guess: false, pace: null });
+    expect(odoNow([m("2027-02-01", 900)], today)).toEqual({ km: 900, guess: false, pace: null });
+    expect(odoNow([m("2027-02-06", 900), m("2027-02-08", 1_000)], today).pace).toBeNull();
+    // mil km por dia: foi erro de digitação ou outra moto
+    expect(odoNow([m("2027-01-28", 1_000), m("2027-02-07", 11_000)], today)).toEqual({ km: 11_000, guess: false, pace: null });
+  });
+  it("anotação velha: para de somar depois de 30 dias", () => {
+    expect(odoNow(two, "2027-06-01").km).toBe(3_000);
+  });
+  it("não olha o que foi anotado depois do dia pedido", () => {
+    expect(odoNow(two, "2027-01-30")).toEqual({ km: 1_000, guess: false, pace: null });
+  });
+  it("lembrete e aviso dizem que é cálculo, e para quando", () => {
+    const odo = odoNow(two, today);
+    expect(plain(careStatus("OIL", { every: 1_000, last: 1_000 }, odo.km, today, odo).text)).toBe("Faltam cerca de 350 km, lá por 17/02");
+    expect(careStatus("OIL", { every: 600, last: 1_000 }, odo.km, today, odo)).toEqual({ state: "late", text: "Já deve estar na hora" });
+    expect(bikeAlert({ OIL: { every: 600, last: 1_000 } }, odo.km, today, odo)).toBe("Troca de óleo: já deve estar na hora");
+  });
+});
+
+describe("anotações de km guardadas", () => {
+  const m = (day: string, km: number) => ({ day, km });
+  const base = [m("2027-02-01", 1_000), m("2027-02-05", 1_200)];
+  it("a pessoa corrige: o que passava do número novo sai", () => {
+    expect(addMark(base, m("2027-02-06", 1_100), true)).toEqual([m("2027-02-01", 1_000), m("2027-02-06", 1_100)]);
+  });
+  it("gasto: anda para a frente, entra no meio se couber, e fora de ordem não entra", () => {
+    expect(addMark(base, m("2027-02-05", 1_250))).toEqual([base[0], m("2027-02-05", 1_250)]);
+    expect(addMark(base, m("2027-02-03", 1_100))).toEqual([base[0], m("2027-02-03", 1_100), base[1]]);
+    expect(addMark(base, m("2027-02-03", 900))).toEqual(base);
+    expect(addMark(base, m("2027-02-08", 900))).toEqual(base);
+  });
+  it("guarda só as 12 últimas, e lê só o que tem forma certa", () => {
+    let list: ReturnType<typeof marksOf> = [];
+    for (let i = 1; i <= 20; i++) list = addMark(list, m(`2027-01-${String(i).padStart(2, "0")}`, i * 10));
+    expect([list.length, list[0].km]).toEqual([12, 90]);
+    expect(marksOf([m("2027-02-01", 5), { day: "x", km: 1 }, null, { day: "2027-02-02" }])).toEqual([m("2027-02-01", 5)]);
+    expect([marksOf(null), marksOf("x")]).toEqual([[], []]);
+  });
+});
+
+it("renovou: um ano depois, também em 29 de fevereiro", () => {
+  expect([nextYear("2027-09-30"), nextYear("2028-02-29")]).toEqual(["2028-09-30", "2029-02-28"]);
 });
 
 it("km digitado e escrito", () => {

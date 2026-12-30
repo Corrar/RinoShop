@@ -75,6 +75,30 @@ describe("lembretes", () => {
     await setKm(id, 6_000, NOW);
     expect((await riderBoard(id, NOW)).bike).toBe("Troca de óleo: está na hora");
   });
+  it("a manutenção anotada recomeça o lembrete dela", async () => {
+    const id = await me();
+    await saveCare(id, "OIL", { every: 1_000, last: 5_000 }, NOW);
+    await saveCare(id, "CHAIN", { every: 500, last: 5_000 }, NOW);
+    expect(await addEntry(id, { kind: "MAINTENANCE", cents: 4_000, day: "2027-02-10", km: 6_020, care: "OIL" }, NOW)).toMatchObject({ ok: true, message: "Anotado. O lembrete recomeçou." });
+    expect((await bikeView(id, NOW)).care).toEqual({ OIL: { every: 1_000, last: 6_020 }, CHAIN: { every: 500, last: 5_000 } });
+    expect((await earningsView(id, "mes", "2027-02-10", NOW)).lines[0]).toMatchObject({ note: "Troca de óleo" });
+    // sem os km, vale o que a moto tinha no dia; anotação antiga não volta o lembrete
+    await addEntry(id, { kind: "MAINTENANCE", cents: 4_000, day: "2027-02-10", care: "CHAIN" }, NOW);
+    await addEntry(id, { kind: "MAINTENANCE", cents: 4_000, day: "2027-02-01", km: 5_500, care: "OIL" }, NOW);
+    expect((await bikeView(id, NOW)).care).toEqual({ OIL: { every: 1_000, last: 6_020 }, CHAIN: { every: 500, last: 6_020 } });
+  });
+  it("sem lembrete criado, a manutenção não inventa um; tipo errado é recusado", async () => {
+    const id = await me();
+    expect(await addEntry(id, { kind: "MAINTENANCE", cents: 4_000, day: "2027-02-10", km: 6_000, care: "OIL" }, NOW)).toMatchObject({ message: "Anotado." });
+    expect((await bikeView(id, NOW)).care).toEqual({});
+    for (const care of ["LICENSE", "toString"]) expect((await addEntry(id, { kind: "MAINTENANCE", cents: 4_000, day: "2027-02-10", care: care as never }, NOW)).ok).toBe(false);
+  });
+  it("os km de hoje saem das anotações", async () => {
+    const id = await me();
+    await setKm(id, 1_000, new Date("2027-01-28T15:00:00Z"));
+    await addEntry(id, { kind: "FUEL", cents: 3_000, day: "2027-02-07", km: 1_500 }, NOW);
+    expect(await bikeView(id, NOW)).toMatchObject({ km: 1_500, now: { km: 1_650, guess: true, pace: 50 } });
+  });
   it("de cada um, e some com a conta", async () => {
     const [a, b] = [await me(), await me()];
     await setKm(a, 10, NOW);

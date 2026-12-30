@@ -6,11 +6,12 @@ import { ActSheet, MainButton } from "@/components/motoboy/sheets";
 import { said, SField, SInput } from "@/components/motoboy/signup-kit";
 import { softButton, textButton } from "@/components/motoboy/ui";
 import { useAct } from "@/components/motoboy/use-act";
-import { CARES, EVERY_MAX, EVERY_MIN, isKm, kmText, parseKm, type CareKind, type DateCare, type KmCare } from "@/lib/courier/bike-text";
+import { CARES, EVERY_MAX, EVERY_MIN, isKm, kmText, nextYear, parseKm, type CareKind, type DateCare, type KmCare } from "@/lib/courier/bike-text";
+import { dayText } from "@/lib/courier/rules";
 import { cn } from "@/lib/utils";
 import { KM_HELP } from "./km-sheet";
 
-export function CareSheet({ kind, care, km, onClose }: { kind: CareKind; care: KmCare | DateCare | undefined; km: number | null; onClose: () => void }) {
+export function CareSheet({ kind, care, km, guess, onClose }: { kind: CareKind; care: KmCare | DateCare | undefined; km: number | null; guess: boolean; onClose: () => void }) {
   const { busy, act } = useAct();
   const byKm = CARES[kind].by === "km";
   const old = care && "every" in care ? care : null;
@@ -41,14 +42,21 @@ export function CareSheet({ kind, care, km, onClose }: { kind: CareKind; care: K
           </SField>
           {old && km !== null && km > old.last && parseKm(last) !== km && (
             <button type="button" onClick={() => setLast(String(km))} className={cn(softButton, "w-full")}>
-              Fiz agora, com {kmText(km)}
+              Fiz agora, com {guess && "cerca de "}{kmText(km)}
             </button>
           )}
         </>
       ) : (
-        <SField id="moto-vence" label="Vence em que dia?" error={errors.due}>
-          <SInput id="moto-vence" type="date" value={due} onChange={(e) => setDue(e.target.value)} {...said("moto-vence", errors.due)} />
-        </SField>
+        <>
+          <SField id="moto-vence" label="Vence em que dia?" error={errors.due}>
+            <SInput id="moto-vence" type="date" value={due} onChange={(e) => setDue(e.target.value)} {...said("moto-vence", errors.due)} />
+          </SField>
+          {care && "due" in care && due === care.due && (
+            <button type="button" onClick={() => setDue(nextYear(care.due))} className={cn(softButton, "w-full")}>
+              Já renovei: mudar para {dayText(nextYear(care.due))}
+            </button>
+          )}
+        </>
       )}
       {care && (
         <button type="button" disabled={busy} onClick={() => act(() => removeCareAction(kind), onClose)} className={cn(textButton, "justify-self-start text-danger-deep!")}>

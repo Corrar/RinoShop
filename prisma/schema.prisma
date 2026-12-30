@@ -2070,6 +2070,8 @@ model RiderBike {
   kmDay  DateTime? @db.Date
   /// lembretes: OIL | CHAIN | BRAKES | TIRES { every, last } em km, LICENSE | INSURANCE { due } (bike-text.ts)
   care   Json      @default("{}")
+  /// últimas anotações de km [{ day, km }], em ordem: dão o ritmo da moto (bike-text.ts)
+  marks  Json      @default("[]")
   user   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 

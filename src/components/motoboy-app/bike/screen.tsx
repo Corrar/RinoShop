@@ -28,8 +28,13 @@ export function BikeScreen({ view: v }: { view: BikeView }) {
           </p>
         ) : (
           <div>
-            <p className="text-[34px] font-bold leading-tight tracking-[-0.03em] tabular-nums text-ink">{kmText(v.km)}</p>
-            {v.kmDay && <p className="text-[13.5px] text-fg-2">Anotado em {dayText(v.kmDay)}</p>}
+            <p className="text-[34px] font-bold leading-tight tracking-[-0.03em] tabular-nums text-ink">
+              {v.now.guess && <span className="text-[17px] font-semibold tracking-[-0.01em]">cerca de </span>}
+              {kmText(v.now.km ?? v.km)}
+            </p>
+            <p className="text-[13.5px] leading-snug text-fg-2">
+              {v.now.guess ? `Conta do app, pelo seu ritmo. Você anotou ${kmText(v.km)} em ${dayText(v.kmDay ?? v.today)}.` : v.kmDay && `Anotado em ${dayText(v.kmDay)}`}
+            </p>
           </div>
         )}
         <button type="button" onClick={() => setOpen("km")} className={cn(v.km === null ? inkButton : softButton, "min-h-12! w-full")}>
@@ -50,7 +55,7 @@ export function BikeScreen({ view: v }: { view: BikeView }) {
       <GroupLabel>Lembretes</GroupLabel>
       <div className={list}>
         {CARE_KINDS.map((kind) => {
-          const s = careStatus(kind, v.care[kind], v.km, v.today);
+          const s = careStatus(kind, v.care[kind], v.now.km, v.today, v.now);
           return (
             <button key={kind} type="button" onClick={() => setOpen(kind)} className={rowClass}>
               <RowBody icon={ICON[kind]} title={CARES[kind].label} hint={s.text} />
@@ -61,11 +66,11 @@ export function BikeScreen({ view: v }: { view: BikeView }) {
       </div>
 
       <p className="flex items-start gap-2 px-1 text-[12.5px] leading-snug text-fg-2">
-        <Lock className="mt-px size-3.5 shrink-0" aria-hidden /> Só você vê. São lembretes do que você anotou: o Vitraa não confere a moto.
+        <Lock className="mt-px size-3.5 shrink-0" aria-hidden /> Só você vê. O app avisa no celular quando estiver perto. São lembretes do que você anotou: o Vitraa não confere a moto.
       </p>
 
       {open === "km" && <KmSheet km={v.km} onClose={close} />}
-      {open && open !== "km" && <CareSheet key={open} kind={open} care={v.care[open]} km={v.km} onClose={close} />}
+      {open && open !== "km" && <CareSheet key={open} kind={open} care={v.care[open]} km={v.now.km} guess={v.now.guess} onClose={close} />}
     </div>
   );
 }

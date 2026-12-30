@@ -36,6 +36,7 @@ vi.mock("@/lib/email-pace", async () => {
 });
 
 const { deliver, announce, sendDailyNotices, DOCS_LATE } = await import("@/lib/courier/notify");
+const { saveCare, setKm } = await import("@/lib/courier/bike");
 const { bannedIn } = await import("@/lib/courier/rules");
 
 const w = courierWorld(`moto-aviso-${randomUUID().slice(0, 8)}`);
@@ -623,6 +624,22 @@ describe("passada diária", () => {
     // vencida: a tela já diz
     await sendDailyNotices(at("2032-06-01"));
     expect(toMail(user)).toHaveLength(2);
+  });
+
+  it("lembrete da moto: perto e na hora, uma vez cada, só no celular", async () => {
+    const { user } = await pair();
+    await setKm(user.id, 1_000, at("2034-05-01"));
+    await saveCare(user.id, "OIL", { every: 1_000, last: 1_000 }, at("2034-05-01"));
+    await setKm(user.id, 1_500, at("2034-05-11"));
+    await sendDailyNotices(at("2034-05-12"));
+    expect(toPush(user)).toEqual([]);
+    // 50 km por dia: em 19/05 faltam cerca de 100
+    for (const d of ["2034-05-19", "2034-05-19", "2034-05-20"]) await sendDailyNotices(at(d));
+    expect(toPush(user)).toHaveLength(1);
+    expect(toPush(user)[0].body.replace(/\u00a0/g, " ")).toBe("Troca de óleo: faltam cerca de 100 km, lá por 21/05.");
+    for (const d of ["2034-05-22", "2034-05-23"]) await sendDailyNotices(at(d));
+    expect(toPush(user)).toHaveLength(2);
+    expect(toMail(user)).toEqual([]);
   });
 
   it("8 dias em 30 avisam os dois lados; 7 não; o 9º no mesmo mês não repete", async () => {

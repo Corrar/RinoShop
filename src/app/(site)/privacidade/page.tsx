@@ -85,7 +85,8 @@ export default async function PrivacyPage() {
         </li>
         <li>
           <b>Gastos e ganhos de quem entrega:</b> as anotações de dinheiro feitas no Vitraa Entrega, o app de quem entrega. Só quem anotou vê, e elas saem quando
-          a pessoa apaga a anotação ou a conta. Os km e os lembretes da moto, em Minha moto, seguem a mesma regra.
+          a pessoa apaga a anotação ou a conta. Os km e os lembretes da moto, em Minha moto, seguem a mesma regra. Com eles, o app calcula os km de hoje
+          e avisa essa mesma pessoa no celular, se ela permitiu.
         </li>
         <li>
           <b>Avaliações:</b> a nota, o comentário e a foto (se você enviar uma) aparecem na página da loja, com o seu primeiro

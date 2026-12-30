@@ -11,6 +11,8 @@ import { servedCityBySlug, servedCityByName } from "@/lib/served-cities";
 import { siteUrl } from "@/lib/site";
 import { activeStaff } from "@/lib/store-team";
 import { storeZone, ZONE_UTC_HOURS, type StoreZone } from "@/lib/store-zone";
+import { dueCares } from "./bike";
+import { careLine } from "./bike-text";
 import { AGAIN_EVENT } from "./deal-view";
 import { network, storeCanHire } from "./gate";
 import { turnsOf } from "./auto-check/state";
@@ -661,6 +663,22 @@ async function cnhEnding({ now, mailer, left }: Run): Promise<number> {
   return sent;
 }
 
+/** Lembretes da moto, criados pela própria pessoa: um aviso por dia no máximo, e só no celular */
+async function bikeDue({ now, left }: Run): Promise<number> {
+  const rows = await db.riderBike.findMany({ where: { care: { not: {} }, user: { active: true, pushSubscriptions: { some: {} } } }, include: { user: PERSON }, orderBy: { userId: "asc" } });
+  let sent = 0;
+  for (const { user, ...bike } of rows) {
+    if (!left()) break;
+    for (const c of await dueCares(bike, now)) {
+      const told = await tell(user, "COURIER", `moto-${c.mark}`, { title: "Lembrete da sua moto", body: `${careLine(c)}.`, url: "/motoboy/moto" }, { mail: "never", onceSec: 365 * DAY_S });
+      if (told === "none") continue;
+      if (told === "sent") sent++;
+      break;
+    }
+  }
+  return sent;
+}
+
 /** Aviso de emprego (seção 8.4 do desenho): os dois lados, no máximo uma vez por mês por dupla */
 async function oftenTogether({ now, mailer, left }: Run): Promise<number> {
   const since = new Date(now.getTime() - 31 * DAY_MS);
@@ -743,6 +761,7 @@ export async function sendDailyNotices(now = new Date(), budgetMs = 25_000) {
     waiting: await part("espera", waitingProfiles(now)),
     docs: await part("documentos", docsGone(run)),
     cnh: await part("cnh", cnhEnding(run)),
+    bike: await part("moto", bikeDue(run)),
     often: await part("emprego", oftenTogether(run)),
     list: await part("lista de espera", roomAgain(run)),
   };
