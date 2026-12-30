@@ -4,9 +4,12 @@ import { rememberWatchDevice } from "@/lib/push-device";
 import { pushSubscriptionSchema } from "@/lib/push-endpoint";
 import { revalidatePath } from "@/lib/public-cache";
 import { getCurrentUser } from "@/lib/auth";
-import { z } from "zod";
-import { OrderError, cancelOrderByCustomer, claimOrderPix, isWatchingOrder, unwatchOrder, watchOrder } from "@/lib/orders";
+import { answersHome } from "@/lib/clients/auto-link";
+import { createIntake, orderIntake } from "@/lib/clients/intake";
+import { OrderError, cancelOrderByCustomer, claimOrderPix, getTrackedOrder, isWatchingOrder, unwatchOrder, watchOrder } from "@/lib/orders";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { db } from "@/lib/db";
+import { worksAtDesk } from "@/lib/staff";
 import { after } from "next/server";
 import type { OrderStatus } from "@/lib/constants";
 import { removeDeletedOrderFromGoogle, syncOrderToGoogle } from "@/lib/google-calendar-sync";
@@ -80,6 +83,25 @@ export async function claimMyPix(orderId: string, token: string | null, seen?: n
   }
   revalidatePath(`/pedido/${orderId}`);
   return { ok: true, message: "Você avisou que pagou. A loja confere e confirma." };
+}
+
+/** "Adiante seu atendimento": quem a tela do pedido reconhece como dono abre o link da própria ficha */
+export async function fillMyIntake(orderId: string, token: string | null): Promise<{ ok: true; path: string } | { ok: false; message: string }> {
+  if (!validId(orderId) || !validToken(token)) return { ok: false, message: "Pedido inválido." };
+  const user = await getCurrentUser();
+  const limit = await rateLimit(`order-intake:${user?.id ?? (await clientIp())}`, 20, 60 * 60);
+  if (!limit.ok) return { ok: false, message: "Muitas tentativas. Tente daqui a pouco." };
+  const order = await getTrackedOrder(orderId, token, user?.id ?? null);
+  const who = order && (await orderIntake(order.id));
+  const no = { ok: false as const, message: "Não dá mais para preencher por aqui." };
+  if (!who) return no;
+  // quem atende na loja recebe este mesmo link do pedido, e não preenche pelo paciente
+  if (user && (await worksAtDesk(user.id, who.storeId)) && !(await db.order.count({ where: { id: order.id, userId: user.id } }))) return no;
+  const home = await answersHome(who.storeId, order.id, who.clientId);
+  if (!home) return no;
+  const made = await createIntake(who.storeId, home.clientId, undefined, order.id, home.loose);
+  // o motivo é assunto da profissional, não do cliente
+  return made.ok ? { ok: true, path: `/ficha/${made.id}?t=${made.token}` } : no;
 }
 
 /* ------------------------- aviso no celular (Web Push) ------------------------- */

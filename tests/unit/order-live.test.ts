@@ -193,3 +193,26 @@ describe("peso corrigido depois de pronto", () => {
     expect(cardMoved(shown, { a: snap({ status: "READY" }) })).toBe(false);
   });
 });
+
+describe("as consultas do pacote na agenda", () => {
+  const at = new Date("2027-01-10T12:00:00Z");
+  const base = { status: "COMPLETED", mode: null, leadTimeDays: null, scheduledSlot: null, service: true, tz: "America/Sao_Paulo" as const, updatedAt: "1" };
+  const v = (id: string, slot: string, done = false) => ({ id, slot, done });
+  const now = (...visits: ReturnType<typeof v>[]) => ({ o1: { ...base, pack: { visits } } });
+  const shown = (...visits: { id: string; slot: string }[]) => [{ id: "o1", scheduledAhead: false, visits }];
+  it("remarcou, cancelou ou marcou outra: a página busca de novo", () => {
+    expect(cardMoved(shown(v("a", "2027-02-01|15:00")), now(v("a", "2027-02-01|15:00")), at)).toBe(false);
+    expect(cardMoved(shown(v("a", "2027-02-01|15:00")), now(v("a", "2027-02-02|15:00")), at)).toBe(true);
+    expect(cardMoved(shown(v("a", "2027-02-01|15:00")), now(), at)).toBe(true);
+    expect(cardMoved(shown(), now(v("a", "2027-02-01|15:00")), at)).toBe(true);
+    // pedido cancelado: o pacote inteiro some
+    expect(cardMoved(shown(v("a", "2027-02-01|15:00")), { o1: { ...base, pack: null } }, at)).toBe(true);
+  });
+  it("a que já passou não fica pedindo a página de novo", () => {
+    expect(cardMoved(shown(), now(v("a", "2027-01-05|15:00", true), v("b", "2027-01-06|15:00")), at)).toBe(false);
+    expect(cardMoved(shown(v("b", "2027-01-06|15:00")), now(), at)).toBe(false);
+  });
+  it("lista que não mostra o pacote não muda por causa dele", () => {
+    expect(cardMoved([{ id: "o1", status: "COMPLETED", scheduledAhead: false }], now(v("a", "2027-02-01|15:00")), at)).toBe(false);
+  });
+});

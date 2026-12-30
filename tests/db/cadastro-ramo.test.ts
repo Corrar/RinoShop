@@ -32,7 +32,7 @@ const form = (o: Record<string, string>) => {
   for (const [k, v] of Object.entries(o)) fd.set(k, v);
   return fd;
 };
-const mine = () => db.store.findFirstOrThrow({ where: { ownerId: user!.id }, select: { id: true, serviceKind: true, offersServices: true, tagline: true } });
+const mine = () => db.store.findFirstOrThrow({ where: { ownerId: user!.id }, select: { id: true, serviceKind: true, offersServices: true, tagline: true, trade: true, booking: true } });
 
 async function signUp(o: Record<string, string>) {
   const base = { storeName: "qa-foto Loja", otherOn: "", categoryOther: "", document: "", whatsapp: "18999990000", address: "Rua Teste, 1", neighborhood: "Centro", offersServices: "" };
@@ -47,7 +47,7 @@ async function look(tagline: string) {
 }
 
 beforeAll(async () => {
-  for (const c of await db.category.findMany({ where: { slug: { in: ["servicos", "beleza", "moda"] } }, select: { id: true, slug: true } })) cats[c.slug] = c.id;
+  for (const c of await db.category.findMany({ where: { slug: { in: ["servicos", "beleza", "moda", "saude", "acai-e-doces", "pizzarias", "casa-e-construcao"] } }, select: { id: true, slug: true } })) cats[c.slug] = c.id;
   const u = await db.user.create({ data: { name: "qa-foto", email: `qa-foto-${randomUUID()}@teste.local`, passwordHash: "x", role: "MERCHANT" } });
   user = { id: u.id, role: "MERCHANT", name: u.name, email: u.email };
 });
@@ -113,5 +113,80 @@ describe("a frase do passo 3", () => {
     const s = await signUp({ categoryIds: cats.servicos });
     await db.store.update({ where: { id: s.id }, data: { serviceKind: "project" } });
     expect((await look("Fotografia de festas")).serviceKind).toBe("project");
+  });
+});
+
+describe("profissão no cadastro", () => {
+  it("nutricionista, em Saúde ou em Serviços: Saúde e horário marcado desde o começo", async () => {
+    for (const cat of ["saude", "servicos"]) {
+      const s = await signUp({ categoryIds: cats[cat], storeName: "qa-foto Ana Prado", trade: "nutri" });
+      expect(s, cat).toMatchObject({ trade: "nutri", serviceKind: "health", booking: { mode: "TIME" } });
+      await db.store.deleteMany({ where: { id: { in: stores.splice(0) } } });
+    }
+  });
+  it("a profissão vale mais que o nome e que a dica da pesquisa", async () => {
+    expect(await signUp({ categoryIds: cats.servicos, storeName: "qa-foto Instalações Lima", serviceKind: "photo", trade: "psico" })).toMatchObject({ trade: "psico", serviceKind: "health" });
+  });
+  it("as outras profissões nascem com a agenda de sempre", async () => {
+    const s = await signUp({ categoryIds: cats.saude, trade: "dentist" });
+    expect(s.trade).toBe("dentist");
+    expect(JSON.stringify(s.booking)).not.toContain("TIME");
+  });
+  it("“Outra” fica gravada; valor inventado, não. O ramo segue a categoria", async () => {
+    for (const trade of ["other", "", "pirata", "constructor"]) {
+      expect(await signUp({ categoryIds: cats.servicos, trade }), trade).toMatchObject({ trade: trade === "other" ? "other" : null, serviceKind: "install" });
+      await db.store.deleteMany({ where: { id: { in: stores.splice(0) } } });
+    }
+  });
+  it("qualquer profissão da pesquisa fica gravada, com o ramo dela", async () => {
+    for (const [cat, trade, serviceKind, offersServices] of [["beleza", "barbeiro", "beauty", ""], ["servicos", "eletricista", "install", ""], ["servicos", "aulas", "other", ""], ["casa-e-construcao", "marceneiro", "install", "1"], ["acai-e-doces", "confeitaria", null, ""]] as const) {
+      expect(await signUp({ categoryIds: cats[cat], trade, offersServices }), trade).toMatchObject({ trade, serviceKind, booking: {} });
+      await db.store.deleteMany({ where: { id: { in: stores.splice(0) } } });
+    }
+  });
+  it("o servidor confere: profissão que não serve para a categoria não entra", async () => {
+    for (const [cat, trade] of [["pizzarias", "barbeiro"], ["moda", "nutri"], ["beleza", "eletricista"], ["servicos", "confeitaria"]]) {
+      expect((await signUp({ categoryIds: cats[cat], trade })).trade, trade).toBeNull();
+      await db.store.deleteMany({ where: { id: { in: stores.splice(0) } } });
+    }
+  });
+  it("sem pesquisa, vale o que o nome da loja diz", async () => {
+    expect(await signUp({ categoryIds: cats.beleza, storeName: "qa-foto Barbearia Faísca" })).toMatchObject({ trade: "barbeiro", serviceKind: "beauty" });
+    await db.store.deleteMany({ where: { id: { in: stores.splice(0) } } });
+    expect((await signUp({ categoryIds: cats.beleza, storeName: "qa-foto Barbearia Faísca", trade: "unhas" })).trade).toBe("unhas");
+  });
+  it("a frase do passo 3 diz a profissão que faltava", async () => {
+    await signUp({ categoryIds: cats.servicos, storeName: "qa-foto Ana Prado" });
+    await look("Nutricionista clínica");
+    expect(await mine()).toMatchObject({ trade: "nutri", serviceKind: "health", booking: { mode: "TIME" } });
+  });
+  it("a frase também diz as outras; não troca a que já está gravada", async () => {
+    await signUp({ categoryIds: cats.servicos, storeName: "qa-foto Espaço do Beto" });
+    expect(await look("Barbeiro no centro")).toMatchObject({ trade: "barbeiro", serviceKind: "beauty" });
+    await db.store.deleteMany({ where: { id: { in: stores.splice(0) } } });
+    await signUp({ categoryIds: cats.servicos, storeName: "qa-foto Espaço do Beto", trade: "eletricista" });
+    expect(await look("Barbeiro no centro")).toMatchObject({ trade: "eletricista", serviceKind: "install" });
+  });
+  it("a frase não faz profissional de quem vende, junta duas profissões ou é de outra categoria", async () => {
+    for (const [cat, storeName, tagline] of [["saude", "qa-foto Academia Corpo", "Com nutricionista"], ["saude", "qa-foto Psicologia e Nutrição", "Nutricionista e psicóloga"], ["moda", "qa-foto Ana Prado", "Nutricionista clínica"]]) {
+      await signUp({ categoryIds: cats[cat], storeName });
+      await look(tagline);
+      expect((await mine()).trade, storeName).toBeNull();
+      await db.store.deleteMany({ where: { id: { in: stores.splice(0) } } });
+    }
+  });
+  it("a frase não troca a profissão escolhida, nem a de quem marcou Outra, nem a de quem já mexeu na loja", async () => {
+    await signUp({ categoryIds: cats.saude, trade: "psico" });
+    await look("Nutricionista clínica");
+    expect((await mine()).trade).toBe("psico");
+    await db.store.deleteMany({ where: { id: { in: stores.splice(0) } } });
+    await signUp({ categoryIds: cats.saude, trade: "other" });
+    await look("Dentista de família");
+    expect((await mine()).trade).toBe("other");
+    await db.store.deleteMany({ where: { id: { in: stores.splice(0) } } });
+    const s = await signUp({ categoryIds: cats.saude });
+    await db.store.update({ where: { id: s.id }, data: { updatedAt: new Date(Date.now() + 60_000) } });
+    await look("Nutricionista clínica");
+    expect((await mine()).trade).toBeNull();
   });
 });

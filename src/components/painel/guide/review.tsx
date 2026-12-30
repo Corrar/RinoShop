@@ -5,11 +5,11 @@ import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Ban, Check, ChevronDown, Loader2, Sparkles, TriangleAlert, Undo2, type LucideIcon } from "lucide-react";
 import { turnOffOnRequest, undoOffOnRequest } from "@/app/painel/assistente/review-actions";
 import { dark } from "@/components/painel/addons/window";
-import { SURFACE } from "@/components/painel/surface";
 import { runAction } from "@/lib/safe-action";
 import { reviewClear, reviewTitle, withDone, type DoneFinding } from "@/lib/store-review/text";
 import type { ReviewFinding, ReviewWeight, StoreReview } from "@/lib/store-review/types";
 import { cn } from "@/lib/utils";
+import { Fold } from "./fold";
 import { quiet } from "./parts";
 
 const WEIGHT: Record<ReviewWeight, { icon: LucideIcon; tone: string; /** a cor sozinha não chega a quem ouve a tela */ say: string }> = {
@@ -22,8 +22,8 @@ const WEIGHT: Record<ReviewWeight, { icon: LucideIcon; tone: string; /** a cor s
 const ACTS = { "off-request": { run: turnOffOnRequest, undo: undoOffOnRequest } } as const;
 
 /**
- * Topo do Assistente: o que está atrapalhando a loja hoje. O mais grave já vem aberto com o botão que resolve; os
- * outros aparecem ao tocar. Com tudo certo, uma linha só.
+ * O que está atrapalhando a loja hoje, recolhido numa linha que já diz o mais grave. Ao abrir, ele vem com o botão que
+ * resolve; os outros aparecem ao tocar. Com tudo certo, uma linha só.
  */
 export function StoreReviewCard({ review }: { review: StoreReview }) {
   const id = useId();
@@ -75,12 +75,10 @@ export function StoreReviewCard({ review }: { review: StoreReview }) {
 
   const shown = all ? rows : rows.slice(0, 1);
   const hidden = rows.length - 1;
+  const first = rows[0].finding;
   return (
-    <section className={cn(SURFACE, "min-w-0 overflow-hidden")} aria-labelledby={`${id}-t`}>
-      <h2 id={`${id}-t`} className="px-4 pt-4 text-[17px] font-bold leading-tight tracking-[-0.01em] text-ink sm:px-5 sm:pt-5">
-        {left ? reviewTitle(left) : "Tudo certo na loja agora"}
-      </h2>
-      <ul id={`${id}-l`} className="mt-1.5 divide-y divide-line px-4 sm:px-5">
+    <Fold icon={WEIGHT[first.weight].icon} tone={WEIGHT[first.weight].tone} title={left ? reviewTitle(left) : "Tudo certo na loja agora"} hint={<><span className="sr-only">{WEIGHT[first.weight].say}: </span>{first.title}</>}>
+      <ul id={`${id}-l`} className="divide-y divide-line px-4 sm:px-5">
         {shown.map((row, i) => {
           const f = row.finding;
           if (row.kind === "done") {
@@ -156,6 +154,6 @@ export function StoreReviewCard({ review }: { review: StoreReview }) {
           <ChevronDown className={cn("size-4 transition-transform motion-reduce:transition-none", all && "rotate-180")} aria-hidden />
         </button>
       )}
-    </section>
+    </Fold>
   );
 }

@@ -18,7 +18,7 @@ import { HelperCard } from "./helper/helper-card";
 import { AutoSheet, StaleSheet, type Auto } from "./helper/price-sheets";
 import { SayCard, Unclear, sayAloud } from "./helper/say-card";
 import { useSay } from "./helper/use-say";
-import { enterDoes, type Quiet } from "./helper/view";
+import { enterDoes, type Quiet, type Start } from "./helper/view";
 import { useWaiting, waitingPieces } from "./helper/waiting";
 import { TABS, countTabs, filterPieces, soldNow, tapOf, uncounted, unitsOf, unitsText, type Notice, type PieceRow, type PieceTab } from "./list";
 import { MoreSheet, RestockSheet, SellSheet } from "./sheets";
@@ -32,12 +32,21 @@ const MAX_TEXT = 200;
 
 type Open = { kind: "sell" | "restock"; id: string } | { kind: "more" | "stale" | "auto" } | null;
 
-export function PiecesList({ pieces, tab: first, search, toCount, notice, steps, quiet, auto: saved, full, photo, storeSlug, asks, canRead }: { pieces: PieceRow[]; tab: PieceTab; /** busca que veio no endereço */ search: string; /** veio do aviso da revisão: só as que faltam contar */ toCount: boolean; notice: Notice | null; /** o que fazer agora, do mais importante para o menos */ steps: NextStep[]; /** as paradas, para "Baixar o preço" */ quiet: Quiet[]; auto: Auto; /** chegou ao limite do plano */ full: boolean; photo: boolean; storeSlug: string; /** produtos sob consulta: o cliente pergunta no WhatsApp */ asks: boolean; /** a leitura da frase difícil está ligada */ canRead: boolean }) {
+export function PiecesList({ pieces, tab: first, start, search, toCount, notice, steps, quiet, auto: saved, full, photo, storeSlug, asks, canRead }: { pieces: PieceRow[]; tab: PieceTab; /** a folha que o endereço pediu: abre junto com a página */ start?: Start; /** busca que veio no endereço */ search: string; /** veio do aviso da revisão: só as que faltam contar */ toCount: boolean; notice: Notice | null; /** o que fazer agora, do mais importante para o menos */ steps: NextStep[]; /** as paradas, para "Baixar o preço" */ quiet: Quiet[]; auto: Auto; /** chegou ao limite do plano */ full: boolean; photo: boolean; storeSlug: string; /** produtos sob consulta: o cliente pergunta no WhatsApp */ asks: boolean; /** a leitura da frase difícil está ligada */ canRead: boolean }) {
   const [tab, setTab] = useState(first);
   const [q, setQ] = useState(search);
   const [counting, setCounting] = useState(toCount);
   const [limit, setLimit] = useState(STEP);
   const [open, setOpen] = useState<Open>(null);
+  useEffect(() => {
+    if (!start) return;
+    // recarregar não abre de novo. A janela entra no histórico: o endereço muda antes dela
+    window.history.replaceState(window.history.state, "", first === "venda" ? "/painel/produtos" : `/painel/produtos?filtro=${first}`);
+    const t = requestAnimationFrame(() => setOpen(start));
+    return () => cancelAnimationFrame(t);
+    // só na chegada
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // ligou ou desligou aqui: vale já, sem esperar a página nova
   const [turned, setTurned] = useState<Pick<Auto, "on" | "pct"> | null>(null);
   const auto = { ...saved, ...turned };

@@ -14,7 +14,7 @@ import { storeKindOf, type StoreKind } from "@/lib/verticals";
 import { bagWhere } from "./app-orders";
 
 /** O que ainda dá para comprar na loja, e como se paga e recebe: promoção de uma seção que acabou ou sumiu não aparece (nem na página da loja) */
-const bagItems = { payments: true, deliveryAvailable: true, pickupAvailable: true, products: { where: { available: true, ...bagWhere }, select: { id: true, name: true, section: true, priceType: true, measure: true } } } satisfies Prisma.StoreSelect;
+const bagItems = { payments: true, deliveryAvailable: true, pickupAvailable: true, products: { where: { available: true, ...bagWhere }, select: { id: true, name: true, section: true, priceType: true, measure: true, monthly: true } } } satisfies Prisma.StoreSelect;
 
 export const dealSelect = {
   id: true,

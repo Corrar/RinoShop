@@ -215,7 +215,7 @@ export function suggestDeals(data: SuggestData): DealSuggestion[] {
     out.push(make("pix", day, `${cap(WEEK_HEAD[day].long)} no Pix`, "Só quem paga no Pix ganha. Nas outras formas, o preço não muda.", { type: "PERCENT", value: "5", payWith: ["PIX"], maxOff: capOf(items) }));
   }
 
-  const singles = items.filter((i) => i.plain && !i.loose && nicePrice(i.price) && !deals.some((d) => d.productIds.includes(i.id)));
+  const singles = items.filter((i) => i.plain && !i.loose && !i.monthly && nicePrice(i.price) && !deals.some((d) => d.productIds.includes(i.id)));
   if (out.length < MAX_SUGGESTIONS && singles.length && !deals.some((d) => d.discountType === "PRICE" && d.minQty === 1)) {
     const pick = middle(singles);
     const day = nextDay();
@@ -236,7 +236,7 @@ type Group = { name: string; items: SuggestItem[] };
 function freeSections(items: readonly SuggestItem[], deals: readonly Deal[]): Group[] {
   const groups = new Map<string, Group>();
   for (const i of items) {
-    if (!i.section || i.loose) continue;
+    if (!i.section || i.loose || i.monthly) continue;
     const key = normalize(i.section);
     const g = groups.get(key) ?? { name: i.section, items: [] };
     g.items.push(i);
@@ -262,7 +262,7 @@ const VISITS: [RegExp, RegExp][] = [
 
 /** Dois itens que combinam: prato + bebida, ou dois serviços da mesma visita. O segundo sai por menos, mas continua dando dinheiro */
 function pairOf(items: readonly SuggestItem[], kind: StoreKind, deals: readonly Deal[]): { main: Partial<DealFill>; gift: SuggestItem[]; price: number } | null {
-  const plain = items.filter((i) => i.plain && !i.loose);
+  const plain = items.filter((i) => i.plain && !i.loose && !i.monthly);
   // o desconto não passa de 15% dos dois juntos, nem no item mais barato
   const fits = (main: readonly SuggestItem[], full: number, price: number) => full - price <= (Math.min(...main.map((i) => i.price)) + full) * MAX_OFF;
   if (kind === "service") {

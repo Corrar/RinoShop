@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, Clock, Loader2, Plus, Wrench, X } from "lucide-react";
 import { addReadyItems } from "@/app/painel/produtos/ready-actions";
-import { READY_EXTRA_MAX, collectReady, rowKey, slotKey, type ExtraRow } from "@/app/painel/produtos/ready-input";
+import { READY_EXTRA_MAX, collectReady, pickAll, rowKey, slotKey, type ExtraRow } from "@/app/painel/produtos/ready-input";
 import { MoneyInput, OptionCard } from "@/components/painel/fields";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
@@ -22,7 +22,7 @@ export function StartHead({ title, sub, page }: { title: string; sub: string; pa
   return (
     <header className="flex items-start gap-3">
       {page && (
-        <Link href="/painel/produtos" aria-label="Voltar para Produtos" className="grid size-9 shrink-0 place-items-center rounded-full bg-card text-ink shadow-float">
+        <Link href="/painel/produtos" aria-label="Voltar" className="hit relative grid size-9 shrink-0 place-items-center rounded-full bg-card text-ink shadow-float">
           <ArrowLeft className="size-[18px]" />
         </Link>
       )}
@@ -51,7 +51,7 @@ export function SuggestedReady({
   const [tab, setTab] = useState(first);
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set(menus.flatMap((m) => m.picked.map((id) => rowKey(m.key, id)))));
   const [prices, setPrices] = useState<Record<string, string>>(() =>
-    Object.fromEntries(menus.flatMap((m) => m.rows.flatMap((r) => r.slots.map((s, i) => [slotKey(m.key, r.id, i), centsToInput(s.example)])))),
+    Object.fromEntries(menus.flatMap((m) => m.rows.flatMap((r) => r.slots.map((s, i) => [slotKey(m.key, r.id, i), s.example === null ? "" : centsToInput(s.example)])))),
   );
   const [extras, setExtras] = useState<ExtraRow[]>([]);
   const [turnOn, setTurnOn] = useState(false);
@@ -61,6 +61,8 @@ export function SuggestedReady({
   useUnsavedGuard(touched && !pending);
 
   const menu = menus.find((m) => m.key === tab) ?? menus[0];
+  // advogado, arquiteto: tudo sob orçamento, sem preço para conferir
+  const priced = menu.rows.some((r) => r.slots.length > 0);
   const written = extras.filter((x) => x.name.trim() || x.price.trim());
   const count = picked.size + written.length;
   const hasService = [...picked].some((k) => k.startsWith("services/")) || written.some((x) => x.menu === "services");
@@ -126,7 +128,7 @@ export function SuggestedReady({
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-      <StartHead page={page} title={menu.title} sub={`Marque o que você ${menu.key === "services" ? "faz" : "vende"} e acerte o preço. Depois dá para mudar tudo.`} />
+      <StartHead page={page} title={menu.title} sub={`Marque o que você ${menu.key === "services" ? "faz" : "vende"}${priced ? " e acerte o preço" : ""}. Depois dá para mudar tudo.`} />
       {menus.length > 1 && (
         <GlassTabs
           kind="radio"
@@ -138,29 +140,38 @@ export function SuggestedReady({
         />
       )}
 
+      {menu.rows.length > 1 && (
+        <button
+          type="button"
+          onClick={() => {
+            change();
+            setPicked((p) => pickAll(menu, p));
+          }}
+          className="-my-1 min-h-11 justify-self-end px-2 text-[14px] font-semibold text-ink underline underline-offset-4"
+        >
+          {menu.rows.every((r) => picked.has(rowKey(menu.key, r.id))) ? "Desmarcar todos" : "Marcar todos"}
+        </button>
+      )}
+
       <ul className="grid grid-cols-[minmax(0,1fr)] divide-y divide-line rounded-[24px] bg-card px-4 py-1 shadow-float">
         {menu.rows.map((r) => {
           const key = rowKey(menu.key, r.id);
           const on = picked.has(key);
           const many = r.slots.length > 1;
+          const info = [r.minutes && elapsedText(r.minutes), r.how, r.back && `volta em ${r.back} dias`].filter(Boolean).join(" · ");
           return (
             <li key={key} className="grid grid-cols-[minmax(0,1fr)] gap-3 py-3">
               <div className="flex min-h-11 items-center gap-3">
-                <button type="button" role="checkbox" aria-checked={on} onClick={() => toggle(key)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                <button type="button" role="checkbox" aria-checked={on} onClick={() => toggle(key)} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left">
                   <span className={cn("grid size-6 shrink-0 place-items-center rounded-[8px] border-[1.5px]", on ? "border-ink bg-ink text-on-ink" : "border-line-2 text-transparent")}>
                     <Check className="size-4" strokeWidth={3} />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className={cn("block text-[14.5px] font-semibold", on ? "text-ink" : "text-fg-2")}>{r.name}</span>
-                    {(r.minutes || r.how) && (
-                      <span className="flex flex-wrap items-center gap-x-1 text-[12.5px] leading-snug text-fg-2">
-                        {r.minutes && (
-                          <>
-                            <Clock className="size-3.5" />
-                            {elapsedText(r.minutes)}
-                          </>
-                        )}
-                        {r.how && <span>{r.minutes ? `· ${r.how}` : r.how}</span>}
+                    {info && (
+                      <span className="flex items-center gap-1 text-[12.5px] leading-snug text-fg-2">
+                        {r.minutes && <Clock className="size-3.5 shrink-0" />}
+                        {info}
                       </span>
                     )}
                   </span>
@@ -176,6 +187,7 @@ export function SuggestedReady({
                         {price(r, i, "w-[112px] shrink-0")}
                       </div>
                     ))}
+                  {r.slots.some((s) => s.example === null) && <p className="text-[12.5px] leading-snug text-fg-2">Coloque o seu preço. Em branco, a duração não aparece.</p>}
                   {r.comes && <p className="text-[12.5px] leading-snug text-fg-2">{r.comes}. Dá para trocar depois.</p>}
                 </div>
               )}
@@ -212,7 +224,7 @@ export function SuggestedReady({
                   change();
                   setExtras((list) => list.filter((y) => y.id !== x.id));
                 }}
-                className="-mr-1.5 grid size-9 shrink-0 place-items-center rounded-full text-fg-3 hover:text-ink"
+                className="-mr-1.5 grid size-11 shrink-0 place-items-center rounded-full text-fg-3 hover:text-ink"
               >
                 <X className="size-[18px]" />
               </button>
@@ -220,12 +232,12 @@ export function SuggestedReady({
           ))}
       </ul>
 
-      <p className="px-1 text-[12.5px] leading-snug text-fg-2">Os preços são só exemplos. Confira cada um antes de colocar na loja.</p>
+      {priced && <p className="px-1 text-[12.5px] leading-snug text-fg-2">Os preços são só exemplos. Confira cada um antes de colocar na loja.</p>}
       {extras.length < READY_EXTRA_MAX && (
         <button
           type="button"
           onClick={() => setExtras((list) => [...list, { id: `novo${Date.now()}`, menu: menu.key, name: "", price: "" }])}
-          className="flex min-h-9 items-center gap-1.5 justify-self-start px-1 text-left text-[14px] font-semibold text-ink"
+          className="flex min-h-11 items-center gap-1.5 justify-self-start px-1 text-left text-[14px] font-semibold text-ink"
         >
           <Plus className="size-[18px] shrink-0" /> {menu.key === "services" ? "Outro serviço que não está na lista" : "Outro produto que não está na lista"}
         </button>

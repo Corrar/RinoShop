@@ -36,7 +36,7 @@ import { parseHours, type OpeningHours } from "@/lib/hours";
 import { GlassTabs } from "@/components/ui/glass";
 import { cn, phoneDigits, splitTags } from "@/lib/utils";
 import { STORE_SECTIONS, cleanSection, sectionOfErrors, sectionSummaries, sectionsWithError, type StoreSection } from "@/lib/store-sections";
-import { changedFields, hiddenFields, savedFields, secondCategory, type StoreField } from "@/lib/store-save";
+import { changedFields, hiddenFields, savedFields, secondCategory, type StoreField, type TradeChoice } from "@/lib/store-save";
 import type { ActionState } from "./action-state";
 import {
   ColorField,
@@ -64,6 +64,8 @@ import { CalendarLink } from "./calendar-link";
 import { GoogleCalendarConnect } from "./google-calendar-connect";
 import { SERVICE_KINDS, guessServiceKind, type ServiceKind } from "@/lib/service-kinds";
 import type { Agenda } from "@/lib/service-agenda";
+import { cleanPack, cleanTradeKey, PACKS, tradeLabel } from "@/lib/trade-packs";
+import { picksFromList, TradePicker, TradeSelect } from "./trade-picker";
 import { SERVICE_CATEGORY_SLUGS, storeKindOf } from "@/lib/verticals";
 import { keepsGps, nearestServedCity, streetLine } from "@/lib/store-location";
 import { StoreLocationButton, type FoundResult, type StoreLocated } from "./store-location-button";
@@ -112,6 +114,8 @@ export type StoreFormData = {
   acceptsScheduled: boolean;
   /** ramo do serviço (null = ainda não escolheu) */
   serviceKind: ServiceKind | null;
+  /** profissão gravada ou, sem ela, a que o nome da loja diz */
+  trade: TradeChoice;
   /** vagas por dia e período */
   serviceAgenda: Agenda;
   /** horário marcado (modo, intervalo, profissionais) */
@@ -197,6 +201,7 @@ export function StoreForm({
   const [garage, setGarage] = useState(store.sellsVehicles);
   const [scheduled, setScheduled] = useState(store.acceptsScheduled);
   const [serviceKind, setServiceKind] = useState<ServiceKind | null>(store.serviceKind);
+  const [trade, setTrade] = useState(store.trade);
   const [agenda, setAgenda] = useState<Agenda>(store.serviceAgenda);
   const [booking, setBooking] = useState<Booking>(store.booking);
   const [fee, setFee] = useState(centsToInput(store.deliveryFee));
@@ -236,6 +241,15 @@ export function StoreForm({
   // Beleza, Saúde e Serviços já são serviço; as outras ligam a chave "presta serviços"
   const isService = services || SERVICE_CATEGORY_SLUGS.has(category?.slug ?? "");
   const kind = serviceKind ?? guessServiceKind({ categorySlug: category?.slug, name: store.name, tagline: store.tagline, description: store.description, tags: store.tags, categoryOther: store.categoryOther });
+  // "Outra" não é nenhuma da lista
+  const pro = cleanTradeKey(trade);
+  // barbearia e lava-jato não veem a pergunta; quem já tem profissão sempre pode trocar
+  const asksTrade = Boolean(trade || store.trade) || kind === "health" || category?.slug === "saude" || category?.slug === "servicos";
+  function pickTrade(t: NonNullable<TradeChoice>) {
+    setTrade(t);
+    const pack = cleanPack(t);
+    if (pack) setServiceKind(PACKS[pack].kind);
+  }
   const suggestions = [
     ...new Set([...splitTags(category?.keywords).slice(0, 6), ...TAG_FALLBACK]),
   ];
@@ -305,7 +319,7 @@ export function StoreForm({
     name, tagline, description, categoryId, extraCategoryId: secondCategory(categoryId, extraCategoryId), priceLevel, tags, logo: logoUrl, cover: coverUrl, color,
     whatsapp, phone, website, email, instagram, facebook, tiktok, youtube, payments, pixKey,
     address, neighborhood, gps: gpsPin && [gpsPin.lat, gpsPin.lng], pickup, delivery, fee, tMin, tMax, zones, zonesOnly,
-    hours, scheduled, serviceKind: kind, agenda, booking, services, onRequest, garage,
+    hours, scheduled, trade, serviceKind: kind, agenda, booking, services, onRequest, garage,
   } satisfies Record<StoreField, unknown>;
   const [baseline, setBaseline] = useState(fields);
   const changed = changedFields(baseline, fields, hiddenFields({ delivery, service: isService, timeBooking: booking.mode === "TIME", gps: Boolean(gpsPin) }));
@@ -327,7 +341,7 @@ export function StoreForm({
   // rascunho: ligação, câmera ou aba fechada pelo celular no meio da edição não perde nada
   const draft = useFormDraft(
     `loja:${store.slug}`,
-    { name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, garage, scheduled, serviceKind, agenda, booking, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, pixKey, payments, address, logo: logoUrl, cover: coverUrl },
+    { name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, garage, scheduled, trade, serviceKind, agenda, booking, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, pixKey, payments, address, logo: logoUrl, cover: coverUrl },
     {
       name: store.name,
       tagline: store.tagline,
@@ -342,6 +356,7 @@ export function StoreForm({
       onRequest: store.catalogOnRequest,
       garage: store.sellsVehicles,
       scheduled: store.acceptsScheduled,
+      trade: store.trade,
       serviceKind: store.serviceKind,
       agenda: store.serviceAgenda,
       booking: store.booking,
@@ -381,6 +396,7 @@ export function StoreForm({
       onRequest: setOnRequest,
       garage: setGarage,
       scheduled: setScheduled,
+      trade: setTrade,
       serviceKind: setServiceKind,
       agenda: setAgenda,
       booking: setBooking,
@@ -519,7 +535,7 @@ export function StoreForm({
     atHome: isService,
     payments,
     pixKey: Boolean(pixKey.trim()),
-    serviceKind: SERVICE_KINDS.find((k) => k.id === kind)?.label ?? "Serviço",
+    serviceKind: pro ? tradeLabel(pro) : (SERVICE_KINDS.find((k) => k.id === kind)?.label ?? "Serviço"),
     booking: booking.mode === "TIME",
     services: isService,
     onRequest,
@@ -954,6 +970,11 @@ export function StoreForm({
               />
             )}
             <CalendarLink initialUrl={store.calendarUrl} action={calendarAction} alternative={store.googleCalendar !== undefined} />
+            {picksFromList(store.trade) ? (
+              <TradeSelect value={trade} onChange={pickTrade} slug={category?.slug} />
+            ) : (
+              asksTrade && <TradePicker label="Profissão" value={trade} onChange={pickTrade} />
+            )}
             <div className="grid gap-2">
               <p id="service-kind" className="text-[13.5px] font-semibold text-ink">
                 Qual é o seu ramo

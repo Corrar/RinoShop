@@ -15,6 +15,7 @@ import { referralOffer } from "@/lib/referral";
 import { ReferralCard } from "@/components/site/referral/referral-card";
 import { reviewFormTarget } from "@/lib/ratings";
 import { openReviewTarget } from "@/lib/visit-review";
+import { servicePack } from "@/lib/trade-fill";
 import { countForSale, menuFirst } from "@/lib/store-review/on-request";
 import { isStaffOf } from "@/lib/store-team";
 import { date, money } from "@/lib/format";
@@ -22,6 +23,7 @@ import { closedByHours, neverOpens, openState, parseHours, zonedClock } from "@/
 import { db } from "@/lib/db";
 import { cityCenterOf } from "@/lib/geo";
 import { readOrderItems } from "@/lib/orders";
+import { CONSULT, monthlyKit, parseMonthly } from "@/lib/monthly";
 import { listPrice } from "@/lib/list-price";
 import { cleanPriceType, priceText, requiredExtra, shownPrice } from "@/lib/price-type";
 import { priceOptions } from "@/lib/addons";
@@ -314,6 +316,9 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     acceptingNow(store) &&
     acceptsQuotes({
       kind,
+      trade: store.trade,
+      name: store.name,
+      categoryOther: store.categoryOther,
       categorySlug: store.category.slug,
       extraCategorySlug: extraCategory?.slug ?? null,
       serviceKind: store.serviceKind,
@@ -414,8 +419,11 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     .sort((a, b) => (orderCounts.get(b.id) ?? 0) - (orderCounts.get(a.id) ?? 0))
     .slice(0, 5)
     .map((p) => p.id);
+  // "consulta", "sessão": a palavra de quem atende por mês
+  const word = monthlyKit(servicePack({ ...store, categorySlug: store.category.slug })?.id)?.word ?? CONSULT;
   const listed: MenuProduct[] = menu.map((p) => {
     const sale = views.get(p.id)!;
+    const month = parseMonthly(p.monthly);
     // o valor está no obrigatório em que acabou tudo: fora de venda, mas não "Grátis"
     const paid = sale.short.length && !p.price && !sale.measure && !sale.options.some((g) => g.role) ? shownPrice({ ...p, options: pricedOptions(p, priceOptions(p.options)) }) : p;
     // vem mais de um: a tela soma de novo o que ainda dá para escolher (shownPrice)
@@ -452,7 +460,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
       questions: parseQuestions(p.questions),
       asks: sale.asks,
       requiresPrescription: p.requiresPrescription,
-      ...(courses[p.id] ? { course: courses[p.id] } : {}),
+      ...(courses[p.id] ? { course: courses[p.id] } : month ? { monthly: { ...month, word } } : {}),
     };
   });
 

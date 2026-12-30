@@ -6,11 +6,14 @@ import { isMoreAsk, isOptionAsk, moreKey, optionsPriced, packKey, type ItemFix }
 import { plain } from "@/lib/item-check/suggest";
 import { LEAD_DAYS_MAX } from "@/lib/made-to-order";
 import { SECTION_MAX } from "@/lib/menu-order";
+import { parseMonthly } from "@/lib/monthly";
+import { cleanReturnDays } from "@/lib/service-product";
 import { cleanDuration } from "@/lib/service-questions";
 import { normalize } from "@/lib/utils";
 import { fitBuild } from "./builds";
 import { makeItem, type Known } from "./item";
 import { MAX_BEFORE_TEXT, MAX_GUIDE_ITEMS, MAX_GUIDE_STEPS, MAX_GUIDE_WORKS } from "./limits";
+import { monthlyOn } from "./months";
 import { readFix } from "./pick";
 import { stems, unshort } from "./said";
 import { GUIDE_LEADS, GUIDE_STEPS, type GuideBefore, type GuideBeforeItem, type GuideItem } from "./types";
@@ -46,7 +49,9 @@ export function readBefore(raw: unknown): GuideBefore | undefined {
     const fix = isRaw(x) && name.length > 1 && !names.has(normalize(name)) ? fixOf(x.fix) : null;
     if (!isRaw(x) || !fix) return [];
     names.add(normalize(name));
+    const monthly = monthlyOn({ fix, monthly: parseMonthly(x.monthly) });
     const days = x.leadDays;
+    const back = typeof x.returnDays === "number" ? cleanReturnDays(x.returnDays) : null;
     return [
       {
         name,
@@ -55,6 +60,9 @@ export function readBefore(raw: unknown): GuideBefore | undefined {
         fix,
         minutes: typeof x.minutes === "number" && cleanDuration(x.minutes) === x.minutes ? x.minutes : null,
         leadDays: typeof days === "number" && Number.isInteger(days) && days >= 1 && days <= LEAD_DAYS_MAX ? days : null,
+        ...(back ? { returnDays: back } : {}),
+        ...(x.common === true ? { common: true } : {}),
+        ...(monthly ? { monthly } : {}),
         on: x.on !== false,
       },
     ];
@@ -115,9 +123,12 @@ export function keepItem(b: GuideBeforeItem, trade: ChargeTrade, known: Known): 
     flavors: fix.flavors,
     build: fix.build,
     more: fix.more,
+    monthly: monthlyOn(b),
     about: plain(`${name}\n${description}`),
     saysUnit: true,
     saysQty: true,
+    // está sob orçamento na tela porque ela quis
+    sure: fix.mode === "quote",
     known,
   });
   const some = fix.packs?.some((p) => p.price != null);
@@ -129,6 +140,8 @@ export function keepItem(b: GuideBeforeItem, trade: ChargeTrade, known: Known): 
     // o prazo e o tempo que ela já disse, no que o ramo tem
     minutes: isGoods(trade) ? null : b.minutes,
     leadDays: isGoods(trade) ? b.leadDays : null,
+    ...(!isGoods(trade) && b.returnDays ? { returnDays: b.returnDays } : {}),
+    ...(!isGoods(trade) && b.common ? { common: true } : {}),
   };
 }
 

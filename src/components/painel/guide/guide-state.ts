@@ -3,8 +3,10 @@ import { MAX_MONEY_CENTS, parseMoney } from "@/lib/format";
 import { answerOf, answeredLook } from "@/lib/item-check/live";
 import { plain } from "@/lib/item-check/suggest";
 import { completeFix, isOptionAsk, lookAfter, moreKey, optionAsks as asksOfOptions, optionKeys, optionsPriced, packKey, typedNames, type ItemAnswers, type ItemAsk, type ItemFix, type ItemLook } from "@/lib/item-check/types";
+import { parseMonthly } from "@/lib/monthly";
 import { MEASURE_UNITS, UNIT } from "@/lib/measure";
-import { MAX_ANSWER, MAX_QUESTION, MAX_STORY, MAX_TURNS, MIN_STORY } from "@/lib/store-guide/limits";
+import { MAX_ANSWER, MAX_QUESTION, MAX_STORY, MAX_TURNS, tooShort } from "@/lib/store-guide/limits";
+import { monthlyOn } from "@/lib/store-guide/months";
 import { STEP_INFO, stepsFor, type ShownStep, type StepsContext } from "@/lib/store-guide/steps";
 import { GUIDE_LEADS, GUIDE_STEPS, type GuideAnswer, type GuideBefore, type GuideItem, type GuidePick, type GuidePlan, type GuideTalk, type GuideTurn, type GuideWork } from "@/lib/store-guide/types";
 import { typedMoneyError } from "@/lib/typed-money";
@@ -17,7 +19,9 @@ import { splitNames } from "../charge/form";
    ========================================================================== */
 
 /** O que a pessoa mexeu num item sugerido */
-export type ItemEdit = { on: boolean; name: string; answers: ItemAnswers };
+export type ItemEdit = { on: boolean; name: string; answers: ItemAnswers; /** trocou o tempo ou a volta de costume; ausente = o da sugestão */ minutes?: number | null; returnDays?: number | null };
+/** O tempo e a volta que valem na tela: o que a pessoa trocou, ou o da sugestão */
+export const timesOf = (i: GuideItem, e?: ItemEdit) => ({ minutes: e?.minutes === undefined ? i.minutes : e.minutes, returnDays: e?.returnDays === undefined ? (i.returnDays ?? null) : e.returnDays });
 /** Resposta a uma pergunta do assistente. `own`: escrita no "Outra resposta" */
 export type Reply = { text: string; own: boolean };
 
@@ -119,7 +123,7 @@ function fixNow(item: GuideItem, answers: ItemAnswers): ItemFix {
 
 /** O que a pessoa já fez no item de mesmo nome (o da sugestão ou o que ela escreveu), sem as respostas que não servem mais */
 function carry(prev: GuideState, item: GuideItem, used: Set<string>): ItemEdit {
-  const fresh: ItemEdit = { on: !item.exists, name: item.name, answers: {} };
+  const fresh: ItemEdit = { on: !item.exists && !item.off, name: item.name, answers: {} };
   const key = nameKey(item.name);
   const open = (prev.plan?.items ?? []).filter((i) => !used.has(i.id) && prev.edits[i.id]);
   const was = open.find((i) => nameKey(i.name) === key) ?? open.find((i) => nameKey(prev.edits[i.id].name) === key);
@@ -129,7 +133,9 @@ function carry(prev: GuideState, item: GuideItem, used: Set<string>): ItemEdit {
   // a sugestão trouxe outro valor para o campo: é o que a pessoa acabou de contar, e vale mais que o digitado antes
   const newer = (now: ItemAsk) => now.value != null && now.value !== was.asks.find((a) => a.key === now.key)?.value;
   const answers = Object.fromEntries(Object.entries(edit.answers).filter(([k]) => item.asks.some((a) => a.key === k && !newer(a)) && (k !== "price" || samePrice(was, item))));
-  return { on: !item.exists && edit.on, name: tidy(edit.name) ? edit.name : item.name, answers };
+  // a escolha vale enquanto a sugestão é a mesma; se ela mudou, já traz a escolha ou o que a pessoa contou
+  const times = { ...(edit.minutes !== undefined && item.minutes === was.minutes ? { minutes: edit.minutes } : {}), ...(edit.returnDays !== undefined && (item.returnDays ?? null) === (was.returnDays ?? null) ? { returnDays: edit.returnDays } : {}) };
+  return { on: !item.exists && edit.on, name: tidy(edit.name) ? edit.name : item.name, answers, ...times };
 }
 
 /** Chegou uma sugestão. Vale também para a primeira */
@@ -174,9 +180,20 @@ export const moreChanges = (s: GuideState) => backFrom(s) === "plan" && !talkFul
 
 export const replyText = (r: Reply | undefined) => tidy(r?.text ?? "").slice(0, MAX_ANSWER);
 
+/** Há perguntas à vista nesta sugestão */
+export const asksOpen = (s: GuideState) => Boolean(s.plan?.asks.length) && !s.skipAsks && !talkFull(s);
+/** Todas têm resposta tocada: dá para refazer já, sem outro botão. A escrita à mão espera a pessoa terminar */
+export const allAnswered = (s: GuideState, replies: Record<string, Reply>) => asksOpen(s) && s.plan!.asks.every((a) => replyText(replies[a.id])) && !Object.values(replies).some((r) => r.own);
+/** Respondeu e ainda não valeu: colocar na loja agora deixaria a resposta para trás */
+export const unsent = (s: GuideState) => asksOpen(s) && s.plan!.asks.some((a) => replyText(s.replies[a.id]));
+
 /** Sem a IA e sem entender o caso: o que está na tela é só a pergunta */
 export const isLost = (s: GuideState) => s.plan !== null && s.plan.source === "rules" && s.plan.asks.length > 0 && !s.skipAsks && !talkFull(s) && !s.plan.items.length && !s.plan.works.length;
 
+const sentTimes = (i: GuideItem, e?: ItemEdit) => {
+  const { minutes, returnDays } = timesOf(i, e);
+  return { minutes, ...(returnDays !== (i.returnDays ?? null) || returnDays ? { returnDays } : {}) };
+};
 /** A sugestão como está na tela, com os nomes, os valores e o que foi desmarcado; null = ainda não há o que manter */
 export function beforeOf(s: GuideState): GuideBefore | null {
   const { plan } = s;
@@ -185,7 +202,7 @@ export function beforeOf(s: GuideState): GuideBefore | null {
     lead: plan.lead,
     items: plan.items.map((i) => {
       const edit = s.edits[i.id];
-      return { name: tidy(edit?.name ?? "").slice(0, MAX_ITEM_NAME) || i.name, description: i.description, section: i.section, fix: fixNow(i, edit?.answers ?? {}), minutes: i.minutes, leadDays: i.leadDays, on: i.exists || (edit?.on ?? true) };
+      return { name: tidy(edit?.name ?? "").slice(0, MAX_ITEM_NAME) || i.name, description: i.description, section: i.section, fix: fixNow(i, edit?.answers ?? {}), leadDays: i.leadDays, ...sentTimes(i, edit), ...(i.common ? { common: true } : {}), ...(monthlyOn(i) ? { monthly: monthlyOn(i) } : {}), on: i.exists || (edit?.on ?? true) };
     }),
     works: plan.works.map((w) => w.title),
     steps: plan.steps.map((x) => x.id),
@@ -217,9 +234,9 @@ export const talkFull = (s: GuideState) => (s.talk?.turns.length ?? 0) >= MAX_TU
 
 export const tidyStory = (s: string) => s.replace(/[^\S\n]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
 export function storyError(story: string): string | null {
-  const n = tidyStory(story).length;
-  if (n < MIN_STORY) return "Conte um pouco mais. Uma frase já ajuda.";
-  return n > MAX_STORY ? "O texto ficou grande demais. Conte só o principal." : null;
+  const text = tidyStory(story);
+  if (tooShort(text)) return "Conte um pouco mais. Uma frase já ajuda.";
+  return text.length > MAX_STORY ? "O texto ficou grande demais. Conte só o principal." : null;
 }
 
 /* ------------------------------ a espera ------------------------------ */
@@ -242,6 +259,8 @@ export const MAX_ITEM_NAME = 80;
 /** por id do item e por campo */
 export type ItemErrors = Record<string, Record<string, string>>;
 
+/** Tira um item da sugestão que está na tela; na loja nada muda */
+export const dropItem = (s: GuideState, name: string): Partial<GuideState> => (s.plan ? { plan: { ...s.plan, items: s.plan.items.filter((i) => plain(i.name) !== plain(name)) } } : {});
 export const pickedItems = (s: GuideState) => (s.plan?.items ?? []).filter((i) => !i.exists && s.edits[i.id]?.on);
 export const countOn = (s: GuideState) => pickedItems(s).length;
 
@@ -280,7 +299,7 @@ export function collectPicks(s: GuideState): Picked {
     else if (seen.has(nameKey(name))) found.name = "Já tem um item com o mesmo nome aqui.";
     seen.add(nameKey(name));
     if (Object.keys(found).length) errors[i.id] = found;
-    return { name, description: i.description, section: i.section, fix, asks, answers, minutes: i.minutes, leadDays: i.leadDays };
+    return { name, description: i.description, section: i.section, fix, asks, answers, leadDays: i.leadDays, ...sentTimes(i, edit), ...(monthlyOn(i) ? { monthly: monthlyOn(i) } : {}) };
   });
   return Object.keys(errors).length ? { ok: false, errors, first: firstWrong(on, errors) } : { ok: true, picks, ids: on.map((i) => i.id) };
 }
@@ -299,7 +318,7 @@ export function lookOf(item: GuideItem, trade: ChargeTrade, name: string, answer
 }
 
 /** "Preço fixo", "Por m²" */
-export const wayText = (item: Pick<GuideItem, "fix">, trade: ChargeTrade) => (item.fix.mode === "measure" && item.fix.unit ? `Por ${UNIT[item.fix.unit].label}` : chargeName(item.fix.mode, trade));
+export const wayText = (item: Pick<GuideItem, "fix" | "monthly">, trade: ChargeTrade) => (monthlyOn(item) ? "Por mês" : item.fix.mode === "measure" && item.fix.unit ? `Por ${UNIT[item.fix.unit].label}` : chargeName(item.fix.mode, trade));
 
 /**
  * O passo que é o caminho principal deste caso (null = são os itens) e os outros que servem para esta loja: sem o
@@ -335,7 +354,7 @@ const okPlan = (p: unknown): p is GuidePlan =>
   listOf(p.steps, (x) => (GUIDE_STEPS as readonly unknown[]).includes(x.id));
 const texts = (v: unknown) => (Array.isArray(v) ? v.filter(isText) : []);
 /** De antes de existirem as fotos sugeridas e o id do item que já existe */
-const fillPlan = (p: GuidePlan): GuidePlan => ({ ...p, items: p.items.map((i) => ({ ...i, existsId: isText(i.existsId) ? i.existsId : null })), works: p.works.map((w): GuideWork => ({ ...w, shots: texts(w.shots), text: isText(w.text) ? w.text : "" })) });
+const fillPlan = (p: GuidePlan): GuidePlan => ({ ...p, items: p.items.map((i) => ({ ...i, existsId: isText(i.existsId) ? i.existsId : null, ...(i.monthly ? { monthly: parseMonthly(i.monthly) } : {}) })), works: p.works.map((w): GuideWork => ({ ...w, shots: texts(w.shots), text: isText(w.text) ? w.text : "" })) });
 const okBefore = (b: unknown): b is GuideBefore =>
   isRecord(b) && (GUIDE_LEADS as readonly unknown[]).includes(b.lead) && listOf(b.items, (i) => isText(i.name) && isRecord(i.fix) && typeof i.on === "boolean") && Array.isArray(b.works) && b.works.every(isText) && Array.isArray(b.steps) && b.steps.every(isText);
 function readAnswer(v: unknown, plan: boolean): Answered | null {
@@ -344,6 +363,8 @@ function readAnswer(v: unknown, plan: boolean): Answered | null {
   return { question: v.question, from: v.from === "plan" && plan ? "plan" : "tell", reply: { answer, topics: texts(topics), support: support === true, source: source === "ai" ? "ai" : "rules" } };
 }
 const okTalk = (t: unknown): t is GuideTalk => isRecord(t) && isText(t.story) && listOf(t.turns, (x) => isText(x.question) && isText(x.answer));
+
+const savedTimes = (e: Record<string, unknown>) => Object.fromEntries(["minutes", "returnDays"].flatMap((k) => (typeof e[k] === "number" || e[k] === null ? [[k, e[k]]] : [])));
 
 /** quanto tempo os próximos passos continuam na tela para quem sai e volta (colocar foto, ver a loja) */
 const DONE_KEEP = 30 * 60_000;
@@ -380,7 +401,7 @@ export function parseGuide(raw: string | null, now = Date.now()): GuideState {
       plan.items.map((i) => {
         const e = edits[i.id];
         const ok = isRecord(e) && isText(e.name) && isRecord(e.answers) && Object.values(e.answers).every(isText);
-        return [i.id, ok ? { on: e.on === true, name: e.name as string, answers: e.answers as ItemAnswers } : { on: !i.exists, name: i.name, answers: {} }];
+        return [i.id, ok ? { on: e.on === true, name: e.name as string, answers: e.answers as ItemAnswers, ...savedTimes(e) } : { on: !i.exists && !i.off, name: i.name, answers: {} }];
       }),
     ),
     replies: Object.fromEntries(Object.entries(replies).flatMap(([k, r]) => (isRecord(r) && isText(r.text) ? [[k, { text: r.text, own: r.own === true }]] : []))),

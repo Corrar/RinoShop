@@ -91,6 +91,11 @@ describe("orderPixView", () => {
   it("loja confirmou: sem código", () => expect(orderPixView({ ...base, pixClaimedAt: new Date(), paidAt: "2026-12-18T10:00:00.000Z" })).toMatchObject({ state: "PAID", payload: null }));
   it("cancelado depois do aviso: lembra a devolução, sem código", () =>
     expect(orderPixView({ ...base, status: "CANCELLED", pixClaimedAt: new Date() })).toMatchObject({ state: "CANCELLED", payload: null }));
+  it("cancelado: diz se houve pagamento avisado ou confirmado", () => {
+    expect(orderPixView({ ...base, status: "CANCELLED", pixClaimedAt: new Date() })?.paid).toBe(true);
+    expect(orderPixView({ ...base, status: "CANCELLED", paidAt: new Date() })?.paid).toBe(true);
+    expect(orderPixView({ ...base, status: "CANCELLED", acceptedAt: new Date() })?.paid).toBeUndefined();
+  });
   it("cancelado sem Pix: nada a dizer", () => expect(orderPixView({ ...base, status: "CANCELLED" })).toBeNull());
   it("cancelado depois do aceite, sem 'Já paguei': o cliente pode ter pago, lembra a devolução", () =>
     expect(orderPixView({ ...base, status: "CANCELLED", acceptedAt: new Date() })).toMatchObject({ state: "CANCELLED", payload: null }));

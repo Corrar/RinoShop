@@ -25,4 +25,9 @@ describe("StoreStatusBanner", () => {
     expect(text(html("REJECTED", WA))).toContain("fale com o suporte do Vitraa pelo WhatsApp: a gente revê com uma pessoa.");
     expect(text(html("REJECTED", null))).toContain("fale com o suporte do Vitraa: a gente revê com uma pessoa.");
   });
+  it("em análise: frases curtas, sem travessão", () => {
+    const t = text(html("PENDING", null));
+    expect(t).toContain("Enquanto isso, deixe a página pronta. Assim que for aprovada, ela aparece para toda a Região.");
+    expect(t).not.toContain("\u2014");
+  });
 });

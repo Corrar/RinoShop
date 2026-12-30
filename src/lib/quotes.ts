@@ -98,6 +98,9 @@ async function openStore(storeId: string) {
       id: true,
       offersServices: true,
       serviceKind: true,
+      trade: true,
+      name: true,
+      categoryOther: true,
       extraCategoryId: true,
       catalogOnRequest: true,
       sellsVehicles: true,
@@ -111,6 +114,9 @@ async function openStore(storeId: string) {
   if (!s) throw new QuoteError("Esta loja não está disponível agora.");
   const extra = s.extraCategoryId ? await db.category.findUnique({ where: { id: s.extraCategoryId }, select: { slug: true } }) : null;
   const ok = acceptsQuotes({
+    trade: s.trade,
+    name: s.name,
+    categoryOther: s.categoryOther,
     kind: storeKindOf({ categorySlug: s.category.slug, offersServices: s.offersServices }),
     categorySlug: s.category.slug,
     extraCategorySlug: extra?.slug ?? null,

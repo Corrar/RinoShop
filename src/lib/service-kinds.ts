@@ -3,8 +3,9 @@
  * típicas, para o prestador montar o catálogo sem adaptar um formulário de loja.
  * Puro (sem servidor): usado no painel, no cadastro e nos testes.
  */
-import type { MeasureUnit } from "./measure";
 import type { ServiceQuestion } from "./service-questions";
+import { notHealth } from "./trade-kits";
+import { KIND_SERVICES, PACKS, PHOTO_ASKS, literal, packOf, type PackId, type PackStore, type ServiceSuggestion } from "./trade-packs";
 import { normalize } from "./utils";
 
 export type ServiceKind = "beauty" | "pet" | "auto" | "install" | "health" | "project" | "photo" | "other";
@@ -121,17 +122,15 @@ export const teachesByName = (name: string): boolean => {
 
 /** quem instala ou conserta fica com a lista de instalação, mesmo que cite outra coisa ("Engenharia e Instalações Elétricas") */
 const HANDS_ON = /\b(instala\w*|eletric\w*|encana\w*|hidraulic\w*|ar condicionado|refrigera\w*|climatiza\w*|manutenc\w*|consert\w*|assistencia tecnica|reformas?|pedreir\w*|pint(or\w*|uras?)|montagem|montador\w*|chaveiro\w*|calhas?|serralheri\w*)\b/;
-const HEALTH = /\b(nutric\w*|nutrolog\w*|psic(o|an)\w*|fisioterap\w*|fonoaudiolog\w*|dentistas?|odont\w*|ortodont\w*|podolog\w*|quiroprax\w*|quiropra(ta|tic)\w*|osteopat\w*|acupuntur\w*|terapeutas? ocupaciona(l|is)|terapia ocupacional|medic[oa]s?|enfermeir[oa]s?|clinica medica|pediatr\w*|cardiolog\w*|dermatolog\w*|ginecolog\w*)\b/;
-/** vende para a área, cuida de bicho ou é outra coisa: não atende paciente */
-const NOT_HEALTH = /\b(para|animal|animais|pet|veterinari\w*|estetic\w*|materia(l|is)|equipamentos?|produtos?|suplementos?|uniformes?|jalecos?|loja|vendas?|cursos?|escola|software|sistemas?|contab\w*|advoca\w*|advogad\w*|marketing|seguros?|transportes?)\b/;
+const HEALTH = /\b(nutric\w*|nutrolog\w*|(neuro)?psic(o|an)\w*|fisioterap\w*|fonoaudiolog\w*|dentistas?|odont\w*|ortodont\w*|podolog\w*|quiroprax\w*|quiropra(ta|tic)\w*|osteopat\w*|acupuntur\w*|terapeutas? ocupaciona(l|is)|terapia ocupacional|medic[oa]s?|enfermeir[oa]s?|clinica medica|pediatr\w*|cardiolog\w*|dermatolog\w*|ginecolog\w*)\b/;
 const PROJECT = /\b(arquitet\w*|engenhari\w*|engenheir\w*|topograf\w*)\b/;
 const DESK = /\b(contab\w*|contador(a|es)?|advoca\w*|advogad\w*|imobiliari\w*|corretor(a|es)?|despachantes?|seguros|costur\w*|fretes?|carretos?|mudancas|lavanderias?|buffets?|eventos|faxin\w*|diaristas?|cerimonia(l|lista)|consultoria|marketing)\b/;
 
 /** Quem se cadastra em Serviços e diz no nome que não é de instalação. Na dúvida, null */
 function tradeInName(name: string): ServiceKind | null {
-  const t = normalize(name).replace(/-/g, " ");
+  const t = literal(name);
   if (HANDS_ON.test(t)) return null;
-  if (HEALTH.test(t) && !NOT_HEALTH.test(t)) return "health";
+  if (HEALTH.test(t) && !notHealth(t)) return "health";
   return PROJECT.test(t) ? "project" : DESK.test(t) ? "other" : null;
 }
 
@@ -152,7 +151,9 @@ export function kindOrPhoto(base: ServiceKind, s: AboutStore, hint?: unknown): S
   if (photoStore(s) || (hint === "photo" && !saysCopies(said))) return "photo";
   // Serviços começa em instalação: quem ensina não troca chuveiro
   if (s.categorySlug !== "servicos") return base;
-  return tradeInName(said) ?? (hint === "other" || teachesByName(said) ? "other" : base);
+  // foto já foi decidida ali em cima, com regra mais fina que a do nome
+  const pack = packOf({ name: s.name, categoryOther: s.categoryOther, categorySlug: s.categorySlug })?.kind;
+  return tradeInName(said) ?? (pack !== "photo" ? pack : null) ?? (hint === "other" || teachesByName(said) ? "other" : base);
 }
 
 /** Ramo de quem ainda não escolheu. `hint`: o que a tela do cadastro mandou (só "photo" e "other" contam, e só onde fazem sentido) */
@@ -161,156 +162,53 @@ export const guessServiceKind = ({ hint, ...s }: AboutStore & { hint?: unknown }
 /** Ramo da loja: o gravado vale sempre; sem ele, o que o texto e a categoria dizem */
 export const storeServiceKind = (s: AboutStore & { serviceKind?: string | null }): ServiceKind => cleanServiceKind(s.serviceKind) ?? guessServiceKind(s);
 
-export type ServiceSuggestion = {
-  name: string;
-  section: string;
-  /** centavos; QUOTE = 0 */
-  price: number;
-  priceType: "FIXED" | "FROM" | "QUOTE";
-  durationMin: number | null;
-  /** por quantidade: nome e preço de cada uma (`price` é o da menor) */
-  packs?: readonly (readonly [string, number])[];
-  /** preço por hora, por diária… */
-  unit?: MeasureUnit;
-  /** o que perguntar neste item (sem elas, só o sob orçamento leva as do ramo) */
-  questions?: readonly Omit<ServiceQuestion, "id">[];
-};
+export type { ServiceSuggestion };
 
-/* foto e vídeo: a sacola só deixa escolher até 14 dias (60 com horário marcado), e festa se marca com meses. A data vai na pergunta */
-const ask = (label: string, required = true): Omit<ServiceQuestion, "id"> => ({ label, kind: "text", required });
-const PHOTO_WHAT = ask("Qual é a ocasião e a data?");
-const PHOTO_PEOPLE = ask("Quantas pessoas?", false);
-const PHOTO_WHERE = ask("Em qual cidade e local vai ser?");
+export const serviceSuggestions = (k: ServiceKind): ServiceSuggestion[] => KIND_SERVICES[k];
 
-const SUGGESTIONS: Record<ServiceKind, ServiceSuggestion[]> = {
-  beauty: [
-    { name: "Corte masculino", section: "Cabelo", price: 3500, priceType: "FIXED", durationMin: 30 },
-    { name: "Corte feminino", section: "Cabelo", price: 6000, priceType: "FROM", durationMin: 60 },
-    { name: "Barba", section: "Barba", price: 2500, priceType: "FIXED", durationMin: 30 },
-    { name: "Escova", section: "Cabelo", price: 4500, priceType: "FROM", durationMin: 45 },
-    { name: "Manicure e pedicure", section: "Unhas", price: 5000, priceType: "FIXED", durationMin: 90 },
-    { name: "Design de sobrancelha", section: "Sobrancelha", price: 3000, priceType: "FIXED", durationMin: 30 },
-  ],
-  pet: [
-    { name: "Banho", section: "Banho", price: 4000, priceType: "FROM", durationMin: 60 },
-    { name: "Banho e tosa", section: "Tosa", price: 7000, priceType: "FROM", durationMin: 90 },
-    { name: "Tosa higiênica", section: "Tosa", price: 3000, priceType: "FROM", durationMin: 30 },
-    { name: "Hidratação de pelo", section: "Cuidados", price: 2500, priceType: "FIXED", durationMin: 30 },
-    { name: "Corte de unhas", section: "Cuidados", price: 1500, priceType: "FIXED", durationMin: 15 },
-  ],
-  auto: [
-    { name: "Lavagem simples", section: "Lavagem", price: 4000, priceType: "FROM", durationMin: 45 },
-    { name: "Lavagem completa", section: "Lavagem", price: 7000, priceType: "FROM", durationMin: 90 },
-    { name: "Lavagem de moto", section: "Lavagem", price: 3000, priceType: "FIXED", durationMin: 30 },
-    { name: "Higienização interna", section: "Estética", price: 18000, priceType: "FROM", durationMin: 240 },
-    { name: "Polimento", section: "Estética", price: 25000, priceType: "FROM", durationMin: 300 },
-    { name: "Cristalização de pintura", section: "Estética", price: 0, priceType: "QUOTE", durationMin: null },
-  ],
-  install: [
-    { name: "Instalação de ar-condicionado", section: "Ar-condicionado", price: 35000, priceType: "FROM", durationMin: 180 },
-    { name: "Limpeza de ar-condicionado", section: "Ar-condicionado", price: 15000, priceType: "FROM", durationMin: 90 },
-    { name: "Visita técnica", section: "Manutenção", price: 8000, priceType: "FIXED", durationMin: 60 },
-    { name: "Instalação de chuveiro", section: "Elétrica", price: 8000, priceType: "FIXED", durationMin: 60 },
-    { name: "Troca de tomada ou interruptor", section: "Elétrica", price: 4000, priceType: "FROM", durationMin: 30 },
-    { name: "Conserto de vazamento", section: "Hidráulica", price: 0, priceType: "QUOTE", durationMin: null },
-  ],
-  health: [
-    { name: "Consulta", section: "Consultas", price: 15000, priceType: "FIXED", durationMin: 45 },
-    { name: "Retorno", section: "Consultas", price: 8000, priceType: "FIXED", durationMin: 30 },
-    { name: "Sessão de fisioterapia", section: "Sessões", price: 9000, priceType: "FIXED", durationMin: 60 },
-    { name: "Avaliação", section: "Consultas", price: 0, priceType: "QUOTE", durationMin: 30 },
-  ],
-  project: [
-    { name: "Projeto arquitetônico", section: "Projetos", price: 0, priceType: "QUOTE", durationMin: null },
-    { name: "Projeto de interiores", section: "Projetos", price: 0, priceType: "QUOTE", durationMin: null },
-    { name: "Regularização na prefeitura", section: "Documentação", price: 0, priceType: "QUOTE", durationMin: null },
-    { name: "Laudo técnico", section: "Documentação", price: 0, priceType: "QUOTE", durationMin: null },
-    { name: "Visita técnica", section: "Consultoria", price: 25000, priceType: "FIXED", durationMin: 90 },
-  ],
-  photo: [
-    { name: "Ensaio fotográfico", section: "Ensaios", price: 20_000, priceType: "FIXED", durationMin: 60, packs: [["10 fotos", 20_000], ["20 fotos", 32_000], ["40 fotos", 50_000]] },
-    { name: "Fotos de aniversário infantil", section: "Festas e eventos", price: 60_000, priceType: "FROM", durationMin: 180, questions: [ask("Qual é a data da festa?"), PHOTO_WHERE] },
-    { name: "Fotos de casamento", section: "Festas e eventos", price: 0, priceType: "QUOTE", durationMin: null, questions: [ask("Qual é a data do casamento?"), PHOTO_PEOPLE, PHOTO_WHERE] },
-    { name: "Ensaio gestante", section: "Ensaios", price: 35_000, priceType: "FROM", durationMin: 90 },
-    { name: "Ensaio de recém-nascido (newborn)", section: "Ensaios", price: 45_000, priceType: "FROM", durationMin: 180 },
-    { name: "Foto para documento", section: "Fotos rápidas", price: 2500, priceType: "FIXED", durationMin: 15 },
-    { name: "Fotos de produto", section: "Para empresas", price: 15_000, priceType: "FIXED", durationMin: null, packs: [["10 fotos", 15_000], ["20 fotos", 26_000], ["40 fotos", 45_000]] },
-    { name: "Cobertura de evento", section: "Festas e eventos", price: 20_000, priceType: "FIXED", durationMin: null, unit: "hora", questions: [PHOTO_WHAT, PHOTO_WHERE] },
-    { name: "Vídeo de casamento, festa ou formatura", section: "Vídeos", price: 0, priceType: "QUOTE", durationMin: null },
-  ],
-  other: [
-    { name: "Visita ou orçamento", section: "Serviços", price: 0, priceType: "QUOTE", durationMin: 60 },
-    { name: "Serviço por hora", section: "Serviços", price: 6000, priceType: "FROM", durationMin: 60 },
-  ],
-};
-
-export const serviceSuggestions = (k: ServiceKind): ServiceSuggestion[] => SUGGESTIONS[k];
-
-const fixed = (name: string, section: string, price: number, durationMin: number): ServiceSuggestion => ({ name, section, price, priceType: "FIXED", durationMin });
-const from = (name: string, section: string, price: number, durationMin: number | null): ServiceSuggestion => ({ name, section, price, priceType: "FROM", durationMin });
-
-const BARBER: ServiceSuggestion[] = [
-  fixed("Corte masculino", "Cabelo", 3500, 30),
-  fixed("Barba", "Barba", 2500, 30),
-  fixed("Corte + barba", "Cabelo", 5500, 60),
-  fixed("Sobrancelha", "Sobrancelha", 1500, 15),
-  fixed("Pezinho", "Cabelo", 1000, 15),
-];
-const NAILS: ServiceSuggestion[] = [
-  fixed("Manicure", "Unhas", 3000, 45),
-  fixed("Pedicure", "Unhas", 3500, 45),
-  fixed("Manicure e pedicure", "Unhas", 6000, 90),
-  from("Unha em gel", "Alongamento", 12_000, 120),
-  from("Manutenção do gel", "Alongamento", 8000, 90),
-  fixed("Esmaltação em gel", "Unhas", 6000, 60),
-];
-const LASHES: ServiceSuggestion[] = [
-  from("Extensão de cílios fio a fio", "Cílios", 12_000, 120),
-  from("Extensão de cílios volume", "Cílios", 15_000, 150),
-  from("Manutenção dos cílios", "Cílios", 8000, 90),
-  fixed("Lash lifting", "Cílios", 10_000, 60),
-  fixed("Design de sobrancelha", "Sobrancelha", 3000, 30),
-  fixed("Sobrancelha com henna", "Sobrancelha", 4500, 45),
-];
 /** o nome não diz o ramo ("Ana Silva"): cabelo, barba e também o mais pedido de unhas */
-const BEAUTY: ServiceSuggestion[] = [...SUGGESTIONS.beauty, ...NAILS.filter((s) => s.section === "Alongamento")];
-const CLASSES: ServiceSuggestion[] = [
-  fixed("Aula particular", "Aulas", 6000, 60),
-  fixed("Aula em grupo", "Aulas", 4000, 60),
-  { name: "Pacote de aulas", section: "Aulas", price: 22_000, priceType: "FIXED", durationMin: 60, packs: [["4 aulas", 22_000], ["8 aulas", 40_000]] },
-  { name: "Curso completo", section: "Cursos", price: 0, priceType: "QUOTE", durationMin: null },
-];
-const REPAIR: ServiceSuggestion[] = [
-  from("Troca de tela", "Celular", 20_000, 60),
-  from("Troca de bateria", "Celular", 12_000, 45),
-  from("Conector de carga", "Celular", 9000, 60),
-  fixed("Formatação", "Computador", 10_000, 120),
-  fixed("Limpeza interna", "Computador", 12_000, 90),
-  { name: "Conserto de placa", section: "Celular", price: 0, priceType: "QUOTE", durationMin: null },
-];
+const beautyList = (): ServiceSuggestion[] => [...KIND_SERVICES.beauty, ...PACKS.unhas.services.filter((s) => s.section === "Alongamento")];
 
-/** `text`: nome e descrição da loja, já sem acento (barbearia, salão, unhas e cílios são o mesmo ramo, com listas diferentes) */
-export function serviceMenu(kind: ServiceKind, { categorySlug, text = "" }: { categorySlug?: string | null; text?: string } = {}): { title: string; list: ServiceSuggestion[] } {
+const TITLE: Record<ServiceKind, string> = {
+  beauty: "Comece pelos serviços que você faz",
+  pet: "Comece pelos serviços de banho e tosa",
+  auto: "Comece pelos serviços para o carro",
+  install: "Comece pelos serviços de instalação e reparo",
+  health: "Comece pelos atendimentos que você faz",
+  project: "Diga o que você faz",
+  photo: "Comece pelos serviços de foto e vídeo",
+  other: "Comece pelos serviços que você faz",
+};
+const PACK_TITLE: Partial<Record<PackId, string>> = {
+  barbeiro: "Comece pelos serviços da barbearia",
+  cabelo: "Comece pelos serviços do salão",
+  unhas: "Comece pelos serviços de unhas",
+  cilios: "Comece pelos serviços de cílios e sobrancelhas",
+  aulas: "Comece pelas aulas e cursos",
+  idiomas: "Comece pelas aulas e cursos",
+  "assistencia-tecnica": "Comece pelos consertos",
+  "banho-tosa": TITLE.pet,
+};
+
+/**
+ * Lista pronta: a da profissão da loja (`store`); sem ela, a do ramo.
+ * `text`: nome e descrição da loja, já sem acento (barbearia, salão, unhas e cílios são o mesmo ramo, com listas diferentes)
+ */
+export function serviceMenu(kind: ServiceKind, { categorySlug, text = "", store }: { categorySlug?: string | null; text?: string; store?: PackStore } = {}): { title: string; list: ServiceSuggestion[] } {
+  const pack = store ? packOf(store) : null;
+  if (pack) return { title: PACK_TITLE[pack.id] ?? (["health", "auto", "photo"].includes(pack.kind) ? TITLE[pack.kind] : TITLE.other), list: pack.services };
+  const { barbeiro, unhas, cilios, aulas } = PACKS;
   if (kind === "beauty") {
     const hair = /\b(salao|cabel\w*|hair)\b/.test(text);
-    if (/\bbarb(a|er\w*|ear\w*|eir\w*)\b/.test(text)) return { title: "Comece pelos serviços da barbearia", list: BARBER };
+    if (/\bbarb(a|er\w*|ear\w*|eir\w*)\b/.test(text)) return { title: PACK_TITLE.barbeiro!, list: barbeiro.services };
     const lashes = /\b(cilios?|lash\w*|sobrancelhas?|micropigmenta\w*)\b/.test(text);
-    if (!hair && /\b(unhas?|manicures?|pedicures?|nails?|esmalteria|alongamento em gel)\b/.test(text)) return { title: "Comece pelos serviços de unhas", list: lashes ? [...NAILS, ...LASHES] : NAILS };
-    if (!hair && lashes) return { title: "Comece pelos serviços de cílios e sobrancelhas", list: LASHES };
-    return hair ? { title: "Comece pelos serviços do salão", list: SUGGESTIONS.beauty } : { title: "Comece pelos serviços que você faz", list: BEAUTY };
+    if (!hair && /\b(unhas?|manicures?|pedicures?|nails?|esmalteria|alongamento em gel)\b/.test(text)) return { title: PACK_TITLE.unhas!, list: lashes ? [...unhas.services, ...cilios.services] : unhas.services };
+    if (!hair && lashes) return { title: PACK_TITLE.cilios!, list: cilios.services };
+    return hair ? { title: PACK_TITLE.cabelo!, list: KIND_SERVICES.beauty } : { title: TITLE.beauty, list: beautyList() };
   }
-  if (kind === "other" && categorySlug === "eletronicos") return { title: "Comece pelos consertos", list: REPAIR };
-  if (kind === "other" && teachesByName(text)) return { title: "Comece pelas aulas e cursos", list: CLASSES };
-  const title: Record<Exclude<ServiceKind, "beauty">, string> = {
-    pet: "Comece pelos serviços de banho e tosa",
-    auto: "Comece pelos serviços para o carro",
-    install: "Comece pelos serviços de instalação e reparo",
-    health: "Comece pelos atendimentos que você faz",
-    project: "Diga o que você faz",
-    photo: "Comece pelos serviços de foto e vídeo",
-    other: "Comece pelos serviços que você faz",
-  };
-  return { title: title[kind], list: SUGGESTIONS[kind] };
+  if (kind === "other" && categorySlug === "eletronicos") return { title: PACK_TITLE["assistencia-tecnica"]!, list: PACKS["assistencia-tecnica"].services };
+  if (kind === "other" && teachesByName(text)) return { title: PACK_TITLE.aulas!, list: aulas.services };
+  return { title: TITLE[kind], list: KIND_SERVICES[kind] };
 }
 
 /** opção pronta: só o nome, ou nome e minutos a mais na duração */
@@ -382,7 +280,7 @@ const QUESTION_PRESETS: Record<ServiceKind, Omit<ServiceQuestion, "id">[]> = {
     { label: "Bairro e cidade da obra", kind: "text", required: true },
     { label: "Prazo desejado", kind: "choice", required: false, choices: ["Sem pressa", "Até 3 meses", "Até 1 mês"] },
   ],
-  photo: [PHOTO_WHAT, PHOTO_PEOPLE, PHOTO_WHERE],
+  photo: PHOTO_ASKS,
   other: [{ label: "Conte o que você precisa", kind: "text", required: false }],
 };
 

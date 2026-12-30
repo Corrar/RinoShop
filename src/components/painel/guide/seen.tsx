@@ -33,7 +33,7 @@ function Prices({ label, rows, shown }: { label: string; /** com outras listas e
 }
 
 /** O item em uma tira, como o cliente encontra na loja. Acompanha o que se digita embaixo */
-export function Seen({ look, about, facts }: { look: ItemLook; /** a descrição que vai junto */ about: string; /** seção, duração, prazo */ facts: string[] }) {
+export function Seen({ look, about, facts, note }: { /** por mês: o que vale para os preços das durações */ note?: string; look: ItemLook; /** a descrição que vai junto */ about: string; /** seção, duração, prazo */ facts: string[] }) {
   const quote = look.price.startsWith("Sob orçamento");
   const [price, ref] = quote ? ["Sob orçamento", look.price.split(" · ")[1]] : [look.price, undefined];
   return (
@@ -43,7 +43,8 @@ export function Seen({ look, about, facts }: { look: ItemLook; /** a descrição
         {!look.packs.length && <p className="mt-0.5 text-[16px] font-semibold leading-snug tabular-nums text-ink">{price || <Missing>Falta o preço</Missing>}</p>}
         {ref && <p className="text-[13px] leading-snug text-fg-2">{ref}</p>}
       </div>
-      {look.packs.length > 0 && <Prices label="Quantidades" rows={look.packs} />}
+      {look.packs.length > 0 && <Prices label={note ? "Durações" : "Quantidades"} rows={look.packs} />}
+      {note && <p className="text-pretty text-[13px] leading-snug text-fg-2">{note}</p>}
       {look.units && (
         <p className="text-[13.5px] leading-snug text-fg [overflow-wrap:anywhere]">
           <span className="font-semibold text-ink">O cliente monta {look.units.length}:</span> {look.units.join(", ")}

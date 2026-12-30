@@ -13,6 +13,7 @@ vi.mock("@/lib/public-cache", () => ({ revalidatePath: () => {} }));
 import { addReadyItems } from "@/app/painel/produtos/ready-actions";
 import type { ReadyInput } from "@/app/painel/produtos/ready-input";
 import { chargeMode } from "@/lib/charge-mode";
+import { readMonthly } from "@/lib/monthly";
 import { readyMenus } from "@/lib/ready-items";
 
 let storeId = "";
@@ -28,7 +29,7 @@ async function as(category: string, data: { name?: string; offersServices?: bool
 const rows = () => db.product.findMany({ where: { storeId }, orderBy: { sortOrder: "asc" } });
 const flags = () => db.store.findUniqueOrThrow({ where: { id: storeId }, select: { offersServices: true, serviceKind: true } });
 type Extra = { name: string; price: number };
-const send = (menu: "services" | "items", items: { id: string; prices: number[] }[], { extra = [], turnOnServices }: { extra?: Extra[]; turnOnServices?: boolean } = {}) =>
+const send = (menu: "services" | "items", items: { id: string; prices: (number | null)[] }[], { extra = [], turnOnServices }: { extra?: Extra[]; turnOnServices?: boolean } = {}) =>
   addReadyItems({ items: items.map((i) => ({ ...i, menu })), extra: extra.map((x) => ({ ...x, menu })), turnOnServices });
 
 beforeAll(async () => {
@@ -62,6 +63,13 @@ describe("addReadyItems", () => {
     // Beleza já é categoria de serviço: a chave fica como estava, mesmo se a tela pedir
     await send("services", [{ id: "pezinho", prices: [1000] }], { turnOnServices: true });
     expect(await flags()).toEqual({ offersServices: false, serviceKind: null });
+  });
+
+  it("a loja que já tem “Cabelos” não ganha outra seção “Cabelo”", async () => {
+    await as("beleza", { name: "Barbearia Vitest" });
+    await db.product.create({ data: { storeId, name: "Luzes", price: 9000, section: "Cabelos" } });
+    await send("services", [{ id: "corte-masculino", prices: [4000] }, { id: "barba", prices: [2800] }]);
+    expect((await rows()).map((p) => p.section).sort()).toEqual(["Barba", "Cabelos", "Cabelos"]);
   });
 
   it("tocar duas vezes, ao mesmo tempo ou depois, não repete nem muda o que já está lá", async () => {
@@ -117,7 +125,7 @@ describe("addReadyItems", () => {
   it("foto e vídeo: a lista inteira entra, cada item com o jeito de cobrar dele", async () => {
     await as("servicos", { serviceKind: "photo" });
     const list = readyMenus({ categorySlug: "servicos", serviceKind: "photo" }).services!.rows;
-    expect((await send("services", list.map((r) => ({ id: r.id, prices: r.slots.map((s) => s.example) })))).added).toBe(9);
+    expect((await send("services", list.map((r) => ({ id: r.id, prices: r.slots.map((s) => s.example ?? 25_000) })))).added).toBe(9);
     const all = await rows();
     expect(all.map((p) => chargeMode(p))).toEqual(["qty", "from", "quote", "from", "from", "fixed", "qty", "measure", "quote"]);
     expect(all[0]).toMatchObject({ price: 20_000, durationMin: 60, measure: null });
@@ -131,5 +139,20 @@ describe("addReadyItems", () => {
     // loja que está em outro ramo não alcança a lista de foto
     await as("servicos", { serviceKind: "install" });
     expect(await send("services", [{ id: "ensaio-gestante", prices: [100] }])).toMatchObject({ ok: false });
+  });
+
+  it("nutricionista: marcar tudo grava tempo, volta e descrição de cada serviço", async () => {
+    await as("servicos", { name: "Nutricionista Vitest", serviceKind: "health" });
+    const list = readyMenus({ ...me.store, categorySlug: "servicos" }).services!.rows;
+    expect(list.map((r) => r.name)).toContain("Consulta nutricional");
+    expect((await send("services", list.map((r) => ({ id: r.id, prices: r.slots.map((s) => s.example ?? 25_000) })))).added).toBe(list.length);
+    const consult = (await rows()).find((p) => p.name === "Consulta nutricional")!;
+    expect(consult).toMatchObject({ durationMin: 60, returnDays: 30 });
+    expect(consult.description.length).toBeGreaterThan(10);
+    // o por mês entra como duração, com o que a pessoa escreveu
+    const month = (await rows()).find((p) => p.name === "Acompanhamento")!;
+    expect(month).toMatchObject({ price: 25_000, priceType: "FIXED", monthly: { visits: null } });
+    expect(readMonthly(month)!.prices).toEqual({ 1: 25_000, 3: 25_000 });
+    expect((await rows()).filter((p) => p.monthly !== null)).toHaveLength(1);
   });
 });

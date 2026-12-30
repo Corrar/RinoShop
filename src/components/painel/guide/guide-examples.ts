@@ -74,6 +74,37 @@ const EXAMPLES: Record<ChargeTrade, readonly StoryExample[]> = {
   ],
 };
 
+/** Onde a loja se encaixa além do ramo. `shop`: a categoria da loja de produtos (o slug); `agendaOn`: já usa a agenda */
+export type ExamplePlace = { vehicles?: boolean; shop?: string; agendaOn?: boolean };
+/* Loja de produtos é muita coisa: quem vende mantimento não se vê em caneca e convite. Sem lista própria, valem as de cima */
+const SHOPS: Record<string, readonly StoryExample[]> = {
+  mercados: [
+    { label: "Mercearia", text: "Tenho uma mercearia. Vendo arroz, feijão, café, óleo e açúcar." },
+    { label: "Por quilo", text: "Vendo banana, tomate e batata por quilo, e ovo por dúzia." },
+    { label: "Muitos produtos", text: "Tenho um mercado com muitos produtos e o estoque muda toda semana. O cliente pergunta o que quer." },
+  ],
+  farmacias: [
+    { label: "Higiene e beleza", text: "Vendo fralda, xampu, protetor solar e escova de dente." },
+    { label: "Bebê", text: "Vendo mamadeira, chupeta e pomada para assadura." },
+    { label: "Muitos produtos", text: "Tenho uma loja com muitos produtos e o estoque muda toda semana. O cliente pergunta o que quer." },
+  ],
+  "casa-e-construcao": [
+    { label: "Material de construção", text: "Vendo cimento, tinta, piso por metro quadrado e fio por metro." },
+    { label: "Móveis", text: "Vendo mesa, cadeira, guarda-roupa e colchão." },
+    { label: "Muitos produtos", text: "Tenho uma loja com muitos produtos e o estoque muda toda semana. O cliente pergunta o que quer." },
+  ],
+  eletronicos: [
+    { label: "Acessórios de celular", text: "Vendo capinha, película, carregador e fone. A capinha muda com o modelo do celular." },
+    { label: "Celulares", text: "Vendo celular novo e usado, com 64 e 128 GB." },
+    { label: "Informática", text: "Vendo mouse, teclado, cabo e pen drive." },
+  ],
+  agro: [
+    { label: "Ração", text: "Vendo ração para cachorro, gato e galinha, em saco e por quilo." },
+    { label: "Plantio", text: "Vendo semente, adubo, mangueira por metro e ferramenta." },
+    { label: "Muitos produtos", text: "Tenho uma loja com muitos produtos e o estoque muda toda semana. O cliente pergunta o que quer." },
+  ],
+};
+
 /* Dúvidas que todo mundo tem, no jeito de cada ramo. Tocar escreve a pergunta na caixa, como a história */
 const PHOTO: StoryExample = { label: "A foto não vai", text: "A foto do produto não vai" };
 const PHOTO_SERVICE: StoryExample = { label: "A foto não vai", text: "A foto não vai" };
@@ -84,26 +115,31 @@ const COUNTER: StoryExample = { label: "Vendi na loja, e agora?", text: "Vendi n
 const PERKG: StoryExample = { label: "Como vendo por quilo?", text: "Como vendo por quilo?" };
 const HOURS: StoryExample = { label: "Como marco horários?", text: "Como o cliente marca um horário?" };
 
+const RAN_OUT: StoryExample = { label: "Acabou um item, e agora?", text: "Acabou um item. O que eu faço?" };
+const STOCK: StoryExample = { label: "Como controlo o estoque?", text: "Como controlo o estoque?" };
+const DAY_OFF: StoryExample = { label: "Como fecho um dia?", text: "Como fecho a agenda em um dia de folga?" };
+
 const VEHICLE: StoryExample = { label: "Como anuncio um carro?", text: "Como anuncio um carro ou uma moto?" };
 
-/** Duas dúvidas de exemplo, que fazem sentido para a loja. `vehicles`: a loja vende veículos */
-export function askExamples(trade: ChargeTrade, vehicles = false): readonly [StoryExample, StoryExample] {
+/** Duas dúvidas de exemplo, que fazem sentido para a loja */
+export function askExamples(trade: ChargeTrade, { vehicles = false, shop = "", agendaOn = false }: ExamplePlace = {}): readonly [StoryExample, StoryExample] {
   if (vehicles && trade === "retail") return [VEHICLE, PHOTO_SERVICE];
   if (trade === "food") return [HALF, PHOTO];
   if (trade === "sweets") return [PERKG, PHOTO];
   if (trade === "fashion") return [SIZES, COUNTER];
-  if (trade === "retail") return [SIZES, PHOTO];
+  if (trade === "retail" && shop === "mercados") return [RAN_OUT, PERKG];
+  if (trade === "retail") return [SHOPS[shop] ? STOCK : SIZES, PHOTO];
   // saúde não mostra trabalho pronto como propaganda
-  return [trade === "health" ? HOURS : WORKS, PHOTO_SERVICE];
+  return [trade !== "health" ? WORKS : agendaOn ? DAY_OFF : HOURS, PHOTO_SERVICE];
 }
 
 const VEHICLES: StoryExample = { label: "Venda de carros", text: "Vendo carros e motos usados. Aceito troca e financio." };
 
 const PARTS: StoryExample = { label: "Peças e acessórios", text: "Vendo pneu, bateria e acessórios para carro. O preço muda com o modelo." };
 
-/** `vehicles`: a loja vende veículos. Garagem é loja comum no cadastro, mas presente e convite não são o caso dela */
-export const storyExamples = (trade: ChargeTrade, vehicles = false): readonly StoryExample[] =>
-  vehicles ? [VEHICLES, ...(trade === "retail" ? [PARTS, EXAMPLES.auto[0]] : EXAMPLES[trade])].slice(0, 4) : EXAMPLES[trade];
+/** Garagem é loja comum no cadastro, mas presente e convite não são o caso dela */
+export const storyExamples = (trade: ChargeTrade, { vehicles = false, shop = "" }: ExamplePlace = {}): readonly StoryExample[] =>
+  vehicles ? [VEHICLES, ...(trade === "retail" ? [PARTS, EXAMPLES.auto[0]] : EXAMPLES[trade])].slice(0, 4) : ((trade === "retail" && SHOPS[shop]) || EXAMPLES[trade]);
 
 /* O pedido de mudança que faz sentido no ramo. Até 29 letras: cabe em uma linha no celular */
 const CHANGE: Record<ChargeTrade, string> = {
@@ -120,4 +156,5 @@ const CHANGE: Record<ChargeTrade, string> = {
   photo: "também gravo vídeo",
   other: "também cobro por hora",
 };
-export const changeExample = (trade: ChargeTrade, vehicles = false) => `Ex.: ${vehicles && trade === "retail" ? "também vendo peças" : CHANGE[trade]}`;
+const SHOP_CHANGE: Record<string, string> = { mercados: "também vendo por quilo", farmacias: "também vendo fralda", eletronicos: "também vendo fone", agro: "também vendo por quilo" };
+export const changeExample = (trade: ChargeTrade, { vehicles = false, shop = "" }: ExamplePlace = {}) => `Ex.: ${trade !== "retail" ? CHANGE[trade] : vehicles ? "também vendo peças" : (SHOP_CHANGE[shop] ?? CHANGE.retail)}`;

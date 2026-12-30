@@ -3,7 +3,9 @@ import { CONTACT_REFS } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { localDayKey } from "@/lib/dates";
 import { buttonEmail, emailEnabled, type sendEmail } from "@/lib/email";
+import { clientsReady } from "@/lib/clients/secret";
 import { pacedMailer } from "@/lib/email-pace";
+import { panelKit, panelStoreSelect } from "@/lib/painel-kit";
 import { sendPushToUser } from "@/lib/push";
 import { readinessCounts } from "@/lib/queries/readiness";
 import { siteUrl } from "@/lib/site";
@@ -63,8 +65,8 @@ async function sendZone(
       ],
     },
     select: {
+      ...panelStoreSelect,
       id: true,
-      name: true,
       ownerId: true,
       weeklyDigestAt: true,
       weeklyEmail: true,
@@ -75,7 +77,6 @@ async function sendZone(
       description: true,
       openingHours: true,
       catalogOnRequest: true,
-      sellsVehicles: true,
     },
   });
   if (!stores.length) return;
@@ -114,8 +115,9 @@ async function sendZone(
     let delivered = false;
     try {
       const stats: WeekStats = { views: v.get(s.id) ?? 0, contacts: c.get(s.id) ?? 0, orders: o.get(s.id) ?? 0 };
-      const { items } = checklistItems(s, counts.get(s.id) ?? { products: 0, withPhoto: 0, coupons: 0, shared: false });
-      const digest = { storeName: s.name, stats, items, loyaltyEnabled: s.loyaltyEnabled, garage: s.sellsVehicles };
+      const kit = panelKit(s, clientsReady());
+      const { items } = checklistItems(s, counts.get(s.id) ?? { products: 0, withPhoto: 0, coupons: 0, shared: false }, kit);
+      const digest = { storeName: s.name, stats, items, loyaltyEnabled: s.loyaltyEnabled, garage: s.sellsVehicles, noPromo: kit.quiet.length > 0 };
       if (via === "email") {
         const { subject, content } = weeklyDigestEmail({ ...digest, base: siteUrl(), stopUrl: weeklyEmailUrl(s.id) });
         const mail = buttonEmail(content);

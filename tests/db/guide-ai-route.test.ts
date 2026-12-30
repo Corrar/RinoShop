@@ -152,3 +152,43 @@ it("item que já existe vem com o id dele, e o id não vai para a IA", async () 
   expect(JSON.stringify(asked[0])).not.toContain(mine.id);
   expect(asked[0].messages[0].content).toContain("como_ja_cobra");
 });
+
+it("ordem sobre o que já está na loja: lida na hora, sem gastar a IA e sem gravar nada aqui", async () => {
+  const r = await send({ story: "muda o brigadeiro para 7", turns: [] });
+  const mine = await db.product.findFirstOrThrow({ where: { store: { ownerId: me!.id }, name: "Brigadeiro" }, select: { id: true, price: true } });
+  expect(r).toEqual({ status: 200, json: { orders: { deeds: [{ kind: "price", id: mine.id, from: 500, to: 700 }], asks: [], already: [], missed: false }, source: "rules" } });
+  expect(asked).toHaveLength(0);
+  expect(mine.price).toBe(500);
+  // o item é da loja da sessão, nunca de outra
+  expect((await send({ story: "muda o item de outra loja para 7", turns: [] })).json.orders).toBeUndefined();
+});
+
+it("ordem que só a IA entendeu: a mesma conferência, no texto e na loja", async () => {
+  const none = { item: "", name: "", value: -1, minutes: -1, months: [], day: "", endDay: "", weekday: -1, start: "", end: "" };
+  const orders = [{ ...none, do: "price", item: "Brigadeiro", value: 7 }];
+  reply = { ...SILENT, kind: "sugestao", orders };
+  const good = await send({ story: "sabe o brigadeiro? então, deixa ele por sete reais daqui em diante, faz favor de mexer", turns: [] });
+  expect(good.json.orders ?? good.json.items).toBeDefined();
+  reply = { ...SILENT, kind: "sugestao", orders: [{ ...orders[0], value: 9 }] };
+  expect((await send({ story: "sabe o brigadeiro? então, deixa ele por sete reais daqui em diante, faz favor de mexer", turns: [] })).json.orders?.deeds ?? []).not.toContainEqual(expect.objectContaining({ to: 900 }));
+});
+
+it("loja de saúde: frase sobre uma pessoa não chega na IA; as outras vão sem telefone nem e-mail", async () => {
+  const { id: categoryId } = await db.category.findFirstOrThrow({ where: { slug: "saude" }, select: { id: true } });
+  const u = await db.user.create({ data: { email: `${TAG}-saude@teste.vitraa`, name: "Pessoa Teste", passwordHash: "x", role: "MERCHANT" }, select: { id: true, role: true } });
+  people.push(u);
+  await db.store.create({ data: { slug: `${TAG}-saude`, ownerId: u.id, categoryId, name: "Consultório Exemplo", status: "ACTIVE", trade: "nutri", offersServices: true, serviceKind: "health" } });
+  me = u;
+  const logs = [vi.spyOn(console, "error").mockImplementation(() => {}), vi.spyOn(console, "warn").mockImplementation(() => {})];
+  for (const story of ["minha paciente Joana Exemplo está com diabetes, o que eu faço?", "a Joana pesa 82 kg e quer emagrecer, onde anoto?"]) {
+    expect(await send({ story, turns: [] }), story).toMatchObject({ status: 200, json: { source: "rules" } });
+    expect(await send({ story: STORY, turns: [{ question: "", answer: story }] }), story).toMatchObject({ status: 200, json: { source: "rules" } });
+  }
+  expect(asked).toHaveLength(0);
+  await send({ story: "Faço consulta de nutrição e plano alimentar, meu telefone é (18) 99999-0000 e o e-mail contato@exemplo.com", turns: [] });
+  expect(asked).toHaveLength(1);
+  const sent = JSON.stringify(asked[0].messages);
+  expect(sent).toContain("plano alimentar");
+  for (const secret of ["99999", "contato@exemplo.com"]) expect(sent).not.toContain(secret);
+  expect(JSON.stringify(logs.flatMap((l) => l.mock.calls))).not.toContain("Joana");
+});

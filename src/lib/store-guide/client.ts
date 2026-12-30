@@ -12,6 +12,11 @@ function readReply(json: unknown): GuideReply | null {
   if (!json || typeof json !== "object") return null;
   const r = json as Record<string, unknown>;
   if (r.nothing === true) return isText(r.message) && r.message ? { nothing: true, message: r.message } : null;
+  if ("orders" in r) {
+    const o = r.orders as Record<string, unknown> | null;
+    const good = o && typeof o === "object" && Array.isArray(o.deeds) && Array.isArray(o.asks) && Array.isArray(o.already) && o.already.every(isText) && typeof o.missed === "boolean" && (o.left === undefined || (Array.isArray(o.left) && o.left.every(isText))) && (r.source === "ai" || r.source === "rules");
+    return good ? (json as GuideReply) : null;
+  }
   if ("answer" in r) {
     const good = isText(r.answer) && Array.isArray(r.topics) && r.topics.every(isText) && typeof r.support === "boolean" && (r.source === "ai" || r.source === "rules");
     return good ? { answer: r.answer as string, topics: r.topics as string[], support: r.support as boolean, source: r.source as "ai" | "rules" } : null;

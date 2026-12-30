@@ -40,6 +40,10 @@ describe("quem recebe pedido de orçamento", () => {
       expect(acceptsQuotes({ ...base, categorySlug: "saude", priceTypes })).toBe(false);
       expect(acceptsQuotes({ ...base, extraCategorySlug: "farmacias", priceTypes })).toBe(false);
       expect(acceptsQuotes({ ...base, serviceKind: "health", priceTypes })).toBe(false);
+      // cadastrada em Serviços, com o ramo antigo
+      expect(acceptsQuotes({ ...base, trade: "nutri", priceTypes })).toBe(false);
+      expect(acceptsQuotes({ ...base, name: "Lívia Exemplo Nutricionista", priceTypes })).toBe(false);
+      expect(acceptsQuotes({ ...base, name: "Lívia Exemplo Nutricionista", trade: "other", priceTypes })).toBe(true);
     }
   });
   it("sob consulta já tem a lista, e garagem sem produtos negocia por veículo", () => {

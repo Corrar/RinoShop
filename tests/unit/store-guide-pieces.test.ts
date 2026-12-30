@@ -85,7 +85,7 @@ describe("a tela diz que entra 1 de cada tamanho", () => {
   });
   it("depois de gravar, diz onde mudar", () => {
     const done = (counted: boolean, added = 2) => text(renderToStaticMarkup(createElement(DoneView, { saved: { added, skipped: added ? [] : ["Vestido"] }, plan: planOf("Vendo vestido e blusa do P ao GG"), place, publicHref: null, onAgain: () => {}, counted })));
-    expect(done(true)).toContain("Cada tamanho entrou com 1 unidade. Tem mais? Mude em Produtos.");
+    expect(done(true)).toContain("Cada tamanho entrou com 1 unidade. Tem mais? Mude em Peças.");
     expect(done(false)).not.toContain("1 unidade");
     expect(done(true, 0)).not.toContain("1 unidade");
   });

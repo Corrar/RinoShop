@@ -37,7 +37,7 @@ describe("histórias de cidade pequena, sem IA", () => {
     ["photo", "Faço ensaio de gestante por 300 reais e fotografo casamento", ["Ensaio de gestante: fixed 300,00", "Fotos de casamento: quote"]],
     ["pet", "Banho 40, tosa 60", ["Banho: fixed 40,00", "Tosa: fixed 60,00"]],
     ["auto", "Tenho uma borracharia. Conserto de pneu 25, troca de óleo e balanceamento 30", ["Conserto de pneu: fixed 25,00", "Troca de óleo: from", "Balanceamento: fixed"]],
-    ["health", "Sou dentista. Consulta 150, clareamento", ["Consulta: fixed 150,00", "Clareamento: fixed"]],
+    ["health", "Sou dentista. Consulta 150, clareamento", ["Consulta: fixed 150,00", "Clareamento: quote"]],
     ["other", "Faço frete a partir de 80 reais e mudança por orçamento", ["Frete: from 80,00", "Mudança: quote"]],
     ["sweets", "- Bolo de cenoura 45\n- Bolo de milho 40\n- Pudim 35", ["Bolo de cenoura: fixed 45,00", "Bolo de milho: fixed 40,00", "Pudim: fixed 35,00"]],
     ["sweets", "Vendo pão de mel 6 reais, trufa 5 reais ou 6 por 25", ["Pão de mel: fixed 6,00", "Trufa: qty 1=5,00 6=25,00"]],
@@ -99,7 +99,7 @@ describe("os exemplos da própria tela dão um bom começo", () => {
     expect(of("project", 0).works.map((w) => w.title)).toEqual(["Projeto de casa", "Projeto de reforma"]);
     expect(steps(of("food", 2))).toContain("delivery");
     expect(of("sweets", 0).lead).toBe("items");
-    const cars = localPlan(talk(storyExamples("retail", true)[0].text), store("retail", { sellsVehicles: true }));
+    const cars = localPlan(talk(storyExamples("retail", { vehicles: true })[0].text), store("retail", { sellsVehicles: true }));
     expect(cars).toMatchObject({ lead: "vehicles", items: [], steps: [{ id: "vehicles" }] });
   });
 });
@@ -167,7 +167,9 @@ describe("conversa, loja e ramo", () => {
         expect(p.advice.length).toBeLessThanOrEqual(360);
         expect(JSON.stringify(p)).not.toMatch(/[—–]|undefined|NaN/);
         expect(p.steps.length).toBeLessThanOrEqual(4);
-        expect(p.asks).toEqual([]);
+        // quem atende pode ouvir uma pergunta da profissão, uma por vez
+        expect(p.asks.filter((a) => !a.id.startsWith("oficio-"))).toEqual([]);
+        expect(p.asks.length).toBeLessThanOrEqual(1);
         for (const i of p.items) {
           const answers = Object.fromEntries(i.asks.map((a) => [a.key, a.kind === "names" ? "Uva, Limão" : "10"]));
           expect(completeFix(i.fix, i.asks, answers).ok).toBe(true);

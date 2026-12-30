@@ -37,7 +37,7 @@ const FIELD_SECTION: Record<string, StoreSection> = {
   address: "entrega", neighborhood: "entrega", pickupAvailable: "entrega", deliveryAvailable: "entrega", deliveryFee: "entrega",
   deliveryTimeMin: "entrega", deliveryTimeMax: "entrega", deliveryZones: "entrega", deliveryZonesOnly: "entrega",
   payments: "pagamento", pixKey: "pagamento",
-  booking: "servico", serviceAgenda: "servico", serviceKind: "servico",
+  booking: "servico", serviceAgenda: "servico", serviceKind: "servico", trade: "servico",
   offersServices: "tipo", catalogOnRequest: "tipo", sellsVehicles: "tipo",
 };
 

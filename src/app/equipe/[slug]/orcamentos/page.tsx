@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { AutoPrint } from "@/components/painel/printer/auto-print";
 import { printStore } from "@/lib/printer/store";
 import { TeamHeader } from "@/components/equipe/team-header";
+import { storeArea } from "@/lib/verticals";
 import { TeamTabs } from "@/components/equipe/team-tabs";
 import { OrderAlert } from "@/components/painel/order-alert";
 import { QuotesBoard } from "@/components/painel/quotes-board";
@@ -37,7 +38,7 @@ export default async function TeamQuotesPage({ params, searchParams }: PageProps
       <OrderAlert initialCount={newCount} slug={store.slug} lastNumber={store.orderSeq} quotes={desk} enrollments={enrollments} team={store.slug} />
       <TeamHeader store={store} subtitle={`${m.name} · Atendente`} />
       <AutoPrint slug={store.slug} {...printStore(store)} team={store.slug} />
-      <TeamTabs slug={store.slug} active="orcamentos" newCount={newCount} newQuotes={desk.newQuotes} enrollments={enrollTab} />
+      <TeamTabs slug={store.slug} active="orcamentos" newCount={newCount} newQuotes={desk.newQuotes} enrollments={enrollTab} area={storeArea(store)} />
       <QuotesBoard
         quotes={quotes}
         slug={store.slug}

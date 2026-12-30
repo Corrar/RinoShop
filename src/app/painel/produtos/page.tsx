@@ -36,14 +36,18 @@ import { isServiceStore, readyKind, readyMenus, worksFirst } from "@/lib/ready-i
 import { sectionIds } from "@/lib/section-ids";
 import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
 import { countForSale, menuFirst } from "@/lib/store-review/on-request";
-import { catalogWord, storeKindOf, type StoreKind } from "@/lib/verticals";
+import { catalogWord, itemsTitle, storeKindOf, type StoreKind } from "@/lib/verticals";
 import { parseComboItems, saleView, type SaleView } from "@/lib/combo";
 import { saleText } from "@/lib/sale-hours";
 import { groupBySection } from "@/lib/menu-order";
 import { isFashion } from "@/lib/variants";
 import { PiecesPage } from "@/components/painel/pieces/pieces-page";
 
-export const metadata: Metadata = { title: "Produtos" };
+/** O nome da área no menu desta loja */
+export async function generateMetadata(): Promise<Metadata> {
+  const { store } = await requireMerchant();
+  return { title: itemsTitle(storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices })) };
+}
 
 type Product = Awaited<ReturnType<typeof db.product.findMany>>[number] & { stockAlerts: { id: string }[] };
 
@@ -134,9 +138,9 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
       <header className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0 max-w-2xl">
           <p className="text-[13.5px] font-medium text-fg-3">Catálogo</p>
-          <h1 className="mt-1 text-[30px] font-bold leading-[1.05] tracking-[-0.03em] text-ink sm:text-[38px]">Produtos</h1>
+          <h1 className="mt-1 text-[30px] font-bold leading-[1.05] tracking-[-0.03em] text-ink sm:text-[38px]">{itemsTitle(storeKind)}</h1>
           <p className="mt-2 text-[15px] leading-snug text-fg-2">
-            O que você vende, com preço e foto. {storeKind === "food" ? "Organize por seções, como num cardápio." : "Organize por seções, para o cliente achar rápido."}
+            {storeKind === "service" ? "O que você faz, com preço e tempo." : "O que você vende, com preço e foto."} {storeKind === "food" ? "Organize por seções, como num cardápio." : "Organize por seções, para o cliente achar rápido."}
           </p>
           {!empty && !reached && <GuideLink className="mt-1">Não sabe como cadastrar? Fale com o Assistente</GuideLink>}
         </div>
@@ -180,7 +184,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
             </Link>
             <Link href="/painel/produtos/novo" className={cn(btn("dark"), "flex-1 sm:flex-none")}>
               <Plus />
-              Novo produto
+              {storeKind === "service" ? "Novo serviço" : "Novo produto"}
             </Link>
           </div>
         )}

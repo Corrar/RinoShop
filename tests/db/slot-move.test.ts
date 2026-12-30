@@ -50,7 +50,7 @@ const ips: string[] = [];
 vi.mock("@/lib/rate-limit", async (orig) => ({ ...(await orig<typeof import("@/lib/rate-limit")>()), clientIp: async () => ip }));
 
 const { advanceOrder, cancelOrderByCustomer, claimOrderPix, createAppOrder, getOrderBoard, getTrackedOrder, trackingSnapshot } = await import("@/lib/orders");
-const { moveOptions, moveSlot } = await import("@/lib/slot-move");
+const { moveOptions, moveSlot, notifySlotMoved } = await import("@/lib/slot-move");
 const { notifyCustomerCancelled, remindStoreIfWaiting } = await import("@/lib/push");
 const { placeOrder } = await import("@/app/(site)/loja/[slug]/actions");
 const { cancelMyOrder, moveMyOrder } = await import("@/app/(site)/pedido/[id]/actions");
@@ -359,6 +359,12 @@ describe("remarcar", () => {
     expect(await moveMyOrder(o.id, o.token, `${NEXT}|15:00`, null)).toMatchObject({ ok: true, status: "NEW", message: expect.stringContaining("A loja ainda vai confirmar.") });
     await settle();
     expect(push.sent[1].body).toContain("Toque para confirmar.");
+    // loja de saúde: o número no lugar do nome
+    await db.store.update({ where: { id: storeId }, data: { trade: "nutri" } });
+    await notifySlotMoved(o.id, { slot: `${DAY}|09:00`, professional: null });
+    await db.store.update({ where: { id: storeId }, data: { trade: null } });
+    expect(push.sent[2].title).toMatch(/^Horário #\d+ remarcado pelo cliente$/);
+    expect(`${push.sent[2].title} ${push.sent[2].body}`).not.toMatch(/Maria|Studio/);
     expect(google.calls[1]).toBe(`tira ${o.id}`);
     expect(await moveMyOrder(o.id, "x", `${NEXT}|16:00`, null)).toEqual({ ok: false, message: "Pedido não encontrado." });
     expect(await moveMyOrder(o.id, o.token, 5 as never, null)).toMatchObject({ ok: false });

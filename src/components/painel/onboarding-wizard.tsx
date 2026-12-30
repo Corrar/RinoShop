@@ -26,8 +26,12 @@ import { HOME_CITY, type City } from "@/lib/city-search";
 import { useStepBack } from "@/components/ui/use-step-back";
 import type { Provider } from "@/lib/oauth";
 import { SocialLinks } from "@/app/(auth)/social-links";
-import { isCarServiceNiche, isGarageNiche, kindHint as kindHintOf, kindTyping, type KindHint } from "@/lib/niche-search";
+import { asksTrade, isCarServiceNiche, isGarageNiche, kindHint as kindHintOf, kindTyping, signupTrade, tradeTyping, type KindHint } from "@/lib/niche-search";
 import { saysPhoto, teachesByName } from "@/lib/service-kinds";
+import type { TradeChoice } from "@/lib/store-save";
+import { cleanTrade } from "@/lib/trade-kits";
+import { cleanPack, cleanTradeKey, tradeLabel, type TradeKey } from "@/lib/trade-packs";
+import { TradePicker } from "./trade-picker";
 import { NicheSearchInput, NicheSearchStatus, useNicheSearch } from "./niche-search-box";
 import {
   ACCOUNT_FIELDS,
@@ -37,6 +41,7 @@ import {
   checkAccount,
   checkBusiness,
   firstError,
+  searchPick,
   toggleCategory,
   type FieldErrors,
 } from "./onboarding-validate";
@@ -48,6 +53,8 @@ export type LookStore = {
   name: string;
   kind: StoreKind;
   tagline: string;
+  /** exemplo de frase do ramo desta loja */
+  example: string;
   brandColor: string;
   logoUrl: string | null;
   categoryName: string;
@@ -227,6 +234,9 @@ export function OnboardingWizard({
   const [categoryOther, setCategoryOther] = useState("");
   // pesquisa de ramo no topo das categorias (não entra no rascunho)
   const [nicheQuery, setNicheQuery] = useState("");
+  // a que a pesquisa marcou sozinha, até a pessoa tocar ou limpar; e a que ela desmarcou na mão
+  const [autoPick, setAutoPick] = useState<string | null>(null);
+  const [offPick, setOffPick] = useState<string | null>(null);
   // presta serviço: null = a pessoa ainda não mexeu na chave, e vale a sugestão do ramo pesquisado
   // ("lava-jato" → Automotivo já vem ligado). A sugestão só conta com Automotivo escolhido
   const [servicesChoice, setServicesChoice] = useState<boolean | null>(null);
@@ -235,10 +245,15 @@ export function OnboardingWizard({
   const [kindHint, setKindHint] = useState<KindHint>("");
   // o que valia antes da pesquisa que está na tela (kindTyping)
   const [kindBase, setKindBase] = useState<KindHint>("");
+  // profissão: null = a pessoa ainda não tocou, e vale o que a pesquisa ou o nome da loja dizem
+  const [tradeChoice, setTradeChoice] = useState<TradeChoice>(null);
+  const [tradeHint, setTradeHint] = useState<TradeKey | "">("");
+  const [tradeBase, setTradeBase] = useState<TradeKey | "">("");
   // produtos sob consulta: null = segue a sugestão do ramo (mercado, farmácia…); o lojista pode trocar
   const [onRequestChoice, setOnRequestChoice] = useState<boolean | null>(null);
   // garagem: null = ainda não respondeu; quem pesquisa "garagem" ou "seminovos" já vem com a chave ligada
   const [garageChoice, setGarageChoice] = useState<boolean | null>(null);
+  const [garageHint, setGarageHint] = useState(false);
   const [document, setDocument] = useState("");
   const [sameNumber, setSameNumber] = useState(true);
   const [whatsappOwn, setWhatsappOwn] = useState("");
@@ -383,7 +398,7 @@ export function OnboardingWizard({
   // (a senha nunca entra no rascunho; quem volta digita de novo)
   const draft = useFormDraft(
     "cadastro-empresa",
-    { ownerName, email, ownerPhone, storeName, categoryIds, otherOn, categoryOther, servicesChoice, servicesHint, kindHint, onRequestChoice, garageChoice, document, sameNumber, whatsappOwn, address, neighborhood, city },
+    { ownerName, email, ownerPhone, storeName, categoryIds, otherOn, categoryOther, servicesChoice, servicesHint, kindHint, tradeChoice, tradeHint, onRequestChoice, garageChoice, garageHint, document, sameNumber, whatsappOwn, address, neighborhood, city },
     {
       ownerName: "",
       email: "",
@@ -395,8 +410,11 @@ export function OnboardingWizard({
       servicesChoice: null as boolean | null,
       servicesHint: false,
       kindHint: "" as KindHint,
+      tradeChoice: null as TradeChoice,
+      tradeHint: "" as TradeKey | "",
       onRequestChoice: null as boolean | null,
       garageChoice: null as boolean | null,
+      garageHint: false,
       document: "",
       sameNumber: true,
       whatsappOwn: "",
@@ -415,8 +433,11 @@ export function OnboardingWizard({
       servicesChoice: setServicesChoice,
       servicesHint: setServicesHint,
       kindHint: setKindHint,
+      tradeChoice: setTradeChoice,
+      tradeHint: setTradeHint,
       onRequestChoice: setOnRequestChoice,
       garageChoice: setGarageChoice,
+      garageHint: setGarageHint,
       document: setDocument,
       sameNumber: setSameNumber,
       whatsappOwn: setWhatsappOwn,
@@ -438,13 +459,49 @@ export function OnboardingWizard({
   const onRequest = bigCatalog && (onRequestChoice ?? true);
   // só o ramo automotivo vê a pergunta
   const automotive = chosen.some((c) => c.slug === "automotivo");
-  const garage = automotive && garageChoice === true;
-  const services = servicesChoice ?? ((automotive && servicesHint) || (otherOn && (saysPhoto(categoryOther) || teachesByName(categoryOther))));
+  const garage = automotive && (garageChoice ?? garageHint);
+  const at = { slugs: chosen.map((c) => c.slug), categoryOther: otherOn ? categoryOther : null };
+  const asks = picked > 0 && asksTrade(tradeHint, storeName, at);
+  // a mesma conta do servidor: a pesquisa, depois o nome da loja; só fica a que serve para a categoria
+  const trade = picked > 0 ? signupTrade(asks ? tradeChoice : null, tradeHint, storeName, at) : null;
+  // "Outra" não é nenhuma da lista
+  const pro = cleanTradeKey(trade);
+  const services = servicesChoice ?? (Boolean(cleanTrade(pro)) || Boolean(pro && pro === tradeHint && cleanPack(pro)) || (automotive && servicesHint) || (otherOn && (saysPhoto(categoryOther) || teachesByName(categoryOther))));
   const inServices = chosen.some((c) => c.slug === "servicos");
   const nicheView = useNicheSearch(nicheQuery, categories);
   const shownCategories = nicheView.ids
     ? nicheView.ids.map((id) => categories.find((c) => c.id === id)).filter((c): c is Category => Boolean(c))
     : categories;
+  /** o que a pesquisa diz além da categoria: lava-jato já presta serviço, "seminovos" já vende veículos, "fotografia" já é foto */
+  function noteCategory(slug: string | undefined, q: string) {
+    if (slug === "automotivo") {
+      setServicesHint(isCarServiceNiche(q));
+      setGarageHint(isGarageNiche(q));
+    }
+    if (slug === "servicos") {
+      setKindHint(kindHintOf(q));
+      setKindBase(kindHintOf(q));
+    }
+  }
+  // a pesquisa achou uma categoria só: ela já vem marcada
+  const only = nicheView.ids?.length === 1 && !nicheView.suggestion ? nicheView.ids[0] : null;
+  const searchKey = `${nicheQuery}|${only}|${nicheView.loading}`;
+  const [seenSearch, setSeenSearch] = useState({ key: searchKey, q: nicheQuery });
+  if (searchKey !== seenSearch.key) {
+    setSeenSearch({ key: searchKey, q: nicheQuery });
+    const next = searchPick({ ids: categoryIds, auto: autoPick, off: offPick }, { q: nicheQuery, before: seenSearch.q, found: only, loading: nicheView.loading, otherOn });
+    if (next.ids !== categoryIds) edit("categories", setCategoryIds)(next.ids);
+    setAutoPick(next.auto);
+    setOffPick(next.off);
+    if (next.auto && nicheQuery.length >= seenSearch.q.length) noteCategory(categories.find((c) => c.id === next.auto)?.slug, nicheQuery);
+  }
+  function tapCategory(c: Category) {
+    const on = categoryIds.includes(c.id);
+    edit("categories", setCategoryIds)(toggleCategory(categoryIds, c.id, otherOn));
+    setAutoPick(null);
+    if (on) setOffPick(c.id);
+    else if (!full) noteCategory(c.slug, nicheQuery);
+  }
   function pickOtherNiche(name: string) {
     if (!otherOn && full) return;
     edit("categories", setOtherOn)(true);
@@ -678,18 +735,23 @@ export function OnboardingWizard({
                   onChange={(e) => edit("storeName", setStoreName)(e.target.value)}
                   maxLength={60}
                   enterKeyHint="next"
-                  placeholder="Ex.: Padaria Pão Quente"
+                  placeholder="Ex.: Espaço da Ana"
                   {...invalidProps("storeName", errorOf("storeName"))}
                 />
               </WField>
             </section>
 
             <section className={show("category")} {...stepProps("category")}>
-              <Question id="q-category" title={`O que ${shop === "sua loja" ? "sua loja" : shop} vende?`} text={`Escolha até ${MAX_CATEGORIES}. Não achou? Pesquise o seu ramo.`} />
+              <Question id="q-category" title={`O que ${shop} faz?`} text={`Escolha até ${MAX_CATEGORIES}. Não achou? Pesquise o seu ramo.`} />
               <NicheSearchInput
                 value={nicheQuery}
                 onChange={(q) => {
                   setNicheQuery(q);
+                  const said = tradeTyping({ q: nicheQuery, hint: tradeHint, base: tradeBase }, q);
+                  // a pesquisa nova diz outra profissão: vale mais que a tocada antes
+                  if (said.hint && said.hint !== tradeHint) setTradeChoice(null);
+                  setTradeHint(said.hint);
+                  setTradeBase(said.base);
                   // Serviços já escolhido: a pesquisa nova ainda diz (ou desdiz) o ramo
                   if (!inServices) return;
                   const next = kindTyping({ q: nicheQuery, hint: kindHint, base: kindBase }, q);
@@ -722,15 +784,7 @@ export function OnboardingWizard({
                       <button
                         key={c.id}
                         type="button"
-                        onClick={() => {
-                          edit("categories", setCategoryIds)(toggleCategory(categoryIds, c.id, otherOn));
-                          if (c.slug === "automotivo" && garageChoice === null && isGarageNiche(nicheQuery)) setGarageChoice(true);
-                          if (c.slug === "automotivo" && !on && !off) setServicesHint(isCarServiceNiche(nicheQuery));
-                          if (c.slug === "servicos" && !on && !off) {
-                            setKindHint(kindHintOf(nicheQuery));
-                            setKindBase(kindHintOf(nicheQuery));
-                          }
-                        }}
+                        onClick={() => tapCategory(c)}
                         aria-pressed={on}
                         aria-disabled={off || undefined}
                         className={cn(
@@ -771,6 +825,7 @@ export function OnboardingWizard({
                   )}
                 </div>
               </WField>
+              {asks ? <TradePicker label="Sua profissão" value={trade} onChange={setTradeChoice} /> : <input type="hidden" name="trade" value={trade ?? ""} />}
               <input type="hidden" name="offersServices" value={services && !serviceCategory ? "1" : ""} />
               <input type="hidden" name="serviceKind" value={inServices ? kindHint : ""} />
               {!serviceCategory && (
@@ -860,7 +915,7 @@ export function OnboardingWizard({
             </section>
 
             <section className={show("whatsapp")} {...stepProps("whatsapp")}>
-              <Question id="q-whatsapp" title="Em qual WhatsApp chegam os pedidos?" text="Os clientes vão chamar a loja neste número." />
+              <Question id="q-whatsapp" title="Em qual WhatsApp os clientes chamam?" text="Este número aparece na sua loja." />
               {canShare && (
                 <div className="grid grid-cols-[minmax(0,1fr)] gap-2" role="radiogroup" aria-label="Número do WhatsApp da loja">
                   {[
@@ -995,7 +1050,7 @@ export function OnboardingWizard({
               <div className="grid overflow-hidden rounded-[20px] border border-line">
                 <ReviewGroup title="Sua loja" onEdit={() => goTo(keys.indexOf("store"))}>
                   <ReviewRow label="Loja" value={storeName.trim()} />
-                  <ReviewRow label={picked > 1 ? "Categorias" : "Categoria"} value={categoryLabel + (services && !serviceCategory ? " · presta serviços" : "") + (onRequest ? " · produtos sob consulta" : "") + (garage ? " · vende veículos" : "")} />
+                  <ReviewRow label={picked > 1 ? "Categorias" : "Categoria"} value={categoryLabel + (pro ? ` · ${tradeLabel(pro)}` : "") + (services && !serviceCategory ? " · presta serviços" : "") + (onRequest ? " · produtos sob consulta" : "") + (garage ? " · vende veículos" : "")} />
                   <ReviewRow label="WhatsApp" value={whatsapp} />
                   <ReviewRow label="Endereço" value={[address.trim(), neighborhood.trim()].filter(Boolean).join(" · ")} />
                   <ReviewRow label="Cidade" value={city ? `${city.name} - ${city.uf}` : ""} />
@@ -1129,7 +1184,7 @@ function ReviewRow({ label, value, muted }: { label: string; value: string; mute
   return (
     <div className="grid grid-cols-[minmax(0,104px)_minmax(0,1fr)] items-baseline gap-3 text-[14px] max-[359px]:grid-cols-1 max-[359px]:gap-0.5">
       <dt className="text-fg-2">{label}</dt>
-      <dd className={cn("min-w-0 break-words font-semibold", muted ? "font-medium text-fg-3" : "text-ink")}>{value || "—"}</dd>
+      <dd className={cn("min-w-0 break-words font-semibold", muted ? "font-medium text-fg-3" : "text-ink")}>{value || "Falta preencher"}</dd>
     </div>
   );
 }
@@ -1171,7 +1226,7 @@ export function OnboardingLook({
             value={tagline}
             onChange={(e) => setTagline(e.target.value)}
             maxLength={80}
-            placeholder="Ex.: Pão quentinho toda hora"
+            placeholder={`Ex.: ${store.example}`}
           />
         </WField>
         <WField group htmlFor="logo" label="Logo" optional hint="PNG ou JPG, de preferência quadrado. Sem logo, usamos as iniciais na cor da marca." error={err("logoUrl")?.[0]}>

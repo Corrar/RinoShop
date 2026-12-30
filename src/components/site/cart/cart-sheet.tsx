@@ -46,7 +46,7 @@ import { useAccountId } from "../account-context";
 import { useCity } from "../city-context";
 import { Block, ModeCard, CouponBlock, LoyaltyBlock, TextField, NeighborhoodField } from "./checkout-fields";
 import { deliveryCityNote, keptDataText, payHint, sentCity } from "./checkout-texts";
-import { bagConfirms, changeRuleText, placedBooking } from "./booking-texts";
+import { bagConfirms, bagSlotText, changeRuleText, placedBooking } from "./booking-texts";
 import { AlertsHint, alertsSample, alertsSteps, askAlerts, connectAlerts, useAlertsLine } from "./order-alerts";
 import { orderPushKey } from "@/app/(site)/pedido/[id]/actions";
 import { ORDER_PUSH } from "@/app/(site)/pedido/[id]/push-actions";
@@ -853,7 +853,7 @@ function CartBody({ titleId, locked, onLock, skipRef }: { titleId: string; locke
         {useTime && (
           <Block
             field="slot"
-            title="Quando você quer ser atendido?"
+            title={bagSlotText(lines, true)}
             hint={timeFull || timeLong ? undefined : `Leva ${durationText(bookMinutes).replace("≈ ", "cerca de ")}. Toque num dia com ponto verde.`}
           >
             <TimeSlotPicker
@@ -910,7 +910,7 @@ function CartBody({ titleId, locked, onLock, skipRef }: { titleId: string; locke
           <Block
             field="slot"
             error={dayGone ? DAY_GONE : undefined}
-            title="Quando você prefere?"
+            title={bagSlotText(lines, false)}
             hint={
               agendaFull
                 ? "A agenda está cheia nos próximos dias. Fale com a loja pelo WhatsApp."

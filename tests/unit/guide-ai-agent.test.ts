@@ -143,7 +143,7 @@ describe("ferramenta", () => {
 
   it("tem o formato combinado com quem confere", () => {
     const p = root.properties!;
-    expect(Object.keys(p)).toEqual(["possible", "message", "kind", "reply", "topics", "support", "heard", "lead", "advice", "service", "asks", "items", "works", "steps"]);
+    expect(Object.keys(p)).toEqual(["possible", "message", "kind", "reply", "topics", "support", "heard", "lead", "advice", "service", "asks", "items", "orders", "works", "steps"]);
     expect(p.lead.enum).toEqual([...GUIDE_LEADS]);
     expect(p.service.enum).toEqual(["", ...SERVICE_KINDS.map((k) => k.id)]);
     expect(Object.keys(p.asks.items!.properties!)).toEqual(["question", "options"]);

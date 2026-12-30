@@ -23,7 +23,7 @@ const HORIZON = BOOKING_DAYS_AHEAD + 1;
 
 /**
  * Tudo que ocupa a agenda de hoje em diante: atendimentos com hora marcada (cancelados liberam o horário),
- * bloqueios da loja, o que é ocupado toda semana, as turmas (no professor delas) e as aulas individuais (do pacote e experimentais). Pedido
+ * consultas marcadas pela loja, bloqueios dela, o que é ocupado toda semana, as turmas (no professor delas) e as aulas individuais (do pacote e experimentais). Pedido
  * antigo por período não ocupa horário. Dentro do checkout recebe a transação. `except`: o que está sendo remarcado
  * não atrapalha ele mesmo; `days`: quantos dias abrir, contando hoje, quando se marca além do limite do cliente.
  */
@@ -32,7 +32,7 @@ export async function busyBlocks(
   storeId: string,
   now = new Date(),
   tz: StoreZone = DEFAULT_ZONE,
-  { days = HORIZON, ...except }: { orderId?: string; lessonId?: string; days?: number } = {},
+  { days = HORIZON, ...except }: { orderId?: string; lessonId?: string; visitId?: string; days?: number } = {},
 ): Promise<Busy[]> {
   const today = slotDay(now, 0, tz);
   const slot = { gte: today };
@@ -48,6 +48,10 @@ export async function busyBlocks(
     where: { storeId, classId: null, status: { not: "CANCELLED" }, slot, ...(except.lessonId ? { id: { not: except.lessonId } } : {}) },
     select: { slot: true, minutes: true, ...who },
   });
+  const visits = await tx.storeVisit.findMany({
+    where: { storeId, status: { not: "CANCELLED" }, slot, ...(except.visitId ? { id: { not: except.visitId } } : {}) },
+    select: { slot: true, minutes: true, ...who },
+  });
   const blocks = await tx.agendaBlock.findMany({ where: { storeId, endDay: { gte: today } }, select: { day: true, endDay: true, start: true, end: true, proId: true } });
   const weekly = await tx.agendaWeekly.findMany({ where: { storeId, OR: [{ endsOn: null }, { endsOn: { gte: today } }] }, select: { days: true, start: true, end: true, proId: true, startsOn: true, endsOn: true } });
   const { pros } = parseBooking(store?.booking);
@@ -58,6 +62,7 @@ export async function busyBlocks(
   const rows = [
     ...orders.map((o) => ({ ...o, slot: o.preferredSlot, minutes: o.slotMinutes })),
     ...lessons,
+    ...visits,
   ];
   for (const r of rows) {
     const s = parseSlot(r.slot);

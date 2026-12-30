@@ -34,6 +34,7 @@ import { PROFILE_ART, profileTab, type ProfileTab } from "@/lib/profile-hub";
 import { membershipsOf } from "@/lib/staff";
 import { network } from "@/lib/courier/gate";
 import { storePending } from "@/lib/courier/queries-store";
+import { ClientsLeaving } from "@/components/painel/clients-leaving";
 import { leavingLines } from "@/components/painel/courier/leaving";
 import { savingsInsight } from "@/lib/order-history";
 import { isOver, nextHint } from "@/lib/my-agenda";
@@ -106,6 +107,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
   ]);
   const leaving = tab === "seguranca" && courier ? await courierPending(courier.id, new Date()) : null;
   const shopLeaving = tab === "seguranca" && user.role === "MERCHANT" ? leavingLines(await storePending(user.id, new Date())) : [];
+  const clients = tab === "seguranca" && user.role === "MERCHANT" ? await db.storeClient.count({ where: { store: { ownerId: user.id, deletedAt: null } } }) : 0;
   const counts = { favorites, reviewCount, orderCount };
   const now = new Date();
   const current = TABS.find((t) => t.key === tab)!;
@@ -152,7 +154,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
               </Card>
             )}
             {tab === "atividade" && <ActivityTab user={user} counts={counts} sp={sp} />}
-            {tab === "seguranca" && <SecurityTab user={user} courier={leaving} shop={shopLeaving} />}
+            {tab === "seguranca" && <SecurityTab user={user} courier={leaving} shop={shopLeaving} clients={clients} />}
             {tab === "app" && <AppTab user={user} storeLink={storeLink} teamLink={teams.length > 0} courierLink={courier ? "MINE" : net?.mode !== "OFF" ? "JOIN" : null} />}
           </div>
 
@@ -419,7 +421,7 @@ async function courierPending(profileId: string, now: Date): Promise<{ booked: n
   return { booked, open };
 }
 
-function SecurityTab({ user, courier, shop }: { user: CurrentUser; courier: { booked: number; open: number } | null; /** o que a loja dele ainda tem com motoboys */ shop: string[] }) {
+function SecurityTab({ user, courier, shop, clients }: { user: CurrentUser; courier: { booked: number; open: number } | null; /** o que a loja dele ainda tem com motoboys */ shop: string[]; /** fichas de pacientes da loja dele */ clients: number }) {
   return (
     <>
       {user.passwordSet ? (
@@ -468,6 +470,7 @@ function SecurityTab({ user, courier, shop }: { user: CurrentUser; courier: { bo
               </li>
               {user.role === "MERCHANT" && <li>· {ERASED_STORE_TEXT}</li>}
               <li>· Pedidos em andamento{user.role === "MERCHANT" ? ", seus ou da loja," : ""} precisam terminar antes.</li>
+              <ClientsLeaving count={clients} />
               {shop.map((line) => (
                 <li key={line} className="font-medium text-ink">· {line}</li>
               ))}

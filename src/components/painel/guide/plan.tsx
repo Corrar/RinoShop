@@ -5,18 +5,20 @@ import { ArrowLeft, RotateCcw } from "lucide-react";
 import type { ChargeTrade } from "@/lib/charge-mode";
 import { serviceKindLabel } from "@/lib/service-kinds";
 import { MAX_ANSWER } from "@/lib/store-guide/limits";
+import { PRIVATE_NOTE } from "@/lib/store-guide/private";
 import { entersCounted } from "@/lib/store-guide/pieces";
+import type { CraftScreen } from "@/lib/store-guide/trade";
 import type { StepsContext } from "@/lib/store-guide/steps";
-import type { GuidePlan } from "@/lib/store-guide/types";
+import type { GuideItem, GuidePlan } from "@/lib/store-guide/types";
 import { cn } from "@/lib/utils";
 import { SwitchRow } from "../charge/ui";
 import { SURFACE } from "../surface";
 import { AskBox } from "./ask-box";
 import { changeExample } from "./guide-examples";
-import { isLost, pickedItems, planSteps, serviceFirst, talkFull, type GuideState, type ItemEdit, type ItemErrors } from "./guide-state";
+import { allAnswered, asksOpen, isLost, pickedItems, planSteps, serviceFirst, talkFull, type GuideState, type ItemEdit, type ItemErrors } from "./guide-state";
 import { ItemRow } from "./item-row";
 import { quietOnPage } from "./parts";
-import { Questions } from "./questions";
+import { Questions, TapQuestion } from "./questions";
 import { LeadCard, ServiceCard, StepList, WorksCard } from "./ways";
 
 export const SERVICE_ID = "guia-servico";
@@ -36,6 +38,10 @@ export function PlanView({
   onService,
   onTurnOn,
   onAsk,
+  onAnswered,
+  onChange,
+  onTap,
+  craft,
   onBack,
   onRebuild,
 }: {
@@ -60,6 +66,14 @@ export function PlanView({
   onTurnOn?: () => void;
   /** manda as respostas e o pedido de mudança */
   onAsk: () => void;
+  /** tocou na última resposta que faltava: já vale */
+  onAnswered?: (replies: GuideState["replies"]) => void;
+  /** o preço que ela escreveu para um item que a loja já tem */
+  onChange?: (item: GuideItem) => void;
+  /** respondeu a pergunta da profissão num toque */
+  onTap?: (id: string, option: string) => void;
+  /** o que é da profissão da loja */
+  craft?: CraftScreen | null;
   onBack: () => void;
   /** só com a IA ligada: sem ela, montar de novo dá no mesmo */
   onRebuild?: () => void;
@@ -73,7 +87,8 @@ export function PlanView({
   // os itens foram montados para serviço: é assim que o cliente os vê com a chave ligada
   const trade = (s.asService && plan.asService) || own;
   const full = talkFull(s);
-  const asking = plan.asks.length > 0 && !s.skipAsks && !full;
+  const asking = asksOpen(s);
+  const tap = plan.asks.length === 1 && /^(?:oficio|valor)-/.test(plan.asks[0].id) ? plan.asks[0] : null;
   // sem a IA e sem entender: indicar um caminho seria chute, então só a pergunta
   const lost = isLost(s);
 
@@ -105,13 +120,16 @@ export function PlanView({
         </div>
       </header>
 
-      {asking && (
+      {asking && tap && <TapQuestion ask={tap} onPick={(o) => onTap?.(tap.id, o)} onSkip={() => onState(() => ({ skipAsks: true, replies: {} }))} />}
+      {asking && !tap && (
         <Questions
           asks={plan.asks}
           replies={s.replies}
-          onReply={(id, r) =>
-            onState((now) => ({ replies: { ...Object.fromEntries(Object.entries(now.replies).filter(([k]) => k !== id)), ...(r ? { [id]: r } : {}) } }))
-          }
+          onReply={(id, r) => {
+            const replies = { ...Object.fromEntries(Object.entries(s.replies).filter(([k]) => k !== id)), ...(r ? { [id]: r } : {}) };
+            onState(() => ({ replies }));
+            if (allAnswered(s, replies)) onAnswered?.(replies);
+          }}
           onAsk={onAsk}
           onSkip={() => onState(() => ({ skipAsks: true, replies: {} }))}
         />
@@ -125,11 +143,11 @@ export function PlanView({
             <h2 id="guia-itens" className="text-[20px] font-bold leading-tight tracking-[-0.02em] text-ink">
               {lead ? "E os seus itens" : "Seus itens"}
             </h2>
-            <p className="mt-1 text-[14px] leading-snug text-fg-2">Toque no nome se quiser mudar.{pickedItems(s).some((i) => entersCounted(i, trade)) && " Cada tamanho entra com 1 unidade."}</p>
+            {plan.items.some((i) => !i.exists) && <p className="mt-1 text-[14px] leading-snug text-fg-2">Toque no nome se quiser mudar.{pickedItems(s).some((i) => entersCounted(i, trade)) && " Cada tamanho entra com 1 unidade."}</p>}
           </div>
           <ul className={cn(SURFACE, "grid grid-cols-[minmax(0,1fr)] divide-y divide-line px-4 sm:px-6")}>
             {plan.items.map((i) => (
-              <ItemRow key={`${round}-${i.id}`} item={i} edit={s.edits[i.id]} trade={trade} errors={errors[i.id] ?? {}} onEdit={(patch) => edit(i.id, patch)} />
+              <ItemRow key={`${round}-${i.id}`} item={i} edit={s.edits[i.id]} trade={trade} errors={errors[i.id] ?? {}} onEdit={(patch) => edit(i.id, patch)} onChange={() => onChange?.(i)} />
             ))}
           </ul>
         </section>
@@ -154,7 +172,7 @@ export function PlanView({
       {full ? (
         <p className="px-1 text-[14px] leading-snug text-fg-2">Para mudar mais, toque em Contar de novo.</p>
       ) : (
-        <AskBox id="guia-mudar" label="Mudar alguma coisa ou perguntar" value={s.change} max={MAX_ANSWER} placeholder={changeExample(own, place.vehicles)} button="Enviar" onChange={(change) => onState(() => ({ change }))} onSend={onAsk} />
+        <AskBox id="guia-mudar" label="Mudar alguma coisa ou perguntar" value={s.change} max={MAX_ANSWER} placeholder={craft?.change ? `Ex.: ${craft.change}` : changeExample(own, place)} button="Enviar" note={place.discreet ? PRIVATE_NOTE : undefined} onChange={(change) => onState(() => ({ change }))} onSend={onAsk} />
       )}
     </div>
   );

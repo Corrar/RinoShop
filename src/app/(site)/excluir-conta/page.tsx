@@ -81,7 +81,7 @@ export default async function DeleteAccountPage() {
         <li>As buscas feitas com a conta deixam de ficar ligadas a você.</li>
         <li>
           <b>Lojista:</b> a loja sai do app e são apagados CPF ou CNPJ, razão social, telefone, WhatsApp, e-mail, redes sociais,
-          endereço, o link da agenda, o resultado da verificação do cadastro e, em escola, as matrículas recebidas. A conexão com o Google Agenda é desfeita.
+          endereço, o link da agenda, o resultado da verificação do cadastro e, em escola, as matrículas recebidas. Quem atende saúde perde também as fichas de pacientes, com consultas e relatórios: baixe antes. A conexão com o Google Agenda é desfeita.
         </li>
       </ul>
 

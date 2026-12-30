@@ -3,11 +3,11 @@ import { ownerStoreStatus, storeCanUseAi } from "@/lib/ai-budget-server";
 import { getCurrentUser } from "@/lib/auth";
 import { askGuide } from "@/lib/store-guide/agent";
 import { backGuide, guideTries, takeGuide } from "@/lib/store-guide/budget";
-import { cleanPlan } from "@/lib/store-guide/clean";
 import { guideAiEnabled } from "@/lib/store-guide/enabled";
 import { handleGuide } from "@/lib/store-guide/handle";
-import { localReply } from "@/lib/store-guide/local";
-import { guideStoreOf } from "@/lib/store-guide/store";
+import { loadDeedPlace } from "@/lib/store-guide/deeds/run";
+import { cleanReply, localReply } from "@/lib/store-guide/local";
+import { guideStoreId, guideStoreOf } from "@/lib/store-guide/store";
 
 // igual nas rotas de IA com cancelamento (vercel.json): assim elas dividem uma função só na Vercel, que limita o total
 // (a sugestão tem prazo próprio de 45 s)
@@ -30,10 +30,14 @@ export async function POST(request: Request) {
       active: async (userId) => storeCanUseAi(await ownerStoreStatus(userId)),
       tries: guideTries,
       shop: guideStoreOf,
+      deeds: async (userId) => {
+        const id = await guideStoreId(userId);
+        return id ? loadDeedPlace(id) : null;
+      },
       limit: async (userId) => takeGuide(userId, await statusOf(userId)),
       back: async (userId) => backGuide(userId, await statusOf(userId)),
-      ask: (talk, store, signal) => askGuide(talk, store, { signal }),
-      clean: cleanPlan,
+      ask: (talk, store, signal, place) => askGuide(talk, store, { signal, place }),
+      clean: cleanReply,
       local: localReply,
     },
   );

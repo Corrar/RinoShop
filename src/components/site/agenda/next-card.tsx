@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { CalendarPlus } from "lucide-react";
 import { dayName, monthTitle } from "@/lib/calendar-grid";
-import { hoursText, orderHref, type MyAgendaItem } from "@/lib/my-agenda";
+import { hoursText, orderHref, whatText, type MyAgendaItem } from "@/lib/my-agenda";
 import { slotDay } from "@/lib/preferred-slot";
 import { cn } from "@/lib/utils";
 import { Note } from "./agenda-row";
@@ -32,8 +32,7 @@ export function NextCard({ item: i, token, now, onAdd, className }: { item: MyAg
           </p>
           <p className="mt-1.5 truncate text-[14px] font-semibold text-ink">{i.store.name}</p>
           <p className="line-clamp-2 text-[13px] leading-snug text-fg-2 [overflow-wrap:anywhere]">
-            {i.services}
-            {i.professional && <> · com {i.professional}</>}
+            {whatText(i)}
           </p>
         </div>
       </div>

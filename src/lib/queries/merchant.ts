@@ -4,6 +4,12 @@ import { db } from "@/lib/db";
 import { CONTACT_REFS, type EventSource } from "@/lib/constants";
 import { checklistItems, type ReadinessStore } from "@/lib/store-readiness";
 import { readinessCounts } from "@/lib/queries/readiness";
+import { agendaDay, type AgendaDay } from "@/lib/agenda-blocks";
+import { toReturn } from "@/lib/clients/queue";
+import { quiet } from "@/lib/clients/server";
+import { hiddenAreas } from "@/lib/painel-kit";
+import { slotDay } from "@/lib/preferred-slot";
+import type { TradeKit } from "@/lib/trade-kits";
 import { dayStart, localDayKey } from "@/lib/dates";
 import { zonedClock } from "@/lib/hours";
 import { DEFAULT_ZONE, type StoreZone } from "@/lib/store-zone";
@@ -307,9 +313,37 @@ export async function getRefBreakdown(storeId: string, days: number | null, tz: 
 // ---------------------------------------------------------------------------
 // Checklist "Sua loja pronta para vender" (passos em store-readiness.ts)
 // ---------------------------------------------------------------------------
-export async function getStoreChecklist(store: ReadinessStore & { id: string }) {
+export async function getStoreChecklist(store: ReadinessStore & { id: string }, kit: TradeKit) {
   const counts = await readinessCounts([store.id]);
-  return checklistItems(store, counts.get(store.id) ?? { products: 0, withPhoto: 0, coupons: 0, shared: false });
+  return checklistItems(store, counts.get(store.id) ?? { products: 0, withPhoto: 0, coupons: 0, shared: false }, kit);
+}
+
+// ---------------------------------------------------------------------------
+// Painel conforme a profissão (lib/painel-kit.ts)
+// ---------------------------------------------------------------------------
+/** As telas guardadas deste kit, menos as que a loja está usando. Kit que não guarda nada não consulta o banco */
+export async function hiddenPanelAreas(store: { id: string; loyaltyEnabled: boolean; referralEnabled: boolean }, kit: TradeKit, tz: StoreZone, now = new Date()): Promise<string[]> {
+  if (!kit.quiet.length) return [];
+  const storeId = store.id;
+  const [coupon, deal, ad, work, courier] = await Promise.all([
+    db.coupon.findFirst({ where: { storeId, userId: null, active: true, OR: [{ endsAt: null }, { endsAt: { gte: now } }] }, select: { id: true } }),
+    db.storeDeal.findFirst({ where: { storeId, active: true, OR: [{ endDay: null }, { endDay: { gte: slotDay(now, 0, tz) } }] }, select: { id: true } }),
+    db.promotion.findFirst({ where: { storeId, OR: [{ status: { in: ["PENDING_PAYMENT", "PENDING_REVIEW"] } }, { status: "ACTIVE", endsAt: { gte: now } }] }, select: { id: true } }),
+    db.portfolioItem.findFirst({ where: { storeId }, select: { id: true } }),
+    db.courierDeal.findFirst({ where: { storeId, acceptedAt: { not: null } }, select: { id: true } }),
+  ]);
+  return hiddenAreas(kit, { couriers: Boolean(courier), coupons: Boolean(coupon), deal: Boolean(deal), ads: Boolean(ad), works: Boolean(work), loyalty: store.loyaltyEnabled, referral: store.referralEnabled });
+}
+
+/** Os números do Início de quem atende pacientes. Só contagens: nada da ficha é aberto. `agenda`: a de hoje, se já foi pedida */
+export async function getClientsToday(storeId: string, tz: StoreZone, now = new Date(), agenda?: Promise<AgendaDay>): Promise<{ visits: number; back: number; total: number }> {
+  const today = slotDay(now, 0, tz);
+  const [day, back, total] = await Promise.all([
+    agenda ?? agendaDay(storeId, today, now),
+    toReturn(storeId, today, now),
+    quiet("contar", () => db.storeClient.count({ where: { storeId, archivedAt: null } })),
+  ]);
+  return { visits: day.items.filter((i) => i.status !== "MISSED").length, back: back.length, total };
 }
 
 // ---------------------------------------------------------------------------

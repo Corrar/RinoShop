@@ -3,7 +3,7 @@ import { Check, Sparkles, Ticket } from "lucide-react";
 import { Wordmark } from "@/components/brand/logo";
 import { Mascot } from "@/components/brand/mascot";
 import { PILOT_SEATS, pilotLabel } from "@/lib/pilot-shared";
-import { cn } from "@/lib/utils";
+import { cn, normalize } from "@/lib/utils";
 
 /**
  * Peças do projeto piloto (as 10 primeiras empresas): a fileira de vagas, o
@@ -158,6 +158,8 @@ export function PilotCertificate({
   pending: boolean;
   children?: React.ReactNode;
 }) {
+  // loja com o nome da dona: "Lia, Lia Prado é..." repetiria
+  const hello = ownerName && !` ${normalize(storeName)} `.startsWith(` ${normalize(ownerName)} `) ? `${ownerName}, ` : "";
   return (
     <section className="relative isolate overflow-hidden rounded-[28px] theme-ink bg-ink px-5 pb-7 pt-6 text-on-ink shadow-[0_18px_36px_-20px_rgb(0_0_0/.55)] sm:px-8 sm:py-8">
       <span aria-hidden className="pointer-events-none absolute -left-24 -top-28 -z-10 size-96 rounded-full bg-[radial-gradient(closest-side,rgb(235_59_37/.45),transparent)]" />
@@ -184,7 +186,7 @@ export function PilotCertificate({
             Projeto piloto Vitraa
           </p>
           <h2 className="mt-2 text-balance text-[28px] font-bold leading-[1.05] tracking-[-0.035em] sm:text-[38px]">
-            {ownerName}, {storeName} é a empresa piloto <span className="text-[#ff8a70]">nº {number}</span> de {PILOT_SEATS}.
+            {hello}{storeName} é a empresa piloto <span className="text-[#ff8a70]">nº {number}</span> de {PILOT_SEATS}.
           </h2>
           <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-white/65">
             Você está entre as primeiras empresas no app.{" "}
@@ -210,9 +212,9 @@ export function PilotCertificate({
         </div>
         <div className="relative mx-auto w-full max-w-[340px] md:w-[320px]">
           <PilotTicket number={number} storeName={storeName} since={since} />
-          {/* o Rino espia por cima do ingresso (o wrapper posiciona; o Mascot já é relative) */}
-          <div aria-hidden className="pointer-events-none absolute -top-14 right-2 w-[80px] rotate-6 sm:-right-4">
-            <Mascot sizes="80px" className="w-full drop-shadow-[0_10px_14px_rgb(0_0_0/.35)]" />
+          {/* o Rino fica no vão ao lado do número, sem encostar no botão nem no selo (o wrapper posiciona; o Mascot já é relative) */}
+          <div aria-hidden className="pointer-events-none absolute right-3 top-[76px] w-[72px] rotate-6">
+            <Mascot sizes="72px" className="w-full drop-shadow-[0_10px_14px_rgb(0_0_0/.35)]" />
           </div>
         </div>
       </div>

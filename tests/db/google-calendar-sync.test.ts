@@ -84,6 +84,22 @@ describe("syncOrderToGoogle", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("loja de saúde: o WhatsApp do cliente não vai para o Google", async () => {
+    await connect();
+    const o = await order("ACCEPTED", `${day}|MORNING`);
+    await syncOrderToGoogle(o.id);
+    expect(events().some((c) => c.body.includes("WhatsApp"))).toBe(true);
+    calls = [];
+    await db.store.update({ where: { id: store.id }, data: { trade: "nutri" } });
+    try {
+      expect(await syncOrderToGoogle(o.id)).toBe("saved");
+      expect(events().length).toBeGreaterThan(0);
+      expect(events().some((c) => c.body.includes("WhatsApp"))).toBe(false);
+    } finally {
+      await db.store.update({ where: { id: store.id }, data: { trade: null } });
+    }
+  });
+
   it("pedido aceito com dia vira evento; cancelado é apagado; novo ou sem dia não vai", async () => {
     await connect();
     const accepted = await order("ACCEPTED", `${day}|MORNING`);

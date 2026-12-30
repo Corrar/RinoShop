@@ -3,6 +3,8 @@
 /** a história da loja, em letras */
 export const MAX_STORY = 1200;
 export const MIN_STORY = 8;
+/** "leite 6" já diz o item e o preço: o mínimo só vale para quem conta a história sem nenhum número */
+export const tooShort = (story: string): boolean => !/\p{L}{2}/u.test(story) || (story.trim().length < MIN_STORY && !/\d/.test(story));
 /** cada resposta ou pedido de mudança */
 export const MAX_ANSWER = 300;
 export const MAX_QUESTION = 160;

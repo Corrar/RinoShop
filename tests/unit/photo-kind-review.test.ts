@@ -38,8 +38,8 @@ describe("nomes comuns de quem fotografa", () => {
     for (const t of YES) expect(guess(t), t).toBe("photo");
   });
   it("outro negócio que só cita foto ou vídeo não muda", () => {
-    // buffet também não instala nada: fica em "Outros serviços"
-    for (const t of NO) expect(guess(t), t).toBe(t.startsWith("Buffet") ? "other" : "install");
+    // buffet e maquiagem também não instalam nada
+    for (const t of NO) expect(guess(t), t).toBe(t.startsWith("Buffet") ? "other" : t.startsWith("Maquiagem") ? "beauty" : "install");
   });
   it("a frase não fala mais alto que o nome da loja, e o nome não perde para um detalhe da descrição", () => {
     expect(guess("Gráfica Central", { tagline: "Fotografia" })).toBe("install");
@@ -125,7 +125,7 @@ describe("a data e o lugar chegam ao fotógrafo", () => {
     expect(menu.picked).toEqual(["ensaio-fotografico", "fotos-de-aniversario-infantil", "fotos-de-casamento"]);
     const party = menu.rows.find((r) => r.id === "fotos-de-aniversario-infantil")!;
     const hour = menu.rows.find((r) => r.id === "cobertura-de-evento")!;
-    expect(party.slots[0].example).toBe(hour.slots[0].example * (party.minutes! / 60));
+    expect(party.slots[0].example).toBe(hour.slots[0].example! * (party.minutes! / 60));
   });
   it("onde vai ser: nem “No local” (o endereço do fotógrafo) nem só a casa do cliente", () => {
     expect([pickupLabel("service", "photo"), deliveryLabel("service", "photo")]).toEqual(["No estúdio ou local combinado", "Na sua casa ou evento"]);

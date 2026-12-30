@@ -30,7 +30,7 @@ describe("impressão", () => {
     expect(hiding?.body).toContain("display: none !important");
     // as caixas em volta não cortam nem empurram
     const around = rules.find((r) => r.selector.includes("body *:has(.print-area, .print-poster)"));
-    for (const rule of ["overflow: visible !important", "min-height: 0 !important", "padding: 0 !important", "transform: none !important"]) expect(around?.body).toContain(rule);
+    for (const rule of ["overflow: visible !important", "min-height: 0 !important", "padding: 0 !important", "transform: none !important", "background: none !important"]) expect(around?.body).toContain(rule);
   });
 
   it("o contrato usa a folha inteira, com o texto dele: o que está dentro também não some", () => {

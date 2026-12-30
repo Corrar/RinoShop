@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { chargeOptions, chargeTrade } from "@/lib/charge-mode";
+import { NO_MONTH_WAYS, monthWays } from "@/lib/trade-fill";
 import { parseCourse } from "@/lib/course";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, refresh: () => {} }), usePathname: () => "/painel/produtos/novo", useSearchParams: () => new URLSearchParams() }));
@@ -98,16 +99,19 @@ describe("abrir, trocar e mostrar", () => {
   });
 });
 
+const TEACHES = { course: true, monthly: false };
+
 describe("a escolha", () => {
-  it("só loja de serviço vê “Por mês (curso)”; as outras formas ficam iguais", () => {
+  it("quem ensina vê “Por mês (curso)”, e só ele; as outras formas ficam iguais", () => {
     for (const trade of ["sweets", "food", "fashion", "retail"] as const) expect(wayOptions(trade)).toEqual(chargeOptions(trade));
     for (const trade of ["beauty", "pet", "auto", "install", "health", "project", "photo", "other"] as const) {
-      const list = wayOptions(trade);
+      const list = wayOptions(trade, TEACHES);
       expect(list.filter((o) => o.mode !== "course"), trade).toEqual(chargeOptions(trade));
       expect(list.filter((o) => o.mode === "course").map((o) => flat(o.sample)), trade).toEqual(["R$ 250/mês"]);
+      expect(wayOptions(trade), trade).toEqual(chargeOptions(trade));
     }
     // a loja mudou de ramo com o curso no ar: o jeito dele continua na lista
-    expect(wayOptions("food", true).map((o) => o.mode)).toContain("course");
+    expect(wayOptions("food", TEACHES).map((o) => o.mode)).toContain("course");
   });
 
   it("nome do jeito", () => {
@@ -115,8 +119,8 @@ describe("a escolha", () => {
     expect(wayName("fixed", "other")).toBe("Preço fixo");
   });
 
-  it("a ajuda também chega no curso, só para serviço", () => {
-    const go = (trade: "food" | "other") => helpSteps(trade).flatMap((s) => s.answers.map((a) => a.go));
+  it("a ajuda também chega no curso, só para quem ensina", () => {
+    const go = (trade: "food" | "other") => helpSteps(trade, trade === "food" ? NO_MONTH_WAYS : TEACHES).flatMap((s) => s.answers.map((a) => a.go));
     expect(go("other")).toContain("course");
     expect(go("food")).not.toContain("course");
   });
@@ -125,10 +129,10 @@ describe("a escolha", () => {
 describe("tela", () => {
   const NEW: ProductFormData = { name: "", description: "", price: null, promoPrice: null, imageUrl: null, section: "Cursos", tags: "", available: true, stock: null, leadTimeDays: null, featured: false, requiresPrescription: false, sortOrder: 0, options: [] };
   const render = (product: Partial<ProductFormData>, slug = "servicos") =>
-    renderToStaticMarkup(createElement(ProductForm, { product: { ...NEW, ...product }, sections: ["Cursos"], category: { slug, icon: "" }, kind: slug === "servicos" ? "service" : "food", trade: chargeTrade({ categorySlug: slug, offersServices: slug === "servicos" }), live: true, action: async () => null }));
+    renderToStaticMarkup(createElement(ProductForm, { product: { ...NEW, ...product }, sections: ["Cursos"], category: { slug, icon: "" }, kind: slug === "servicos" ? "service" : "food", trade: chargeTrade({ categorySlug: slug, offersServices: slug === "servicos" }), ways: monthWays({ name: "Escola Aurora de Inglês", tagline: null, categoryOther: null, serviceKind: null, categorySlug: slug, offersServices: slug === "servicos" }), live: true, action: async () => null }));
   const course = { format: "FLEX", enrollFee: 5000, material: 18_000, months: 12, trial: true, trialLessons: 1, trialDays: 30, trialMissCounts: true, trialInClass: false, whoBooks: "SCHOOL", lessonMin: 60, lessonsMonth: 8 };
 
-  it("item novo de serviço oferece o curso; o de comida, não", () => {
+  it("item novo de quem ensina oferece o curso; o de comida, não", () => {
     expect(render({})).toContain("Por mês (curso)");
     expect(render({}, "lanches")).not.toContain("Por mês (curso)");
   });

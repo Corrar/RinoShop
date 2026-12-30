@@ -12,8 +12,10 @@ import {
 } from "./booking";
 import { busyBlocks } from "./booking-server";
 import { orderNumber, type OrderStatus } from "./constants";
+import { autoLinkLater, planLater } from "./clients/auto-link";
 import { db } from "./db";
 import { dealLiveFor, parseDeal } from "./deal";
+import { discreetSelect, discreetStore } from "./discreet-store";
 import { retryLockConflict } from "./lock-retry";
 import { orderPanelUrl } from "./order-details";
 import { bookingOf, OrderError, readOrderItems, tokenMatches } from "./orders";
@@ -89,7 +91,7 @@ export async function moveSlot({ slot: raw, professionalId, ...who }: Asker & { 
   const first = await db.order.findUnique({ where: { id: who.orderId }, select: moveSelect });
   // recusa cedo, sem travar a loja para quem não pode mexer no pedido
   movable(first, who, now);
-  return retryLockConflict(() =>
+  const { linkable, ...moved } = await retryLockConflict(() =>
     db.$transaction(async (tx) => {
       // a loja primeiro, como no pedido novo: dois clientes não pegam o mesmo horário
       await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${first!.storeId} FOR UPDATE`;
@@ -129,6 +131,8 @@ export async function moveSlot({ slot: raw, professionalId, ...who }: Asker & { 
       });
       if (!saved.count) throw new OrderError("O pedido mudou agora há pouco. Atualize a página e tente de novo.");
       return {
+        // a troca confirmou um pedido que esperava a loja: vale como o aceite
+        linkable: auto && o.status === "NEW",
         status,
         storeId: o.storeId,
         tz,
@@ -137,6 +141,9 @@ export async function moveSlot({ slot: raw, professionalId, ...who }: Asker & { 
       };
     }),
   );
+  if (linkable) autoLinkLater(who.orderId);
+  else if (moved.status === "ACCEPTED") planLater(who.orderId);
+  return moved;
 }
 
 export type MoveDay = { day: string; label: string; times: string[] };
@@ -178,19 +185,20 @@ export async function notifySlotMoved(orderId: string, from: MovedSlot) {
         professionalName: true,
         slotMoves: true,
         storeId: true,
-        store: { select: { name: true, state: true, owner: { select: { email: true, active: true } } } },
+        store: { select: { state: true, ...discreetSelect, owner: { select: { email: true, active: true } } } },
       },
     });
     if (!o || !["NEW", "ACCEPTED"].includes(o.status)) return;
     const tz = storeZone(o.store.state);
+    const discreet = discreetStore(o.store);
     // quem atende só entra no texto quando mudou
-    const other = from.professional !== o.professionalName;
+    const other = !discreet && from.professional !== o.professionalName;
     const text = (say: typeof orderSlotText | typeof orderSlotDateText) =>
       `De ${say({ preferredSlot: from.slot, professionalName: other ? from.professional : null, tz })} para ${say({ preferredSlot: o.preferredSlot, professionalName: other ? o.professionalName : null, tz })}.`;
     const confirmed = o.status === "ACCEPTED";
-    const title = `${o.customerName} remarcou ${orderNumber(o.number)}`;
+    const title = discreet ? `Horário ${orderNumber(o.number)} remarcado pelo cliente` : `${o.customerName} remarcou ${orderNumber(o.number)}`;
     const push = await sendPushToDesk(o.storeId, {
-      title: `${title} · ${o.store.name}`,
+      title: discreet ? title : `${title} · ${o.store.name}`,
       body: `${text(orderSlotText)}\n${confirmed ? "Já está confirmado." : "Toque para confirmar."}`,
       url: orderPanelUrl(orderId),
       tag: `trocou-${orderId}`,

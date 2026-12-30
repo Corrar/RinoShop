@@ -171,6 +171,6 @@ describe("lista pronta de unhas, cílios e aulas", () => {
     expect(m.rows.map((r) => r.name)).toContain("Aula particular");
     expect(serviceMenu("other", { text: "costureira exemplo" }).title).toBe("Comece pelos serviços que você faz");
     for (const store of [s, { categorySlug: "beleza", name: "Unhas e cílios" }, { categorySlug: "beleza", name: "Exemplo Lash" }])
-      for (const r of readyMenus(store).services!.rows) expect(typeof readyProduct(store, "services", r.id, r.slots.map((x) => x.example)), r.name).toBe("object");
+      for (const r of readyMenus(store).services!.rows) expect(typeof readyProduct(store, "services", r.id, r.slots.map((x) => x.example ?? 10_000)), r.name).toBe("object");
   });
 });

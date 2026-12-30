@@ -39,7 +39,7 @@ export default async function PromocoesPage({ searchParams }: PageProps<"/painel
     db.storeDeal.findMany({ where: { storeId: store.id }, orderBy: { createdAt: "desc" } }),
     getDealItems(store.id),
     // o que o cliente pode pôr na sacola agora (a mesma conta de usableDeals)
-    db.product.findMany({ where: { storeId: store.id, available: true, ...bagWhere }, select: { id: true, section: true, priceType: true, measure: true } }),
+    db.product.findMany({ where: { storeId: store.id, available: true, ...bagWhere }, select: { id: true, section: true, priceType: true, measure: true, monthly: true } }),
     getDealResults(store.id),
     getDealSuggestions(store.id),
   ]);

@@ -47,6 +47,11 @@ describe("catalogExamples", () => {
     expect(catalogExamples({ kind: "service", categorySlug: "automotivo", serviceKind: "auto" }).name).toMatch(/^Lavagem/);
   });
 
+  it("saúde não fala de pet, carro nem instalação", () => {
+    const e = JSON.stringify(catalogExamples({ kind: "service", categorySlug: "saude", serviceKind: "health" }));
+    expect(e).not.toMatch(/pet\b|carro|veículo|cabelo|suporte|instalad/i);
+  });
+
   it("ramo desconhecido cai no exemplo neutro", () => {
     expect(catalogExamples({ kind: "retail", categorySlug: null })).toEqual(of("outros"));
     expect(catalogExamples({ kind: "retail", categorySlug: "constructor" })).toEqual(of("outros"));

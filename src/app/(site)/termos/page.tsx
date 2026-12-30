@@ -89,7 +89,17 @@ export default async function TermsPage() {
         </li>
         <li>A loja é responsável pelas informações publicadas, pelos produtos e pelo atendimento dos pedidos.</li>
         <li>É proibido anunciar produtos ilegais, falsificados ou de venda controlada sem as exigências da lei.</li>
-        <li>Os dados dos clientes recebidos nos pedidos só podem ser usados para atender aquele pedido.</li>
+        <li>
+          Os dados dos clientes recebidos nos pedidos só podem ser usados para atender aquele pedido. Quem atende pacientes também pode usá-los na ficha da pessoa.
+        </li>
+        <li>
+          Quem guarda fichas de pacientes é responsável pelo que anota, pela autorização do paciente quando for preciso, pelo tempo de guarda e por responder a quem
+          pede para ver, corrigir ou apagar os dados. Veja{" "}
+          <Link href="/privacidade#pacientes" className="font-medium text-coral hover:underline">
+            fichas de pacientes
+          </Link>
+          .
+        </li>
         <li>Destaques pagos e planos seguem as condições mostradas no painel no momento da contratação.</li>
         <li>Lojas com dados falsos, reclamações graves ou que descumpram estes termos podem ser suspensas.</li>
       </ul>

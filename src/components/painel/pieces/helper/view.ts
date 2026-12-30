@@ -1,6 +1,7 @@
 import { STALE_DAYS, type Doubt, type Move, type MovesDone, type NextStep, type PieceFacts, type Said } from "@/lib/piece-agent/types";
+import { STALE_FILTER, restockIdOf } from "@/lib/piece-agent/links";
 import type { VariantKey } from "@/lib/variants";
-import { keyText, nameIn, type PieceRow } from "../list";
+import { keyText, nameIn, soldNow, type PieceRow, type PieceTab } from "../list";
 
 /* ==========================================================================
    O ajudante na lista "Peças": o que o cartão mostra e o que se diz depois.
@@ -51,6 +52,15 @@ export function quietOf(steps: readonly NextStep[], facts: readonly PieceFacts[]
     return f ? [{ id, days: Math.min(f.age, f.lastSold ?? Infinity, f.restocked ?? Infinity), price: f.price }] : [];
   });
 }
+/** A folha que o endereço pede (lib/piece-agent/links.ts), e a aba em que a peça está; null = só a lista */
+export type Start = { kind: "restock"; id: string } | { kind: "stale" };
+export function openFrom(filtro: unknown, rows: readonly PieceRow[], quiet: readonly Quiet[]): { open: Start; tab: PieceTab } | null {
+  if (filtro === STALE_FILTER && quiet.length) return { open: { kind: "stale" }, tab: "venda" };
+  const id = restockIdOf(filtro);
+  const p = id === null ? undefined : byId(rows, id);
+  return p && canRestock(p) ? { open: { kind: "restock", id: p.id }, tab: soldNow(p) ? "vendidas" : "venda" } : null;
+}
+
 /**
  * As desmarcadas que o automático não pode mexer. Só com ele ligado: elas também saem do aviso das paradas, e quem baixa
  * umas hoje e deixa as outras para depois não pode perder as outras

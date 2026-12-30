@@ -10,13 +10,14 @@ import { slotDay } from "@/lib/preferred-slot";
 
 /** "Pôr na minha agenda": o horário no calendário que a pessoa já usa */
 export function AddSheet({ open, onClose, item, token, site, now }: { open: boolean; onClose: () => void; item: MyAgendaItem; /** pedido sem conta: a chave vai só no pedido do arquivo */ token: string | null; site: string; now: Date }) {
+  const query = new URLSearchParams({ ...(token && { t: token }), ...(item.visitId && { horario: item.visitId }) }).toString();
   const google = customerGoogleLink(item, eventPage(site, item.orderId, token === null));
   return (
     <SlotSheet open={open} onClose={onClose} busy={false} title="Pôr na minha agenda" text={`${item.services}. ${dayName(item.day, slotDay(now, 0, item.tz))}, ${hoursText(item)}.`}>
       <div className="grid gap-3 overflow-y-auto px-4 pb-5">
         <div className="divide-y divide-line overflow-hidden rounded-[22px] bg-card shadow-float">
           {google && <Choice href={google} icon={<CalendarPlus />} title="Google Agenda" hint="Abre com tudo preenchido" onClick={onClose} />}
-          <Choice href={`/api/pedido/${item.orderId}/agenda.ics${token ? `?t=${encodeURIComponent(token)}` : ""}`} icon={<Download />} title="iPhone, Outlook e outros" hint="Baixa o arquivo do horário" onClick={onClose} />
+          <Choice href={`/api/pedido/${item.orderId}/agenda.ics${query && `?${query}`}`} icon={<Download />} title="iPhone, Outlook e outros" hint="Baixa o arquivo do horário" onClick={onClose} />
         </div>
         <p className="px-1 text-[12.5px] leading-snug text-fg-2">Se remarcar, ponha de novo.</p>
       </div>

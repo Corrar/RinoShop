@@ -9,6 +9,8 @@ import { GUIDE_TOPICS, topicById, topicsFor } from "@/lib/store-guide/topics";
 
 const ALL = { service: true, vehicles: true, food: true };
 const CLOTHES = { service: false, vehicles: false, food: false, fashion: true };
+const NUTRI = { service: true, vehicles: false, food: false, clients: true, month: { course: false, monthly: true } };
+const SCHOOL = { service: true, vehicles: false, food: false, month: { course: true, monthly: false } };
 const ids = GUIDE_TOPICS.map((t) => t.id);
 
 /** todo o código do app: de onde saem os nomes dos botões */
@@ -19,9 +21,9 @@ function source(dir: string): string {
 }
 
 describe("os assuntos", () => {
-  it("são de 35 a 65, cada um com nome próprio", () => {
+  it("são de 35 a 70, cada um com nome próprio", () => {
     expect(ids.length).toBeGreaterThanOrEqual(35);
-    expect(ids.length).toBeLessThanOrEqual(65);
+    expect(ids.length).toBeLessThanOrEqual(70);
     expect(new Set(ids).size).toBe(ids.length);
     expect(new Set(GUIDE_TOPICS.map((t) => t.question)).size).toBe(ids.length);
   });
@@ -41,7 +43,8 @@ describe("os assuntos", () => {
     // a rota existe no disco, e a parte da loja também
     const [path, query] = t.href.split("#")[0].split("?");
     expect(existsSync(join("src/app", path, "page.tsx")), t.href).toBe(true);
-    if (query) expect(STORE_SECTIONS.map((x) => x.id as string)).toContain(new URLSearchParams(query).get("secao"));
+    if (path === "/painel/pacientes" && query) expect(query).toBe("filtro=voltar");
+    else if (query) expect(STORE_SECTIONS.map((x) => x.id as string)).toContain(new URLSearchParams(query).get("secao"));
   });
 
   it("os botões citados existem no app, com o mesmo nome", () => {
@@ -51,7 +54,7 @@ describe("os assuntos", () => {
   });
 
   // a loja de roupa troca alguns assuntos pelos dela: os dois nunca aparecem juntos
-  it.each([["as lojas em geral", topicsFor({ ...ALL, service: false, vehicles: false }).concat(topicsFor(ALL))], ["a loja de roupa", topicsFor(CLOTHES)]] as const)("palavras sem acento, sem repetir no mesmo assunto nem entre dois: %s", (_who, topics) => {
+  it.each([["as lojas em geral", topicsFor({ ...ALL, service: false, vehicles: false }).concat(topicsFor(ALL))], ["a loja de roupa", topicsFor(CLOTHES)], ["a nutricionista", topicsFor(NUTRI)]] as const)("palavras sem acento, sem repetir no mesmo assunto nem entre dois: %s", (_who, topics) => {
     const seen = new Map<string, string>();
     const twice: string[] = [];
     for (const t of new Set(topics)) {
@@ -70,7 +73,7 @@ describe("os assuntos", () => {
     expect(topicById("nada")).toBeUndefined();
     expect(topicById("constructor")).toBeUndefined();
     // quem já ligou o serviço e a garagem não precisa ouvir como liga, e serviço usa a agenda, não o pedido agendado
-    expect(ids.filter((id) => !topicsFor(ALL).some((t) => t.id === id))).toEqual(["roupa-rapido", "roupa-dobrada", "vendi-na-loja", "acabou-tamanho", "peca-unica", "conjunto", "tamanho-e-cor", "so-novidades", "ligar-servico", "ligar-garagem", "pedido-agendado"]);
+    expect(ids.filter((id) => !topicsFor(ALL).some((t) => t.id === id))).toEqual(["roupa-rapido", "roupa-dobrada", "vendi-na-loja", "acabou-tamanho", "peca-unica", "conjunto", "tamanho-e-cor", "so-novidades", "paciente-novo", "paciente-preencher", "paciente-relatorio", "paciente-volta", "paciente-proximas", "ligar-servico", "ligar-garagem", "pedido-agendado"]);
     expect(topicsFor({ service: false, vehicles: false, food: false }).filter((t) => t.needs === "fashion")).toEqual([]);
     const clothes = topicsFor(CLOTHES).map((t) => t.id);
     for (const id of ["tamanhos", "sabores", "estoque", "esgotado"]) expect(clothes).not.toContain(id);
@@ -137,6 +140,9 @@ const REAL: [string, string][] = [
   ["vou tirar férias, como fecho a agenda?", "folga"],
   ["como coloco minha folga?", "folga"],
   ["como cadastro um curso com mensalidade?", "curso"],
+  ["como cobro por mês?", "por-mes"],
+  ["como vendo acompanhamento de 3 meses?", "por-mes"],
+  ["como cobro aula por mês?", "curso"],
   ["onde vejo as matriculas", "matricula"],
   ["como coloco um carro pra vender?", "veiculos"],
   ["como mudo meu horario de funcionamento", "horario"],
@@ -198,6 +204,52 @@ describe("a pergunta acha o assunto certo", () => {
 
   it.each(REAL)("%s → %s", (question, id) => {
     expect(doubtTopics(question, ALL)[0]).toBe(id);
+  });
+
+  it.each([
+    ["como cadastro um paciente?", "paciente-novo"],
+    ["onde fica a ficha do paciente?", "paciente-novo"],
+    ["como peço para o paciente preencher os dados?", "paciente-preencher"],
+    ["tem um formulário para ele preencher?", "paciente-preencher"],
+    ["como mando o relatório para o paciente?", "paciente-relatorio"],
+    ["como vejo o relatório?", "paciente-relatorio"],
+    ["onde vejo o relatório de vendas?", "ver-vendas"],
+    ["como faço o plano alimentar?", "paciente-novo"],
+    ["onde ficam meus pacientes?", "paciente-novo"],
+    ["como faço a avaliação do paciente?", "paciente-novo"],
+    ["como vejo quem precisa voltar?", "paciente-volta"],
+    ["como funciona a fila de retorno?", "paciente-volta"],
+    ["como marco as próximas consultas?", "paciente-proximas"],
+    ["como marco as próximas do acompanhamento?", "paciente-proximas"],
+    ["como funciona a agenda?", "agenda"],
+    ["o paciente marca sozinho?", "agenda"],
+    ["como cobro por mês?", "por-mes"],
+    ["como vendo acompanhamento de 3 meses?", "por-mes"],
+    ["como cobro mensalidade?", "por-mes"],
+    ["onde vejo minhas vendas?", "ver-vendas"],
+  ])("na área de pacientes: %s → %s", (question, id) => {
+    expect(doubtTopics(question, NUTRI)[0]).toBe(id);
+    expect(topicsFor(NUTRI).map((t) => t.id)).toContain(id);
+  });
+
+  it("quem não tem pacientes não ouve falar deles", () => {
+    for (const place of [ALL, CLOTHES, SCHOOL]) expect(topicsFor(place).filter((t) => t.id.startsWith("paciente"))).toEqual([]);
+    expect(doubtTopics("como mando o relatório para o paciente?", ALL).filter((id) => id.startsWith("paciente"))).toEqual([]);
+  });
+
+  it("por mês: só o jeito que o cadastro desta loja mostra", () => {
+    const has = (place: Parameters<typeof topicsFor>[0]) => topicsFor(place).map((t) => t.id).filter((id) => ["por-mes", "curso", "matricula"].includes(id));
+    expect(has(NUTRI)).toEqual(["por-mes"]);
+    expect(has(SCHOOL)).toEqual(["curso", "matricula"]);
+    expect(has(ALL)).toEqual(["por-mes", "curso", "matricula"]);
+    expect(has({ ...ALL, month: { course: true, monthly: true } })).toEqual(["por-mes", "curso", "matricula"]);
+    // a escola só tem “Por mês (curso)”: a resposta não manda escolher “Por mês”
+    for (const q of ["como cobro por mês?", "como vendo acompanhamento de 3 meses?", "como cobro mensalidade?"]) {
+      expect(doubtTopics(q, SCHOOL)[0], q).toBe("curso");
+      expect(doubtTopics(q, NUTRI)[0], q).toBe("por-mes");
+    }
+    expect(topicById("por-mes")!.answer).toContain("“Por mês”");
+    expect(topicById("curso")!.answer).toContain("“Por mês (curso)”");
   });
 
   it("numa loja que não é de serviço, a agenda leva a ligar o atendimento", () => {

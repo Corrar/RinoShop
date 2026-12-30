@@ -1,5 +1,6 @@
 import { OPEN_ORDER_STATUS, orderStatusLabel } from "@/lib/constants";
 import { scheduledAhead } from "@/lib/home-personal-rules";
+import { parseSlot, slotPassed } from "@/lib/preferred-slot";
 import type { Estimate } from "@/lib/price-type";
 import type { StoreZone } from "@/lib/store-zone";
 import { startLive } from "./quote/quote-live";
@@ -23,6 +24,8 @@ export type OrderNow = {
   estimate?: Estimate;
   /** só pedido por medida: "2 kg", depois "pediu 2 kg, pesou 2,15 kg" */
   measured?: string | null;
+  /** as consultas do pacote deste pedido */
+  pack?: { visits: readonly { id: string; slot: string; done: boolean }[] } | null;
 };
 export type OrdersNow = Readonly<Record<string, OrderNow | undefined>>;
 
@@ -30,6 +33,15 @@ export type OrdersNow = Readonly<Record<string, OrderNow | undefined>>;
 const MAX_FOLLOWED = 10;
 const open = new Set<string>(OPEN_ORDER_STATUS);
 export const isOpenStatus = (status: string) => open.has(status);
+
+/** As do pacote que ainda vêm: "id@dia|hora", em ordem. A que passou não conta, para a página não buscar de novo por ela */
+const aheadOf = (visits: readonly { id: string; slot: string; done?: boolean }[], tz: StoreZone, at: Date) =>
+  visits
+    .filter((v) => !v.done && !slotPassed(parseSlot(v.slot)!, at, tz))
+    .map((v) => `${v.id}@${v.slot}`)
+    .sort();
+/** Ainda pode mudar: em andamento ou com consulta do pacote por vir */
+const waits = (o: OrderNow) => isOpenStatus(o.status) || aheadOf(o.pack?.visits ?? [], o.tz, new Date()).length > 0;
 
 /** Agendado que ainda espera a hora combinada */
 export const aheadNow = (o: OrderNow, now = new Date()) => scheduledAhead({ preferredSlot: o.scheduledSlot, tz: o.tz }, now);
@@ -52,7 +64,7 @@ export async function readOrder(id: string, token: string | null, signal?: Abort
 
 /**
  * Consulta já e, enquanto a tela está à vista, de tempos em tempos e na volta a ela (startLive).
- * Só segue com os que ainda estão em aberto; sem nenhum, para. `show` recebe a cada resposta tudo o
+ * Só segue com os que ainda podem mudar; sem nenhum, para. `show` recebe a cada resposta tudo o
  * que já se sabe; `done` = a rodada acabou. Devolve como parar.
  */
 export function followOrders(list: readonly { id: string; token: string | null }[], show: (now: OrdersNow, done: boolean) => void, page: Document = document): () => void {
@@ -64,7 +76,7 @@ export function followOrders(list: readonly { id: string; token: string | null }
       left.map(async (o) => {
         const next = await readOrder(o.id, o.token, ctrl.signal);
         if (!next || ctrl.signal.aborted) return;
-        if (next === "gone" || !isOpenStatus(next.status)) left = left.filter((x) => x !== o);
+        if (next === "gone" || !waits(next)) left = left.filter((x) => x !== o);
         const before = known[o.id];
         // uma consulta lenta não desfaz o que a tela já mostra
         if (next === "gone" || (before && next.updatedAt < before.updatedAt)) return;
@@ -85,11 +97,11 @@ export function followOrders(list: readonly { id: string; token: string | null }
 }
 
 /** O que um cartão montado no servidor está mostrando */
-export type ShownOrder = { id: string; status: string; scheduledAhead: boolean; total?: number; /** hora marcada do serviço (remarcar troca só isto) */ slot?: string | null };
+export type ShownOrder = { id: string; /** sem ela, o cartão não mostra a situação */ status?: string; scheduledAhead: boolean; total?: number; /** hora marcada do serviço (remarcar troca só isto) */ slot?: string | null; /** as consultas do pacote na tela; sem elas, a lista não mostra o pacote */ visits?: readonly { id: string; slot: string }[] };
 
 /** O cartão ficou para trás: o status, a hora marcada ou o total (peso corrigido) mudou, ou chegou a hora de preparar o agendado */
 export const cardMoved = (shown: readonly ShownOrder[], now: OrdersNow, at = new Date()) =>
   shown.some((o) => {
     const n = now[o.id];
-    return n !== undefined && (n.status !== o.status || aheadNow(n, at) !== o.scheduledAhead || Boolean(o.slot && n.bookedSlot && n.bookedSlot !== o.slot) || (o.total !== undefined && n.total !== undefined && n.total !== o.total));
+    return n !== undefined && ((o.status !== undefined && n.status !== o.status) || aheadNow(n, at) !== o.scheduledAhead || Boolean(o.slot && n.bookedSlot && n.bookedSlot !== o.slot) || (o.total !== undefined && n.total !== undefined && n.total !== o.total) || (o.visits !== undefined && String(aheadOf(o.visits, n.tz, at)) !== String(aheadOf(n.pack?.visits ?? [], n.tz, at))));
   });

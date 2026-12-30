@@ -25,11 +25,13 @@ import { SUSPENDED_CONTACT } from "@/lib/account-phone";
 import { notifyAdmins } from "@/lib/push";
 import { phoneDigits } from "@/lib/utils";
 import { sameAsBannedStore } from "@/lib/store-verification/checks";
-import { verificationEnabled, verificationRunning, verifyStore } from "@/lib/store-verification/run";
-import { keyFieldsChanged, liveRecheckNeeded } from "@/lib/store-verification/when";
+import { recheckStore } from "@/lib/store-verification/recheck";
 import { deliveryFieldsOnSave } from "@/lib/store-delivery";
 import { zoneFeeError } from "@/lib/typed-money";
-import { onlyChanged, readChanged, type StoreField } from "@/lib/store-save";
+import { onlyChanged, readChanged, readTrade, type StoreField } from "@/lib/store-save";
+import { cleanTrade, tradeOf } from "@/lib/trade-kits";
+import { cleanPack, cleanTradeKey, PACKS, tradeFits } from "@/lib/trade-packs";
+import { SERVICE_CATEGORY_SLUGS } from "@/lib/verticals";
 
 /** @, link ou nome da rede social → valor limpo (ou o erro para o campo) */
 const social = (key: SocialKey) =>
@@ -102,8 +104,6 @@ const schema = z
       ctx.addIssue({ code: "custom", path: ["deliveryTimeMax"], message: "O tempo máximo deve ser maior que o mínimo." });
   });
 
-/** novas conferências automáticas que a edição de uma loja em análise pode pedir */
-const MAX_EDIT_CHECKS = 5;
 
 export async function updateStore(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const { store } = await requireMerchant();
@@ -164,9 +164,10 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
   const service = readStoreServiceFields(fd);
   if (service.booking) service.booking.pros = keepProIds(service.booking.pros, parseBooking(store.booking).pros);
   // horário marcado sai do horário de funcionamento: sem ele não há horário para oferecer.
-  // Confere com o que vai valer (o que mudou aqui junto com o que já estava gravado)
+  // Confere com o que vai valer (o que mudou aqui junto com o que já estava gravado). Quem já está assim
+  // (a nutricionista nasce com horário marcado) salva o resto: a loja só não oferece horário ainda
   const bookingError =
-    service.booking && touched("booking", "hours", "services", "categoryId")
+    service.booking && !bookingSaveError(parseBooking(store.booking), store.openingHours) && touched("booking", "hours", "services", "categoryId")
       ? bookingSaveError(touched("booking") ? service.booking : parseBooking(store.booking), touched("hours") ? JSON.stringify(v.openingHours) : store.openingHours)
       : null;
   if (bookingError) return { ok: false, message: bookingError, errors: { booking: [bookingError] } };
@@ -202,6 +203,7 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
       catalogOnRequest: checked(fd, "catalogOnRequest"),
       ...(fd.has("sellsVehiclesShown") ? { sellsVehicles: checked(fd, "sellsVehicles") } : {}),
       ...service,
+      ...(fd.has("trade") ? { trade: readTrade(fd.get("trade")) } : {}),
       priceLevel: v.priceLevel,
       tags,
       openingHours: JSON.stringify(v.openingHours),
@@ -210,6 +212,26 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
   );
   // ramo nunca gravado: entra o da categoria, que a tela já mostra marcado
   if (!store.serviceKind && service.serviceKind) data.serviceKind = service.serviceKind;
+  // a categoria nova não serve para a profissão (barbeiro que virou loja de roupa): ela sai, e o nome volta a valer.
+  // As quatro da pergunta só saem quando a loja muda aqui: depois disso o campo some da tela, e a profissão ficaria presa
+  const kept = cleanTradeKey(data.trade === undefined ? store.trade : data.trade);
+  const serves = data.offersServices ?? store.offersServices;
+  const switched = category.id !== store.categoryId || store.offersServices;
+  if (!serves && (switched || (kept && !cleanTrade(kept)))) {
+    const second = extraCategoryId ? await db.category.findUnique({ where: { id: extraCategoryId }, select: { slug: true } }) : null;
+    if (kept && !tradeFits(kept, [category.slug, second?.slug])) data.trade = null;
+    // o ramo de saúde sai junto: com ele, o nome antigo ("Nutri Ana") manteria o painel de pacientes na loja de comida
+    if (switched && (data.serviceKind ?? store.serviceKind) === "health" && !SERVICE_CATEGORY_SLUGS.has(category.slug) && second?.slug !== "saude") data.serviceKind = null;
+  }
+  // escolheu a profissão: o ramo acompanha, menos quando a pessoa marcou outro ramo na mesma tela
+  const picked = cleanPack(data.trade);
+  if (picked && picked !== store.trade && !changed?.has("serviceKind")) data.serviceKind = PACKS[picked].kind;
+  // reconhecida só pelo nome antigo: a profissão fica gravada, para o painel não mudar por causa do nome novo
+  if (!(data.trade ?? store.trade)) {
+    const kit = { ...store, ...data, categorySlug: category.slug };
+    const known = tradeOf({ ...kit, name: store.name });
+    if (known && tradeOf(kit) !== known) data.trade = known;
+  }
   // a loja como vai ficar: daqui para baixo se compara com ela, não com os valores antigos que a tela mandou
   const next = { ...store, ...data };
 
@@ -246,30 +268,8 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
     for (const { id, teacher } of renamedTeachers(classes, parseBooking(store.booking).pros, data.booking.pros)) await tx.courseClass.update({ where: { id }, data: { teacher } });
   });
 
-  // loja ainda em análise e o lojista mexeu no que a verificação confere: confere de novo
-  // (ex.: colocou o Instagram ou trocou a foto que o agente estranhou)
-  // Conferência já rodando: ela mesma percebe a mudança, não decide nada e fica para refazer
-  if (store.status === "PENDING" && keyFieldsChanged(store, next) && verificationEnabled()) {
-    const [running, edits] = await Promise.all([
-      verificationRunning(store.id),
-      db.storeVerification.count({ where: { storeId: store.id, trigger: "edit" } }),
-    ]);
-    // no máximo algumas novas conferências por loja: depois disso, só o admin decide
-    if (!running && edits < MAX_EDIT_CHECKS && (await rateLimit(`verify:edit:${store.id}`, 3, 60 * 60)).ok) {
-      const storeId = store.id;
-      after(() => verifyStore(storeId, { trigger: "edit" }).then(() => undefined));
-    }
-  }
-
-  // loja no ar mexeu no que o cliente vê primeiro: reconfere (no máximo 2 por dia). A loja segue
-  // no ar; se o agente estranhar, o admin é chamado (lib/store-verification/run.ts)
-  if (store.status === "ACTIVE" && verificationEnabled() && liveRecheckNeeded(store, next)) {
-    // conferência já rodando: não gasta a cota do dia, ela percebe a mudança e o cron refaz
-    if (!(await verificationRunning(store.id)) && (await rateLimit(`verify:live:${store.id}`, 2, 24 * 60 * 60)).ok) {
-      const storeId = store.id;
-      after(() => verifyStore(storeId, { trigger: "edit" }).then(() => undefined));
-    }
-  }
+  // mexeu no que a verificação confere: confere de novo
+  await recheckStore(store, next);
 
   // loja no ar passou a usar o contato de uma loja barrada: ela segue no ar e o admin é avisado
   if (store.status === "ACTIVE" && newPhones.length && (await sameAsBannedStore({ document: null, whatsapp: newPhones.includes("whatsapp") ? next.whatsapp : null, phones: newPhones.map((k) => next[k]) })))

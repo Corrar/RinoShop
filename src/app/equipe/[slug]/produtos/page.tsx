@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { itemsText, shortGroups } from "@/lib/addons";
 import { listAddonGroups } from "@/lib/addons-server";
-import { requireUser } from "@/lib/auth";
+import { getCurrentUser, requireUser } from "@/lib/auth";
 import { parseOptionGroups } from "@/lib/cart";
 import { saleRowSelect } from "@/lib/combo";
 import { db } from "@/lib/db";
@@ -14,6 +14,7 @@ import { getQuoteDesk } from "@/lib/queries/quote-desk";
 import { memberOf } from "@/lib/staff";
 import { isFashion } from "@/lib/variants";
 import { loadVariants } from "@/lib/variants-server";
+import { storeArea } from "@/lib/verticals";
 import { productEmoji } from "@/lib/visuals";
 import { AvailabilityToggle } from "@/components/painel/availability-toggle";
 import { OrderAlert } from "@/components/painel/order-alert";
@@ -28,7 +29,12 @@ import { TeamTabs } from "@/components/equipe/team-tabs";
 import { toggleStaffAddon, toggleStaffProduct } from "../../actions";
 import { sellStaffPiece, undoStaffPiece } from "./piece-actions";
 
-export const metadata: Metadata = { title: "Produtos" };
+export async function generateMetadata({ params }: PageProps<"/equipe/[slug]/produtos">): Promise<Metadata> {
+  const [{ slug }, user] = await Promise.all([params, getCurrentUser()]);
+  // sem acesso, quem manda a pessoa para o lugar certo é a página
+  const m = user && (await memberOf(user.id, slug, "ATTENDANT"));
+  return { title: m ? storeArea(m.store) : "Produtos" };
+}
 
 /** Loja de roupa: as peças da mais nova para a mais antiga, como na lista "Peças" do painel */
 async function loadPieces(store: NonNullable<Awaited<ReturnType<typeof memberOf>>>["store"]) {
@@ -70,12 +76,12 @@ export default async function TeamProductsPage({ params, searchParams }: PagePro
       <OrderAlert initialCount={newCount} slug={store.slug} lastNumber={store.orderSeq} quotes={quotes} enrollments={enrollments} team={store.slug} />
       <TeamHeader store={store} subtitle={`${m.name} · Atendente`} />
       <AutoPrint slug={store.slug} {...printStore(store)} team={store.slug} />
-      <TeamTabs slug={store.slug} active="produtos" newCount={newCount} newQuotes={quotes.newQuotes} enrollments={enrollTab} />
+      <TeamTabs slug={store.slug} active="produtos" newCount={newCount} newQuotes={quotes.newQuotes} enrollments={enrollTab} area={storeArea(store)} />
       <div className="mx-auto grid max-w-[640px] grid-cols-[minmax(0,1fr)] gap-6">
         {addons.length > 0 && (
           <nav aria-label="O que marcar" className="-mb-2 flex gap-2">
             <Link href={`/equipe/${store.slug}/produtos`} replace scroll={false} aria-current={showAddons ? undefined : "page"} className={chipClass(!showAddons, "h-11! px-4! text-[14px]!")}>
-              {fashion ? "Peças" : "Produtos"}
+              {storeArea(store)}
             </Link>
             <Link href={`/equipe/${store.slug}/produtos?ver=adicionais`} replace scroll={false} aria-current={showAddons ? "page" : undefined} className={chipClass(showAddons, "h-11! px-4! text-[14px]!")}>
               Adicionais {missing > 0 && <span className="text-[12.5px] font-semibold text-amber-deep">{missing === 1 ? "1 acabou" : `${missing} acabaram`}</span>}

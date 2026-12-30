@@ -15,6 +15,8 @@ import { googleCalendarStatus } from "@/lib/google-calendar-sync";
 import { siteUrl } from "@/lib/site";
 
 import { cleanServiceKind } from "@/lib/service-kinds";
+import { readTrade } from "@/lib/store-save";
+import { tradeOf } from "@/lib/trade-kits";
 import { parseAgenda } from "@/lib/service-agenda";
 import { parseBooking, serviceMinutes } from "@/lib/booking";
 import { futurePeriodOrders } from "@/lib/booking-server";
@@ -93,6 +95,7 @@ export default async function LojaPage({ searchParams }: PageProps<"/painel/loja
           catalogOnRequest: store.catalogOnRequest,
           sellsVehicles: store.sellsVehicles,
           serviceKind: cleanServiceKind(store.serviceKind),
+          trade: readTrade(store.trade) ?? tradeOf({ ...store, categorySlug: categories.find((c) => c.id === store.categoryId)?.slug }),
           serviceAgenda: parseAgenda(store.serviceAgenda),
           booking: parseBooking(store.booking),
           periodOrders: await futurePeriodOrders(store.id, undefined, storeZone(store.state)),

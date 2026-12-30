@@ -27,7 +27,7 @@ const plan = (o: Partial<GuidePlan> = {}): GuidePlan => ({ heard: "Você troca c
 
 describe("garagem", () => {
   it("histórias, dúvidas e exemplo de mudança falam de veículo, não de cardápio nem de presente", () => {
-    const said = [...storyExamples("retail", true), ...askExamples("retail", true)].map((e) => `${e.label} ${e.text}`).join(" ");
+    const said = [...storyExamples("retail", { vehicles: true }), ...askExamples("retail", { vehicles: true })].map((e) => `${e.label} ${e.text}`).join(" ");
     expect(said).toMatch(/carros/i);
     expect(said).not.toMatch(/caneca|convite|tamanho e cor|produto não vai/i);
     const common = commonTopics("retail", { service: false, vehicles: true });
@@ -35,7 +35,7 @@ describe("garagem", () => {
     expect(common.length).toBeGreaterThanOrEqual(4);
     expect(common.map((t) => t.id)).not.toContain("cardapio-inteiro");
     expect(common.map((t) => t.id)).not.toContain("entrega");
-    expect(changeExample("retail", true)).not.toMatch(/quilo/);
+    expect(changeExample("retail", { vehicles: true })).not.toMatch(/quilo/);
   });
   it("loja comum continua com as dela", () => {
     expect(storyExamples("retail").map((e) => e.label)).toContain("Presentes");

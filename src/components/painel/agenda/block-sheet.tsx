@@ -6,6 +6,7 @@ import { toMinutes, type Professional } from "@/lib/booking";
 import { addDays, diffDays } from "@/lib/calendar-grid";
 import { CourierSheet } from "../courier/sheet";
 import { Pills } from "../charge/ui";
+import { TALL } from "../nutrition/parts";
 import { buttonClass } from "@/components/ui/button";
 import { ddmm, FIELD } from "./ui";
 
@@ -74,6 +75,7 @@ export function BlockSheet({ day, today, pro, pros, onClose, onSave }: { day: st
 
         <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5">
           <Pills
+            className={TALL}
             label="Quanto do dia"
             value={whole ? 1 : 0}
             onPick={(v) => setWhole(v === 1)}
@@ -93,7 +95,7 @@ export function BlockSheet({ day, today, pro, pros, onClose, onSave }: { day: st
         {pros.length > 1 && (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
             <p className="text-[13.5px] font-semibold text-ink">Quem</p>
-            <Pills label="Quem" value={who} onPick={setWho} options={[{ value: "", text: "Todas as pessoas" }, ...pros.map((p) => ({ value: p.id, text: p.name }))]} />
+            <Pills className={TALL} label="Quem" value={who} onPick={setWho} options={[{ value: "", text: "Todas as pessoas" }, ...pros.map((p) => ({ value: p.id, text: p.name }))]} />
           </div>
         )}
 
@@ -104,7 +106,7 @@ export function BlockSheet({ day, today, pro, pros, onClose, onSave }: { day: st
           <input id={id} value={note} maxLength={BLOCK_NOTE_MAX} placeholder="Ex.: Viagem" onChange={(e) => setNote(e.target.value)} className={FIELD} />
           <div className="flex flex-wrap gap-1.5">
             {NOTES.map((t) => (
-              <button key={t} type="button" aria-pressed={note === t} onClick={() => setNote(note === t ? "" : t)} className="hit-y relative h-8 rounded-full bg-sunken px-3 text-[13px] font-medium text-fg transition-colors hover:bg-raised aria-pressed:bg-ink aria-pressed:text-on-ink">
+              <button key={t} type="button" aria-pressed={note === t} onClick={() => setNote(note === t ? "" : t)} className="h-11 rounded-full bg-sunken px-3.5 text-[13px] font-medium text-fg transition-colors hover:bg-raised aria-pressed:bg-ink aria-pressed:text-on-ink">
                 {t}
               </button>
             ))}

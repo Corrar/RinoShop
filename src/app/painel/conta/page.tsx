@@ -12,7 +12,9 @@ import { PasswordForm, ProfileForm } from "@/components/painel/account-forms";
 import { CreatePasswordForm, DeleteAccountForm } from "@/app/(site)/perfil/profile-forms";
 import Link from "next/link";
 import { ERASED_BUYER_TEXT, ERASED_STORE_TEXT } from "@/lib/legal";
+import { ClientsLeaving } from "@/components/painel/clients-leaving";
 import { leavingLines } from "@/components/painel/courier/leaving";
+import { db } from "@/lib/db";
 import { storePending } from "@/lib/courier/queries-store";
 import { ThemePicker } from "@/components/theme/theme-picker";
 import { changePassword, logout, updateProfile } from "./actions";
@@ -22,7 +24,7 @@ export const metadata: Metadata = { title: "Minha conta" };
 
 export default async function ContaPage() {
   const { user, store } = await requireMerchant();
-  const [settings, pending] = await Promise.all([getSettings(), storePending(user.id, new Date())]);
+  const [settings, pending, clients] = await Promise.all([getSettings(), storePending(user.id, new Date()), db.storeClient.count({ where: { storeId: store.id } })]);
   const leaving = leavingLines(pending);
   const publicHref = publicStoreHref(store);
   return (
@@ -102,6 +104,7 @@ export default async function ContaPage() {
                 </li>
                 <li>· {ERASED_STORE_TEXT}</li>
                 <li>· Pedidos em andamento precisam ser concluídos ou cancelados antes.</li>
+                <ClientsLeaving count={clients} />
                 {leaving.map((line) => (
                   <li key={line} className="font-medium text-ink">· {line}</li>
                 ))}

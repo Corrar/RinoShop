@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "./db";
+import { discreetSelect, discreetStore } from "./discreet-store";
 import { buttonEmail, emailEnabled, sendEmail } from "./email";
 import { pacedMailer } from "./email-pace";
 import { deliverPush, sendPushToDesk, sendPushToUser, type DeliveryOptions, type PushPayload } from "./push";
@@ -32,11 +33,15 @@ const deskSelect = {
   priceMin: true,
   priceMax: true,
   storeId: true,
-  store: { select: { name: true, owner: { select: { email: true, active: true } } } },
+  store: { select: { ...discreetSelect, owner: { select: { email: true, active: true } } } },
   _count: { select: { photos: true } },
 } as const;
 const deskQuote = (id: string) => db.quote.findUnique({ where: { id }, select: deskSelect });
 type DeskQuote = NonNullable<Awaited<ReturnType<typeof deskQuote>>>;
+
+/** Loja de saúde ou farmácia: o aviso não diz quem pediu nem o quê */
+const who = (q: DeskQuote, name: string) => (discreetStore(q.store) ? "Um cliente" : name);
+const ofStore = (q: DeskQuote) => (discreetStore(q.store) ? "" : ` · ${q.store.name}`);
 
 /** "failed": podia ter chegado e não chegou, vale tentar de novo. "none": não há por onde avisar, ou o e-mail já foi */
 type Told = "sent" | "failed" | "none";
@@ -81,8 +86,8 @@ export async function notifyNewQuote(id: string) {
     await tellDesk(
       q,
       "novo",
-      { title: `Pedido de orçamento · ${q.store.name}`, body: `${q.customerName}: ${text.length > 140 ? `${text.slice(0, 139)}…` : text}${extra ? `\n${extra}` : ""}\nToque para responder.` },
-      { title: "Pedido de orçamento novo", intro: `${firstName(q.customerName)} pediu um orçamento pelo Vitraa. Abra para ver o que a pessoa precisa e responder com preço e prazo.`, button: "Ver e responder" },
+      { title: `Pedido de orçamento${ofStore(q)}`, body: discreetStore(q.store) ? "Toque para ver e responder." : `${q.customerName}: ${text.length > 140 ? `${text.slice(0, 139)}…` : text}${extra ? `\n${extra}` : ""}\nToque para responder.` },
+      { title: "Pedido de orçamento novo", intro: `${who(q, firstName(q.customerName))} pediu um orçamento pelo Vitraa. Abra para ver o que a pessoa precisa e responder com preço e prazo.`, button: "Ver e responder" },
     );
   } catch (e) {
     console.error("orçamento: aviso de pedido novo", e);
@@ -94,13 +99,14 @@ export async function notifyQuoteDecision(id: string) {
   try {
     const q = await deskQuote(id);
     if (!q) return;
-    const name = firstName(q.customerName);
+    const name = who(q, firstName(q.customerName));
+    const full = who(q, q.customerName);
     const price = quotePriceText(q);
     if (q.status === "ACCEPTED")
       await tellDesk(
         q,
         "aceito",
-        { title: `Orçamento aceito · ${q.store.name}`, body: `${q.customerName} aceitou (${price}). Toque para combinar.` },
+        { title: `Orçamento aceito${ofStore(q)}`, body: `${full} aceitou (${price}). Toque para combinar.` },
         { title: "Orçamento aceito", intro: `${name} aceitou o seu orçamento (${price}). Abra para ver os detalhes e chamar no WhatsApp.`, button: "Abrir o orçamento" },
       );
     // recusa e desistência não pedem nada da loja: só o aviso no aparelho, sem ficar preso na tela
@@ -108,8 +114,8 @@ export async function notifyQuoteDecision(id: string) {
       await sendPushToDesk(
         q.storeId,
         {
-          title: `${q.status === "DECLINED" ? "Orçamento recusado" : "Cliente desistiu do orçamento"} · ${q.store.name}`,
-          body: q.status === "DECLINED" ? `${q.customerName} não aceitou (${price}).` : `${q.customerName} não precisa mais da resposta.`,
+          title: `${q.status === "DECLINED" ? "Orçamento recusado" : "Cliente desistiu do orçamento"}${ofStore(q)}`,
+          body: q.status === "DECLINED" ? `${full} não aceitou (${price}).` : `${full} não precisa mais da resposta.`,
           url: quotePanelUrl(q.id),
           tag: tagOf(q.id),
           quiet: true,
@@ -218,10 +224,10 @@ export async function remindUnansweredQuotes({
       told = await tellDesk(
         q,
         "lembrete",
-        { title: `Orçamento esperando resposta · ${q.store.name}`, body: `${q.customerName} ainda espera seu preço. Toque para responder.` },
+        { title: `Orçamento esperando resposta${ofStore(q)}`, body: `${who(q, q.customerName)} ainda espera seu preço. Toque para responder.` },
         {
           title: "Um cliente espera seu orçamento",
-          intro: `${firstName(q.customerName)} pediu um orçamento e ainda não teve resposta. Responda com preço e prazo, ou recuse se não puder atender.`,
+          intro: `${who(q, firstName(q.customerName))} pediu um orçamento e ainda não teve resposta. Responda com preço e prazo, ou recuse se não puder atender.`,
           button: "Ver e responder",
         },
         mailer,

@@ -5,11 +5,13 @@ import { packName, verdictOf, type Finding } from "@/lib/item-check/build";
 import { checkRules } from "@/lib/item-check/rules";
 import { plain, suggestMode } from "@/lib/item-check/suggest";
 import { optionAsks, optionsPriced, packKey, type ItemAsk, type ItemDraft, type ItemFix, type MoreGroup } from "@/lib/item-check/types";
+import { monthsName, type Monthly } from "@/lib/monthly";
 import type { MeasureUnit } from "@/lib/measure";
 import { LEAD_DAYS_MAX } from "@/lib/made-to-order";
 import { cleanDuration } from "@/lib/service-questions";
 import { normalize, slugify } from "@/lib/utils";
 import { fitBuild, moreAsks } from "./builds";
+import { glueSizes } from "./said";
 import type { GuideItem, GuideStore } from "./types";
 
 /* ==========================================================================
@@ -38,18 +40,25 @@ export type ItemParts = {
   /** a loja disse que cobra por medida, ou por quantidade */
   saysUnit: boolean;
   saysQty: boolean;
+  /** por mês: `packs` são as durações */
+  monthly?: Monthly | null;
   minutes?: number;
   leadDays?: number;
+  /** o jeito já está decidido pela lista da profissão: não troca */
+  sure?: boolean;
   /** os itens que a loja já tem (knownItems) */
   known: Known;
 };
 
-/** nome (normalizado) → id do item que já existe; null = existe, mas sem id para abrir */
+/** "Arroz 5 kg" e "arroz 5kg" são o mesmo item */
+export const itemKey = (name: string): string => normalize(glueSizes(name));
+
+/** nome (itemKey) → id do item que já existe; null = existe, mas sem id para abrir */
 export type Known = ReadonlyMap<string, string | null>;
 export function knownItems({ existing, existingIds }: Pick<GuideStore, "existing" | "existingIds">): Known {
   const out = new Map<string, string | null>();
   // nome repetido na loja: vale o primeiro da lista
-  existing.forEach((name, i) => !out.has(normalize(name)) && out.set(normalize(name), existingIds?.[i] ?? null));
+  existing.forEach((name, i) => !out.has(itemKey(name)) && out.set(itemKey(name), existingIds?.[i] ?? null));
   return out;
 }
 
@@ -60,6 +69,8 @@ export const WHY: Record<ChargeMode, string> = {
   from: "O preço muda com o pedido: mostre o menor valor.",
   quote: "Cada pedido é diferente: o cliente conta o que quer e você manda o preço.",
 };
+
+export const MONTHLY_WHY = "O cliente escolhe a duração e já vê o preço fechado.";
 
 const blank = (name: string, trade: ChargeTrade, mode: ChargeMode, description = ""): ItemDraft => ({ name, description, trade, mode, price: 0, unit: null, packs: [], flavors: null, groups: [], questions: [] });
 
@@ -74,9 +85,13 @@ const SMALL_FIX = /^(?:consertos?|reparos?|remendos?) (?:de |do |no |em )?(?:pne
 
 /** O jeito que funciona: o pedido, corrigido pelo que o ramo aceita e pelo que a loja escreveu */
 function rightMode(p: ItemParts): Pick<ItemParts, "mode" | "unit" | "packs"> & { optional?: boolean } {
+  // a duração que ela não vende fica em branco
+  if (p.monthly) return { mode: "qty", packs: p.packs, optional: true };
   const hint = suggestMode(p.name, p.trade);
   const goods = isGoods(p.trade);
   let { mode, unit, packs } = p;
+  // quantidade da lista da profissão é sugestão: a que ela não vende fica em branco
+  if (p.sure && !(goods && (unit === "hora" || unit === "diaria"))) return { mode, ...(mode === "measure" ? { unit } : {}), ...(mode === "qty" ? { packs, optional: true } : {}) };
   const priced = Boolean(p.price && !p.price.confirm);
   // com um preço por tamanho ou por veículo, a loja já disse quanto custa
   const listed = Boolean(p.flavors?.items.length) && p.flavors!.items.every((i) => i.price != null);
@@ -110,15 +125,24 @@ const packText = (name: string, units: number) =>
   units === 1 ? "uma unidade" : units === 100 ? "um cento" : units === 50 ? "meio cento" : units === 12 ? "uma dúzia" : units === 6 ? "meia dúzia" : name.charAt(0).toLocaleLowerCase("pt-BR") + name.slice(1);
 
 /** As perguntas de build.ts falam de produto ("de um"); aqui servem também para serviço e pacote */
-function askText(a: ItemAsk, fix: ItemFix, goods: boolean, optional: boolean): ItemAsk {
+function askText(a: ItemAsk, fix: ItemFix, goods: boolean, optional: boolean, monthly = false): ItemAsk {
   const pack = fix.packs?.find((x) => packKey(x.units) === a.key);
-  if (pack) return { ...a, label: `Qual é o preço de ${packText(pack.name, pack.units)}?`, ...(optional ? { required: false, hint: BLANK_OK } : {}) };
+  if (pack) return { ...a, label: `Qual é o preço de ${monthly ? monthsName(pack.units) : packText(pack.name, pack.units)}?`, ...(optional ? { required: false, hint: BLANK_OK } : {}) };
   return !goods && a.key === "price" ? { ...a, label: a.label.replace(/ de um\?$/, a.value != null ? " deste serviço?" : "?") } : a;
 }
 
+/** O cento mais barato que a unidade é valor trocado: melhor perguntar os dois do que preencher errado */
+const sensible = (packs: NonNullable<ItemParts["packs"]>) => {
+  const odd = new Set(packs.flatMap((a) => packs.flatMap((b) => (a.price && b.price && a.units < b.units && b.price < a.price ? [a, b] : []))));
+  return odd.size ? packs.map((x) => (odd.has(x) ? { ...x, price: undefined, confirm: undefined } : x)) : packs;
+};
+
 /** O item pronto para conferir, com só as perguntas do que falta */
-export function makeItem(p: ItemParts): Omit<GuideItem, "id"> {
-  const goods = isGoods(p.trade);
+export function makeItem(raw: ItemParts): Omit<GuideItem, "id"> {
+  const all = raw.packs ? { ...raw, packs: sensible(raw.packs) } : raw;
+  const goods = isGoods(all.trade);
+  // loja de produto não vende por mês: as durações viram quantidade comum
+  const p = goods && all.monthly ? { ...all, monthly: null } : all;
   const { mode, unit, packs, optional = false } = rightMode(p);
   const same = mode === p.mode;
   const priced = mode === "fixed" || mode === "from";
@@ -137,23 +161,31 @@ export function makeItem(p: ItemParts): Omit<GuideItem, "id"> {
   // cada tamanho com o seu preço, e falta algum: um campo para cada um, no lugar do preço único
   const each = priced && Boolean(flavors?.each && fix.flavors?.items.length) && !optionsPriced(fix);
   if (each) fix.flavors = { ...fix.flavors!, max: 1, each };
-  const asks = verdict.ok ? [] : [...(each ? optionAsks(fix) : []), ...verdict.asks.filter((a) => !each || a.key !== "price").map((a) => askText(a, fix, goods, optional)), ...moreAsks(fix)];
+  const asks = verdict.ok ? [] : [...(each ? optionAsks(fix) : []), ...verdict.asks.filter((a) => !each || a.key !== "price").map((a) => askText(a, fix, goods, optional, Boolean(p.monthly))), ...moreAsks(fix)];
   const hint = suggestMode(p.name, p.trade);
   const byHour = fix.mode === "measure" && (fix.unit === "hora" || fix.unit === "diaria");
   return {
     name: p.name,
     description: p.description,
     section: p.section,
-    why: fix.mode === p.mode && p.why ? p.why : hint?.mode === fix.mode ? hint.why : WHY[fix.mode],
+    ...(p.monthly ? { monthly: p.monthly } : {}),
+    why: p.monthly ? MONTHLY_WHY : fix.mode === p.mode && p.why ? p.why : hint?.mode === fix.mode ? hint.why : WHY[fix.mode],
     fix,
-    asks,
+    asks: mustPrice(fix, asks),
     // por hora, o tempo é o que o cliente pede
     minutes: goods || byHour || !p.minutes ? null : cleanDuration(Math.ceil(p.minutes / 15) * 15),
     // serviço não tem encomenda, e o prazo do orçamento sai na resposta da loja
     leadDays: goods && fix.mode !== "quote" && p.leadDays && p.leadDays <= LEAD_DAYS_MAX ? p.leadDays : null,
-    exists: p.known.has(normalize(p.name)),
-    existsId: p.known.get(normalize(p.name)) ?? null,
+    exists: p.known.has(itemKey(p.name)),
+    existsId: p.known.get(itemKey(p.name)) ?? null,
   };
+}
+
+/** Uma quantidade só, e nenhuma com preço: em branco o item não entra, então o campo não se chama opcional */
+function mustPrice(fix: ItemFix, asks: ItemAsk[]): ItemAsk[] {
+  const packs = asks.filter((a) => a.key.startsWith("pack:"));
+  if (packs.length !== 1 || packs[0].required || fix.packs?.some((p) => p.price != null)) return asks;
+  return asks.map((a) => (a === packs[0] ? { ...a, required: true, hint: undefined } : a));
 }
 
 /** Ids pelo nome: a sugestão refeita mantém o que a pessoa já preencheu. Nome repetido sai (fica o primeiro) */

@@ -1,6 +1,6 @@
 /** Métricas de visita não levam o código do pedido nem o "next" do login. */
 import { describe, expect, it } from "vitest";
-import { scrubUrl } from "@/lib/analytics-url";
+import { isPrivatePath, scrubUrl } from "@/lib/analytics-url";
 
 describe("scrubUrl", () => {
   it("tira t e next da URL e mantém o resto", () => {
@@ -24,6 +24,16 @@ describe("scrubUrl", () => {
     expect(scrubUrl("https://vitraa.com.br/loja/x/avaliar?c=ab23cd45ef&mudar=1")).toBe("https://vitraa.com.br/loja/x/avaliar?mudar=1");
     expect(scrubUrl("https://vitraa.com.br/a/ab23cd45ef")).toBe("https://vitraa.com.br/a/codigo");
     expect(scrubUrl("https://vitraa.com.br/ajuda")).toBe("https://vitraa.com.br/ajuda");
+  });
+
+  it("o código do pedido e o da ficha saem do endereço do painel", () => {
+    expect(scrubUrl("https://vitraa.com.br/painel/pedidos?pedido=abc&aba=1")).toBe("https://vitraa.com.br/painel/pedidos?aba=1");
+    expect(scrubUrl("https://vitraa.com.br/painel/agenda?novo=1&paciente=abc")).toBe("https://vitraa.com.br/painel/agenda?novo=1");
+  });
+
+  it("área de pacientes, relatório e ficha não são medidos", () => {
+    for (const p of ["/painel/pacientes", "/painel/pacientes/abc/plano", "/relatorio/abc", "/ficha/abc"]) expect(isPrivatePath(p), p).toBe(true);
+    for (const p of ["/painel", "/painel/pacientes-novos", "/painel/pedidos/relatorio", "/loja/ficha"]) expect(isPrivatePath(p), p).toBe(false);
   });
 
   it("URL estranha passa sem quebrar", () => {

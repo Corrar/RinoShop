@@ -5,12 +5,15 @@ import { CHARGE_MODES, type ChargeTrade } from "@/lib/charge-mode";
 import { MAX_MONEY_CENTS } from "@/lib/format";
 import { completeFix, fixProduct, isMoreAsk, moreKey, optionAsks, optionKeys, optionsPriced, packKey, type FixData, type FixRow, type ItemAnswers, type ItemAsk, type ItemFix, type MoreGroup } from "@/lib/item-check/types";
 import { LEAD_DAYS_MAX } from "@/lib/made-to-order";
+import { buildMonthly, cleanMonths, parseMonthly, type Monthly } from "@/lib/monthly";
 import { MEASURE_UNITS } from "@/lib/measure";
 import { SECTION_MAX } from "@/lib/menu-order";
 import { PRODUCT_DESCRIPTION_MAX, cleanMultiline } from "@/lib/multiline";
+import { cleanReturnDays } from "@/lib/service-product";
 import { cleanDuration } from "@/lib/service-questions";
 import { plain } from "@/lib/item-check/suggest";
 import { moreAsks } from "./builds";
+import { monthlyOn } from "./months";
 import type { GuidePick } from "./types";
 import { MEDICINE_NAME, isMedicine } from "./words";
 
@@ -170,6 +173,10 @@ export function readPick(raw: unknown, trade: ChargeTrade): GuidePick | null {
     },
     (a) => a.key,
   );
+  // por mês é de serviço, e só com as durações que existem
+  const monthly = raw.monthly == null ? null : parseMonthly(raw.monthly);
+  if (raw.monthly != null && (!monthly || isGoods(trade) || !monthlyOn({ fix, monthly }))) return null;
+  const back = typeof raw.returnDays === "number" ? cleanReturnDays(raw.returnDays) : null;
   const typed = raw.answers ?? {};
   if (!asks || !isRaw(typed)) return null;
   const answers: ItemAnswers = {};
@@ -189,6 +196,8 @@ export function readPick(raw: unknown, trade: ChargeTrade): GuidePick | null {
     // o que passa do limite fica em branco: não vale travar o item por isto
     minutes: typeof raw.minutes === "number" ? cleanDuration(raw.minutes) : null,
     leadDays: between(raw.leadDays, 1, LEAD_DAYS_MAX) ? raw.leadDays : null,
+    ...(back ? { returnDays: back } : {}),
+    ...(monthly ? { monthly } : {}),
   };
 }
 
@@ -201,7 +210,7 @@ function lastAnd(text: string): string {
 /** O produto novo, ainda sem nada: o conserto preenche */
 const EMPTY = { price: 0, priceType: "FIXED", promoPrice: null, measure: null, options: [], questions: [], serves: null, stock: null };
 
-export type PickedProduct = FixData & { name: string; description: string; section: string; durationMin: number | null; leadTimeDays: number | null };
+export type PickedProduct = FixData & { name: string; description: string; section: string; durationMin: number | null; leadTimeDays: number | null; returnDays: number | null; /** por mês; null = item comum */ monthly: Monthly | null };
 
 /** `pharmacy`: na farmácia, só entra o que com certeza não é remédio */
 export function pickProduct(pick: GuidePick, trade: ChargeTrade, { pharmacy = false }: { pharmacy?: boolean } = {}): { ok: true; data: PickedProduct } | { ok: false; errors: Record<string, string> } {
@@ -221,10 +230,17 @@ export function pickProduct(pick: GuidePick, trade: ChargeTrade, { pharmacy = fa
   if ([...(ready.flavors?.items ?? []), ...(ready.more ?? []).flatMap((g) => g.items)].some((i) => isMedicine(plain(i.name)))) return { ok: false, errors: { name: MEDICINE_NAME } };
 
   const goods = isGoods(trade);
+  if (pick.monthly) {
+    // o preço de cada duração vai para o mesmo formato do cadastro; a que ficou em branco não entra
+    const prices = Object.fromEntries((ready.packs ?? []).flatMap((p) => (p.price != null && cleanMonths(p.units) ? [[p.units, p.price]] : [])));
+    const month = buildMonthly({ prices, visits: pick.monthly.visits, rest: [] });
+    if (!month) return { ok: false, errors: { [packKey(fix.packs![0].units)]: "Coloque o preço de pelo menos uma duração." } };
+    return { ok: true, data: { priceType: "FIXED", promoPrice: null, measure: null, questions: [], serves: null, stock: null, build: null, ...month, name, description, section, durationMin: pick.minutes, leadTimeDays: null, returnDays: pick.returnDays ?? null } };
+  }
   const row: FixRow = { ...EMPTY, name, description, leadTimeDays: goods ? pick.leadDays : null };
   const made = fixProduct(row, ready, trade);
   if (!made.ok) return { ok: false, errors: { [fix.packs?.length ? packKey(fix.packs[0].units) : "price"]: made.message } };
   // por hora ou diária, o tempo é o que o cliente pede
   const byTime = made.data.measure?.unit === "hora" || made.data.measure?.unit === "diaria";
-  return { ok: true, data: { ...made.data, name, description, section, durationMin: goods || byTime ? null : pick.minutes } };
+  return { ok: true, data: { ...made.data, monthly: null, name, description, section, durationMin: goods || byTime ? null : pick.minutes, returnDays: goods ? null : (pick.returnDays ?? null) } };
 }

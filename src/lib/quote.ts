@@ -6,6 +6,7 @@
 import { isDiscreetStore } from "./cart-reminder-rules";
 import { cutText } from "./cut-text";
 import { money } from "./format";
+import { tradeOf, type KitStore } from "./trade-kits";
 import type { StoreKind } from "./verticals";
 
 export const QUOTE_TEXT_MIN = 5;
@@ -59,8 +60,8 @@ export function acceptsQuotes(s: {
   priceTypes: readonly (string | null | undefined)[];
   /** tem produto cadastrado, à venda ou não */
   hasProducts?: boolean;
-}): boolean {
-  if (isDiscreetStore(s) || s.catalogOnRequest) return false;
+} & Pick<KitStore, "trade" | "name" | "categoryOther">): boolean {
+  if (isDiscreetStore(s) || tradeOf(s) !== null || s.catalogOnRequest) return false;
   if (s.priceTypes.length === 0) return !s.sellsVehicles && (s.kind === "service" || !s.hasProducts);
   if (s.kind !== "service") return false;
   const booked = s.serviceKind === "beauty" || s.serviceKind === "pet";

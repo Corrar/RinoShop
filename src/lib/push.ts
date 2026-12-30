@@ -8,6 +8,7 @@ import { isPushEndpoint } from "./push-endpoint";
 import webpush, { WebPushError } from "web-push";
 import { after } from "next/server";
 import { db } from "./db";
+import { discreetSelect, discreetStore } from "./discreet-store";
 import { ORDER_WAIT_ALERT_MIN, orderNumber } from "./constants";
 import { isPayWay, payChangeText } from "./door-payment-text";
 import { orderToken, readOrderItems } from "./orders";
@@ -446,6 +447,21 @@ export function orderStatusPush(o: {
   }
 }
 
+/** Farmácia e saúde: a tela bloqueada é vista por outras pessoas, então o aviso não diz a loja, o motivo nem o que é */
+export function discreetStatusPush(o: { status: string; mode: string | null; service: boolean; /** hora marcada */ visit: boolean; corrected: boolean }): { title: string; body: string } {
+  const delivery = o.mode === "DELIVERY";
+  const it = o.visit ? { name: "Sua consulta foi", end: "a" } : { name: "Seu pedido foi", end: "o" };
+  const ready = o.service ? (delivery ? "O profissional está a caminho." : "Já é a sua vez.") : delivery ? "Seu pedido saiu para entrega." : "Seu pedido está pronto.";
+  const body = o.corrected
+    ? "O valor do seu pedido mudou."
+    : o.status === "READY"
+      ? ready
+      : o.status === "CANCELLED"
+        ? `${it.name} cancelad${it.end}. Toque para ver.`
+        : `${it.name} ${o.status === "COMPLETED" ? "concluíd" : "confirmad"}${it.end}.`;
+  return { title: "Vitraa", body };
+}
+
 /**
  * Pedido mudou de status: avisa os aparelhos do cliente que pediram aviso e o WhatsApp da loja ligada. Não chegou
  * por nenhum dos dois: vai para o e-mail da conta (as mudanças que valem um e-mail, em order-reach.ts).
@@ -475,6 +491,7 @@ export async function notifyOrderStatus(orderId: string, { corrected = false, ma
         cancelReason: true,
         userId: true,
         storeId: true,
+        clientId: true,
         completedAt: true,
         loyaltyStamped: true,
         items: true,
@@ -484,7 +501,7 @@ export async function notifyOrderStatus(orderId: string, { corrected = false, ma
         pixClaimedAt: true,
         paidAt: true,
         store: {
-          select: { name: true, city: true, state: true, offersServices: true, category: { select: { slug: true } }, ...loyaltyStoreSelect },
+          select: { city: true, state: true, ...discreetSelect, ...loyaltyStoreSelect },
         },
         watches: { select: { id: true, endpoint: true, p256dh: true, auth: true } },
         lines: { select: { product: { select: { returnDays: true } } } },
@@ -527,11 +544,12 @@ export async function notifyOrderStatus(orderId: string, { corrected = false, ma
       const url = `/pedido/${o.id}${token ? `?t=${encodeURIComponent(token)}` : ""}`;
       // WhatsApp da loja conectada (só dentro da janela grátis de 24 h; não depende do push)
       const talked = await sendOrderStatusWhatsApp(o.id, msg);
+      const shown = discreetStore(o.store) ? discreetStatusPush({ status: o.status, mode: o.mode, service: kind === "service", visit: kind === "service" && isTimedSlot(o.preferredSlot), corrected }) : msg;
       const { sent, dead } = o.watches.length
         ? await deliverPush(o.watches, {
-            ...msg,
+            ...shown,
             // só no aparelho de quem comprou, e serve mesmo sem internet na porta. No WhatsApp não vai: a conversa é da loja
-            body: o.status === "READY" && o.handoff?.code ? `Código de entrega: ${o.handoff.code}. Diga só com o pedido na mão.\n${msg.body}` : msg.body,
+            body: o.status === "READY" && o.handoff?.code ? `Código de entrega: ${o.handoff.code}. Diga só com o pedido na mão.\n${shown.body}` : shown.body,
             url,
             tag: `order-${o.id}`,
             quiet: true,
@@ -544,7 +562,8 @@ export async function notifyOrderStatus(orderId: string, { corrected = false, ma
       if (lost && o.status === "READY" && !corrected) await markUndelivered(o);
       if (mailed !== null || dead.length || lost) await touchReach({ id: o.id });
     }
-    const waits = o.status === "COMPLETED" && o.lines.some((l) => l.product?.returnDays);
+    // quem tem ficha também espera: a data de voltar é a que a profissional marca nela
+    const waits = o.status === "COMPLETED" && (o.clientId !== null || o.lines.some((l) => l.product?.returnDays));
     if ((o.status === "COMPLETED" && !waits) || o.status === "CANCELLED") await db.orderWatch.deleteMany({ where: { orderId: o.id } });
   } catch (e) {
     console.error("push: status do pedido", e);
@@ -588,23 +607,25 @@ export async function notifyCustomerCancelled(orderId: string) {
         slotMinutes: true,
         professionalName: true,
         storeId: true,
-        store: { select: { name: true, state: true, owner: { select: { email: true, active: true } } } },
+        store: { select: { state: true, ...discreetSelect, owner: { select: { email: true, active: true } } } },
       },
     });
     if (!o || o.status !== "CANCELLED" || o.cancelledBy !== "CUSTOMER") return;
     const booked = Boolean(o.slotMinutes) && isTimedSlot(o.preferredSlot);
     const free = (when: string) => `O horário de ${when} ficou livre.`;
     const title = booked ? `Horário ${orderNumber(o.number)} cancelado pelo cliente` : `Pedido ${orderNumber(o.number)} cancelado pelo cliente`;
-    const when = { preferredSlot: o.preferredSlot, professionalName: o.professionalName, tz: storeZone(o.store.state) };
+    const discreet = discreetStore(o.store);
+    const when = { preferredSlot: o.preferredSlot, professionalName: discreet ? null : o.professionalName, tz: storeZone(o.store.state) };
+    const left = discreet ? "" : `${o.customerName} desistiu. `;
     const push = await sendPushToDesk(o.storeId, {
-      title: `${title} · ${o.store.name}`,
-      body: booked ? `${o.customerName} desistiu. ${free(orderSlotText(when))}` : `${o.customerName} desistiu do pedido. Não precisa aceitar.`,
+      title: discreet ? title : `${title} · ${o.store.name}`,
+      body: booked ? `${left}${free(orderSlotText(when))}` : discreet ? "Não precisa aceitar." : `${o.customerName} desistiu do pedido. Não precisa aceitar.`,
       url: "/painel/pedidos",
       tag: "rinoshop-order-cancel",
     });
     // atendimento já confirmado: sem aparelho inscrito, a loja ficaria esperando quem não vem
     if (booked && o.acceptedAt && push.sent === 0)
-      await emailStoreOwner(o.store, { title, intro: `${o.customerName} desistiu. ${free(orderSlotDateText(when))}`, url: "/painel/pedidos", button: "Abrir o painel", key: `desistiu-${orderId}` });
+      await emailStoreOwner(o.store, { title, intro: `${left}${free(orderSlotDateText(when))}`, url: "/painel/pedidos", button: "Abrir o painel", key: `desistiu-${orderId}` });
   } catch (e) {
     console.error("push: pedido cancelado pelo cliente", e);
   }
@@ -617,7 +638,8 @@ const ORDER_EMAIL_ONCE_SEC = 7 * 86_400;
 
 /**
  * E-mail de pedido novo para o dono, quando o aviso não chegou a nenhum aparelho da loja. Um por pedido.
- * Leva só o primeiro nome do cliente; telefone e endereço ficam no painel.
+ * Leva só o primeiro nome do cliente; telefone e endereço ficam no painel. Em loja de saúde e farmácia, nem isso:
+ * o assunto e o texto já dizem dia e hora, e o resto fica no painel.
  */
 async function emailNewOrder(
   orderId: string,
@@ -635,6 +657,7 @@ async function emailNewOrder(
     /** horário marcado que entrou confirmado sozinho */
     confirmed: boolean;
     items: Parameters<typeof newOrderItemsText>[0];
+    discreet: boolean;
   },
 ) {
   if (!emailEnabled()) return;
@@ -646,8 +669,10 @@ async function emailNewOrder(
   const mail = buttonEmail({
     eyebrow: o.storeName,
     title: o.title,
-    intro: `${name} ${o.confirmed ? "marcou um horário" : "fez um pedido"}${o.modeText}. ${o.when ? `${o.when}. ` : ""}${o.confirmed ? "Já está confirmado. " : ""}${o.preorder ? "É uma encomenda: abra e confirme o prazo. " : ""}Total: ${o.totalText}.`,
-    ...(o.items.length ? { list: { title: "Itens do pedido", items: o.items.map((i) => ({ text: newOrderItemText(i) })) } } : {}),
+    intro: o.discreet
+      ? `${o.when ? `${o.when}. ` : ""}${o.confirmed ? "Já está confirmado. " : ""}Os detalhes estão no painel.`
+      : `${name} ${o.confirmed ? "marcou um horário" : "fez um pedido"}${o.modeText}. ${o.when ? `${o.when}. ` : ""}${o.confirmed ? "Já está confirmado. " : ""}${o.preorder ? "É uma encomenda: abra e confirme o prazo. " : ""}Total: ${o.totalText}.`,
+    ...(o.items.length && !o.discreet ? { list: { title: "Itens do pedido", items: o.items.map((i) => ({ text: newOrderItemText(i) })) } } : {}),
     button: "Abrir o pedido",
     url: `${siteUrl()}${orderPanelUrl(orderId)}`,
     outro: "Dica: ligue os avisos no início do painel para saber de cada pedido novo na hora, mesmo com a tela apagada.",
@@ -675,7 +700,7 @@ export async function notifyNewOrder(orderId: string) {
         professionalName: true,
         storeId: true,
         store: {
-          select: { name: true, state: true, offersServices: true, category: { select: { slug: true } }, owner: { select: { email: true, active: true } } },
+          select: { state: true, ...discreetSelect, owner: { select: { email: true, active: true } } },
         },
       },
     });
@@ -685,15 +710,18 @@ export async function notifyNewOrder(orderId: string) {
     const items = readOrderItems(o.items);
     // os itens vão no aviso: a loja já sabe o que preparar antes de abrir o app
     const what = newOrderItemsText(items);
+    // a tela bloqueada e a caixa de e-mail outros leem: loja de saúde e farmácia recebem só o número, o dia e a hora
+    const discreet = discreetStore(o.store);
+    const slot = discreet ? { preferredSlot: o.preferredSlot } : o;
     // vazio = o cliente não escolheu dia
-    const when = orderSlotText({ ...o, tz: storeZone(o.store.state) });
+    const when = orderSlotText({ ...slot, tz: storeZone(o.store.state) });
     const scheduled = isScheduled(o);
     // a loja confirma sozinha os horários: não há o que aceitar
     const confirmed = o.status === "ACCEPTED" && Boolean(o.slotMinutes);
     const title = `${o.leadTimeDays ? "Encomenda nova" : confirmed ? "Horário marcado" : scheduled ? "Pedido agendado" : "Pedido novo"} ${orderNumber(o.number)}`;
     const push = await sendPushToDesk(o.storeId, {
-      title: `${title} · ${o.store.name}`,
-      body: `${when ? `${scheduled ? "Para" : slotLead(o)} ${when}\n` : ""}${o.customerName} · ${mode} · ${orderTotalText({ total: o.total, items }, true)}${what ? `\n${what}` : ""}\n${o.leadTimeDays ? "Toque para confirmar o prazo." : confirmed ? "Já está confirmado. Toque para ver." : "Toque para ver e aceitar."}`,
+      title: discreet ? title : `${title} · ${o.store.name}`,
+      body: discreet ? `${when ? `${scheduled ? "Para" : slotLead(o)} ${when}\n` : ""}Toque para ver.` : `${when ? `${scheduled ? "Para" : slotLead(o)} ${when}\n` : ""}${o.customerName} · ${mode} · ${orderTotalText({ total: o.total, items }, true)}${what ? `\n${what}` : ""}\n${o.leadTimeDays ? "Toque para confirmar o prazo." : confirmed ? "Já está confirmado. Toque para ver." : "Toque para ver e aceitar."}`,
       url: orderPanelUrl(orderId),
       // o confirmado não troca de lugar com um pedido que ainda espera o aceite, nem fica fixo na tela
       ...(confirmed ? { tag: `marcou-${orderId}`, quiet: true } : { tag: "rinoshop-order" }),
@@ -711,10 +739,11 @@ export async function notifyNewOrder(orderId: string) {
         customerName: o.customerName,
         modeText: place,
         totalText: orderTotalText({ total: o.total, items }),
-        when: when ? `${slotLead(o)} ${orderSlotDateText(o)}` : null,
+        when: when ? `${slotLead(o)} ${orderSlotDateText(slot)}` : null,
         preorder: Boolean(o.leadTimeDays),
         confirmed,
         items,
+        discreet,
       });
     }
   } catch (e) {
@@ -727,12 +756,13 @@ export async function notifyPixClaimed(orderId: string) {
   try {
     const o = await db.order.findUnique({
       where: { id: orderId },
-      select: { number: true, customerName: true, storeId: true, store: { select: { name: true } } },
+      select: { number: true, customerName: true, storeId: true, store: { select: discreetSelect } },
     });
     if (!o) return;
+    const discreet = discreetStore(o.store);
     await sendPushToDesk(o.storeId, {
-      title: `Cliente avisou que pagou · ${o.store.name}`,
-      body: `Pedido ${orderNumber(o.number)}${o.customerName ? ` (${o.customerName})` : ""}: confira o Pix no app do banco e confirme no Vitraa.`,
+      title: `Cliente avisou que pagou${discreet ? "" : ` · ${o.store.name}`}`,
+      body: `Pedido ${orderNumber(o.number)}${o.customerName && !discreet ? ` (${o.customerName})` : ""}: confira o Pix no app do banco e confirme no Vitraa.`,
       url: orderPanelUrl(orderId),
       tag: `rinoshop-pix-${orderId}`,
     });
@@ -759,7 +789,7 @@ export async function remindScheduledDue(orderId: string, now: Date, { retry = f
       slotMinutes: true,
       items: true,
       storeId: true,
-      store: { select: { name: true, state: true, owner: { select: { email: true } } } },
+      store: { select: { state: true, ...discreetSelect, owner: { select: { email: true } } } },
     },
   });
   const tz = storeZone(o?.store.state);
@@ -771,11 +801,13 @@ export async function remindScheduledDue(orderId: string, now: Date, { retry = f
   if (claimed.count === 0) return false;
   try {
     const what = newOrderItemsText(readOrderItems(o.items));
-    const when = orderSlotText({ ...o, tz }, now);
+    const discreet = discreetStore(o.store);
+    const slot = discreet ? { preferredSlot: o.preferredSlot } : o;
+    const when = orderSlotText({ ...slot, tz }, now);
     const title = `Hora de preparar o pedido ${orderNumber(o.number)}`;
     const push = await sendPushToDesk(o.storeId, {
-      title: `${title} · ${o.store.name}`,
-      body: `${o.customerName} · agendado para ${when}${what ? `\n${what}` : ""}`,
+      title: discreet ? title : `${title} · ${o.store.name}`,
+      body: discreet ? `Agendado para ${when}` : `${o.customerName} · agendado para ${when}${what ? `\n${what}` : ""}`,
       url: orderPanelUrl(orderId),
       // um por pedido: dois agendados para a mesma hora não podem se substituir na tela do celular
       tag: `hora-${orderId}`,
@@ -784,7 +816,7 @@ export async function remindScheduledDue(orderId: string, now: Date, { retry = f
       const mail = buttonEmail({
         eyebrow: o.store.name,
         title,
-        intro: `${o.customerName} agendou este pedido para ${orderSlotDateText(o)}. Abra o painel para ver os itens e começar a preparar.`,
+        intro: `${discreet ? "Pedido agendado" : `${o.customerName} agendou este pedido`} para ${orderSlotDateText(slot)}. Abra o painel para ver os itens e começar a preparar.`,
         button: "Abrir pedidos",
         url: `${siteUrl()}/painel/pedidos`,
         outro: "Dica: ative os avisos no celular em Painel → Pedidos para ser lembrado por lá.",
@@ -834,21 +866,22 @@ export async function remindStoreIfWaiting(orderId: string, now = new Date()): P
         customerName: true,
         createdAt: true,
         storeId: true,
-        store: { select: { name: true, owner: { select: { email: true } } } },
+        store: { select: { ...discreetSelect, owner: { select: { email: true } } } },
       },
     });
     if (!o) return false;
+    const discreet = discreetStore(o.store);
     const since = shop.slotMoves ? shop.updatedAt : o.createdAt;
     const mins = Math.max(ORDER_WAIT_ALERT_MIN, Math.round((now.getTime() - since.getTime()) / 60_000));
     const n = orderNumber(o.number);
     const title = waitingTitle(o.number, mins);
-    const body = `${o.customerName} ainda aguarda a loja aceitar. Toque para abrir o pedido.`;
+    const body = `${discreet ? "O cliente" : o.customerName} ainda aguarda a loja aceitar. Toque para abrir o pedido.`;
     const push = await sendPushToDesk(o.storeId, { title, body, url: orderPanelUrl(orderId), tag: "rinoshop-order-wait" });
     if (push.sent === 0 && o.store.owner.email) {
       const mail = buttonEmail({
         eyebrow: o.store.name,
         title,
-        intro: `${o.customerName} fez o pedido ${n} pelo Vitraa e está acompanhando pela tela do pedido. Aceite no painel: a tela mostra na hora que a loja já está preparando.`,
+        intro: `${discreet ? "O cliente" : o.customerName} fez o pedido ${n} pelo Vitraa e está acompanhando pela tela do pedido. Aceite no painel: a tela mostra na hora que a loja já está preparando.`,
         button: "Abrir pedidos",
         url: `${siteUrl()}/painel/pedidos`,
         outro: "Dica: ative os avisos no celular em Painel → Pedidos para saber na hora de cada pedido novo.",

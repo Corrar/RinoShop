@@ -9,6 +9,7 @@ import { GuideInvite, GuideLink } from "@/components/painel/guide-invite";
 import { ProductForm, type ProductFormData } from "@/components/painel/product-form";
 import { helpFaq } from "@/lib/help";
 import { painelCreateActions } from "@/lib/painel-app-mode";
+import { KITS } from "@/lib/trade-kits";
 
 const HREF = 'href="/painel/assistente"';
 const none = () => {};
@@ -26,7 +27,7 @@ describe("convite do Assistente", () => {
   });
   it("no botão Criar vem logo depois de Novo produto, no site e no app", () => {
     for (const inApp of [true, false]) {
-      const hrefs = painelCreateActions(inApp, true).map((a) => a.href);
+      const hrefs = painelCreateActions(inApp, KITS.garage).map((a) => a.href);
       expect(hrefs.indexOf("/painel/assistente")).toBe(hrefs.indexOf("/painel/produtos/novo") + 1);
     }
   });

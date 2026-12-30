@@ -4,6 +4,12 @@
  * outro aparelho. A tela manda a lista do que mudou e só isso é gravado.
  * Funções puras, usadas no navegador e no servidor.
  */
+import { NO_TRADE } from "./trade-kits";
+import { cleanTradeKey, type TradeKey } from "./trade-packs";
+
+/** O que "Profissão" guarda: uma delas, "Outra" (vence o nome da loja) ou null, que é não ter dito */
+export type TradeChoice = TradeKey | typeof NO_TRADE | null;
+export const readTrade = (v: unknown): TradeChoice => (v === NO_TRADE ? NO_TRADE : cleanTradeKey(v));
 
 // o que só faz sentido junto vai junto (o ponto do GPS é o deste endereço)
 const PLACE = ["address", "neighborhood"] as const;
@@ -45,6 +51,7 @@ const COLUMNS = {
   zonesOnly: ZONES,
   hours: ["openingHours"],
   scheduled: ["acceptsScheduled"],
+  trade: ["trade"],
   serviceKind: ["serviceKind"],
   agenda: ["serviceAgenda"],
   booking: ["booking"],
@@ -80,7 +87,7 @@ export function hiddenFields(s: { delivery: boolean; service: boolean; timeBooki
   const out: StoreField[] = [];
   if (!s.delivery) out.push("fee", "tMin", "tMax", "zones", "zonesOnly");
   if (s.service) out.push("scheduled");
-  else out.push("serviceKind", "booking");
+  else out.push("trade", "serviceKind", "booking");
   if (!s.service || s.timeBooking) out.push("agenda");
   if (!s.gps) out.push("gps");
   return out;

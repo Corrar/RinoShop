@@ -126,7 +126,7 @@ describe("resposta ruim de dúvida", () => {
 /* ------------------------------ segurança ------------------------------ */
 
 const merchant = { id: "u1", role: "MERCHANT" };
-const deps = () => ({ enabled: vi.fn(() => true), active: vi.fn(async () => true), tries: vi.fn(async () => true), shop: vi.fn(async (): Promise<GuideStore | null> => store()), limit: vi.fn(async () => true), back: vi.fn(async () => {}), ask: vi.fn(async (): Promise<unknown> => null), clean: cleanPlan, local: localReply });
+const deps = () => ({ enabled: vi.fn(() => true), active: vi.fn(async () => true), tries: vi.fn(async () => true), deeds: vi.fn(async () => null), shop: vi.fn(async (): Promise<GuideStore | null> => store()), limit: vi.fn(async () => true), back: vi.fn(async () => {}), ask: vi.fn(async (): Promise<unknown> => null), clean: cleanPlan, local: localReply });
 const post = (body: unknown, length = 1000) => ({ length, read: vi.fn(async () => body) });
 
 describe("pedido feito para quebrar", () => {

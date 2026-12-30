@@ -123,22 +123,23 @@ const DURATIONS: readonly (number | null)[] = [null, 15, 30, 45, 60, 90, 120, 18
 const RETURN_OPTIONS = [{ value: 0, text: "Sem aviso" }, ...RETURN_DAYS.map((d) => ({ value: d as number, text: `${d} dias` }))];
 
 /** Serviço: quanto tempo leva e de quanto em quanto tempo o cliente volta, no lugar de estoque e encomenda */
-export function Duration({ value, onChange, returns, onReturns }: { value: number | null; onChange: (v: number | null) => void; /** dias até o lembrete de voltar (null = sem aviso) */ returns: number | null; onReturns: (v: number | null) => void }) {
+export function Duration({ value, onChange, returns, onReturns, each }: { /** por mês: "consulta". O tempo é de cada uma, e o lembrete de voltar não se aplica: as próximas já se marcam pelo pacote */ each?: string | null; value: number | null; onChange: (v: number | null) => void; /** dias até o lembrete de voltar (null = sem aviso) */ returns: number | null; onReturns: (v: number | null) => void }) {
+  const ask = each ? `Quanto tempo leva cada ${each}?` : "Quanto tempo leva?";
   const list = value && !DURATIONS.includes(value) ? [...DURATIONS, value].sort((a, b) => (a ?? 0) - (b ?? 0)) : DURATIONS;
   return (
     <Block label="Quanto tempo leva">
       <input type="hidden" name="durationMin" value={value ?? ""} />
       <Title extra="(opcional)" hint="É uma média: o cliente vê “≈ 1h” e se organiza.">
-        Quanto tempo leva?
+        {ask}
       </Title>
-      <Pills label="Quanto tempo leva?" options={list.map((d) => ({ value: d ?? 0, text: d ? durationText(d).replace("≈ ", "") : "Não informar" }))} value={value ?? 0} onPick={(v) => onChange(v || null)} />
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 border-t border-line pt-3.5">
+      <Pills label={ask} options={list.map((d) => ({ value: d ?? 0, text: d ? durationText(d).replace("≈ ", "") : "Não informar" }))} value={value ?? 0} onPick={(v) => onChange(v || null)} />
+      {!each && <div className="grid grid-cols-[minmax(0,1fr)] gap-3 border-t border-line pt-3.5">
         <input type="hidden" name="returnDays" value={returns ?? ""} />
         <Title hint="Passados esses dias do atendimento, quem ligou os avisos recebe um lembrete para marcar de novo.">
           Quando o cliente costuma voltar?
         </Title>
         <Pills label="Quando o cliente costuma voltar?" options={RETURN_OPTIONS} value={returns ?? 0} onPick={(v) => onReturns(v || null)} />
-      </div>
+      </div>}
     </Block>
   );
 }

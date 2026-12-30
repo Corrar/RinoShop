@@ -3,11 +3,15 @@ import Link from "next/link";
 import {
   ArrowUpRight,
   BadgePercent,
+  BookOpen,
   Bike,
   CalendarDays,
+  CalendarPlus,
   Car,
   ChartNoAxesColumn,
   ChevronRight,
+  ClipboardList,
+  ContactRound,
   Crown,
   Gift,
   LayoutDashboard,
@@ -25,6 +29,7 @@ import {
   Store,
   TicketPercent,
   Images,
+  UserPlus,
   UsersRound,
 } from "lucide-react";
 import { storeKindOf } from "@/lib/verticals";
@@ -33,6 +38,7 @@ import { AppShell, ShellUser, type ShellNavGroup } from "@/components/shell/app-
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { parseBooking } from "@/lib/booking";
+import { clientsReady } from "@/lib/clients/secret";
 import { panelStatusNow } from "@/lib/panel-status";
 import { publicStoreHref } from "@/lib/store-live";
 import { cn, whatsappLink } from "@/lib/utils";
@@ -47,12 +53,15 @@ import { AutoPrint } from "@/components/painel/printer/auto-print";
 import { getEnrollmentDesk } from "@/lib/enrollments";
 import { countNewOrders } from "@/lib/orders";
 import { printStore } from "@/lib/printer/store";
+import { hiddenPanelAreas } from "@/lib/queries/merchant";
 import { getQuoteDesk } from "@/lib/queries/quote-desk";
 import { arrivedCount, courierMenu } from "@/lib/courier/queries-store";
 import { acceptingNow, pauseKey } from "@/lib/order-pause";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { growthLinks, painelCreateActions } from "@/lib/painel-app-mode";
-import { isFashion } from "@/lib/variants";
+import { isShown, panelKit, TAB_HREF } from "@/lib/painel-kit";
+import { storeZone } from "@/lib/store-zone";
+import type { TradeKit } from "@/lib/trade-kits";
 import { logout } from "./conta/actions";
 
 export const metadata: Metadata = {
@@ -60,9 +69,18 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
+/** O desenho e a frase da área de itens, conforme o nome que ela tem nesta loja */
+const ITEMS: Record<TradeKit["items"], { icon: ReactNode; hint: string }> = {
+  Produtos: { icon: <Package />, hint: "O que você vende, com fotos e preços" },
+  Cardápio: { icon: <BookOpen />, hint: "O que você vende, com fotos e preços" },
+  Peças: { icon: <Shirt />, hint: "O que você vende, com fotos e preços" },
+  Serviços: { icon: <ClipboardList />, hint: "O que você faz, com preço e tempo" },
+};
+
 export default async function PainelLayout({ children }: LayoutProps<"/painel">) {
   const { user, store } = await requireMerchant();
-  const [unanswered, pendingPayments, newOrders, quotes, enrollments, settings, takesOrders, [couriers, doors]] = await Promise.all([
+  const kit = panelKit(store, clientsReady());
+  const [unanswered, pendingPayments, newOrders, quotes, enrollments, settings, takesOrders, [couriers, doors], hidden] = await Promise.all([
     db.review.count({ where: { storeId: store.id, reply: null, comment: { not: "" }, hiddenAt: null } }),
     db.promotion.count({ where: { storeId: store.id, status: "PENDING_PAYMENT" } }),
     countNewOrders(store.id),
@@ -72,6 +90,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
     store.sellsVehicles ? db.product.findFirst({ where: { storeId: store.id }, select: { id: true } }).then(Boolean) : true,
     // sem a rede e sem contrato, ninguém está na porta
     courierMenu(store.id, store).then(async (on) => [on, on ? await arrivedCount(store.id, new Date()) : 0] as const),
+    hiddenPanelAreas(store, kit, storeZone(store.state)),
   ]);
   // o selo de Pedidos soma os orçamentos e as matrículas sem resposta, que ficam em abas dele
   const ordersBadge = newOrders + quotes.newQuotes + enrollments.newEnrollments || undefined;
@@ -83,9 +102,8 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
     "/painel/plano": "Seu plano e quanto já usou",
   };
   const isService = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
-  // quem já marca hora tem Agenda mesmo que o ramo não seja de serviço
-  const pieces = isFashion(store);
-  const hasAgenda = isService || parseBooking(store.booking).mode === "TIME";
+  // quem já marca hora ou tem fichas tem Agenda mesmo que o ramo não seja de serviço
+  const hasAgenda = isService || Boolean(kit.people) || kit.tabs.includes("agenda") || parseBooking(store.booking).mode === "TIME";
   const navIcon: Record<string, ReactNode> = {
     "/painel/divulgar": <QrCode />,
     "/painel/destaques": <Megaphone />,
@@ -95,14 +113,15 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
 
   const growth = growthLinks(inApp, pendingPayments).map((l) => ({ ...l, icon: navIcon[l.href], hint: navHint[l.href] }));
 
-  const groups: ShellNavGroup[] = [
+  const allGroups: ShellNavGroup[] = [
     {
       items: [
         { href: "/painel", label: "Início", icon: <LayoutDashboard />, exact: true, hint: "Hoje na loja e o que resolver" },
         { href: "/painel/pedidos", label: "Pedidos", icon: <ReceiptText />, badge: ordersBadge, hint: "Pedidos do app e orçamentos" },
         ...(hasAgenda ? [{ href: "/painel/agenda", label: "Agenda", icon: <CalendarDays />, hint: "Quem vem hoje e os seus horários" }] : []),
+        ...(kit.people ? [{ href: "/painel/pacientes", label: kit.people.many, icon: <ContactRound />, hint: "Fichas, avaliações e planos" }] : []),
         ...(store.sellsVehicles ? [{ href: "/painel/veiculos", label: "Veículos", icon: <Car />, hint: "Carros, motos e caminhões à venda" }] : []),
-        { href: "/painel/produtos", label: pieces ? "Peças" : "Produtos", icon: pieces ? <Shirt /> : <Package />, hint: "O que você vende, com fotos e preços" },
+        { href: "/painel/produtos", label: kit.items, ...ITEMS[kit.items] },
         { href: "/painel/assistente", label: "Assistente", icon: <Sparkles />, hint: "Conte o que você faz e eu monto com você" },
       ],
     },
@@ -114,7 +133,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
           href: "/painel/trabalhos",
           label: isService ? "Trabalhos realizados" : "Galeria",
           icon: <Images />,
-          hint: isService ? "Fotos de antes e depois" : "Fotos do ambiente e do dia a dia",
+          hint: isService ? "Fotos do que você já fez" : "Fotos do ambiente e do dia a dia",
         },
         { href: "/painel/impressora", label: "Impressora", icon: <Printer />, hint: "Pedido impresso sozinho, do seu jeito" },
         { href: "/painel/equipe", label: "Equipe", icon: <UsersRound />, hint: "Acesso para atendente e entregador" },
@@ -147,6 +166,8 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
       ],
     },
   ];
+
+  const groups = allGroups.map((g) => ({ ...g, items: g.items.filter((it) => isShown(it.href, hidden)) }));
 
   // ajuda: WhatsApp do suporte (configurado no admin) ou, sem ele, o Instagram
   const help =
@@ -225,17 +246,14 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
     </div>
   );
 
-  // celular: Início e Pedidos | botão Criar | Produtos (ou Veículos) e Mais (estilo PicPay)
-  const tabs = [
-    { href: "/painel", label: "Início", icon: <LayoutDashboard />, exact: true },
-    { href: "/painel/pedidos", label: "Pedidos", icon: <ReceiptText />, badge: ordersBadge },
-    store.sellsVehicles
-      ? { href: "/painel/veiculos", label: "Veículos", icon: <Car /> }
-      : { href: "/painel/produtos", label: pieces ? "Peças" : "Produtos", icon: pieces ? <Shirt /> : <Package /> },
-  ];
+  // celular: Início e a primeira do kit | botão Criar | a segunda do kit e Mais (estilo PicPay)
+  const items = groups.flatMap((g) => g.items);
+  const tabs = ["/painel", ...kit.tabs.map((t) => TAB_HREF[t])].flatMap((href) => items.filter((it) => it.href === href));
   const createIcon: Record<string, ReactNode> = {
     "/painel/veiculos/novo": <Car />,
-    "/painel/produtos/novo": <Package />,
+    "/painel/agenda?novo=1": <CalendarPlus />,
+    "/painel/pacientes/novo": <UserPlus />,
+    "/painel/produtos/novo": kit.items === "Serviços" ? ITEMS.Serviços.icon : <Package />,
     "/painel/produtos/pecas": <Shirt />,
     "/painel/assistente": <Sparkles />,
     "/painel/promocoes/novo": <BadgePercent />,
@@ -246,7 +264,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
   const create = {
     label: "Criar",
     title: "O que você quer fazer?",
-    items: painelCreateActions(inApp, store.sellsVehicles, pieces).map((a) => ({ ...a, icon: createIcon[a.href] })),
+    items: painelCreateActions(inApp, kit, hidden).map((a) => ({ ...a, icon: createIcon[a.href] })),
   };
 
   // topo do celular: a loja (logo, nome e se está aberta) e o atalho para vê-la no app
