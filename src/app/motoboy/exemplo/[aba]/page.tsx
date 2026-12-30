@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Motorbike } from "lucide-react";
 import { RiderDeliveries } from "@/components/motoboy-app/deliveries/rider-deliveries";
 import { EarningsScreen } from "@/components/motoboy-app/earnings/screen";
 import { ExampleView } from "@/components/motoboy-app/example-view";
 import { EmergencyButton } from "@/components/motoboy-app/help/emergency";
 import { JobsScreen } from "@/components/motoboy-app/jobs/screen";
 import { AppRows } from "@/components/motoboy-app/profile/app-rows";
+import { list, Row } from "@/components/motoboy-app/profile/rows";
 import { NetworkProfile } from "@/components/motoboy-app/profile/network-profile";
 import { EXAMPLE } from "@/components/motoboy-app/shell/tabs";
 import { requireAdmin } from "@/lib/auth";
@@ -48,6 +50,9 @@ export default async function RiderExamplePage({ params, searchParams }: PagePro
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
           <h1 className="px-1 text-[22px] font-bold leading-tight tracking-[-0.03em] text-ink">Perfil</h1>
           <NetworkProfile view={exampleProfile(now)} account="Motoboy Exemplo" phone={null} bikeColor="preta" emergency="SAVED" pausedUntil={null} caseInfo={{ id: null, due: null, said: false, appeal: null }} on tz={DEFAULT_ZONE} now={now.toISOString()} />
+          <div className={list}>
+            <Row href="/motoboy/moto" icon={<Motorbike />} title="Minha moto" hint="Km, troca de óleo e gasolina por km" />
+          </div>
           <EmergencyButton className="bg-card! shadow-float" />
           <AppRows supportPhone="" supportEmail="" />
         </div>

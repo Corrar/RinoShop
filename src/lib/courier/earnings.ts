@@ -6,7 +6,9 @@ import { db } from "@/lib/db";
 import { retryLockConflict } from "@/lib/lock-retry";
 import { servedCityBySlug } from "@/lib/served-cities";
 import { STORE_ZONES, storeZone, zoneStoreWhere, type StoreZone } from "@/lib/store-zone";
-import { addDays, ENTRIES_PER_DAY, ENTRY_KINDS, ENTRY_MAX_CENTS, ENTRY_NOTE_MAX, isEntryKind, periodRange, type DueLine, type EarningLine, type EarningsView, type EntryInput, type EntryKind, type Period } from "./earnings-text";
+import { kmFromEntry } from "./bike";
+import { isKm, KM_MAX } from "./bike-text";
+import { addDays, ENTRIES_PER_DAY, ENTRY_KINDS, ENTRY_MAX_CENTS, ENTRY_NOTE_MAX, hasKm, isEntryKind, periodRange, type DueLine, type EarningLine, type EarningsView, type EntryInput, type EntryKind, type Period } from "./earnings-text";
 import { dueAt, isDayKey, reais } from "./rules";
 import type { DealTerms, Fail, Result } from "./types";
 
@@ -25,7 +27,7 @@ const DAY = 86_400_000;
 const FIRST_REF = "2025-01-01";
 
 /** Relógio de quem anota: a cidade do cadastro; o entregador fixo, sem cadastro, segue a loja mais recente */
-async function zoneOf(userId: string, client: Prisma.TransactionClient = db): Promise<StoreZone> {
+export async function zoneOf(userId: string, client: Prisma.TransactionClient = db): Promise<StoreZone> {
   const profile = await client.courierProfile.findUnique({ where: { userId }, select: { citySlug: true } });
   const city = servedCityBySlug(profile?.citySlug);
   if (city) return storeZone(city.uf);
@@ -79,7 +81,7 @@ export async function earningsView(userId: string, period: Period, refDay: strin
   for (const e of entries) {
     const kind = isEntryKind(e.kind) ? e.kind : "OTHER";
     byKind[kind] += e.cents;
-    lines.push({ type: "ENTRY", id: e.id, day: e.day.toISOString().slice(0, 10), cents: e.cents, kind, note: e.note });
+    lines.push({ type: "ENTRY", id: e.id, day: e.day.toISOString().slice(0, 10), cents: e.cents, kind, note: e.note, ...(e.km !== null && { km: e.km }) });
   }
 
   let receivedCents = 0;
@@ -124,6 +126,7 @@ export async function earningsView(userId: string, period: Period, refDay: strin
 
 const firstDay = (today: string) => addDays(today, -365);
 const VALUE = `Digite um valor de R$ 0,01 a ${reais(ENTRY_MAX_CENTS)}.`;
+const KM = `Escreva os km com números, até ${KM_MAX.toLocaleString("pt-BR")}.`;
 const no = (message: string, code?: Fail["code"]): Fail => ({ ok: false, message, code });
 const gone = () => no("Não achamos esta anotação.", "NOT_FOUND");
 
@@ -137,6 +140,7 @@ function parse(input: EntryInput, today: string, kept?: string) {
       .refine(isDayKey, { error: "Escolha a data.", abort: true })
       .refine((d) => d <= today, "A data não pode ser depois de hoje.")
       .refine((d) => d >= firstDay(today) || d === kept, "A data pode ser de até 1 ano atrás."),
+    km: z.number({ error: KM }).nullish().refine((n) => n == null || isKm(n), KM),
     note: z
       .string({ error: "Confira o texto." })
       .default("")
@@ -144,7 +148,7 @@ function parse(input: EntryInput, today: string, kept?: string) {
       .refine((s) => s.length <= ENTRY_NOTE_MAX, `Use até ${ENTRY_NOTE_MAX} letras.`),
   });
   const r = schema.safeParse(input);
-  if (r.success) return { ok: true as const, data: { ...r.data, day: new Date(`${r.data.day}T00:00:00Z`) } };
+  if (r.success) return { ok: true as const, data: { ...r.data, km: hasKm(r.data.kind) ? (r.data.km ?? null) : null, day: new Date(`${r.data.day}T00:00:00Z`) } };
   const errors = z.flattenError(r.error).fieldErrors as Record<string, string[]>;
   return { ok: false as const, message: Object.values(errors)[0]?.[0] ?? "Confira os dados.", errors };
 }
@@ -161,6 +165,7 @@ export async function addEntry(userId: string, input: EntryInput, now: Date): Pr
       if (!entry.ok) return entry;
       if ((await tx.courierEntry.count({ where: { userId, createdAt: { gte: dayStart(today, tz) } } })) >= ENTRIES_PER_DAY) return no(`Dá para fazer até ${ENTRIES_PER_DAY} anotações por dia. Amanhã você continua.`, "LIMIT");
       const { id } = await tx.courierEntry.create({ data: { ...entry.data, userId, createdAt: now }, select: { id: true } });
+      if (entry.data.km !== null) await kmFromEntry(tx, userId, entry.data.km, entry.data.day);
       return { ok: true, id, message: "Anotado." };
     }),
   );
@@ -172,7 +177,12 @@ export async function updateEntry(userId: string, id: string, input: EntryInput,
   if (!row) return gone();
   const entry = parse(input, localDayKey(now, await zoneOf(userId)), row.day.toISOString().slice(0, 10));
   if (!entry.ok) return entry;
-  const { count } = await db.courierEntry.updateMany({ where: { id, userId }, data: entry.data });
+  const { km, day } = entry.data;
+  const count = await db.$transaction(async (tx) => {
+    const { count } = await tx.courierEntry.updateMany({ where: { id, userId }, data: entry.data });
+    if (count && km !== null) await kmFromEntry(tx, userId, km, day);
+    return count;
+  });
   return count ? { ok: true, message: "Anotação salva." } : gone();
 }
 

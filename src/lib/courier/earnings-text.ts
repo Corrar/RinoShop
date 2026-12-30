@@ -20,11 +20,12 @@ export const ENTRY_MAX_CENTS = 1_000_000;
 export const ENTRY_NOTE_MAX = 120;
 export const ENTRIES_PER_DAY = 30;
 
-export type EntryInput = { kind: EntryKind; cents: number; day: string; note?: string };
+export type EntryInput = { kind: EntryKind; cents: number; day: string; note?: string; /** km da moto; só em FUEL e MAINTENANCE */ km?: number | null };
+export const hasKm = (kind: EntryKind) => kind === "FUEL" || kind === "MAINTENANCE";
 
 /** `cents` é sempre positivo; em ENTRY, só INCOME soma */
 export type EarningLine =
-  | { type: "ENTRY"; id: string; day: string; cents: number; kind: EntryKind; note: string }
+  | { type: "ENTRY"; id: string; day: string; cents: number; kind: EntryKind; note: string; km?: number }
   /** a pessoa tocou em "Recebi". `day`: quando recebeu; `workDay`: o dia do trabalho. `cancelFee`: a loja desmarcou em cima da hora */
   | { type: "RECEIVED"; id: string; day: string; cents: number; inssCents: number; store: string; dealId: string; workDay: string; cancelFee: boolean };
 
