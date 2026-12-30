@@ -99,7 +99,7 @@ export function PayWindow({ d, start, onClose, onChanged }: { d: Delivery; /** j
           })}
         </fieldset>
         {cash && (
-          <div className="rounded-[18px] bg-card p-4 shadow-float">
+          <div className="rounded-[18px] vd p-4">
             <label htmlFor={`${id}-troco`} className="block text-[15px] font-semibold text-ink">
               Troco para quanto?
             </label>

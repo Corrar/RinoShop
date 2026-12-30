@@ -30,7 +30,7 @@ export function OfferCard({ d, store, hired = false, highlight = false, pinned =
       if (r?.ok && fn === acceptDeliveryAction) onAccepted?.();
     });
   return (
-    <article id={`entrega-${d.id}`} aria-label={`Pedido novo ${orderNumber(d.number)}`} className={cn("scroll-mt-24 rounded-[24px] bg-card p-4 shadow-float sm:p-5", highlight && "ring-2 ring-ink")}>
+    <article id={`entrega-${d.id}`} aria-label={`Pedido novo ${orderNumber(d.number)}`} className={cn("scroll-mt-24 rounded-[24px] vd p-4 sm:p-5", highlight && "ring-2 ring-ink")}>
       <div className="flex items-center justify-between gap-3">
         <Tag tone="good">Pedido novo</Tag>
         <b className="text-[14px] font-semibold tabular-nums text-fg-2">{orderNumber(d.number)}</b>
@@ -50,11 +50,11 @@ export function OfferCard({ d, store, hired = false, highlight = false, pinned =
       </ol>
 
       {/* letra grande no celular: se não couberem lado a lado, "Aceitar pedido" fica em cima */}
-      <div data-resposta={pinned || undefined} className={cn("flex flex-wrap-reverse gap-2", pinned ? "sticky bottom-[calc(54px+max(14px,env(safe-area-inset-bottom)))] z-10 -mx-4 -mb-4 mt-1 rounded-[24px] bg-card px-[10px] pb-[24px] pt-3 sm:-mx-5 sm:-mb-5 sm:px-5 sm:pb-5" : "mt-4")}>
+      <div data-resposta={pinned || undefined} className={cn("flex flex-wrap-reverse gap-2", pinned ? "sticky bottom-[calc(54px+max(14px,env(safe-area-inset-bottom)))] z-10 -mx-4 -mb-4 mt-1 rounded-[24px] vd-pe px-[10px] pb-[24px] pt-3 sm:-mx-5 sm:-mb-5 sm:px-5 sm:pb-5" : "mt-4")}>
         <button type="button" disabled={busy} onClick={() => setAsking(true)} className={cn(softButton, "min-h-[56px]! grow whitespace-nowrap px-[11px]! py-2")}>
           Não posso
         </button>
-        <button type="button" disabled={busy} onClick={() => act(acceptDeliveryAction)} className="press inline-flex min-h-[56px] grow-[99] items-center justify-center gap-2 whitespace-nowrap rounded-full bg-ink px-[11px] py-2 text-[17px] font-bold text-on-ink transition-opacity hover:opacity-90 disabled:opacity-60">
+        <button type="button" disabled={busy} onClick={() => act(acceptDeliveryAction)} className="press inline-flex min-h-[56px] grow-[99] items-center justify-center gap-2 whitespace-nowrap rounded-full vd-tinta bg-ink px-[11px] py-2 text-[17px] font-bold text-on-ink transition-opacity hover:opacity-90 disabled:opacity-60">
           {busy && !asking && <Loader2 className="size-5 animate-spin" aria-hidden />}
           Aceitar pedido
         </button>

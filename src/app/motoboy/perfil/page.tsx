@@ -74,7 +74,7 @@ export default async function RiderProfilePage() {
       <div className={list}>
         <Row href="/motoboy/moto" icon={<Motorbike />} title="Minha moto" hint="Km, troca de óleo e gasolina por km" />
       </div>
-      <EmergencyButton className="bg-card! shadow-float" />
+      <EmergencyButton className="vd" />
       <AppRows supportPhone={settings.supportPhone} supportEmail={settings.supportEmail} />
     </div>
   );

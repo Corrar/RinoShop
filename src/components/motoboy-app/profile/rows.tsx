@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export const list = "divide-y divide-line overflow-hidden rounded-[20px] bg-card shadow-float";
+export const list = "divide-y divide-line overflow-hidden rounded-[20px] vd";
 export const rowClass = "flex min-h-[56px] w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-sunken/60";
 
 /** Ícone redondo, título e dica: o miolo de uma linha */

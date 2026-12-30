@@ -39,8 +39,8 @@ export function AcceptText({ ways, client, onClient }: { ways: boolean; client: 
       </p>
       <button type="button" role="switch" aria-checked={client} aria-describedby={id} onClick={() => onClient(!client)} className="flex min-h-14 w-full items-center gap-3 rounded-[16px] bg-sunken px-4 py-3 text-left text-[15px] font-semibold leading-snug text-ink">
         <span className="min-w-0 flex-1">Mostrar também ao cliente</span>
-        <span aria-hidden className={cn("relative h-7 w-12 shrink-0 rounded-full transition-colors", client ? "bg-mint" : "bg-line-2")}>
-          <span className={cn("absolute left-0.5 top-0.5 size-6 rounded-full bg-white shadow-key transition-transform", client && "translate-x-5")} />
+        <span aria-hidden className={cn("vd-trilho relative h-7 w-12 shrink-0 rounded-full transition-colors", client ? "bg-mint" : "bg-line-2")}>
+          <span className={cn("vd-bola absolute left-0.5 top-0.5 size-6 rounded-full bg-white shadow-key transition-transform", client && "translate-x-5")} />
         </span>
       </button>
       <p id={id} className="text-[13.5px] leading-snug text-fg-2">

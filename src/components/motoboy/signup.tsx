@@ -289,9 +289,9 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
   );
 
   return (
-    <div ref={root} className="fixed inset-0 z-[60] overflow-y-auto overscroll-contain bg-bg">
+    <div ref={root} className="fixed inset-0 z-[60] overflow-y-auto overscroll-contain bg-bg vd-fundo">
       <div className="flex min-h-full flex-col">
-        <header className={cn("sticky top-0 z-30 pt-[env(safe-area-inset-top)]", solid ? "bg-bg" : "bg-bg/90 backdrop-blur-md")}>
+        <header className={cn("sticky top-0 z-30 pt-[env(safe-area-inset-top)]", solid ? "bg-bg" : "bg-bg/60 backdrop-blur-md")}>
           <div className="mx-auto flex h-14 w-full max-w-[720px] items-center justify-between gap-3 px-2 sm:h-16 sm:px-5">
             {step > 1 ? (
               <button type="button" onClick={goBack} disabled={busy} aria-label={editing ? "Voltar para o resumo" : "Voltar para a tela anterior"} className="grid size-11 place-items-center rounded-full text-ink transition-colors hover:bg-sunken active:scale-[.96]">
@@ -496,7 +496,7 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
             )}
           </div>
 
-          <div className={cn("sticky bottom-0 z-20 -mx-4 mt-auto px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-3", solid ? "bg-bg" : "bg-bg/95 backdrop-blur-md")}>
+          <div className={cn("sticky bottom-0 z-20 -mx-4 mt-auto px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-3", solid ? "bg-bg" : "bg-bg/60 backdrop-blur-md")}>
             <button type="submit" disabled={busy} className={cn(inkButton, "min-h-13! w-full text-[16px]!")}>
               {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
               {step === STEPS ? "Enviar cadastro" : editing ? "Guardar e voltar ao resumo" : skip ? "Pular por agora" : "Continuar"}

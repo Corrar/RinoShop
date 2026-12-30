@@ -7,6 +7,7 @@ import type { CourierProfilePage } from "@/lib/courier/queries-courier";
 import { ANSWER_BY, dayText, SEAL_TEXT } from "@/lib/courier/rules";
 import { localDayKey } from "@/lib/dates";
 import type { StoreZone } from "@/lib/store-zone";
+import { GlassCard } from "./glass-card";
 import { Learn } from "./learn";
 import { Missing } from "./missing";
 import { AbsenceAnswer, AskPerson, Available, Contest, Defense, PixForm } from "./profile-panel";
@@ -81,12 +82,21 @@ export function ChangeNotes({ view: v, on, at = "site" }: { view: CourierProfile
   );
 }
 
+const LiquidFrame = ({ children }: { children: ReactNode }) => (
+  <GlassCard liquid tone="brand" label="Seu perfil">
+    {children}
+  </GlassCard>
+);
+const PlainFrame = ({ children }: { children: ReactNode }) => <section className={`${card} grid grid-cols-[minmax(0,1fr)] gap-3`}>{children}</section>;
+
 /** Foto, nome, o que já fez, "Disponível" e o que falta. `tag`: a situação, embaixo do nome */
 export function ProfileCard({ view: v, tag }: { view: CourierProfilePage; tag?: ReactNode }) {
   const r = v.record;
   const done = [r.days ? `${plural(r.days, "dia", "dias")} em ${plural(r.stores, "loja", "lojas")}` : "Nenhum dia trabalhado ainda", r.reviewed ? `em ${r.again} de ${r.reviewed} combinados, a loja chamaria de novo` : ""].filter(Boolean).join("; ");
+  // no app, o cartão principal da tela é o de vidro líquido; no site, o branco de sempre
+  const Frame = tag ? LiquidFrame : PlainFrame;
   return (
-    <section className={`${card} grid grid-cols-[minmax(0,1fr)] gap-3`}>
+    <Frame>
       <div className="flex items-center gap-3">
         <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-full bg-sunken text-[22px] font-bold text-fg-2">
           {v.photo ? (
@@ -113,7 +123,7 @@ export function ProfileCard({ view: v, tag }: { view: CourierProfilePage; tag?: 
           <Missing text={v.missingText} /> A loja vê isso antes de te chamar. Você pode trabalhar assim mesmo.
         </p>
       )}
-    </section>
+    </Frame>
   );
 }
 
@@ -185,7 +195,7 @@ export function Profile({ view: v, tz, on }: { view: CourierProfilePage; tz: Sto
       <ProfileCard view={v} />
       <PixForm set={v.pixSet} changed={v.pixChangedAt && dayIn(v.pixChangedAt, tz)} />
 
-      <section className="overflow-hidden rounded-[20px] bg-card shadow-float sm:rounded-[26px]">
+      <section className="overflow-hidden rounded-[20px] vd sm:rounded-[26px]">
         {on && canUpdate(v) && (
           <Link href={PLACES.site.signup} className="flex min-h-[56px] items-center gap-3 border-b border-line px-3.5 py-2.5 transition-colors hover:bg-sunken/60 sm:px-5">
             <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sunken text-ink" aria-hidden>

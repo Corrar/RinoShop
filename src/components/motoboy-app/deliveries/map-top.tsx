@@ -16,7 +16,7 @@ import { ringOffer } from "./use-offer-sound";
 
 /* O que flutua sobre o mapa: ganho de hoje, Disponível, avisos e o botão de posição */
 
-export const pill = "pointer-events-auto inline-flex h-11 items-center rounded-full bg-card text-ink shadow-float ring-1 ring-line";
+export const pill = "pointer-events-auto inline-flex h-11 items-center rounded-full text-ink";
 const hiddenStore = createLocalStore<boolean>("vt-entrega-esconde-ganho", false, (v) => (typeof v === "boolean" ? v : null));
 const never = () => () => {};
 /** false no servidor e no primeiro desenho */
@@ -44,7 +44,7 @@ function Earned({ cents }: { cents: number }) {
   const hidden = useLocalStore(hiddenStore);
   const show = ready && !hidden;
   return (
-    <div className={cn(pill, "min-w-0")}>
+    <div className={cn(pill, "glass min-w-0")}>
       <Link href="/motoboy/ganhos?p=dia" className="flex h-11 min-w-0 flex-col justify-center rounded-l-full pl-4 leading-none">
         <span className="text-[11px] font-medium text-fg-2">Ganho de hoje </span>
         <b className="mt-0.5 truncate text-[15.5px] font-bold tabular-nums tracking-[-0.02em]">{show ? money(cents) : "R$ ••••"}</b>
@@ -74,7 +74,7 @@ function AvailablePill({ on: saved }: { on: boolean }) {
           return r;
         });
       }}
-      className={cn(pill, "gap-1.5 px-3.5 text-[13.5px] font-semibold transition-colors", on && "bg-[#2e7d4f]! text-white!")}
+      className={cn(pill, "gap-1.5 px-3.5 text-[13.5px] font-semibold transition-colors", on ? "vd-tinta [--vd-luz:rgb(255_255_255/.1)] bg-[#2e7d4f] text-white!" : "glass")}
     >
       <span aria-hidden className={cn("size-2 rounded-full", on ? "bg-white" : "bg-fg-3")} />
       {on ? "Disponível" : "Indisponível"}
@@ -90,7 +90,7 @@ function AlertBell({ pushKey }: { pushKey: string | null }) {
   const sound = useLocalStore(soundStore);
   return (
     <>
-      <button type="button" aria-label={ready && !granted ? "Avisos: desligados neste aparelho" : "Avisos"} onClick={() => setOpen(true)} className={cn(pill, "relative w-11 justify-center")}>
+      <button type="button" aria-label={ready && !granted ? "Avisos: desligados neste aparelho" : "Avisos"} onClick={() => setOpen(true)} className={cn(pill, "glass relative w-11 justify-center")}>
         <Bell className="size-[19px]" />
         {ready && !granted && <span aria-hidden className="absolute right-2.5 top-2.5 size-2.5 rounded-full border-2 border-card bg-coral" />}
       </button>
@@ -103,8 +103,8 @@ function AlertBell({ pushKey }: { pushKey: string | null }) {
           <span className="min-w-0 flex-1">
             Som de pedido novo <span className="block text-[13px] font-normal text-fg-2">Toca com o app aberto. Se não ouvir, aumente o volume do celular.</span>
           </span>
-          <span aria-hidden className={cn("relative h-7 w-12 shrink-0 rounded-full transition-colors", sound ? "bg-mint" : "bg-line-2")}>
-            <span className={cn("absolute left-0.5 top-0.5 size-6 rounded-full bg-white shadow-key transition-transform", sound && "translate-x-5")} />
+          <span aria-hidden className={cn("vd-trilho relative h-7 w-12 shrink-0 rounded-full transition-colors", sound ? "bg-mint" : "bg-line-2")}>
+            <span className={cn("vd-bola absolute left-0.5 top-0.5 size-6 rounded-full bg-white shadow-key transition-transform", sound && "translate-x-5")} />
           </span>
         </button>
         {sound && (

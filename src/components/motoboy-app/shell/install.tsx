@@ -40,7 +40,7 @@ export function InstallRider({ className }: { className?: string }) {
 
   return (
     <>
-      <section aria-label="Instalar o app" className={cn("flex items-center gap-3 rounded-[24px] bg-card p-3 shadow-float", className)}>
+      <section aria-label="Instalar o app" className={cn("flex items-center gap-3 rounded-[24px] vd p-3", className)}>
         <img src={RIDER_APP.icon} alt="" width={44} height={44} className="size-11 shrink-0" />
         <div className="min-w-0 flex-1 leading-snug">
           <p className="text-[14.5px] font-semibold text-ink">Instalar o app</p>
@@ -54,7 +54,7 @@ export function InstallRider({ className }: { className?: string }) {
         </button>
       </section>
 
-      <Sheet open={open} onClose={() => setOpen(false)} labelledBy={titleId} size="sm">
+      <Sheet open={open} onClose={() => setOpen(false)} labelledBy={titleId} size="sm" className="vd-janela">
         <div className="px-6 pb-7 pt-4">
           <h2 id={titleId} className="text-[18px] font-semibold text-ink">Instalar o Vitraa Entrega</h2>
           <ol className="mt-5 grid gap-3">

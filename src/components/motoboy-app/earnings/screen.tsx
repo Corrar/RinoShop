@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Banknote, Bike, ChevronLeft, ChevronRight, CircleAlert, FileDown, Fuel, Lock, Plus, ReceiptText, Wallet, Wrench } from "lucide-react";
+import { GlassCard } from "@/components/motoboy/glass-card";
 import { card, Empty, GroupLabel, inkButton, Note, softButton, Tag, textButton, upper } from "@/components/motoboy/ui";
 import { GlassTabs } from "@/components/ui/glass";
 import { addDays, ENTRY_KINDS, PERIOD_LABEL, PERIODS, STORE_SAYS_PAID, type DueLine, type EarningLine, type EarningsView, type EntryKind, type Period } from "@/lib/courier/earnings-text";
@@ -60,7 +61,8 @@ export function EarningsScreen({ view: v, network, cashCents = 0 }: { view: Earn
         <Step href={next <= v.today ? periodHref(v.period, next, v.today) : null} label={STEP[v.period].next} icon={<ChevronRight />} />
       </nav>
 
-      <section aria-label="Resumo do período" className={card}>
+      <GlassCard liquid tone={v.profitCents > 0 ? "ok" : "off"} label="Resumo do período">
+      <div>
         <p className="text-[13.5px] font-semibold text-fg-2">Sobrou</p>
         <p className={cn("text-[38px] font-bold leading-tight tracking-[-0.04em] tabular-nums [overflow-wrap:anywhere]", v.profitCents < 0 ? "text-danger-deep" : "text-ink")}>{v.profitCents < 0 ? minusOf(-v.profitCents) : money(v.profitCents)}</p>
         {v.profitCents < 0 && <p className="text-[13px] leading-snug text-fg-2">Os gastos passaram do que entrou.</p>}
@@ -70,7 +72,8 @@ export function EarningsScreen({ view: v, network, cashCents = 0 }: { view: Earn
           <Part label="Gastos" value={minusOf(v.expenseCents)} />
         </dl>
         {spent.length > 0 && <p className="mt-1.5 text-[12.5px] leading-snug text-fg-2">{spent.map((k) => `${ENTRY_KINDS[k]} ${money(v.byKind[k])}`).join(", ")}</p>}
-      </section>
+      </div>
+      </GlassCard>
 
       <DayChart key={`${v.period}-${from}`} view={v} />
 
@@ -106,7 +109,7 @@ export function EarningsScreen({ view: v, network, cashCents = 0 }: { view: Earn
       {days.map((day) => (
         <section key={day} aria-labelledby={`dia-${day}`} className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
           <GroupLabel id={`dia-${day}`}>{dayName(day, v.today)}</GroupLabel>
-          <ul className="divide-y divide-line overflow-hidden rounded-[20px] bg-card shadow-float">
+          <ul className="divide-y divide-line overflow-hidden rounded-[20px] vd">
             {v.lines.filter((l) => l.day === day).map((l) => (
               <li key={`${l.type}-${l.id}`}>
                 <Line line={l} onEdit={() => l.type === "ENTRY" && setOpen({ id: l.id, kind: l.kind, cents: l.cents, day: l.day, note: l.note, km: l.km })} />
@@ -128,7 +131,7 @@ export function EarningsScreen({ view: v, network, cashCents = 0 }: { view: Earn
 function Step({ href, label, icon }: { href: string | null; label: string; icon: ReactNode }) {
   const cls = "grid size-11 shrink-0 place-items-center rounded-full [&_svg]:size-5";
   return href ? (
-    <Link href={href} scroll={false} aria-label={label} className={cn(cls, "press bg-card text-ink shadow-float")}>
+    <Link href={href} scroll={false} aria-label={label} className={cn(cls, "press vd text-ink")}>
       {icon}
     </Link>
   ) : (

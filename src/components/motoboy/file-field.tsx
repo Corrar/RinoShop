@@ -126,7 +126,7 @@ export function FileField({
     <div role="group" aria-label={title} data-kind={kind} className={cn(
         "min-w-0 transition-colors",
         look === "row" ? "py-3" : "border-[1.5px] p-3",
-        look === "card" ? "rounded-[22px] bg-card shadow-float" : look === "line" && "rounded-[18px]",
+        look === "card" ? "rounded-[22px] vd" : look === "line" && "rounded-[18px]",
         look !== "row" && (problem ? "border-danger" : ok ? "border-mint-deep/40" : look === "card" ? "border-transparent" : "border-line"),
       )}>
       <input

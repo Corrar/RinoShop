@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { RIDER_APP } from "@/components/motoboy-app/shell/app";
 import { RiderFrame } from "@/components/motoboy-app/shell/frame";
+import { GlassRoom } from "@/components/motoboy-app/shell/glass-room";
 import { RiderTabBar } from "@/components/motoboy-app/shell/tab-bar";
 import { DeviceAccount } from "@/components/site/cart/customer-seed";
 import { getCurrentUser } from "@/lib/auth";
@@ -20,8 +21,10 @@ export default async function RiderLayout({ children }: LayoutProps<"/motoboy">)
   return (
     <>
       <DeviceAccount user={user && { id: user.id, name: user.name, phone: user.phone }} />
-      <RiderFrame>{children}</RiderFrame>
-      <RiderTabBar />
+      <GlassRoom>
+        <RiderFrame>{children}</RiderFrame>
+        <RiderTabBar />
+      </GlassRoom>
     </>
   );
 }

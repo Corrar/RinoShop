@@ -16,7 +16,7 @@ export const stopNote = (d: Delivery): { text: string; tone?: "good" | "wait" } 
 export function StopRow({ d, store, n, onOpen }: { d: Delivery; store: Parameters<typeof placeOf>[0]["store"]; n?: number; onOpen: () => void }) {
   const note = stopNote(d);
   return (
-    <button type="button" onClick={onOpen} aria-expanded={false} aria-label={`Abrir a parada ${n ?? ""}, entrega ${orderNumber(d.number)}: ${d.address}. ${note.text}`} className="press flex min-h-16 w-full items-center gap-3 rounded-[24px] bg-card px-4 py-2.5 text-left shadow-float">
+    <button type="button" onClick={onOpen} aria-expanded={false} aria-label={`Abrir a parada ${n ?? ""}, entrega ${orderNumber(d.number)}: ${d.address}. ${note.text}`} className="press flex min-h-16 w-full items-center gap-3 rounded-[24px] vd px-4 py-2.5 text-left">
       <span className="grid size-8 shrink-0 place-items-center rounded-full bg-sunken text-[14px] font-bold tabular-nums text-ink">{n}</span>
       <span className="min-w-0 flex-1 leading-snug">
         <b className="block truncate text-[15px] font-semibold text-ink">{d.address}</b>

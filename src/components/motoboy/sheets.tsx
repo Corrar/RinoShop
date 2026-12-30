@@ -14,7 +14,7 @@ export function ActSheet({
 }) {
   const id = useId();
   return (
-    <Sheet open={open} onClose={onClose} labelledBy={id} size={size} busy={busy}>
+    <Sheet open={open} onClose={onClose} labelledBy={id} size={size} busy={busy} className="vd-janela">
       <SheetHeader title={title} eyebrow={eyebrow} titleId={id} onClose={onClose} busy={busy} />
       {/* o texto do contrato não tem nada para focar: sem isto, o teclado não rola a janela */}
       <div tabIndex={0} role="region" aria-labelledby={id} className="grid min-h-0 grid-cols-[minmax(0,1fr)] content-start gap-4 overflow-y-auto overscroll-contain px-4 py-4 focus-visible:-outline-offset-2 sm:px-5">{children}</div>
@@ -71,7 +71,7 @@ export function Pick<K extends string>({ name, label, hint, value, options, onCh
             key={o.key}
             className={cn(
               "flex min-h-11 min-w-0 flex-1 cursor-pointer items-center justify-center rounded-full border-[1.5px] px-2 text-center text-[13.5px] font-semibold leading-tight text-ink transition-colors has-focus-visible:ring-4 has-focus-visible:ring-ink/10",
-              value === o.key ? "border-ink bg-ink text-on-ink!" : "border-transparent bg-sunken hover:bg-raised",
+              value === o.key ? "vd-tinta border-ink bg-ink text-on-ink!" : "border-transparent bg-sunken hover:bg-raised",
             )}
           >
             <input type="radio" name={name} value={o.key} checked={value === o.key} onChange={() => onChange(o.key)} className="sr-only" />

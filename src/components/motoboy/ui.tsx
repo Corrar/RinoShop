@@ -14,12 +14,12 @@ import { keepMoney } from "./text";
 export const page = "mx-auto grid w-full max-w-[620px] grid-cols-[minmax(0,1fr)] gap-3 px-4 pb-12 pt-3 sm:gap-4 sm:px-6 md:pt-10";
 /** a mesma coluna dentro do app, onde a moldura já dá a largura e as margens */
 export const pageIn = (at: Place) => (at === "app" ? "grid grid-cols-[minmax(0,1fr)] gap-3" : page);
-export const card = "relative min-w-0 rounded-[20px] bg-card p-3.5 shadow-float sm:rounded-[26px] sm:p-5";
+export const card = "relative min-w-0 rounded-[20px] vd p-3.5 sm:rounded-[26px] sm:p-5";
 // altura mínima: com a letra do celular aumentada, o texto quebra e o botão cresce. Para outro tamanho, `min-h-…!`
 const button = "press inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-full px-4 py-2 text-center text-[14px] leading-tight font-semibold transition-[background-color,opacity,transform] disabled:pointer-events-none disabled:opacity-45 sm:min-h-12 sm:text-[15px]";
 /** o botão principal, um por cartão */
-export const inkButton = cn(button, "bg-ink text-on-ink hover:opacity-90");
-export const softButton = cn(button, "bg-sunken text-ink hover:bg-raised");
+export const inkButton = cn(button, "vd-tinta bg-ink text-on-ink hover:opacity-90");
+export const softButton = cn(button, "vd-leve bg-sunken text-ink hover:bg-raised");
 /** ação menor, só texto, com 44 px de toque */
 export const textButton = "inline-flex min-h-11 items-center gap-1.5 text-[13px] font-semibold text-ink underline decoration-line-2 underline-offset-[5px] hover:decoration-ink disabled:opacity-45 sm:text-[14px]";
 
