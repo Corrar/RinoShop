@@ -60,6 +60,8 @@ export type SaleRow = {
   saleHours: unknown;
   /** curso com mensalidade (null/ausente = não é) */
   course?: unknown;
+  /** serviço por mês (null/ausente = não é); as durações são as quantidades de `options` */
+  monthly?: unknown;
 };
 
 /** campos do Prisma para montar um SaleRow */
@@ -81,6 +83,7 @@ export const saleRowSelect = {
   build: true,
   saleHours: true,
   course: true,
+  monthly: true,
 } as const;
 
 export { soldByAmount };

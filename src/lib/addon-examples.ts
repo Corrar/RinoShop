@@ -2,6 +2,8 @@ import { MAX_OPTION_CHOICES } from "./cart";
 import { catalogExamples } from "./catalog-examples";
 import { optionPresets, type OptionPreset, type ServiceKind } from "./service-kinds";
 import type { StoreKind } from "./verticals";
+import { packOptions } from "./trade-fill";
+import type { TradePack } from "./trade-packs";
 
 /** Grupo de adicionais pronto para começar. Os preços são só uma ideia: abrem no formulário para a loja conferir */
 export type AddonExample = { name: string; min: number; max: number; choices: { name: string; /** centavos */ price: number; minutes?: number }[] };
@@ -54,10 +56,10 @@ const fromPreset = (p: OptionPreset): AddonExample => ({
 const OTHER_SERVICE = group("Adicionais", 0, ANY, { "Atendimento no mesmo dia": 3000, "Fora do horário comercial": 4000 });
 
 /** Modelos do ramo da loja, do mais útil para o menos */
-export function addonExamples(o: { kind: StoreKind; categorySlug?: string | null; serviceKind?: ServiceKind | null }): AddonExample[] {
+export function addonExamples(o: { kind: StoreKind; categorySlug?: string | null; serviceKind?: ServiceKind | null }, pack?: Pick<TradePack, "id" | "kind"> | null): AddonExample[] {
   if (o.kind === "food") return FOOD_BY_CATEGORY[o.categorySlug ?? ""] ?? FOOD;
   if (o.kind === "service") {
-    const ready = optionPresets(o.serviceKind ?? "other").map(fromPreset);
+    const ready = (pack ? packOptions(pack, null) : optionPresets(o.serviceKind ?? "other")).map(fromPreset);
     return ready.length ? ready : [OTHER_SERVICE];
   }
   // tamanho e cor de roupa têm quantidade: ficam na peça

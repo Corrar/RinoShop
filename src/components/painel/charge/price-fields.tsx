@@ -7,7 +7,7 @@ import { packUnits, type ChargeTrade } from "@/lib/charge-mode";
 import { money, parseMoney } from "@/lib/format";
 import { SERVES_MAX, UNIT, amountInput, amountText, type MeasureUnit } from "@/lib/measure";
 import { cn } from "@/lib/utils";
-import { PRICE, changeUnit, dropPack, minChoices, nameKey, newId, packChoices, priceKey, readMinimum, stepChoices, unitChoices, type ChargeForm, type FinishRow, type MeasurePart, type PackRow } from "./form";
+import { PRICE, changeUnit, dropPack, isGoods, minChoices, nameKey, newId, packChoices, priceKey, readMinimum, stepChoices, unitChoices, type ChargeForm, type FinishRow, type MeasurePart, type PackRow } from "./form";
 import { AddLink, Block, PRICE_W, Pills, Price, RemoveButton, Title, Wrong, nameField, priceRow, priceRowName, priceRowPrice } from "./ui";
 
 export type PartProps = {
@@ -64,7 +64,7 @@ export function Quantities({ form, change, trade, err }: PartProps) {
   const full = packs.length >= 20;
   return (
     <Block label="Quantidades">
-      <Title hint={on ? "O preço de cada uma fica nos grupos abaixo." : undefined}>Quais quantidades você vende?</Title>
+      <Title hint={on ? "O preço de cada uma fica nos grupos abaixo." : undefined}>{isGoods(trade) ? "Quais quantidades você vende?" : "Quais pacotes você tem?"}</Title>
       {packs.map((p) => {
         const hint = packHint(p, !on);
         const wrong = err(nameKey(p.id)) ?? (on ? undefined : err(priceKey(p.id)));

@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "./db";
+import { discreetSelect, discreetStore } from "./discreet-store";
 import type { OrderStatus } from "./constants";
 import { sealToken } from "./oauth";
 import { readOrderItems } from "./orders";
@@ -45,7 +46,7 @@ const orderSelect = {
   updatedAt: true,
   slotMinutes: true,
   professionalName: true,
-  store: { select: { state: true } },
+  store: { select: { state: true, ...discreetSelect } },
 } as const;
 
 type Row = {
@@ -60,7 +61,7 @@ type Row = {
   updatedAt: Date;
   slotMinutes: number | null;
   professionalName: string | null;
-  store: { state: string };
+  store: { state: string } & Parameters<typeof discreetStore>[0];
 };
 const toCalendarOrder = (o: Row): CalendarOrder => ({
   id: o.id,
@@ -75,6 +76,7 @@ const toCalendarOrder = (o: Row): CalendarOrder => ({
   slotMinutes: o.slotMinutes,
   professionalName: o.professionalName,
   tz: storeZone(o.store.state),
+  discreet: discreetStore(o.store),
 });
 
 /** Mensagem curta do erro, sem dados de cliente nem tokens */

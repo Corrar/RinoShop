@@ -12,6 +12,9 @@
  */
 import { isNoiseSearch } from "./search-noise";
 import { saysCopies, saysPhoto, teachingTrade } from "./service-kinds";
+import type { TradeChoice } from "./store-save";
+import { NO_TRADE, TRADES, tradeFromText } from "./trade-kits";
+import { packOf, SWEETS_TRADE, tradeFits, type TradeKey } from "./trade-packs";
 import { normalize } from "./utils";
 
 export type NicheCategory = { id: string; slug?: string; name: string; keywords?: string };
@@ -91,6 +94,48 @@ function typing<T>(s: Typing<T>, q: string, verdict: (q: string) => T | null): T
 }
 export const kindTyping = (s: Typing<KindHint>, q: string) => typing(s, q, kindVerdict);
 export const photoTyping = (s: PhotoTyping, q: string): PhotoTyping => typing(s, q, photoVerdict);
+
+/** ramos de doce sob encomenda: o Início deles é o da encomenda */
+const SWEETS_NICHES = new Set(["Confeitaria", "Casa de bolos"]);
+
+/** pesquisou "nutricionista", "barbeiro", "professora de piano"…: a profissão que fica gravada na loja */
+export function tradeNiche(q: string): TradeKey | null {
+  const t = normalize(q).trim();
+  if (TRADES.some((x) => x.re.test(t))) return tradeFromText(t);
+  if (t.length < 3 || isNoiseSearch(t)) return null;
+  const niche = bestNiche(t)?.niche;
+  if (niche && SWEETS_NICHES.has(niche.name)) return SWEETS_TRADE;
+  // "maquiagem" é Cosméticos: em loja, a palavra solta não faz a maquiadora ("maquiadora" faz)
+  const at = { categorySlug: niche?.name === "Cosméticos" ? "outros" : (niche?.slug ?? "outros") };
+  // uma palavra só, no meio da digitação ou com erro leve: vale o nome do ramo achado por ela
+  const partial = niche && /^\S+$/.test(t) && [niche.name, ...(niche.aka ?? [])].some((f) => opens(t, normalize(f).split(" ")[0]));
+  return (packOf({ ...at, name: t }) ?? (partial ? packOf({ ...at, name: niche.name }) : null))?.id ?? null;
+}
+/** a palavra é o começo desta ou ela com erro leve: "designer" não abre "nail designer" */
+const opens = (word: string, first: string) => first.startsWith(word) || editDistance(word, first) <= tolerance(word.length);
+/** "" = a pesquisa diz outro ramo; null = não diz nada */
+const tradeVerdict = (q: string): TradeKey | "" | null => tradeNiche(q) ?? (normalize(q).length >= 3 && bestNiche(normalize(q)) ? "" : null);
+export const tradeTyping = (s: Typing<TradeKey | "">, q: string) => typing(s, q, tradeVerdict);
+
+/** Onde a loja está, para a profissão só ficar quando serve para a categoria */
+export type TradeAt = { slugs: readonly (string | null | undefined)[]; categoryOther?: string | null };
+/** O que o cadastro grava em Store.trade: o que a pessoa tocou, a última pesquisa ou o que o nome da loja diz. Tela e servidor usam esta */
+export function signupTrade(choice: TradeChoice, searched: TradeKey | "", name: string, at?: TradeAt): TradeChoice {
+  const fits = (k: TradeKey) => !at || tradeFits(k, at.slugs);
+  if (choice === NO_TRADE || (choice && fits(choice))) return choice;
+  if (searched && fits(searched)) return searched;
+  const four = tradeFromText(name);
+  if (four && fits(four)) return four;
+  const said = at ? packOf({ name, categoryOther: at.categoryOther, categorySlug: at.slugs[0] ?? "outros" })?.id : null;
+  return said && fits(said) ? said : null;
+}
+/** "Sua profissão" só aparece quando a pesquisa não disse e uma das quatro pode servir: em Saúde, ou quando o nome diz uma delas */
+export function asksTrade(searched: TradeKey | "", name: string, at: TradeAt): boolean {
+  if (!at.slugs.some((s) => s === "saude" || s === "servicos") || (searched && tradeFits(searched, at.slugs))) return false;
+  if (tradeFromText(name)) return true;
+  // o nome já diz outra (fonoaudióloga, podóloga): não há o que perguntar
+  return at.slugs.includes("saude") && !signupTrade(null, "", name, at);
+}
 
 export const KNOWN_NICHES: Niche[] = [
   ...N("acai-e-doces", ["Sorveteria|sorvete|gelateria", "Açaiteria|acai", "Confeitaria|bolos|doces finos", "Doceria|doces", "Bomboniere|bombonier", "Paleteria|paleta mexicana", "Casa de bolos"]),

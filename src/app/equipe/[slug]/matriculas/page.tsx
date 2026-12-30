@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { TeamHeader } from "@/components/equipe/team-header";
+import { storeArea } from "@/lib/verticals";
 import { TeamTabs } from "@/components/equipe/team-tabs";
 import { EnrollmentsBoard } from "@/components/painel/enrollments/board";
 import { OrderAlert } from "@/components/painel/order-alert";
@@ -36,7 +37,7 @@ export default async function TeamEnrollmentsPage({ params, searchParams }: Page
       <OrderAlert initialCount={newCount} slug={store.slug} lastNumber={store.orderSeq} quotes={quotes} enrollments={desk} team={store.slug} />
       <TeamHeader store={store} subtitle={`${m.name} · Atendente`} />
       <AutoPrint slug={store.slug} {...printStore(store)} team={store.slug} />
-      <TeamTabs slug={store.slug} active="matriculas" newCount={newCount} newQuotes={quotes.newQuotes} enrollments={desk.newEnrollments} />
+      <TeamTabs slug={store.slug} active="matriculas" newCount={newCount} newQuotes={quotes.newQuotes} enrollments={desk.newEnrollments} area={storeArea(store)} />
       <EnrollmentsBoard {...board} hasCourse={null} slug={store.slug} storeName={store.name} origin={siteUrl()} tz={tz} renderedAt={new Date().getTime()} openId={openId} />
     </>
   );

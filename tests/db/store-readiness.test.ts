@@ -48,9 +48,9 @@ afterAll(async () => {
 describe("contagens do checklist", () => {
   it("conta só produtos disponíveis, com foto, cupom e divulgação", async () => {
     const m = await readinessCounts([bare, full]);
-    expect(m.get(full)).toEqual({ registered: 7, products: 6, withPhoto: 5, coupons: 1, vehicles: 0, shared: true });
+    expect(m.get(full)).toEqual({ registered: 7, products: 6, withPhoto: 5, coupons: 1, vehicles: 0, clients: 0, shared: true });
     // visita comum não é divulgação
-    expect(m.get(bare)).toEqual({ registered: 1, products: 1, withPhoto: 1, coupons: 0, vehicles: 0, shared: false });
+    expect(m.get(bare)).toEqual({ registered: 1, products: 1, withPhoto: 1, coupons: 0, vehicles: 0, clients: 0, shared: false });
   });
 
   it("cupom vencido ou desligado não conta: só cupom que o cliente pode usar", async () => {
@@ -126,7 +126,7 @@ describe("itens a conferir na ativação", () => {
     const [a, b] = [rows.find((r) => r.id === bare)!, rows.find((r) => r.id === full)!];
     expect(a.itemProblems).toBe(1);
     const message = decodeURIComponent(a.itemsHref!.replaceAll("+", " "));
-    expect(message).toContain("Painel › Produtos › Conferir");
+    expect(message).toContain("Painel › Cardápio › Conferir");
     // a mensagem não leva nome nem preço de item
     expect(message).not.toMatch(/Fatias|23,00/);
     expect(b.itemProblems).toBe(0);

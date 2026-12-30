@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { visibleStoreWhere } from "@/lib/billing";
+import { orderIntake } from "@/lib/clients/intake";
 import { db } from "@/lib/db";
 import { getTrackedOrder, pageSnapshot } from "@/lib/orders";
 import { orderNumber } from "@/lib/constants";
@@ -44,6 +45,8 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
   const invite = user && order.status !== "CANCELLED" ? await referralOffer(order.store.id, user.id, true) : null;
   // sem aparelho com avisos, a conta recebe por e-mail: a tela só promete o que sai
   const mailed = mine && Boolean(pushKey) && (await mailsOrdersTo(user.id));
+  // consulta com hora marcada, ainda sem resposta por este pedido: a pessoa pode adiantar. Quem atende na loja não preenche por ela
+  const intake = !shop && (await orderIntake(order.id)) !== null;
   // hora do servidor: a primeira renderização do relógio da tela é igual no servidor e no navegador
   const renderedAt = new Date().getTime();
 
@@ -75,6 +78,7 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
         mine={mine}
         mailed={mailed}
         pushKey={pushKey}
+        intake={intake}
         renderedAt={renderedAt}
         askReview={askReview}
         reviewNeedsLogin={!user}

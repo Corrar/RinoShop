@@ -21,6 +21,9 @@ describe("aviso na tela", () => {
     expect(news("NEW", "CANCELLED", { cancelledBy: "STORE" })).toEqual({ text: "A loja cancelou o pedido.", good: false });
     expect(news("NEW", "CANCELLED", { cancelledBy: "CUSTOMER" })).toBeNull();
   });
+  it("falta anotada: não diz que a loja cancelou", () => {
+    expect(news("ACCEPTED", "CANCELLED", { cancelledBy: "STORE", cancelReason: "Não compareceu" })).toEqual({ text: "A loja anotou que você não compareceu.", good: false });
+  });
   it("parado ou para trás (horário remarcado): nada", () => {
     expect(news("NEW", "NEW")).toBeNull();
     expect(news("ACCEPTED", "NEW")).toBeNull();

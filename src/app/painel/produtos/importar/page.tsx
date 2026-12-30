@@ -6,13 +6,13 @@ import { getStoreLimits } from "@/lib/billing";
 import { db } from "@/lib/db";
 import { PageHeader } from "@/components/ui/misc";
 import { ProductImport } from "@/components/painel/product-import";
-import { catalogExamples } from "@/lib/catalog-examples";
+import { servicePack, storeExamples } from "@/lib/trade-fill";
 import { keepsOwnPrice } from "@/lib/list-price";
 import { storeServiceKind } from "@/lib/service-kinds";
 import { itemsTitle, storeKindOf } from "@/lib/verticals";
 import { importProducts } from "../actions";
 
-export const metadata: Metadata = { title: "Importar produtos" };
+export const metadata: Metadata = { title: "Importar planilha" };
 
 export default async function ImportarProdutosPage() {
   const { store } = await requireMerchant();
@@ -38,7 +38,7 @@ export default async function ImportarProdutosPage() {
         maxProducts={limits.maxProducts}
         storeSlug={store.slug}
         kind={kind}
-        examples={catalogExamples({ kind, categorySlug: store.category.slug, serviceKind })}
+        examples={storeExamples({ kind, categorySlug: store.category.slug, serviceKind }, servicePack({ ...store, categorySlug: store.category.slug }))}
       />
     </div>
   );

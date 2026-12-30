@@ -10,9 +10,11 @@ import type { OptionGroup } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { priceUnit } from "@/lib/list-price";
 import { daysText, leadBadge } from "@/lib/made-to-order";
+import { MONTHLY_ONCE } from "@/lib/monthly";
 import { oneLine } from "@/lib/multiline";
 import { promoLabel, promoOf, referenceText, type ShownPrice } from "@/lib/price-type";
 import type { CourseView } from "./course";
+import type { MonthView } from "./monthly";
 
 /** A linha embaixo do nome: "3 sabores · até 3 dias", "Sob encomenda · até 7 dias" ou a descrição */
 export function previewLine({ flavors, many, lead, description }: { flavors: number; many: string; lead: number | null; description: string }): string {
@@ -35,6 +37,24 @@ function CoursePrice({ course }: { course: CourseView }) {
       {course.fees && <p className="mt-0.5 text-[12.5px] leading-snug tabular-nums text-fg-2">{course.fees}</p>}
       {course.about && <p className="mt-0.5 text-[12.5px] leading-snug text-fg-2">{course.about}</p>}
       {course.trial > 0 && <p className="mt-0.5 text-[12.5px] leading-snug text-fg-2">{trialLabel(course.trial)}</p>}
+    </>
+  );
+}
+
+/** Por mês: cada duração com o preço do período e o aviso de que nada se repete */
+function MonthPrices({ months }: { months: readonly MonthView[] }) {
+  if (!months.length) return <Soft>O preço aparece aqui</Soft>;
+  return (
+    <>
+      <ul className="grid gap-1.5">
+        {months.map((m) => (
+          <li key={m.text} className="leading-snug">
+            <Strong>{m.price}</Strong>
+            <span className="block text-[12.5px] text-fg-2">{m.text}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1.5 text-[12.5px] leading-snug text-fg-2">{MONTHLY_ONCE}</p>
     </>
   );
 }
@@ -122,7 +142,7 @@ function PreviewOptions({ options, units }: { options: readonly OptionGroup[]; u
 }
 
 /** "Assim o cliente vê" */
-export function Preview({ name, line, image, emoji, price, available, featured, duration, course = null, options = [], units, className }: { name: string; line: string; image: string; emoji: string; price: ShownPrice | null; available: boolean; featured: boolean; duration: string; /** curso: o lugar do preço */ course?: CourseView | null; /** adicionais e outras escolhas, como vão ser gravados */ options?: readonly OptionGroup[]; /** vem mais de um: o nome de cada um */ units?: readonly string[]; className?: string }) {
+export function Preview({ name, line, image, emoji, price, available, featured, duration, course = null, months = null, options = [], units, className }: { name: string; line: string; image: string; emoji: string; price: ShownPrice | null; available: boolean; featured: boolean; duration: string; /** curso: o lugar do preço */ course?: CourseView | null; /** por mês: o lugar do preço */ months?: readonly MonthView[] | null; /** adicionais e outras escolhas, como vão ser gravados */ options?: readonly OptionGroup[]; /** vem mais de um: o nome de cada um */ units?: readonly string[]; className?: string }) {
   return (
     <section aria-label="Assim o cliente vê" className={`grid grid-cols-[minmax(0,1fr)] gap-2 rounded-[24px] bg-sunken p-3.5 ${className ?? ""}`}>
       <p className="px-0.5 text-[12.5px] font-semibold text-fg-2">Assim o cliente vê</p>
@@ -136,7 +156,7 @@ export function Preview({ name, line, image, emoji, price, available, featured, 
           <p className={`line-clamp-2 text-[14.5px] font-semibold ${available ? "text-ink" : "text-fg-2"}`}>{name || "Nome do item"}</p>
           {line && <p className="mt-0.5 line-clamp-1 text-[12.5px] text-fg-2">{line}</p>}
           <div className="mt-1.5 text-[14px] text-ink">
-            {course ? <CoursePrice course={course} /> : <PreviewPrice price={price} />}
+            {course ? <CoursePrice course={course} /> : months ? <MonthPrices months={months} /> : <PreviewPrice price={price} />}
           </div>
           {duration && (
             <p className="mt-1 inline-flex items-center gap-1 text-[12.5px] text-fg-2">

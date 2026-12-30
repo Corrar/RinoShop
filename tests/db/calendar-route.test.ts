@@ -77,6 +77,21 @@ describe("GET /calendario/[token]/agenda.ics", () => {
     expect(body).toContain(`DTSTART:${day.replace(/-/g, "")}T110000Z`);
   });
 
+  it("loja de saúde: as respostas e o WhatsApp do cliente ficam só no painel", async () => {
+    const health = await db.category.findUniqueOrThrow({ where: { slug: "saude" }, select: { id: true } });
+    const token = newCalendarToken();
+    const before = await db.store.findUniqueOrThrow({ where: { id: store.id }, select: { categoryId: true } });
+    await db.store.update({ where: { id: store.id }, data: { calendarToken: token, categoryId: health.id } });
+    try {
+      const { id } = await order(store.id, "ACCEPTED", `${day}|10:00`);
+      const body = await (await call(token)).text();
+      expect(body).toContain(id);
+      expect(body).not.toMatch(/Modelo do carro|WhatsApp/);
+    } finally {
+      await db.store.update({ where: { id: store.id }, data: before });
+    }
+  });
+
   it("token errado, curto ou vazio: 404 sem dizer por quê", async () => {
     for (const t of [newCalendarToken(), "abc", "%20"]) expect((await call(t)).status).toBe(404);
   });

@@ -30,6 +30,11 @@ import { verificationEnabled, verifyStore } from "@/lib/store-verification/run";
 import { lookStepOpen, signupVerification } from "@/lib/store-verification/when";
 import { SERVICE_CATEGORY_SLUGS } from "@/lib/verticals";
 import { defaultServiceKind, guessServiceKind } from "@/lib/service-kinds";
+import { parseBooking } from "@/lib/booking";
+import { readTrade } from "@/lib/store-save";
+import { signupTrade } from "@/lib/niche-search";
+import { cleanTrade, tradeFromText, tradeInfo, type Trade } from "@/lib/trade-kits";
+import { cleanPack, packOf, PACKS } from "@/lib/trade-packs";
 
 const accountSchema = z.object({
   ownerName: z.string().trim().min(3, "Informe seu nome completo.").max(80),
@@ -95,6 +100,12 @@ const businessSchema = z
     if (other) ctx.addIssue({ code: "custom", path: ["categoryOther"], message: other });
   });
 
+/** A profissão decide o ramo. A nutricionista já nasce com horário marcado: sem o horário de funcionamento, nada aparece ao cliente ainda */
+const tradeFields = (trade: Trade) => ({
+  serviceKind: tradeInfo(trade).serviceKind,
+  ...(trade === "nutri" ? { booking: parseBooking({ mode: "TIME" }) } : {}),
+});
+
 /**
  * Passo 1+2 do cadastro: cria (ou promove) a conta para MERCHANT, cria a loja e a
  * assinatura, e inicia a sessão. O passo 3 (visual) é salvo por `saveStoreLook`.
@@ -147,6 +158,12 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
   if (!limit.ok)
     return { ok: false, message: `Muitos cadastros seguidos. Tente de novo ${waitText(limit.retryAfterSec)}.`, data: { step: 1 } };
 
+  const categoryOther = biz.otherOn ? biz.categoryOther : null;
+  // a tela manda a chave da profissão; aqui se confere se ela existe e serve para a categoria. Sem ela, vale o nome da loja
+  const trade = signupTrade(readTrade(raw.trade), "", biz.storeName, { slugs: ordered.length ? ordered.map((c) => c.slug) : [category.slug], categoryOther });
+  const four = cleanTrade(trade);
+  const pack = cleanPack(trade);
+  const service = raw.offersServices === "1" || SERVICE_CATEGORY_SLUGS.has(category.slug);
   // O Postgres aborta a transação inteira num conflito de slug: tenta de novo do zero com outro slug.
   let user: { id: string; role: string; name: string; email: string } | null = null;
   let created: { id: string; status: "PENDING" | "ACTIVE" } | null = null;
@@ -191,15 +208,16 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
             ...termsAccepted(),
             categoryId: category.id,
             extraCategoryId,
-            categoryOther: biz.otherOn ? biz.categoryOther : null,
+            categoryOther,
             // "presto serviços" no cadastro (lavajato, instalador...): textos de atendimento desde o primeiro pedido
             offersServices: raw.offersServices === "1",
             // "produtos sob consulta" (sugerido para mercado, farmácia…): não precisa cadastrar o estoque
             catalogOnRequest: raw.catalogOnRequest === "1",
             // garagem: vende carros, motos ou caminhões
             sellsVehicles: raw.sellsVehicles === "1",
-            // ramo provável pela categoria, pelo nome e pela pesquisa da tela (só uma dica); a loja troca no painel
-            ...(raw.offersServices === "1" || SERVICE_CATEGORY_SLUGS.has(category.slug) ? { serviceKind: guessServiceKind({ categorySlug: category.slug, name: biz.storeName, categoryOther: biz.otherOn ? biz.categoryOther : null, hint: raw.serviceKind }) } : {}),
+            trade,
+            // o ramo da profissão; sem ela, o provável pela categoria, pelo nome e pela pesquisa da tela (só uma dica). A loja troca no painel
+            ...(four ? tradeFields(four) : !service ? {} : { serviceKind: pack ? PACKS[pack].kind : guessServiceKind({ categorySlug: category.slug, name: biz.storeName, categoryOther, hint: raw.serviceKind }) }),
             name: biz.storeName,
             document: biz.document,
             whatsapp: biz.whatsapp,
@@ -289,10 +307,15 @@ export async function saveStoreLook(_prev: ActionState, fd: FormData): Promise<A
   // ramo que o cadastro deu sozinho: quem já mexeu na loja pelo painel fica com o ramo que está lá
   const untouched = store.updatedAt.getTime() - store.createdAt.getTime() < 5000;
   const auto = store.serviceKind === defaultServiceKind(store.category.slug) && guessServiceKind({ categorySlug: store.category.slug, name: store.name, categoryOther: store.categoryOther, tagline: parsed.data.tagline });
+  // a profissão que faltava, lida com o nome junto: "Academia Corpo" com nutricionista na frase continua academia. Quem marcou "Outra" fica com ela
+  const missing = untouched && !store.trade;
+  const four = missing && ["saude", "servicos"].includes(store.category.slug) ? tradeFromText(`${store.name} . ${store.categoryOther ?? ""} . ${parsed.data.tagline}`) : null;
+  // as outras (barbeiro, eletricista), só em quem ainda está com o ramo que o cadastro deu
+  const pack = missing && !four && store.serviceKind === defaultServiceKind(store.category.slug) ? packOf({ ...store, categorySlug: store.category.slug, tagline: parsed.data.tagline }) : null;
   await db.store.update({
     where: { id: store.id },
     data: {
-      ...(untouched && auto === "photo" ? { serviceKind: auto } : {}),
+      ...(four ? { trade: four, ...tradeFields(four) } : pack ? { trade: pack.id, ...(store.serviceKind ? { serviceKind: pack.kind } : {}) } : untouched && auto === "photo" ? { serviceKind: auto } : {}),
       tagline: parsed.data.tagline,
       brandColor: parsed.data.brandColor.toUpperCase(),
       logoUrl: parsed.data.logoUrl,

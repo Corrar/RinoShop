@@ -12,11 +12,11 @@ import { unitSteps } from "./unit-path";
 /** Vale para a loja toda (nenhuma seção nem produto escolhido) */
 export const wholeStore = (d: Pick<Deal, "sections" | "productIds">) => !d.sections.length && !d.productIds.length;
 
-type DealItem = Pick<MenuProduct, "id" | "section" | "priceType" | "measure" | "available" | "course" | "requiresPrescription" | "price" | "promoPrice" | "options">;
+type DealItem = Pick<MenuProduct, "id" | "section" | "priceType" | "measure" | "monthly" | "available" | "course" | "requiresPrescription" | "price" | "promoPrice" | "options">;
 /** "Cada item por R$ X" */
 export const eachPrice = (d: Deal) => d.discountType === "PRICE" && d.minQty === 1;
 
-const lineOf = (p: Pick<DealItem, "id" | "section" | "priceType" | "measure">) => ({ productId: p.id, section: p.section, priceType: p.priceType, measure: p.measure });
+const lineOf = (p: Pick<DealItem, "id" | "section" | "priceType" | "measure" | "monthly">) => ({ productId: p.id, section: p.section, priceType: p.priceType, measure: p.measure, monthly: p.monthly });
 /** Curso, remédio com receita, sob orçamento e esgotado nunca entram em promoção */
 const onSale = (p: DealItem) => p.available && !p.course && !p.requiresPrescription;
 

@@ -1,7 +1,11 @@
 import type { ChargeMode, ChargeTrade } from "@/lib/charge-mode";
 import type { ItemAnswers, ItemAsk, ItemFix } from "@/lib/item-check/types";
+import type { Monthly } from "@/lib/monthly";
 import type { PortfolioKind } from "@/lib/portfolio";
 import type { ServiceKind } from "@/lib/service-kinds";
+import type { MonthWays } from "@/lib/trade-fill";
+import type { PackId } from "@/lib/trade-packs";
+import type { Deed, DeedRead } from "./deeds/types";
 
 /* ==========================================================================
    O Assistente do lojista: ouve o que a loja faz e sugere como cadastrar ou
@@ -19,7 +23,7 @@ import type { ServiceKind } from "@/lib/service-kinds";
 /** Uma rodada: a pergunta do assistente e a resposta. `question` vazia = pedido livre ("Mudar alguma coisa") */
 export type GuideTurn = { question: string; answer: string };
 /** Um item da sugestão que está na tela, já com o que a pessoa digitou. `on` false = ela desmarcou */
-export type GuideBeforeItem = { name: string; description: string; section: string; fix: ItemFix; minutes: number | null; leadDays: number | null; on: boolean };
+export type GuideBeforeItem = { name: string; description: string; section: string; fix: ItemFix; minutes: number | null; leadDays: number | null; /** como em GuideItem */ returnDays?: number | null; common?: boolean; monthly?: Monthly | null; on: boolean };
 /** A sugestão que está na tela na hora do pedido: quem muda parte dela, em vez de refazer do zero */
 export type GuideBefore = { lead: GuideLead; items: GuideBeforeItem[]; works: string[]; steps: GuideStepId[] };
 /** `before` só vai quando já existe uma sugestão na tela. O servidor confere o formato antes de usar */
@@ -43,11 +47,23 @@ export type GuideItem = {
   minutes: number | null;
   /** sob encomenda: prazo em dias, só se a loja disse (1 a 60) */
   leadDays: number | null;
+  /** serviço: em quantos dias o cliente costuma voltar (RETURN_DAYS) */
+  returnDays?: number | null;
+  /** o tempo ou a volta são o costume da profissão, não o que a loja disse: a tela deixa mudar ali mesmo */
+  common?: boolean;
+  /** serviço por mês: os `packs` do conserto são as durações, com `units` = meses. Ver months.ts */
+  monthly?: Monthly | null;
+  /** a profissão costuma ter, mas a pessoa não falou dele: vem desmarcado */
+  off?: boolean;
   /** já existe um item com este nome na loja: aparece desmarcado e não é gravado */
   exists: boolean;
   /** id do item que já existe, para abrir a edição; null = não existe */
   existsId: string | null;
+  /** já existe e ela escreveu outro preço: o que dá para mudar ali mesmo (known-item.ts) */
+  change?: ItemChange | null;
 };
+/** `deeds` ausente = este preço só muda na tela do item */
+export type ItemChange = { label: string; /** "Você escreveu 1 mês R$ 250,00." */ text: string; /** "Hoje: R$ 180,00." */ now: string; deeds?: Deed[] };
 
 /** Ideia de trabalho para fotografar em "Trabalhos realizados". `shots`: até 3 fotos para tirar; `text`: legenda pronta, só com o que a pessoa contou ("" = sem) */
 export type GuideWork = { title: string; kind: PortfolioKind; tip: string; shots: string[]; text: string };
@@ -88,18 +104,29 @@ export type GuideAnswer = {
   support: boolean;
   source: "ai" | "rules";
 };
-export type GuideReply = GuidePlan | GuideNothing | GuideAnswer;
+/** A pessoa mandou mudar o que já está na loja ("muda a consulta para 200"): a tela faz na hora e mostra o cartão */
+export type GuideDeeds = { orders: DeedRead; source: "ai" | "rules" };
+export type GuideReply = GuidePlan | GuideNothing | GuideAnswer | GuideDeeds;
 export const isAnswer = (r: GuideReply): r is GuideAnswer => "answer" in r;
+export const isDeeds = (r: GuideReply): r is GuideDeeds => "orders" in r;
 
 /** O que se sabe da loja. Vai do servidor para as regras e para a IA; sem nome de loja nem de pessoa */
 export type GuideStore = {
   trade: ChargeTrade;
   /** nome da categoria ("Beleza") */
   category: string;
+  /** a profissão (trade-packs), quando a loja deixa clara; null ou ausente = vale o ramo */
+  pack?: PackId | null;
   /** a loja já atende como serviço */
   service: boolean;
   /** ramo de saúde: sem antes e depois */
   health: boolean;
+  /** atende saúde (discreetStore): o que fala de uma pessoa não vai para a IA */
+  discreet?: boolean;
+  /** tem a área de pacientes no painel */
+  clients?: boolean;
+  /** os jeitos de cobrar por mês que o cadastro desta loja mostra; ausente = a loja ainda não atende como serviço */
+  month?: MonthWays;
   sellsVehicles: boolean;
   /** nomes dos itens que já existem, até MAX_GUIDE_KNOWN */
   existing: string[];
@@ -107,11 +134,13 @@ export type GuideStore = {
   existingIds: string[];
   /** jeito de cobrar de cada item de `existing`, na mesma ordem: a sugestão segue o que a loja já usa */
   charges?: ChargeMode[];
+  /** pedidos que esta loja pode fazer agora ("Mude Consulta para R$ 200"), para quando ninguém entendeu a frase */
+  examples?: string[];
   sections: string[];
 };
 
 /** Um item que a pessoa marcou, com o que ela completou na tela */
-export type GuidePick = { name: string; description: string; section: string; fix: ItemFix; asks: ItemAsk[]; answers: ItemAnswers; minutes: number | null; leadDays: number | null };
+export type GuidePick = { name: string; description: string; section: string; fix: ItemFix; asks: ItemAsk[]; answers: ItemAnswers; minutes: number | null; leadDays: number | null; returnDays?: number | null; monthly?: Monthly | null };
 /** `asService`: a pessoa marcou "ligar atendimento de serviço" na tela */
 export type GuideSave = { picks: GuidePick[]; asService: ServiceKind | null };
 /** `errors`: por posição do item em `picks`, o erro de cada campo (chave de ItemAsk, ou "name") */

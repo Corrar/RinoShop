@@ -71,3 +71,18 @@ export function dailySummaryPush(o: {
     calm: true,
   };
 }
+
+/** O dia de quem tem fichas de pacientes: só números, nunca um nome. Sem nada hoje, null */
+export function clientsTodayPush(o: { storeId: string; storeName: string; visits: number; back: number }): PushPayload | null {
+  if (!o.visits && !o.back) return null;
+  const visits = o.visits ? `Hoje: ${number(o.visits)} ${o.visits === 1 ? "consulta" : "consultas"}.` : "";
+  const back = o.back ? `${number(o.back)} para chamar de volta.` : "";
+  return {
+    title: o.storeName,
+    body: [visits, back].filter(Boolean).join(" "),
+    url: o.back ? "/painel/pacientes?filtro=voltar" : "/painel/agenda",
+    tag: `vitraa-dia-${o.storeId}`,
+    quiet: true,
+    calm: true,
+  };
+}

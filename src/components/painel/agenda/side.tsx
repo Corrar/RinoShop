@@ -87,7 +87,7 @@ export function Returns({ list }: { list: ReturnRow[] }) {
               onClick={() => done(r.orderId)}
               aria-label={`Já falei com ${r.name}, tirar da lista`}
               title="Já falei"
-              className={cn("hit relative grid size-9 shrink-0 place-items-center rounded-full transition-colors [&_svg]:size-[17px]", called.includes(r.orderId) ? "bg-ink text-on-ink" : "bg-sunken text-fg-2 hover:text-ink")}
+              className={cn("grid size-11 shrink-0 place-items-center rounded-full transition-colors [&_svg]:size-[17px]", called.includes(r.orderId) ? "bg-ink text-on-ink" : "bg-sunken text-fg-2 hover:text-ink")}
             >
               <Check aria-hidden />
             </button>

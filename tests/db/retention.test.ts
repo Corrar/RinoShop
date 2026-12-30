@@ -4,6 +4,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import { rateLimit, rateLimitStoreKey, resetRateLimit } from "@/lib/rate-limit";
 import { purgeOldData, SEARCH_ACCOUNT_DAYS, SEARCH_KEEP_DAYS } from "@/lib/retention";
+import { CLIENTS_KEEP_DAYS } from "@/lib/legal";
 import { courierWorld } from "./courier-fixtures";
 
 const queue = vi.hoisted(() => ({ down: false, before: async () => {} }));
@@ -32,7 +33,7 @@ afterAll(async () => {
   await w.clean();
   await db.errorLog.deleteMany({ where: { fingerprint: { startsWith: TAG } } });
   // as denúncias saem junto com a loja
-  await db.store.deleteMany({ where: { slug: TAG } });
+  await db.store.deleteMany({ where: { slug: { startsWith: TAG } } });
   await db.rateLimit.deleteMany({ where: { key: { in: [rateLimitStoreKey(KEY), "vitest-retencao-vencida"] } } });
   await db.searchLog.deleteMany({ where: { id: { in: logIds } } });
   await db.storeRequest.deleteMany({ where: { term: requestTerm } });
@@ -101,6 +102,27 @@ describe("faxina diária", () => {
     expect((await db.storeRequest.findUnique({ where: { id: recent } }))?.visitor).toBe("vitest-5");
     for (const id of old) expect(await db.storeRequest.findUnique({ where: { id } })).toMatchObject({ visitor: null, term: requestTerm });
     expect(await db.storeRequest.findUnique({ where: { id: ancient } })).toBeNull();
+  });
+
+  it("fichas de pacientes: saem 90 dias depois de a loja ser removida; antes disso e na loja aberta, ficam", async () => {
+    const owner = await db.user.upsert({ where: { email: userEmail }, create: { email: userEmail, name: "Retenção", passwordHash: "x", role: "CUSTOMER" }, update: {} });
+    const category = await db.category.findFirstOrThrow({ select: { id: true } });
+    const now = Date.now();
+    const mk = async (name: string, daysClosed: number | null) => {
+      const s = await db.store.create({
+        data: { slug: `${TAG}-${name}`, ownerId: owner.id, categoryId: category.id, name, ...(daysClosed === null ? {} : { status: "DELETED" as const, deletedAt: new Date(now - daysClosed * DAY) }) },
+        select: { id: true },
+      });
+      await db.storeClient.create({ data: { id: `${s.id}-f`, storeId: s.id, name: "Paciente", data: "x" } });
+      await db.storeVisit.create({ data: { storeId: s.id, clientId: `${s.id}-f`, slot: "2026-01-01|09:00", minutes: 60 } });
+      return s.id;
+    };
+    const [gone, recent, open] = [await mk("antiga", CLIENTS_KEEP_DAYS + 1), await mk("recente", CLIENTS_KEEP_DAYS - 1), await mk("aberta", null)];
+    const r = await purgeOldData(new Date(now));
+    const left = (storeId: string) => Promise.all([db.storeClient.count({ where: { storeId } }), db.storeVisit.count({ where: { storeId } })]);
+    expect(CLIENTS_KEEP_DAYS).toBe(90);
+    expect([await left(gone), await left(recent), await left(open)]).toEqual([[0, 0], [1, 1], [1, 1]]);
+    expect(r.closedClients).toBe(1);
   });
 
   it("denúncia sem conta: o código do endereço sai depois de um dia e a denúncia continua na fila", async () => {

@@ -85,6 +85,29 @@ describe("loja sem WhatsApp ou fora do ar", () => {
   });
 });
 
+describe("não compareceu", () => {
+  const more = { service: true, preferredSlot: "2026-12-17|15:00", slotMinutes: 60 };
+  const at = "2026-12-17T20:03:00-03:00";
+  const off = { status: "CANCELLED", cancelledBy: "STORE", cancelledAt: "2026-12-17T21:00:00.000Z" };
+  const missed = { ...off, cancelReason: "Não compareceu" };
+  const pix = { state: "CANCELLED" as const, payload: null, amount: 1000, storeName: "Loja" };
+  it("aparece como falta, sem dizer que a loja cancelou e sem devolver um Pix que não existiu", () => {
+    const html = screen(at, 600, { more, snap: { ...missed, pix } });
+    expect(html).toContain("Você não compareceu");
+    expect(html).not.toMatch(/cancelou|cancelado|devolve/i);
+  });
+  it("pagou de verdade: a devolução continua à vista", () => {
+    expect(screen(at, 600, { more, snap: { ...missed, pix: { ...pix, paid: true } } })).toContain("a loja devolve o valor");
+  });
+  it("cancelamento comum: como sempre", () => {
+    const html = screen(at, 600, { more, snap: { ...off, cancelReason: "Pedido duplicado", pix } });
+    expect(html).toContain("A loja cancelou: Pedido duplicado");
+    expect(html).toContain("a loja devolve o valor");
+    // o próprio cliente cancelou: nunca é falta
+    expect(screen(at, 600, { more, snap: { ...missed, cancelledBy: "CUSTOMER" } })).toContain("Você cancelou este pedido.");
+  });
+});
+
 describe("atendimento marcado", () => {
   it("o cartão mostra o dia marcado, não uma previsão em minutos", () => {
     const more = { service: true, preferredSlot: "2026-12-21|09:00", slotMinutes: 60 };

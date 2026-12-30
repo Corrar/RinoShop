@@ -49,6 +49,8 @@ import { canUseVariants } from "@/lib/variants";
 import { lockPieces, setVariants } from "@/lib/variants-server";
 import { parseCourse, type Course } from "@/lib/course";
 import { liveEnrollments } from "@/lib/courses-server";
+import { parseMonthly, readMonthly, type Monthly } from "@/lib/monthly";
+import { MONTH_VISITS, visitsError } from "@/components/painel/charge/monthly";
 import { PRODUCT_DESCRIPTION_MAX } from "@/lib/multiline";
 
 
@@ -120,6 +122,17 @@ function readCourseField(v: FormDataEntryValue | null): { course: Course | null 
   return Object.keys(wrong).length ? { error: wrongFields(wrong) } : { course };
 }
 
+/** "Por mês" que veio da tela: vazio = não é; as durações e os preços vêm no campo de sempre */
+function readMonthField(v: FormDataEntryValue | null): { monthly: Monthly | null } | { error: ActionState } {
+  if (v === "") return { monthly: null };
+  const sent = readJson(v) as { visits?: unknown } | null;
+  const wrong = typeof sent?.visits === "number" ? visitsError(sent.visits) : null;
+  if (wrong) return { error: wrongFields({ [MONTH_VISITS]: [wrong] }) };
+  const monthly = parseMonthly(sent);
+  return monthly ? { monthly } : { error: MONTH_UNREAD };
+}
+const MONTH_UNREAD: ActionState = { ok: false, message: "Não deu para ler o preço por mês. Recarregue a página e tente de novo." };
+
 /** Recusa decidida com a loja travada: a mensagem vai para a tela */
 class Refused extends Error {}
 const enrolledText = (n: number, what: string) => `Este curso tem ${n === 1 ? "uma matrícula" : `${n} matrículas`} em andamento. Encerre em Pedidos antes de ${what}.`;
@@ -159,6 +172,14 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
   if (isCourse && before && before.course == null) {
     if (isReward(store, id)) return { ok: false, message: "Este produto é o prêmio do cartão fidelidade. Escolha outro prêmio antes de cobrar por mês." };
     if (await inOtherCombo(store.id, id)) return { ok: false, message: "Este produto faz parte de um combo. Tire ele do combo antes de cobrar por mês." };
+  }
+  const monthField = !isCourse && fd.has("monthly") ? readMonthField(fd.get("monthly")) : null;
+  if (monthField && "error" in monthField) return monthField.error;
+  const isMonthly = Boolean(monthField?.monthly);
+  if (isMonthly && before?.monthly == null) {
+    if (kind !== "service") return { ok: false, message: "Cobrar por mês é para loja que presta serviço. Ligue essa opção em Minha loja e tente de novo." };
+    if (before && isReward(store, id)) return { ok: false, message: "Este serviço é o prêmio do cartão fidelidade. Escolha outro prêmio antes de cobrar por mês." };
+    if (before && (await inOtherCombo(store.id, id))) return { ok: false, message: "Este serviço faz parte de um combo. Tire ele do combo antes de cobrar por mês." };
   }
   // curso não tem opções: o que a tela ainda mandar não vale
   const { options: sentOptions, share, any, error: optionsError } = await readOptions(isCourse ? null : withSentAxes(fd), store.id, before?.options);
@@ -205,6 +226,7 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
   }
   if (optionsError) return wrongOptions(optionsError);
   const options = charge?.options ?? sentOptions;
+  if (isMonthly && !(charge && readMonthly({ price: v.price, options, monthly: monthField!.monthly }))) return MONTH_UNREAD;
   // aba aberta antes de o item virar "por kg" ou "por sabor": salvar por ela apagaria os preços novos
   if (before && !charge && (parseMeasure(before.measure) || parseOptionGroups(before.options).some((g) => g.role)))
     return { ok: false, message: "Este item mudou de jeito de cobrar. Recarregue a página e tente de novo." };
@@ -257,7 +279,7 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
   // loja de roupa: quantidade por tamanho e cor
   const grid = readGrid(fd);
   // combo e horário de venda: só quando a tela mostrou os campos (aba antiga aberta não apaga nada)
-  const extra: { comboItems?: ComboItem[]; saleHours?: SaleWindow | typeof Prisma.DbNull; course?: Course | typeof Prisma.DbNull } = {};
+  const extra: { comboItems?: ComboItem[]; saleHours?: SaleWindow | typeof Prisma.DbNull; course?: Course | typeof Prisma.DbNull; monthly?: Monthly | typeof Prisma.DbNull } = {};
   if (fd.has("saleHoursShown")) {
     const when = checked(fd, "saleHoursOn") ? readJson(fd.get("saleHours")) : null;
     const message = saleHoursError(when);
@@ -283,6 +305,9 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     extra.comboItems = items;
   }
   if (courseField) extra.course = courseField.course ?? Prisma.DbNull;
+  // por mês só vale com as durações: tela sem o campo que mudou o jeito de cobrar também o tira
+  if (monthField) extra.monthly = monthField.monthly ?? Prisma.DbNull;
+  else if (before?.monthly != null && (isCourse || !readMonthly({ price: v.price, options, monthly: before.monthly }))) extra.monthly = Prisma.DbNull;
   Object.assign(data, extra, isCourse ? { measure: Prisma.DbNull, comboItems: [], saleHours: Prisma.DbNull, questions: [], durationMin: null, serves: null, requiresPrescription: false } : {});
 
   const canGrid = (current: { measure?: unknown; comboItems?: unknown } | null) =>
@@ -414,7 +439,7 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
   // voltou à venda (estoque novo ou "À venda" marcado): avisa quem pediu "Avise-me"
   if (id) alertBackInStockLater([id]);
   // conferente: "salvar assim mesmo" não avisa de novo; o que deixou dúvida é avaliado depois da resposta
-  if (saved && !isCourse) await afterItemSaved(store, saved, fd.get("itemCheck") === "keep");
+  if (saved && !isCourse && !isMonthly) await afterItemSaved(store, saved, fd.get("itemCheck") === "keep");
   // "colocando fotos": segue para o próximo produto sem foto, na ordem do cardápio
   if (id && fd.get("proximo") === "semfoto") {
     const list = await db.product.findMany({

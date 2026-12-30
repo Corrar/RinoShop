@@ -24,7 +24,7 @@ export function WhatsLink({ phone, text, children, onClick, label }: { phone: st
       rel="noopener noreferrer"
       aria-label={label}
       onClick={onClick}
-      className="hit-y relative inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-mint-soft px-3.5 text-[13px] font-semibold text-mint-deep transition-[filter,transform] hover:brightness-95 active:scale-[.98] [&_svg]:size-[15px]"
+      className="inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-mint-soft px-4 text-[13px] font-semibold text-mint-deep transition-[filter,transform] hover:brightness-95 active:scale-[.98] [&_svg]:size-[15px]"
     >
       <WhatsAppIcon /> {children}
     </a>
@@ -44,8 +44,8 @@ export function RowTime({ time, minutes, tone, done }: { time: string; minutes: 
   );
 }
 
-/** Um atendimento do dia: o toque abre o pedido; embaixo, o lembrete para quem não recebe aviso */
-export function ItemRow({ i, now, tz, tone, showPro }: { i: AgendaItem; now: Date; tz: StoreZone; tone: AgendaTone; showPro: boolean }) {
+/** Um atendimento do dia: o toque abre o pedido, ou a folha dele com `onOpen` (loja com fichas); embaixo, o lembrete para quem não recebe aviso */
+export function ItemRow({ i, now, tz, tone, showPro, onOpen }: { i: AgendaItem; now: Date; tz: StoreZone; tone: AgendaTone; showPro: boolean; onOpen?: () => void }) {
   const state = itemState(i, now, tz);
   const remind = needsRemind(i, now, tz);
   const kind = i.kind === "trial" ? "Aula experimental" : i.kind === "lesson" ? "Aula" : null;
@@ -67,13 +67,17 @@ export function ItemRow({ i, now, tz, tone, showPro }: { i: AgendaItem; now: Dat
           </span>
         )}
       </span>
-      {i.orderId && <ChevronRight className="mt-0.5 size-4 shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5" aria-hidden />}
+      {(onOpen || i.orderId) && <ChevronRight className="mt-0.5 size-4 shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5" aria-hidden />}
     </>
   );
   const box = "flex items-start gap-2.5 px-4 pt-3.5 sm:px-5";
   return (
     <li className="group/item">
-      {i.orderId ? (
+      {onOpen ? (
+        <button type="button" onClick={onOpen} className={cn("group w-full text-left transition-colors hover:bg-hover active:bg-hover", box, remind ? "pb-2" : "pb-3.5")}>
+          {body}
+        </button>
+      ) : i.orderId ? (
         <Link href={orderPanelUrl(i.orderId)} className={cn("group transition-colors hover:bg-hover active:bg-hover", box, remind ? "pb-2" : "pb-3.5")}>
           {body}
         </Link>

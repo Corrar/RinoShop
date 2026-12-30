@@ -8,7 +8,7 @@ const answer = (o: HelpOptions, q: RegExp) => all(o).find((i) => q.test(i.q))?.a
 describe("página de ajuda: perguntas frequentes", () => {
   it("tem as seções de cliente e de lojista, sem pergunta repetida", () => {
     const titles = helpFaq(base).map((s) => s.title);
-    expect(titles).toEqual(["Pedidos", "Pagamento e entrega", "Cupons e cartão fidelidade", "Sua conta", "Para lojistas", "Para quem entrega"]);
+    expect(titles).toEqual(["Pedidos", "Pagamento e entrega", "Cupons e cartão fidelidade", "Sua conta", "Para lojistas", "Para quem atende pacientes", "Para quem entrega"]);
     const qs = all(base).map((i) => i.q);
     expect(new Set(qs).size).toBe(qs.length);
   });

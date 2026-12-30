@@ -226,6 +226,11 @@ describe("o que o app não faz", () => {
     expect(r.fill).toMatchObject({ title: "Segunda da pizza", days: [1] });
   });
 
+  it.each([["food", "Cardápio"], ["service", "Serviços"], ["fashion", "Peças"], ["retail", "Produtos"]] as const)("combo em loja %s: manda para %s, o nome que está no menu", (kind, area) => {
+    const r = fillDeal({ ...blank, ...FULL, cant: ["COMBO"] }, menu, TODAY, kind) as DealFillResult;
+    expect(askOf(r, "discount")).toContain(`Cadastre o combo em ${area} ou`);
+  });
+
   it("condição que o app não confere: preenche e avisa que vale para todos", () => {
     const r = run({ ...FULL, cant: ["PAYMENT", "PAYMENT", "inventado"] });
     expect(r.fill).toMatchObject({ type: "FIXED", value: "5,00" });

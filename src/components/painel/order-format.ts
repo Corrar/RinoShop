@@ -1,8 +1,12 @@
 import type { StoreZone } from "@/lib/store-zone";
+import { lineMinutes } from "@/lib/booking";
+import type { ChosenOption } from "@/lib/cart";
 import { localDayKey } from "@/lib/dates";
 import { isPayWay, payChangeText, type BoardPayChange } from "@/lib/door-payment-text";
 import { date } from "@/lib/format";
+import { orderedMonths } from "@/lib/monthly";
 import type { OrderPixView } from "@/lib/order-pix";
+import { durationText } from "@/lib/service-questions";
 
 /* Formatos compartilhados pelo quadro e pelo diálogo de pedidos */
 
@@ -20,6 +24,12 @@ export function ago(iso: string, now: number, tz: StoreZone) {
   return `${yesterday ? "ontem" : date(iso, { day: "2-digit", month: "2-digit", timeZone: tz })}, ${hhmm(iso, tz)}`;
 }
 export const hhmm = (iso: string | null, tz: StoreZone) => (iso ? date(iso, { hour: "2-digit", minute: "2-digit", timeZone: tz }) : "");
+
+/** O tempo do serviço no pedido. Por mês, "Duração" já são os meses: o tempo é de cada consulta. `one`: a palavra do ramo */
+export function itemTimeText(it: Parameters<typeof lineMinutes>[0] & { options: readonly ChosenOption[] }, one: string): string | null {
+  if (!it.durationMin) return null;
+  return `${orderedMonths(it) ? `Cada ${one}` : "Duração"}: ${durationText(lineMinutes(it)).replace("≈ ", "")}`;
+}
 
 /** Selo do Pix da loja no pedido (null = pedido sem Pix pelo app) */
 export function pixBadge(pix: OrderPixView | null): string | null {

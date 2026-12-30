@@ -1,6 +1,6 @@
 import "server-only";
-import { isDiscreetStore } from "@/lib/cart-reminder-rules";
 import { db } from "@/lib/db";
+import { discreetStore } from "@/lib/discreet-store";
 import { acceptingNow } from "@/lib/order-pause";
 import { acceptsQuotes } from "@/lib/quote";
 import { countNewQuotes } from "@/lib/quotes";
@@ -36,6 +36,9 @@ export type QuoteButtonOff = "health" | "onRequest" | "vehicles" | "products" | 
 
 type OfferStore = {
   id: string;
+  name: string;
+  trade: string | null;
+  categoryOther: string | null;
   offersServices: boolean;
   serviceKind: string | null;
   extraCategoryId: string | null;
@@ -58,13 +61,16 @@ export async function quoteButtonOff(store: OfferStore): Promise<QuoteButtonOff 
     categorySlug: store.category.slug,
     extraCategorySlug: extra?.slug ?? null,
     serviceKind: store.serviceKind,
+    trade: store.trade,
+    name: store.name,
+    categoryOther: store.categoryOther,
     catalogOnRequest: store.catalogOnRequest,
     sellsVehicles: store.sellsVehicles,
     priceTypes: items.map((p) => p.priceType),
     hasProducts: total > 0,
   };
   if (acceptsQuotes(s)) return acceptingNow(store) ? null : "paused";
-  if (isDiscreetStore(s)) return "health";
+  if (discreetStore({ ...store, extraCategory: extra })) return "health";
   if (s.catalogOnRequest) return "onRequest";
   if (!s.priceTypes.length) return s.sellsVehicles ? "vehicles" : "products";
   return s.kind === "service" ? "fixedPrices" : "products";

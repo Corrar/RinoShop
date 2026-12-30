@@ -42,6 +42,7 @@ export const getStoreMenu = cache(async (storeId: string) => {
       build: true,
       saleHours: true,
       course: true,
+      monthly: true,
       createdAt: true,
       sortOrder: true,
     },

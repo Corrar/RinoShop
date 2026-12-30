@@ -33,7 +33,7 @@ export function DoneView({ saved: { added, skipped }, plan, place, publicHref, t
           {added ? `${itemsText(added)} na loja` : many ? "Eles já estavam na loja" : "Ele já estava na loja"}
         </h1>
         <p className="max-w-[420px] text-pretty text-[15.5px] leading-snug text-fg-2 [overflow-wrap:anywhere]">
-          {added ? `${counted ? "Cada tamanho entrou com 1 unidade. Tem mais? Mude em Produtos. " : ""}Agora coloque as fotos, para o cliente ver como é.` : "Nada mudou nos itens que você já tem."}
+          {added ? `${counted ? "Cada tamanho entrou com 1 unidade. Tem mais? Mude em Peças. " : ""}Agora coloque as fotos, para o cliente ver como é.` : "Nada mudou nos itens que você já tem."}
         </p>
         {added > 0 && skipped.length > 0 && (
           <p className="max-w-[420px] text-pretty text-[14.5px] leading-snug text-fg-2 [overflow-wrap:anywhere]">

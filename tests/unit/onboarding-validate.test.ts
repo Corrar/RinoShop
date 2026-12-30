@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkAccount, checkBusiness, firstError, toggleCategory, ACCOUNT_FIELDS, BUSINESS_FIELDS } from "@/components/painel/onboarding-validate";
+import { checkAccount, checkBusiness, firstError, searchPick, toggleCategory, ACCOUNT_FIELDS, BUSINESS_FIELDS } from "@/components/painel/onboarding-validate";
 import { newPasswordSchema, WEAK_PASSWORD_MESSAGE } from "@/lib/password-strength";
 
 const emptyBiz = { storeName: "", categoryIds: [], otherOn: false, categoryOther: "", whatsapp: "", document: "", cityId: null, address: "", neighborhood: "" };
@@ -48,5 +48,39 @@ describe("cadastro de empresa: validação no navegador", () => {
     expect(toggleCategory(["a", "b"], "c", false)).toEqual(["a", "b"]);
     expect(toggleCategory(["a"], "c", true)).toEqual(["a"]);
     expect(toggleCategory(["a", "b"], "a", false)).toEqual(["b"]);
+  });
+});
+
+describe("pesquisa com um resultado só já vem marcada", () => {
+  const none = { ids: [] as string[], auto: null as string | null, off: null as string | null };
+  const at = (q: string, before: string, found: string | null, more: object = {}) => ({ q, before, found, loading: false, otherOn: false, ...more });
+  it("marca a única categoria achada, troca quando a pesquisa muda e desmarca quando deixa de ser uma só", () => {
+    const one = searchPick(none, at("barb", "bar", "beleza"));
+    expect(one).toMatchObject({ ids: ["beleza"], auto: "beleza" });
+    expect(searchPick(one, at("eletricista", "eletricist", "servicos"))).toMatchObject({ ids: ["servicos"], auto: "servicos" });
+    expect(searchPick(one, at("barbx", "barb", null))).toMatchObject({ ids: [], auto: null });
+  });
+  it("menos de três letras não marca; apagar não desmarca; limpar confirma", () => {
+    expect(searchPick(none, at("ba", "b", "beleza"))).toEqual(none);
+    const one = searchPick(none, at("barb", "bar", "beleza"));
+    expect(searchPick(one, at("ba", "barb", null))).toEqual(one);
+    const kept = searchPick(one, at("", "barb", null));
+    expect(kept).toMatchObject({ ids: ["beleza"], auto: null });
+    // a segunda categoria é a pessoa que toca
+    expect(searchPick(kept, at("moda", "mod", "moda"))).toEqual(kept);
+  });
+  it("não mexe no que a pessoa escolheu, nem em Outro, nem enquanto confere", () => {
+    const hers = { ...none, ids: ["moda"] };
+    expect(searchPick(hers, at("barbeiro", "barbeir", "beleza"))).toEqual(hers);
+    expect(searchPick(none, at("barbeiro", "barbeir", "beleza", { otherOn: true }))).toEqual(none);
+    const one = searchPick(none, at("barb", "bar", "beleza"));
+    expect(searchPick(one, at("barbxyz", "barbxy", null, { loading: true }))).toEqual(one);
+  });
+  it("desmarcada na mão não volta sozinha até a pesquisa ser limpa", () => {
+    const off = { ids: [], auto: null, off: "beleza" };
+    expect(searchPick(off, at("barbearia", "barbeari", "beleza"))).toEqual(off);
+    const cleared = searchPick(off, at("", "barbearia", null));
+    expect(cleared.off).toBeNull();
+    expect(searchPick(cleared, at("barbearia", "", "beleza")).ids).toEqual(["beleza"]);
   });
 });

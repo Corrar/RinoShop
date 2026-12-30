@@ -103,7 +103,7 @@ export function BookingEditor({
           {untimedServices.length > 0 && (
             <p className="rounded-[14px] bg-amber-soft px-3.5 py-2.5 text-[13px] leading-snug text-fg">
               Sem duração cadastrada: <b className="font-semibold text-ink">{untimedServices.join(", ")}</b>. Esses serviços não
-              ocupam a agenda e o cliente não marca horário para eles. Cadastre a duração em Produtos.
+              ocupam a agenda e o cliente não marca horário para eles. Cadastre a duração em Serviços.
             </p>
           )}
           {periodOrders > 0 && (

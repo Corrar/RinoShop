@@ -1,14 +1,14 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Boxes, FileText, GraduationCap, Minus, Plus, Scale, Tag, TrendingUp, X } from "lucide-react";
+import { Boxes, CalendarRange, FileText, GraduationCap, Minus, Plus, Scale, Tag, TrendingUp, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MoneyInput } from "../fields";
 import type { Way } from "./course";
 
 /* Peças do cadastro "Como você cobra?" */
 
-export const MODE_ICON: Record<Way, ReactNode> = { qty: <Boxes />, measure: <Scale />, fixed: <Tag />, from: <TrendingUp />, quote: <FileText />, course: <GraduationCap /> };
+export const MODE_ICON: Record<Way, ReactNode> = { qty: <Boxes />, measure: <Scale />, fixed: <Tag />, from: <TrendingUp />, quote: <FileText />, monthly: <CalendarRange />, course: <GraduationCap /> };
 
 export const Block = ({ children, className, label, id }: { children: ReactNode; className?: string; label?: string; id?: string }) => (
   <section id={id} aria-label={label} className={cn("grid scroll-mt-24 grid-cols-[minmax(0,1fr)] gap-3 rounded-[24px] bg-card p-4 shadow-float", className)}>

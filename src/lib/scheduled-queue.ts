@@ -25,7 +25,7 @@ const DAY_S = 86_400;
 /** a passada diária marca o que vence até a próxima (com folga: o horário do cron varia até uma hora) */
 export const SWEEP_S = 27 * 3600;
 
-/** `orderId` é o pedido, ou "aula:<id>" e "turma:<id>" nos avisos da escola (lib/lesson-pilot.ts): um assunto só na fila */
+/** `orderId` é o pedido, ou "aula:<id>" e "turma:<id>" nos avisos da escola (lib/lesson-pilot.ts) e "horario:<id>" nas consultas do pacote (lib/pack-reminder.ts): um assunto só na fila */
 export type ReminderMessage = { orderId: string; sig: string };
 
 /** Assinatura da mensagem: só o próprio site consegue montar um lembrete que a rota da fila aceita */

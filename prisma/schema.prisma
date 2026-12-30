@@ -145,6 +145,13 @@ model Store {
   sellsVehicles          Boolean     @default(false)
   /// ramo do serviço: beauty | pet | auto | install | health | project | photo | other (null = não escolhido; vale o da categoria)
   serviceKind            String?
+  /// profissão dentro do ramo ("nutri", "psico"…): decide as ferramentas do painel (lib/trade-kits.ts). null = não disse
+  trade                  String?
+  /// nome e registro no conselho ("CRN-3 12345") que saem no relatório do paciente
+  proName                String?
+  councilId              String?
+  /// quando a loja aceitou guardar fichas de pacientes; sem isso a área não abre
+  clientsTermsAt         DateTime?
   /// vagas por dia da semana e período: { "6": { "MORNING": 2 } }. {} = sem agenda (qualquer dia e período)
   serviceAgenda          Json        @default("{}")
   /// horário marcado: { mode: "PERIOD" | "TIME", step: 15|30|60, pros: [{ id, name, days }] }.
@@ -273,6 +280,12 @@ model Store {
   enrollments          Enrollment[]
   courseLessons        CourseLesson[]
 
+  clients StoreClient[]
+  visits  StoreVisit[]
+  plans   ClientPlan[]
+
+  clientIntakes ClientIntake[]
+
   @@index([categoryId])
   @@index([extraCategoryId])
   @@index([loyaltyRewardProductId])
@@ -378,6 +391,9 @@ model Product {
   /// curso com mensalidade (`price` = valor por mês): { format: "CLASS"|"FLEX", enrollFee, material, months, trial, lessonMin, lessonsMonth }
   /// (lib/course.ts). Não vai para a sacola: o cliente pede matrícula ou aula experimental
   course               Json?
+  /// serviço cobrado por mês, preço fechado do período { visits } (consultas por mês; null = sem número). null = item comum.
+  /// As durações (1, 3, 6 e 12 meses) são o grupo de quantidade em `options` (lib/monthly.ts)
+  monthly              Json?
   /// serviço: até 3 perguntas ao cliente [{ id, label, kind: text|yesno|choice, required, choices? }]
   questions            Json     @default("[]")
   featured             Boolean  @default(false)
@@ -404,7 +420,7 @@ model Product {
   /// lojas que usam este produto como prêmio do cartão fidelidade
   loyaltyRewardOf Store[]     @relation("LoyaltyRewardProduct")
 
-  portfolioItems PortfolioItem[] @relation("PortfolioProduct")
+  portfolioItems PortfolioItem[]  @relation("PortfolioProduct")
   /// "Avise-me quando voltar": aparelhos esperando o produto voltar à venda
   stockAlerts    StockAlert[]
   /// o que o conferente achou deste item
@@ -1044,6 +1060,10 @@ model Order {
   ride    CourierRide?
   routes  OrderRoute[]
 
+  /// ficha de paciente a que a loja ligou este pedido; some quando a pessoa apaga a conta
+  clientId String?
+  client   StoreClient? @relation(fields: [clientId], references: [id], onDelete: SetNull)
+
   @@unique([storeId, number])
   @@index([courierId, status])
   @@index([couponId, customerPhone])
@@ -1051,6 +1071,7 @@ model Order {
   @@index([userId, createdAt])
   @@index([storeId, createdAt])
   @@index([storeId, channel, status])
+  @@index([clientId])
 }
 
 /// Código que o cliente diz a quem entrega, e como a entrega foi confirmada (lib/handoff.ts).
@@ -2242,4 +2263,139 @@ model ItemCheck {
   undo      Json?
   checkedAt DateTime @default(now())
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+/// Paciente da loja. Só o dono vê. Nome e telefone como no pedido; todo o resto vai cifrado em `data` (lib/clients/)
+model StoreClient {
+  /// criado no código: entra na conferência da cifra
+  id         String    @id
+  storeId    String
+  name       String
+  /// só os números; pode repetir (mãe e filho)
+  phone      String    @default("")
+  data       String
+  /// "AAAA-MM-DD"
+  returnOn   String?
+  lastSeenOn String?
+  /// "AAAA-MM-DD": último dia em que foi chamado para voltar
+  calledOn   String?
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  store   Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  orders  Order[]
+  visits  StoreVisit[]
+  records ClientRecord[]
+  reports ClientReport[]
+  intakes ClientIntake[]
+  plans   ClientPlan[]
+
+  @@index([storeId, archivedAt, name])
+  @@index([storeId, returnOn])
+}
+
+/// Link para o próprio paciente preencher a ficha. Respostas cifradas; o endereço secreto só como resumo (hash)
+model ClientIntake {
+  /// criado no código: entra na conferência da cifra
+  id        String    @id
+  storeId   String
+  clientId  String
+  /// null = cancelado ou já usado
+  tokenHash String?
+  expiresAt DateTime
+  data      String?
+  doneAt    DateTime?
+  /// a profissional já viu as respostas
+  seenAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  store  Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  client StoreClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId, createdAt])
+  @@index([storeId, doneAt])
+}
+
+/// Avaliação ou plano de um paciente, cifrado
+model ClientRecord {
+  id        String   @id
+  storeId   String
+  clientId  String
+  /// NUTRI (avaliação) | PLAN (plano alimentar)
+  kind      String
+  day       String
+  data      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  client StoreClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  /// começa pela ficha: apagar fichas em cascata procura por ela
+  @@index([clientId, kind, day])
+}
+
+/// Consulta que a própria loja marcou para um paciente (a que vem do app continua sendo Order)
+model StoreVisit {
+  id               String   @id @default(cuid())
+  storeId          String
+  clientId         String
+  /// "AAAA-MM-DD|HH:MM"
+  slot             String
+  minutes          Int
+  professionalId   String?
+  professionalName String?
+  /// FIRST | RETURN
+  kind             String   @default("RETURN")
+  /// BOOKED | DONE | MISSED | CANCELLED
+  status           String   @default("BOOKED")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  store  Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  client StoreClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, slot])
+  @@index([clientId])
+}
+
+/// Acompanhamento por mês que a pessoa fechou: nasce do pedido aceito ou é criado na ficha (lib/clients/plan.ts)
+model ClientPlan {
+  id        String    @id @default(cuid())
+  storeId   String
+  clientId  String
+  /// o pedido de onde ele nasceu; null = criado à mão; "saiu:…" e "resto:…" são marcas (src/lib/clients/plan-mark.ts)
+  orderId   String?   @unique
+  name      String
+  months    Int
+  /// consultas do período inteiro; null = sem número combinado
+  visits    Int?
+  /// "AAAA-MM-DD", os dois dias contam
+  startsOn  String
+  endsOn    String
+  /// encerrado antes do fim; null = valendo até `endsOn`
+  endedAt   DateTime?
+  createdAt DateTime  @default(now())
+
+  store  Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  client StoreClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, endsOn])
+  @@index([clientId])
+}
+
+/// Relatório enviado ao paciente: cópia congelada e cifrada. O link guarda só o código dele
+model ClientReport {
+  id        String    @id
+  storeId   String
+  clientId  String
+  data      String
+  tokenHash String?   @unique
+  expiresAt DateTime?
+  openedAt  DateTime?
+  createdAt DateTime  @default(now())
+
+  client StoreClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId, createdAt])
 }

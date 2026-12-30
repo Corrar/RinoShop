@@ -34,6 +34,14 @@ const dialog = (o: BoardOrder) =>
 const weigh = (o: BoardOrder) => renderToStaticMarkup(createElement(OrderWeighDialog, { o, onClose() {}, onConfirm: async () => ({ ok: true as const }) }));
 const ticket = (o: BoardOrder) => renderToStaticMarkup(createElement(OrderTicket, { o, slug: "loja", at: "2026-12-20T13:00:00.000Z", storeName: "Loja", service: false }));
 
+describe("botão do Google Agenda", () => {
+  const link = (over: object) => decodeURIComponent(dialog(order({ preferredSlot: "2026-12-21|09:00", slotMinutes: 60, items: [{ productId: "c", name: "Consulta", qty: 1, unitPrice: 9000, note: "tenho diabetes", options: [], answers: [{ q: "Remédio?", a: "insulina" }] }], ...over })).match(/https:\/\/calendar\.google\.com[^"]+/)![0]);
+  it("loja de saúde: sem respostas, observação nem WhatsApp do cliente; nas outras, como sempre", () => {
+    expect(link({ discreet: true })).not.toMatch(/diabetes|insulina|WhatsApp/);
+    for (const part of ["diabetes", "insulina", "WhatsApp"]) expect(link({ discreet: false })).toContain(part);
+  });
+});
+
 describe("troco", () => {
   const short = { payment: "CASH", changeFor: 21000, total: 21850 };
   it("o que deixou de cobrir o total não vira 'sem troco'", () => {

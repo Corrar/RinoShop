@@ -6,7 +6,7 @@ import { DayHead, Timeline } from "@/components/agenda/timeline";
 import type { AgendaTone } from "@/lib/agenda-colors";
 import { weekDays } from "@/lib/agenda-views";
 import { addDays, dayTitle, rangeTitle } from "@/lib/calendar-grid";
-import { chipTime, isOver, myEvents, myHours, type MyAgendaItem } from "@/lib/my-agenda";
+import { chipTime, isOver, itemKey, myEvents, myHours, type MyAgendaItem } from "@/lib/my-agenda";
 import { minutesNow, slotDay } from "@/lib/preferred-slot";
 import type { StoreZone } from "@/lib/store-zone";
 import { cn } from "@/lib/utils";
@@ -44,7 +44,7 @@ export function MonthBoard({ byDay, tones, now, ...grid }: Shared & Omit<MonthGr
                 const over = isOver(i, now);
                 return (
                   <span
-                    key={i.orderId}
+                    key={itemKey(i)}
                     data-agenda={tones[i.store.id]}
                     className={cn(
                       "block w-full truncate rounded-[5px] text-center text-[11px] font-semibold leading-[16px] tabular-nums lg:px-1 lg:text-left",
@@ -104,7 +104,7 @@ export function WeekBoard({ byDay, tones, now, tz, wide, at, onAt, today, min, m
               <span className="grid min-w-0 grid-cols-[minmax(0,1fr)] justify-items-center gap-[2px] px-[3px] pb-1">
                 <DayHead day={d} today={today} />
                 {loose.map((i) => (
-                  <span key={i.orderId} data-agenda={tones[i.store.id]} className={cn("w-full truncate rounded-[5px] px-1 text-center text-[11px] font-semibold leading-[16px]", isOver(i, now) ? "bg-sunken text-fg-2" : "bg-(--ag-soft) text-(--ag-ink)")}>
+                  <span key={itemKey(i)} data-agenda={tones[i.store.id]} className={cn("w-full truncate rounded-[5px] px-1 text-center text-[11px] font-semibold leading-[16px]", isOver(i, now) ? "bg-sunken text-fg-2" : "bg-(--ag-soft) text-(--ag-ink)")}>
                     {chipTime(i)}
                   </span>
                 ))}

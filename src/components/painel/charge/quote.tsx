@@ -18,10 +18,10 @@ const text = (label: string): Omit<ServiceQuestion, "id"> => ({ label, kind: "te
 const same = (a: string, b: string) => a.trim().toLocaleLowerCase("pt-BR") === b.trim().toLocaleLowerCase("pt-BR");
 
 /** "O que você precisa saber do cliente?": toque para pôr ou tirar */
-export function QuoteQuestions({ value, seed, onChange, trade, name = "" }: { value: ServiceQuestion[]; /** nome do item: "Fatias de bolo" não tem tema, "Mesa de festa" tem */ name?: string; /** muda quando o rascunho troca a lista: o editor completo abre com ela */ seed: number; onChange: (v: ServiceQuestion[]) => void; trade: ChargeTrade }) {
-  const presets = quotePresets(trade, name);
+export function QuoteQuestions({ value, seed, onChange, trade, name = "", own, known = [] }: { /** as prontas da profissão, no lugar das do ramo */ own?: Omit<ServiceQuestion, "id">[]; /** outras prontas que a profissão conhece */ known?: readonly Omit<ServiceQuestion, "id">[]; value: ServiceQuestion[]; /** nome do item: "Fatias de bolo" não tem tema, "Mesa de festa" tem */ name?: string; /** muda quando o rascunho troca a lista: o editor completo abre com ela */ seed: number; onChange: (v: ServiceQuestion[]) => void; trade: ChargeTrade }) {
+  const presets = own ?? quotePresets(trade, name);
   // pronta de outro nome ("Quantas pessoas?") continua pronta se a loja a deixou na lista
-  const ready = [...presets, ...quotePresets(trade), ...quotePresets(trade, "festa")];
+  const ready = [...presets, ...known, ...quotePresets(trade), ...quotePresets(trade, "festa")];
   // tirada com um toque, a pergunta escrita pela loja continua na lista para voltar
   const [off, setOff] = useState<ServiceQuestion[]>([]);
   const [full, setFull] = useState(false);

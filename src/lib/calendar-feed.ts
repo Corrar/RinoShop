@@ -26,6 +26,8 @@ export type CalendarOrder = {
   professionalName?: string | null;
   /** fuso da cidade da loja */
   tz?: StoreZone;
+  /** loja de saúde: respostas, observação e WhatsApp do cliente ficam só no painel */
+  discreet?: boolean;
 };
 
 /** Período → horas na cidade da loja (início, fim). "ANY" é dia inteiro. */
@@ -115,12 +117,13 @@ export function eventDescription(o: Omit<CalendarOrder, "updatedAt">, panelUrl: 
     const names = (options: typeof general) => options.map((x) => oneLine(x.name)).join(", ");
     lines.push(`${it.qty}x ${oneLine(it.name)}${general.length ? ` (${names(general)})` : ""}`);
     for (const u of units) lines.push(`  ${unitTitle(oneLine(u.name), it.qty)}: ${names(u.options) || NO_CHOICE}`);
+    if (o.discreet) continue;
     for (const a of it.answers ?? []) lines.push(`  ${oneLine(answerText(a))}`);
     if (it.note) lines.push(`  Obs.: ${oneLine(it.note)}`);
   }
   lines.push("");
   lines.push(`Cliente: ${oneLine(o.customerName)}`);
-  if (o.customerPhone) lines.push(`WhatsApp: ${phone(o.customerPhone)}`);
+  if (o.customerPhone && !o.discreet) lines.push(`WhatsApp: ${phone(o.customerPhone)}`);
   if (o.mode === "DELIVERY" && o.address) lines.push(`Endereço: ${oneLine(o.address)}`);
   if (o.professionalName) lines.push(`Profissional: ${oneLine(o.professionalName)}`);
   lines.push("");

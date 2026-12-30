@@ -57,7 +57,7 @@ describe("escrito como no celular", () => {
     ["sorveteria", "food", "tenho uma sorveteria, casquinha 1 bola 6 reais, milk shake 15 e pote 2 litros 35", ["Casquinha 1 bola: fixed 6,00", "Milk shake: fixed 15,00", "Pote 2 litros: fixed 35,00"]],
     ["tamanhos do maior para o menor", "food", "pizza 8 fatias G 60 M 50 P 35 sabor calabresa, frango e 4 queijos", ["Pizza G: fixed 60,00 [Calabresa, Frango, 4 queijos]", "Pizza M: fixed 50,00 [Calabresa, Frango, 4 queijos]", "Pizza P: fixed 35,00 [Calabresa, Frango, 4 queijos]"]],
     ["pet shop colado no item", "retail", "pet shop racao 15kg 140, coleira 18", ["Ração 15kg: fixed 140,00", "Coleira: fixed 18,00"]],
-    ["profissão colada no item", "health", "nutricionista consulta 200 retorno 100 plano trimestral 500", ["Consulta: fixed 200,00?", "Retorno: fixed 100,00?", "Plano trimestral: fixed 500,00"]],
+    ["profissão colada no item", "health", "nutricionista consulta 200 retorno 100 plano trimestral 500", ["Consulta: fixed 200,00?", "Retorno: fixed 100,00", "Acompanhamento: qty 3=500,00"]],
     ["pedido mínimo não é item", "sweets", "sou confeiteira a 5 anos faço bolo decorado 80 o kilo e docinho 1,50 cada minimo 50", ["Bolo decorado: measure kg 80,00", "Docinho: fixed 1,50"]],
     ["costura", "other", "costuro roupa, conserto ziper 20, barra 15", ["Costura de roupa: from", "Conserto de ziper: fixed 20,00", "Barra: fixed 15,00"]],
     ["sinal solto não entra no nome", "sweets", "# ~ vendo pudim_ 9 reais #", ["Pudim: fixed 9,00"]],
@@ -216,11 +216,15 @@ describe("sem entender, pergunta em vez de chutar", () => {
 
 describe("aula com valor por mês", () => {
   const plan = (story: string, over: Partial<GuideStore> = {}) => localPlan({ story, turns: [] }, { trade: "other", category: "Serviços", service: true, health: false, sellsVehicles: false, existing: [], existingIds: [], sections: [], ...over });
-  it.each(["Dou aula de violão, 150 por mês, uma vez por semana", "Dou aulas de inglês, 200 reais por mês", "aula de reforço 120 mensal 2x por semana", "Sou personal, 250 por mês 3 vezes na semana", "Aula de dança R$ 90/mês"])("%s vira curso, e não item comum", (story) => {
+  it.each(["Dou aula de violão, 150 por mês, uma vez por semana", "Dou aulas de inglês, 200 reais por mês", "aula de reforço 120 mensal 2x por semana", "Aula de dança R$ 90/mês"])("%s vira curso, e não item comum", (story) => {
     const p = plan(story);
     expect(p.lead).toBe("course");
     expect(p.items).toEqual([]);
     expect(p.steps.map((x) => x.id)).toContain("course");
+  });
+  it("personal vende o treino por mês, com a frequência escrita", () => {
+    const [i, ...rest] = plan("Sou personal, 250 por mês 3 vezes na semana").items;
+    expect([i.name, i.description, i.fix.packs, i.monthly, rest]).toEqual(["Treino do mês", "3 vezes por semana.", [{ units: 1, name: "1 mês", price: 25000 }], { visits: null }, []]);
   });
   it("a frequência nunca vira item nem entra no nome", () => {
     expect(plan("Faço bolo no pote uma vez por semana, 12 reais", { trade: "sweets", service: false }).items.map((i) => i.name)).toEqual(["Bolo no pote"]);

@@ -6,6 +6,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { discreetSelect, discreetStore } from "./discreet-store";
 import { payChangeOf, type BoardPayChange } from "./door-payment-text";
 import { boardHandoff, boardHandoffSelect, closeHandoff, openHandoff, type ConfirmedBy } from "./handoff";
 import type { BoardHandoff } from "./handoff-text";
@@ -30,6 +31,7 @@ import { neverOpens, openState, parseHours } from "@/lib/hours";
 import { canSchedule, isScheduled, isScheduleTime, slotInstant, takesEta } from "@/lib/scheduled-order";
 import { parseComboItems, saleRowSelect, saleView, type ComboPart, type SaleRow } from "@/lib/combo";
 import { onSaleAt, saleText } from "@/lib/sale-hours";
+import { parseMonthly } from "@/lib/monthly";
 import { orderTotalText } from "@/lib/price-type";
 import { loyaltyRules, type LoyaltyRules, type RewardProduct } from "@/lib/loyalty";
 import { BOOKING_DAYS_AHEAD, cleanSlot, isTimedSlot, parseSlot, slotDay, slotPassed } from "@/lib/preferred-slot";
@@ -49,6 +51,9 @@ import {
   type Booking,
 } from "@/lib/booking";
 import { busyBlocks } from "@/lib/booking-server";
+import { autoLinkLater, orderGoneLater } from "@/lib/clients/auto-link";
+import { dropWaiting } from "@/lib/clients/intake";
+import { packsOf } from "@/lib/clients/pack-visits";
 import { alertBackInStockLater } from "@/lib/stock-alert";
 import { sayAxes, soldNotice } from "@/lib/variant-bag";
 import { orderVariant, returnVariants, soldOutText, withVariants } from "@/lib/variant-order";
@@ -282,6 +287,7 @@ export async function priceOrder(input: OrderInput & { preferredSlot?: string | 
         windows: views.get(p.id)!.windows,
         section: p.section,
         variants: p.variants,
+        monthly: parseMonthly(p.monthly) ?? undefined,
       },
     ]),
   );
@@ -1142,6 +1148,8 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
   })).catch(async (e) => {
     throw e instanceof VariantError ? new OrderError(await soldOutText(taking, e.message)) : e;
   });
+  // nasceu confirmado: vale como o aceite da loja
+  if (created?.status === "ACCEPTED") autoLinkLater(created.id);
   // prêmio gasto: o cartão na Carteira do Google mostra um prêmio a menos
   if (created && data.loyaltyDiscount > 0 && userId) {
     const uid = userId;
@@ -1326,9 +1334,9 @@ async function dropOrderEvents(tx: Prisma.TransactionClient, storeId: string, cr
   }
 }
 
-const undoSelect = { id: true, storeId: true, userId: true, loyaltyDiscount: true, couponId: true, createdAt: true, items: true } as const;
+const undoSelect = { id: true, storeId: true, clientId: true, userId: true, loyaltyDiscount: true, couponId: true, createdAt: true, items: true } as const;
 type Undoable = Prisma.OrderGetPayload<{ select: typeof undoSelect }>;
-type Undone = { restocked: string[]; rewardBack: { storeId: string; userId: string } | null };
+type Undone = { restocked: string[]; rewardBack: { storeId: string; userId: string } | null; client: Parameters<typeof orderGoneLater>[0] | null };
 
 /** Desfaz o que o pedido gastou (cupom, prêmio do cartão, estoque, "Mais pedidos"), dentro da transação */
 async function undoOrder(tx: Prisma.TransactionClient, o: Undoable): Promise<Undone> {
@@ -1342,15 +1350,16 @@ async function undoOrder(tx: Prisma.TransactionClient, o: Undoable): Promise<Und
   // item de combo que voltou ao estoque também avisa quem estava esperando
   const inCombos = (Array.isArray(o.items) ? (o.items as { parts?: ComboPart[] }[]) : []).flatMap((i) => (i?.parts ?? []).map((p) => p.productId));
   const restocked = [...new Set([...ordered, ...inCombos])];
-  return { restocked, rewardBack: o.loyaltyDiscount > 0 && o.userId ? { storeId: o.storeId, userId: o.userId } : null };
+  return { restocked, rewardBack: o.loyaltyDiscount > 0 && o.userId ? { storeId: o.storeId, userId: o.userId } : null, client: o.clientId ? { id: o.id, storeId: o.storeId, clientId: o.clientId } : null };
 }
 
-/** Depois da transação: o prêmio que voltou aparece na Carteira; quem esperava o produto é avisado */
+/** Depois da transação: o prêmio que voltou aparece na Carteira; quem esperava o produto é avisado; o acompanhamento e a ficha vazia que nasceram do pedido saem */
 function afterUndo(undone: Undone | null) {
   if (!undone) return;
   const back = undone.rewardBack;
   if (back) inBackground(() => syncWalletCardOf(back.storeId, back.userId));
   alertBackInStockLater(undone.restocked);
+  if (undone.client) orderGoneLater(undone.client);
 }
 
 /**
@@ -1368,6 +1377,7 @@ export async function cancelOrderWhere(where: Prisma.OrderWhereInput, data: Pris
     await closeTrack(tx, { orderId: o.id });
     await closeOffer(tx, { orderId: o.id });
     await closeFail(tx, { orderId: o.id });
+    await dropWaiting(tx, [o.storeId], [o.id]);
     undone = await undoOrder(tx, o);
     return true;
   });
@@ -1388,9 +1398,18 @@ export async function deleteOrderByStore(storeId: string, orderId: string) {
     const o = await tx.order.findFirst({ where: { id: orderId, storeId }, select: { ...undoSelect, status: true, preferredSlot: true } });
     if (!o) return null;
     if (o.status !== "CANCELLED") undone = await undoOrder(tx, o);
+    // a falta cancela o pedido sem encerrar o acompanhamento: apagado, ele acaba também
+    else if (o.clientId) undone = { restocked: [], rewardBack: null, client: { id: o.id, storeId, clientId: o.clientId, keep: true } };
+    // o concluído já foi atendido e pago: o acompanhamento segue sem o pedido, com as consultas que faltam
+    if (o.status === "COMPLETED") {
+      const born = { storeId, orderId: o.id };
+      if (parseSlot(o.preferredSlot)) await tx.clientPlan.updateMany({ where: { ...born, visits: { gt: 1 } }, data: { visits: { decrement: 1 } } });
+      await tx.clientPlan.updateMany({ where: born, data: { orderId: null } });
+    }
     // o status não mudou no meio do caminho (senão desfaria duas vezes)
     const res = await tx.order.deleteMany({ where: { id: o.id, storeId, status: o.status } });
     if (!res.count) throw new OrderError("O pedido acabou de mudar. Tente apagar de novo.");
+    await dropWaiting(tx, [storeId], [o.id]);
     return { id: o.id, storeId: o.storeId, preferredSlot: o.preferredSlot };
   });
   if (deleted) afterUndo(undone);
@@ -1407,6 +1426,8 @@ export function tokenMatches(expectedHash: string | null, given: string | null |
 
 const trackingSelect = {
   id: true,
+  storeId: true,
+  clientId: true,
   userId: true,
   tokenHash: true,
   number: true,
@@ -1466,9 +1487,9 @@ export async function getTrackedOrder(id: string, token: string | null | undefin
   if (!o || o.channel !== "APP") return null;
   const allowed = (viewerId && o.userId === viewerId) || tokenMatches(o.tokenHash, token);
   if (!allowed) return null;
-  const { tokenHash: _t, userId: _u, pixKey: _k, pixClaimedAt: _c, paidAt: _p, slotMoves: _m, courierId: _w, payFrom: _f, payChangedAt: _a, ...rest } = o;
+  const { tokenHash: _t, userId: _u, pixKey: _k, pixClaimedAt: _c, paidAt: _p, slotMoves: _m, courierId: _w, payFrom: _f, payChangedAt: _a, storeId: _s, clientId: _l, ...rest } = o;
   const { booking: _b, ...store } = o.store;
-  void [_t, _u, _k, _c, _p, _m, _b, _w, _f, _a];
+  void [_t, _u, _k, _c, _p, _m, _b, _w, _f, _a, _s, _l];
   const tz = storeZone(o.store.state);
   // quem está vendo pode avaliar a loja por este pedido: ele é sem conta (liga à conta ao confirmar) ou é seu
   const claimable = o.userId === null || (!!viewerId && o.userId === viewerId);
@@ -1477,7 +1498,9 @@ export async function getTrackedOrder(id: string, token: string | null | undefin
   const pix = orderPixView({ ...o, items });
   // até quando quem pediu troca ou cancela o horário sozinho (null = só falando com a loja)
   const change: SlotChange | null = slotChange({ ...o, tz }, bookingOf(o.store));
-  return { ...rest, store, tz, claimable, items, pix, change, payChange: payChangeOf(o), track: orderTrackView(o), fail: customerFail(o) };
+  // as consultas que a loja marcou pelo pacote: só para quem pediu (a chave de um pedido que já é de uma conta não basta)
+  const pack = claimable ? ((await packsOf([o])).get(o.id) ?? null) : null;
+  return { ...rest, store, tz, claimable, items, pix, change, pack, payChange: payChangeOf(o), track: orderTrackView(o), fail: customerFail(o) };
 }
 /** Só a posição da entrega, com a mesma permissão de getTrackedOrder. null = sem acesso. `viewer` só é lido se o link não bastar */
 export async function readOrderTrack(id: string, token: string | null, viewer: () => Promise<string | null>) {
@@ -1558,6 +1581,8 @@ export function trackingSnapshot(o: TrackedOrder) {
     track: o.track,
     /** quem entrega não conseguiu, ou o pedido voltou para a loja (null = nada a mostrar) */
     fail: o.fail,
+    /** as consultas do pacote deste pedido (null = não tem). Mudam sem mexer no updatedAt */
+    pack: o.pack,
     /** fuso da cidade da loja: as horas do pedido são no relógio dela */
     tz: o.tz,
     updatedAt: o.updatedAt.toISOString(),
@@ -1640,6 +1665,7 @@ export async function advanceOrder(
       await closeFail(tx, { orderId });
     }
   });
+  if (to === "ACCEPTED") autoLinkLater(orderId);
   // pedido entregue: selo no cartão fidelidade do cliente (erro aqui não desfaz a conclusão)
   if (to === "COMPLETED") {
     const r = await awardStamp(orderId).catch((e) => {
@@ -1921,7 +1947,7 @@ const boardSelect = {
   storeId: true,
   whatsappTo: true,
   idemKey: true,
-  store: { select: { state: true } },
+  store: { select: { state: true, ...discreetSelect } },
 } satisfies Prisma.OrderSelect;
 
 export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelect }>, "items" | "storeId" | "whatsappTo" | "idemKey" | "userId" | "couponId" | "giftTitle" | "pixKey" | "slotMoves" | "store" | "courier" | "handoff" | "track" | "offer" | "fail" | "payFrom" | "payChangedById" | `${string}At`> & {
@@ -1937,6 +1963,8 @@ export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelec
   fail: BoardFail | null;
   /** fuso da cidade da loja */
   tz: StoreZone;
+  /** loja de saúde: o botão do Google Agenda não leva respostas, observação nem WhatsApp do cliente */
+  discreet: boolean;
   items: OrderItem[];
   /** o desconto combinado nos itens, para a tela "Quanto pesou?" mostrar o total certo (null = nenhum) */
   off: AgreedOff | null;
@@ -2030,6 +2058,7 @@ function toBoard(o: BoardRow, gifts: Map<string, string>, reach: OrderReach, nam
     offer: boardOffer({ ...o, offer }, (id) => names.get(id)),
     fail: boardFail({ ...o, fail }),
     tz: storeZone(store.state),
+    discreet: discreetStore(store),
     items: lines,
     off: savedOff(items),
     pix: pix && { ...pix, payload: null },

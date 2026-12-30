@@ -4,16 +4,18 @@ import { BLOCK_DAYS_AHEAD, BLOCK_NOTE_MAX, type AgendaBlock, type BoardDay } fro
 import { fixedBlocks, teacherPros } from "./agenda-fixed";
 import { busyPros, DEFAULT_SLOT_MINUTES, openIntervals, parseBooking, toMinutes, type Busy, type Professional } from "./booking";
 import { addDays, diffDays, weekdayOf, windowOf } from "./calendar-grid";
+import { isPlanKind, planOfKind } from "./clients/plan-mark";
 import { cartItemsText } from "./cart-reminder-rules";
 import { CLASS_FORMAT } from "./class-format";
 import { db } from "./db";
+import { discreetSelect, discreetStore } from "./discreet-store";
 import { emailEnabled } from "./email";
 import { helloName } from "./first-name";
 import { readOrderItems } from "./orders";
 import { orderSlotText, parseSlot, slotDay, slotDays, slotPassed } from "./preferred-slot";
 import { storeZone, type StoreZone } from "./store-zone";
 
-/** A Agenda do painel: o dia com atendimentos, aulas e bloqueios. Tudo pela loja de quem está logado (storeId). */
+/** A Agenda do painel: o dia com atendimentos, consultas, aulas e bloqueios. Tudo pela loja de quem está logado (storeId). */
 
 export class AgendaError extends Error {}
 
@@ -29,12 +31,15 @@ export type BlockInput = { day: string; endDay: string; start: number; end: numb
 export type AgendaBlockRow = BlockInput & { id: string };
 
 export type AgendaItem = {
-  kind: "order" | "trial" | "lesson";
+  /** visit: consulta que a loja marcou para uma ficha */
+  kind: "order" | "trial" | "lesson" | "visit";
   id: string;
   /** só no atendimento: abre o pedido no painel */
   orderId: string | null;
   /** aula experimental ou do pacote: a matrícula dela */
   enrollmentId: string | null;
+  /** a ficha da pessoa, quando a loja tem fichas */
+  clientId: string | null;
   number: number | null;
   day: string;
   time: string;
@@ -56,7 +61,13 @@ export type AgendaItem = {
 };
 
 type Client = Prisma.TransactionClient | typeof db;
-type Ctx = { storeId: string; name: string; tz: StoreZone; pros: Professional[]; now: Date };
+type Ctx = { storeId: string; name: string; tz: StoreZone; pros: Professional[]; now: Date; /** saúde: a mensagem não diz o serviço */ discreet: boolean };
+
+/** O nome do pacote da consulta: o que a marcou; sem saber qual foi, o que vale no dia ou o mais novo */
+function planName(kind: string, plans: { id: string; name: string; startsOn: string; endsOn: string; endedAt: Date | null }[], day: string): string {
+  const on = plans.filter((p) => p.startsOn <= day && day <= p.endsOn);
+  return (plans.find((p) => p.id === planOfKind(kind)) ?? on.find((p) => !p.endedAt) ?? on[0] ?? plans[0])?.name ?? "Consulta";
+}
 
 /** Tudo que está marcado entre dois dias, em ordem de hora (cancelado não entra) */
 async function itemsBetween(tx: Client, c: Ctx, day: string, endDay: string): Promise<AgendaItem[]> {
@@ -67,6 +78,7 @@ async function itemsBetween(tx: Client, c: Ctx, day: string, endDay: string): Pr
     where: { storeId: c.storeId, status: { not: "CANCELLED" }, preferredSlot: slot },
     select: {
       id: true,
+      clientId: true,
       number: true,
       status: true,
       items: true,
@@ -87,14 +99,18 @@ async function itemsBetween(tx: Client, c: Ctx, day: string, endDay: string): Pr
     where: { storeId: c.storeId, status: { not: "CANCELLED" }, slot },
     select: { id: true, status: true, slot: true, minutes: true, classId: true, professionalId: true, professionalName: true, enrollment: { select: { id: true, kind: true, status: true, courseName: true, studentName: true, customerPhone: true, class: { select: { teacher: true } } } } },
   });
+  const visits = await tx.storeVisit.findMany({
+    where: { storeId: c.storeId, status: { not: "CANCELLED" }, slot },
+    select: { id: true, clientId: true, slot: true, minutes: true, kind: true, status: true, professionalId: true, professionalName: true, client: { select: { name: true, phone: true, plans: { orderBy: { createdAt: "desc" }, select: { id: true, name: true, startsOn: true, endsOn: true, endedAt: true } } } } },
+  });
 
   const out: AgendaItem[] = [];
   const add = (raw: string | null, minutes: number | null, i: Omit<AgendaItem, "day" | "time" | "minutes" | "remindText">) => {
     const s = parseSlot(raw);
     if (!s || s.time === undefined) return;
     const when = orderSlotText({ preferredSlot: raw, professionalName: i.proName, tz: c.tz }, c.now).replace(" · com ", ", com ");
-    const what = i.services ? ` (${i.services})` : "";
-    const remindText = `${helloName(i.name)} Aqui é ${c.name}. Passando para lembrar: ${i.kind === "order" ? "seu horário é" : "a aula é"} ${when}${what}. Até lá!`;
+    const what = i.services && !c.discreet ? ` (${i.services})` : "";
+    const remindText = `${helloName(i.name)} Aqui é ${c.name}. Passando para lembrar: ${i.kind === "order" ? "seu horário é" : i.kind === "visit" ? "sua consulta é" : "a aula é"} ${when}${what}. Até lá!`;
     out.push({ ...i, day: s.day, time: s.time, minutes: minutes && minutes > 0 ? minutes : DEFAULT_SLOT_MINUTES, remindText });
   };
   // tirar uma profissional e cadastrar de novo muda o id: o atendimento continua dela pelo nome
@@ -105,6 +121,7 @@ async function itemsBetween(tx: Client, c: Ctx, day: string, endDay: string): Pr
       id: o.id,
       orderId: o.id,
       enrollmentId: null,
+      clientId: o.clientId,
       number: o.number,
       name: o.customerName,
       phone: o.customerPhone,
@@ -122,6 +139,7 @@ async function itemsBetween(tx: Client, c: Ctx, day: string, endDay: string): Pr
       id: l.id,
       orderId: null,
       enrollmentId: e.id,
+      clientId: null,
       number: null,
       name: e.studentName,
       phone: e.customerPhone,
@@ -133,14 +151,30 @@ async function itemsBetween(tx: Client, c: Ctx, day: string, endDay: string): Pr
       canNotify: false,
     });
   }
+  for (const v of visits)
+    add(v.slot, v.minutes, {
+      kind: "visit",
+      id: v.id,
+      orderId: null,
+      enrollmentId: null,
+      clientId: v.clientId,
+      number: null,
+      name: v.client.name,
+      phone: v.client.phone,
+      services: v.kind === "FIRST" ? "Primeira consulta" : isPlanKind(v.kind) ? planName(v.kind, v.client.plans, v.slot.slice(0, 10)) : "Retorno",
+      ...who(v.professionalId, v.professionalName),
+      status: v.status,
+      reminded: false,
+      canNotify: false,
+    });
   return out.sort((a, b) => a.day.localeCompare(b.day) || a.time.localeCompare(b.time) || a.name.localeCompare(b.name));
 }
 
 export async function loadStore(tx: Client, storeId: string, now: Date) {
-  const s = await tx.store.findUnique({ where: { id: storeId }, select: { name: true, state: true, openingHours: true, booking: true } });
+  const s = await tx.store.findUnique({ where: { id: storeId }, select: { state: true, openingHours: true, booking: true, ...discreetSelect } });
   if (!s) throw new AgendaError("Loja não encontrada.");
   const booking = parseBooking(s.booking);
-  const ctx: Ctx = { storeId, name: s.name, tz: storeZone(s.state), pros: booking.pros, now };
+  const ctx: Ctx = { storeId, name: s.name, tz: storeZone(s.state), pros: booking.pros, now, discreet: discreetStore(s) };
   return { ctx, booking, openingHours: s.openingHours };
 }
 

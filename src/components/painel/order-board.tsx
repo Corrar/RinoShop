@@ -111,6 +111,7 @@ export function OrderBoard({
   renderedAt,
   storeCity = "Rinópolis - SP",
   service = false,
+  visitWord,
   openId = null,
   startTab,
   couriers = [],
@@ -154,6 +155,8 @@ export function OrderBoard({
   startTab?: "NEW" | "ACCEPTED" | "READY";
   /** loja de serviço: "No endereço" e "No local" no lugar de entrega e retirada */
   service?: boolean;
+  /** "consulta", "corte": cada vez do serviço por mês */
+  visitWord?: string;
 }) {
   const router = useRouter();
   const [orders, setOrders] = useState(initial);
@@ -886,7 +889,7 @@ export function OrderBoard({
       </p>
 
       {choosingPause && <PauseDialog onClose={closePause} onPick={(m) => applyAccepting(false, m)} />}
-      {sel && <OrderDialog o={sel} now={now} saving={saving === sel.id} picking={picking} stopping={stopping} onFail={answerFail} storeCity={storeCity} service={service} onClose={closeOrder} onAdvance={advance} onCancel={cancel} onPixPaid={markPix} onReweigh={(x) => setWeighing({ id: x.id, status: x.status })} onDelete={team ? undefined : remove} couriers={couriers} callCourier={callCourier} onCourier={pickCourier} onPacked={markPacked} slug={slug} storeName={storeName} logoUrl={logoUrl} cnpj={cnpj} printHref={team ? `/equipe/${team}/pedido/${sel.id}/imprimir` : `/painel/pedidos/${sel.id}/imprimir`} />}
+      {sel && <OrderDialog o={sel} now={now} saving={saving === sel.id} picking={picking} stopping={stopping} onFail={answerFail} storeCity={storeCity} service={service} visitWord={visitWord} onClose={closeOrder} onAdvance={advance} onCancel={cancel} onPixPaid={markPix} onReweigh={(x) => setWeighing({ id: x.id, status: x.status })} onDelete={team ? undefined : remove} couriers={couriers} callCourier={callCourier} onCourier={pickCourier} onPacked={markPacked} slug={slug} storeName={storeName} logoUrl={logoUrl} cnpj={cnpj} printHref={team ? `/equipe/${team}/pedido/${sel.id}/imprimir` : `/painel/pedidos/${sel.id}/imprimir`} />}
       {toWeigh && <OrderWeighDialog key={`${toWeigh.id}-${toWeigh.status}`} o={toWeigh} onClose={closeWeigh} onConfirm={(w, confirmed) => weigh(toWeigh, w, confirmed)} />}
       {inDoubt && (
         <AskWindow

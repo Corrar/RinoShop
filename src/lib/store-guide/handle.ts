@@ -1,5 +1,12 @@
 import { readBefore } from "./before";
-import { MAX_ANSWER, MAX_GUIDE_BODY, MAX_QUESTION, MAX_STORY, MAX_TURNS, MIN_STORY } from "./limits";
+import { orderExamples } from "./deeds/ready";
+import { readDeeds } from "./deeds/read";
+import { fitOrders, orderText } from "./deeds/talk";
+import type { DeedPlace } from "./deeds/types";
+import { MAX_ANSWER, MAX_GUIDE_BODY, MAX_QUESTION, MAX_STORY, MAX_TURNS, tooShort } from "./limits";
+import { hasKnown, withChanges } from "./known-item";
+import { cleanTalk, staysHere } from "./private";
+import { byRules } from "./trade";
 import type { GuideReply, GuideStore, GuideTalk, GuideTurn } from "./types";
 
 /** peças trocáveis da rota (nos testes, falsas) */
@@ -12,13 +19,16 @@ export type GuideDeps = {
   tries: (userId: string) => Promise<boolean>;
   /** o que se sabe da loja da sessão; null = sem loja */
   shop: (userId: string) => Promise<GuideStore | null>;
+  /** a loja como as ordens leem ("muda a consulta para 200"); null = sem loja */
+  deeds: (userId: string) => Promise<DeedPlace | null>;
   /** gasta uma chamada da IA; false = acima do limite */
   limit: (userId: string) => Promise<boolean>;
   /** devolve a chamada: a IA não respondeu */
   back: (userId: string) => Promise<void>;
-  ask: (talk: GuideTalk, store: GuideStore, signal?: AbortSignal) => Promise<unknown>;
+  /** `place` só vem quando o que ela escreveu pode ser ordem */
+  ask: (talk: GuideTalk, store: GuideStore, signal?: AbortSignal, place?: DeedPlace) => Promise<unknown>;
   /** confere a resposta da IA; null = não serve */
-  clean: (talk: GuideTalk, store: GuideStore, raw: unknown) => GuideReply | null;
+  clean: (talk: GuideTalk, store: GuideStore, raw: unknown, place?: DeedPlace) => GuideReply | null;
   /** a sugestão ou a resposta pelas regras, sem IA */
   local: (talk: GuideTalk, store: GuideStore) => GuideReply;
 };
@@ -38,7 +48,7 @@ const tidy = (s: string) =>
 export function readTalk(body: unknown): GuideTalk | string {
   const raw = (body ?? {}) as { story?: unknown; turns?: unknown; before?: unknown };
   const story = typeof raw.story === "string" ? tidy(raw.story) : "";
-  if (story.length < MIN_STORY || !/\p{L}{2}/u.test(story)) return "Conte um pouco mais sobre o que você vende ou faz.";
+  if (tooShort(story)) return "Conte um pouco mais sobre o que você vende ou faz.";
   if (story.length > MAX_STORY) return `Conte em até ${MAX_STORY} letras.`;
   const list = raw.turns ?? [];
   if (!Array.isArray(list)) return "Não entendi as respostas. Tente de novo.";
@@ -75,17 +85,31 @@ export async function handleGuide(user: { id: string; role: string } | null, req
   const store = await deps.shop(user.id);
   if (!store) return no(403, "Cadastre sua loja antes de usar o assistente.");
 
-  if (deps.enabled() && (await deps.limit(user.id))) {
+  // ordem sobre o que já está na loja: as regras leem na hora, sem gastar a IA
+  const text = orderText(talk);
+  const load = () => deps.deeds(user.id).catch((e) => (warn("loja das ordens", e), null));
+  const place = text === null ? null : await load();
+  const orders = place && text !== null ? fitOrders(readDeeds(text, place), talk, place) : null;
+  if (orders) return { status: 200, json: { orders, source: "rules" } };
+  /** item que a loja já tem: o preço escrito vira um toque */
+  const known = async (reply: GuideReply) => (hasKnown(reply) ? withChanges(reply, place ?? (await load())) : reply);
+  const more: [DeedPlace?] = place ? [place] : [];
+
+  // lista da profissão pedida num toque: as regras sabem responder igual, na hora e sem gastar a IA
+  // em loja de saúde, o que fala de uma pessoa, ou pode falar, não sai daqui: as regras respondem
+  const ours = byRules(talk, store) || Boolean(store.discreet && staysHere(talk, [store.category, ...store.existing, ...store.sections]));
+  if (deps.enabled() && !ours && (await deps.limit(user.id))) {
     let reply: GuideReply | null = null;
     try {
-      const raw = await deps.ask(talk, store, req.signal);
-      reply = raw == null ? null : deps.clean(talk, store, raw);
+      // telefone, e-mail, documento e endereço ficam aqui. Quem confere a resposta usa o texto inteiro
+      const raw = await deps.ask(cleanTalk(talk), store, req.signal, ...more);
+      reply = raw == null ? null : deps.clean(talk, store, raw, ...more);
     } catch (e) {
       warn("resposta da IA não serviu", e);
     }
-    if (reply) return { status: 200, json: reply };
+    if (reply) return { status: 200, json: await known(reply) };
     // quem cancelou no meio não recebe de volta: seria chamada de graça
     if (!req.signal?.aborted) await deps.back(user.id).catch((e) => warn("cota não voltou", e));
   }
-  return { status: 200, json: deps.local(talk, store) };
+  return { status: 200, json: await known(deps.local(talk, place ? { ...store, examples: orderExamples(place).map((e) => e.text) } : store)) };
 }

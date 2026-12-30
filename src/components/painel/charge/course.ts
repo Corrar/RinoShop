@@ -2,10 +2,13 @@ import { courseFees, courseMonthly } from "@/components/site/store/course-text";
 import { chargeName, chargeOptions, type ChargeMode, type ChargeOption, type ChargeTrade } from "@/lib/charge-mode";
 import { LESSON_MINUTES, MAX_LESSONS_MONTH, MAX_MONTHS, parseCourse, type Course } from "@/lib/course";
 import { MAX_MONEY_CENTS, centsToInput, parseMoney } from "@/lib/format";
+import { monthlyOption } from "@/lib/monthly";
 import { durationText } from "@/lib/service-questions";
+import { NO_MONTH_WAYS, type MonthWays } from "@/lib/trade-fill";
+import type { PackId } from "@/lib/trade-packs";
 import { typedMoneyError } from "@/lib/typed-money";
 import { PRICE, chargeWire, emptyCharge, isGoods, type ChargeWire } from "./form";
-import { HELP, type HelpAnswer, type HelpStep } from "./help";
+import { HELP, SERVICE_HELP, type HelpAnswer, type HelpStep } from "./help";
 
 /* ==========================================================================
    "Por mês (curso)" em "Como você cobra?". Curso não é um jeito de preço do
@@ -14,8 +17,8 @@ import { HELP, type HelpAnswer, type HelpStep } from "./help";
    para o curso e voltar não toca no que já foi digitado. Regras puras.
    ========================================================================== */
 
-/** O que a loja escolhe na tela: um jeito de cobrar ou o curso */
-export type Way = ChargeMode | "course";
+/** O que a loja escolhe na tela: um jeito de cobrar, o por mês (./monthly) ou o curso */
+export type Way = ChargeMode | "monthly" | "course";
 
 export type CourseForm = {
   /** é curso agora; desligado, o que foi digitado continua guardado */
@@ -131,17 +134,24 @@ export type WayOption = Omit<ChargeOption, "mode"> & { mode: Way };
 
 const COURSE_OPTION: WayOption = { mode: "course", name: "Por mês (curso)", examples: "Idiomas, música, dança, reforço", sample: courseMonthly(25_000) };
 
-export const wayName = (way: Way, trade: ChargeTrade) => (way === "course" ? COURSE_OPTION.name : chargeName(way, trade));
+export const wayName = (way: Way, trade: ChargeTrade) => (way === "course" ? COURSE_OPTION.name : way === "monthly" ? "Por mês" : chargeName(way, trade));
 
-/** Os jeitos do ramo; serviço ganha o curso. `keep`: o item já é curso, mesmo que a loja tenha mudado de ramo */
-export function wayOptions(trade: ChargeTrade, keep = false): WayOption[] {
+/** Os jeitos do ramo; serviço ganha o "Por mês" (com o nome e os exemplos da profissão) e quem ensina, o curso */
+export function wayOptions(trade: ChargeTrade, ways: MonthWays = NO_MONTH_WAYS, pack?: PackId | null): WayOption[] {
   const list: WayOption[] = chargeOptions(trade);
-  if (isGoods(trade) && !keep) return list;
-  // escola entra em "outros serviços": ali ele vem logo depois do preço fixo
-  return trade === "other" ? [list[0], COURSE_OPTION, ...list.slice(1)] : [...list, COURSE_OPTION];
+  // o item já é por mês numa profissão que só tem curso: fica com os exemplos gerais
+  const monthly: WayOption[] = ways.monthly ? [{ mode: "monthly", ...(monthlyOption(pack) ?? monthlyOption(null)!) }] : [];
+  const mine = [...monthly, ...(ways.course ? [COURSE_OPTION] : [])];
+  // logo depois do preço fixo: no celular só cabem dois ou três na tela. Loja de produto que ainda tem um, no fim
+  return isGoods(trade) ? [...list, ...mine] : [list[0], ...mine, ...list.slice(1)];
 }
 
-const MONTHLY: HelpAnswer = { label: "Cobro por mês", text: "Curso ou aula com mensalidade", go: "course" };
-
-/** As perguntas da ajuda; em serviço, a do tempo também leva à mensalidade */
-export const helpSteps = (trade: ChargeTrade): readonly HelpStep[] => (isGoods(trade) ? HELP : HELP.map((s, i) => (i === 1 ? { ...s, answers: [...s.answers.slice(0, 1), MONTHLY, ...s.answers.slice(1)] } : s)));
+/** As perguntas da ajuda; em serviço, a do tempo também leva ao por mês */
+export function helpSteps(trade: ChargeTrade, ways: MonthWays = NO_MONTH_WAYS): readonly HelpStep[] {
+  if (isGoods(trade)) return HELP;
+  const month: HelpAnswer[] = [
+    ...(ways.monthly ? [{ label: "Cobro por mês", text: "Um preço para 1, 3, 6 ou 12 meses", go: "monthly" as const }] : []),
+    ...(ways.course ? [{ label: ways.monthly ? "Curso ou aula" : "Cobro por mês", text: "Curso ou aula com mensalidade", go: "course" as const }] : []),
+  ];
+  return SERVICE_HELP.map((s, i) => (i === 1 ? { ...s, answers: [...s.answers.slice(0, 1), ...month, ...s.answers.slice(1)] } : s));
+}

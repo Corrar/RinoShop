@@ -15,6 +15,7 @@ import { daysText, etaText } from "@/lib/made-to-order";
 import { cancelMyOrder } from "@/app/(site)/pedido/[id]/actions";
 import { ORDER_PUSH } from "@/app/(site)/pedido/[id]/push-actions";
 import { changeText } from "@/lib/change-for";
+import { NO_SHOW, wasNoShow } from "@/lib/order-details";
 import type { CustomerFail } from "@/lib/delivery-fail-text";
 import { isPayWay, payChangeText, type PayChange } from "@/lib/door-payment-text";
 import { ORDER_WAIT_ALERT_MIN, orderStatusLabel } from "@/lib/constants";
@@ -38,6 +39,8 @@ import { OrderTrack } from "@/components/site/order-track";
 import type { OrderTrackView } from "@/lib/track-text";
 import { AccountInvite } from "@/components/site/account-invite";
 import { OrderPixCard } from "@/components/site/order-pix-card";
+import { IntakeInvite } from "@/components/site/intake-invite";
+import { PackCard, packAhead, type PackView } from "@/components/site/slot/pack-card";
 import { SlotCard } from "@/components/site/slot/slot-card";
 import { servicesText, slotView, waitingSince } from "@/components/site/slot/view";
 import { useSaveOnChange } from "@/components/pwa/offline-copy";
@@ -88,14 +91,16 @@ type Snapshot = {
   changeFor?: number | null;
   /** mudou na entrega: qual era antes */
   payChange?: PayChange | null;
+  /** as consultas do pacote deste pedido (null = não tem) */
+  pack?: PackView | null;
   updatedAt: string;
 };
 
 /** A página refeita pode trazer uma situação mais nova que a da última consulta; a posição ela não traz, e a da tela continua */
 export const newerSnapshot = (page: Snapshot, polled: Snapshot): Snapshot =>
   page.updatedAt > polled.updatedAt ? { ...page, track: page.track?.later && polled.track?.spot ? { ...page.track, spot: polled.track.spot } : page.track } : polled;
-/** Nada mudou desde a última consulta? A posição de quem entrega anda sem mexer no pedido (updatedAt fica igual) */
-export const sameSnapshot = (a: Snapshot, b: Snapshot) => a.updatedAt === b.updatedAt && JSON.stringify(a.track ?? null) === JSON.stringify(b.track ?? null);
+/** Nada mudou desde a última consulta? A posição de quem entrega e as consultas do pacote mudam sem mexer no pedido (updatedAt fica igual) */
+export const sameSnapshot = (a: Snapshot, b: Snapshot) => a.updatedAt === b.updatedAt && JSON.stringify([a.track ?? null, a.pack ?? null]) === JSON.stringify([b.track ?? null, b.pack ?? null]);
 
 type Item = {
   productId: string;
@@ -170,6 +175,7 @@ export function OrderTracker({
   stampOffer = null,
   accountInvite = null,
   invite = null,
+  intake = false,
   mine = false,
   mailed = false,
 }: {
@@ -189,6 +195,8 @@ export function OrderTracker({
   accountInvite?: "guest" | "logged" | null;
   /** "Indique um amigo": aparece quando o pedido termina */
   invite?: ReferralOffer | null;
+  /** consulta que a pessoa pode adiantar, respondendo a ficha */
+  intake?: boolean;
   /** o pedido é da conta de quem vê */
   mine?: boolean;
   /** o pedido é da conta de quem vê, e ela recebe as mudanças por e-mail quando não há aparelho com avisos */
@@ -213,7 +221,9 @@ export function OrderTracker({
   const invitePush = pushAsk(push.state) !== null;
   // entregue mas o Pix ainda não foi confirmado: continua consultando para mostrar a confirmação da loja
   const pixPending = snap.pix?.state === "PAY" || snap.pix?.state === "CLAIMED";
-  const live = open || pixPending;
+  // com consulta do pacote por vir a loja ainda pode remarcar, mesmo com o pedido concluído: consulta, só que com calma
+  const calm = !open && !pixPending;
+  const live = !calm || packAhead(snap.pack, new Date(now), tz).length > 0;
   const delivery = order.mode === "DELIVERY";
   const off = orderDiscounts(order);
   // cancelado não vai mais ser pesado: a frase do valor aproximado não vale
@@ -225,9 +235,11 @@ export function OrderTracker({
   const slotCard = booked !== null && open;
   const shownSlot = order.preferredSlot ?? null;
   const shownAt = useRef(initial.updatedAt);
+  const shownStatus = useRef(initial.status);
   useEffect(() => {
     shownAt.current = initial.updatedAt;
-  }, [initial.updatedAt]);
+    shownStatus.current = initial.status;
+  }, [initial.updatedAt, initial.status]);
 
   // Vindo da sacola, o Next rola até o início do segmento e o cabeçalho fixo cobre o número
   // do pedido. A tela de acompanhamento sempre abre no topo.
@@ -280,16 +292,17 @@ export function OrderTracker({
               setSnap((prev) => (sameSnapshot(prev, next) ? prev : next));
               // a loja pesou: a página busca o peso e o total certos (depois de uma resposta boa: sem rede, o refresh vira navegação)
               // o horário trocado em outro aparelho muda também quem atende, que vem da página
-              if ((measured && shownAt.current !== next.updatedAt) || (next.bookedSlot && next.bookedSlot !== shownSlot)) router.refresh();
+              // o horário aceito pode ganhar o convite para adiantar a ficha, que também vem da página
+              if ((measured && shownAt.current !== next.updatedAt) || (next.bookedSlot && (next.bookedSlot !== shownSlot || next.status !== shownStatus.current))) router.refresh();
             }
           }
         } catch {
           /* sem rede: tenta de novo no próximo ciclo */
         }
       }
-      if (!stop && run === gen) timer = window.setTimeout(tick, 8000);
+      if (!stop && run === gen) timer = window.setTimeout(tick, calm ? 30_000 : 8000);
     };
-    timer = window.setTimeout(tick, soon.current ? 0 : 8000);
+    timer = window.setTimeout(tick, soon.current ? 0 : calm ? 30_000 : 8000);
     const onVisible = () => {
       if (document.visibilityState === "visible") {
         window.clearTimeout(timer);
@@ -302,7 +315,7 @@ export function OrderTracker({
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [live, order.id, token, measured, shownSlot, router]);
+  }, [live, calm, order.id, token, measured, shownSlot, router]);
 
   /** o pedido de agora, sem esperar o próximo ciclo */
   async function reload() {
@@ -378,14 +391,16 @@ export function OrderTracker({
   // o WhatsApp aparece uma vez só: no cartão do horário quando é com a loja que se resolve; senão, embaixo
   const waInCard = Boolean(slotInfo?.contact && waSlot && !stalled && !old);
   const bottomRow = !slotCard || (wa && !waInCard) || order.store.phone || (open && pushKey && !invitePush);
-  const statusLabel = orderStatusLabel(snap.status, order.mode, order.service, Boolean(lead), scheduled !== null && !due);
+  // a loja anotou a falta: não foi ela que cancelou, e não há Pix a devolver se ninguém disse que pagou
+  const noShow = wasNoShow(snap);
+  const statusLabel = noShow ? NO_SHOW : orderStatusLabel(snap.status, order.mode, order.service, Boolean(lead), scheduled !== null && !due);
 
   // a loja mudou o pedido com a página aberta: a aba, um aviso na tela e um toque curto. Nunca ao abrir a página
   const tab = `${statusLabel} · Pedido ${order.number} · Vitraa`;
   const seen = useRef(snap.status);
   const onStatus = useEffectEvent((before: string) => {
     nameTab(tab);
-    const news = orderNews(before, { status: snap.status, cancelledBy: snap.cancelledBy, mode: order.mode, service: order.service, lead: Boolean(lead), booked: slotCard });
+    const news = orderNews(before, { status: snap.status, cancelledBy: snap.cancelledBy, cancelReason: snap.cancelReason, mode: order.mode, service: order.service, lead: Boolean(lead), booked: slotCard });
     if (!news || document.visibilityState !== "visible") return;
     toast(news.text, news.good ? "success" : "info");
     nudge();
@@ -440,6 +455,10 @@ export function OrderTracker({
         />
       )}
 
+      {snap.pack && <PackCard pack={snap.pack} now={new Date(now)} tz={tz} />}
+
+      {intake && open && !old && <IntakeInvite orderId={order.id} token={token} />}
+
       {fail && <FailCard fail={fail} wa={wa} phone={order.store.phone} />}
 
       {/* a caminho, é a primeira coisa que a pessoa procura; antes disso, o Pix e os avisos vêm primeiro */}
@@ -481,10 +500,10 @@ export function OrderTracker({
               <X className="size-[18px] sm:size-5" strokeWidth={2.6} />
             </span>
             <div>
-              <p className="text-[18px] font-semibold text-ink">Pedido cancelado</p>
+              <p className="text-[18px] font-semibold text-ink">{noShow ? NO_SHOW : "Pedido cancelado"}</p>
               <p className="mt-0.5 text-[12.5px] sm:text-[13.5px] text-fg-2">
-                {snap.cancelledBy === "CUSTOMER" ? "Você cancelou este pedido." : `A loja cancelou${snap.cancelReason ? `: ${snap.cancelReason}` : "."}`}
-                {snap.cancelledAt && <> · {time(snap.cancelledAt)}</>}
+                {noShow ? "Você não compareceu no horário marcado. Se não foi isso, fale com a loja." : snap.cancelledBy === "CUSTOMER" ? "Você cancelou este pedido." : `A loja cancelou${snap.cancelReason ? `: ${snap.cancelReason}` : "."}`}
+                {snap.cancelledAt && !noShow && <> · {time(snap.cancelledAt)}</>}
               </p>
             </div>
           </div>
@@ -608,7 +627,7 @@ export function OrderTracker({
         )}
       </section>
 
-      {snap.pix && !pixPending && <OrderPixCard pix={snap.pix} orderId={order.id} token={token} onClaimed={() => undefined} onRefused={() => undefined} />}
+      {snap.pix && !pixPending && !(noShow && !snap.pix.paid) && <OrderPixCard pix={snap.pix} orderId={order.id} token={token} onClaimed={() => undefined} onRefused={() => undefined} />}
 
       {/* detalhes */}
       <section className="rounded-[20px] sm:rounded-[22px] bg-card p-3.5 sm:p-5 shadow-float">

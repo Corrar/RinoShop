@@ -7,9 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import type { ChargeTrade } from "@/lib/charge-mode";
 import type { ModeHint } from "@/lib/item-check/suggest";
+import { NO_MONTH_WAYS, type MonthWays } from "@/lib/trade-fill";
+import type { PackId } from "@/lib/trade-packs";
 import { cn } from "@/lib/utils";
 import { GuideLink } from "../guide-invite";
+import { Starters } from "./starters";
 import { helpSteps, wayName, wayOptions, type Way } from "./course";
+import { isGoods } from "./form";
 import { MODE_ICON } from "./ui";
 
 /** Seta redonda e título: nas telas do cadastro a seta volta uma etapa. `data-step`: recebe o foco quando a tela troca */
@@ -42,9 +46,11 @@ const Foot = ({ children }: { children: ReactNode }) => (
 export function ChargeQuestion({
   trade,
   value,
-  course = false,
+  ways = NO_MONTH_WAYS,
+  pack = null,
   suggested,
   item,
+  starters,
   hint = null,
   warn = false,
   help,
@@ -58,12 +64,16 @@ export function ChargeQuestion({
 }: {
   trade: ChargeTrade;
   value: Way | null;
-  /** o item já é curso: a opção aparece mesmo fora de serviço */
-  course?: boolean;
+  /** se a loja (ou este item) cobra por mês, com preço fechado ou como curso */
+  ways?: MonthWays;
+  /** profissão da loja: nome, exemplos e preço de exemplo do "Por mês" */
+  pack?: PackId | null;
   /** o jeito que a ajuda achou: vem primeiro na lista, e a tela diz o nome dele */
   suggested: Way | null;
   /** item novo: o nome vem antes do jeito e já vai para o formulário */
   item?: { name: string; onName: (v: string) => void; /** saiu do campo ou deu Enter: não espera parar de digitar */ onDone: () => void; example: string };
+  /** item novo de quem tem profissão: os serviços que faltam, um toque cada */
+  starters?: { names: readonly string[]; on: string | null; onTake: (name: string) => void };
   /** o jeito que o nome indica: sobe para o primeiro lugar, com o motivo */
   hint?: ModeHint | null;
   /** marcou "Sob orçamento" em algo que tem preço certo */
@@ -84,7 +94,7 @@ export function ChargeQuestion({
       Não achou o seu jeito? <GuideLink onClick={onGuide}>Explicar o meu caso</GuideLink>
     </p>
   );
-  const steps = helpSteps(trade);
+  const steps = helpSteps(trade, ways);
   const step = help == null ? null : steps[help];
   if (step)
     return (
@@ -114,16 +124,17 @@ export function ChargeQuestion({
     );
 
   // no celular só cabem dois jeitos na tela: o da ajuda não pode ficar lá embaixo
-  const options = wayOptions(trade, course);
+  const options = wayOptions(trade, ways, pack);
+  const what = isGoods(trade) ? "O que você vende?" : "O que você faz?";
   const top = suggested ?? hint?.mode ?? null;
   const list = top ? [...options.filter((o) => o.mode === top), ...options.filter((o) => o.mode !== top)] : options;
   return (
     <div key="jeitos" className="grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-3">
       {item ? (
         <>
-          <StepHeader title="O que você vende?" onBack={onBack} as={as} />
+          <StepHeader title={what} onBack={onBack} as={as} />
           <Input
-            aria-label="O que você vende?"
+            aria-label={what}
             value={item.name}
             onChange={(e) => item.onName(e.target.value)}
             onBlur={item.onDone}
@@ -139,6 +150,7 @@ export function ChargeQuestion({
             enterKeyHint="done"
             className="h-[52px]! rounded-[18px]! font-semibold placeholder:font-normal"
           />
+          {starters && starters.names.length > 0 && <Starters {...starters} />}
           <h2 className="mt-1.5 text-[17px] font-bold leading-tight tracking-[-0.01em] text-ink">Como você cobra?</h2>
         </>
       ) : (

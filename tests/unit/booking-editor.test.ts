@@ -9,6 +9,11 @@ const props = { value, onChange: () => {}, openDays: [1, 2, 3], periodOrders: 2,
 const html = renderToStaticMarkup(createElement(BookingEditor, props, "agenda"));
 const classes = [...html.matchAll(/class="([^"]*)"/g)].map((m) => m[1].split(" "));
 
+it("serviço sem duração: manda para a área com o nome que está no menu", () => {
+  expect(html).toContain("Cadastre a duração em Serviços.");
+  expect(html).not.toContain("Produtos");
+});
+
 describe("Agenda e serviço no celular de 360 px", () => {
   it("o campo do nome da profissional não impõe a própria largura ao cartão", () => {
     // sem w-full, a largura natural do campo (uns 260 px) somada à lixeira passava da tela e cortava o texto

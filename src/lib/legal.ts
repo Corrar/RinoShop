@@ -3,7 +3,7 @@
  * /termos ou /privacidade, troque as duas constantes: os aceites novos passam a gravar
  * a versão nova e as páginas mostram a data certa. Segunda mudança no mesmo dia: letra no fim ("b").
  */
-export const TERMS_VERSION = "2026-12-30";
+export const TERMS_VERSION = "2026-12-30c";
 export const TERMS_UPDATED = "30 de dezembro de 2026";
 
 /**
@@ -57,6 +57,12 @@ export const ERASED_BUYER_TEXT =
   "Se você já comprou pelo app, guardamos por 12 meses um código do seu e-mail, do seu WhatsApp e do usado nos pedidos, para evitar uso repetido de cupom. O código não mostra os dados.";
 export const ERASED_STORE_TEXT =
   "Se a loja estiver suspensa ou recusada, guardamos também, por 12 meses, um código do CPF ou CNPJ, WhatsApp, telefone e e-mail, dela e seus, para evitar golpe.";
+
+/**
+ * Fichas de pacientes de loja removida pelo admin: tempo para a profissional baixar uma cópia (lib/clients/gate.ts, keptClients).
+ * Quando ela mesma exclui a conta, saem na hora.
+ */
+export const CLIENTS_KEEP_DAYS = 90;
 
 /** Campos do aceite para gravar em User/Store no momento em que a pessoa concorda */
 export const termsAccepted = () => ({ termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION });

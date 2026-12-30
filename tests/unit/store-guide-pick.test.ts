@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { chargeMode, type ChargeTrade } from "@/lib/charge-mode";
 import type { ItemFix } from "@/lib/item-check/types";
 import { pickProduct, readPick } from "@/lib/store-guide/pick";
+import { MEDICINE_NAME } from "@/lib/store-guide/words";
 import type { GuidePick } from "@/lib/store-guide/types";
 
 const ask = (key = "price", required = true) => ({ key, label: "Qual é o preço?", kind: "money" as const, required });
@@ -118,6 +119,8 @@ describe("preço lido que a loja corrige na tela", () => {
 describe("última trava antes de gravar", () => {
   it("nome trocado para um remédio na tela não é gravado por aqui", () => {
     expect(go(pick({ mode: "fixed", price: 3000 }, { name: "Clonazepam 2mg" }), "retail")).toEqual({ ok: false, errors: { name: expect.stringMatching(/receita/) } });
+    // a área muda de nome conforme a loja: o aviso não cita uma que ela não tem
+    expect(MEDICINE_NAME).not.toMatch(/Produtos/);
     expect(go(pick({ mode: "fixed", price: 3000, flavors: { title: "Opção", items: [{ name: "Amoxicilina" }, { name: "Soro" }], max: 1 } }, { name: "Genéricos" }), "retail")).toMatchObject({ ok: false, errors: { name: expect.stringMatching(/receita/) } });
     expect(good(pick({ mode: "fixed", price: 3000 }, { name: "Fralda" }), "retail").name).toBe("Fralda");
   });

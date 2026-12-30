@@ -113,3 +113,14 @@ describe("códigos sem volta", () => {
     expect(emailCodeHash("u1", "483112")).not.toBe(emailCodeHash("u1", "483113"));
   });
 });
+
+describe("o que já está guardado", () => {
+  it("continua abrindo depois que a cifra virou cofre compartilhado", () => {
+    // amostra feita com o código de antes da mudança, com o segredo deste teste
+    expect(open("v1.pf0rw8PxFFzpjcDG.ycaN3V-enNoKFLxgpOLqZw.AHrudcADzy8-dWJ3yzJK2P8", "contract")).toBe("contrato do teste");
+    const file = Buffer.from("AVZFhYXTn1kqY72wM48oWEdKtXohDbzwJqSycHXV73sIMlhFZ46qRydLU9zZ", "base64url");
+    expect(Buffer.from(openBytes(file, "file:1")!).toString()).toBe("arquivo do teste");
+    expect(cpfHash(CPF)).toBe("dda3050b299572ac39ae6fa0de892d98c12c0f07dc67087d194f8fdd5174ad3c");
+    expect(emailCodeHash("u1", "123456")).toBe("fc8c3f0e0178c00c35913ae7662d456ed8fc4899ec0f0a3efcaa16b49a862c40");
+  });
+});

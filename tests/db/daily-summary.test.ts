@@ -136,6 +136,43 @@ describe("loja de MS", () => {
   });
 });
 
+describe("loja com fichas: o dia de hoje, só em números", () => {
+  const TODAY = "2026-12-21";
+  const clinic = async (off = false) => {
+    const id = await makeStore("Consultório Exemplo", { off });
+    await db.store.update({ where: { id }, data: { trade: "nutri", clientsTermsAt: new Date("2026-01-01T12:00:00Z") } });
+    return id;
+  };
+  const person = (storeId: string, data: object = {}) => db.storeClient.create({ data: { id: randomUUID(), storeId, name: "Lia Prado", phone: "18990000001", data: "x", ...data } });
+  const visit = async (storeId: string, slot: string) => db.storeVisit.create({ data: { storeId, clientId: (await person(storeId)).id, slot, minutes: 30 } });
+  const run = (storeIds: string[], now = NOW) => sendDailySummaries({ now, storeIds });
+
+  it("consultas e quem chamar, sem nome de ninguém, no lugar do resumo de ontem; uma vez no dia", async () => {
+    const id = await clinic();
+    await order(id, "COMPLETED", YESTERDAY, 9000, [{ productId: "p", name: "Consulta nutricional", qty: 1 }]);
+    await visit(id, `${TODAY}|09:00`);
+    await visit(id, `${TODAY}|10:00`);
+    await visit(id, "2026-12-22|10:00");
+    await person(id, { returnOn: "2026-12-10" });
+    expect(await run([id])).toMatchObject({ sent: 1, failed: 0 });
+    const p = JSON.parse(sent[0].body);
+    expect(p).toMatchObject({ title: "Consultório Exemplo", body: "Hoje: 2 consultas. 1 para chamar de volta.", url: "/painel/pacientes?filtro=voltar" });
+    expect(sent[0].body).not.toMatch(/Lia|nutri/i);
+    expect((await run([id], new Date(NOW.getTime() + 3600_000))).sent).toBe(0);
+  });
+  it("só consultas abre a agenda; nada hoje cai no resumo de ontem; sem nada, ou desligado, não manda", async () => {
+    const [busy, past, empty, off] = [await clinic(), await clinic(), await clinic(), await clinic(true)];
+    await visit(busy, `${TODAY}|09:00`);
+    await visit(off, `${TODAY}|09:00`);
+    await order(past, "COMPLETED", YESTERDAY, 9000, [{ productId: "p", name: "Consulta", qty: 1 }]);
+    expect(await run([busy, past, empty, off])).toEqual({ sent: 2, skipped: 0, failed: 0, remaining: 0 });
+    const all = sent.map((x) => JSON.parse(x.body));
+    expect(all.find((p) => p.tag === `vitraa-dia-${busy}`)).toMatchObject({ body: "Hoje: 1 consulta.", url: "/painel/agenda" });
+    expect(all.find((p) => p.tag === `vitraa-dia-${past}`).title).toBe("Ontem · Consultório Exemplo");
+    expect((await db.store.findUniqueOrThrow({ where: { id: empty } })).dailySummaryAt).toBeNull();
+  });
+});
+
 describe("rota do cron", () => {
   it("recusa sem o segredo certo", async () => {
     const { GET } = await import("@/app/api/cron/resumo-do-dia/route");

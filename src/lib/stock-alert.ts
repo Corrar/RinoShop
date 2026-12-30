@@ -4,7 +4,7 @@ import { db } from "./db";
 import { shortGroups } from "./addons";
 import { parseOptionGroups } from "./cart";
 import { deliverPush } from "./push";
-import { isDiscreetStore } from "./cart-reminder-rules";
+import { discreetSelect, discreetStore } from "./discreet-store";
 import { STOCK_ALERT_MAX_AGE_MS, STOCK_ALERTS_PER_DEVICE, stockAlertPush } from "./stock-alert-rules";
 
 /** aviso de rotina: vale até o fim do dia, sem acordar ninguém */
@@ -89,11 +89,8 @@ export async function sendBackInStockAlerts({
           options: true,
           store: {
             select: {
-              name: true,
               slug: true,
-              serviceKind: true,
-              category: { select: { slug: true } },
-              extraCategory: { select: { slug: true } },
+              ...discreetSelect,
             },
           },
         },
@@ -116,11 +113,7 @@ export async function sendBackInStockAlerts({
       productName: r.product.name,
       storeName: store.name,
       storeSlug: store.slug,
-      discreet: isDiscreetStore({
-        categorySlug: store.category.slug,
-        extraCategorySlug: store.extraCategory?.slug ?? null,
-        serviceKind: store.serviceKind,
-      }),
+      discreet: discreetStore(store),
     });
     const restore = () =>
       db.stockAlert

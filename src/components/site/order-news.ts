@@ -1,8 +1,11 @@
 /* O pedido andou com a página dele aberta: o que dizer, e o toque curto que chama a atenção */
 
+import { wasNoShow } from "@/lib/order-details";
+
 type Now = {
   status: string;
   cancelledBy: string | null;
+  cancelReason?: string | null;
   mode: string | null;
   service?: boolean;
   /** encomenda */
@@ -16,6 +19,7 @@ const STEPS = ["NEW", "ACCEPTED", "READY", "COMPLETED"];
 /** null = nada a dizer: não andou, voltou (horário remarcado) ou foi o próprio cliente que cancelou */
 export function orderNews(before: string, now: Now): { text: string; good: boolean } | null {
   if (now.status === before) return null;
+  if (wasNoShow(now)) return { text: "A loja anotou que você não compareceu.", good: false };
   if (now.status === "CANCELLED") return now.cancelledBy === "CUSTOMER" ? null : { text: "A loja cancelou o pedido.", good: false };
   if (STEPS.indexOf(now.status) <= STEPS.indexOf(before)) return null;
   const delivery = now.mode === "DELIVERY";

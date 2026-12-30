@@ -10,11 +10,15 @@ import {
 } from "./charge-mode";
 import type { OptionGroup } from "./cart";
 import { MAX_MONEY_CENTS } from "./format";
+import { buildMonthly, monthlyKit, monthsName, type Monthly, type Months } from "./monthly";
 import { UNIT, defaultMeasure, type Measure, type MeasureUnit } from "./measure";
 import type { PriceType } from "./price-type";
 import { startQuestions, withIds } from "./quote-questions";
 import { cleanServiceKind, defaultServiceKind, kindOrPhoto, serviceKindLabel, serviceMenu, type ServiceKind, type ServiceSuggestion } from "./service-kinds";
 import type { ServiceQuestion } from "./service-questions";
+import { startAsks } from "./trade-fill";
+import { tradeInfo, tradeOf } from "./trade-kits";
+import { packOf } from "./trade-packs";
 import { normalize, slugify } from "./utils";
 import { storeKindOf } from "./verticals";
 
@@ -37,8 +41,14 @@ type Def = {
   /** o que o cliente escolhe (sabor, tamanho): cada grupo tem um preço */
   flavor?: { word: string; tiers: readonly Tier[] };
   measure?: { unit: MeasureUnit; serves?: number };
+  /** por mês: as durações da linha. Sem preço de exemplo; em branco, a loja não vende aquela */
+  months?: readonly Months[];
   minutes?: number | null;
   questions?: ServiceSuggestion["questions"];
+  /** em quantos dias o cliente costuma voltar */
+  returnDays?: number;
+  /** uma linha do que está incluso */
+  description?: string;
 };
 
 const HALF: readonly (readonly [string, number])[] = [["Meio cento", 50], ["Cento", 100]];
@@ -182,12 +192,14 @@ const ITEMS = new Map<string, { title: string; list: readonly Def[] }>([
 const SERVICE_MODE: Record<PriceType, ChargeMode> = { FIXED: "fixed", FROM: "from", QUOTE: "quote" };
 
 /** Um campo de preço da linha: "Cento", "Especial · Cento" ou só o preço (label null) */
-export type ReadySlot = { label: string | null; example: number };
+export type ReadySlot = { label: string | null; /** null = sem exemplo: a loja escreve o preço, ou deixa em branco o que não vende */ example: number | null };
 export type ReadyRow = {
   id: string;
   name: string;
   mode: ChargeMode;
   minutes: number | null;
+  /** em quantos dias o cliente costuma voltar */
+  back: number | null;
   /** como cobra: "a partir de", "preço por kg"; vazio = preço fechado simples */
   how: string;
   slots: ReadySlot[];
@@ -208,6 +220,7 @@ export type ReadyStore = {
   categorySlug?: string | null;
   offersServices?: boolean | null;
   serviceKind?: string | null;
+  trade?: string | null;
   sellsVehicles?: boolean | null;
   name?: string | null;
   tagline?: string | null;
@@ -229,17 +242,28 @@ function kindFor(s: ReadyStore): ServiceKind | null {
   const slug = s.categorySlug ?? "";
   const usual = Object.hasOwn(ALSO_SERVICE, slug) ? ALSO_SERVICE[slug] : null;
   if (!isServiceStore(s) && !usual) return null;
+  // a profissão vale mais que o ramo gravado: nutricionista antiga que ficou em Instalação não vê ar-condicionado
+  const trade = tradeOf(s);
+  if (trade) return tradeInfo(trade).serviceKind;
   const base = usual ?? defaultServiceKind(slug);
   // loja de produto que só cita foto ou vídeo ("Notebooks para edição de vídeos") continua com a lista dela
   return cleanServiceKind(s.serviceKind) ?? (isServiceStore(s) || slug === "outros" ? kindOrPhoto(base, s) : base);
 }
 
 const serviceDefs = (s: ReadyStore, kind: ServiceKind) => {
-  const { title, list } = serviceMenu(kind, { categorySlug: s.categorySlug, text: storeText(s) });
-  return { title, defs: list.map(serviceDef) };
+  const { title, list } = serviceMenu(kind, { categorySlug: s.categorySlug, text: storeText(s), store: s });
+  return { title, defs: [...list.map(serviceDef), ...monthDefs(s)] };
 };
+/** Profissões em que o acompanhamento por mês é comum a ponto de entrar na lista */
+const MONTH_READY = new Set(["nutri"]);
+function monthDefs(s: ReadyStore): Def[] {
+  const pack = isServiceStore(s) ? packOf(s) : null;
+  const kit = pack && MONTH_READY.has(pack.id) ? monthlyKit(pack.id) : null;
+  // na seção e com o tempo do primeiro atendimento da profissão
+  return kit ? [{ name: kit.name, section: pack!.services[0].section, minutes: pack!.services[0].durationMin, mode: "qty", months: [1, 3], prices: [] }] : [];
+}
 function serviceDef(x: ServiceSuggestion): Def {
-  const d = { name: x.name, section: x.section, minutes: x.durationMin, ...(x.questions ? { questions: x.questions } : {}) };
+  const d = { name: x.name, section: x.section, minutes: x.durationMin, returnDays: x.returnDays, description: x.description, ...(x.questions ? { questions: x.questions } : {}) };
   if (x.packs) return { ...d, mode: "qty", packs: x.packs.map(([name]) => [name]), prices: x.packs.map(([, price]) => price) };
   if (x.unit) return { ...d, mode: "measure", measure: { unit: x.unit }, prices: [x.price] };
   return { ...d, mode: SERVICE_MODE[x.priceType], prices: x.priceType === "QUOTE" ? [] : [x.price] };
@@ -251,6 +275,7 @@ function howText(d: Def): string {
   if (d.mode === "quote") return "Sob orçamento";
   if (d.mode === "from") return "a partir de";
   if (d.measure) return `preço por ${UNIT[d.measure.unit].label}${d.flavor ? ", muda pelo sabor" : ""}`;
+  if (d.months) return "preço fechado por mês";
   if (d.packs) return d.prices.length > d.packs.length ? "por quantidade, muda pelo sabor" : "por quantidade";
   return d.prices.length > 1 ? `um preço para cada ${d.flavor!.word.toLocaleLowerCase("pt-BR")}` : "";
 }
@@ -264,8 +289,9 @@ function toRow(d: Def): ReadyRow {
     name: d.name,
     mode: d.mode,
     minutes: d.minutes ?? null,
+    back: d.returnDays ?? null,
     how: howText(d),
-    slots: d.prices.map((example, i) => ({ label: labels[i] ?? null, example })),
+    slots: d.months ? d.months.map((n) => ({ label: monthsName(n), example: null })) : d.prices.map((example, i) => ({ label: labels[i] ?? null, example })),
     comes: choices.length ? `${flavorPlural(d.flavor!.word)}: ${choices.join(", ")}` : null,
   };
 }
@@ -296,14 +322,20 @@ export function worksFirst(s: ReadyStore): boolean {
 
 /* ------------------------------ o que é gravado ------------------------------ */
 
-export type ReadyProduct = { name: string; section: string; durationMin: number | null; price: number; priceType: PriceType; measure: Measure | null; options: OptionGroup[]; /** o que a loja pergunta ao cliente */ questions?: ServiceQuestion[] };
+export type ReadyProduct = { name: string; section: string; durationMin: number | null; price: number; priceType: PriceType; measure: Measure | null; options: OptionGroup[]; /** por mês (lib/monthly.ts) */ monthly?: Monthly; /** o que a loja pergunta ao cliente */ questions?: ServiceQuestion[]; returnDays?: number; description?: string };
 
 const okPrice = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v > 0 && v <= MAX_MONEY_CENTS;
 
 /** Monta o produto com os preços que a pessoa conferiu; null = falta algum ou não dá para ler */
 function build(d: Def, prices: readonly unknown[]): ReadyProduct | null {
+  const base = { name: d.name, section: d.section, durationMin: d.minutes ?? null, measure: null, ...(d.returnDays ? { returnDays: d.returnDays } : {}), ...(d.description ? { description: d.description } : {}) };
+  if (d.months) {
+    // duração em branco não aparece; todas em branco, falta o preço
+    if (prices.length !== d.months.length || !prices.every((v) => v === null || okPrice(v))) return null;
+    const built = buildMonthly({ prices: Object.fromEntries(d.months.flatMap((m, i) => (prices[i] === null ? [] : [[m, prices[i]]]))), visits: null, rest: [] });
+    return built && { ...base, ...built, priceType: "FIXED" };
+  }
   if (prices.length !== d.prices.length || !prices.every(okPrice)) return null;
-  const base = { name: d.name, section: d.section, durationMin: d.minutes ?? null, measure: null };
   if (d.mode === "quote") return { ...base, price: 0, priceType: "QUOTE", options: [] };
   let n = 0;
   const item = (name: string) => ({ id: `e${n++}`, name });
@@ -351,7 +383,10 @@ export function readyProduct(s: ReadyStore, menu: "services" | "items", id: stri
   if (!p) return "price";
   if (def.questions) return { ...p, questions: withIds(def.questions) };
   // as mesmas perguntas de quem cadastra à mão: sem elas o orçamento chega sem tema, tamanho da festa nem dia
-  return p.priceType === "QUOTE" ? { ...p, questions: startQuestions(menu === "services" && kind ? kind : chargeTrade(s), p.name) } : p;
+  if (p.priceType !== "QUOTE") return p;
+  const pack = menu === "services" ? packOf(s) : null;
+  const own = pack ? startAsks(pack, p.name) : [];
+  return { ...p, questions: own.length ? own : startQuestions(menu === "services" && kind ? (pack?.kind ?? kind) : chargeTrade(s), p.name) };
 }
 
 /** Ramo que a loja passa a ter se ligar "presta serviços" pela lista */

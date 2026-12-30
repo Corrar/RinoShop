@@ -13,6 +13,7 @@ import { money } from "./format";
 import { disconnectStore as disconnectGoogleCalendar, syncOrderToGoogle } from "./google-calendar-sync";
 import { deactivateWalletCards, inBackground } from "./google-wallet-sync";
 import { disconnectInstagram } from "./instagram/sync";
+import { CLIENTS_KEEP_DAYS } from "./legal";
 import { retryLockConflict } from "./lock-retry";
 import { cancelOrderWhere } from "./orders";
 import { notifyAdmins, notifyCourier, notifyOrderStatus } from "./push";
@@ -205,6 +206,10 @@ async function daysLost(storeIds: string[]): Promise<string[]> {
     return [];
   }
 }
+
+/** Faxina diária: fichas de pacientes (com avaliações, consultas e relatórios) da loja que saiu há mais de CLIENTS_KEEP_DAYS */
+export const purgeClosedClients = async (now = new Date()): Promise<number> =>
+  (await db.storeClient.deleteMany({ where: { store: { deletedAt: { lt: new Date(now.getTime() - CLIENTS_KEEP_DAYS * 86_400_000) } } } })).count;
 
 /** a loja que acabou de sair ainda está mandando os avisos dela: a faxina espera */
 const SWEEP_AFTER_MS = 60 * 60 * 1000;

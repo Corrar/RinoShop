@@ -7,13 +7,35 @@ import { cn } from "@/lib/utils";
 import { dark } from "../addons/window";
 import { SURFACE } from "../surface";
 import { replyText, type Reply } from "./guide-state";
-import { quiet } from "./parts";
+import { quiet, quietOnPage } from "./parts";
 
 const pill = (on: boolean) => cn("inline-flex min-h-11 max-w-full items-center rounded-[22px] border-[1.5px] px-4 py-2 text-left text-[14.5px] font-semibold leading-snug transition-colors [overflow-wrap:anywhere]", on ? "border-ink bg-ink text-on-ink" : "border-line-2 text-ink hover:border-ink");
 
-/** O que muda a sugestão. Tocar numa resposta basta; nada aqui é obrigatório */
+/** Uma pergunta da profissão, só com botões: um toque responde e a lista muda */
+export function TapQuestion({ ask, onPick, onSkip }: { ask: GuideAsk; onPick: (option: string) => void; onSkip: () => void }) {
+  return (
+    <section aria-labelledby="guia-perguntas" className={cn(SURFACE, "p-5 sm:p-6")}>
+      <h2 id="guia-perguntas" className="text-[19px] font-bold leading-tight tracking-[-0.02em] text-ink [overflow-wrap:anywhere]">
+        {ask.question}
+      </h2>
+      <div role="group" aria-labelledby="guia-perguntas" className="mt-3.5 flex flex-wrap gap-2">
+        {ask.options.map((o) => (
+          <button key={o} type="button" onClick={() => onPick(o)} className={pill(false)}>
+            {o}
+          </button>
+        ))}
+      </div>
+      <button type="button" onClick={onSkip} className={cn(quiet, "-mb-2 -ml-3 mt-2 text-fg-2 hover:text-ink")}>
+        Pular perguntas
+      </button>
+    </section>
+  );
+}
+
+/** O que muda a sugestão. Tocar numa resposta basta: com todas respondidas, ela já vale (guide.tsx). Nada aqui é obrigatório */
 export function Questions({ asks, replies, onReply, onAsk, onSkip }: { asks: readonly GuideAsk[]; replies: Record<string, Reply>; /** null = tira a resposta */ onReply: (id: string, r: Reply | null) => void; onAsk: () => void; onSkip: () => void }) {
-  const some = asks.some((a) => replyText(replies[a.id]));
+  const many = asks.filter((a) => replyText(replies[a.id])).length;
+  const typing = asks.some((a) => replies[a.id]?.own);
   return (
     <section aria-labelledby="guia-perguntas" className={cn(SURFACE, "p-5 sm:p-6")}>
       <h2 id="guia-perguntas" className="text-[19px] font-bold leading-tight tracking-[-0.02em] text-ink">
@@ -23,7 +45,7 @@ export function Questions({ asks, replies, onReply, onAsk, onSkip }: { asks: rea
         className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-5"
         onSubmit={(e) => {
           e.preventDefault();
-          if (some) onAsk();
+          if (many) onAsk();
         }}
       >
         {asks.map((a) => {
@@ -50,12 +72,16 @@ export function Questions({ asks, replies, onReply, onAsk, onSkip }: { asks: rea
           );
         })}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-          <button type="submit" disabled={!some} className={cn(dark, "w-full sm:w-auto")}>
-            Refazer com as respostas
-          </button>
-          <button type="button" onClick={onSkip} className={cn(quiet, "w-full text-fg-2 hover:text-ink sm:w-auto")}>
-            Seguir sem responder
-          </button>
+          {many > 0 && (
+            <button type="submit" className={cn(typing ? dark : quietOnPage, "w-full sm:w-auto")}>
+              {typing ? (many > 1 ? "Usar as respostas" : "Usar a resposta") : many > 1 ? "Seguir com estas respostas" : "Seguir com esta resposta"}
+            </button>
+          )}
+          {many === 0 && (
+            <button type="button" onClick={onSkip} className={cn(quiet, "-ml-3 text-fg-2 hover:text-ink")}>
+              Seguir sem responder
+            </button>
+          )}
         </div>
       </form>
     </section>

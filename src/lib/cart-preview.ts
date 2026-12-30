@@ -5,7 +5,8 @@ import { productsOutsidePlan, visibleStoreWhere } from "@/lib/billing";
 import { priceEstimate, type Estimate } from "@/lib/price-type";
 import { parseComboItems, saleRowSelect, saleView, type SaleRow } from "@/lib/combo";
 import { resolveLines, subtotalOf, type CartProduct, type StoredLine } from "@/lib/cart";
-import { isDiscreetStore } from "@/lib/cart-reminder-rules";
+import { parseMonthly } from "@/lib/monthly";
+import { discreetSelect, discreetStore } from "@/lib/discreet-store";
 import type { MeasureUnit } from "@/lib/measure";
 import { productEmoji } from "@/lib/visuals";
 import { storeKindOf } from "@/lib/verticals";
@@ -45,7 +46,7 @@ export async function getCartPreview(storeId: string, lines: PreviewLine[]): Pro
   const store = await db.store.findFirst({
     where: { AND: [await visibleStoreWhere(), { id: storeId }] },
     select: {
-      name: true,
+      ...discreetSelect,
       slug: true,
       logoUrl: true,
       brandColor: true,
@@ -53,10 +54,8 @@ export async function getCartPreview(storeId: string, lines: PreviewLine[]): Pro
       state: true,
       acceptingOrders: true,
       pausedUntil: true,
-      serviceKind: true,
       offersServices: true,
       category: { select: { slug: true, icon: true } },
-      extraCategory: { select: { slug: true } },
     },
   });
   if (!store) return null;
@@ -90,12 +89,13 @@ export async function getCartPreview(storeId: string, lines: PreviewLine[]): Pro
         measure: views.get(p.id)!.measure,
         requiresPrescription: p.requiresPrescription,
         course: p.course,
+        monthly: parseMonthly(p.monthly) ?? undefined,
       },
     ]),
   );
   const stored: StoredLine[] = lines.map((l, i) => ({ key: String(i), productId: l.productId, qty: l.qty, note: "", options: l.options, ...(l.amount ? { amount: l.amount, ...(l.unit ? { unit: l.unit } : {}) } : {}) }));
   const resolved = resolveLines(stored, catalog);
-  const discreet = isDiscreetStore({ categorySlug: store.category.slug, extraCategorySlug: store.extraCategory?.slug ?? null, serviceKind: store.serviceKind });
+  const discreet = discreetStore(store);
 
   // o mesmo produto com escolhas diferentes vira uma entrada só (senão "Pizza e Pizza")
   const byProduct = new Map<string, CartPreview["items"][number]>();

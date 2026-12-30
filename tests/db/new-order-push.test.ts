@@ -1,6 +1,6 @@
 /** Pedido novo: o aviso do lojista traz os itens (com sabor e observação) e abre o pedido certo. Sem aparelho, vai por e-mail. */
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 
 const sent: { endpoint: string; body: string }[] = [];
@@ -24,7 +24,7 @@ vi.mock("@/lib/email", async (original) => ({
   },
 }));
 
-const { notifyNewOrder, notifyOrderStatus } = await import("@/lib/push");
+const { notifyCustomerCancelled, notifyNewOrder, notifyOrderStatus, notifyPixClaimed, remindScheduledDue, remindStoreIfWaiting } = await import("@/lib/push");
 const { rateLimitStoreKey, resetRateLimit } = await import("@/lib/rate-limit");
 const { slotDay } = await import("@/lib/preferred-slot");
 
@@ -86,6 +86,89 @@ describe("aviso de pedido novo", () => {
     expect(msg.body).toContain("2× Crepes no palito (Sabor: frango) · 1× Batata frita (Cheddar)");
     expect(msg.url).toBe(`/painel/pedidos?pedido=${o.id}`);
     expect(mail.sent).toEqual([]); // o push chegou: nada de e-mail
+  });
+});
+
+describe("loja de saúde ou farmácia: só número, dia e hora", () => {
+  const day = slotDay(new Date(), 5);
+  const ddmm = `${day.slice(8)}/${day.slice(5, 7)}`;
+  const HERS = /Ana|Souza|diabetes|Consulta|Remédio|Bia|R\$|Pastelaria/;
+  let number = 900;
+  const make = (data: object) =>
+    db.order.create({
+      data: {
+        storeId,
+        channel: "APP",
+        status: "NEW",
+        number: ++number,
+        mode: "PICKUP",
+        items: [{ productId: "p1", name: "Consulta nutricional", qty: 1, unitPrice: 9000, note: "tenho diabetes", options: [] }],
+        itemCount: 1,
+        subtotal: 9000,
+        total: 9000,
+        customerName: "Ana Souza",
+        customerPhone: "",
+        preferredSlot: `${day}|09:00`,
+        slotMinutes: 60,
+        professionalId: "bia",
+        professionalName: "Bia",
+        ...data,
+      },
+      select: { id: true },
+    });
+  const last = () => JSON.parse(sent.at(-1)!.body) as { title: string; body: string; url: string };
+  const shop = (d: object) => db.store.update({ where: { id: storeId }, data: d });
+  afterEach(async () => {
+    await shop({ trade: null, extraCategoryId: null });
+    mail.sent.length = 0;
+  });
+
+  it("pela profissão e pela categoria farmácia; o toque ainda abre o pedido", async () => {
+    await shop({ trade: "nutri" });
+    const o = await make({});
+    await notifyNewOrder(o.id);
+    expect(last()).toMatchObject({ title: "Pedido novo #0901", url: `/painel/pedidos?pedido=${o.id}` });
+    expect(last().body).toMatch(new RegExp(`^Marcado para \\S+, ${ddmm}, às 09:00\nToque para ver\\.$`));
+    const { id } = await db.category.findUniqueOrThrow({ where: { slug: "farmacias" }, select: { id: true } });
+    await shop({ trade: null, extraCategoryId: id });
+    await notifyNewOrder((await make({ items: [{ productId: "p", name: "Remédio de teste", qty: 1, unitPrice: 9000, note: "", options: [] }], preferredSlot: null, slotMinutes: null, professionalName: null })).id);
+    expect(last()).toMatchObject({ title: "Pedido novo #0902", body: "Toque para ver." });
+  });
+
+  it("os avisos seguintes do mesmo pedido também não dizem quem é", async () => {
+    await shop({ trade: "nutri" });
+    const before = sent.length;
+    const wait = await make({ createdAt: new Date(Date.now() - 30 * 60_000) });
+    await shop({ openingHours: "{}" });
+    expect(await remindStoreIfWaiting(wait.id)).toBe(true);
+    await notifyPixClaimed(wait.id);
+    await db.order.update({ where: { id: wait.id }, data: { status: "CANCELLED", cancelledBy: "CUSTOMER", acceptedAt: new Date() } });
+    await notifyCustomerCancelled(wait.id);
+    const due = await make({ status: "ACCEPTED", acceptedAt: new Date("2027-01-10T10:00:00-03:00"), slotMinutes: null, professionalName: null, preferredSlot: "2027-01-12|19:00" });
+    expect(await remindScheduledDue(due.id, new Date("2027-01-12T18:15:00-03:00"))).toBe(true);
+    const told = sent.slice(before).map((x) => JSON.parse(x.body) as { title: string; body: string });
+    expect(told).toHaveLength(4);
+    for (const t of told) expect(`${t.title} ${t.body}`).not.toMatch(HERS);
+    expect(told[2].body).toMatch(/^O horário de .*09:00 ficou livre\.$/);
+    expect(told[3].body).toMatch(/19:00/);
+  });
+
+  it("sem aparelho, o e-mail também não: nem nome, nem itens, nem observação, nem valor", async () => {
+    const subs = await db.pushSubscription.findMany({ where: { userId: owner.id } });
+    await db.pushSubscription.deleteMany({ where: { userId: owner.id } });
+    await shop({ trade: "nutri" });
+    try {
+      const o = await make({});
+      await notifyNewOrder(o.id);
+      expect(mail.sent).toHaveLength(1);
+      const [m] = mail.sent;
+      expect(m.subject).toBe(`Pedido novo #0${number} · Pastelaria Teste`);
+      expect(m.text).toMatch(new RegExp(`Marcado para \\S+, ${ddmm}, às 09:00\\.`));
+      expect(m.text).toContain(`/painel/pedidos?pedido=${o.id}`);
+      for (const body of [m.html, m.text]) expect(body).not.toMatch(/Ana|Souza|diabetes|Consulta|Bia|R\$/);
+    } finally {
+      await db.pushSubscription.createMany({ data: subs });
+    }
   });
 });
 

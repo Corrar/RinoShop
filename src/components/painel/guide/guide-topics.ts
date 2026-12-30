@@ -1,14 +1,26 @@
 import type { ChargeTrade } from "@/lib/charge-mode";
 import { plain } from "@/lib/item-check/suggest";
 import type { StepsContext } from "@/lib/store-guide/steps";
-import { topicById, topicsFor, type GuideTopic } from "@/lib/store-guide/topics";
+import { topicsFor, type GuideTopic } from "@/lib/store-guide/topics";
+import { itemsTitle } from "@/lib/verticals";
 
 /* Que dúvidas aparecem para cada loja, em que ordem, e a busca. Os assuntos ficam em lib/store-guide/topics.ts */
 
-type Place = Pick<StepsContext, "service" | "vehicles">;
+type Place = Pick<StepsContext, "service" | "vehicles" | "clients" | "month" | "shop" | "agendaOn">;
+
+/** O nome da área de itens no menu desta loja */
+export type Area = ReturnType<typeof itemsTitle>;
+export const areaOf = (trade: ChargeTrade): Area => itemsTitle(trade === "sweets" ? "food" : trade === "food" || trade === "fashion" || trade === "retail" ? trade : "service");
+/** Os assuntos falam em Produtos; quem lê procura o nome que está no menu dela. A opção “Produtos sob consulta” não muda */
+export function onScreen(text: string, area: Area): string {
+  const named = (area === "Cardápio" ? text : text.replace("“Ler cardápio” ou “Ler tabela”", "“Ler tabela”").replace(/\bo cardápio inteiro\b/g, "a lista inteira").replace(/\bum cardápio\b/g, "uma lista")).replace(/(?<!“)\bProdutos\b/g, area);
+  return area === "Serviços" ? named.replaceAll("“Novo produto”", "“Novo serviço”") : named;
+}
+export const topicOnScreen = (t: GuideTopic, area: Area): GuideTopic => ({ ...t, question: onScreen(t.question, area), answer: onScreen(t.answer, area), label: onScreen(t.label, area) });
 
 /** Os assuntos que servem para esta loja */
-export const topicsOf = (trade: ChargeTrade, { service, vehicles }: Place): GuideTopic[] => topicsFor({ service, vehicles, food: trade === "food" || trade === "sweets", fashion: trade === "fashion" });
+export const topicsOf = (trade: ChargeTrade, { service, vehicles, clients, month }: Place): GuideTopic[] =>
+  topicsFor({ service, vehicles, clients, month, food: trade === "food" || trade === "sweets", fashion: trade === "fashion" }).map((t) => topicOnScreen(t, areaOf(trade)));
 
 /** O que mais trava cada ramo, o mais comum primeiro */
 const GOODS: Partial<Record<ChargeTrade, readonly string[]>> = {
@@ -17,25 +29,31 @@ const GOODS: Partial<Record<ChargeTrade, readonly string[]>> = {
   fashion: ["roupa-rapido", "vendi-na-loja", "tamanho-e-cor", "roupa-dobrada", "foto-nao-vai"],
   retail: ["cardapio-inteiro", "estoque", "foto-nao-vai", "entrega", "pix"],
   health: ["agenda", "folga", "sob-orcamento", "foto-nao-vai", "horario"],
-  other: ["curso", "trabalhos", "sob-orcamento", "agenda", "foto-nao-vai"],
+  other: ["curso", "por-mes", "trabalhos", "sob-orcamento", "agenda", "foto-nao-vai"],
 };
+/** Mercado: acaba, volta e pesa. O resto é de qualquer loja de produtos */
+const MARKET: readonly string[] = ["esgotado", "por-medida", "estoque", "cardapio-inteiro", "entrega", "pix"];
 /** Loja de carros: não tem cardápio nem entrega por bairro */
 const GARAGE: readonly string[] = ["foto-nao-vai", "foto-ajustar", "horario", "divulgar"];
 const SERVICE: readonly string[] = ["trabalhos", "sob-orcamento", "agenda", "folga", "foto-nao-vai"];
 
+/** Quem atende pacientes: a ficha e a volta vêm antes da agenda */
+const CLIENTS: readonly string[] = ["paciente-novo", "paciente-volta", "paciente-preencher", "agenda", "folga", "foto-nao-vai"];
+
 /** De 4 a 6 dúvidas para o começo da tela */
-export function commonTopics(trade: ChargeTrade, place: Place): GuideTopic[] {
-  const fits = new Set(topicsOf(trade, place).map((t) => t.id));
-  const wanted = [...(place.vehicles ? ["veiculos"] : []), ...(place.vehicles && trade === "retail" ? GARAGE : (GOODS[trade] ?? SERVICE))];
-  return wanted.flatMap((id) => (fits.has(id) ? [topicById(id)!] : [])).slice(0, 6);
+export function commonTopics(trade: ChargeTrade, place: Place, noResults = false): GuideTopic[] {
+  const fits = new Map(topicsOf(trade, place).map((t) => [t.id, t]));
+  const wanted = [...(place.vehicles ? ["veiculos"] : []), ...(place.clients ? CLIENTS : place.vehicles && trade === "retail" ? GARAGE : trade === "retail" && place.shop === "mercados" ? MARKET : (GOODS[trade] ?? SERVICE))];
+  return wanted.flatMap((id) => ((noResults && id === "trabalhos") || (place.agendaOn && id === "agenda") ? [] : (fits.get(id) ?? []))).slice(0, 6);
 }
 
 const GROUPS: readonly { title: string; ids: readonly string[] }[] = [
+  { title: "Pacientes", ids: ["paciente-novo", "paciente-preencher", "paciente-volta", "paciente-relatorio", "paciente-proximas"] },
   { title: "Roupas", ids: ["roupa-rapido", "roupa-dobrada", "vendi-na-loja", "acabou-tamanho", "tamanho-e-cor", "peca-unica", "conjunto", "so-novidades"] },
   { title: "Itens e fotos", ids: ["cadastrar-item", "mudar-item", "apagar-item", "conferir", "foto-nao-vai", "foto-ajustar", "esgotado", "estoque", "encomenda", "dias-do-item", "secoes", "cardapio-inteiro"] },
   { title: "Preço e opções", ids: ["a-partir-de", "sob-orcamento", "por-medida", "por-quantidade", "tamanhos", "sabores", "meio-a-meio", "adicionais", "combo", "monta-cada-um"] },
   { title: "Promoções", ids: ["promocao", "compre-e-leve", "cupom", "fidelidade"] },
-  { title: "Trabalhos, agenda e serviço", ids: ["trabalhos", "pedidos-de-orcamento", "agenda", "folga", "curso", "matricula", "ligar-servico"] },
+  { title: "Trabalhos, agenda e serviço", ids: ["trabalhos", "pedidos-de-orcamento", "agenda", "folga", "por-mes", "curso", "matricula", "ligar-servico"] },
   { title: "Veículos", ids: ["veiculos", "ligar-garagem"] },
   { title: "Minha loja", ids: ["horario", "pausar", "entrega", "retirada", "pix", "sob-consulta", "loja-nao-aparece", "pagina-da-loja", "dados-da-loja", "equipe", "divulgar", "link", "quanto-custa", "senha-e-email"] },
   { title: "Pedidos e avisos", ids: ["aceitar-pedido", "ver-vendas", "pedido-agendado", "avisar-cliente", "apagar-pedido", "avisos", "impressora"] },

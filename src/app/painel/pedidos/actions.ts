@@ -291,7 +291,7 @@ export async function setDailySummary(on: boolean): Promise<Result> {
   if (typeof on !== "boolean") return { ok: false, message: "Valor inválido." };
   await db.store.update({ where: { id: store.id }, data: { dailySummary: on } });
   revalidatePath("/painel/pedidos/relatorio");
-  return { ok: true, message: on ? "Resumo de ontem ligado." : "Resumo de ontem desligado." };
+  return { ok: true, message: on ? "Resumo ligado." : "Resumo desligado." };
 }
 
 // só serviços de push dos navegadores (evita o servidor chamar endereços arbitrários)

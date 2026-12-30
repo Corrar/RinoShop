@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Prisma } from "@prisma/client";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PageHeader } from "@/components/ui/misc";
 import { PieceHead } from "@/components/painel/pieces/head";
 import { ProductForm } from "@/components/painel/product-form";
-import { storeKindOf } from "@/lib/verticals";
+import { itemsTitle, storeKindOf } from "@/lib/verticals";
 import { chargeTrade } from "@/lib/charge-mode";
 import { storeServiceKind } from "@/lib/service-kinds";
 import { parseQuestions } from "@/lib/service-questions";
@@ -18,6 +19,7 @@ import { parseCourse } from "@/lib/course";
 import { openedMark } from "@/lib/opened-mark";
 import { itemDigest } from "@/lib/item-check/digest";
 import { draftOf } from "@/lib/item-check/types";
+import { isReturn, monthWays, professionOf } from "@/lib/trade-fill";
 import { panelClasses } from "@/lib/courses-server";
 import { lessonSchool } from "@/lib/queries/lesson-school";
 import { slotDay } from "@/lib/preferred-slot";
@@ -31,7 +33,7 @@ import { deleteProduct, saveProduct } from "../actions";
 import { withPicks } from "../combo-picks";
 import { SavedToast } from "@/components/painel/limit-meter";
 
-export const metadata: Metadata = { title: "Editar produto" };
+export const metadata: Metadata = { title: "Editar item" };
 
 export default async function EditarProdutoPage({ params, searchParams }: PageProps<"/painel/produtos/[id]">) {
   const { id } = await params;
@@ -42,8 +44,10 @@ export default async function EditarProdutoPage({ params, searchParams }: PagePr
   if (!row) notFound();
   const { itemCheck, ...product } = row;
   const trade = chargeTrade({ ...store, categorySlug: store.category.slug });
+  // a profissão da loja; o preço da consulta só importa ao retorno
+  const profession = professionOf({ ...store, categorySlug: store.category.slug }, isReturn(product.name) ? await db.product.findMany({ where: { storeId: store.id }, select: { name: true, price: true, priceType: true } }) : []);
   // "Está certo assim" vale enquanto o item for o mesmo
-  const kept = Boolean(itemCheck?.keep) && itemCheck!.digest === itemDigest(draftOf(product, trade));
+  const kept = Boolean(itemCheck?.keep) && itemCheck!.digest === itemDigest(draftOf(product, trade, profession));
   const sections = await db.product.findMany({
     where: { storeId: store.id },
     distinct: ["section"],
@@ -53,11 +57,12 @@ export default async function EditarProdutoPage({ params, searchParams }: PagePr
   const byClass = parseCourse(product.course)?.format === "CLASS";
   const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
   const services = kind === "service";
-  const [comboChoices, addons, classes, school] = await Promise.all([
+  const [comboChoices, addons, classes, school, courses] = await Promise.all([
     listComboChoices(store.id, product.id).then((l) => withPicks(store.id, kind, l)),
     listAddonGroups(store.id),
     byClass ? panelClasses(store.id, product.id) : null,
     services || product.course ? lessonSchool(store) : null,
+    services ? db.product.count({ where: { storeId: store.id, NOT: { course: { equals: Prisma.DbNull } } } }) : 0,
   ]);
   // item que não pode mais entrar no combo: o formulário mostra o nome para a loja tirar
   const comboItems = parseComboItems(product.comboItems);
@@ -75,7 +80,7 @@ export default async function EditarProdutoPage({ params, searchParams }: PagePr
         <PieceHead title={product.name} />
       ) : (
         <PageHeader
-          eyebrow={photoRound ? `Colocando fotos · ${missing === 1 ? "falta 1" : `faltam ${missing}`}` : "Produtos"}
+          eyebrow={photoRound ? `Colocando fotos · ${missing === 1 ? "falta 1" : `faltam ${missing}`}` : itemsTitle(kind)}
           title={product.name}
           description={photoRound ? "Toque na caixa da foto, escolha a foto e salve. O app já abre o próximo." : "Altere o que precisar e salve."}
         />
@@ -84,6 +89,8 @@ export default async function EditarProdutoPage({ params, searchParams }: PagePr
       <ProductForm
         classCount={classes?.length ?? 0}
         school={school}
+        profession={profession}
+        ways={monthWays({ ...store, categorySlug: store.category.slug }, courses > 0)}
         action={saveProduct}
         opened={openedMark("product", product)}
         kept={kept}

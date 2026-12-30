@@ -33,17 +33,17 @@ export function digestNumbers(s: WeekStats, garage = false): string {
 
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
-/** O que fazer agora: o checklist vem primeiro; completo, a dica depende da semana */
-export function nextStep(items: readonly ChecklistItem[], s: WeekStats, loyaltyEnabled: boolean, garage = false) {
+/** O que fazer agora: o checklist vem primeiro; completo, a dica depende da semana. `noPromo`: profissão que não anuncia desconto (TradeKit.quiet) */
+export function nextStep(items: readonly ChecklistItem[], s: WeekStats, loyaltyEnabled: boolean, garage = false, noPromo = false) {
   const missing = items.find((i) => !i.done);
   if (missing) return { text: lower(missing.label), href: missing.href };
   // garagem não tem o passo do cupom no checklist: não dá para mandar divulgar um
   if (garage && !s.orders) return { text: "poste um veículo no status do WhatsApp", href: "/painel/veiculos" };
   if (s.orders > 0)
-    return loyaltyEnabled
+    return loyaltyEnabled || noPromo
       ? { text: "veja o que os clientes acharam", href: "/painel/avaliacoes" }
       : { text: "ative o cartão fidelidade para o cliente voltar", href: "/painel/fidelidade" };
-  if (s.views > 0) return { text: "divulgue seu cupom no status do WhatsApp", href: "/painel/divulgar" };
+  if (s.views > 0 && !noPromo) return { text: "divulgue seu cupom no status do WhatsApp", href: "/painel/divulgar" };
   return { text: "poste o link da loja no status do WhatsApp", href: "/painel/divulgar" };
 }
 
@@ -55,8 +55,9 @@ export function weeklyDigestPush(o: {
   loyaltyEnabled: boolean;
   /** vende veículos (Store.sellsVehicles) */
   garage?: boolean;
+  noPromo?: boolean;
 }): PushPayload {
-  const step = nextStep(o.items, o.stats, o.loyaltyEnabled, o.garage);
+  const step = nextStep(o.items, o.stats, o.loyaltyEnabled, o.garage, o.noPromo);
   return {
     // sem artigo antes do nome: "na Mercado São José" soaria errado
     title: `Sua semana · ${o.storeName}`,
@@ -77,13 +78,14 @@ export function weeklyDigestEmail(o: {
   loyaltyEnabled: boolean;
   /** vende veículos (Store.sellsVehicles) */
   garage?: boolean;
+  noPromo?: boolean;
   /** endereço do site: link de e-mail precisa ser absoluto */
   base: string;
   /** página "não quero mais receber" desta loja */
   stopUrl: string;
 }): { subject: string; content: EmailContent } {
   const missing = o.items.filter((i) => !i.done).slice(0, 3);
-  const step = nextStep(o.items, o.stats, o.loyaltyEnabled, o.garage);
+  const step = nextStep(o.items, o.stats, o.loyaltyEnabled, o.garage, o.noPromo);
   const numbers = digestNumbers(o.stats, o.garage);
   const week = /^\d/.test(numbers) ? `Na semana passada: ${numbers}` : numbers;
   return {

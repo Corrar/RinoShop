@@ -43,7 +43,7 @@ async function open(pathname: string, params: Record<string, string>) {
   const page = createElement(SearchParamsContext.Provider, { value: new URLSearchParams() }, createElement(SiteAnalytics));
   await act(async () => root.render(createElement(PathnameContext.Provider, { value: pathname }, createElement(PathParamsContext.Provider, { value: params }, page))));
   const w = window as unknown as { vaq: Call[]; siq: Call[] };
-  return { visits: w.vaq, speed: w.siq, data: scripts.map((s) => s.dataset) };
+  return { visits: w.vaq ?? [], speed: w.siq ?? [], data: scripts.map((s) => s.dataset) };
 }
 
 describe("medição de visitas", () => {
@@ -60,6 +60,19 @@ describe("medição de visitas", () => {
     for (const calls of [visits, speed]) {
       const clean = calls.find(([name]) => name === "beforeSend")![1] as (e: { url: string }) => { url: string };
       expect(clean({ url: `https://vitraa.com.br${base}${secret}` }).url).not.toContain(secret);
+    }
+  });
+
+  it.each(["/relatorio/", "/ficha/", "/painel/pacientes/"])("%s do paciente não é medida", async (base) => {
+    expect(await open(`${base}segredo-do-teste`, { id: "segredo-do-teste" })).toEqual({ visits: [], speed: [], data: [] });
+  });
+
+  it("o script que ficou de outra página não manda nada da área de pacientes", async () => {
+    const { visits, speed } = await open("/painel", {});
+    for (const calls of [visits, speed]) {
+      const send = calls.find(([name]) => name === "beforeSend")![1] as (e: { url: string }) => { url: string } | null;
+      for (const path of ["/painel/pacientes", "/painel/pacientes/abc/avaliar", "/relatorio/abc?t=x", "/ficha/abc?t=x"]) expect(send({ url: `https://vitraa.com.br${path}` }), path).toBeNull();
+      expect(send({ url: "https://vitraa.com.br/painel/pedidos?pedido=abc" })).toEqual({ url: "https://vitraa.com.br/painel/pedidos" });
     }
   });
 

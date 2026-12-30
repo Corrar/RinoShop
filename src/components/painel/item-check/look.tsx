@@ -31,6 +31,12 @@ export function LookCard({ title, name, look, now = false }: { title: string; na
         <p className="mt-0.5 text-[14.5px] font-semibold leading-snug tabular-nums text-ink @xl:text-[16px]">{price || <Missing>Falta o preço</Missing>}</p>
       )}
       {ref && <p className="text-[12px] leading-snug text-fg-2 @xl:text-[13px]">{ref}</p>}
+      {look.promo && <p className="text-[12px] leading-snug text-fg-2 @xl:text-[13px]">Em promoção</p>}
+      {look.time !== undefined && (
+        <p className="mt-1 text-[12.5px] leading-snug text-fg-2 @xl:text-[14px]">
+          {look.time ? <>Leva <b className="font-semibold text-ink">{look.time}</b></> : <Missing>Falta o tempo</Missing>}
+        </p>
+      )}
       {look.units && (
         <div className="mt-2">
           <p className="text-[12px] font-semibold leading-tight text-ink @xl:text-[13px]">O cliente monta {look.units.length}</p>

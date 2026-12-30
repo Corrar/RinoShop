@@ -9,7 +9,7 @@ const BIA = { id: "bia", name: "Bia", days: [5, 6] };
 let n = 0;
 const block = (over: Partial<AgendaBlock> = {}): AgendaBlock => ({ id: `b${++n}`, day: FRI, endDay: FRI, start: 0, end: 1440, proId: null, note: "", ...over });
 const item = (over: Partial<AgendaItem> = {}): AgendaItem => ({
-  kind: "order", id: `i${++n}`, orderId: "p", enrollmentId: null, number: 1, day: FRI, time: "09:00", minutes: 60, name: "Maria Silva", phone: "18990000000",
+  kind: "order", id: `i${++n}`, orderId: "p", enrollmentId: null, clientId: null, number: 1, day: FRI, time: "09:00", minutes: 60, name: "Maria Silva", phone: "18990000000",
   services: "Manicure", proId: null, proName: null, status: "ACCEPTED", reminded: false, canNotify: false, remindText: "Oi", ...over,
 });
 const day = (over: Partial<BoardDay> = {}): BoardDay => ({ day: FRI, open: [[540, 720]], step: 30, pros: [], items: [], blocks: [], ...over });

@@ -177,6 +177,8 @@ describe("cara da loja", () => {
     expect(find("trabalhos", project)).toMatchObject({ weight: "hurts", href: "/painel/trabalhos/novo" });
     expect(ids(project, { works: 1 })).toEqual([]);
     expect(find("trabalhos", { category: { slug: "beleza" }, serviceKind: "beauty" })?.weight).toBe("better");
+    // o conselho não deixa mostrar resultado: a loja não ouve que falta trabalho
+    expect(ids({ category: { slug: "pet-shop" }, serviceKind: "pet", offersServices: true, name: "Clínica Lua", categoryOther: "Médica veterinária" })).not.toContain("trabalhos");
     expect(ids({ category: { slug: "saude" }, serviceKind: "health" })).toEqual([]);
     expect(ids({ category: { slug: "beleza" }, serviceKind: "beauty" }, { extraCategory: "saude" })).toEqual([]);
     expect(ids({ category: { slug: "servicos" }, serviceKind: "other" }, { items: many(3, { course: true }) })).toEqual([]);

@@ -196,8 +196,8 @@ export function DealForm({
     scope === "SECTIONS" && !left.length && had?.length ? "A seção desta promoção não existe mais no cardápio. Escolha outra." : scope === "ITEMS" && !ids.length && hadIds?.length ? "Os itens desta promoção não estão mais na loja. Escolha outros." : null;
   const gone = lost(v.scope, v.sections, v.productIds, deal?.sections, deal?.productIds);
   const goneGet = lost(v.getScope, v.getSections, v.getProductIds, deal?.getSections, deal?.getProductIds);
-  // por peso ou medida não pode ser levado com desconto
-  const gifts = useMemo(() => items.filter((i) => !i.loose), [items]);
+  // por peso, medida ou mês não pode ser levado com desconto
+  const gifts = useMemo(() => items.filter((i) => !i.loose && !i.monthly), [items]);
   const giftNames = useMemo(() => names.filter((n) => gifts.some((i) => i.section === n)), [names, gifts]);
 
   return (

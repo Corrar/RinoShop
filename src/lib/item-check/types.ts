@@ -8,10 +8,11 @@ import { plain } from "@/lib/item-check/suggest";
 import { UNIT, parseMeasure, type Measure, type MeasureUnit } from "@/lib/measure";
 import { packText, requiredExtra, type PriceType } from "@/lib/price-type";
 import { startQuestions } from "@/lib/quote-questions";
-import { parseQuestions, type ServiceQuestion } from "@/lib/service-questions";
+import { durationText, parseQuestions, type ServiceQuestion } from "@/lib/service-questions";
 import { cleanServiceKind } from "@/lib/service-kinds";
 import { typedMoneyError } from "@/lib/typed-money";
 import type { StoreKind } from "@/lib/verticals";
+import { careOf, type ItemCare, type Profession } from "@/lib/trade-fill";
 
 /* ==========================================================================
    O Conferente: confere se o item foi cadastrado do jeito certo de cobrar.
@@ -53,6 +54,8 @@ export type ItemDraft = {
   canBuild?: { guess: Build | null; units: number[]; /** por quantidade: o que muda no preço ou nos limites ao ligar (lib/build-care.ts) */ care?: Record<number, string> };
   /** preço zero com o valor nas escolhas obrigatórias: o mínimo que elas somam */
   least?: number;
+  /** serviço: o que a profissão da loja diz deste item (lib/trade-fill.ts) */
+  care?: ItemCare;
 };
 
 /** O conserto. Só tem o que a loja escreveu: o que falta fica de fora e vira pergunta em `asks` */
@@ -70,6 +73,10 @@ export type ItemFix = {
   build?: Build;
   /** as outras listas de cada um ("Sabor" e também "Complemento" e "Adicional"). Lista vazia = a loja responde em `more:<posição>` */
   more?: MoreGroup[];
+  /** serviço: o tempo que faltava, em minutos */
+  durationMin?: number;
+  /** o conselho da profissão não deixa: a promoção sai */
+  noPromo?: true;
 };
 /** `paid`: cada escolha soma o seu preço, e sem ele a loja não grava */
 export type MoreGroup = { title: string; items: { name: string; price?: number }[]; max: number; paid?: true };
@@ -122,7 +129,7 @@ export const OK: ItemVerdict = { ok: true };
 /* ------------------------------ produto → rascunho ------------------------------ */
 
 /** O que o conferente lê de um produto, como vem do banco ou do que o formulário vai gravar */
-export type ItemRow = { name: string; description: string | null; price: number; priceType?: string | null; measure?: unknown; options: unknown; questions?: unknown; build?: unknown; comboItems?: unknown; course?: unknown; requiresPrescription?: boolean };
+export type ItemRow = { name: string; description: string | null; price: number; priceType?: string | null; measure?: unknown; options: unknown; questions?: unknown; build?: unknown; comboItems?: unknown; course?: unknown; requiresPrescription?: boolean; durationMin?: number | null; promoPrice?: number | null };
 
 const kindOf = (trade: ChargeTrade): StoreKind => (!isGoods(trade) ? "service" : trade === "fashion" || trade === "retail" ? trade : "food");
 // com a mesma escolha duas vezes, a loja já tentou separar: montar cada um repetiria tudo. Primeiro sai o repetido
@@ -145,12 +152,15 @@ function buildPart(p: ItemRow, trade: ChargeTrade): Pick<ItemDraft, "build" | "c
   return { canBuild: { guess: guessBuild(p), units, ...(Object.keys(care).length ? { care } : {}) } };
 }
 
-export function draftOf(p: ItemRow, trade: ChargeTrade): ItemDraft {
+/** `pro`: a profissão de quem presta serviço. Sem ela, o rascunho é o de sempre */
+export function draftOf(p: ItemRow, trade: ChargeTrade, pro?: Pick<Profession, "pack" | "consult"> | null): ItemDraft {
   const options = parseOptionGroups(p.options);
   const mode = chargeMode(p);
   const pack = mode === "qty" ? options.find((g) => g.role === "pack") : undefined;
   const flavor = options.find((g) => g.role === "flavor");
   const least = p.price === 0 && (mode === "fixed" || mode === "from") ? requiredExtra(options) : 0;
+  const unit = mode === "measure" ? (parseMeasure(p.measure)?.unit ?? null) : null;
+  const care = pro ? careOf(p, mode, unit, pro) : null;
   const cheapest = (packId: string) => (flavor ? Math.min(...flavor.choices.map((c) => c.by?.[packId] ?? c.price)) : 0);
   return {
     name: p.name.trim(),
@@ -158,13 +168,14 @@ export function draftOf(p: ItemRow, trade: ChargeTrade): ItemDraft {
     trade,
     mode,
     price: p.price,
-    unit: mode === "measure" ? (parseMeasure(p.measure)?.unit ?? null) : null,
+    unit,
     packs: (pack?.choices ?? []).map((c) => ({ name: c.name, ...(c.units ? { units: c.units } : {}), price: p.price + c.price + cheapest(c.id) })),
     flavors: flavor ? { title: flavor.name, names: flavor.choices.map((c) => c.name) } : null,
     groups: options.filter((g) => !g.role).map((g) => ({ name: g.name, max: g.max, choices: g.choices.map((c) => c.name) })),
     questions: parseQuestions(p.questions).map((q) => q.label),
     ...(options.some((g) => g.axis) ? { sized: true } : {}),
     ...(least ? { least } : {}),
+    ...(care ? { care } : {}),
     ...buildPart(p, trade),
   };
 }
@@ -248,7 +259,7 @@ export function completeFix(fix: ItemFix, asks: readonly ItemAsk[], answers: Ite
 /* ------------------------------ conserto → formulário ------------------------------ */
 
 /** A parte do cadastro que o conserto muda */
-export type FixTarget = { form: ChargeForm; /** os outros grupos de opções */ rest: OptionGroup[]; questions: ServiceQuestion[]; /** o cliente monta cada um; só volta mudado se veio, ou se o conserto liga */ build?: Build | null };
+export type FixTarget = { form: ChargeForm; /** os outros grupos de opções */ rest: OptionGroup[]; questions: ServiceQuestion[]; /** o cliente monta cada um; só volta mudado se veio, ou se o conserto liga */ build?: Build | null; /** as perguntas da profissão para quem passa a ser sob orçamento; sem elas, as do ramo */ asks?: ServiceQuestion[] };
 
 /** Grupo comum de escolha ("Sabor", 1 a 3), com ids que ainda não existem no item */
 function choiceGroup(f: Pick<MoreGroup, "title" | "items" | "max">, used: ReadonlySet<string>): OptionGroup {
@@ -304,7 +315,7 @@ export function fixForm(now: FixTarget, fix: ItemFix, trade: ChargeTrade, name =
     rest = [...rest, choiceGroup(g, new Set(rest.flatMap((x) => [x.id, ...x.choices.map((c) => c.id)])))];
   }
   const service = cleanServiceKind(trade) != null;
-  const questions = fix.mode === "quote" ? (now.questions.length ? now.questions : startQuestions(trade, name)) : was === "quote" && !service ? [] : now.questions;
+  const questions = fix.mode === "quote" ? (now.questions.length ? now.questions : (now.asks ?? startQuestions(trade, name))) : was === "quote" && !service ? [] : now.questions;
   // por kg, por quantidade e sob orçamento não há o que montar um por um
   const build = fix.mode === "fixed" || fix.mode === "from" ? (fix.build ?? now.build ?? null) : null;
   return { form, rest, questions, ...(now.build !== undefined || fix.build ? { build } : {}) };
@@ -313,14 +324,14 @@ export function fixForm(now: FixTarget, fix: ItemFix, trade: ChargeTrade, name =
 /* ------------------------------ conserto → produto ------------------------------ */
 
 /** O que o conserto lê e grava de um produto salvo. Foto, seção, destaque, nome e descrição não entram */
-export type FixRow = { name: string; price: number; priceType: string; promoPrice: number | null; measure: unknown; options: unknown; questions: unknown; serves: number | null; leadTimeDays: number | null; stock: number | null; build?: unknown; description?: string | null };
-export type FixData = { price: number; priceType: PriceType; promoPrice: number | null; measure: Measure | null; options: OptionGroup[]; questions: ServiceQuestion[]; serves: number | null; leadTimeDays: number | null; stock: number | null; build: Build | null };
+export type FixRow = { name: string; price: number; priceType: string; promoPrice: number | null; measure: unknown; options: unknown; questions: unknown; serves: number | null; leadTimeDays: number | null; stock: number | null; build?: unknown; description?: string | null; durationMin?: number | null };
+export type FixData = { price: number; priceType: PriceType; promoPrice: number | null; measure: Measure | null; options: OptionGroup[]; questions: ServiceQuestion[]; serves: number | null; leadTimeDays: number | null; stock: number | null; build: Build | null; /** só quando o conserto põe o tempo */ durationMin?: number | null };
 
 /** As mesmas regras do "Salvar" do cadastro. O conserto precisa estar completo (completeFix) */
-export function fixProduct(p: FixRow, fix: ItemFix, trade: ChargeTrade): { ok: true; data: FixData } | { ok: false; message: string } {
+export function fixProduct(p: FixRow, fix: ItemFix, trade: ChargeTrade, asks?: ServiceQuestion[]): { ok: true; data: FixData } | { ok: false; message: string } {
   const options = parseOptionGroups(p.options);
   const read = readCharge({ price: p.price, priceType: p.priceType, measure: p.measure, options }, trade);
-  const next = fixForm({ ...read, questions: parseQuestions(p.questions), build: parseBuild(p.build) }, fix, trade, p.name);
+  const next = fixForm({ ...read, questions: parseQuestions(p.questions), build: parseBuild(p.build), asks }, fix, trade, p.name);
   if (next.rest.length > MAX_OPTION_GROUPS) return { ok: false, message: `São até ${MAX_OPTION_GROUPS} grupos de opções por item. Tire um no cadastro do item.` };
   const charge = resolveCharge(chargeWire(next.form, trade), next.rest);
   if (!charge.ok) return { ok: false, message: Object.values(charge.errors)[0] ?? "Confira os preços deste item." };
@@ -344,21 +355,22 @@ export function fixProduct(p: FixRow, fix: ItemFix, trade: ChargeTrade): { ok: t
       options: charge.options,
       questions: next.questions,
       // promoção só continua se ainda for menor que o preço
-      promoPrice: quote || fix.mode === "qty" || p.promoPrice == null || p.promoPrice >= charge.price ? null : p.promoPrice,
+      promoPrice: quote || fix.noPromo || fix.mode === "qty" || p.promoPrice == null || p.promoPrice >= charge.price ? null : p.promoPrice,
       serves: byAmount || quote ? null : p.serves,
       // o prazo do orçamento sai na resposta da loja
       leadTimeDays: quote ? null : p.leadTimeDays,
       // por kg, medida ou quantidade não há controle de estoque
       stock: byAmount ? null : p.stock,
       build: buildOf({ name: p.name, description: p.description, options: charge.options, measure: charge.measure, priceType: charge.priceType, build: next.build }, kindOf(trade)),
+      ...(fix.durationMin ? { durationMin: fix.durationMin } : {}),
     },
   };
 }
 
 /** O que o jeito novo não tem e sai do item, dito antes de a loja tocar em "Arrumar". null = nada sai */
-export function fixLoses(p: Pick<FixRow, "promoPrice" | "stock" | "serves" | "build">, fix: Pick<ItemFix, "mode">): string | null {
+export function fixLoses(p: Pick<FixRow, "promoPrice" | "stock" | "serves" | "build">, fix: Pick<ItemFix, "mode" | "noPromo">): string | null {
   const [byAmount, quote] = [noStock(fix.mode), fix.mode === "quote"];
-  const out = [...(p.promoPrice != null && (quote || fix.mode === "qty") ? ["a promoção"] : []), ...(p.stock != null && byAmount ? ["o estoque"] : []), ...(p.serves != null && (byAmount || quote) ? ["quantas pessoas serve"] : []), ...(parseBuild(p.build) && (byAmount || quote) ? ["a montagem de cada um"] : [])];
+  const out = [...(p.promoPrice != null && (quote || fix.noPromo || fix.mode === "qty") ? ["a promoção"] : []), ...(p.stock != null && byAmount ? ["o estoque"] : []), ...(p.serves != null && (byAmount || quote) ? ["quantas pessoas serve"] : []), ...(parseBuild(p.build) && (byAmount || quote) ? ["a montagem de cada um"] : [])];
   if (!out.length) return null;
   return `${out.length > 1 ? "Saem" : "Sai"} deste item: ${out.length > 1 ? `${out.slice(0, -1).join(", ")} e ${out.at(-1)}` : out[0]}.`;
 }
@@ -373,7 +385,9 @@ export function draftAfter(d: ItemDraft, fix: ItemFix): ItemDraft {
   const priced = Boolean(fix.flavors?.items.length) && fix.flavors!.items.every((i) => i.price != null);
   const quoteLeft = d.mode === "quote" && fix.mode !== "quote" && cleanServiceKind(d.trade) == null;
   const prices = priced ? fix.flavors!.items.map((i) => i.price!) : [];
-  const { build: was, ...rest } = d;
+  const { build: was, care, ...rest } = d;
+  const { minutes, noPromo, ...held } = care ?? {};
+  const left: ItemCare = { ...held, ...(minutes && !fix.durationMin ? { minutes } : {}), ...(noPromo && !fix.noPromo && fix.mode !== "quote" ? { noPromo } : {}) };
   const build = fix.mode === "fixed" || fix.mode === "from" ? (fix.build ?? was) : undefined;
   return {
     ...rest,
@@ -387,8 +401,9 @@ export function draftAfter(d: ItemDraft, fix: ItemFix): ItemDraft {
       ...(fix.flavors && !priced ? [{ name: fix.flavors.title, max: fix.flavors.max, choices: fix.flavors.items.map((i) => i.name) }] : []),
       ...(fix.more ?? []).map((g) => ({ name: g.title, max: g.max, choices: g.items.map(extraText) })),
     ],
-    questions: quoteLeft ? [] : fix.mode === "quote" && !d.questions.length ? startQuestions(d.trade, d.name).map((q) => q.label) : d.questions,
+    questions: quoteLeft ? [] : fix.mode === "quote" && !d.questions.length ? (care?.asks ?? startQuestions(d.trade, d.name)).map((q) => q.label) : d.questions,
     ...(build ? { build } : {}),
+    ...(care && Object.keys(left).length ? { care: left } : {}),
   };
 }
 
@@ -406,12 +421,16 @@ export type ItemLook = {
   questions: string[];
   /** o cliente monta cada um: "Açaí 1", "Açaí 2". Ausente = item comum */
   units?: string[];
+  /** serviço em que o tempo faz falta: "1h"; "" = falta. Ausente = nada a dizer */
+  time?: string;
+  /** está em promoção e não pode */
+  promo?: true;
 };
 
 export function itemLook(d: ItemDraft): ItemLook {
   const choices = [...(d.flavors ? [{ title: d.flavors.title, names: d.flavors.names, max: 1 }] : []), ...d.groups.map((g) => ({ title: g.name, names: g.choices, max: g.max }))];
   const packs = d.packs.map((p) => ({ name: p.name, price: p.price > 0 ? money(p.price) : "" }));
-  const base = { how: chargeName(d.mode, d.trade), packs, choices, questions: d.questions, ...(d.build ? { units: unitNames(d.build, d.name) } : {}) };
+  const base = { how: chargeName(d.mode, d.trade), packs, choices, questions: d.questions, ...(d.build ? { units: unitNames(d.build, d.name) } : {}), ...(d.care?.minutes ? { time: "" } : {}), ...(d.care?.noPromo ? { promo: true as const } : {}) };
   if (d.mode === "quote") return { ...base, price: d.price > 0 ? `Sob orçamento · a partir de ${money(d.price)}` : "Sob orçamento" };
   if (d.mode === "qty") {
     const low = d.packs.filter((p) => p.price > 0).sort((a, b) => a.price - b.price)[0];
@@ -426,6 +445,6 @@ export function itemLook(d: ItemDraft): ItemLook {
 /** O depois: igual a itemLook, mas preço que falta fica "" (e não "Grátis") */
 export function lookAfter(d: ItemDraft, fix: ItemFix): ItemLook {
   const after = draftAfter(d, fix);
-  const look = itemLook(after);
+  const look: ItemLook = { ...itemLook(after), ...(fix.durationMin ? { time: durationText(fix.durationMin).replace("≈ ", "") } : {}) };
   return after.price <= 0 && after.mode === "fixed" && !after.least ? { ...look, price: "" } : look;
 }

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { CalendarPlus, RotateCcw } from "lucide-react";
 import type { AgendaTone } from "@/lib/agenda-colors";
 import { dayName, spanText } from "@/lib/calendar-grid";
-import { againHref, hoursText, isOver, orderHref, soonText, stateOf, type ItemNote, type MyAgendaItem } from "@/lib/my-agenda";
+import { againHref, hoursText, isOver, orderHref, soonText, stateOf, whatText, type ItemNote, type MyAgendaItem } from "@/lib/my-agenda";
 import { SLOT_PERIODS, slotDay } from "@/lib/preferred-slot";
 import { cn } from "@/lib/utils";
 
@@ -41,7 +41,7 @@ export function AgendaRow({ item: i, tone, token, now, dated, onAdd }: RowProps)
   const period = SLOT_PERIODS.find((p) => p.id === i.period);
   return (
     <li data-agenda={tone} className="relative flex gap-3 px-3.5 py-3 transition-colors hover:bg-sunken/50 sm:px-5 sm:py-3.5">
-      <Link href={orderHref(i, token)} className="absolute inset-0 focus-visible:-outline-offset-[3px]" aria-label={[`${day}, ${hoursText(i)}`, i.store.name, i.services, i.professional && `com ${i.professional}`, stateOf(i, now)?.text].filter(Boolean).join(", ")} />
+      <Link href={orderHref(i, token)} className="absolute inset-0 focus-visible:-outline-offset-[3px]" aria-label={[`${day}, ${hoursText(i)}`, i.store.name, whatText(i), stateOf(i, now)?.text].filter(Boolean).join(", ")} />
       <span aria-hidden className="pointer-events-none relative grid w-[44px] shrink-0 content-start text-right leading-tight tabular-nums">
         <b className={cn("text-[14px] font-semibold", over ? "text-fg-2" : "text-ink")}>{i.time ?? (i.period === "ANY" ? "Dia" : period?.label)}</b>
         <span className="mt-0.5 text-[12px] text-fg-2">{dated ? `${i.day.slice(8, 10)}/${i.day.slice(5, 7)}` : i.minutes ? spanText(i.minutes) : ""}</span>
@@ -50,8 +50,7 @@ export function AgendaRow({ item: i, tone, token, now, dated, onAdd }: RowProps)
       <div className="pointer-events-none relative grid min-w-0 flex-1 content-start justify-items-start leading-tight">
         <p className={cn("max-w-full truncate text-[14.5px] font-semibold sm:text-[15.5px]", over ? "text-fg-2" : "text-ink")}>{i.store.name}</p>
         <p className="mt-0.5 line-clamp-2 max-w-full text-[13px] leading-snug text-fg-2 [overflow-wrap:anywhere]">
-          {i.services}
-          {i.professional && <> · com {i.professional}</>}
+          {whatText(i)}
         </p>
         <span className="flex flex-wrap items-center gap-x-2 gap-y-2.5 empty:hidden [&>*]:mt-2">
           <Note item={i} now={now} />

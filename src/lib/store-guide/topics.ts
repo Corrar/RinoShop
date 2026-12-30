@@ -1,3 +1,5 @@
+import type { MonthWays } from "@/lib/trade-fill";
+
 /* ==========================================================================
    Os assuntos do painel: as dúvidas que lojista e prestador têm de verdade,
    com a resposta e a tela que resolve. A IA responde só com o que está aqui e
@@ -16,7 +18,7 @@ export type GuideTopic = {
   href: string;
   label: string;
   /** só serve para este tipo de loja */
-  needs?: "service" | "vehicles" | "food" | "fashion";
+  needs?: "service" | "vehicles" | "food" | "fashion" | "clients";
 };
 
 export const GUIDE_TOPICS: readonly GuideTopic[] = [
@@ -41,7 +43,7 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
     id: "apagar-item",
     question: "Como apago um item ou desfaço uma mudança?",
     words: ["apagar produto", "apago produto", "apaguei produto", "apagar item", "apaguei item", "excluir", "excluo", "excluir produto", "excluir item", "excluo produto", "apagar peca", "excluir peca", "tirar peca", "remover produto", "tirar produto", "deletar", "deletar produto", "desfazer", "desfaco", "desfazer mudanca", "voltar atras", "sem querer", "recuperar produto"],
-    answer: "Abra o item em Produtos e toque em “Excluir”. Isso não dá para desfazer. Se for só por um tempo, deixe como “Esgotado” e o item continua guardado. O botão “Desfazer” aparece logo depois de ler um cardápio e de arrumar itens em Conferir itens.",
+    answer: "Abra o item em Produtos e toque em “Excluir”. Isso não dá para desfazer. Se for só por um tempo, deixe como “Esgotado” e o item continua guardado. O que mudou por aqui volta se você escrever “desfaz”. O botão “Desfazer” também aparece depois de ler um cardápio e de arrumar itens em Conferir itens.",
     href: "/painel/produtos",
     label: "Abrir Produtos",
   },
@@ -322,11 +324,58 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
     href: "/painel/pedidos/orcamentos",
     label: "Ver orçamentos",
   },
+  /* ------------------------------ pacientes ------------------------------ */
+  {
+    id: "paciente-novo",
+    question: "Como cadastro um paciente?",
+    words: ["cadastrar paciente", "paciente novo", "adicionar paciente", "colocar paciente", "ver pacientes", "ficam pacientes", "lista de pacientes", "ficha", "prontuario", "anamnese", "anotar peso", "anotar exame", "anotar paciente", "avaliar paciente", "avaliacao paciente", "fazer avaliacao", "plano alimentar", "montar dieta"],
+    answer: "Abra Pacientes e toque em “Novo paciente”. Nome e WhatsApp já bastam. Quem marca horário pelo app pode ganhar a ficha sozinho. Na ficha ficam “Avaliar”, “Plano” e “Relatório”. Peso, exame e observação ficam só lá, e não aqui no Assistente.",
+    href: "/painel/pacientes",
+    label: "Abrir Pacientes",
+    needs: "clients",
+  },
+  {
+    id: "paciente-preencher",
+    question: "Como peço para o paciente preencher os dados?",
+    words: ["paciente preencher", "paciente preenche", "pedir para preencher", "preencher dados", "preencher ficha", "preencher formulario", "formulario", "questionario", "link do paciente", "paciente responder"],
+    answer: "Abra a ficha e toque em “Pedir para preencher”. O WhatsApp abre com a mensagem pronta, e você envia. O link vale 7 dias e uma resposta só. O que ele responde completa o que está vazio, sem trocar o que você anotou. Confira e toque em “Ok, vi”.",
+    href: "/painel/pacientes",
+    label: "Abrir Pacientes",
+    needs: "clients",
+  },
+  {
+    id: "paciente-relatorio",
+    question: "Como envio o relatório ao paciente?",
+    words: ["relatorio paciente", "ver relatorio", "enviar relatorio", "mandar relatorio", "gerar relatorio", "relatorio de avaliacao", "relatorio evolucao", "pdf paciente", "evolucao do paciente", "enviar plano alimentar", "mandar plano alimentar", "enviar avaliacao"],
+    answer: "Na ficha, toque em “Relatório”. Precisa ter o CRN e uma avaliação. Leia o “Recado para o paciente” e toque em “Gerar link”. Depois, “Enviar no WhatsApp” ou “Copiar link”. O link vale 7 dias, e um novo cancela o anterior.",
+    href: "/painel/pacientes",
+    label: "Abrir Pacientes",
+    needs: "clients",
+  },
+  {
+    id: "paciente-volta",
+    question: "Como chamo de volta quem precisa de retorno?",
+    words: ["retorno", "retornos", "retorno paciente", "fila de retorno", "para voltar", "chamar de volta", "chamar paciente", "paciente voltar", "paciente sumiu", "paciente nao voltou", "quem precisa voltar", "voltar em quantos dias"],
+    answer: "Ao salvar a avaliação, responda “Voltar em quantos dias?”. Quando chega a hora, a pessoa aparece em Pacientes, na aba “Para voltar”. “Chamar no WhatsApp” abre a mensagem pronta, e só você envia. Quem foi chamado sai da fila por 7 dias.",
+    href: "/painel/pacientes?filtro=voltar",
+    label: "Ver quem é para voltar",
+    needs: "clients",
+  },
+  {
+    id: "paciente-proximas",
+    question: "Como marco as próximas consultas do acompanhamento?",
+    words: ["marcar proximas", "proximas consultas", "proxima consulta", "marcar as proximas", "marcar varias consultas", "consultas do mes", "consultas do acompanhamento", "marcar acompanhamento", "renovar acompanhamento", "acompanhamento paciente"],
+    answer: "Na ficha, em “Acompanhamento”, toque na duração que a pessoa fechou. Depois toque em “Marcar as próximas” e confira os dias. Quando faltam 7 dias ou menos, ela aparece em “Para voltar”, e você renova se ela quiser.",
+    href: "/painel/pacientes",
+    label: "Abrir Pacientes",
+    needs: "clients",
+  },
+
   /* ------------------------------ serviço, agenda e curso ------------------------------ */
   {
     id: "agenda",
     question: "Como funciona a agenda e como coloco profissionais?",
-    words: ["agenda", "agendamento", "agendar", "hora marcada", "horario marcado", "marcar horario", "profissional", "profissionais", "outro profissional", "confirmar sozinho", "cliente marcar", "remarcar", "compromisso"],
+    words: ["agenda", "agendamento", "agendar", "hora marcada", "horario marcado", "marcar horario", "profissional", "profissionais", "outro profissional", "confirmar sozinho", "cliente marcar", "paciente marcar", "remarcar", "compromisso"],
     answer: "Em Minha loja, abra Agenda e serviço. Escolha “Horário marcado” e coloque quem atende em “Adicionar profissional”, se tiver mais gente. A agenda usa o seu horário de funcionamento e o tempo de cada serviço. O cliente só vê hora livre.",
     href: "/painel/loja?secao=servico",
     label: "Arrumar a agenda",
@@ -342,9 +391,18 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
     needs: "service",
   },
   {
+    id: "por-mes",
+    question: "Como vendo acompanhamento por mês?",
+    words: ["vender acompanhamento", "cobrar acompanhamento", "acompanhamento mes", "acompanhamento meses", "acompanhamento mensal", "por mes", "cobrar por mes", "vender por mes", "plano mensal", "plano do mes", "pacote mensal", "pacote de meses", "varios meses", "trimestral", "semestral"],
+    answer: "No cadastro do item, em “Como você cobra?”, escolha “Por mês”. Escreva o preço de 1, 3, 6 ou 12 meses, só das durações que você quiser. O preço é do período todo, e nada é cobrado sozinho depois. Se preferir, conte aqui: acompanhamento 3 meses 600.",
+    href: "/painel/produtos/novo",
+    label: "Cadastrar um item",
+    needs: "service",
+  },
+  {
     id: "curso",
     question: "Como cadastro um curso com mensalidade?",
-    words: ["curso", "cursos", "mensalidade", "aula", "aulas", "por mes", "turma", "turmas", "cobrar por mes", "aula experimental", "aluno", "material do curso"],
+    words: ["curso", "cursos", "mensalidade", "aula", "aulas", "aula por mes", "cobrar aula por mes", "curso por mes", "turma", "turmas", "aula experimental", "aluno", "material do curso"],
     answer: "No cadastro do item, em “Como você cobra?”, escolha “Por mês (curso)”. Escreva o valor do mês e, se tiver, matrícula e material. Diga se é em turmas ou individual. O app mostra os valores e recebe a matrícula, mas não cobra a mensalidade: isso é entre você e o aluno.",
     href: "/painel/produtos/novo",
     label: "Cadastrar um curso",
@@ -429,7 +487,7 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
     id: "sob-consulta",
     question: "O que é “Produtos sob consulta”?",
     words: ["sob consulta", "produto sob consulta", "produtos sob consulta", "pergunte no whatsapp", "cliente pergunta", "lista de compras", "tirar sob consulta", "desligar sob consulta", "receita medica", "aparece pergunte no whatsapp"],
-    answer: "É para loja com muito produto, como farmácia e mercado. O cliente pergunta ou manda a lista, e você responde no WhatsApp. Se o seu cardápio já está cadastrado, deixe desligado para o cliente pedir na hora. A chave fica em Minha loja, em O que você vende.",
+    answer: "É para loja com muito produto, como farmácia e mercado. O cliente pergunta ou manda a lista, e você responde no WhatsApp. Se os seus itens já estão cadastrados, deixe desligado para o cliente pedir na hora. A chave fica em Minha loja, em O que você vende.",
     href: "/painel/loja?secao=tipo",
     label: "Ver essa opção",
   },
@@ -560,13 +618,29 @@ const BY_ID = new Map(GUIDE_TOPICS.map((t) => [t.id, t]));
 export const topicById = (id: string): GuideTopic | undefined => BY_ID.get(id);
 
 /** Que loja é: decide os assuntos que servem */
-export type TopicPlace = { service: boolean; vehicles: boolean; food: boolean; /** roupas e calçados, com quantidade por tamanho */ fashion?: boolean };
+export type TopicPlace = { service: boolean; vehicles: boolean; food: boolean; /** roupas e calçados, com quantidade por tamanho */ fashion?: boolean; /** tem a área de pacientes */ clients?: boolean; /** os jeitos por mês do cadastro desta loja (trade-fill). Ausente = não se sabe, valem os dois */ month?: MonthWays };
 /** Na loja de roupa, estes têm resposta própria: a quantidade é por tamanho, e não num número só */
 const NOT_FASHION: ReadonlySet<string> = new Set(["tamanhos", "sabores", "estoque", "esgotado"]);
+
+/** Quem só tem um dos dois jeitos por mês pergunta com as palavras de qualquer um, e ouve o que está na tela dela */
+const both = (id: string, other: string): GuideTopic => ({ ...BY_ID.get(id)!, words: [...BY_ID.get(id)!.words, ...BY_ID.get(other)!.words] });
+const ONLY_MONTHLY: GuideTopic = both("por-mes", "curso");
+const ONLY_COURSE: GuideTopic = both("curso", "por-mes");
+function byMonth(t: GuideTopic, month: MonthWays | undefined): GuideTopic[] {
+  if (!month) return [t];
+  if (t.id === "por-mes") return month.monthly ? [month.course ? t : ONLY_MONTHLY] : [];
+  if (t.id === "curso") return month.course ? [month.monthly ? t : ONLY_COURSE] : [];
+  return t.id === "matricula" && !month.course ? [] : [t];
+}
+
+/** Para quem tem pacientes, "o relatório" é o deles; o das vendas continua com o nome inteiro */
+const SALES: GuideTopic = { ...BY_ID.get("ver-vendas")!, words: [...BY_ID.get("ver-vendas")!.words.filter((w) => w !== "relatorio"), "relatorio vendas", "relatorio pedidos"] };
+const REPORT: GuideTopic = { ...BY_ID.get("paciente-relatorio")!, words: [...BY_ID.get("paciente-relatorio")!.words, "relatorio"] };
+const withClients = (t: GuideTopic): GuideTopic => (t.id === SALES.id ? SALES : t.id === REPORT.id ? REPORT : t);
 
 /** Os assuntos que servem para esta loja */
 export function topicsFor(place: TopicPlace): GuideTopic[] {
   // quem já ligou não precisa ouvir como liga; quem presta serviço tem a agenda no lugar do pedido agendado
   const done: Record<string, boolean> = { "ligar-servico": place.service, "ligar-garagem": place.vehicles, "pedido-agendado": place.service };
-  return GUIDE_TOPICS.filter((t) => (!t.needs || place[t.needs]) && !done[t.id] && !(place.fashion && NOT_FASHION.has(t.id)));
+  return GUIDE_TOPICS.filter((t) => (!t.needs || place[t.needs]) && !done[t.id] && !(place.fashion && NOT_FASHION.has(t.id))).flatMap((t) => byMonth(place.clients ? withClients(t) : t, place.month));
 }
