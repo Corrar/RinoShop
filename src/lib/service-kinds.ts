@@ -117,6 +117,24 @@ export const teachesByName = (name: string): boolean => {
   return !SELLS_TO_SCHOOL.test(t) && (teachingTrade(t) !== null || /\b(escol(a|inha)s?|colegio|creche|cursos?|idiomas)\b/.test(t));
 };
 
+/* ------------------------------ a profissão no nome ------------------------------ */
+
+/** quem instala ou conserta fica com a lista de instalação, mesmo que cite outra coisa ("Engenharia e Instalações Elétricas") */
+const HANDS_ON = /\b(instala\w*|eletric\w*|encana\w*|hidraulic\w*|ar condicionado|refrigera\w*|climatiza\w*|manutenc\w*|consert\w*|assistencia tecnica|reformas?|pedreir\w*|pint(or\w*|uras?)|montagem|montador\w*|chaveiro\w*|calhas?|serralheri\w*)\b/;
+const HEALTH = /\b(nutric\w*|nutrolog\w*|psic(o|an)\w*|fisioterap\w*|fonoaudiolog\w*|dentistas?|odont\w*|ortodont\w*|podolog\w*|quiroprax\w*|quiropra(ta|tic)\w*|osteopat\w*|acupuntur\w*|terapeutas? ocupaciona(l|is)|terapia ocupacional|medic[oa]s?|enfermeir[oa]s?|clinica medica|pediatr\w*|cardiolog\w*|dermatolog\w*|ginecolog\w*)\b/;
+/** vende para a área, cuida de bicho ou é outra coisa: não atende paciente */
+const NOT_HEALTH = /\b(para|animal|animais|pet|veterinari\w*|estetic\w*|materia(l|is)|equipamentos?|produtos?|suplementos?|uniformes?|jalecos?|loja|vendas?|cursos?|escola|software|sistemas?|contab\w*|advoca\w*|advogad\w*|marketing|seguros?|transportes?)\b/;
+const PROJECT = /\b(arquitet\w*|engenhari\w*|engenheir\w*|topograf\w*)\b/;
+const DESK = /\b(contab\w*|contador(a|es)?|advoca\w*|advogad\w*|imobiliari\w*|corretor(a|es)?|despachantes?|seguros|costur\w*|fretes?|carretos?|mudancas|lavanderias?|buffets?|eventos|faxin\w*|diaristas?|cerimonia(l|lista)|consultoria|marketing)\b/;
+
+/** Quem se cadastra em Serviços e diz no nome que não é de instalação. Na dúvida, null */
+function tradeInName(name: string): ServiceKind | null {
+  const t = normalize(name).replace(/-/g, " ");
+  if (HANDS_ON.test(t)) return null;
+  if (HEALTH.test(t) && !NOT_HEALTH.test(t)) return "health";
+  return PROJECT.test(t) ? "project" : DESK.test(t) ? "other" : null;
+}
+
 type AboutStore = { categorySlug?: string | null; name?: string | null; tagline?: string | null; description?: string | null; tags?: string | null; categoryOther?: string | null };
 
 /** "Ana Fotos" é fotógrafa; "Loja de Fotos" e "Canecas e Fotos", não */
@@ -133,7 +151,8 @@ export function kindOrPhoto(base: ServiceKind, s: AboutStore, hint?: unknown): S
   const said = `${s.name ?? ""} . ${s.categoryOther ?? ""}`;
   if (photoStore(s) || (hint === "photo" && !saysCopies(said))) return "photo";
   // Serviços começa em instalação: quem ensina não troca chuveiro
-  return s.categorySlug === "servicos" && (hint === "other" || teachesByName(said)) ? "other" : base;
+  if (s.categorySlug !== "servicos") return base;
+  return tradeInName(said) ?? (hint === "other" || teachesByName(said) ? "other" : base);
 }
 
 /** Ramo de quem ainda não escolheu. `hint`: o que a tela do cadastro mandou (só "photo" e "other" contam, e só onde fazem sentido) */
