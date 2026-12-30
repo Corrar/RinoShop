@@ -6,8 +6,8 @@ import { db } from "@/lib/db";
 import { retryLockConflict } from "@/lib/lock-retry";
 import { servedCityBySlug } from "@/lib/served-cities";
 import { STORE_ZONES, storeZone, zoneStoreWhere, type StoreZone } from "@/lib/store-zone";
-import { kmFromEntry } from "./bike";
-import { isKm, KM_MAX } from "./bike-text";
+import { careDone, kmFromEntry } from "./bike";
+import { CARES, isCareKind, isKm, KM_MAX } from "./bike-text";
 import { addDays, ENTRIES_PER_DAY, ENTRY_KINDS, ENTRY_MAX_CENTS, ENTRY_NOTE_MAX, hasKm, isEntryKind, periodRange, type DueLine, type EarningLine, type EarningsView, type EntryInput, type EntryKind, type Period } from "./earnings-text";
 import { dueAt, isDayKey, reais } from "./rules";
 import type { DealTerms, Fail, Result } from "./types";
@@ -161,12 +161,15 @@ export async function addEntry(userId: string, input: EntryInput, now: Date): Pr
       if (!user?.active) return no("Conta não encontrada.", "NOT_FOUND");
       const tz = await zoneOf(userId, tx);
       const today = localDayKey(now, tz);
+      const care = input.kind === "MAINTENANCE" ? (input.care ?? null) : null;
+      if (care !== null && !(isCareKind(care) && CARES[care].by === "km")) return no("Escolha o que foi feito.");
       const entry = parse(input, today);
       if (!entry.ok) return entry;
       if ((await tx.courierEntry.count({ where: { userId, createdAt: { gte: dayStart(today, tz) } } })) >= ENTRIES_PER_DAY) return no(`Dá para fazer até ${ENTRIES_PER_DAY} anotações por dia. Amanhã você continua.`, "LIMIT");
-      const { id } = await tx.courierEntry.create({ data: { ...entry.data, userId, createdAt: now }, select: { id: true } });
+      const { id } = await tx.courierEntry.create({ data: { ...entry.data, note: entry.data.note || (care ? CARES[care].label : ""), userId, createdAt: now }, select: { id: true } });
       if (entry.data.km !== null) await kmFromEntry(tx, userId, entry.data.km, entry.data.day);
-      return { ok: true, id, message: "Anotado." };
+      const again = care !== null && (await careDone(tx, userId, care, entry.data.km, entry.data.day, today));
+      return { ok: true, id, message: again ? "Anotado. O lembrete recomeçou." : "Anotado." };
     }),
   );
 }

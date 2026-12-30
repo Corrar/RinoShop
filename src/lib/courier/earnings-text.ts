@@ -1,4 +1,5 @@
 import type { StoreZone } from "@/lib/store-zone";
+import type { CareKind } from "./bike-text";
 import { dayText, isDayKey } from "./rules";
 
 /** Ganhos e gastos do motoboy: tipos, rótulos e contas de calendário, sem servidor (a tela usa) */
@@ -20,7 +21,7 @@ export const ENTRY_MAX_CENTS = 1_000_000;
 export const ENTRY_NOTE_MAX = 120;
 export const ENTRIES_PER_DAY = 30;
 
-export type EntryInput = { kind: EntryKind; cents: number; day: string; note?: string; /** km da moto; só em FUEL e MAINTENANCE */ km?: number | null };
+export type EntryInput = { kind: EntryKind; cents: number; day: string; note?: string; /** km da moto; só em FUEL e MAINTENANCE */ km?: number | null; /** o que foi feito, só ao criar uma MAINTENANCE: recomeça o lembrete da moto */ care?: CareKind | null };
 export const hasKm = (kind: EntryKind) => kind === "FUEL" || kind === "MAINTENANCE";
 
 /** `cents` é sempre positivo; em ENTRY, só INCOME soma */
