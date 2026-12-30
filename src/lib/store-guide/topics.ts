@@ -191,6 +191,14 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
     href: "/painel/produtos/novo",
     label: "Cadastrar um combo",
   },
+  {
+    id: "monta-cada-um",
+    question: "Como faço um combo em que o cliente monta cada um?",
+    words: ["montar cada um", "monta cada um", "monta cada", "montar cada", "escolhe cada um", "escolher cada um", "sabor cada um", "sabor cada pizza combo", "combo cada um", "adicionais cada um", "adicionais segundo", "complementos segundo", "montar segundo", "monta segundo", "so monta um", "so montar um", "so escolhe um", "so monta combo", "combo escolher uma vez", "combo escolhe uma vez", "combo adicionais uma vez", "combo 2", "combo 3", "combo 4", "combo dois", "combo duas", "combo tres", "kit 2 sabores", "kit 3 sabores", "kit dois sabores", "kit tres sabores", "kit sabores diferentes", "combo sabores diferentes", "vem mais de um"],
+    answer: "1. Abra o combo em Produtos, ou crie um com “Preço fixo” e o preço do conjunto.\n2. Em “Opções e adicionais”, coloque o que o cliente escolhe em um só.\n3. Ligue “Vem mais de um?” e diga em “Quantos vêm”. O cliente monta o primeiro, depois o segundo, e o pedido chega separado.",
+    href: "/painel/produtos",
+    label: "Abrir Produtos",
+  },
   /* ------------------------------ promoções ------------------------------ */
   {
     id: "promocao",

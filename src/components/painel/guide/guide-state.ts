@@ -2,7 +2,7 @@ import { CHARGE_MODES, chargeName, type ChargeTrade } from "@/lib/charge-mode";
 import { MAX_MONEY_CENTS, parseMoney } from "@/lib/format";
 import { answerOf, answeredLook } from "@/lib/item-check/live";
 import { plain } from "@/lib/item-check/suggest";
-import { completeFix, isOptionAsk, lookAfter, optionAsks as asksOfOptions, optionKeys, optionsPriced, packKey, type ItemAnswers, type ItemAsk, type ItemFix, type ItemLook } from "@/lib/item-check/types";
+import { completeFix, isOptionAsk, lookAfter, moreKey, optionAsks as asksOfOptions, optionKeys, optionsPriced, packKey, typedNames, type ItemAnswers, type ItemAsk, type ItemFix, type ItemLook } from "@/lib/item-check/types";
 import { MEASURE_UNITS, UNIT } from "@/lib/measure";
 import { MAX_ANSWER, MAX_QUESTION, MAX_STORY, MAX_TURNS, MIN_STORY } from "@/lib/store-guide/limits";
 import { STEP_INFO, stepsFor, type ShownStep, type StepsContext } from "@/lib/store-guide/steps";
@@ -113,6 +113,7 @@ function fixNow(item: GuideItem, answers: ItemAnswers): ItemFix {
     const seen = new Set<string>();
     out = { ...out, flavors: { ...out.flavors, items: splitNames(answerOf(names, answers)).filter((n) => !seen.has(nameKey(n)) && seen.add(nameKey(n))).map((name) => ({ name })) } };
   }
+  if (out.more) out = { ...out, more: out.more.map((g, n) => (ask(moreKey(n)) ? { ...g, items: typedNames(answerOf(ask(moreKey(n))!, answers), g.paid) } : g)) };
   return out;
 }
 

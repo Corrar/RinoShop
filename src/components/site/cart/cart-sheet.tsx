@@ -486,7 +486,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
       const res = await placeOrder({
         idemKey,
         storeId: store.id,
-        lines: lines.map((l) => ({ productId: l.productId, qty: l.qty, note: l.note, options: l.options ?? [], ...(l.measure ? { amount: l.measure.asked, unit: l.measure.unit } : {}), ...(l.answers ? { answers: l.answers } : {}) })),
+        lines: lines.map((l) => ({ productId: l.productId, qty: l.qty, note: l.note, options: l.options ?? [], ...(l.measure ? { amount: l.measure.asked, unit: l.measure.unit } : {}), ...(l.answers ? { answers: l.answers } : {}), ...(l.steps ? { steps: l.steps } : {}) })),
         mode,
         coupon: sentCoupon,
         useReward: rewardApplied,

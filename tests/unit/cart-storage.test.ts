@@ -30,3 +30,14 @@ it("a medida em que o cliente escolheu fica junto; desconhecida sai", async () =
   const line = (unit: unknown, amount: unknown = 3000) => ({ key: "p", productId: "p", qty: 1, note: "", amount, unit });
   expect((await read([line("100g"), line("arroba"), line(undefined), line("kg", "x")]))?.map((l) => l.unit)).toEqual(["100g", undefined, undefined, undefined]);
 });
+it("quantos havia para montar volta junto; o número torto sai", async () => {
+  const line = (steps: unknown) => ({ key: "p", productId: "p", qty: 1, note: "", steps });
+  expect((await read([line(2), line("2"), line(0), line(1.5)]))?.map((l) => l.steps)).toEqual([2, undefined, undefined, undefined]);
+});
+it("item que vem mais de um: todas as escolhas voltam, e duas montagens que começam igual não se misturam", async () => {
+  const { addLine, MAX_LINE_OPTIONS } = await import("@/lib/cart");
+  const options = Array.from({ length: 200 }, (_, i) => `m${1 + (i % 6)}-escolha${String(i).padStart(4, "0")}`);
+  const lines = addLine(addLine([], "p", 1, "", options), "p", 1, "", [...options.slice(0, -1), "m6-outra"]);
+  expect(await read(lines)).toEqual(lines);
+  expect((await read([{ key: "p", productId: "p", qty: 1, note: "", options: Array(MAX_LINE_OPTIONS + 5).fill("a") }]))?.[0].options).toHaveLength(MAX_LINE_OPTIONS);
+});

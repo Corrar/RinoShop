@@ -25,6 +25,7 @@ export function SheetBar({
   stepper,
   label,
   value,
+  note = null,
   onAdd,
 }: {
   product: MenuProduct;
@@ -35,6 +36,8 @@ export function SheetBar({
   label: ReactNode;
   /** à direita, no botão (null = orçamento, sem valor) */
   value: string | null;
+  /** acima dos botões: "Vão 2 iguais…" */
+  note?: string | null;
   onAdd: () => void;
 }) {
   const { store, enabled, openInfo, toast } = useStorePage();
@@ -63,14 +66,20 @@ export function SheetBar({
   else if (offHours) content = <p className={NOTE}>Volte no horário de venda para pedir</p>;
   else
     content = (
-      <div className="flex items-center gap-2.5 @max-[380px]:gap-2">
-        {stepper && <QtyStepper look="box" {...stepper} />}
-        <button type="button" data-autofocus onClick={onAdd} className={cn(MAIN, "flex-1 @max-[380px]:px-3 @max-[380px]:text-[14px]", value && "flex-wrap justify-between! gap-y-0! leading-[1.2] @min-[381px]:px-5!")}>
-          {/* não coube numa linha: o preço desce, a palavra nunca é cortada */}
-          <span className="max-w-full truncate">{label}</span>
-          {value && <span className="max-w-full truncate tabular-nums">{value}</span>}
-        </button>
-      </div>
+      <>
+        {/* perto do contador, que é quem causa: no meio da ficha ninguém via */}
+        <p role="status" className="text-balance px-2 pb-2.5 pt-0.5 text-center text-[13px] leading-snug text-fg-2 empty:hidden">
+          {note}
+        </p>
+        <div className="flex items-center gap-2.5 @max-[380px]:gap-2">
+          {stepper && <QtyStepper look="box" {...stepper} />}
+          <button type="button" data-autofocus onClick={onAdd} className={cn(MAIN, "flex-1 @max-[380px]:px-3 @max-[380px]:text-[14px]", value && "flex-wrap justify-between! gap-y-0! leading-[1.2] @min-[381px]:px-5!")}>
+            {/* não coube numa linha: o preço desce, a palavra nunca é cortada */}
+            <span className="max-w-full truncate">{label}</span>
+            {value && <span className="max-w-full truncate tabular-nums">{value}</span>}
+          </button>
+        </div>
+      </>
     );
   return <BarCard>{content}</BarCard>;
 }

@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { loadItemChecks, type CheckStore } from "@/lib/item-check/server";
 import { cleanPriceType } from "@/lib/price-type";
 import { storeKindOf } from "@/lib/verticals";
+import { choicePoints } from "./choices";
 import { onRequestLeft } from "./on-request";
 import { reviewStore, type ReviewFacts } from "./rules";
 import type { StoreReview } from "./types";
@@ -16,11 +17,11 @@ export type ReviewStore = ReviewFacts["store"] & CheckStore & { category: { slug
 
 /** Busca os fatos e aplica as regras, em até 5 idas ao banco (medido em store-review-queries.test.ts). Quem chama já conferiu a loja da sessão */
 export async function loadStoreReview(store: ReviewStore, now = new Date()): Promise<StoreReview> {
-  const [rows, problems, more] = await Promise.all([
+  const [rows, checks, more] = await Promise.all([
     db.product.findMany({ where: { storeId: store.id }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }], select: { ...saleRowSelect, section: true, imageUrl: true, updatedAt: true } }),
     // sem o conferente a revisão sai do mesmo jeito, só não fala do jeito de cobrar
     loadItemChecks(store).then(
-      (c) => c.items.length,
+      (c) => c.items,
       (e) => {
         console.error("[store-review] conferência dos itens", e);
         return null;
@@ -43,7 +44,10 @@ export async function loadStoreReview(store: ReviewStore, now = new Date()): Pro
     quote: cleanPriceType(p.priceType) === "QUOTE",
     updatedAt: p.updatedAt,
   }));
-  return reviewStore({ store, items, problems, works: more?._count.portfolio ?? 0, vehicles: more?._count.vehicles ?? 0, extraCategory: more?.extraCategory?.slug ?? null, now });
+  // combo montado uma vez só tem o ponto dele: não conta de novo em "jeito de cobrar"
+  const once = (checks ?? []).flatMap((c) => (c.verdict.fix.build ? [{ id: c.id, name: c.name, units: c.verdict.fix.build.units }] : []));
+  const problems = checks && checks.length - once.length;
+  return reviewStore({ store, items, choices: choicePoints(rows, kind, once), problems, works: more?._count.portfolio ?? 0, vehicles: more?._count.vehicles ?? 0, extraCategory: more?.extraCategory?.slug ?? null, now });
 }
 
 /** Início do painel: quantos itens à venda a loja tem com o "sob consulta" ligado sem precisar; 0 = nada a dizer. A mesma conta da revisão */

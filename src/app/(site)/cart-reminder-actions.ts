@@ -4,7 +4,7 @@ import { z } from "zod";
 import { pushSubscriptionSchema } from "@/lib/push-endpoint";
 import { saveCartReminder } from "@/lib/cart-reminder";
 import { getCartPreview, type CartPreview } from "@/lib/cart-preview";
-import { MAX_OPTION_CHOICES, MAX_OPTION_GROUPS } from "@/lib/cart";
+import { MAX_LINE_OPTIONS } from "@/lib/cart";
 import { AMOUNT_MAX, MEASURE_UNITS } from "@/lib/measure";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 
@@ -41,7 +41,7 @@ const previewSchema = z.object({
         amount: z.number().int().min(1).max(AMOUNT_MAX).optional(),
         unit: z.enum(MEASURE_UNITS).optional(),
         // o mesmo teto que a sacola aceita por linha
-        options: z.array(z.string().max(80)).max(MAX_OPTION_GROUPS * MAX_OPTION_CHOICES),
+        options: z.array(z.string().max(80)).max(MAX_LINE_OPTIONS),
       }),
     )
     .min(1)

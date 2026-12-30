@@ -148,13 +148,13 @@ describe("ferramenta", () => {
     expect(p.service.enum).toEqual(["", ...SERVICE_KINDS.map((k) => k.id)]);
     expect(Object.keys(p.asks.items!.properties!)).toEqual(["question", "options"]);
     const item = p.items.items!.properties!;
-    expect(Object.keys(item)).toEqual(["name", "description", "section", "why", "mode", "unit", "price", "packs", "choices", "minutes", "leadDays"]);
+    expect(Object.keys(item)).toEqual(["name", "description", "section", "why", "mode", "unit", "price", "packs", "choices", "build", "minutes", "leadDays"]);
     expect(item.mode.enum).toEqual([...CHARGE_MODES]);
     expect(item.unit.enum).toEqual(["", ...MEASURE_UNITS]);
     expect(Object.keys(item.packs.items!.properties!)).toEqual(["name", "units", "price"]);
     const choices = item.choices.anyOf![1].properties!;
     expect(item.choices.anyOf![0]).toEqual({ type: "null" });
-    expect(choices.title.enum).toEqual(["Sabor", "Tamanho", "Cor", "Modelo", "Opção"]);
+    expect(choices.title.enum).toEqual(["Sabor", "Tamanho", "Cor", "Modelo", "Complemento", "Adicional", "Opção"]);
     expect(Object.keys(choices.items.items!.properties!)).toEqual(["name", "price"]);
     expect(Object.keys(p.works.items!.properties!)).toEqual(["title", "before_after", "tip", "shots", "text"]);
     expect(p.steps.items!.properties!.id.enum).toEqual([...GUIDE_STEPS]);
@@ -173,7 +173,7 @@ describe("instruções", () => {
   it("explicam cada jeito de cobrar, cada caminho e cada tela", () => {
     for (const word of [...CHARGE_MODES, ...GUIDE_LEADS, ...GUIDE_STEPS, ...SERVICE_KINDS.map((k) => k.id)]) expect(GUIDE_SYSTEM).toMatch(new RegExp(`^- ${word}:`, "m"));
     expect(GUIDE_SYSTEM).toContain(`${MAX_GUIDE_ITEMS}`);
-    expect(GUIDE_SYSTEM.match(/^Exemplo \d/gm)).toHaveLength(3);
+    expect(GUIDE_SYSTEM.match(/^Exemplo \d/gm)).toHaveLength(4);
   });
 
   it("não usam travessão, que o modelo copiaria", () => {

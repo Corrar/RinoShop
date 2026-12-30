@@ -4,7 +4,7 @@ import { isGoods } from "@/components/painel/charge/form";
 import { money, parseMoney } from "@/lib/format";
 import { UNIT, type MeasureUnit } from "@/lib/measure";
 import { plain } from "./suggest";
-import { OK, draftAfter, packKey, type ItemAsk, type ItemDraft, type ItemFix, type ItemVerdict } from "./types";
+import { OK, draftAfter, packKey, type ItemAsk, type ItemDraft, type ItemFix, type ItemVerdict, type ItemWrong } from "./types";
 
 /* ==========================================================================
    Do diagnóstico ("isto é por quantidade") ao conserto com as perguntas. As
@@ -87,14 +87,17 @@ export type Finding = {
   packs?: { units: number; price?: number; confirm?: boolean }[];
   /** names vazio = perguntar quais são */
   flavors?: ItemFix["flavors"];
+  /** vem mais de um: o cliente monta cada um */
+  build?: ItemFix["build"];
 };
 
-const PLURAL: Record<string, string> = { Sabor: "os sabores", Cor: "as cores", Tamanho: "os tamanhos", Modelo: "os modelos" };
+const PLURAL: Record<string, string> = { Sabor: "os sabores", Cor: "as cores", Tamanho: "os tamanhos", Modelo: "os modelos", Complemento: "os complementos", Adicional: "os adicionais" };
 const namesAsk = (title: string, max: number, known: number): ItemAsk => ({
   key: "flavors",
   label: PLURAL[title] ? `Quais são ${PLURAL[title]}?` : "Quais são as opções?",
   kind: "names",
-  hint: max > 1 ? `Separe por vírgula. O cliente escolhe até ${max}.` : "Separe por vírgula.",
+  // o teto do app é "quantos quiser": não é um limite que a loja disse
+  hint: max > 1 && max < MAX_OPTION_CHOICES ? `Separe por vírgula. O cliente escolhe até ${max}.` : "Separe por vírgula.",
   required: known === 0,
 });
 
@@ -116,7 +119,9 @@ export function verdictOf(d: ItemDraft, f: Finding): ItemVerdict {
   const changed = f.mode !== d.mode;
   const unitChanged = f.mode === "measure" && (f.unit ?? d.unit ?? "kg") !== d.unit;
   // um preço por sabor, por quantidade ou por material é trabalho da loja: trocar de jeito apagaria
-  if ((changed || unitChanged) && (d.flavors || d.packs.length || (d.mode === "measure" && d.groups.length))) return OK;
+  // menos no combo com uma quantidade só ("2 açaís"): o preço dela vira o do item
+  const combo = Boolean(f.build && f.price) && d.packs.length === 1 && !d.flavors;
+  if ((changed || unitChanged) && !combo && (d.flavors || d.packs.length || (d.mode === "measure" && d.groups.length))) return OK;
   // "cento" só faz sentido em doce, salgado e lembrança: nos outros a loja precisa ter escrito a quantidade
   if (changed && f.mode === "qty" && !f.packs?.length && !["sweets", "food", "retail"].includes(d.trade)) return OK;
   if (f.mode === "measure") fix.unit = f.unit ?? d.unit ?? "kg";
@@ -153,7 +158,16 @@ export function verdictOf(d: ItemDraft, f: Finding): ItemVerdict {
     fix.flavors = { title: flavors.title, items: flavors.items, max: Math.max(1, flavors.max) };
     if (!flavors.items.length) asks.push(namesAsk(flavors.title, flavors.max, 0));
   }
+  // preço novo por escolha e cada um montado mudam a conta juntos: um conserto por vez
+  if (f.build && !priced && d.canBuild?.units.includes(f.build.units) && (f.mode === "fixed" || f.mode === "from")) fix.build = f.build;
   // nada muda para o cliente: não há o que avisar
   if (JSON.stringify(draftAfter(d, fix)) === JSON.stringify(d)) return OK;
-  return { ok: false, reason: f.reason, fix, asks, confidence: f.confidence };
+  return withCare(d, { ok: false, reason: f.reason, fix, asks, confidence: f.confidence });
+}
+
+/** O que a loja precisa conferir antes de ligar o "monta cada um". Refeito a cada leitura: o preço de uma escolha muda sem mudar o código do item */
+export function withCare(d: ItemDraft, v: ItemWrong): ItemWrong {
+  const care = v.fix.build && d.canBuild?.care?.[v.fix.build.units];
+  const { reason, fix, asks, confidence } = v;
+  return { ok: false, reason, fix, asks, confidence, ...(care ? { care } : {}) };
 }

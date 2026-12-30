@@ -22,8 +22,9 @@ import { db } from "@/lib/db";
 import { cityCenterOf } from "@/lib/geo";
 import { readOrderItems } from "@/lib/orders";
 import { listPrice } from "@/lib/list-price";
-import { cleanPriceType, priceText, shownPrice } from "@/lib/price-type";
+import { cleanPriceType, priceText, requiredExtra, shownPrice } from "@/lib/price-type";
 import { priceOptions } from "@/lib/addons";
+import { pricedOptions } from "@/lib/build";
 import { acceptsQuotes } from "@/lib/quote";
 import { takesAppOrders } from "@/lib/app-orders";
 import { hoodKey, parsePayments, parseZones } from "@/lib/cart";
@@ -55,6 +56,7 @@ import { EmptyStore } from "@/components/site/store/empty-store";
 import { QuoteButton } from "@/components/site/quote/quote-button";
 import { StoreMenu } from "@/components/site/store/menu";
 import { OnRequestPanel } from "@/components/site/store/on-request";
+import { unitSteps } from "@/components/site/store/unit-path";
 import { StoreReviews } from "@/components/site/store/reviews";
 import { ReportButton } from "@/components/site/report-button";
 import { StoreHeader } from "@/components/site/store/store-header";
@@ -241,7 +243,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     const p = menu.find((m) => m.id === id);
     if (!p || courses[id]) return false;
     const { options, asks, measure } = views.get(id)!;
-    return !measure && !options.some((g) => g.min > 0 && !g.fixed) && !parseQuestions(p.questions).some((q) => q.required) && !asks.length;
+    // o que se monta por unidade passa pela ficha, mesmo com tudo opcional
+    return !measure && !unitSteps(options).length && !options.some((g) => g.min > 0 && !g.fixed) && !parseQuestions(p.questions).some((q) => q.required) && !asks.length;
   };
   // sem pedido pelo app ninguém junta selo (o prêmio já ganho segue valendo). Curso não vira pedido
   const canOrder = takesAppOrders(menu.filter((p) => !courses[p.id]));
@@ -276,6 +279,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
           options: i.options.map((o) => o.id).filter(Boolean),
           // por medida: volta o que o cliente pediu, não o peso que deu
           ...(i.measure ? { amount: i.measure.asked, unit: i.measure.unit } : {}),
+          // quantos havia para montar naquele pedido
+          steps: i.units?.length ?? new Set(i.options.flatMap((o) => o.unit ?? [])).size,
         })),
       }
     : null;
@@ -410,12 +415,14 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   const products: MenuProduct[] = menu.map((p) => {
     const sale = views.get(p.id)!;
     // o valor está no obrigatório em que acabou tudo: fora de venda, mas não "Grátis"
-    const paid = sale.short.length && !p.price && !sale.measure && !sale.options.some((g) => g.role) ? shownPrice({ ...p, options: priceOptions(p.options) }) : p;
+    const paid = sale.short.length && !p.price && !sale.measure && !sale.options.some((g) => g.role) ? shownPrice({ ...p, options: pricedOptions(p, priceOptions(p.options)) }) : p;
+    // vem mais de um: a tela soma de novo o que ainda dá para escolher (shownPrice)
+    const paidPrice = paid !== p && sale.build ? paid.price - requiredExtra(sale.options) : paid.price;
     return {
       id: p.id,
       name: p.name,
       description: p.description,
-      price: paid.price,
+      price: paidPrice,
       promoPrice: p.requiresPrescription ? null : p.promoPrice,
       priceType: cleanPriceType(paid.priceType),
       measure: sale.measure,

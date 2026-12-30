@@ -20,7 +20,7 @@ import { loyaltyRules, progressText, rewardLabel } from "./loyalty";
 import { getRewardProduct, loyaltyStoreSelect } from "./loyalty-server";
 import { elapsedText, money } from "./format";
 import { buttonEmail, emailEnabled, sendEmail } from "./email";
-import { newOrderItemsText, orderPanelUrl } from "./order-details";
+import { newOrderItemText, newOrderItemsText, orderPanelUrl } from "./order-details";
 import { memoryRateLimit, rateLimit, resetRateLimit } from "./rate-limit";
 import { askText, type AskReason } from "./handoff-text";
 import { failText, type FailReason } from "./delivery-fail-text";
@@ -647,7 +647,7 @@ async function emailNewOrder(
     eyebrow: o.storeName,
     title: o.title,
     intro: `${name} ${o.confirmed ? "marcou um horário" : "fez um pedido"}${o.modeText}. ${o.when ? `${o.when}. ` : ""}${o.confirmed ? "Já está confirmado. " : ""}${o.preorder ? "É uma encomenda: abra e confirme o prazo. " : ""}Total: ${o.totalText}.`,
-    ...(o.items.length ? { list: { title: "Itens do pedido", items: o.items.map((i) => ({ text: newOrderItemsText([i]) })) } } : {}),
+    ...(o.items.length ? { list: { title: "Itens do pedido", items: o.items.map((i) => ({ text: newOrderItemText(i) })) } } : {}),
     button: "Abrir o pedido",
     url: `${siteUrl()}${orderPanelUrl(orderId)}`,
     outro: "Dica: ligue os avisos no início do painel para saber de cada pedido novo na hora, mesmo com a tela apagada.",

@@ -88,6 +88,19 @@ describe("addGuideItems", () => {
     expect(await flags()).toEqual({ offersServices: false, serviceKind: null });
   });
 
+  it("combo em que o cliente monta cada um: grava a montagem, e o conferente fica quieto", async () => {
+    await as("acai-e-doces");
+    const flavors = { title: "Complemento", items: [{ name: "Granola" }, { name: "Banana" }], max: 2 };
+    const r = await send([pick("Combo 2 açaís", { mode: "fixed", price: 3000, build: { units: 2, name: "Açaí" }, flavors }), pick("Açaí 500 ml", { mode: "fixed", price: 1800, flavors })]);
+    expect(r).toMatchObject({ ok: true, added: 2 });
+    const [combo, cup] = await rows();
+    expect(combo).toMatchObject({ price: 3000, build: { units: 2, name: "Açaí" } });
+    expect(choices(combo.options)).toEqual([["Complemento", [["Granola", 0], ["Banana", 0]]]]);
+    expect(cup.build).toBeNull();
+    const { store } = me as unknown as { store: Parameters<typeof loadItemChecks>[0] };
+    expect(await loadItemChecks(store)).toMatchObject({ items: [], pending: 0 });
+  });
+
   it("o conferente não pede para conferir de novo o que a loja acabou de montar", async () => {
     await as("acai-e-doces");
     vi.stubEnv("ANTHROPIC_API_KEY", "teste");

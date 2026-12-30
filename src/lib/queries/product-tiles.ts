@@ -58,6 +58,7 @@ export const tileSelect = {
   options: true,
   course: true,
   measure: true,
+  build: true,
   // combo: some da vitrine quando falta um item (brokenCombos)
   comboItems: true,
   store: {

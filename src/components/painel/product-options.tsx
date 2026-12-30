@@ -10,7 +10,7 @@ import { money } from "@/lib/format";
 import { typedMoneyError } from "@/lib/typed-money";
 import { cn } from "@/lib/utils";
 import {
-  asOption, blankGroup, editable, fromPreset, loosen, moveGroup, namedChoices, serialize, settle, toDraft, toggleLink,
+  asOption, blankGroup, editable, fromPreset, loosen, moveGroup, namedChoices, repeatedGroups, serialize, settle, timesText, toDraft, toggleLink,
   type DraftChoice, type DraftGroup, type LibraryGroup, type Preset,
 } from "./addon-draft";
 import { GroupFields } from "./addon-fields";
@@ -37,6 +37,7 @@ export function ProductOptionsEditor({
   presets = [],
   suggestions = [],
   withMinutes = false,
+  priced,
   onChange,
   edit: sharedEdit,
 }: {
@@ -53,6 +54,8 @@ export function ProductOptionsEditor({
   suggestions?: readonly Preset[];
   /** serviço com duração; cada opção pode somar tempo (porte grande, pelo longo) */
   withMinutes?: boolean;
+  /** nome da escolha que muda o preço ("Sabor"), feita junto dele */
+  priced?: string;
   /** a prévia do formulário acompanha */
   onChange?: (groups: SentGroup[]) => void;
   /** grupo da loja sendo mudado em todos os itens (o estado é do formulário) */
@@ -63,8 +66,8 @@ export function ProductOptionsEditor({
   const [fresh, setFresh] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const [sorting, setSorting] = useState(false);
-  // grupo da loja marcado num item que já tem um de mesmo nome só dele
-  const [twin, setTwin] = useState<{ lib: LibraryGroup; own: string } | null>(null);
+  // grupo da loja marcado num item que já tem outro de mesmo nome: só dele ou da loja também
+  const [twin, setTwin] = useState<{ lib: LibraryGroup; own: string; shared: boolean } | null>(null);
   const { shared, saving } = sharedEdit ?? { shared: null, saving: false };
   const edit = (next: typeof shared) => sharedEdit?.setShared(next);
 
@@ -72,6 +75,12 @@ export function ProductOptionsEditor({
   const active = groups.filter((g) => !g.out);
   const own = active.filter((g) => !g.lib || !library.some((l) => l.id === g.lib));
   const sent = serialize(groups);
+  // apagado da loja em outro aparelho: sobrou a cópia, que o servidor mantém
+  const viewOf = (g: DraftGroup) => {
+    const left = g.lib && own.includes(g) ? saved.find((s) => s.id === g.lib) : undefined;
+    return { left, view: left ? toDraft([left], saved)[0] : g };
+  };
+  const repeated = repeatedGroups(active.map((g) => viewOf(g).view), library, priced);
   const full = active.length >= MAX_OPTION_GROUPS;
   const change = (next: DraftGroup[]) => {
     setDraft(next);
@@ -129,7 +138,9 @@ export function ProductOptionsEditor({
                 open={open.has(`loja:${l.id}`) || shared?.group.id === l.id}
                 onToggle={() => {
                   const mine = !on && own.find((g) => !g.lib && g.id !== l.id && sameName(g.name, l.name));
-                  if (mine) return setTwin({ lib: l, own: mine.id });
+                  if (mine) return setTwin({ lib: l, own: mine.id, shared: false });
+                  const other = !on && library.find((x) => x.id !== l.id && linked(x.id) && sameName(x.name, l.name));
+                  if (other) return setTwin({ lib: l, own: other.id, shared: true });
                   if (shared?.group.id === l.id) edit(null);
                   change(toggleLink(groups, l.id, !on));
                 }}
@@ -195,18 +206,18 @@ export function ProductOptionsEditor({
             );
           })}
           {twin && (
-            <Window title={`Este item já tem “${twin.lib.name}” só dele`} note="O cliente veria duas listas iguais. Qual fica?" onClose={() => setTwin(null)}>
+            <Window title={twin.shared ? `Este item já usa outro “${twin.lib.name}” da loja` : `Este item já tem “${twin.lib.name}” só dele`} note="O cliente veria duas listas iguais. Qual fica?" onClose={() => setTwin(null)}>
               <Actions>
                 <Action
                   icon={<Layers2 />}
-                  label="Trocar pela lista da loja"
-                  hint="A lista só deste item sai quando você salvar"
+                  label={twin.shared ? "Trocar por esta lista" : "Trocar pela lista da loja"}
+                  hint={twin.shared ? "A outra sai só deste item, quando você salvar" : "A lista só deste item sai quando você salvar"}
                   onClick={() => {
                     change(toggleLink(groups, twin.lib.id, true, twin.own));
                     setTwin(null);
                   }}
                 />
-                <Action icon={<Unlink />} label="Deixar como está" hint="O item continua com a lista só dele" onClick={() => setTwin(null)} />
+                <Action icon={<Unlink />} label="Deixar como está" hint={twin.shared ? "O item continua com a que já usa" : "O item continua com a lista só dele"} onClick={() => setTwin(null)} />
               </Actions>
             </Window>
           )}
@@ -222,9 +233,7 @@ export function ProductOptionsEditor({
         <div role="group" aria-label="Grupos só deste item" className="grid grid-cols-[minmax(0,1fr)] gap-2">
           {library.length > 0 && <p className="text-[12.5px] font-medium text-fg-2">Só deste item</p>}
           {own.map((g) => {
-            // apagado da loja em outro aparelho: sobrou a cópia, que o servidor mantém
-            const left = g.lib ? saved.find((s) => s.id === g.lib) : undefined;
-            const view = left ? toDraft([left], saved)[0] : g;
+            const { left, view } = viewOf(g);
             const real = parseOptionGroups(serialize([view]))[0];
             const wrong = view.choices.some((c) => typedMoneyError(c.price, MAX_OPTION_PRICE));
             const isOpen = open.has(g.id) || wrong;
@@ -275,6 +284,20 @@ export function ProductOptionsEditor({
           })}
         </div>
       )}
+
+      {repeated.map((r) => (
+        <div key={r.name} role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded-[18px] bg-amber-soft p-3.5">
+          <p className="min-w-0 flex-[1_1_200px] text-[13px] leading-snug text-fg">
+            <b className="font-semibold text-ink">
+              {r.name} aparece {r.times} vezes.
+            </b>{" "}
+            O cliente responde {timesText(r.times)}.{r.price && " Uma delas é a do preço."} Tire um ou troque o nome.
+          </p>
+          <Button type="button" variant="ink" onClick={() => change(library.some((l) => l.id === r.drop) ? toggleLink(groups, r.drop, false) : groups.filter((g) => g.id !== r.drop))} className="h-11! px-4! font-semibold!">
+            {r.label}
+          </Button>
+        </div>
+      ))}
 
       {full ? (
         <p className="text-[12.5px] text-fg-2">Este item já tem {MAX_OPTION_GROUPS} grupos, que é o máximo. Tire um para pôr outro.</p>

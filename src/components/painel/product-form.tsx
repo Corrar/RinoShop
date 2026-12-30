@@ -9,6 +9,8 @@ import { useFormDraft } from "@/components/ui/use-draft";
 import { useStepBack } from "@/components/ui/use-step-back";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { shortGroups, type SentGroup } from "@/lib/addons";
+import { suggestBuild, unitNames, type BuildItem } from "@/lib/build";
+import { buildCare } from "@/lib/build-care";
 import type { OptionGroup } from "@/lib/cart";
 import { catalogExamples } from "@/lib/catalog-examples";
 import type { ChargeMode, ChargeTrade } from "@/lib/charge-mode";
@@ -31,12 +33,14 @@ import { COURSE_EMOJI, productEmoji } from "@/lib/visuals";
 import type { ActionState } from "./action-state";
 import { filledGroups, itemGroups, loosen, serialize, toDraft, type LibraryGroup } from "./addon-draft";
 import { Description, Duration, PhotoName, ReadyOrOrder, SavedLead } from "./charge/basics";
+import { buildWire, dearest, readBuild, turnBuild, whyNoBuild } from "./charge/build";
 import { applyFix, askServer, checkHere, checkInput, itemKey, nameHint, readyQuestions, type FormItem } from "./charge/check";
 import { CheckSheet, ModeNotice } from "./charge/check-sheet";
 import { courseCharge, coursePreview, emptyCourse, readCourse, resolveCourse, wayName, type Way } from "./charge/course";
 import { CourseFields } from "./charge/course-fields";
 import { FlavorPrices } from "./charge/flavors";
 import { basePrice, changeUnit, chargeWire, emptyCharge, flavorItems, flavorName, flavorTalk, lostFinishes, noStock, previewPrice, readCharge, resolveCharge, switchMode, type Resolved } from "./charge/form";
+import { Many } from "./charge/many";
 import { Addons, Combo, MoreOptions, Placement, Promotion, SaleHours, Serves, Stock, WeighFirst } from "./charge/more";
 import { Preview, previewLine } from "./charge/preview";
 import { Finishes, FixedPrice, MeasureFields, Quantities, type PartProps } from "./charge/price-fields";
@@ -82,6 +86,8 @@ export type ProductFormData = {
   /** perguntas ao cliente */
   questions?: ServiceQuestion[];
   comboItems?: ComboItem[];
+  /** vem mais de um e o cliente monta cada um (como vem do banco) */
+  build?: unknown;
   /** dias e horário de venda (null = sempre) */
   saleHours?: SaleWindow | null;
 };
@@ -189,6 +195,9 @@ export function ProductForm({
   // combo: produtos que vêm juntos; horário: produto que só vende em alguns dias ou horas
   const [comboOn, setComboOn] = useState((product.comboItems?.length ?? 0) > 0);
   const [combo, setCombo] = useState<ComboItem[]>(product.comboItems ?? []);
+  // vem mais de um: o cliente monta cada um. `alone` = a loja tocou em "Agora não"
+  const [build, setBuild] = useState(() => readBuild(product.build));
+  const [alone, setAlone] = useState(false);
   const [hoursOn, setHoursOn] = useState(Boolean(product.saleHours));
   const [saleHours, setSaleHours] = useState<SaleWindow>(product.saleHours ?? DEFAULT_HOURS);
   const [serves, setServes] = useState(product.serves ? String(product.serves) : "");
@@ -229,7 +238,7 @@ export function ProductForm({
   // rascunho: ligação, câmera ou aba fechada pelo celular no meio do cadastro não perde nada
   const draft = useFormDraft(
     `produto:${product.id ?? "novo"}`,
-    { picked, charge, course, name, promo, tags, description, section, available, featured, rx, image, lead, comboOn, combo, hoursOn, saleHours, serves, duration, returns, options, shared: edit.changed ? edit.shared : null, questions, stock: typedStock },
+    { picked, charge, course, name, promo, tags, description, section, available, featured, rx, image, lead, comboOn, combo, build, alone, hoursOn, saleHours, serves, duration, returns, options, shared: edit.changed ? edit.shared : null, questions, stock: typedStock },
     {
       picked: !isNew,
       charge: origin.form,
@@ -246,6 +255,8 @@ export function ProductForm({
       lead: product.leadTimeDays,
       comboOn: (product.comboItems?.length ?? 0) > 0,
       combo: product.comboItems ?? [],
+      build: readBuild(product.build),
+      alone: false,
       hoursOn: Boolean(product.saleHours),
       saleHours: product.saleHours ?? DEFAULT_HOURS,
       serves: product.serves ? String(product.serves) : "",
@@ -283,6 +294,8 @@ export function ProductForm({
       lead: setLead,
       comboOn: setComboOn,
       combo: setCombo,
+      build: setBuild,
+      alone: setAlone,
       hoursOn: setHoursOn,
       saleHours: setSaleHours,
       serves: setServes,
@@ -422,6 +435,8 @@ export function ProductForm({
 
   /* ---- contas da tela ---- */
 
+  const flavors = isCourse ? [] : flavorItems(charge);
+  const title = flavorName(charge, trade);
   const wire = isCourse ? courseCharge(course, trade) : chargeWire(charge, trade);
   const rest = isCourse ? [] : filledGroups(options, origin.rest, addons);
   const monthly = isCourse ? resolveCourse(course) : null;
@@ -429,23 +444,38 @@ export function ProductForm({
   const wrongName = name.trim().length < 2 ? "Coloque o nome do item." : undefined;
   // curso, combo e remédio com receita têm regras próprias; na rodada de fotos a loja só troca a foto
   const checks = !isCourse && !comboOn && !rx && !photoRound;
-  const now: FormItem = { name, description, wire, rest, questions: (mode === "quote" || services) && !isCourse ? questions.filter((q) => q.label.trim()) : [] };
+  const flavorGroup: OptionGroup[] = flavors.length ? [{ id: "cb", name: title, role: "flavor", min: 1, max: 1, choices: flavors.map((f) => ({ id: f.id, name: f.name, price: 0 })) }] : [];
+  // vem mais de um: com o que está na tela agora, vale a mesma regra da venda (lib/build.ts)
+  const many = {
+    name,
+    description,
+    options: [...flavorGroup, ...(way === "qty" ? [{ role: "pack" }] : []), ...rest],
+    measure: way === "measure" ? {} : null,
+    priceType: way === "quote" ? "QUOTE" : "FIXED",
+    comboItems: comboOn ? [{}] : [],
+    course: isCourse ? {} : null,
+    requiresPrescription: rx,
+  } satisfies BuildItem;
+  const noBuild = whyNoBuild(many, kind);
+  const built = noBuild ? null : buildWire(build);
+  const now: FormItem = { name, description, wire, rest, build: built, single: alone && !built, questions: (mode === "quote" || services) && !isCourse ? questions.filter((q) => q.label.trim()) : [] };
   const nowKey = itemKey(now);
   const [openedKey] = useState(nowKey);
   const keeps = seen?.key === nowKey ? seen.keep : kept && nowKey === openedKey;
+  const guess = build.on || alone || keeps ? null : suggestBuild({ ...many, name: still.name, description: still.description }, kind);
+  // disse "Agora não" e era a única dúvida do conferente: ele não pergunta de novo depois de salvar
+  const singleOk = now.single && checkHere(now, trade)?.verdict.ok && checkHere({ ...now, single: false }, trade)?.verdict.ok === false;
   // sob orçamento em algo que tem preço certo: avisa ali mesmo, sem esperar o salvar
-  const soon = way === "quote" && checks && !keeps && !asking ? checkHere({ ...now, name: still.name, description: still.description }, trade) : null;
-  const soonWrong = soon && !soon.verdict.ok && soon.verdict.fix.mode !== "quote" ? soon.verdict : null;
+  // e o combo vendido por quantidade ("2 açaís"), em que o cliente escolheria uma vez só para todos
+  const soon = (way === "quote" || way === "qty") && checks && !keeps && !asking ? checkHere({ ...now, name: still.name, description: still.description }, trade) : null;
+  const soonWrong = soon && !soon.verdict.ok && soon.verdict.fix.mode !== "quote" && (way === "quote" || soon.verdict.fix.build) ? soon.verdict : null;
   const hinted = nameHint(still.name, trade, choice);
   const err = (k: string) => (tried ? ((k === "name" ? wrongName : undefined) ?? (resolved.ok ? undefined : resolved.errors[k])) : undefined) ?? serverErr(k)?.[0];
   const part: PartProps = { form: charge, change: (fn) => setCharge(fn), trade, err, wire: JSON.stringify(wire) };
 
-  const flavors = isCourse ? [] : flavorItems(charge);
-  const title = flavorName(charge, trade);
   const serviceTrade: ServiceKind = serviceKind ?? "other";
   const ex = catalogExamples({ kind, categorySlug: category.slug, serviceKind: serviceTrade });
   // o que o app vai perguntar ao cliente porque ainda não há opção cadastrada
-  const flavorGroup: OptionGroup[] = flavors.length ? [{ id: "cb", name: title, role: "flavor", min: 1, max: 1, choices: flavors.map((f) => ({ id: f.id, name: f.name, price: 0 })) }] : [];
   const asks = isCourse ? [] : choiceAsks({ name, description, options: [...flavorGroup, ...rest], requiresPrescription: rx }, kind);
   const pharmacy = category.slug === "farmacias" || product.requiresPrescription;
 
@@ -462,7 +492,7 @@ export function ProductForm({
   // por medida, "1 kg serve" já responde; por quantidade, depende de quantas o cliente leva
   const showServes = !isCourse && !noStock(mode) && mode !== "quote" && (servesPeople(category.slug) || Boolean(product.serves));
   const showCombo = !isCourse && !services && (comboOn || (mode === "fixed" && comboChoices.length > 0));
-  const many = flavors.length ? flavorTalk(title).many : null;
+  const manyFlavors = flavors.length ? flavorTalk(title).many : null;
   // no orçamento e no curso a descrição é o que mais conta: fica junto do nome
   const descriptionFirst = isCourse || way === "quote";
   const summary = [
@@ -538,7 +568,8 @@ export function ProductForm({
     setChecking(true);
     void askServer(checkInput(now, product.id)).then((r) => {
       setChecking(false);
-      if (r && r !== "ok" && liveKey.current === key) {
+      // "Agora não" já respondeu se o cliente monta cada um
+      if (r && r !== "ok" && !(now.single && r.fix.build) && liveKey.current === key) {
         found.current = { key, draft: here.draft, verdict: r };
         return setWrong(found.current);
       }
@@ -551,7 +582,9 @@ export function ProductForm({
 
   /** O conserto nos campos da tela. Devolve se já dá para salvar */
   function arrange(fix: ItemFix, newLead?: number | null): boolean {
-    const next = applyFix({ form: charge, rest, options, questions: now.questions }, fix, trade, name);
+    const next = applyFix({ form: charge, rest, options, questions: now.questions, build: built }, fix, trade, name);
+    // o que não vale no jeito novo fica guardado, só que desligado
+    setBuild((b) => (next.build ? { on: true, ...next.build } : { ...b, on: false }));
     if (next.form.mode !== mode) sellAgain({ mode: next.form.mode, lead: newLead });
     setCharge(next.form);
     setChoice(next.form.mode);
@@ -564,11 +597,15 @@ export function ProductForm({
     return next.ready;
   }
 
+  /** Leva até a parte que o conserto abriu, quando ela já estiver na tela */
+  const showAt = (id: string) => window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: "center" }), 60);
+
   /** "Usar Preço fixo" no aviso do orçamento: o que a loja já escreveu vai junto, e ela completa na tela */
-  function takeIndicated(v: ItemWrong) {
+  function takeIndicated(v: ItemWrong, to?: string) {
     const done = completeFix(v.fix, v.asks.filter((a) => a.value != null));
     arrange(done.ok ? done.fix : v.fix, lead);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (to) showAt(to);
+    else window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   // a conferência que volta tarde não vale para o que a loja escreveu depois
@@ -658,7 +695,7 @@ export function ProductForm({
         <OpenedMark value={opened} />
         {photoRound && <input type="hidden" name="proximo" value="semfoto" />}
         {save && <input type="hidden" name="ver" value="loja" />}
-        {keeps && <input type="hidden" name="itemCheck" value="keep" />}
+        {(keeps || singleOk) && <input type="hidden" name="itemCheck" value="keep" />}
         <div className="empty:hidden lg:col-span-2">
           <DraftNotice show={draft.restored} onDiscard={draft.discard} />
         </div>
@@ -677,7 +714,7 @@ export function ProductForm({
               setSwap(true);
             }}
           />
-          {soonWrong && (
+          {soonWrong && way === "quote" && (
             <ModeNotice action={`Usar ${wayName(soonWrong.fix.mode, trade)}`} onUse={() => takeIndicated(soonWrong)}>
               {soonWrong.reason}
             </ModeNotice>
@@ -766,6 +803,32 @@ export function ProductForm({
               suggestions={asks.filter((a) => a.choices.length > 0).map((a) => ({ label: a.key, min: 1, max: a.max, choices: a.choices }))}
               presets={(services ? optionPresetsFor(serviceTrade, mode) : ex.presets).filter((p) => !flavors.length || p.label.toLowerCase() !== title.toLowerCase())}
               withMinutes={services && duration != null}
+              priced={flavors.length ? title : undefined}
+            />
+          )}
+          {soonWrong && way === "qty" && (
+            <ModeNotice action="Montar cada um" onUse={() => takeIndicated(soonWrong, "montar")}>
+              {soonWrong.reason} Com preço fixo, ele monta cada um.{soonWrong.care && ` ${soonWrong.care}`}
+            </ModeNotice>
+          )}
+          {!isCourse && !services && (
+            <Many
+              value={build}
+              food={kind === "food"}
+              item={name}
+              why={noBuild}
+              guess={guess}
+              price={hasPromo ? promoCents : base}
+              top={resolved.ok ? dearest(hasPromo ? promoCents : base, resolved.options, build.units) : null}
+              care={guess && resolved.ok ? buildCare({ price: resolved.price, promoPrice: hasPromo ? promoCents : null, options: resolved.options }, guess.units) : undefined}
+              onTurn={(on) => {
+                setBuild((b) => (on ? turnBuild(b, { ...many, options: [...flavorGroup, ...rest] }) : { ...b, on }));
+                // desligou na chave: também já respondeu
+                if (!on) setAlone(true);
+                setTouched(true);
+              }}
+              onDismiss={() => setAlone(true)}
+              onChange={setBuild}
             />
           )}
           {/* vazio = não é curso */}
@@ -776,7 +839,7 @@ export function ProductForm({
         <Preview
           className="lg:sticky lg:top-6 lg:row-span-2"
           name={name}
-          line={previewLine({ flavors: mode === "quote" || isCourse ? 0 : flavors.length, many: many ?? "", lead: available && !services && !isCourse ? leadNow : null, description })}
+          line={previewLine({ flavors: mode === "quote" || isCourse ? 0 : flavors.length, many: manyFlavors ?? "", lead: available && !services && !isCourse ? leadNow : null, description })}
           image={image}
           emoji={emoji}
           price={isCourse ? null : previewPrice(charge, trade, hasPromo ? promoCents : null)}
@@ -785,6 +848,7 @@ export function ProductForm({
           featured={featured}
           duration={services && !isCourse && !byHour && duration ? durationRangeText(duration, resolved.ok ? resolved.options : rest) : ""}
           options={rest}
+          units={built ? unitNames(built, name) : undefined}
         />
 
         <MoreOptions open={more} onToggle={() => setMore((v) => !v)} summary={summary}>
@@ -793,7 +857,7 @@ export function ProductForm({
               <Description value={description} onChange={setDescription} example={ex.description} rows={services ? 6 : 4} err={err} />
             </Block>
           )}
-          {canPromo && <Promotion value={promo} onChange={setPromo} base={base} many={many} rx={rx} err={err} />}
+          {canPromo && <Promotion value={promo} onChange={setPromo} base={base} many={manyFlavors} rx={rx} err={err} />}
           {showServes && <Serves value={serves} onChange={setServes} err={err} />}
           {services && !descriptionFirst && (
             <Block label="Perguntas ao cliente">
@@ -888,7 +952,7 @@ export function ProductForm({
           verdict={wrong.verdict}
           lead={lead}
           dropsQuestions={justReady}
-          loses={fixLoses({ promoPrice: promo.trim() && mode !== "quote" && mode !== "qty" ? 1 : null, stock: stockText.trim() && !hidesStock(mode) ? 1 : null, serves: showServes && serves.trim() ? 1 : null }, wrong.verdict.fix)}
+          loses={fixLoses({ promoPrice: promo.trim() && mode !== "quote" && mode !== "qty" ? 1 : null, stock: stockText.trim() && !hidesStock(mode) ? 1 : null, serves: showServes && serves.trim() ? 1 : null, build: built }, wrong.verdict.fix)}
           onClose={() => setWrong(null)}
           onKeep={() => {
             setWrong(null);
@@ -897,7 +961,13 @@ export function ProductForm({
           }}
           onFix={(fix, newLead) => {
             setWrong(null);
-            if (arrange(fix, newLead)) return saveNow();
+            const ready = arrange(fix, newLead);
+            // o preço ou os limites mudam junto: a loja vê a conta antes, e salva ela mesma
+            if (wrong.verdict.care) {
+              setSeen(null);
+              return void showAt("montar");
+            }
+            if (ready) return saveNow();
             // ainda falta algo que não coube na folha: os campos ficam à vista, com o que falta marcado
             setTried(true);
             window.scrollTo({ top: 0, behavior: "smooth" });

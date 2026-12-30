@@ -34,7 +34,7 @@ const savedIn = (g: AddonView) => (g.productIds.length ? `Salvo em ${itemsText(g
 function linked({ group, full, own, places }: LinkResult, done: string): Done {
   const left = [
     ...(full.length ? [`Não coube em ${some(full)}: cada item aceita até 8 grupos.`] : []),
-    ...(own.length ? [`Não entrou em ${some(own)}: já ${own.length > 1 ? "têm" : "tem"} “${group.name}” só ${own.length > 1 ? "deles" : "dele"}.`] : []),
+    ...(own.length ? [`Não entrou em ${some(own)}: já ${own.length > 1 ? "têm" : "tem"} outro “${group.name}”.`] : []),
   ];
   return { group, places, message: [done, ...left].join(" ") };
 }
@@ -90,7 +90,7 @@ export async function changeOwn(changes: OwnChange[], sure = false): Promise<Add
   });
 }
 
-/** Em quais itens vale: mande só o que mudou na lista. `swap` = itens em que o grupo só deles dá lugar a este; `places` = de um "Desfazer" */
+/** Em quais itens vale: mande só o que mudou na lista. `swap` = itens em que o outro de mesmo nome dá lugar a este; `places` = de um "Desfazer" */
 export async function setGroupItems(groupId: string, add: string[], remove: string[], extra: { sure?: boolean; swap?: string[]; places?: ItemPlace[] } = {}): Promise<AddonResult> {
   return run(async (id) => {
     const r = await setAddonItems(id, groupId, add, remove, { sure: extra?.sure === true, swap: extra?.swap, places: extra?.places });

@@ -7,7 +7,7 @@ import { lineMinutes } from "@/lib/booking";
 import { googleCalendarLink } from "@/lib/calendar-feed";
 import { MINUTES_PER_DAY, leadBadge } from "@/lib/made-to-order";
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { BellRing, Bike, CalendarCheck, CalendarPlus, Check, ChefHat, Clock, MapPin, Pencil, Phone, ReceiptText, Store as StoreIcon, Trash2, Undo2, UserRound, X } from "lucide-react";
 import { changeText } from "@/lib/change-for";
@@ -21,7 +21,8 @@ import { money } from "@/lib/format";
 import { itemPriceText, orderTotalText, priceEstimate, showsSubtotal } from "@/lib/price-type";
 import { byWeight, canReweigh, openValueText, optionPriceText } from "@/lib/weigh-view";
 import { needsWeighing } from "@/lib/measure";
-import { discountLabel, orderDeliveryText, orderDiscounts } from "@/lib/cart";
+import { discountLabel, groupLabel, orderDeliveryText, orderDiscounts, type ChosenOption } from "@/lib/cart";
+import { byGroup, unitParts, unitTitle } from "@/lib/order-units";
 import { cn, whatsappLink } from "@/lib/utils";
 import { askText, confirmedText } from "@/lib/handoff-text";
 import { WhatsAppIcon } from "@/components/site/icons";
@@ -438,17 +439,11 @@ export function OrderDialog({
           <Box title="Itens" icon={<ReceiptText className="size-4" />}>
             <ul className="grid gap-2">
               {o.items.map((it, i) => (
-                <li key={i} className="flex items-start gap-2.5 text-[14px]">
+                <li key={i} className="flex flex-wrap items-start gap-x-2.5 text-[14px]">
                   <b className="w-7 shrink-0 font-bold tabular-nums text-ink">{it.qty}×</b>
                   <span className="min-w-0 flex-1">
                     <span className="text-ink">{it.name}</span>
-                    {it.options.map((o) => (
-                      <span key={o.id || o.name} className="block text-[12.5px] text-fg-2">
-                        {o.group ? `${o.group}: ` : ""}
-                        <b className="font-semibold text-ink">{o.name}</b>
-                        {optionPriceText(o, it.measure) && ` (${optionPriceText(o, it.measure)})`}
-                      </span>
-                    ))}
+                    <ItemChoices it={it} />
                     {it.answers?.map((a) => (
                       <span key={a.q} className="block text-[12.5px] text-fg-2">
                         {answerLabel(a.q)} <b className="font-semibold text-ink">{a.a}</b>
@@ -464,6 +459,7 @@ export function OrderDialog({
                     {it.leadDays && <span className="block text-[12.5px] font-medium text-fg-2">{leadBadge(it.leadDays)}</span>}
                   </span>
                   <span className="shrink-0 tabular-nums text-fg-2">{itemPriceText(it)}</span>
+                  <UnitBoxes it={it} />
                 </li>
               ))}
             </ul>
@@ -697,6 +693,42 @@ export function Box({ title, icon, children }: { title: string; icon: ReactNode;
       </h3>
       {children}
     </section>
+  );
+}
+
+/** Uma ou mais escolhas do mesmo grupo: "Complementos: Granola, Paçoca (+R$ 2,00)" */
+function Choices({ of, measure }: { of: ChosenOption[]; measure: BoardOrder["items"][number]["measure"] }) {
+  const group = of[0].group && groupLabel(of[0].group, of[0].unit);
+  return (
+    <span className="block text-[12.5px] text-fg-2">
+      {group ? `${group}: ` : ""}
+      {of.map((o, i) => (
+        <Fragment key={o.id || o.name}>
+          {i > 0 && ", "}
+          <b className="font-semibold text-ink">{o.name}</b>
+          {optionPriceText(o, measure) && ` (${optionPriceText(o, measure)})`}
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
+/** As escolhas do item todo */
+const ItemChoices = ({ it }: { it: BoardOrder["items"][number] }) => unitParts(it).general.map((o) => <Choices key={o.id || o.name} of={[o]} measure={it.measure} />);
+
+/** O que vem mais de um ganha um quadro por unidade, na largura toda: quem monta não mistura */
+function UnitBoxes({ it }: { it: BoardOrder["items"][number] }) {
+  const { units } = unitParts(it);
+  if (!units.length) return null;
+  return (
+    <div className="mt-2 grid basis-full gap-2 sm:grid-cols-2">
+      {units.map((u) => (
+        <div key={u.name} className="rounded-[12px] bg-sunken px-3 py-2">
+          <b className="block text-[13.5px] font-bold text-ink">{unitTitle(u.name, it.qty)}</b>
+          {u.options.length ? byGroup(u.options, (o) => o.group).map((g) => <Choices key={g.group} of={g.options} measure={it.measure} />) : <span className="block text-[12.5px] text-fg-2">Sem escolhas</span>}
+        </div>
+      ))}
+    </div>
   );
 }
 

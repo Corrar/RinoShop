@@ -1,6 +1,6 @@
 "use client";
 
-import { OPTION_ID_MAX, clampQty, cleanLineAnswers, cleanNote, type FulfillmentMode, type PaymentMethod, type StoredLine } from "@/lib/cart";
+import { MAX_LINE_OPTIONS, OPTION_ID_MAX, clampQty, cleanLineAnswers, cleanNote, type FulfillmentMode, type PaymentMethod, type StoredLine } from "@/lib/cart";
 import { AMOUNT_MAX, isUnit } from "@/lib/measure";
 import { createLocalStore, storedKeys, type LocalStore } from "./local-store";
 
@@ -33,6 +33,9 @@ export type CustomerPrefs = {
 const str = (v: unknown, max = 300) => (typeof v === "string" ? v.slice(0, max) : "");
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
+/** a chave leva todas as escolhas: cortada, duas montagens que começam igual virariam a mesma linha */
+const KEY_MAX = MAX_LINE_OPTIONS * (OPTION_ID_MAX + 1) + 4000;
+
 function parseCart(v: unknown): StoredCart | null {
   if (!isObj(v) || typeof v.storeId !== "string") return null;
   const lines: StoredLine[] = Array.isArray(v.lines)
@@ -40,11 +43,11 @@ function parseCart(v: unknown): StoredCart | null {
         .filter(isObj)
         .map((l) => {
           const options = Array.isArray(l.options)
-            ? l.options.filter((o): o is string => typeof o === "string" && o.length <= OPTION_ID_MAX).slice(0, 80)
+            ? l.options.filter((o): o is string => typeof o === "string" && o.length <= OPTION_ID_MAX).slice(0, MAX_LINE_OPTIONS)
             : [];
           const answers = cleanLineAnswers(isObj(l.answers) ? l.answers : null);
           return {
-            key: str(l.key, 600),
+            key: str(l.key, KEY_MAX),
             productId: str(l.productId, 40),
             qty: clampQty(Number(l.qty)),
             note: cleanNote(str(l.note)),
@@ -52,6 +55,7 @@ function parseCart(v: unknown): StoredCart | null {
             ...(answers ? { answers } : {}),
             // por kg ou medida, em milésimos; sacola antiga não tem
             ...(typeof l.amount === "number" && Number.isInteger(l.amount) && l.amount > 0 && l.amount <= AMOUNT_MAX ? { amount: l.amount, ...(isUnit(l.unit) ? { unit: l.unit } : {}) } : {}),
+            ...(typeof l.steps === "number" && Number.isInteger(l.steps) && l.steps > 0 && l.steps <= 1000 ? { steps: l.steps } : {}),
           };
         })
         .filter((l) => l.key && l.productId && l.qty > 0)

@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { answerOf } from "@/lib/item-check/live";
-import { packKey, type ItemAnswers, type ItemAsk, type ItemWrong } from "@/lib/item-check/types";
+import { isMoreAsk, moreKey, packKey, type ItemAnswers, type ItemAsk, type ItemWrong } from "@/lib/item-check/types";
 import { Price, Wrong } from "../charge/ui";
 import { NamesField } from "./names-field";
 
@@ -60,12 +60,14 @@ export function Asks({ verdict, answers, errors, onChange, idOf }: { verdict: Pi
     );
     if (a.kind === "money") return money(a, label, a.hint);
     const note = `${idOf(a.key)}-nota`;
+    const more = isMoreAsk(a) ? fix.more?.find((_, n) => moreKey(n) === a.key) : undefined;
+    const example = more?.paid ? "Ex.: morango 3,00" : EXAMPLES[(more ?? fix.flavors)?.title ?? ""];
     return (
       <div key={a.key} className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
         <label htmlFor={idOf(a.key)} className="leading-snug">
           {label}
         </label>
-        <NamesField id={idOf(a.key)} value={answerOf(a, answers)} onChange={(v) => onChange(a.key, v)} placeholder={EXAMPLES[fix.flavors?.title ?? ""] ?? "Escreva os nomes"} wrong={Boolean(errors[a.key])} describedBy={note} />
+        <NamesField id={idOf(a.key)} value={answerOf(a, answers)} onChange={(v) => onChange(a.key, v)} placeholder={example ?? "Escreva os nomes"} wrong={Boolean(errors[a.key])} describedBy={note} />
         {errors[a.key] ? <Wrong id={note}>{errors[a.key]}</Wrong> : a.hint && <p id={note} className="text-[12.5px] leading-snug text-fg-2">{a.hint}</p>}
       </div>
     );

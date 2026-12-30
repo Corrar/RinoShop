@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Boxes, FileText, GraduationCap, Plus, Scale, Tag, TrendingUp, X } from "lucide-react";
+import { Boxes, FileText, GraduationCap, Minus, Plus, Scale, Tag, TrendingUp, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MoneyInput } from "../fields";
 import type { Way } from "./course";
@@ -10,8 +10,8 @@ import type { Way } from "./course";
 
 export const MODE_ICON: Record<Way, ReactNode> = { qty: <Boxes />, measure: <Scale />, fixed: <Tag />, from: <TrendingUp />, quote: <FileText />, course: <GraduationCap /> };
 
-export const Block = ({ children, className, label }: { children: ReactNode; className?: string; label?: string }) => (
-  <section aria-label={label} className={cn("grid scroll-mt-24 grid-cols-[minmax(0,1fr)] gap-3 rounded-[24px] bg-card p-4 shadow-float", className)}>
+export const Block = ({ children, className, label, id }: { children: ReactNode; className?: string; label?: string; id?: string }) => (
+  <section id={id} aria-label={label} className={cn("grid scroll-mt-24 grid-cols-[minmax(0,1fr)] gap-3 rounded-[24px] bg-card p-4 shadow-float", className)}>
     {children}
   </section>
 );
@@ -108,6 +108,24 @@ export const SwitchRow = ({ id, title, hint, on, onChange }: { id?: string; titl
     </span>
   </label>
 );
+
+/** Número pequeno, com menos e mais */
+export function Stepper({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void }) {
+  const btn = "grid size-11 place-items-center rounded-full text-ink transition-colors hover:bg-sunken disabled:opacity-25 [&_svg]:size-[18px]";
+  return (
+    <div role="group" aria-label={label} className="flex items-center rounded-full border-[1.5px] border-line-2">
+      <button type="button" aria-label={`${label}: menos`} disabled={value <= min} onClick={() => onChange(value - 1)} className={btn}>
+        <Minus />
+      </button>
+      <output aria-live="polite" className="w-7 text-center text-[16px] font-semibold tabular-nums text-ink">
+        {value}
+      </output>
+      <button type="button" aria-label={`${label}: mais`} disabled={value >= max} onClick={() => onChange(value + 1)} className={btn}>
+        <Plus />
+      </button>
+    </div>
+  );
+}
 
 /** Preço digitado, com o R$ mais perto do número para caber em linha */
 export function Price({ name, value, onChange, label, wrong, className, id }: { name: string; value: string; onChange: (v: string) => void; label?: string; wrong?: boolean; className?: string; id?: string }) {

@@ -32,7 +32,7 @@ export function commonTopics(trade: ChargeTrade, place: Place): GuideTopic[] {
 
 const GROUPS: readonly { title: string; ids: readonly string[] }[] = [
   { title: "Itens e fotos", ids: ["cadastrar-item", "mudar-item", "apagar-item", "conferir", "foto-nao-vai", "foto-ajustar", "esgotado", "estoque", "encomenda", "dias-do-item", "secoes", "cardapio-inteiro"] },
-  { title: "Preço e opções", ids: ["a-partir-de", "sob-orcamento", "por-medida", "por-quantidade", "tamanhos", "sabores", "meio-a-meio", "adicionais", "combo"] },
+  { title: "Preço e opções", ids: ["a-partir-de", "sob-orcamento", "por-medida", "por-quantidade", "tamanhos", "sabores", "meio-a-meio", "adicionais", "combo", "monta-cada-um"] },
   { title: "Promoções", ids: ["promocao", "compre-e-leve", "cupom", "fidelidade"] },
   { title: "Trabalhos, agenda e serviço", ids: ["trabalhos", "pedidos-de-orcamento", "agenda", "folga", "curso", "matricula", "ligar-servico"] },
   { title: "Veículos", ids: ["veiculos", "ligar-garagem"] },

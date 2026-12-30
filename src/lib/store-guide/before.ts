@@ -1,12 +1,14 @@
 import { isGoods } from "@/components/painel/charge/form";
+import { parseBuild } from "@/lib/build";
 import type { ChargeTrade } from "@/lib/charge-mode";
 import { MAX_MONEY_CENTS, centsToInput } from "@/lib/format";
-import { isOptionAsk, optionsPriced, packKey, type ItemFix } from "@/lib/item-check/types";
+import { isMoreAsk, isOptionAsk, moreKey, optionsPriced, packKey, type ItemFix } from "@/lib/item-check/types";
 import { plain } from "@/lib/item-check/suggest";
 import { LEAD_DAYS_MAX } from "@/lib/made-to-order";
 import { SECTION_MAX } from "@/lib/menu-order";
 import { cleanDuration } from "@/lib/service-questions";
 import { normalize } from "@/lib/utils";
+import { fitBuild } from "./builds";
 import { makeItem, type Known } from "./item";
 import { MAX_BEFORE_TEXT, MAX_GUIDE_ITEMS, MAX_GUIDE_STEPS, MAX_GUIDE_WORKS } from "./limits";
 import { readFix } from "./pick";
@@ -32,7 +34,7 @@ function fixOf(raw: unknown): ItemFix | null {
   const fix = dropPrice(raw);
   if (!isRaw(fix)) return null;
   // o ramo só se sabe depois; hora e diária em loja de produto são acertadas em makeItem
-  return readFix({ ...fix, ...(Array.isArray(fix.packs) ? { packs: fix.packs.map(dropPrice) } : {}), ...(isRaw(fix.flavors) ? { flavors: { ...fix.flavors, items: rows(fix.flavors.items, 100).map(dropPrice) } } : {}) }, "other");
+  return readFix({ ...fix, build: parseBuild(fix.build) ?? undefined, ...(Array.isArray(fix.packs) ? { packs: fix.packs.map(dropPrice) } : {}), ...(isRaw(fix.flavors) ? { flavors: { ...fix.flavors, items: rows(fix.flavors.items, 100).map(dropPrice) } } : {}), more: Array.isArray(fix.more) ? fix.more : undefined }, "other");
 }
 
 /** undefined = não veio, ou não há nada que sirva: a sugestão é refeita pela conversa, como antes */
@@ -76,6 +78,7 @@ export const beforeData = ({ lead, items, works, steps }: GuideBefore) => ({
     price: price(fix.price),
     packs: (fix.packs ?? []).map((p) => ({ name: p.name, units: p.units, price: price(p.price) })),
     choices: fix.flavors ? { title: fix.flavors.title, max: fix.flavors.max, items: fix.flavors.items.map((i) => ({ name: i.name, price: price(i.price) })) } : null,
+    build: fix.build ?? null,
     minutes: minutes ?? 0,
     leadDays: leadDays ?? 0,
     ...(on ? {} : { desmarcado: true }),
@@ -89,6 +92,7 @@ export const beforeData = ({ lead, items, works, steps }: GuideBefore) => ({
 function answered(fix: ItemFix, key: string): boolean {
   if (key === "price") return fix.price != null || optionsPriced(fix);
   if (key === "flavors") return Boolean(fix.flavors?.items.length);
+  if (isMoreAsk({ key })) return (fix.more ?? []).some((g, n) => moreKey(n) === key && g.items.length > 0);
   // o que já foi dito vem escrito no campo, junto dos que faltam
   if (isOptionAsk({ key })) return false;
   return (fix.packs ?? []).some((p) => packKey(p.units) === key && p.price != null);
@@ -99,7 +103,7 @@ export function keepItem(b: GuideBeforeItem, trade: ChargeTrade, known: Known): 
   const { name, description, section } = b;
   // com o preço de todas as opções não falta mais nada
   const { each, ...flavors } = b.fix.flavors ?? {};
-  const fix: ItemFix = each && optionsPriced(b.fix) ? { ...b.fix, flavors: flavors as ItemFix["flavors"] } : b.fix;
+  const fix = fitBuild(each && optionsPriced(b.fix) ? { ...b.fix, flavors: flavors as ItemFix["flavors"] } : b.fix, isGoods(trade));
   const made = makeItem({
     name, description, section,
     why: "",
@@ -109,6 +113,8 @@ export function keepItem(b: GuideBeforeItem, trade: ChargeTrade, known: Known): 
     price: fix.price ? { cents: fix.price, confirm: false } : undefined,
     packs: fix.packs?.map((p) => ({ ...p })),
     flavors: fix.flavors,
+    build: fix.build,
+    more: fix.more,
     about: plain(`${name}\n${description}`),
     saysUnit: true,
     saysQty: true,

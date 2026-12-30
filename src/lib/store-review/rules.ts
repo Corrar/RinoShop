@@ -9,6 +9,7 @@ import { missingItems } from "@/lib/store-readiness";
 import { sectionHref } from "@/lib/store-sections";
 import { normalize } from "@/lib/utils";
 import { catalogWord, storeKindOf } from "@/lib/verticals";
+import type { ChoicePoints } from "./choices";
 import { countForSale, onRequestLeft } from "./on-request";
 import { REVIEW_WEIGHTS, type ReviewFinding, type StoreReview } from "./types";
 
@@ -70,7 +71,9 @@ export type ReviewFacts = {
   /** segunda categoria */
   extraCategory: string | null;
   items: readonly ReviewItem[];
-  /** itens que o conferente marcou; null = a conferência falhou agora */
+  /** o que atrapalha nas escolhas (choices.ts); ausente = não deu para olhar */
+  choices?: ChoicePoints;
+  /** itens que o conferente marcou, fora os de `choices`; null = a conferência falhou agora */
   problems: number | null;
   /** veículos à venda */
   vehicles: number;
@@ -113,9 +116,16 @@ function repeatedNames(items: readonly ReviewItem[]): { name: string; times: num
   return [...groups.values()].filter((g) => g.length > 1 && !(g.every((i) => i.image) && new Set(g.map((i) => i.image)).size === g.length)).map((g) => ({ name: g[0].name.trim(), times: g.length }));
 }
 
+/** "Combo 2 açaís, Kit 3 pizzas e mais 1" */
+const some = (names: readonly string[]) => {
+  const list = names.slice(0, 2).map((n) => short(n, 28));
+  return names.length > 2 ? `${list.join(", ")} e mais ${names.length - 2}` : list.join(" e ");
+};
+/** o cadastro do item, já nas opções */
+const optionsOf = (id: string) => `/painel/produtos/${id}#opcoes`;
 const short = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 
-export function reviewStore({ store, items, problems, vehicles, works, extraCategory, now }: ReviewFacts): StoreReview {
+export function reviewStore({ store, items, choices, problems, vehicles, works, extraCategory, now }: ReviewFacts): StoreReview {
   const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
   const service = kind === "service";
   const word = catalogWord(kind);
@@ -142,6 +152,7 @@ export function reviewStore({ store, items, problems, vehicles, works, extraCate
   const sections = alikeSections(items);
   const missing = missingItems(store, items.length);
 
+  const { once, repeated: twice, written } = choices ?? { once: [], repeated: [], written: [] };
   const about = { ...store, categorySlug: store.category.slug };
   const trade = storeServiceKind(about);
   const health = isHealthStore({ serviceKind: store.serviceKind, categorySlug: store.category.slug, extraCategorySlug: extraCategory });
@@ -238,6 +249,22 @@ export function reviewStore({ store, items, problems, vehicles, works, extraCate
     when(bag, parsePayments(store.payments).join() === "PIX" && !store.pixKey?.trim(), () => ({
       id: "pix-sem-chave", weight: "hurts", title: "Falta a sua chave Pix", why: "A loja só aceita Pix, e o cliente não vê para onde pagar.", label: "Colocar a chave", href: sectionHref("pagamento"),
     })),
+    when(choices !== undefined, once.length > 0, () => ({
+      id: "combo-uma-vez",
+      weight: "hurts",
+      title: once.length === 1 ? `“${short(once[0].name, 32)}” é montado uma vez só` : `${once.length} combos são montados uma vez só`,
+      why: once.length === 1 ? `Vêm ${once[0].units}, mas o cliente escolhe uma vez, e você não sabe o que vai em cada um.` : `Vem mais de um, mas o cliente escolhe uma vez só: ${some(once.map((o) => o.name))}.`,
+      label: once.length === 1 ? "Abrir o item" : "Arrumar todos",
+      href: once.length === 1 ? optionsOf(once[0].id) : "/painel/produtos/conferir",
+    })),
+    when(choices !== undefined, twice.length > 0, () => ({
+      id: "escolha-repetida",
+      weight: "hurts",
+      title: twice.length === 1 ? `“${short(twice[0].group, 20)}” aparece ${twice[0].times} vezes em ${short(twice[0].name, 28)}` : `${twice.length} itens com escolha repetida`,
+      why: `${twice[0].both ? "O cliente é obrigado a escolher a mesma coisa de novo para conseguir pedir." : "O cliente não sabe em qual delas escolher."} Deixe uma só${twice.length > 1 ? ` em ${some(twice.map((t) => t.name))}` : ""}.`,
+      label: twice.length === 1 ? "Abrir o item" : "Abrir o primeiro",
+      href: optionsOf(twice[0].id),
+    })),
     when(has && problems !== null, (problems ?? 0) > 0, () => ({
       id: "cobranca",
       weight: "hurts",
@@ -272,6 +299,14 @@ export function reviewStore({ store, items, problems, vehicles, works, extraCate
       href: "/painel/trabalhos/novo",
     })),
 
+    when(choices !== undefined, written.length > 0, () => ({
+      id: "combo-escrito",
+      weight: "better",
+      title: written.length === 1 ? `“${short(written[0].name, 32)}” está só escrito` : `${written.length} combos estão só escritos`,
+      why: written.length === 1 ? `Ligue ${some(written[0].items)} ao combo, e o cliente escolhe o sabor e as opções de cada um.` : `Ligue os itens de ${some(written.map((w) => w.name))}, e o cliente escolhe as opções de cada um.`,
+      label: written.length === 1 ? "Abrir o item" : "Abrir o primeiro",
+      href: `/painel/produtos/${written[0].id}`,
+    })),
     when(items.length > 1, sections !== null, () => ({
       id: "secoes",
       weight: "better",

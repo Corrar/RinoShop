@@ -44,6 +44,7 @@ export function ProductInfo({
   inBag,
   gift = null,
   tag = true,
+  units = 0,
   children,
 }: {
   product: MenuProduct;
@@ -59,6 +60,8 @@ export function ProductInfo({
   gift?: ShownPrice | null;
   /** a etiqueta da promoção: sai quando o quadro do que se leva junto já diz a mesma coisa logo abaixo */
   tag?: boolean;
+  /** quantas unidades o cliente monta, uma por vez (0 = não monta por unidade) */
+  units?: number;
   /** aviso da loja (fechada, pausada): antes das escolhas, para ninguém montar o pedido à toa */
   children?: ReactNode;
 }) {
@@ -104,6 +107,8 @@ export function ProductInfo({
           </span>
         )}
       </div>
+      {/* o preço é do conjunto: logo embaixo dele, quantos vêm */}
+      {units > 0 && !p.combo.length && <p className="mt-1.5 text-[14.5px] font-semibold leading-snug text-ink">Vem {units}. Você monta cada um.</p>}
       {note && <p className="mt-1.5 text-[13px] leading-snug text-fg-2">{note}</p>}
       {p.priceType !== "FIXED" && (
         <p className="mt-1.5 text-[13px] leading-snug text-fg-2">
@@ -132,6 +137,7 @@ export function ProductInfo({
                 </li>
               ))}
             </ul>
+            {units > 0 && <p className="mt-2 text-[13px] text-fg-2">Você monta um de cada vez.</p>}
             {saves > 0 && (
               <p className="mt-2 text-[13px] text-fg-2">
                 Separado: <s className="tabular-nums">{money(p.apart)}</s> · <b className="font-semibold text-mint">você economiza {money(saves)}</b>

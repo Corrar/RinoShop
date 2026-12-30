@@ -5,7 +5,7 @@ import { Clock } from "lucide-react";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { ItemArt } from "@/components/site/item-art";
 import { trialLabel } from "@/components/site/store/course-text";
-import { ruleText, saleOptions } from "@/lib/addons";
+import { namesText, ruleText, saleOptions } from "@/lib/addons";
 import type { OptionGroup } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { priceUnit } from "@/lib/list-price";
@@ -79,7 +79,7 @@ function PreviewPrice({ price }: { price: ShownPrice | null }) {
 const FEW = 3;
 
 /** As escolhas como o cliente vê ao abrir o item: sem o que acabou */
-function PreviewOptions({ options }: { options: readonly OptionGroup[] }) {
+function PreviewOptions({ options, units }: { options: readonly OptionGroup[]; units?: readonly string[] }) {
   const [all, setAll] = useState(false);
   const groups = saleOptions(options);
   const shown = all ? groups : groups.slice(0, 2);
@@ -87,6 +87,11 @@ function PreviewOptions({ options }: { options: readonly OptionGroup[] }) {
   if (!groups.length) return null;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
+      {units && (
+        <p className="px-0.5 text-[12.5px] leading-snug text-fg-2">
+          O cliente escolhe para <b className="font-semibold text-ink [overflow-wrap:anywhere]">{namesText(units)}</b>:
+        </p>
+      )}
       {shown.map((g) => {
         const list = all ? g.choices : g.choices.slice(0, FEW);
         return (
@@ -117,7 +122,7 @@ function PreviewOptions({ options }: { options: readonly OptionGroup[] }) {
 }
 
 /** "Assim o cliente vê" */
-export function Preview({ name, line, image, emoji, price, available, featured, duration, course = null, options = [], className }: { name: string; line: string; image: string; emoji: string; price: ShownPrice | null; available: boolean; featured: boolean; duration: string; /** curso: o lugar do preço */ course?: CourseView | null; /** adicionais e outras escolhas, como vão ser gravados */ options?: readonly OptionGroup[]; className?: string }) {
+export function Preview({ name, line, image, emoji, price, available, featured, duration, course = null, options = [], units, className }: { name: string; line: string; image: string; emoji: string; price: ShownPrice | null; available: boolean; featured: boolean; duration: string; /** curso: o lugar do preço */ course?: CourseView | null; /** adicionais e outras escolhas, como vão ser gravados */ options?: readonly OptionGroup[]; /** vem mais de um: o nome de cada um */ units?: readonly string[]; className?: string }) {
   return (
     <section aria-label="Assim o cliente vê" className={`grid grid-cols-[minmax(0,1fr)] gap-2 rounded-[24px] bg-sunken p-3.5 ${className ?? ""}`}>
       <p className="px-0.5 text-[12.5px] font-semibold text-fg-2">Assim o cliente vê</p>
@@ -141,7 +146,7 @@ export function Preview({ name, line, image, emoji, price, available, featured, 
         </div>
         <ItemArt name={name || "Item"} imageUrl={image || null} emoji={emoji} dim={!available} rounded="rounded-[14px]" className="size-[72px]" />
       </div>
-      <PreviewOptions options={options} />
+      <PreviewOptions options={options} units={units} />
     </section>
   );
 }

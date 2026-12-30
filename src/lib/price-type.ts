@@ -20,7 +20,7 @@ export const cleanLineType = (v: unknown): LineType => (v === "ABOUT" ? v : clea
 type Priced = { price: number; promoPrice?: number | null; priceType?: string | null };
 type PricedChoice = { id?: string; name?: string; price: number; per?: boolean; by?: Readonly<Record<string, number>> };
 /** o que esta regra lê de um grupo de opções (OptionGroup de lib/cart, que importa este arquivo) */
-type RequiredGroup = { min: number; fixed?: boolean; role?: string; choices: readonly PricedChoice[] };
+type RequiredGroup = { min: number; fixed?: boolean; role?: string; /** de qual unidade é, no item que vem mais de um */ unit?: string; choices: readonly PricedChoice[] };
 
 /** Diferença de preço desta escolha; no sabor ela pode depender da quantidade escolhida (`by`) */
 export const choicePrice = (c: Pick<PricedChoice, "price" | "by">, packId?: string | null): number => (packId ? (c.by?.[packId] ?? c.price) : c.price);
@@ -105,6 +105,13 @@ export function shownPrice(p: Priced & { options: readonly RequiredGroup[]; meas
     const base = { price: p.price + lo, promoPrice: p.promoPrice == null ? null : p.promoPrice + lo, priceType };
     if (measure) return { ...base, unit: measure.unit, ...(hi > lo ? { max: valueOf(p) + hi } : {}) };
     if (pack || valueOf(p) + lo > 0) return { ...base, ...(hi > lo ? { priceType: "FROM" } : {}), ...(pack ? { pack: packText(name) } : {}) };
+  }
+  // vem mais de um e o tamanho de cada um muda o preço: o menor já com todos, como na sacola
+  const each = priceType === "QUOTE" || valueOf(p) === 0 ? [] : p.options.filter((g) => g.unit);
+  if (each.length) {
+    const lo = requiredExtra(each);
+    const top = dearestPrice({ price: 0, options: each });
+    if (top > 0) return { price: p.price + lo, promoPrice: p.promoPrice == null ? null : p.promoPrice + lo, priceType: top > lo ? "FROM" : priceType };
   }
   const extra = priceType !== "QUOTE" && valueOf(p) === 0 ? requiredExtra(p.options) : 0;
   return extra > 0 ? { price: extra, promoPrice: null, priceType: "FROM" } : { price: p.price, promoPrice: p.promoPrice ?? null, priceType };

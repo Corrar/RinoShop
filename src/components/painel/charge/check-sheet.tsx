@@ -47,7 +47,7 @@ export function CheckSheet({
   onKeep: () => void;
   onClose: () => void;
 }) {
-  const { asks, reason } = verdict;
+  const { asks, reason, care } = verdict;
   const box = useRef<HTMLFormElement>(null);
   const [answers, setAnswers] = useState<ItemAnswers>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -74,7 +74,7 @@ export function CheckSheet({
       footer={
         <div className="grid w-full grid-cols-[minmax(0,1fr)] gap-1">
           <Button type="submit" form="conferente" size="lg" className="w-full font-semibold">
-            <Sparkles className="size-4" /> Arrumar para mim
+            {care ? "Montar cada um e conferir" : <><Sparkles className="size-4" /> Arrumar para mim</>}
           </Button>
           <button type="button" onClick={onKeep} className="min-h-11 rounded-full text-[14px] font-semibold text-ink underline-offset-4 hover:underline">
             Salvar assim mesmo
@@ -93,6 +93,7 @@ export function CheckSheet({
         }}
       >
         <BeforeAfter name={name} titles={["Como está", "Como fica"]} before={itemLook(draft)} after={dropsQuestions && verdict.fix.mode !== "quote" ? { ...after, questions: [] } : after} />
+        {care && <p className="rounded-[18px] bg-amber-soft p-3.5 text-[13px] leading-snug text-ink">{care} Confira os preços antes de salvar.</p>}
         {loses && <p className="px-1 text-[13px] leading-snug text-fg-2">{loses}</p>}
         {(asks.length > 0 || asksLead) && (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5 rounded-[22px] bg-card p-4 shadow-float">

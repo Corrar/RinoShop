@@ -212,6 +212,7 @@ export function StoreGuide({ storeId, trade, place, publicHref, ai, support, rev
         waiting={waiting}
         problem={problem}
         top={top}
+        doors={{ "monta-cada-um": review?.findings.find((f) => f.id === "combo-uma-vez") }}
         onMore={(more) => {
           setProblem(null);
           change(() => ({ more }));

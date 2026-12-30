@@ -16,6 +16,16 @@ export type Marks = { add: string[]; remove: string[] };
 /** O item tem um grupo de mesmo nome só dele: ligar o da loja somaria dois iguais */
 export const hasOwn = (p: BoardItem, g: Pick<AddonView, "id" | "name">) => p.own.some((o) => o.id === g.id || sameName(o.name, g.name));
 
+/** O que o item já tem com o nome deste grupo: um só dele, outro da loja ou a pergunta que muda o preço (essa não se troca aqui) */
+export function twinOf(p: BoardItem, g: Pick<AddonView, "id" | "name">, groups: readonly AddonView[]): "own" | "shared" | "priced" | null {
+  if (p.priced.some((n) => sameName(n, g.name))) return "priced";
+  if (hasOwn(p, g)) return "own";
+  return groups.some((x) => x.id !== g.id && sameName(x.name, g.name) && x.productIds.includes(p.id)) ? "shared" : null;
+}
+
+const twinTitle = (list: readonly BoardItem[], own: boolean, name: string) =>
+  list.length === 1 ? `${list[0].name} já tem ${own ? `“${name}” só dele` : `outro “${name}”`}` : `${itemsText(list.length)} já têm ${own ? `“${name}” só deles` : `outro “${name}”`}`;
+
 /** Quadradinho de marcar; `some` = só uma parte da seção */
 export const Box = ({ on, some, off }: { on: boolean; some?: boolean; off?: boolean }) => (
   <span
@@ -31,7 +41,7 @@ export const Box = ({ on, some, off }: { on: boolean; some?: boolean; off?: bool
 );
 
 /** Em quais itens o grupo vale: por seção, com "marcar a seção inteira" e busca. Manda só o que mudou */
-export function ItemsSheet({ group, products, marks, onSave, onClose, fresh }: { group: AddonView; products: BoardItem[]; /** fechou sem salvar: continua de onde parou */ marks?: Marks; onSave: (add: string[], remove: string[], swap: string[]) => Promise<boolean>; /** com o que ficou sem salvar */ onClose: (left: Marks | null) => void; /** acabou de ser criado */ fresh?: boolean }) {
+export function ItemsSheet({ group, groups, products, marks, onSave, onClose, fresh }: { group: AddonView; /** todos os da loja: outro com o mesmo nome também repetiria a pergunta */ groups: readonly AddonView[]; products: BoardItem[]; /** fechou sem salvar: continua de onde parou */ marks?: Marks; onSave: (add: string[], remove: string[], swap: string[]) => Promise<boolean>; /** com o que ficou sem salvar */ onClose: (left: Marks | null) => void; /** acabou de ser criado */ fresh?: boolean }) {
   const [before] = useState(() => new Set(group.productIds));
   const [chosen, setChosen] = useState(() => new Set([...group.productIds.filter((id) => !marks?.remove.includes(id)), ...(marks?.add ?? [])]));
   const [twins, setTwins] = useState<BoardItem[] | null>(null);
@@ -40,8 +50,8 @@ export function ItemsSheet({ group, products, marks, onSave, onClose, fresh }: {
   const nq = normalize(q.trim());
   const sections = useMemo(() => groupBySection(products.filter((p) => !nq || normalize(`${p.name} ${p.section}`).includes(nq))), [products, nq]);
   // item com 8 grupos não recebe mais um; se já usa este, pode desmarcar
-  const own = (p: BoardItem) => !before.has(p.id) && hasOwn(p, group);
-  const blocked = (p: BoardItem) => p.full && !before.has(p.id) && !own(p);
+  const twin = (p: BoardItem) => (before.has(p.id) ? null : twinOf(p, group, groups));
+  const blocked = (p: BoardItem) => twin(p) === "priced" || (p.full && !before.has(p.id) && !twin(p));
   const mark = (list: BoardItem[], on: boolean) =>
     setChosen((c) => {
       const n = new Set(c);
@@ -56,10 +66,10 @@ export function ItemsSheet({ group, products, marks, onSave, onClose, fresh }: {
   const remove = [...before].filter((id) => !chosen.has(id));
   const dirty = add.length + remove.length > 0;
   const close = () => onClose(dirty ? { add, remove } : null);
-  /** `swap`: o que fazer com os itens que têm uma lista só deles (null = ainda não perguntou) */
+  /** `swap`: o que fazer com os itens que já têm outro com esse nome (null = ainda não perguntou) */
   async function save(swap: boolean | null = null) {
     if (!dirty) return close();
-    const mine = products.filter((p) => add.includes(p.id) && own(p));
+    const mine = products.filter((p) => add.includes(p.id) && twin(p));
     if (mine.length && swap == null) return setTwins(mine);
     setTwins(null);
     const ids = mine.map((p) => p.id);
@@ -70,6 +80,7 @@ export function ItemsSheet({ group, products, marks, onSave, onClose, fresh }: {
     setBusy(false);
     if (ok) onClose(null);
   }
+  const allOwn = Boolean(twins?.every((p) => twin(p) === "own"));
   return (
     <>
     <Window
@@ -114,7 +125,13 @@ export function ItemsSheet({ group, products, marks, onSave, onClose, fresh }: {
                       <ItemArt name={p.name} imageUrl={p.imageUrl} emoji={p.emoji} dim={!p.available || no} rounded="rounded-[10px]" className="size-10 shrink-0" />
                       <span className="min-w-0 flex-1 leading-tight">
                         <span className={cn("line-clamp-2 text-[15px] font-medium", no ? "text-fg-2" : "text-ink")}>{p.name}</span>
-                        {no ? <span className="text-[12.5px] text-fg-2">Já tem 8 grupos, o máximo por item</span> : own(p) ? <span className="text-[12.5px] text-amber-deep">Tem “{group.name}” só dele</span> : !p.available && <span className="text-[12.5px] text-fg-3">Esgotado</span>}
+                        {no ? (
+                          <span className="text-[12.5px] text-fg-2">{twin(p) ? `Já pergunta “${group.name}” junto do preço` : "Já tem 8 grupos, o máximo por item"}</span>
+                        ) : twin(p) ? (
+                          <span className="text-[12.5px] text-amber-deep">{twin(p) === "own" ? `Tem “${group.name}” só dele` : `Já usa outro “${group.name}” da loja`}</span>
+                        ) : (
+                          !p.available && <span className="text-[12.5px] text-fg-3">Esgotado</span>
+                        )}
                       </span>
                     </label>
                   </li>
@@ -126,10 +143,10 @@ export function ItemsSheet({ group, products, marks, onSave, onClose, fresh }: {
       })}
     </Window>
     {twins && (
-      <Window title={twins.length === 1 ? `${twins[0].name} já tem “${group.name}” só dele` : `${itemsText(twins.length)} já têm “${group.name}” só deles`} note={twins.length === 1 ? "O cliente veria duas listas iguais. Qual fica?" : `${namesText(twins.map((p) => p.name))}. O cliente veria duas listas iguais. Qual fica?`} onClose={() => setTwins(null)}>
+      <Window title={twinTitle(twins, allOwn, group.name)} note={`${twins.length === 1 ? "" : `${namesText(twins.map((p) => p.name))}. `}O cliente veria duas listas iguais. Qual fica?`} onClose={() => setTwins(null)}>
         <Actions>
-          <Action icon={<Layers2 />} label="Trocar pela lista da loja" hint="O que você mudar aqui passa a valer lá também" onClick={() => void save(true)} />
-          <Action icon={<Unlink />} label="Deixar como está" hint={twins.length === 1 ? "O item continua com a lista só dele" : "Eles continuam com a lista só deles"} onClick={() => void save(false)} />
+          <Action icon={<Layers2 />} label={allOwn ? "Trocar pela lista da loja" : "Trocar por esta lista"} hint={allOwn ? "O que você mudar aqui passa a valer lá também" : "A outra continua nos itens em que você não mexeu"} onClick={() => void save(true)} />
+          <Action icon={<Unlink />} label="Deixar como está" hint={twins.length === 1 ? (allOwn ? "O item continua com a lista só dele" : "O item continua com a que já usa") : allOwn ? "Eles continuam com a lista só deles" : "Eles continuam com a que já usam"} onClick={() => void save(false)} />
         </Actions>
       </Window>
     )}

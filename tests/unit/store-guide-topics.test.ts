@@ -18,9 +18,9 @@ function source(dir: string): string {
 }
 
 describe("os assuntos", () => {
-  it("são de 35 a 55, cada um com nome próprio", () => {
+  it("são de 35 a 60, cada um com nome próprio", () => {
     expect(ids.length).toBeGreaterThanOrEqual(35);
-    expect(ids.length).toBeLessThanOrEqual(55);
+    expect(ids.length).toBeLessThanOrEqual(60);
     expect(new Set(ids).size).toBe(ids.length);
     expect(new Set(GUIDE_TOPICS.map((t) => t.question)).size).toBe(ids.length);
   });

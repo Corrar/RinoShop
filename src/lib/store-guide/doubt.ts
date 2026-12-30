@@ -107,7 +107,7 @@ const STARTS = new RegExp(String.raw`^${HELLO}${LEARN}(?:como(?! (?:sou|estou|tr
 const MIDDLE = new RegExp(String.raw`\b(?:como|onde) (?:e )?(?:que )?(?:(?:eu|se|a gente|ele|ela|eles|elas) )?(?:fac[oa]|faz(?:er)?|coloc(?:o|a|ar)|ponho|poe|por|bot(?:o|a|ar)|deix(?:o|a|ar)|vejo|ver|tir(?:o|a|ar)|volt(?:o|a|ar)|entr(?:o|a|ar)|mud(?:o|a|ar)|troc(?:o|a|ar)|arrum(?:o|a|ar)|apag(?:o|a|ar)|cancel(?:o|a|ar)|marc(?:o|a|ar)|us(?:o|a|ar)|cadastr(?:o|a|ar)|resolv(?:o|e|er)|funciona)\b|\bo que (?:que )?(?:eu )?(?:faco|fazer)\b|\b(?:da (?:pra|para)|tem como) (?:eu )?(?:tirar|colocar|mudar|trocar|botar|por|deixar|fazer|usar|mandar|cadastrar)\b`);
 /** com o ponto de interrogação, a pergunta pode vir depois de uma história: "faço bolo, dá pra…?" */
 const ASKED = /\b(?:como|onde|qual|quais|quanto|por que|porque|pq|o que|sera que|da (?:pra|para)|tem (?:como|jeito)|posso|pode|consigo|devo|precis[ao]|e possivel|existe|aceita|cade)\b/;
-const TROUBLE = /\bnao (?:\w+ )?(?:consigo|consegui|conseguindo|vai|foi|aparec\w+|abre|carreg\w+|sobe|entra|funcion\w+|imprim\w+|toca|chega\w*|receb\w+|salva|fica (?:bo[am]|legal|bonit\w+|cert\w+)|acho|encontr\w+|acham|envia|conect\w+|(?:me )?avis\w+|servi\w*)\b|\b(?:sumiu|sumiram|travou|trava|travando|bugou|parou de)\b|\b(?:deu|da|dando) erro\b|\baparec\w+ (?:fechad|errad)\w+|\b(?:esta|ta|ficou|saiu|entrou) (?:escrit[oa] )?errad[oa]\b/;
+const TROUBLE = /\bnao (?:\w+ )?(?:consigo|consegui|conseguindo|vai|foi|aparec\w+|abre|carreg\w+|sobe|entra|funcion\w+|imprim\w+|toca|chega\w*|receb\w+|salva|fica (?:bo[am]|legal|bonit\w+|cert\w+)|acho|encontr\w+|acham|envia|conect\w+|(?:me )?avis\w+|servi\w*)\b|\b(?:sumiu|sumiram|travou|trava|travando|bugou|parou de)\b|\b(?:deu|da|dando) erro\b|\baparec\w+ (?:fechad|errad)\w+|\b(?:esta|ta|ficou|saiu|entrou) (?:escrit[oa] )?errad[oa]\b|\bso (?:da|deixa|deixou|consegue|pode|aparece|vai)\b.*\b(?:mont|escolh)\w+\b.*\b(?:um|uma|uma vez)\b/;
 /** "tem gente pedindo fora do horário", "tão pedindo com a loja fechada" */
 const AFTER_HOURS = /\b(?:pedindo|pediu|pediram|pedem|pedidos?|compra\w*|marcando|marcaram)\b.*\b(?:fora d[eo] horario|(?:loja|esta|ta) (?:fechad[oa]|ja fechou))\b/;
 /** quem conta isto quer ajuda, mesmo sem perguntar, e só uma pessoa resolve: golpe, senha roubada, conta de outra pessoa, reclamação do app, dinheiro que não chegou, quem responde aqui */
@@ -130,7 +130,7 @@ const DO = new RegExp(String.raw`^${HELLO}(?:eu )?(?:quero|queria|preciso|gostar
 const SELLS = /\b(?:faco|fazemos|vendo|vendemos|trabalho|trabalhamos|atendo|atendemos|sou|somos|conserto|alugo)\b/;
 const TELLS = /\b(?:faco|fazemos|vendo|vendemos|trabalho|trabalhamos|atendo|atendemos|sou|somos|dou|tenho|temos|aceito|aceitamos|alugo|conserto|r\$|\d)\b/;
 /** nome que também é coisa que se vende: "aulas", "carros e motos", "cento de coxinha" */
-const SOLD = new Set(["curso", "veiculos", "ligar-garagem", "combo", "por-quantidade", "por-medida", "sabores", "tamanhos", "encomenda", "trabalhos", "adicionais", "ligar-servico"]);
+const SOLD = new Set(["curso", "veiculos", "ligar-garagem", "combo", "monta-cada-um", "por-quantidade", "por-medida", "sabores", "tamanhos", "encomenda", "trabalhos", "adicionais", "ligar-servico"]);
 
 export type Doubt = { /** as perguntas e os problemas */ asked: string; /** o que sobrou: pode ser história */ rest: string; trouble: boolean };
 

@@ -1,7 +1,10 @@
 import { isGoods } from "@/components/painel/charge/form";
+import { guessBuild, parseBuild, type Build } from "@/lib/build";
+import { MAX_OPTION_CHOICES } from "@/lib/cart";
 import { CHARGE_MODES, type ChargeMode, type ChargeTrade } from "@/lib/charge-mode";
 import { parseMoney } from "@/lib/format";
 import { packName, packsIn, type Finding } from "@/lib/item-check/build";
+import { saidBuild } from "@/lib/item-check/many";
 import { maxChoices } from "@/lib/item-check/rules";
 import { plain } from "@/lib/item-check/suggest";
 import { MEASURE_UNITS, type MeasureUnit } from "@/lib/measure";
@@ -11,6 +14,8 @@ import { normalize, slugify } from "@/lib/utils";
 import { changeOf, keepItem } from "./before";
 import { doubtTopics, namedTopic, needsPerson, placeOf } from "./doubt";
 import { knownItems, makeItem, uniqueItems, type ItemParts, type Known } from "./item";
+import { speller } from "./spell";
+import { STOPS_BUILD, choiceFix, countNotPrice, markBuilds, pickMany, unitsAsked, upTo } from "./builds";
 import { MAX_ASKS, MAX_ASK_ROUNDS, MAX_GUIDE_ITEMS, MAX_GUIDE_STEPS, MAX_GUIDE_WORKS, MAX_QUESTION, MAX_REPLY, MAX_REPLY_TOPICS, MAX_SHOT, MAX_SHOTS, MAX_WORK_TEXT } from "./limits";
 import { moneyFor, moneyIn, numberFor, ownerOf, pricesTalked, readSaid, stem, stems, unitsIn, whose, type Per, type Said, type SaidMoney } from "./said";
 import { shotsFor } from "./shots";
@@ -145,11 +150,11 @@ function wrote(text: string, name: string): boolean {
 const UNIT_WORDS: Record<MeasureUnit, RegExp> = { kg: /\b(kg|quilos?|kilos?)\b/, "100g": /\b100 ?g/, l: /\blitros?\b/, m: /\bmetros?\b/, m2: /\b(m2|metros?)\b/, hora: /\bhoras?\b/, diaria: /\b(diarias?|por dia)\b/ };
 const QTY_WORDS = /\b(cento|centenas?|duzias?|quantidades?|unidades|pacotes?|kits?|atacado|sessoes|avuls[oa]s?)\b/;
 const CHOICE_WORDS = /\b(sabor|sabores|recheios?|cor|cores|tamanhos?|modelos?|opcoes|opcao)\b/;
-const TITLES = ["Sabor", "Tamanho", "Cor", "Modelo", "Opção"] as const;
+const TITLES = ["Sabor", "Tamanho", "Cor", "Modelo", "Complemento", "Adicional", "Opção"] as const;
 const isUnit = (per: Per | undefined): per is MeasureUnit => typeof per === "string" && per !== "mes" && per !== "pessoa";
 const sameUnit = (per: Per | undefined, unit: MeasureUnit) => per === unit || (unit === "m2" && per === "m");
 
-type Scene = { proof: Proof; trade: ChargeTrade; names: readonly string[]; known: Known; /** a sugestão da tela, por nome */ before: ReadonlyMap<string, GuideBeforeItem>; /** o pedido manda somar, tirar ou pôr porcentagem? ("aumenta 2 reais") */ sums: (old: number, value: number) => boolean; /** pediu para ficar sem preço, ou sem prazo */ unpriced: (name: string, /** o pedido já se sabe que é deste item */ sure?: boolean) => boolean; touches: (name: string) => boolean; ready: (name: string) => boolean; /** o que o último pedido diz de tamanho */ sizes: SizeWish; sections: ReadonlyMap<string, string> };
+type Scene = { proof: Proof; /** o nome como a loja escreveu, com acento */ spell: (name: string) => string; trade: ChargeTrade; names: readonly string[]; known: Known; /** a sugestão da tela, por nome */ before: ReadonlyMap<string, GuideBeforeItem>; /** o pedido manda somar, tirar ou pôr porcentagem? ("aumenta 2 reais") */ sums: (old: number, value: number) => boolean; /** pediu para ficar sem preço, ou sem prazo */ unpriced: (name: string, /** o pedido já se sabe que é deste item */ sure?: boolean) => boolean; touches: (name: string) => boolean; ready: (name: string) => boolean; /** o que o último pedido diz de tamanho */ sizes: SizeWish; sections: ReadonlyMap<string, string> };
 
 const NO_MIX = /\b(?:nao|sem|nunca) (?:\w+ ){0,3}(?:meio a meio|meia a meia|mistur\w+)/;
 const HALVES = /\bmei[oa] (?:a |e )?mei[oa]\b/;
@@ -166,8 +171,41 @@ export function choiceMax(about: string, want: unknown, many: number): number {
   return MIXED.test(own) || MIX_ANSWER.test(about) ? Math.min(many, Math.max(1, n)) : 1;
 }
 
+/**
+ * Vem mais de um e o cliente monta cada um? O número e o nome precisam estar escritos no item. O que está na tela fica,
+ * a não ser que o pedido mude quantos vêm ou diga que já vem pronto. A IA esqueceu: vale o que as regras leram.
+ */
+function buildFor(raw: Raw, was: ItemFix | undefined, about: string, { proof, trade, sizes }: Scene, touched: boolean): Build | undefined {
+  if (!isGoods(trade)) return undefined;
+  const { units, name } = isRaw(raw.build) ? raw.build : ({} as Raw);
+  if (was?.build) {
+    if (touched && STOPS_BUILD.test(sizes.text)) return undefined;
+    const asked = sizes.text && unitsAsked(countNotPrice(sizes.text, was.price), was.build.name) === units ? parseBuild({ units, name: was.build.name }) : null;
+    return asked ?? was.build;
+  }
+  const told = saidBuild(about, units, name);
+  if (told) return told;
+  // a loja disse o que o cliente escolhe em cada um
+  const packs = rows(raw.packs);
+  const mark = markBuilds(proof.said.text, true).marks.find((m) => m.choice && (guessBuild({ name: String(raw.name ?? "") })?.units === m.build.units || (raw.mode === "qty" && packs.length === 1 && packs[0].units === m.build.units)) && about.includes(m.token.split("_").slice(-1)[0]));
+  return mark?.build;
+}
+
+/** As listas do combo. A IA devolve uma só: num item novo, as outras vêm do que as regras leram na história; no da tela, ficam */
+function listsOf(build: Build | undefined, was: ItemFix | undefined, flavors: ItemFix["flavors"], about: string, { proof, spell }: Scene): Pick<ItemFix, "flavors" | "more"> {
+  if (!build || was?.build || was?.more) return { flavors, more: was?.more };
+  const mark = markBuilds(proof.said.text, true).marks.find((m) => m.choice && m.build.units === build.units && plain(m.build.name) === plain(build.name) && about.includes(m.token.split("_").slice(-1)[0]));
+  if (!mark?.choice) return { flavors };
+  const { main, more } = choiceFix(mark.choice, spell);
+  const told = main && { title: main.title, items: main.names.map((n) => ({ name: spell(n) })), max: main.max };
+  // sem o nome da lista, vale o que a loja escreveu
+  const own = told && (!flavors || (flavors.title === "Opção" && !flavors.items.length)) ? told : flavors;
+  const rest = [...(told && own !== told && own?.title !== "Opção" ? [told] : []), ...more].filter((g) => g.title !== own?.title);
+  return { flavors: own, ...(rest.length ? { more: rest } : {}) };
+}
+
 /** A lista de escolha, só com os nomes que a loja escreveu. O preço de cada um precisa estar no mesmo trecho que o nome */
-function choicesOf(raw: unknown, name: string, others: readonly string[], about: string, { proof }: Scene, prev?: ItemFix["flavors"]): Finding["flavors"] | undefined {
+function choicesOf(raw: unknown, name: string, others: readonly string[], about: string, { proof }: Scene, prev?: ItemFix["flavors"], build?: Build): Finding["flavors"] | undefined {
   if (!isRaw(raw)) return undefined;
   const title = TITLES.find((t) => t === raw.title) ?? "Opção";
   const text = flat(proof.said.text);
@@ -181,9 +219,10 @@ function choicesOf(raw: unknown, name: string, others: readonly string[], about:
     seen.add(key);
     return [{ name: own, key, price: centsOf(x.price) }];
   });
-  const told = title === "Sabor" || title === "Opção" ? choiceMax(about, raw.max, items.length) : maxChoices(about);
+  const told = pickMany(title) ? (upTo(about) ?? MAX_OPTION_CHOICES) : title === "Sabor" || title === "Opção" ? choiceMax(about, raw.max, items.length) : maxChoices(about);
   const max = prev && raw.max === prev.max ? prev.max : told;
-  if (items.length < 2) return CHOICE_WORDS.test(about) ? { title, items: [], max } : undefined;
+  // monta cada um e a lista não veio: a tela pergunta o que se escolhe
+  if (items.length < 2) return build || CHOICE_WORDS.test(about) ? { title, items: [], max } : undefined;
   // "fem 50 masc 30": o nome colado no número já diz de quem ele é
   const spot = (m: SaidMoney) => flat(m.near ?? m.clause);
   const priced = items.every((i) => i.price != null && (had.get(i.key) === i.price || [...proof.said.moneys, ...proof.said.loose].some((m) => m.cents === i.price && wrote(spot(m), i.key) && ownerOf(m, name, others) !== "other")));
@@ -258,7 +297,12 @@ function itemOf(raw: Raw, scene: Scene, name: string): Omit<GuideItem, "id"> {
   let mode: ItemParts["mode"] = CHARGE_MODES.find((m) => m === raw.mode) ?? "fixed";
   let unit = mode === "measure" ? MEASURE_UNITS.find((u) => u === raw.unit) : undefined;
   let saysUnit = Boolean(unit && UNIT_WORDS[unit].test(about));
-  const cents = centsOf(raw.price);
+  let cents = centsOf(raw.price);
+  let build = buildFor(raw, was, about, scene, scene.touches(name));
+  // "2 açaís" lido como quantidade para escolher: é um item só, com o preço do conjunto
+  const pack = build && !was && mode === "qty" ? rows(raw.packs) : [];
+  if (build && pack.length === 1 && pack[0].units === build.units) [mode, cents] = ["fixed", centsOf(pack[0].price)];
+  if (!isPlain(mode)) build = undefined;
   const find = (fits: (per: Per | undefined) => boolean, value = cents) => {
     const found = moneyFor(said, { name, others, cents: value, fits });
     // a IA deixou em branco e o texto tem um valor ao lado do nome: a loja confirma
@@ -298,7 +342,7 @@ function itemOf(raw: Raw, scene: Scene, name: string): Omit<GuideItem, "id"> {
     if (price?.confirm) price = undefined;
   } else {
     // "Foto 3x4, 8 unidades por 20": as 8 são o item, não uma quantidade para escolher
-    const named = [...packsIn(plain(name)).map((p) => p.units), ...unitsIn(plain(name)), ...unitsIn(plain(String(raw.description ?? "").slice(0, READ))).filter((n) => n !== 50 && n !== 100)];
+    const named = [...(build ? [build.units] : []), ...packsIn(plain(name)).map((p) => p.units), ...unitsIn(plain(name)), ...unitsIn(plain(String(raw.description ?? "").slice(0, READ))).filter((n) => n !== 50 && n !== 100)];
     price = seen((per) => per === undefined || per === 1 || (typeof per === "number" && named.includes(per)), cents, same?.price);
     // o valor que a IA leu está escrito para o quilo, o metro ou o cento: é esse o jeito de cobrar
     const other = price?.cents !== cents && cents ? said.moneys.find((m) => m.cents === cents && ownerOf(m, name, others) === "own" && (isUnit(m.per) ? !(isGoods(trade) && (m.per === "hora" || m.per === "diaria")) : typeof m.per === "number")) : undefined;
@@ -322,7 +366,8 @@ function itemOf(raw: Raw, scene: Scene, name: string): Omit<GuideItem, "id"> {
     section: sections.get(normalize(section)) ?? section,
     why: prose(raw.why, MAX.why, proof),
     trade, mode, unit, price, packs,
-    flavors: sizes ? sizes.flavors : choicesOf(raw.choices, name, others, about, scene, was?.flavors),
+    ...listsOf(build, was, sizes ? sizes.flavors : (choicesOf(raw.choices ?? (build && !was ? { title: "Opção" } : null), name, others, about, scene, was?.flavors, build) ?? (build ? was?.flavors : undefined)), about, scene),
+    build,
     about: own,
     saysUnit,
     saysQty: QTY_WORDS.test(about),
@@ -429,7 +474,7 @@ export function settle(want: GuideLead, wanted: readonly GuideStep[], { items, w
 /* ------------------------------ o pedido de mudança ------------------------------ */
 
 /** Os textos e quantidades da sugestão da tela: número que está lá não é inventado */
-const seenText = ({ before }: GuideTalk) => (before?.items ?? []).map((i) => `${i.name} ${i.description} ${i.fix.packs?.map((p) => `${p.name} ${p.units}`).join(" ") ?? ""} ${i.fix.flavors?.items.map((f) => f.name).join(" ") ?? ""} ${i.minutes ?? ""} ${i.leadDays ?? ""}`).join(" ");
+const seenText = ({ before }: GuideTalk) => (before?.items ?? []).map((i) => `${i.name} ${i.description} ${i.fix.packs?.map((p) => `${p.name} ${p.units}`).join(" ") ?? ""} ${i.fix.flavors?.items.map((f) => f.name).join(" ") ?? ""} ${i.fix.build ? `${i.fix.build.units} ${i.fix.build.name}` : ""} ${i.minutes ?? ""} ${i.leadDays ?? ""}`).join(" ");
 
 /** O que o último pedido manda fazer com valor e prazo, para não segurar o de antes */
 function wishes(talk: GuideTalk, said: Said): Pick<Scene, "sums" | "unpriced" | "ready" | "touches" | "sizes"> {
@@ -539,6 +584,7 @@ export function cleanPlan(talk: GuideTalk, store: GuideStore, raw: unknown): Gui
     known: knownItems(store),
     before: new Map((talk.before?.items ?? []).map((i) => [normalize(i.name), i])),
     ...wishes(talk, said),
+    spell: speller([talk.story, ...talk.turns.map((t) => t.answer)].join(" ")),
     sections: new Map(store.sections.map((s) => [normalize(s), s])),
   };
   const items = uniqueItems(keepRest(allowed.map((x) => itemOf(x.r, scene, x.name)), talk, scene, isPharmacy(store.category)), MAX_GUIDE_ITEMS);

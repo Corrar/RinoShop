@@ -1,5 +1,6 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
+import { pricedOptions } from "@/lib/build";
 import { parseOptionGroups } from "@/lib/cart";
 import { db } from "@/lib/db";
 import { dearestPrice, shownPrice } from "@/lib/price-type";
@@ -14,10 +15,10 @@ export async function getDealItems(storeId: string): Promise<(DealItem & { image
   const rows = await db.product.findMany({
     where: dealItemWhere(storeId),
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-    select: { id: true, name: true, section: true, imageUrl: true, price: true, promoPrice: true, priceType: true, options: true, measure: true },
+    select: { id: true, name: true, section: true, imageUrl: true, price: true, promoPrice: true, priceType: true, options: true, measure: true, build: true, comboItems: true },
   });
   return rows.map((p) => {
-    const sized = { ...p, options: parseOptionGroups(p.options) };
+    const sized = { ...p, options: pricedOptions(p, parseOptionGroups(p.options)) };
     const s = shownPrice(sized);
     const price = s.promoPrice != null && s.promoPrice < s.price ? s.promoPrice : s.price;
     const top = p.measure ? 0 : dearestPrice(sized);

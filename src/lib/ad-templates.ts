@@ -14,6 +14,9 @@ export type TemplateProduct = {
   /** opções e medida como vêm do banco: o preço pode ser do tamanho, da quantidade ou do kg (listPrice) */
   options?: unknown;
   measure?: unknown;
+  /** vem mais de um: o tamanho de cada um soma */
+  build?: unknown;
+  comboItems?: unknown;
   course?: unknown;
 };
 export type TemplateCoupon = { id: string; code: string; title: string };

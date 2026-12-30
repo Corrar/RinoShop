@@ -17,6 +17,7 @@ import { lessonSchool } from "@/lib/queries/lesson-school";
 import { listAddonGroups } from "@/lib/addons-server";
 import { saveGroup } from "../adicionais/actions";
 import { saveProduct } from "../actions";
+import { withPicks } from "../combo-picks";
 
 export const metadata: Metadata = { title: "Novo produto" };
 
@@ -37,7 +38,7 @@ export default async function NovoProdutoPage({ searchParams }: PageProps<"/pain
   const last = await db.product.findFirst({ where: { storeId: store.id }, orderBy: { createdAt: "desc" }, select: { leadTimeDays: true, section: true } });
 
   const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
-  const [comboChoices, addons, school] = await Promise.all([listComboChoices(store.id), listAddonGroups(store.id), kind === "service" ? lessonSchool(store) : null]);
+  const [comboChoices, addons, school] = await Promise.all([listComboChoices(store.id).then((l) => withPicks(store.id, kind, l)), listAddonGroups(store.id), kind === "service" ? lessonSchool(store) : null]);
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">

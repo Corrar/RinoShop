@@ -34,7 +34,7 @@ export type EmailContent = {
   preheader?: string;
   /** e-mail de suporte para o rodapé */
   support?: string;
-  /** lista curta entre o texto e o botão (itens do pedido, passos que faltam) */
+  /** lista curta entre o texto e o botão (itens do pedido, passos que faltam). "\n" no texto quebra a linha */
   list?: { title?: string; items: readonly { text: string; url?: string }[] };
   /** link pequeno no rodapé (ex.: não receber mais) */
   footerLink?: { text: string; url: string };
@@ -92,7 +92,7 @@ ${opts.eyebrow ? `<p style="margin:0 0 16px;font-family:${SANS};font-size:12px;l
 <p style="margin:18px 0 0;font-family:${SANS};font-size:16px;line-height:26px;color:${C.text}">${esc(opts.intro)}</p>
 ${list ? `${list.title ? `<p style="margin:24px 0 0;font-family:${SANS};font-size:15px;line-height:22px;font-weight:700;color:${C.ink}">${esc(list.title)}</p>` : ""}
 <ul style="margin:${list.title ? 8 : 18}px 0 0;padding:0 0 0 20px;font-family:${SANS};font-size:16px;line-height:24px;color:${C.text}">
-${list.items.map((i) => `<li style="margin:0 0 6px">${i.url ? `<a href="${esc(i.url)}" style="color:${C.coral};font-weight:600">${esc(i.text)}</a>` : esc(i.text)}</li>`).join("\n")}
+${list.items.map((i) => `<li style="margin:0 0 6px">${i.url ? `<a href="${esc(i.url)}" style="color:${C.coral};font-weight:600">${esc(i.text)}</a>` : esc(i.text).replace(/\n/g, "<br>")}</li>`).join("\n")}
 </ul>` : ""}
 <table role="presentation" class="btn" cellpadding="0" cellspacing="0" border="0" style="margin-top:30px"><tr>
 <td style="border-radius:999px;background:${C.coral}"><a href="${esc(opts.url)}" style="display:inline-block;padding:16px 30px;font-family:${SANS};font-size:16px;line-height:20px;font-weight:600;color:${C.white};text-decoration:none;border-radius:999px">${esc(opts.button)}&nbsp;&nbsp;&rarr;</a></td>
@@ -120,7 +120,7 @@ ${footerLink ? `<p style="margin:14px 0 0;font-size:13px;line-height:20px"><a hr
     "",
     opts.intro,
     "",
-    ...(list ? [...(list.title ? [list.title] : []), ...list.items.map((i) => `- ${i.text}${i.url ? `: ${i.url}` : ""}`), ""] : []),
+    ...(list ? [...(list.title ? [list.title] : []), ...list.items.map((i) => `- ${i.text.replace(/\n/g, "\n  ")}${i.url ? `: ${i.url}` : ""}`), ""] : []),
     `${opts.button}: ${opts.url}`,
     "",
     opts.outro,

@@ -5,6 +5,7 @@ import { endsText } from "@/lib/deal-today";
 import { shownPrice, type ShownPrice } from "@/lib/price-type";
 import { freeDeliveryName, type StoreKind } from "@/lib/verticals";
 import type { MenuProduct } from "./types";
+import { unitSteps } from "./unit-path";
 
 /* Promoção do dia na página da loja e na sacola: o que cada pedaço da tela diz. Puro, sem tela. */
 
@@ -259,7 +260,7 @@ export function addCost(deals: readonly Deal[] = [], bag: readonly DealLine[], e
 
 /** Dá para pôr na sacola com um toque? Só a escolha obrigatória abre a ficha: adicional opcional fica de fora */
 export const oneTap = (p: Pick<MenuProduct, "options" | "questions" | "asks" | "measure" | "requiresPrescription">): boolean =>
-  !p.options.some((g) => !g.fixed && g.min > 0) && !p.questions.length && !p.asks.length && !p.measure && !p.requiresPrescription;
+  !p.options.some((g) => !g.fixed && g.min > 0) && !unitSteps(p.options).length && !p.questions.length && !p.asks.length && !p.measure && !p.requiresPrescription;
 
 /** No botão da forma de pagamento: o que ela tira por causa da promoção ("−R$ 2,05"). null = nada, ou o cupom desconta mais */
 export function payPerk(pay: PaymentMethod, deals: readonly Deal[] = [], lines: readonly DealLine[], totals: Pick<CartTotals, "coupon" | "rewardStatus" | "dealFee">, mode: FulfillmentMode | null): string | null {

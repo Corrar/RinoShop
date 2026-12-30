@@ -97,6 +97,8 @@ export async function addGuideItems(input: GuideSave): Promise<GuideSaved> {
               priceType: p.priceType,
               measure: p.measure ?? Prisma.DbNull,
               options: p.options,
+              // vem mais de um e o cliente monta cada um
+              build: p.build ?? Prisma.DbNull,
               questions: p.questions,
               durationMin: p.durationMin,
               // serviço não tem prazo de encomenda, como no cadastro

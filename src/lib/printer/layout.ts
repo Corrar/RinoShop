@@ -279,10 +279,18 @@ function split(rows: readonly Row[], scale: number, o: LayoutOptions, max: numbe
       turn();
       const px = Math.max(Math.round(MIN_MM * o.mm), Math.round(PX.sm * scale));
       if (item && i > 0) add(line({ k: "text", t: short(`${item.q} ${item.t}`, px, o.width - o.measure(" (cont.)", px, true) - 1) + "\u00a0(cont.)", s: "sm", b: true }));
+      // e de qual unidade são as escolhas que continuam, se ainda sobrar lugar para elas
+      const top = block[i]?.unit ? block.slice(0, i).findLast((r) => r.head) : undefined;
+      if (top) {
+        const name = line(top.k === "pair" ? { ...top, l: `${top.l}\u00a0(cont.)` } : "t" in top ? { ...top, t: `${top.t}\u00a0(cont.)` } : top);
+        if (used + sum(name) + sum(parts[i].slice(0, 1)) <= room) add(name);
+      }
       fresh = true;
     };
     block.forEach((r, i) => {
       let lines = parts[i];
+      // o nome da unidade vai junto com a primeira escolha dela
+      if (r.head && !fresh && used + sum(lines) + sum((parts[i + 1] ?? []).slice(0, 1)) > room) again(i);
       let left = "t" in r ? r.t.replace(/[ \t\r\n]+/g, " ").trim() : "";
       while (used + sum(lines) > room) {
         let n = 0;

@@ -21,7 +21,7 @@ import { ORDER_WAIT_ALERT_MIN, orderStatusLabel } from "@/lib/constants";
 import { date, elapsedText, money } from "@/lib/format";
 import { closedByHours, openState } from "@/lib/hours";
 import { itemPriceText, orderTotalText, priceEstimate, showsSubtotal } from "@/lib/price-type";
-import { discountLabel, orderDeliveryText, orderDiscounts, quoteOnly } from "@/lib/cart";
+import { discountLabel, orderDeliveryText, optionsText, orderDiscounts, quoteOnly } from "@/lib/cart";
 import { cn, whatsappLink } from "@/lib/utils";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { WhatsAppIcon } from "@/components/site/icons";
@@ -30,6 +30,7 @@ import { afterWindows } from "@/lib/sheet-history";
 import type { SlotChange } from "@/lib/slot-change";
 import type { OrderPixView } from "@/lib/order-pix";
 import type { ItemMeasure } from "@/lib/measure";
+import { unitParts } from "@/lib/order-units";
 import { choicesOf, measureLine, openValueText } from "@/lib/weigh-view";
 import { saveHref } from "@/app/(site)/pedido/[id]/guardar/links";
 import { reminderText } from "@/components/site/cart/booking-texts";
@@ -101,7 +102,9 @@ type Item = {
   qty: number;
   unitPrice: number;
   note: string;
-  options: { id: string; group: string; name: string; price: number; per?: boolean }[];
+  options: { id: string; group: string; name: string; price: number; per?: boolean; unit?: string }[];
+  /** item que vem mais de um: todas as unidades, quando alguma ficou sem escolha */
+  units?: string[];
   priceType?: string;
   /** por kg ou medida: quanto foi pedido e quanto deu */
   measure?: ItemMeasure;
@@ -610,7 +613,9 @@ export function OrderTracker({
       <section className="rounded-[20px] sm:rounded-[22px] bg-card p-3.5 sm:p-5 shadow-float">
         <h2 className="text-[15px] sm:text-[16px] font-semibold text-ink">Resumo</h2>
         <ul className="mt-3 grid gap-2.5">
-          {order.items.map((it, i) => (
+          {order.items.map((it, i) => {
+            const { general, units } = unitParts({ ...it, options: choicesOf(it.options) });
+            return (
             <li key={`${it.productId}-${i}`} className="flex items-start gap-3 text-[13px] sm:text-[14px]">
               <span className="grid h-6 min-w-6 shrink-0 place-items-center rounded-[6px] bg-sunken px-1 text-[12px] sm:text-[12.5px] font-semibold tabular-nums text-fg-2">
                 {it.qty}
@@ -618,9 +623,13 @@ export function OrderTracker({
               <span className="min-w-0 flex-1">
                 <span className="text-fg">{it.name}</span>
                 {it.measure && <span className="block text-[12px] sm:text-[12.5px] font-medium text-ink">{measureLine(it.measure)}</span>}
-                {choicesOf(it.options).length > 0 && (
-                  <span className="block text-[12px] sm:text-[12.5px] text-fg-2">{choicesOf(it.options).map((o) => o.name).join(", ")}</span>
-                )}
+                {general.length > 0 && <span className="block text-[12px] sm:text-[12.5px] text-fg-2">{optionsText(general)}</span>}
+                {units.map((u) => (
+                  <span key={u.name} className="mt-1 block text-[12px] sm:text-[12.5px] leading-snug text-fg-2">
+                    <b className="block font-semibold text-ink">{u.name}</b>
+                    {optionsText(u.options) || "Sem escolhas"}
+                  </span>
+                ))}
                 {it.answers?.map((a) => (
                   <span key={a.q} className="block text-[12px] sm:text-[12.5px] text-fg-2">
                     {answerText(a)}
@@ -635,7 +644,8 @@ export function OrderTracker({
               </span>
               <span className="shrink-0 tabular-nums text-fg-2">{itemPriceText(it)}</span>
             </li>
-          ))}
+            );
+          })}
         </ul>
         <dl className="mt-4 grid gap-1.5 border-t border-line pt-3 text-[12.5px] sm:text-[13.5px]">
           {showsSubtotal(order.subtotal, priceEstimate(order.items.map((i) => i.priceType))) && <Row label="Subtotal" value={money(order.subtotal)} />}

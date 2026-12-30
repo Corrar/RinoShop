@@ -1,9 +1,10 @@
 import type { BoardOrder } from "@/lib/orders";
 import { changeShort } from "@/lib/change-for";
-import { discountLabel, isComboPart, orderDeliveryText, orderDiscounts } from "@/lib/cart";
+import { discountLabel, groupLabel, isComboPart, orderDeliveryText, orderDiscounts, optionsText } from "@/lib/cart";
 import { splitChoiceNote } from "@/lib/choice-ask";
 import { isMeasurePart, needsWeighing } from "@/lib/measure";
 import { orderNumber } from "@/lib/constants";
+import { NO_CHOICE, byGroup, unitParts, unitTitle } from "@/lib/order-units";
 import { date, money } from "@/lib/format";
 import { etaDate, etaText, isDaysEta, leadBadge } from "@/lib/made-to-order";
 import { isTimedSlot, orderSlotDateText } from "@/lib/preferred-slot";
@@ -23,6 +24,10 @@ export type RowSize = "xs" | "sm" | "md" | "mg" | "lg" | "xl";
 type Base = {
   /** pode sair fora quando a etiqueta é pequena demais (nunca item, sabor ou observação); "first" sai antes: logo, CNPJ, rodapé */
   extra?: true | "first";
+  /** nome da unidade ("Açaí 1") em cima das escolhas dela: não fica sozinho no fim da etiqueta */
+  head?: true;
+  /** de qual unidade é esta escolha: a etiqueta de continuação repete o nome */
+  unit?: string;
 };
 /** recuo: 1 = embaixo do nome do item (depois da quantidade), 2 = um pouco mais para dentro */
 type Indent = { in?: 1 | 2; /** letras do sinal ou da quantidade do começo: as linhas seguintes alinham depois delas */ hang?: number };
@@ -122,12 +127,20 @@ const professionalRow = (o: TicketOrder): Row[] =>
 type Item = TicketOrder["items"][number];
 type Option = Item["options"][number];
 
-/** O grupo da escolha, quando diz algo ("Molho"; no combo, de qual unidade é). "Adicionais" sozinho e o que vem no combo só ocupam papel. */
-const groupOf = (o: Option) => (isComboPart(o.id) || /^(adiciona(l|is)|extras?|acr[eé]scimos?)$/i.test(o.group.trim()) ? "" : o.group);
+/** O grupo da escolha, quando diz algo ("Molho"; no combo antigo, de qual unidade é). "Adicionais" sozinho e o que vem no combo só ocupam papel. */
+function groupOf(o: Option): string {
+  // o nome da unidade já está em cima
+  const group = groupLabel(o.group, o.unit);
+  return isComboPart(o.id) || /^(adiciona(l|is)|extras?|acr[eé]scimos?)$/i.test(group.trim()) ? "" : group;
+}
 /** "Molho: Alho" */
 const optionText = (o: Option) => (groupOf(o) ? `${groupOf(o)}: ${o.name}` : o.name);
 /** escolha cobrada: "1 Bacon" ou "1 Bacon (X-Burguer 2: Adicionais)" */
-const pricedText = (o: Option, qty: number) => `${qty} ${o.name}${groupOf(o) ? ` (${groupOf(o)})` : ""}`;
+const pricedText = (o: Option, qty: number) => {
+  // dentro da unidade é 1 em cada copo: "2 Nutella" pareceria dobrado
+  const more = [groupOf(o), o.unit && qty > 1 ? `${qty} x ${amount(o.price)}` : ""].filter(Boolean).join(", ");
+  return `${o.unit ? 1 : qty} ${o.name}${more ? ` (${more})` : ""}`;
+};
 
 /** falta fechar parte do valor: item "a partir de", sob orçamento ou sem pesar, ou a taxa de entrega */
 const openPrice = (o: TicketOrder) => o.items.some((i) => i.priceType) || (o.mode === "DELIVERY" && o.deliveryCharged === null);
@@ -153,20 +166,32 @@ function itemBase(it: Item): number | null {
 /** sabores, adicionais, respostas e a observação de um item (o que a produção precisa ler) */
 function itemDetails(it: Item, s: RowSize, how: "make" | "text" | "split"): Row[] {
   const { choices, rest } = splitChoiceNote(it.note);
+  const { general, units } = unitParts(it);
+  const answers = (it.answers ?? []).map((a): Row => ({ k: "text", t: `${answerLabel(a.q)} ${a.a}`, s, in: 2, b: how === "make" }));
+  const option = (o: Option): Row =>
+    // quanto é (cento, por kg ou medida) não é adicional: sai em destaque, sem o "+"
+    isMeasurePart(o.id) || o.role === "pack"
+      ? { k: "text", t: optionText(o), s, in: 1, b: true }
+      : how === "split" && isExtra(it, o)
+      ? { k: "pair", l: pricedText(o, it.qty), r: amount(o.price * it.qty), s, in: 2, hang: String(it.qty).length + 1 }
+      : how === "make"
+        ? { k: "text", t: `+ ${optionText(o)}`, s, in: 2, hang: 2, b: true }
+        : { k: "text", t: optionText(o), s, in: 2, b: /sabor/i.test(o.group) };
+  // na unidade, as do mesmo grupo saem numa linha: "Complementos: Granola, Paçoca". As cobradas e as sem grupo, uma a uma
+  const alone = (o: Option) => !groupOf(o) || isMeasurePart(o.id) || o.role === "pack" || (how === "split" && isExtra(it, o));
+  const ofUnit = (options: Option[]) =>
+    byGroup(options, (o) => (alone(o) ? `\u0000${o.id}${o.name}` : groupOf(o))).flatMap((g) => (alone(g.options[0]) ? g.options.map(option) : [option({ ...g.options[0], name: optionsText(g.options) })]));
   return [
     ...(it.leadDays ? [{ k: "text", t: leadBadge(it.leadDays), s, in: 1, b: true } satisfies Row] : []),
     ...choices.map((c): Row => ({ k: "text", t: `${c.key}: ${c.value}`, s, in: 1, b: true })),
-    ...it.options.map((o): Row =>
-      // quanto é (cento, por kg ou medida) não é adicional: sai em destaque, sem o "+"
-      isMeasurePart(o.id) || o.role === "pack"
-        ? { k: "text", t: optionText(o), s, in: 1, b: true }
-        : how === "split" && isExtra(it, o)
-        ? { k: "pair", l: pricedText(o, it.qty), r: amount(o.price * it.qty), s, in: 2, hang: String(it.qty).length + 1 }
-        : how === "make"
-          ? { k: "text", t: `+ ${optionText(o)}`, s, in: 2, hang: 2, b: true }
-          : { k: "text", t: optionText(o), s, in: 2, b: /sabor/i.test(o.group) },
-    ),
-    ...(it.answers ?? []).map((a): Row => ({ k: "text", t: `${answerLabel(a.q)} ${a.a}`, s, in: 2, b: how === "make" })),
+    ...general.map(option),
+    // o que é do item inteiro vem antes das unidades: embaixo da última, pareceria só dela
+    ...answers,
+    ...units.flatMap((u): Row[] => [
+      // para quem monta, o nome sai em branco numa faixa preta
+      how === "make" ? { k: "pair", l: unitTitle(u.name, it.qty), r: "", s, in: 1, b: true, inv: true, head: true } : { k: "text", t: unitTitle(u.name, it.qty), s, in: 1, b: true, head: true },
+      ...(u.options.length ? ofUnit(u.options) : [{ k: "text", t: NO_CHOICE, s, in: 2 } satisfies Row]).map((r): Row => ({ ...r, unit: u.name })),
+    ]),
     ...(rest ? [{ k: "note", t: `Obs.: ${rest}`, s } satisfies Row] : []),
   ];
 }
@@ -396,7 +421,7 @@ function perItem(o: TicketOrder, c: PrinterConfig, store: TicketStore): Ticket[]
   const labels: { name: string; rows: Row[] }[] = [
     ...o.items.flatMap((it) => {
       const name = each ? it.name : `${it.qty}x ${it.name}`;
-      const rows: Row[] = [{ k: "text", t: name, s: "md", b: true }, ...itemDetails(it, "sm", "make")];
+      const rows: Row[] = [{ k: "text", t: name, s: "md", b: true }, ...itemDetails(each ? { ...it, qty: 1 } : it, "sm", "make")];
       return Array.from({ length: each ? it.qty : 1 }, () => ({ name, rows }));
     }),
     ...(o.gift ? [{ name: `Brinde: ${o.gift}`, rows: [{ k: "band", t: "Brinde", s: "sm" }, { k: "text", t: o.gift, s: "md", b: true }] satisfies Row[] }] : []),

@@ -1,6 +1,7 @@
 import { isGoods } from "@/components/painel/charge/form";
 import { choiceAsks } from "@/lib/choice-ask";
 import { itemText, minUnits, packsIn, pricesIn, verdictOf, type Finding } from "./build";
+import { buildReason, mayBuild } from "./many";
 import { CUSTOM, EVENT, bigJob, plain, suggestMode } from "./suggest";
 import { OK, type ItemDraft, type ItemVerdict } from "./types";
 
@@ -173,6 +174,9 @@ export function checkRules(d: ItemDraft): RuleCheck {
     return flavors ? wrong({ mode: d.mode, reason: CHOICE_REASON(flavors), flavors }) : fine();
   }
 
+  // "Combo 2 açaís" vendido como a quantidade "2 açaís": o cliente escolhe uma vez só para os dois
+  if (d.mode === "qty" && d.packs.length === 1 && !d.flavors && d.canBuild?.guess && [undefined, 1, d.canBuild.guess.units].includes(d.packs[0].units))
+    return wrong({ mode: "fixed", reason: buildReason(d.canBuild.guess, d.trade), price: { cents: d.packs[0].price, confirm: false }, build: d.canBuild.guess });
   if (d.mode === "qty") return flavors ? wrong({ mode: d.mode, reason: CHOICE_REASON(flavors), flavors }) : fine();
 
   /* preço fixo ou "a partir de" */
@@ -198,7 +202,7 @@ export function checkRules(d: ItemDraft): RuleCheck {
     const title = sizeTitle(priced.map((x) => x.name));
     // o preço do item é um da lista: ela é mesmo de preços dele, e não de adicionais
     if (priced.some((x) => x.price === d.price) || d.price === 0) return wrong({ mode: "fixed", reason: `O preço muda ${title === "Tamanho" ? "pelo tamanho" : "pela opção"}, mas está só na descrição. Assim o cliente paga ${d.price > low ? "sempre o mesmo valor" : "sempre o menor valor"}.`, flavors: { title, items: priced, max: 1 } });
-    return fine(true);
+    if (!d.canBuild?.guess) return fine(true);
   }
 
   // com um preço por tamanho, o cliente já vê "a partir de"
@@ -208,6 +212,9 @@ export function checkRules(d: ItemDraft): RuleCheck {
   if (d.mode === "fixed" && d.price > 0 && min && !new RegExp(`\\b${min}\\b`).test(plain(d.name)))
     return wrong({ mode: "qty", reason: `Seu pedido mínimo é de ${min} unidades, mas assim o cliente consegue pedir só uma.`, packs: packsIn(text), flavors });
 
+  // "Combo 2 açaís" com os adicionais uma vez só: a loja não sabe o que vai no segundo
+  const build = d.canBuild?.guess;
+  if (build) return wrong({ mode: d.mode, reason: buildReason(build, d.trade), build, flavors });
   if (flavors) return wrong({ mode: d.mode, reason: CHOICE_REASON(flavors), flavors });
 
   const several = goods && !d.groups.length && (d.name.match(/,/g)?.length ?? 0) > 0;
@@ -217,7 +224,7 @@ export function checkRules(d: ItemDraft): RuleCheck {
   // vários valores na descrição de um item de preço único: pode faltar opção
   const odd = !d.flavors && !d.groups.length && (ODD.test(plain(d.name).replace(/^(meio cento|cento|duzia|meia duzia) de\b/, "").concat("\n", plain(d.description)).replace(NOT_ODD, " ")) || (goods && written.length > 1));
   const hintsOther = d.mode === "fixed" && Boolean(hint?.sure) && hint!.mode !== "fixed";
-  return fine(several || big || talk || odd || hintsOther);
+  return fine(several || big || talk || odd || hintsOther || mayBuild(d, text));
 }
 
 /** "Cento de brigadeiro" sob orçamento com R$ 120 de referência: é o preço da única quantidade escrita */

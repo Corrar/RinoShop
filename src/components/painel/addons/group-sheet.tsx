@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useRef, useState } from "react";
-import { Check, Loader2, Minus, Plus, X } from "lucide-react";
+import { Check, Loader2, Plus, X } from "lucide-react";
 import { MAX_OPTION_CHOICES, MAX_OPTION_MINUTES, MAX_OPTION_PRICE } from "@/lib/cart";
 import { ADDON_RULES, checkAddonGroup, itemsText, newAddonId, oddPrice, ruleText, type AddonGroupInput } from "@/lib/addons";
 import type { AddonExample } from "@/lib/addon-examples";
@@ -11,7 +11,7 @@ import { typedMoneyError } from "@/lib/typed-money";
 import { cn } from "@/lib/utils";
 import { Input, Select } from "@/components/ui/field";
 import type { AddonResult } from "@/app/painel/produtos/adicionais/actions";
-import { Wrong } from "../charge/ui";
+import { Stepper, Wrong } from "../charge/ui";
 import { MoneyInput } from "../fields";
 import { Window, dark } from "./window";
 
@@ -41,23 +41,6 @@ export function MinutesSelect({ value, onChange, name, className }: { value: num
         </option>
       ))}
     </Select>
-  );
-}
-
-function Stepper({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void }) {
-  const btn = "grid size-11 place-items-center rounded-full text-ink transition-colors hover:bg-sunken disabled:opacity-25 [&_svg]:size-[18px]";
-  return (
-    <div role="group" aria-label={label} className="flex items-center rounded-full border-[1.5px] border-line-2">
-      <button type="button" aria-label={`${label}: menos`} disabled={value <= min} onClick={() => onChange(value - 1)} className={btn}>
-        <Minus />
-      </button>
-      <output aria-live="polite" className="w-7 text-center text-[16px] font-semibold tabular-nums text-ink">
-        {value}
-      </output>
-      <button type="button" aria-label={`${label}: mais`} disabled={value >= max} onClick={() => onChange(value + 1)} className={btn}>
-        <Plus />
-      </button>
-    </div>
   );
 }
 

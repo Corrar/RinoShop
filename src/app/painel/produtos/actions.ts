@@ -6,8 +6,10 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireMerchant } from "@/lib/auth";
 import { getStoreLimits } from "@/lib/billing";
+import { parseBuild } from "@/lib/build";
 import { db } from "@/lib/db";
 import { checked, formToObject, invalid, zodErrors, type ActionState } from "@/components/painel/action-state";
+import { whyNoBuild } from "@/components/painel/charge/build";
 import { imageUrl, moneyField, multilineText, requiredMoney } from "@/components/painel/schemas";
 import { importSection, importText, parseProductSheet } from "@/lib/product-import";
 import { parseOptionGroups } from "@/lib/cart";
@@ -274,6 +276,18 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
   if (courseField) extra.course = courseField.course ?? Prisma.DbNull;
   Object.assign(data, extra, isCourse ? { measure: Prisma.DbNull, comboItems: [], saleHours: Prisma.DbNull, questions: [], durationMin: null, serves: null, requiresPrescription: false } : {});
 
+  // "Vem mais de um?": sem o campo na tela (aba antiga, ou o item virou curso) fica o gravado, enquanto valer
+  const sentBuild = !isCourse && fd.has("build") && kind !== "service" ? readJson(fd.get("build")) : undefined;
+  if (fd.get("build") && sentBuild !== undefined && !parseBuild(sentBuild)) return { ok: false, message: "Não deu para ler quantos vêm no item. Recarregue a página e tente de novo." };
+  /** com as opções finais: vale a mesma regra da venda. O que a loja mandou e não vale é recusado; o antigo sai calado */
+  const setBuild = (now: { build: unknown; measure: unknown; comboItems: unknown } | null) => {
+    const wanted = sentBuild === undefined ? parseBuild(now?.build) : parseBuild(sentBuild);
+    const item = { ...data, measure: null, comboItems: null, ...(now ? { measure: now.measure, comboItems: now.comboItems } : {}), ...(charge ? { measure: charge.measure ?? null } : {}), ...(extra.comboItems ? { comboItems: extra.comboItems } : {}), course: isCourse ? {} : null };
+    const why = wanted && whyNoBuild(item, kind);
+    if (why && sentBuild !== undefined) throw new Refused(`O cliente não pode montar cada um neste item. ${why}`);
+    if (sentBuild !== undefined || (now?.build != null && why)) Object.assign(data, { build: wanted && !why ? wanted : Prisma.DbNull });
+  };
+
   let saved = id;
   // o grupo da loja pode mudar enquanto este item é salvo: a loja fica travada e o conteúdo dele é lido de novo aqui
   const opened = readJson(fd.get("linksBefore"));
@@ -306,6 +320,7 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
           if (n) throw new Refused(enrolledText(n, "trocar turmas por horário livre"));
         }
         await readAgain(tx, product.options);
+        setBuild(product);
         // mudou em outro aparelho com esta tela aberta: salvar devolveria o preço antigo
         const elsewhere = elsewhereText("product", fd.get("opened"), product, data);
         if (elsewhere) throw new Refused(elsewhere);
@@ -337,6 +352,7 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
         if (limits.maxProducts != null && (await tx.product.count({ where: { storeId: store.id } })) >= limits.maxProducts)
           return null;
         await readAgain(tx, null);
+        setBuild(null);
         // produto novo entra no fim do cardápio (a loja está travada: dois cadastros não pegam o mesmo número)
         const max = await tx.product.aggregate({ where: { storeId: store.id }, _max: { sortOrder: true } });
         return tx.product.create({ data: { ...data, sortOrder: (max._max.sortOrder ?? -1) + 1, storeId: store.id }, select: { id: true } });

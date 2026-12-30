@@ -9,16 +9,17 @@ type Links = { box: RefObject<HTMLElement | null>; visit: (to: string, same: boo
 /**
  * O Voltar do celular fecha a janela em vez de sair da página, e fechar por outro caminho não deixa um
  * Voltar que não faz nada. É o jeito de toda janela do app (o Sheet já usa). `open`: true numa janela que
- * só existe na tela enquanto está aberta. `busy`: enviando, o Voltar não fecha.
+ * só existe na tela enquanto está aberta. `busy`: enviando, o Voltar não fecha. `onStep`: janela em passos,
+ * volta um e responde true (false = já está no primeiro, e ela fecha).
  */
-export function useBackToClose(open: boolean, onClose: () => void, { busy = false, links }: { busy?: boolean; links?: Links } = {}) {
-  const live = useRef({ onClose, busy, links });
+export function useBackToClose(open: boolean, onClose: () => void, { busy = false, links, onStep }: { busy?: boolean; links?: Links; onStep?: () => boolean } = {}) {
+  const live = useRef({ onClose, busy, links, onStep });
   useEffect(() => {
-    live.current = { onClose, busy, links };
+    live.current = { onClose, busy, links, onStep };
   });
   useEffect(() => {
     if (!open) return;
-    const release = holdWindow(() => live.current.onClose(), { busy: () => live.current.busy });
+    const release = holdWindow(() => live.current.onClose(), { busy: () => live.current.busy, step: () => live.current.onStep?.() ?? false });
     let navigating = false;
     const box = live.current.links?.box.current;
     const onClick = (e: MouseEvent) => {

@@ -4,11 +4,13 @@ import type { ItemLook } from "@/lib/item-check/types";
 /** quantos nomes cabem antes do "+ 4" */
 const NAMES = 4;
 /** "Média · R$ 18,00", como o conferente escreve a opção que tem preço */
-const PRICED = /^(.+) · (R\$.+)$/;
+const PRICED = /^(.+) · ((?:\+ )?R\$.+)$/;
+/** sem a lista ainda não há limite para dizer, e ele nunca passa do que existe */
+const upTo = (c: ItemLook["choices"][number]) => Math.min(c.max, c.names.length);
 const Missing = ({ children }: { children: ReactNode }) => <span className="font-semibold text-amber-deep">{children}</span>;
 
-function Prices({ label, rows }: { label: string; rows: readonly { name: string; price: string }[] }) {
-  return (
+function Prices({ label, rows, shown }: { label: string; /** com outras listas em volta, o nome desta aparece */ shown?: boolean; rows: readonly { name: string; price: string }[] }) {
+  const list = (
     <ul aria-label={label} className="grid gap-0.5 text-[14.5px] leading-snug">
       {rows.map((p) => (
         <li key={p.name} className="flex items-baseline justify-between gap-3 text-ink">
@@ -17,6 +19,16 @@ function Prices({ label, rows }: { label: string; rows: readonly { name: string;
         </li>
       ))}
     </ul>
+  );
+  return shown ? (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
+      <p aria-hidden className="text-[13.5px] font-semibold leading-snug text-ink">
+        {label}:
+      </p>
+      {list}
+    </div>
+  ) : (
+    list
   );
 }
 
@@ -32,15 +44,20 @@ export function Seen({ look, about, facts }: { look: ItemLook; /** a descrição
         {ref && <p className="text-[13px] leading-snug text-fg-2">{ref}</p>}
       </div>
       {look.packs.length > 0 && <Prices label="Quantidades" rows={look.packs} />}
+      {look.units && (
+        <p className="text-[13.5px] leading-snug text-fg [overflow-wrap:anywhere]">
+          <span className="font-semibold text-ink">O cliente monta {look.units.length}:</span> {look.units.join(", ")}
+        </p>
+      )}
       {look.choices.map((c) => {
         const rows = c.names.map((n) => PRICED.exec(n) ?? [n, n, ""]);
         // cada tamanho com o seu preço: uma linha para cada, em vez de tudo numa frase
-        if (rows.some((r) => r[2])) return <Prices key={c.title} label={c.title} rows={rows.map(([, name, price]) => ({ name, price }))} />;
+        if (rows.some((r) => r[2])) return <Prices key={c.title} label={c.title} shown={look.choices.length > 1} rows={rows.map(([, name, price]) => ({ name, price }))} />;
         return (
           <p key={c.title} className="text-[13.5px] leading-snug text-fg [overflow-wrap:anywhere]">
             <span className="font-semibold text-ink">
               {c.title}
-              {c.max > 1 && ` (até ${c.max})`}:
+              {upTo(c) > 1 && ` (até ${upTo(c)})`}:
             </span>{" "}
             {c.names.length ? `${c.names.slice(0, NAMES).join(", ")}${c.names.length > NAMES ? ` e mais ${c.names.length - NAMES}` : ""}` : <Missing>falta a lista</Missing>}
           </p>
