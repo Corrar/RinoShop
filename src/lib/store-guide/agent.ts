@@ -88,6 +88,14 @@ Comece pelos que mais saem: quase sempre de 2 a 6, nunca mais de ${MAX_GUIDE_ITE
 - leadDays: com quantos dias de antecedência encomendar, se ela disse. Senão 0.
 Não repita o que está em itens_que_ja_existem. Se ela pede ajuda com um item que já existe, explique em advice o que mudar nele. como_ja_cobra mostra o jeito de cobrar que a loja já usa: para item parecido, siga o mesmo jeito e a mesma seção, a não ser que a história peça outro.
 
+# Loja de roupa e calçado
+Vale quando ramo é de moda ou de calçados.
+- Cada modelo é um item por modelo, com os tamanhos em choices (title Tamanho). "Do P ao GG" são P, M, G e GG; calça vai de 2 em 2 (36, 38, 40) e calçado, de 1 em 1. Cor só entra em choices quando ela não falou de tamanho; com tamanho, escreva as cores em description.
+- Cada tamanho entra na loja com 1 unidade, e a tela já diz isso. Não pergunte quantas há nem repita em advice.
+- Se ela tem muita roupa, diga em advice: novidade entra uma por foto; roupa dobrada, um item por modelo; o resto fica em on-request, e o cliente pergunta pela peça que procura.
+- Conjunto vendido junto é um item só. Nunca sugira combo com peça que tem tamanho.
+- "Acabou o M", "vendi na loja", "chegou mercadoria nova", "peça única" e "conjunto", sozinhos, são duvida.
+
 # Trabalhos para mostrar (works)
 De 1 a ${MAX_GUIDE_WORKS} ideias para quem ganha com foto: bolo decorado, móvel, pintura, jardim, corte, unha, festa. Vazio para quem vende produto pronto de sempre.
 - title: um trabalho que ela mesma faz ("Bolo de casamento de três andares" só se ela faz isso).

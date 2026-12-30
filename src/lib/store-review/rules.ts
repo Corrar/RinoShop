@@ -22,6 +22,8 @@ import { REVIEW_WEIGHTS, type ReviewFinding, type StoreReview } from "./types";
 export const MAX_FINDINGS = 6;
 /** fora da lista há mais que isso: já não é "acabou hoje" */
 const OLD_DAYS = 30;
+/** loja de roupa: peça vendida é o normal; só vale falar quando junta */
+const MANY_SOLD = 10;
 
 export type ReviewItem = {
   name: string;
@@ -38,6 +40,8 @@ export type ReviewItem = {
   /** sob orçamento */
   quote: boolean;
   updatedAt: Date;
+  /** roupa com tamanho ou cor, à venda e sem a quantidade de cada um (lib/variants.ts): o id da peça */
+  uncounted?: string | null;
 };
 
 export type ReviewFacts = {
@@ -88,6 +92,8 @@ const when = (applies: boolean, bad: boolean, finding: () => ReviewFinding): Che
 const text = (n: number, one: string, more: string) => `${itemsText(n)} ${n === 1 ? one : more}`;
 const produtos = (filtro: string) => `/painel/produtos?filtro=${filtro}`;
 
+const search = (name: string) => `/painel/produtos?q=${encodeURIComponent(name.trim().slice(0, 60))}`;
+
 /** "Porções" e "porção", "Bebidas" e "bebida": o mesmo nome de seção */
 const singular = (section: string) =>
   normalize(section)
@@ -128,6 +134,7 @@ const short = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 
 export function reviewStore({ store, items, choices, problems, vehicles, works, extraCategory, now }: ReviewFacts): StoreReview {
   const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
   const service = kind === "service";
+  const fashion = kind === "fashion";
   const word = catalogWord(kind);
   const has = items.length > 0;
   const garage = store.sellsVehicles && !has;
@@ -148,6 +155,7 @@ export function reviewStore({ store, items, choices, problems, vehicles, works, 
   const stuck = items.filter((i) => i.available && i.stuck).length;
   const noPhoto = items.filter((i) => !i.image).length;
   const old = items.filter((i) => !i.available && now.getTime() - i.updatedAt.getTime() > OLD_DAYS * 86_400_000).length;
+  const uncounted = items.filter((i) => i.uncounted);
   const repeated = repeatedNames(items);
   const sections = alikeSections(items);
   const missing = missingItems(store, items.length);
@@ -178,7 +186,7 @@ export function reviewStore({ store, items, choices, problems, vehicles, works, 
     when(!garage && !store.catalogOnRequest, missing !== null, () => ({
       id: "vazia",
       weight: "stops",
-      title: missing === "serviços" ? "Nenhum serviço cadastrado" : "Nenhum produto cadastrado",
+      title: missing === "serviços" ? "Nenhum serviço cadastrado" : fashion ? "Nenhuma peça cadastrada" : "Nenhum produto cadastrado",
       why: "O cliente abre a loja e não acha nada para escolher.",
       label: "Cadastrar",
       href: "/painel/produtos",
@@ -189,9 +197,10 @@ export function reviewStore({ store, items, choices, problems, vehicles, works, 
     when(has && !store.catalogOnRequest, nothing, () => ({
       id: "nada-a-venda",
       weight: "stops",
-      title: "Nenhum item à venda",
-      why: "O cliente vê tudo como esgotado.",
-      label: "Ver os itens",
+      title: fashion ? "Nenhuma peça à venda" : "Nenhum item à venda",
+      // roupa vendida sai da página
+      why: fashion && !stuck ? "A peça vendida sai da página: o cliente abre a loja vazia." : "O cliente vê tudo como esgotado.",
+      label: fashion ? "Ver as peças" : "Ver os itens",
       href: produtos(stuck ? "parados" : "esgotados"),
     })),
     when(has && !nothing, stuck > 0, () => ({
@@ -249,6 +258,14 @@ export function reviewStore({ store, items, choices, problems, vehicles, works, 
     when(bag, parsePayments(store.payments).join() === "PIX" && !store.pixKey?.trim(), () => ({
       id: "pix-sem-chave", weight: "hurts", title: "Falta a sua chave Pix", why: "A loja só aceita Pix, e o cliente não vê para onde pagar.", label: "Colocar a chave", href: sectionHref("pagamento"),
     })),
+    when(fashion && has, uncounted.length > 0, () => ({
+      id: "sem-quantidade",
+      weight: "hurts",
+      title: `${uncounted.length} ${uncounted.length === 1 ? "peça" : "peças"} com tamanho e sem quantidade`,
+      why: "O cliente pode pedir um tamanho que já acabou.",
+      label: "Colocar as quantidades",
+      href: uncounted.length === 1 ? `/painel/produtos/${uncounted[0].uncounted}` : produtos("semquantidade"),
+    })),
     when(choices !== undefined, once.length > 0, () => ({
       id: "combo-uma-vez",
       weight: "hurts",
@@ -288,7 +305,7 @@ export function reviewStore({ store, items, choices, problems, vehicles, works, 
       title: repeated.length === 1 ? `“${short(repeated[0].name, 32)}” aparece ${repeated[0].times} vezes` : `${repeated.length} nomes aparecem mais de uma vez`,
       why: "O cliente não sabe qual deles escolher.",
       label: "Ver os itens",
-      href: repeated.length === 1 ? `/painel/produtos?q=${encodeURIComponent(repeated[0].name.slice(0, 60))}` : "/painel/produtos",
+      href: repeated.length === 1 ? search(repeated[0].name) : "/painel/produtos",
     })),
     when(result, works === 0, () => ({
       id: "trabalhos",
@@ -315,7 +332,15 @@ export function reviewStore({ store, items, choices, problems, vehicles, works, 
       label: "Juntar as seções",
       href: "/painel/produtos/organizar",
     })),
-    when(has && !nothing, old > 0, () => ({
+    when(fashion && has && !nothing, old >= MANY_SOLD, () => ({
+      id: "vendidas",
+      weight: "better",
+      title: `${old} peças vendidas há mais de ${OLD_DAYS} dias`,
+      why: "A lista fica mais fácil de usar sem elas. Apague as que não voltam.",
+      label: "Ver as vendidas",
+      href: produtos("esgotados"),
+    })),
+    when(!fashion && has && !nothing, old > 0, () => ({
       id: "esgotados",
       weight: "better",
       title: text(old, `esgotado há mais de ${OLD_DAYS} dias`, `esgotados há mais de ${OLD_DAYS} dias`),

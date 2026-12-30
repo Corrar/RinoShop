@@ -25,11 +25,11 @@ export function painelTabExtra(inApp: boolean, pendingPayments: number): PainelL
     : { href: "/painel/destaques", label: "Destaques", badge: pendingPayments || undefined };
 }
 
-/** Botão central "Criar" da barra do celular. No app: sem destaque (compra). Garagem: veículo primeiro. */
-export function painelCreateActions(inApp: boolean, garage = false): { href: string; label: string; description: string }[] {
+/** Botão central "Criar" da barra do celular. No app: sem destaque (compra). Garagem: veículo primeiro. Roupa: várias peças de uma vez. */
+export function painelCreateActions(inApp: boolean, garage = false, pieces = false): { href: string; label: string; description: string }[] {
   return [
     ...(garage ? [{ href: "/painel/veiculos/novo", label: "Novo veículo", description: "Fotos, preço e se aceita troca" }] : []),
-    { href: "/painel/produtos/novo", label: "Novo produto", description: "Foto, preço e descrição" },
+    pieces ? { href: "/painel/produtos/pecas", label: "Novas peças", description: "Várias fotos de uma vez" } : { href: "/painel/produtos/novo", label: "Novo produto", description: "Foto, preço e descrição" },
     { href: "/painel/assistente", label: "Assistente", description: "Conte o que faz e eu monto com você" },
     { href: "/painel/promocoes/novo", label: "Promoção do dia", description: "Envie a arte ou escolha o desconto" },
     { href: "/painel/cupons/novo", label: "Novo cupom", description: "Desconto para atrair clientes" },

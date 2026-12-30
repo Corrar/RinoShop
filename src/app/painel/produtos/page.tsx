@@ -40,6 +40,8 @@ import { catalogWord, storeKindOf, type StoreKind } from "@/lib/verticals";
 import { parseComboItems, saleView, type SaleView } from "@/lib/combo";
 import { saleText } from "@/lib/sale-hours";
 import { groupBySection } from "@/lib/menu-order";
+import { isFashion } from "@/lib/variants";
+import { PiecesPage } from "@/components/painel/pieces/pieces-page";
 
 export const metadata: Metadata = { title: "Produtos" };
 
@@ -62,6 +64,7 @@ const FILTERS = [
 export default async function ProdutosPage({ searchParams }: PageProps<"/painel/produtos">) {
   const sp = await searchParams;
   const { store } = await requireMerchant();
+  if (isFashion(store)) return PiecesPage({ store, filtro: sp.filtro, busca: sp.q, salvo: sp.salvo });
   const inApp = await isAndroidApp();
   const [products, limits, addons, classRows, checks] = await Promise.all([
     db.product.findMany({

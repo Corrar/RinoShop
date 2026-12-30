@@ -8,13 +8,13 @@ import { topicById, topicsFor, type GuideTopic } from "@/lib/store-guide/topics"
 type Place = Pick<StepsContext, "service" | "vehicles">;
 
 /** Os assuntos que servem para esta loja */
-export const topicsOf = (trade: ChargeTrade, { service, vehicles }: Place): GuideTopic[] => topicsFor({ service, vehicles, food: trade === "food" || trade === "sweets" });
+export const topicsOf = (trade: ChargeTrade, { service, vehicles }: Place): GuideTopic[] => topicsFor({ service, vehicles, food: trade === "food" || trade === "sweets", fashion: trade === "fashion" });
 
 /** O que mais trava cada ramo, o mais comum primeiro */
 const GOODS: Partial<Record<ChargeTrade, readonly string[]>> = {
   food: ["meio-a-meio", "adicionais", "foto-nao-vai", "entrega", "pausar"],
   sweets: ["encomenda", "por-quantidade", "sabores", "foto-nao-vai", "entrega"],
-  fashion: ["tamanhos", "estoque", "foto-nao-vai", "entrega", "pix"],
+  fashion: ["roupa-rapido", "vendi-na-loja", "tamanho-e-cor", "roupa-dobrada", "foto-nao-vai"],
   retail: ["cardapio-inteiro", "estoque", "foto-nao-vai", "entrega", "pix"],
   health: ["agenda", "folga", "sob-orcamento", "foto-nao-vai", "horario"],
   other: ["curso", "trabalhos", "sob-orcamento", "agenda", "foto-nao-vai"],
@@ -31,6 +31,7 @@ export function commonTopics(trade: ChargeTrade, place: Place): GuideTopic[] {
 }
 
 const GROUPS: readonly { title: string; ids: readonly string[] }[] = [
+  { title: "Roupas", ids: ["roupa-rapido", "roupa-dobrada", "vendi-na-loja", "acabou-tamanho", "tamanho-e-cor", "peca-unica", "conjunto", "so-novidades"] },
   { title: "Itens e fotos", ids: ["cadastrar-item", "mudar-item", "apagar-item", "conferir", "foto-nao-vai", "foto-ajustar", "esgotado", "estoque", "encomenda", "dias-do-item", "secoes", "cardapio-inteiro"] },
   { title: "Preço e opções", ids: ["a-partir-de", "sob-orcamento", "por-medida", "por-quantidade", "tamanhos", "sabores", "meio-a-meio", "adicionais", "combo", "monta-cada-um"] },
   { title: "Promoções", ids: ["promocao", "compre-e-leve", "cupom", "fidelidade"] },

@@ -3,6 +3,12 @@ import { describe, expect, it } from "vitest";
 import { productSaved } from "@/app/painel/produtos/saved";
 
 describe("productSaved", () => {
+  it("loja de roupa fala em peça", () => {
+    expect(productSaved("novo", "ACTIVE", "fashion")).toBe("Peça cadastrada! Ela já aparece na sua página.");
+    expect(productSaved("editado", "ACTIVE", "fashion")).toBe("Peça atualizada.");
+    expect(productSaved("ordem", "ACTIVE", "fashion")).toMatch(/^Catálogo salvo/);
+    expect(productSaved("constructor", "ACTIVE", "fashion")).toBeNull();
+  });
   it("loja no ar: já aparece", () => {
     expect(productSaved("novo", "ACTIVE", "food")).toBe("Produto cadastrado! Ele já aparece na sua página.");
     expect(productSaved("ordem", "ACTIVE", "food")).toBe("Cardápio salvo: ordem, seções e destaques. A sua página já mostra assim.");

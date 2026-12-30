@@ -14,6 +14,7 @@ import { placeOrder } from "@/app/(site)/loja/[slug]/actions";
 import { track } from "@/components/site/track";
 import type { BlockReason } from "@/lib/funnel";
 import { Banknote, CalendarCheck, Check, ChevronRight, CreditCard, Loader2, MapPin, Moon, PackageCheck, PauseCircle, Plus, QrCode, ShoppingBag } from "lucide-react";
+import { sayAxes } from "@/lib/variant-bag";
 import { buildOrderMessage, cardPlace, CHECKOUT_FIELDS, checkoutDataTag, checkoutGapText, checkoutNeighborhood, couponToSend, FIRST_ORDER_ONLY_MESSAGE, nothingPriced, quoteOnly, timeSlotGap, validateCheckout, type CheckoutErrors, type CheckoutGap, type PaymentMethod } from "@/lib/cart";
 import { CART_OPEN_PARAM } from "@/lib/cart-reminder-rules";
 import { reloadIfNewVersion } from "@/lib/safe-action";
@@ -557,7 +558,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
       }
       const message = buildOrderMessage({
         storeName: store.name,
-        lines: draft.lines,
+        lines: draft.lines.map((l) => ({ ...l, chosen: sayAxes(productsById.get(l.productId)?.options, l.chosen) })),
         totals: draft.totals,
         mode: draft.mode,
         customer: { name: customer.name, address: customer.address, city: sentCity(store, showcase, streetCity), reference: customer.reference },

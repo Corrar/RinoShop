@@ -237,8 +237,10 @@ export function holdWindow(onBack: () => void, { busy, step }: { busy?: () => bo
  */
 export function afterWindows(go: () => void, win: Window = window) {
   const w = windowsOf(win);
-  // na vez seguinte à de quem fechou, que é quando ele começa a voltar
-  win.setTimeout(() => void (w.arriving ? w.arriving.push(go) : go()), 0);
+  const ready = () => void (w.arriving ? w.arriving.push(go) : go());
+  // na vez seguinte à de quem fechou, que é quando ele começa a voltar. Fechou no mesmo toque (o React tira a janela só
+  // depois dele): a volta ainda está na fila, então espera mais uma vez
+  win.setTimeout(() => (w.spare ? win.setTimeout(ready, 0) : ready()), 0);
 }
 
 /** Entrada de janela sem janela: `open` é a profundidade da última que está aberta */

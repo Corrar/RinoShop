@@ -1,4 +1,4 @@
-import { BUILD_MIN, buildFits, guessBuild, parseBuild, soldByAmount, unitName, type Build, type BuildItem } from "@/lib/build";
+import { BUILD_MIN, buildFits, guessBuild, hasAxis, parseBuild, soldByAmount, unitName, type Build, type BuildItem } from "@/lib/build";
 import { priceRange } from "@/lib/build-care";
 import type { OptionGroup } from "@/lib/cart";
 import { cleanPriceType } from "@/lib/price-type";
@@ -40,6 +40,7 @@ export function whyNoBuild(item: BuildItem, kind: StoreKind): string | null {
   if (item.requiresPrescription) return "Remédio com receita não é montado pelo cliente.";
   if (soldByAmount(item)) return "Vendido por medida ou por quantidade, o cliente já diz quanto quer.";
   if (cleanPriceType(item.priceType) === "QUOTE") return "Sob orçamento, o cliente conta o que quer nas perguntas.";
+  if (hasAxis(item.options)) return "Com tamanho ou cor da peça, o cliente escolhe uma peça por vez.";
   return NO_CHOICE;
 }
 

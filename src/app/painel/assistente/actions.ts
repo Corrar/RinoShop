@@ -18,9 +18,11 @@ import { isServiceStore } from "@/lib/ready-items";
 import { cleanServiceKind, type ServiceKind } from "@/lib/service-kinds";
 import { MAX_GUIDE_ITEMS } from "@/lib/store-guide/limits";
 import { pickProduct, readPick } from "@/lib/store-guide/pick";
+import { pieceGrid } from "@/lib/store-guide/pieces";
 import type { GuideSave, GuideSaved } from "@/lib/store-guide/types";
 import { isPharmacy } from "@/lib/store-guide/words";
 import { normalize } from "@/lib/utils";
+import { totalOf } from "@/lib/variants";
 import { storeKindOf } from "@/lib/verticals";
 
 const UNREADABLE = "Não deu para ler este item. Volte e peça a sugestão de novo.";
@@ -84,6 +86,8 @@ export async function addGuideItems(input: GuideSave): Promise<GuideSaved> {
       // "bolos" entra na seção "Bolos" que a loja já tem, em vez de abrir outra
       const sections = new Map(existing.map((p) => [key(p.section), p.section]));
       const last = existing.reduce((m, p) => Math.max(m, p.sortOrder), -1);
+      // roupa com tamanho: 1 unidade de cada, com a soma gravada junto (a peça acabou de nascer, ninguém mais mexe nela)
+      const grids = fresh.map((p) => pieceGrid(next, { ...p, leadTimeDays: service ? null : p.leadTimeDays }));
       if (fresh.length) {
         const made = await tx.product.createManyAndReturn({
           data: fresh.map((p, i) => {
@@ -96,7 +100,8 @@ export async function addGuideItems(input: GuideSave): Promise<GuideSaved> {
               price: p.price,
               priceType: p.priceType,
               measure: p.measure ?? Prisma.DbNull,
-              options: p.options,
+              options: grids[i]?.options ?? p.options,
+              ...(grids[i] ? { stock: totalOf(grids[i].variants) } : {}),
               // vem mais de um e o cliente monta cada um
               build: p.build ?? Prisma.DbNull,
               questions: p.questions,
@@ -107,6 +112,9 @@ export async function addGuideItems(input: GuideSave): Promise<GuideSaved> {
             };
           }),
         });
+        const byOrder = new Map(made.map((p) => [p.sortOrder, p.id]));
+        const pieces = grids.flatMap((g, i) => (g?.variants ?? []).map((v) => ({ productId: byOrder.get(last + 1 + i)!, sizeId: v.s, colorId: v.c, qty: v.q })));
+        if (pieces.length) await tx.productVariant.createMany({ data: pieces });
         // a loja acabou de montar com o Assistente: a IA do conferente não precisa olhar de novo este conteúdo
         await tx.itemCheck.createMany({ data: made.map((p) => ({ productId: p.id, digest: itemDigest(draftOf(p, trade)), verdict: OK })) });
       }

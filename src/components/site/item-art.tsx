@@ -13,6 +13,7 @@ export function ItemArt({
   name,
   imageUrl,
   emoji,
+  blank,
   className,
   rounded = "rounded-[8px]",
   scale = 0.56,
@@ -24,6 +25,8 @@ export function ItemArt({
   name: string;
   imageUrl?: string | null;
   emoji: string;
+  /** no lugar da ilustração, quando não há foto (ver PieceArt) */
+  blank?: ReactNode;
   className?: string;
   rounded?: string;
   /** tamanho do emoji em relação ao menor lado */
@@ -37,7 +40,11 @@ export function ItemArt({
   children?: ReactNode;
 }) {
   // ilustração: quando não há foto, e também quando a foto não carrega
-  const art = (
+  const art = blank ? (
+    <span role={name ? "img" : undefined} aria-label={name || undefined} className="absolute inset-0 grid place-items-center">
+      {blank}
+    </span>
+  ) : (
     <span role="img" aria-label={name} className="absolute inset-0 grid place-items-center">
       <span
         aria-hidden

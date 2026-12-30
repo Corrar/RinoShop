@@ -77,6 +77,10 @@ describe("painelCreateActions: botão central Criar da barra do celular", () => 
       "/painel/destaques/novo",
       "/painel/divulgar",
     ]));
+  it("loja de roupa: Novas peças no lugar de Novo produto", () => {
+    expect(painelCreateActions(false, false, true)[0]).toMatchObject({ href: "/painel/produtos/pecas", label: "Novas peças" });
+    expect(painelCreateActions(false, false, true).map((a) => a.label)).not.toContain("Novo produto");
+  });
   it("no app Android: sem destaque (nada de compra dentro do app)", () => {
     const hrefs = painelCreateActions(true).map((a) => a.href);
     expect(hrefs).not.toContain("/painel/destaques/novo");

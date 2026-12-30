@@ -9,7 +9,8 @@ import { addonBoard } from "@/lib/addons-server";
 import { requireMerchant } from "@/lib/auth";
 import { catalogExamples } from "@/lib/catalog-examples";
 import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
-import { storeKindOf } from "@/lib/verticals";
+import { isAxisLike } from "@/lib/variants";
+import { itemsTitle, storeKindOf } from "@/lib/verticals";
 import { productEmoji } from "@/lib/visuals";
 
 export const metadata: Metadata = { title: "Adicionais" };
@@ -22,9 +23,10 @@ export default async function AdicionaisPage() {
   return (
     <AddonsBoard
       notice={<ConvertAddons storeId={store.id} suspects={suspects} items={items} dismissed={suspects != null && jar.get(NOT_ADDONS_COOKIE)?.value === suspects.key} place="adicionais" />}
+      place={itemsTitle(kind)}
       groups={board.groups}
       products={board.products.map((p, i) => ({ ...p, sortOrder: i, emoji: productEmoji(p, store.category) }))}
-      repeats={board.repeats}
+      repeats={kind === "fashion" ? board.repeats.filter((r) => !isAxisLike(r)) : board.repeats}
       examples={addonExamples(about)}
       withMinutes={kind === "service"}
       sampleItem={board.products[0]?.name ?? catalogExamples(about).name}

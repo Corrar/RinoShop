@@ -112,7 +112,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const noItems = missingItems(store, productCount);
   const publicHref = publicStoreHref(store);
   const minAdPrice = cheapestAd?.pricePerDay ?? null;
-  const service = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
+  const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
+  const service = kind === "service";
   const queue = today.waiting + today.preparing + today.ready;
   // garagem sem produtos: não recebe pedido pelo app, o cliente chama no WhatsApp (se sobrou
   // pedido de um produto apagado, a fila continua aparecendo até ele ser resolvido)
@@ -138,6 +139,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     unanswered,
     onRequest: live ? onRequest : 0,
     soldOut,
+    fashion: kind === "fashion",
     stuck,
     // serviço vende sem foto, e os primeiros passos já pedem as fotos
     noPhoto: service || photoStep ? 0 : noPhoto,

@@ -257,7 +257,8 @@ it("o exemplo da observação fala de doce em açaí e doces", () => {
   expect(notePlaceholder("food", false, true)).toBe("Ex.: sem granola, nome no bolo…");
   expect(notePlaceholder("food", true, true)).toBe("Ex.: sem granola");
   expect(notePlaceholder("food")).toContain("sem cebola");
-  expect(notePlaceholder("fashion", true, true)).toContain("tamanho");
+  // o tamanho é escolhido na peça: a observação não pede de novo
+  expect(notePlaceholder("fashion", true, true)).toBe("Ex.: é para presente");
   // loja de comida que também vende doce e bebida: "sem cebola" não serve para eles
   expect(notePlaceholder("food", false, false, "Fatias de bolo")).toBe("Ex.: embalar separado…");
   expect(notePlaceholder("food", false, false, "Suco natural")).toBe("Ex.: sem gelo, sem açúcar…");

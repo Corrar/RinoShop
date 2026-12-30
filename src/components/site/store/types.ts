@@ -4,6 +4,7 @@ import type { LoyaltyRules, RewardProduct } from "@/lib/loyalty";
 import type { CardLook } from "@/lib/loyalty-look";
 import type { ChangeHours } from "@/lib/booking";
 import type { StoreKind } from "@/lib/verticals";
+import type { Variant } from "@/lib/variants";
 import type { DeliveryZone, GoneChoice, OptionGroup, PaymentMethod } from "@/lib/cart";
 import type { CartCoupon } from "@/lib/cart";
 import type { Measure } from "@/lib/measure";
@@ -32,6 +33,8 @@ export type MenuProduct = {
   available: boolean;
   /** estoque com controle (null = sem controle) */
   stock: number | null;
+  /** roupa: unidades de cada tamanho e cor (ausente ou vazio = a peça não controla por tamanho) */
+  variants?: readonly Variant[];
   /** sob encomenda: prazo em dias depois que a loja aceita (null = pronta entrega) */
   leadTimeDays: number | null;
   featured: boolean;
@@ -60,6 +63,8 @@ export type MenuProduct = {
   requiresPrescription: boolean;
   /** curso com mensalidade: `price` é o valor por mês, e ele nunca vai para a sacola */
   course?: StoreCourse;
+  /** roupa: quando a peça entrou na loja (ms), para as Novidades */
+  createdAt?: number;
 };
 
 export type MenuSection = { id: string; label: string; items: MenuProduct[] };

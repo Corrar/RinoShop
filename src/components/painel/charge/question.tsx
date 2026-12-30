@@ -218,10 +218,10 @@ export function ChargeQuestion({
   );
 }
 
-/** "Você cobra … · Trocar" */
-export const ChosenMode = ({ mode, name, onSwap }: { mode: Way; name: string; onSwap: () => void }) => (
-  <button type="button" data-step onClick={onSwap} className="flex w-full items-center gap-3 rounded-[18px] border-[1.5px] border-ink bg-card px-3 py-2.5 text-left">
-    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-ink text-on-ink [&_svg]:size-[18px]">{MODE_ICON[mode]}</span>
+/** "Você cobra … · Trocar". `plain`: um cartão como os outros, sem contorno */
+export const ChosenMode = ({ mode, name, onSwap, plain = false }: { mode: Way; name: string; onSwap: () => void; plain?: boolean }) => (
+  <button type="button" data-step onClick={onSwap} className={cn("flex w-full items-center gap-3 bg-card text-left", plain ? "rounded-[24px] p-4 shadow-float" : "rounded-[18px] border-[1.5px] border-ink px-3 py-2.5")}>
+    <span className={cn("grid size-9 shrink-0 place-items-center rounded-full [&_svg]:size-[18px]", plain ? "bg-sunken text-ink" : "bg-ink text-on-ink")}>{MODE_ICON[mode]}</span>
     <span className="min-w-0 flex-1 text-[14px] leading-tight text-fg-2">
       Você cobra <b className="block text-[15px] font-semibold text-ink">{name}</b>
     </span>

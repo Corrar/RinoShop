@@ -5,6 +5,7 @@ import { ArrowLeft, RotateCcw } from "lucide-react";
 import type { ChargeTrade } from "@/lib/charge-mode";
 import { serviceKindLabel } from "@/lib/service-kinds";
 import { MAX_ANSWER } from "@/lib/store-guide/limits";
+import { entersCounted } from "@/lib/store-guide/pieces";
 import type { StepsContext } from "@/lib/store-guide/steps";
 import type { GuidePlan } from "@/lib/store-guide/types";
 import { cn } from "@/lib/utils";
@@ -12,7 +13,7 @@ import { SwitchRow } from "../charge/ui";
 import { SURFACE } from "../surface";
 import { AskBox } from "./ask-box";
 import { changeExample } from "./guide-examples";
-import { isLost, planSteps, serviceFirst, talkFull, type GuideState, type ItemEdit, type ItemErrors } from "./guide-state";
+import { isLost, pickedItems, planSteps, serviceFirst, talkFull, type GuideState, type ItemEdit, type ItemErrors } from "./guide-state";
 import { ItemRow } from "./item-row";
 import { quietOnPage } from "./parts";
 import { Questions } from "./questions";
@@ -124,7 +125,7 @@ export function PlanView({
             <h2 id="guia-itens" className="text-[20px] font-bold leading-tight tracking-[-0.02em] text-ink">
               {lead ? "E os seus itens" : "Seus itens"}
             </h2>
-            <p className="mt-1 text-[14px] leading-snug text-fg-2">Toque no nome se quiser mudar.</p>
+            <p className="mt-1 text-[14px] leading-snug text-fg-2">Toque no nome se quiser mudar.{pickedItems(s).some((i) => entersCounted(i, trade)) && " Cada tamanho entra com 1 unidade."}</p>
           </div>
           <ul className={cn(SURFACE, "grid grid-cols-[minmax(0,1fr)] divide-y divide-line px-4 sm:px-6")}>
             {plan.items.map((i) => (

@@ -275,5 +275,8 @@ describe("grupos repetidos", () => {
     expect(canShare(g)).toBe(true);
     expect(canShare({ ...g, role: "flavor" })).toBe(false);
     expect(canShare({ ...g, id: "acabamento" })).toBe(false);
+    // roupa: a quantidade é por tamanho e cor da própria peça
+    expect(canShare({ ...g, axis: "size" })).toBe(false);
+    expect(findRepeats(["p1", "p2"].map((id) => ({ id, name: id, options: [{ id: "tam", name: "Tamanho", min: 1, max: 1, axis: "size", choices: [{ id: "p", name: "P", price: 0 }] }] })), [])).toEqual([]);
   });
 });

@@ -381,7 +381,7 @@ model Product {
   measure              Json?
   /// "Serve até N pessoas" (1 a 100; null = não informado). Por kg ou medida usa `measure.serves`
   serves               Int?
-  /// adicionais e variações: [{ id, name, min, max, choices: [{ id, name, price }] }]; grupos com role = quantidade e sabor; com lib = cópia de um AddonGroup (lib/cart.ts)
+  /// adicionais e variações: [{ id, name, min, max, choices: [{ id, name, price }] }]; grupos com role = quantidade e sabor; com axis = tamanho e cor da roupa; com lib = cópia de um AddonGroup (lib/cart.ts)
   options              Json     @default("[]")
   /// combo: produtos da loja que vêm juntos [{ productId, qty }] (vazio = produto comum)
   comboItems           Json     @default("[]")
@@ -406,8 +406,25 @@ model Product {
   reports        Report[]
   courseClasses  CourseClass[]
   enrollments    Enrollment[]
+  /// roupa: quantidade por tamanho e cor. Com linhas aqui, `stock` é a soma delas (lib/variants-server.ts)
+  variants       ProductVariant[]
 
   @@index([storeId])
+}
+
+/// roupa: quantas unidades de cada tamanho e cor. Os ids são os das escolhas dos grupos com `axis` em Product.options;
+/// "" = a peça não tem este eixo (nulo não valeria no único)
+model ProductVariant {
+  id        String   @id @default(cuid())
+  productId String
+  sizeId    String   @default("")
+  colorId   String   @default("")
+  qty       Int
+  updatedAt DateTime @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, sizeId, colorId])
 }
 
 /// grupo de adicionais da loja, usado em vários itens. Cada item ligado guarda uma cópia em Product.options, com

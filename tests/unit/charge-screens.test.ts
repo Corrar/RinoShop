@@ -29,8 +29,12 @@ const SHOPS = [["food", "acai-e-doces"], ["food", "lanches"], ["fashion", "moda"
 const kg = { unit: "kg", min: 1000, step: 500, weigh: true, serves: 10 };
 
 describe("item novo", () => {
-  it("começa em Como você cobra?, em toda loja, com os cinco jeitos", () => {
+  it("começa em Como você cobra?, com os cinco jeitos; roupa abre direto no preço fixo", () => {
     for (const [kind, slug] of SHOPS) {
+      if (kind === "fashion") {
+        expect(render({}, kind, slug)).not.toMatch(/<form[^>]*hidden=""/);
+        continue;
+      }
       const html = render({}, kind, slug);
       expect(html, slug).toContain("Como você cobra?");
       expect(html.match(/role="radio" aria-checked="false"/g)!.length, slug).toBeGreaterThanOrEqual(5);

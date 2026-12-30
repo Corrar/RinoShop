@@ -23,6 +23,10 @@ describe("Para resolver (início do painel)", () => {
     expect(attentionItems({ ...calm, soldOut: 2 })[0]).toMatchObject({ label: "2 itens esgotados", href: "/painel/produtos?filtro=repor" });
   });
 
+  it("loja de roupa: peça que vendeu inteira não é pendência", () => {
+    expect(keys({ soldOut: 3, fashion: true, noPhoto: 1 })).toEqual(["fotos"]);
+  });
+
   it("orçamento sem resposta: com um só, abre direto nele; com mais, a lista", () => {
     expect(attentionItems({ ...calm, newQuotes: 1, quoteId: "q1" })[0]).toMatchObject({ label: "Responder 1 orçamento", href: "/painel/pedidos/orcamentos?orcamento=q1", urgent: true });
     expect(attentionItems({ ...calm, newQuotes: 3, quoteId: "q1" })[0]).toMatchObject({ label: "Responder 3 orçamentos", href: "/painel/pedidos/orcamentos" });

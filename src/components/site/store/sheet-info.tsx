@@ -11,6 +11,7 @@ import { daysText } from "@/lib/made-to-order";
 import { shownPrice, type ShownPrice } from "@/lib/price-type";
 import { saleText } from "@/lib/sale-hours";
 import { cn } from "@/lib/utils";
+import { isOnlySize } from "@/lib/variant-bag";
 import { dealFor, dealPrice, dealRole, glue } from "./deal-view";
 import { DealTag, PriceTag } from "./product-bits";
 import { servesUpTo } from "./store-tag";
@@ -82,7 +83,9 @@ export function ProductInfo({
   const quote = p.priceType === "QUOTE";
   const serves = servesUpTo(p.serves);
   const saves = comboSaves(p);
-  const few = p.available && !p.measure && p.stock != null && p.stock <= 5;
+  // roupa com mais de um tamanho: a soma enganaria, cada tamanho diz o seu
+  const few = p.available && !p.measure && p.stock != null && p.stock <= 5 && (p.variants?.length ?? 0) <= 1;
+  const only = p.options.some(isOnlySize);
   return (
     <div>
       <h2 ref={titleRef} id={titleId} className="break-words text-[20px] font-semibold leading-[1.25] text-ink sm:pr-24 sm:text-[22px]">
@@ -115,6 +118,7 @@ export function ProductInfo({
           {quote ? (p.price > 0 ? "É uma referência: a loja confirma antes de fazer." : "A loja vê seu pedido e manda o valor antes de fazer.") : "O valor final depende do serviço. A loja confirma com você antes de fazer."}
         </p>
       )}
+      {only && <p className="mt-3 text-[14px] text-fg-2">Tamanho único</p>}
       {(few || inBag) && (
         <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] font-medium text-coral">
           {few && <span className="font-semibold">{p.stock === 1 ? "Última unidade" : `Últimas ${p.stock} unidades`}</span>}

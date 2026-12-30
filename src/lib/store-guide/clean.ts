@@ -563,7 +563,7 @@ export function cleanPlan(talk: GuideTalk, store: GuideStore, raw: unknown): Gui
   if (!isRaw(raw)) return null;
   // só dúvida: resposta. Com itens montados, a pessoa também contou o que faz: vale a sugestão
   if (raw.kind === "duvida" && raw.possible !== false && !rows(raw.items).length) return answerOf(raw, talk, store);
-  const said = readSaid(talk);
+  const said = readSaid(talk, store.trade === "fashion");
   const asked = cleanServiceKind(raw.service);
   const teaches = TEACHES.test(said.text);
   // mensalidade só existe em loja de serviço: sem o ramo, "outros serviços" é o das escolas

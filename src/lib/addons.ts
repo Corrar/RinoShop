@@ -327,8 +327,8 @@ export function ownGroups(options: readonly OptionGroup[], groups: readonly Addo
 /** Os acabamentos do item por kg ou medida são refeitos pelo cadastro dele (lib/charge-mode.ts) */
 const MEASURE_GROUPS = new Set(["acabamento", "acabamento_mais"]);
 
-/** Dá para virar grupo da loja? Quantidade, sabor e o que soma por kg são do preço do item */
-export const canShare = (g: OptionGroup) => !g.role && !MEASURE_GROUPS.has(g.id) && !g.choices.some((c) => c.per);
+/** Dá para virar grupo da loja? Quantidade, sabor e o que soma por kg são do preço do item; tamanho e cor de roupa, da quantidade dela */
+export const canShare = (g: OptionGroup) => !g.role && !g.axis && !MEASURE_GROUPS.has(g.id) && !g.choices.some((c) => c.per);
 
 /** Igual para o cliente: mesmo nome, mesma regra e as mesmas escolhas com o mesmo preço, em qualquer ordem */
 export function sameKey(g: Pick<OptionGroup, "name" | "min" | "max" | "choices">): string {

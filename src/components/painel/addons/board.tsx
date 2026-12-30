@@ -39,7 +39,7 @@ const some = (names: string[], n: number) => (names.length > n + 1 ? `${names.sl
  * Painel › Produtos › Adicionais. Cada toque grava na hora: a tela muda antes da resposta e volta sozinha se der
  * errado (useOptimistic sobre o que veio do servidor), e o aviso no pé da tela deixa desfazer.
  */
-export function AddonsBoard({ groups: stored, products, repeats, examples, withMinutes, sampleItem, notice }: { /** produtos que parecem adicionais (convert.tsx) */ notice?: ReactNode; groups: AddonView[]; products: BoardItem[]; repeats: RepeatSet[]; examples: AddonExample[]; withMinutes: boolean; /** nome de um item, para o exemplo da página vazia */ sampleItem: string }) {
+export function AddonsBoard({ groups: stored, products, repeats, examples, withMinutes, sampleItem, place = "Produtos", notice }: { /** o nome da área: em roupa, "Peças" */ place?: string; /** produtos que parecem adicionais (convert.tsx) */ notice?: ReactNode; groups: AddonView[]; products: BoardItem[]; repeats: RepeatSet[]; examples: AddonExample[]; withMinutes: boolean; /** nome de um item, para o exemplo da página vazia */ sampleItem: string }) {
   const router = useRouter();
   const [, start] = useTransition();
   const [groups, patch] = useOptimistic(stored, (all: AddonView[], p: Patch) => p(all));
@@ -258,7 +258,7 @@ export function AddonsBoard({ groups: stored, products, repeats, examples, withM
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5 pb-24 sm:gap-6">
       <header className="grid gap-4">
         <BackLink href="/painel/produtos" className="inline-flex w-fit items-center gap-1.5 text-[14px] font-medium text-fg-2 hover:text-ink">
-          <ArrowLeft className="size-4" /> Produtos
+          <ArrowLeft className="size-4" /> {place}
         </BackLink>
         <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-4">
           <div className="grid max-w-xl gap-1.5">

@@ -12,6 +12,8 @@ import { parseSlot, slotText } from "./preferred-slot";
 import type { StoreZone } from "@/lib/store-zone";
 import { missingChoice, type ChoiceAsk } from "./choice-ask";
 import { askDeal, bestDeal, type Deal, type DealAsk, type DealFee } from "./deal";
+import { soldText, soldVariant } from "./variant-bag";
+import type { Variant } from "./variants";
 import { ANSWER_MAX, answerLabel, cleanAnswers, type Answered, type ServiceQuestion } from "./service-questions";
 
 /* ==========================================================================
@@ -88,10 +90,13 @@ export type OptionGroup = {
   unit?: string;
   /** pack: a quantidade vendida (meio cento, cento); flavor: o sabor, tamanho… que muda o preço. Escolha de 1, sempre na frente */
   role?: OptionRole;
+  /** roupa: é o tamanho ou a cor da peça, com quantidade em cada um (lib/variants.ts). Escolha de 1; nunca em grupo da loja */
+  axis?: OptionAxis;
   /** cópia de um grupo da loja (id do AddonGroup): quem manda no conteúdo é a tabela (lib/addons-server.ts) */
   lib?: string;
 };
 export type OptionRole = "pack" | "flavor";
+export type OptionAxis = "size" | "color";
 /** O que foi escolhido, como fica gravado no pedido (`price` já é o da quantidade escolhida; `role` diz que ele é o preço do item, não um adicional; `unit`, de qual unidade é: "Açaí 1") */
 export type ChosenOption = { id: string; group: string; name: string; price: number; minutes?: number; per?: true; role?: OptionRole; unit?: string };
 export { choicePrice };
@@ -183,8 +188,11 @@ export function parseOptionGroups(v: unknown): OptionGroup[] {
     }
     if (!choices.length) continue;
     ids.add(id);
-    if (role) {
-      out.push({ id, name, min: 1, max: 1, choices, role });
+    // um de cada; o grupo da loja muda pela tabela dele, então não pode ter quantidade
+    const axis = (o.axis === "size" || o.axis === "color") && role !== "pack" && !isOptionId(o.lib) && !out.some((x) => x.axis === o.axis) ? o.axis : undefined;
+    if (role || axis) {
+      out.push({ id, name, min: 1, max: 1, choices, ...(role ? { role } : {}), ...(axis ? { axis } : {}) });
+      if (!role && out.length >= MAX_OPTION_GROUPS) break;
       continue;
     }
     const max = Math.max(1, Math.min(choices.length, Math.floor(Number(o.max) || 1)));
@@ -318,6 +326,8 @@ export type CartProduct = {
   gone?: GoneChoice[];
   /** seção do cardápio (a promoção do dia pode valer só para uma) */
   section?: string | null;
+  /** roupa: unidades de cada tamanho e cor (ausente = a peça não controla por tamanho) */
+  variants?: readonly Variant[];
 };
 export type GoneChoice = Pick<OptionChoice, "id" | "name" | "was">;
 
@@ -552,11 +562,18 @@ export const lineStillSold = (line: Pick<StoredLine, "options">, p: CartProduct 
   p !== undefined && p.available && !p.requiresPrescription && p.course == null && resolveOptions(p.options ?? [], line.options).ok;
 
 /** Linha que não vale mais como está: `options` = o que ainda vale; `why` = o motivo; `again` = falta a pessoa escolher de novo */
-type Settled = { options: string[]; why: string; again: boolean };
+type Settled = { options: string[]; why: string; again: boolean; /** roupa: o aviso inteiro deste tamanho ou cor */ say?: string };
 /** null = nada mudou nesta linha, ou ela não vale mais por outro motivo */
 function settleLine(l: Pick<StoredLine, "options" | "steps">, p: CartProduct | undefined): Settled | null {
   if (!p?.available || p.requiresPrescription) return null;
-  return settleGone(l, p) ?? settleUnits(l, p);
+  return settleGone(l, p) ?? settleSold(l, p) ?? settleUnits(l, p);
+}
+/** roupa: o tamanho ou a cor que acabou espera outra escolha */
+function settleSold(l: Pick<StoredLine, "options">, p: CartProduct): Settled | null {
+  if (!p.variants?.length || !resolveOptions(p.options ?? [], l.options).ok) return null;
+  const ids = currentIds(p.options ?? [], l.options ?? []);
+  const sold = soldVariant(p, ids);
+  return sold && { options: ids.filter((id) => !sold.ids.includes(id)), why: goneText([sold.what]), again: true, say: soldText(sold, p.name) };
 }
 function settleGone(l: Pick<StoredLine, "options">, p: CartProduct): Settled | null {
   const names = goneNames(p, l.options);
@@ -605,6 +622,7 @@ export function settleBag(lines: readonly StoredLine[], products: ReadonlyMap<st
   const gone: StoredLine[] = [];
   const cut = new Map<string, Set<string>>();
   const again = new Map<string, Set<string>>();
+  const sizes = new Set<string>();
   // sem o adicional a linha pode ficar igual a outra: as duas viram uma
   const keep = (l: StoredLine) => {
     const at = kept.findIndex((k) => k.key === l.key);
@@ -619,14 +637,20 @@ export function settleBag(lines: readonly StoredLine[], products: ReadonlyMap<st
       else gone.push(l);
       continue;
     }
+    if (fix.say) {
+      sizes.add(fix.say);
+      keep(l);
+      continue;
+    }
     const said = fix.again ? again : cut;
     said.set(fix.why, (said.get(fix.why) ?? new Set()).add(p!.name));
     keep(fix.again ? l : { ...l, key: lineKey(l.productId, l.note, fix.options, answersKey(l.answers)), options: fix.options });
   }
-  if (!gone.length && !cut.size && !again.size) return null;
+  if (!gone.length && !cut.size && !again.size && !sizes.size) return null;
   const text = [
     ...[...cut].map(([why, on]) => `${why}: tiramos de ${listText([...on])}, que ${on.size > 1 ? "continuam" : "continua"} na sacola.`),
     ...[...again].map(([why, on]) => `${why}. Escolha de novo em ${listText([...on])}, na sacola.`),
+    ...sizes,
     ...(gone.length ? [removedLinesText(gone, products)] : []),
   ];
   return { lines: kept, text: text.join(" "), waiting: !gone.length && !cut.size };

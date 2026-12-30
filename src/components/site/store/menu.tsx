@@ -3,9 +3,8 @@
 import { daysText } from "@/lib/made-to-order";
 import { durationRangeText } from "@/lib/service-questions";
 import { catalogWord, type StoreKind } from "@/lib/verticals";
-import { toast } from "@/components/ui/toast";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Bell, ChevronRight, Clock, FileText, Menu, PackageCheck, Plus, Search, SearchX, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Bell, Clock, FileText, PackageCheck, Plus, SearchX } from "lucide-react";
 import { unitPrice } from "@/lib/cart";
 import type { Deal, DealNames } from "@/lib/deal";
 import { money } from "@/lib/format";
@@ -17,22 +16,23 @@ import { groupBySection } from "@/lib/menu-order";
 import { menuShelves } from "@/lib/store-menu";
 import { ItemArt } from "@/components/site/item-art";
 import { useStorePage } from "@/components/site/cart/cart-context";
-import { SectionTabs, type SectionTab } from "@/components/site/section-tabs";
+import type { SectionTab } from "@/components/site/section-tabs";
 import { Emoji } from "@/components/brand/emoji";
 import { CourseCardPrice } from "./course-card";
 import { courseMonthly, isCourseItem } from "./course-text";
 import { dealPrice, dealRole, giftStep, menuDeal, stepPrice } from "./deal-view";
+import { FashionMenu } from "./fashion/fashion-menu";
+import { MenuBar, QtyBadge, SECTION, SECTION_GAP, SectionTitle } from "./menu-parts";
 import { DealTag, OffBadge, PriceTag } from "./product-bits";
-import { Sheet } from "./sheet";
 import { CATALOG_ANCHOR, type MenuProduct, type MenuSection } from "./types";
 import { useDealBag } from "./use-deal-bag";
+import { useMenuNav, useProductLink } from "./use-menu-nav";
 import { quickAdd } from "@/lib/quick-add";
 import { closedByHours } from "@/lib/hours";
 import { saleText } from "@/lib/sale-hours";
 import { comboSaves } from "@/lib/combo";
 import { flyToCart, reducedMotion } from "@/components/site/cart/fly-to-cart";
 import { oneLine } from "@/lib/multiline";
-import { takeHash } from "@/lib/url-param";
 
 /* ==========================================================================
    Cardápio estilo iFood: busca interna, abas fixas com scroll-spy, menu ☰
@@ -66,20 +66,11 @@ function matches(p: MenuProduct, tokens: string[]) {
   return tokens.every((t) => hay.includes(t));
 }
 
-const rootVar = (name: string, fallback: number) => {
-  const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
-  return Number.isFinite(v) ? v : fallback;
-};
-
-/* O respiro entre as seções é margem, não padding: ao tocar na aba, o título para logo abaixo da barra. */
-const SECTION = "pt-4 sm:pt-5";
-const SECTION_GAP = "mt-7 sm:mt-9";
-
-function SectionTitle({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <h3 className={cn("text-[19px] font-bold leading-tight tracking-[-0.01em] text-ink [overflow-wrap:anywhere] sm:text-[22px]", className)}>{children}</h3>;
+export function StoreMenu({ title }: { title: string }) {
+  return useStorePage().store.kind === "fashion" ? <FashionMenu title={title} /> : <ListMenu title={title} />;
 }
 
-export function StoreMenu({ title }: { title: string }) {
+function ListMenu({ title }: { title: string }) {
   const { products, store, enabled, openProduct, qtyByProduct, add, toast: pageToast, todayDeals } = useStorePage();
   const { deals, lines, totals, names, buying } = useDealBag();
   // compre e leve com a compra na sacola: a etiqueta de quem se leva muda
@@ -105,12 +96,6 @@ export function StoreMenu({ title }: { title: string }) {
   const canAdd = (p: MenuProduct) => enabled && !isCourseItem(p) && !(p.offHours && !closedByHours(store));
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
-  const [active, setActive] = useState<string | null>(null);
-  const [indexOpen, setIndexOpen] = useState(false);
-  const rootRef = useRef<HTMLElement>(null);
-  const barRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const lockUntil = useRef(0);
 
   const { sections, highlights, highlightsLabel, top } = useMemo(() => groupMenu(products), [products]);
   const tokens = useMemo(() => normalize(query).split(" ").filter(Boolean), [query]);
@@ -134,139 +119,12 @@ export function StoreMenu({ title }: { title: string }) {
   );
   const tabKey = tabs.map((t) => t.id).join("|");
   const resultCount = shown.reduce((n, s) => n + s.items.length, 0);
-  const searchActive = searchOpen || query.length > 0;
-
-  /* altura do cabeçalho do site (fixo) e da barra de abas → variáveis CSS */
-  useEffect(() => {
-    const root = document.documentElement;
-    const header = document.querySelector<HTMLElement>("body header");
-    const bar = barRef.current;
-    function measure() {
-      let h = 0;
-      if (header) {
-        const pos = getComputedStyle(header).position;
-        if (pos === "sticky" || pos === "fixed") h = Math.max(0, header.getBoundingClientRect().bottom);
-      }
-      // sem cabeçalho fixo (celular), a barra do cardápio para abaixo do relógio
-      h = Math.max(h, parseFloat(getComputedStyle(root).getPropertyValue("--safe-top")) || 0);
-      root.style.setProperty("--rs-header", `${Math.round(h)}px`);
-      root.style.setProperty("--rs-sticky", `${Math.round(h + (bar?.offsetHeight ?? 52) + 14)}px`);
-    }
-    measure();
-    const ro = new ResizeObserver(measure);
-    if (header) ro.observe(header);
-    if (bar) ro.observe(bar);
-    return () => ro.disconnect();
-  }, []);
-
-  /* scroll-spy */
-  useEffect(() => {
-    const ids = tabKey ? tabKey.split("|") : [];
-    let raf = 0;
-    function compute() {
-      raf = 0;
-      if (Date.now() < lockUntil.current) return;
-      const offset = rootVar("--rs-sticky", 130);
-      let current: string | null = ids[0] ?? null;
-      for (const id of ids) {
-        const el = document.getElementById(id);
-        if (el && el.getBoundingClientRect().top - offset <= 8) current = id;
-      }
-      setActive((prev) => (prev === current ? prev : current));
-    }
-    const onScroll = () => {
-      if (!raf) raf = requestAnimationFrame(compute);
-    };
-    const onEnd = () => {
-      lockUntil.current = 0;
-      onScroll();
-    };
-    raf = requestAnimationFrame(compute);
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("scrollend", onEnd);
-    window.addEventListener("resize", onScroll);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("scrollend", onEnd);
-      window.removeEventListener("resize", onScroll);
-    };
-  }, [tabKey]);
-
-  /* #p-<id>: rola até o produto e pisca um destaque */
-  useEffect(() => {
-    let timer = 0;
-    function go() {
-      let id = takeHash();
-      // ?produto=<id> (link de produto compartilhado): abre o produto e limpa a URL
-      const qs = new URLSearchParams(window.location.search);
-      const shared = qs.get("produto");
-      if (shared) {
-        qs.delete("produto");
-        const rest = qs.toString();
-        history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`);
-        id = `add-${shared}`;
-      }
-      // #add-<id> (botão "+" dos cartões da home): abre o produto direto
-      if (id.startsWith("add-")) {
-        const pid = id.slice(4);
-        const p = products.find((x) => x.id === pid);
-        id = `p-${pid}`;
-        if (!p) {
-          toast.error("Esse produto não está disponível agora. Veja as outras opções da loja.");
-          return;
-        }
-        // indisponível: abre igual, com "Avise-me quando voltar" no lugar de adicionar
-        if (enabled || !p.available) {
-          openProduct(pid);
-          return;
-        }
-      }
-      // #avaliacoes (estrelas de "Meus pedidos"): na navegação dentro do app o
-      // navegador não rola sozinho até a âncora
-      if (id === "avaliacoes") {
-        document.getElementById(id)?.scrollIntoView({ block: "start", behavior: "smooth" });
-        return;
-      }
-      if (!id.startsWith("p-")) return;
-      const el = document.getElementById(id);
-      if (!el) return;
-      el.scrollIntoView({ block: "center", behavior: "smooth" });
-      el.dataset.flash = "false";
-      void el.offsetWidth; // reinicia a animação
-      el.dataset.flash = "true";
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        el.dataset.flash = "false";
-      }, 2600);
-    }
-    const start = window.setTimeout(go, 150);
-    window.addEventListener("hashchange", go);
-    return () => {
-      window.clearTimeout(start);
-      window.clearTimeout(timer);
-      window.removeEventListener("hashchange", go);
-    };
-    // roda só na chegada à página e quando a âncora muda
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  function goTo(id: string) {
-    const el = document.getElementById(id);
-    if (!el) return;
-    lockUntil.current = Date.now() + 1200;
-    setActive(id);
-    const top = el.getBoundingClientRect().top + window.scrollY - rootVar("--rs-sticky", 130) + 4;
-    window.scrollTo({ top, behavior: "smooth" });
-  }
+  const { rootRef, barRef, active, goTo, keepInView } = useMenuNav(tabKey);
+  useProductLink();
 
   function onQuery(v: string) {
     setQuery(v);
-    // mantém os resultados à vista quando se busca com a página rolada
-    const root = rootRef.current;
-    if (!root) return;
-    const top = root.getBoundingClientRect().top + window.scrollY - rootVar("--rs-header", 64) - 8;
-    if (window.scrollY > top) window.scrollTo({ top, behavior: "auto" });
+    keepInView();
   }
 
   function closeSearch() {
@@ -285,90 +143,7 @@ export function StoreMenu({ title }: { title: string }) {
         </span>
       </div>
 
-      {/* barra fixa: busca + abas em pílula */}
-      <div
-        ref={barRef}
-        style={{ top: "var(--rs-header, 0px)" }}
-        className="sticky z-20 -mx-4 bg-bg/90 px-4 backdrop-blur-md sm:-mx-6 sm:px-6 xl:mx-0 xl:px-0"
-      >
-        <div className="flex items-center gap-3">
-          {!searchActive && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchOpen(true);
-                requestAnimationFrame(() => inputRef.current?.focus());
-              }}
-              aria-label={`Buscar no ${catalogWord(store.kind)}`}
-              className="hit relative grid size-8 shrink-0 place-items-center rounded-full bg-card text-fg-2 shadow-float transition-colors hover:text-ink sm:hidden"
-            >
-              <Search className="size-[17px]" />
-            </button>
-          )}
-          <label
-            className={cn(
-              "relative items-center py-1 sm:py-1.5",
-              searchActive ? "flex min-w-0 flex-1 sm:w-[260px] sm:flex-none" : "hidden sm:flex sm:w-[240px] sm:shrink-0",
-            )}
-          >
-            <Search className="pointer-events-none absolute left-3.5 size-4 text-fg-2" />
-            <input
-              ref={inputRef}
-              type="search"
-              value={query}
-              onChange={(e) => onQuery(e.target.value)}
-              onKeyDown={(e) => e.key === "Escape" && closeSearch()}
-              placeholder={`Buscar em ${store.name}`}
-              aria-label={`Buscar no ${catalogWord(store.kind)}`}
-              enterKeyHint="search"
-              className="h-9 w-full min-w-0 rounded-full bg-card pl-9 pr-8 sm:h-10 text-[14px] text-ink shadow-float outline-none transition-shadow placeholder:text-fg-2 focus:shadow-[0_0_0_1.5px_var(--color-ink),var(--shadow-float)] [&::-webkit-search-cancel-button]:hidden"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => onQuery("")}
-                aria-label="Limpar busca"
-                className="hit absolute right-1.5 grid size-7 place-items-center rounded-full text-fg-3 hover:text-fg"
-              >
-                <X className="size-4" />
-              </button>
-            )}
-          </label>
-          {searchActive && (
-            <button
-              type="button"
-              onClick={closeSearch}
-              className="hit relative h-9 shrink-0 px-1 text-[13px] font-medium text-ink sm:hidden"
-            >
-              Cancelar
-            </button>
-          )}
-          {/* ☰ todas as seções numa lista (cardápio grande não cabe nas abas) */}
-          {tabs.length > 2 && (
-            <button
-              type="button"
-              onClick={() => setIndexOpen(true)}
-              aria-label="Ver todas as seções"
-              aria-haspopup="dialog"
-              className={cn(
-                "hit relative grid size-8 shrink-0 place-items-center rounded-full text-ink transition-colors hover:bg-card sm:size-9",
-                searchActive && "max-sm:hidden",
-              )}
-            >
-              <Menu className="size-[18px] sm:size-5" />
-            </button>
-          )}
-          {tabs.length > 0 && (
-            <SectionTabs
-              sections={tabs}
-              active={active}
-              onSelect={goTo}
-              label={`Seções do ${catalogWord(store.kind)}`}
-              className={cn("flex-1", searchActive && "max-sm:hidden")}
-            />
-          )}
-        </div>
-      </div>
+      <MenuBar store={store} barRef={barRef} tabs={tabs} active={active} goTo={goTo} query={query} onQuery={onQuery} searchOpen={searchOpen} setSearchOpen={setSearchOpen} />
 
       {searching && (
         <p className="mt-3 text-[12.5px] text-fg-2 sm:mt-4 sm:text-[13.5px]" aria-live="polite">
@@ -441,32 +216,6 @@ export function StoreMenu({ title }: { title: string }) {
         ))}
       </div>
 
-      <Sheet open={indexOpen} onClose={() => setIndexOpen(false)} label={`Seções do ${catalogWord(store.kind)}`} size="sm">
-        <div className="px-4 pb-5 pt-6 sm:px-5 sm:pb-6 sm:pt-5">
-          <h3 className="text-[16px] sm:text-[20px] font-semibold text-ink">Seções</h3>
-          <ul className="mt-2 divide-y divide-line sm:mt-3">
-            {tabs.map((t) => (
-              <li key={t.id}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIndexOpen(false);
-                    // espera a janela fechar (ela devolve a rolagem da página) antes de rolar
-                    window.setTimeout(() => goTo(t.id), 320);
-                  }}
-                  aria-current={active === t.id ? "true" : undefined}
-                  className="flex h-12 w-full items-center gap-3 text-left sm:h-14"
-                >
-                  <span className={cn("min-w-0 flex-1 truncate text-[14px] sm:text-[16px]", active === t.id ? "font-semibold text-ink" : "text-fg")}>{t.label}</span>
-                  <span className="text-[12.5px] tabular-nums text-fg-3 sm:text-[13.5px]">{t.count}</span>
-                  <ChevronRight className="size-4 text-fg-3" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </Sheet>
-
       {searching && resultCount === 0 && (
         <div className="mt-4 grid justify-items-center gap-1.5 px-6 py-8 text-center sm:mt-6 sm:gap-2 sm:py-12">
           <span className="grid size-12 place-items-center rounded-full bg-sunken sm:size-16 text-fg-3">
@@ -529,21 +278,6 @@ function AddBadge({ className, onAdd }: { className?: string; onAdd?: (from: Ele
       )}
     >
       <Plus className="size-[15px] sm:size-[17px]" strokeWidth={2.2} />
-    </span>
-  );
-}
-
-function QtyBadge({ qty, className }: { qty: number; className?: string }) {
-  return (
-    <span
-      key={qty}
-      className={cn(
-        "grid h-5 min-w-5 place-items-center rounded-full bg-coral px-1.5 text-[11px] sm:h-6 sm:min-w-6 sm:text-[12px] font-semibold tabular-nums text-white shadow-[0_0_0_2px_var(--color-bg)] animate-[rs-pop_.45s_var(--ease-spring)]",
-        className,
-      )}
-      aria-label={`${qty} na sacola`}
-    >
-      {qty}
     </span>
   );
 }

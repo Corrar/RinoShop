@@ -26,6 +26,8 @@ export type AttentionInput = {
   /** "Produtos sob consulta" ligado com o cardápio já pronto: quantos itens à venda (onRequestReady, em store-review/server.ts) */
   onRequest?: number;
   soldOut: number;
+  /** loja de roupa: vender a última é o normal, e quem repõe é a aba Vendidas */
+  fashion?: boolean;
   /** à venda, mas acabou tudo numa escolha obrigatória */
   stuck?: number;
   noPhoto: number;
@@ -88,7 +90,7 @@ export function attentionItems(c: AttentionInput): AttentionItem[] {
       hint: "Já cadastrou tudo o que vende? Então dá para desligar.",
       href: "/painel/assistente",
     },
-    c.soldOut > 0 && {
+    !c.fashion && c.soldOut > 0 && {
       key: "esgotados",
       label: many(c.soldOut, "item esgotado", "itens esgotados"),
       hint: "Já chegou? Abra o item e atualize o estoque.",

@@ -1,7 +1,7 @@
 import { plain } from "@/lib/item-check/suggest";
 import { MAX_REPLY_TOPICS } from "./limits";
 import { stem, unshort } from "./said";
-import { topicsFor, type GuideTopic } from "./topics";
+import { topicsFor, type GuideTopic, type TopicPlace } from "./topics";
 import type { GuideAnswer, GuideStore } from "./types";
 
 /* ==========================================================================
@@ -9,8 +9,8 @@ import type { GuideAnswer, GuideStore } from "./types";
    pelas palavras, mesmo com erro de digitação e sem acento. Regras puras.
    ========================================================================== */
 
-export type Place = { service: boolean; vehicles: boolean; food: boolean };
-export const placeOf = (s: Pick<GuideStore, "service" | "sellsVehicles" | "trade">): Place => ({ service: s.service, vehicles: s.sellsVehicles, food: s.trade === "food" || s.trade === "sweets" });
+export type Place = TopicPlace;
+export const placeOf = (s: Pick<GuideStore, "service" | "sellsVehicles" | "trade">): Place => ({ service: s.service, vehicles: s.sellsVehicles, food: s.trade === "food" || s.trade === "sweets", fashion: s.trade === "fashion" });
 
 /* ------------------------------ palavras ------------------------------ */
 
@@ -59,7 +59,22 @@ const PLAIN_ASK: readonly [RegExp, string][] = [
   [/^(?!.*\b(?:funcionari\w+|equipe|atendente|entregador|wi ?-?fi)\b).*\b(?:minha|a|da|de|nova|outra|esqueci|perdi) senha\b/, "senha-e-email"],
   [/\bquanto (?:que )?(?:eu )?(?:ja )?(?:vendi|ganhei|faturei|fiz|deu)\b|\b(?:ver|vejo|olh(?:o|ar)|acompanh(?:o|ar)|saber) (?:as |minhas |quantas |o total d[ae]s? )*vendas\b|\bo que (?:eu )?mais (?:vendo|vendi|vende|sai)\b|\b(?:qual|quais)\b.*\bmais (?:vendid\w+|pedid\w+|sai|saem)\b/, "ver-vendas"],
 ];
-const plainAsk = (t: string) => PLAIN_ASK.find(([say]) => say.test(t))?.[1];
+const SIZE = String.raw`(?:(?:o|os|a|as|do|no|todo|todos|tamanhos?|numeros?) )*(?:pp|p|m|g{1,3}|xgg?|\d{2})`;
+const CLOTHES = String.raw`(?:mercadorias?|roupas?|pecas?|colecao|novidades?|calcados?|sapatos?)`;
+/** Só na loja de roupa: o que ela conta ("acabou o M", "chegou mercadoria nova") já é o pedido de ajuda. A frase que diz o que vende não entra */
+const FASHION_ASK: readonly [RegExp, string][] = [
+  [new RegExp(String.raw`\b(?:acab(?:ou|aram)|esgot(?:ou|aram)|falt(?:a|ou)|nao tenho mais|vendi (?:o |a )?ultim[oa]|chegou(?: de novo| mais)?) ${SIZE}(?!\w|,\d| ?(?:reais|r\$))`), "acabou-tamanho"],
+  [/^(?!.*(?:r\$|\d))(?:ja )?(?:acab(?:ou|aram)|esgot(?:ou|aram)) (?:[oa]s?|minhas?|meus?|tod[oa]s?) [a-z]/, "acabou-tamanho"],
+  [/\bvendi\b(?!.*\bquanto\b).*\b(?:na loja|n[oa] balcao|aqui|pessoalmente|fora do app|sem querer|errad[oa]|por engano)\b|\b(?:d(?:ou|ar)|dando) baixa\b/, "vendi-na-loja"],
+  [new RegExp(String.raw`\b(?:cheg(?:ou|aram)|recebi) (?:(?:muit[ao]s?|mais|a|as|um monte de) )*${CLOTHES}(?: nov[ao]s?)?(?: (?:hoje|aqui|agora|na loja|(?:para|e quero|e preciso) (?:vender|cadastrar|colocar(?: na loja| no app)?)))*[ .!]*$`), "roupa-rapido"],
+  [/^(?!.*(?:r\$|\d)).*(?:\b(?:roupas?|pecas?|mercadorias?)\b.*\bdobrad[ao]s?\b|\bmuit[ao]s? (?:roupas?|pecas?) (?:parecid|igua)\w+|^(?:eu )?tenho muit[ao]s? (?:roupas?|pecas?|mercadorias?)(?: (?:aqui|na loja|em casa|parad[ao]s?|para cadastrar))*[ .!]*$)/, "roupa-dobrada"],
+  [/\bso (?:tenho|tem|veio|vem) (?:um|uma|1)\b/, "peca-unica"],
+  [/\bconjuntos?\b.*\b(?:junt|separad)\w+\b/, "conjunto"],
+  [/\b(?:so|somente|apenas) (?:as )?(?:novidades|pecas novas)\b|\b(?:roupas?|pecas?) novas?\b.*\b(?:destaque|primeir[oa]|no topo|no comeco|na frente)\b/, "so-novidades"],
+];
+const find = (list: readonly [RegExp, string][], t: string) => list.find(([say]) => say.test(t))?.[1];
+const fashionAsk = (t: string, place: Place) => (place.fashion ? find(FASHION_ASK, t) : undefined);
+const plainAsk = (t: string, place: Place) => find(PLAIN_ASK, t) ?? fashionAsk(t, place);
 
 export type Match = { topic: GuideTopic; score: number; /** as palavras da pergunta que ele usou */ used: ReadonlySet<string> };
 /** Os assuntos que combinam, do melhor para o pior. 1 = uma palavra certa; "taxa de entrega" vale 2 */
@@ -68,7 +83,7 @@ export function rankTopics(text: string, place: Place): Match[] {
   const known = new Set(topics.flatMap((t) => phrasesOf(t).flat()));
   // palavra que já é de algum assunto não é erro de digitação de outra ("cartaz" e "cartão")
   const said = new Set(roots(text.slice(0, 1200)).flatMap((w) => (known.has(w) ? [w] : [...known].filter((k) => near(w, k)))));
-  const named = plainAsk(plain(text));
+  const named = plainAsk(plain(text), place);
   return topics
     .flatMap((topic): Match[] => {
       if (topic.id === named) return [{ topic, score: 4, used: said }];
@@ -93,7 +108,7 @@ function cover(text: string, topic: GuideTopic): number {
 const TALK = new Set("ajuda duvida mostrar montar criar cliente pessoa vender vendo produto coisa hoje pedir usar funciona colocar mudar trocar comecar inicio saber sei uso mexer mexo real reais".split(" ").map(root));
 
 /** O assunto que a frase inteira já diz, quando ela é uma dessas */
-export const namedTopic = (text: string, place: Place): GuideTopic | undefined => topicsFor(place).find((x) => x.id === plainAsk(plain(unshort(text.normalize("NFC")))));
+export const namedTopic = (text: string, place: Place): GuideTopic | undefined => topicsFor(place).find((x) => x.id === plainAsk(plain(unshort(text.normalize("NFC"))), place));
 /** ids dos assuntos da pergunta, o melhor primeiro */
 export const doubtTopics = (text: string, place: Place): string[] => rankTopics(text, place).map((m) => m.topic.id);
 
@@ -150,7 +165,7 @@ export function readDoubt(story: string, place: Place): Doubt | null {
     else if ((HUMAN.test(t) || CLOSING.test(t) || (UNKNOWN.test(t) && !/r\$|\d/.test(t))) && !SELLS.test(t)) {
       asked.push(s);
       trouble = true;
-    } else if ((plainAsk(t) && !SELLS.test(t)) || (AFTER_HOURS.test(t) && !TELLS.test(t.replace(/\btem\b/g, "")))) asked.push(s);
+    } else if ((plainAsk(t, place) && !SELLS.test(t)) || (fashionAsk(t, place) && /\bcomo\b/.test(t)) || (AFTER_HOURS.test(t) && !TELLS.test(t.replace(/\btem\b/g, "")))) asked.push(s);
     else if (at >= 0 && middle >= 0 && !SELLS.test(t.slice(0, at))) asked.push(s);
     else if (TROUBLE.test(t) && top) {
       // "faço móveis e não consigo dar preço": o que vem antes é história

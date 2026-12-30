@@ -35,6 +35,9 @@ export function parseBuild(raw: unknown): Build | null {
 export const soldByAmount = (p: { measure?: unknown; options?: unknown }) =>
   p.measure != null || (Array.isArray(p.options) && p.options.some((g) => g?.role === "pack"));
 
+/** Peça de roupa com tamanho ou cor: a quantidade é de cada um, e uma escolha é uma peça */
+export const hasAxis = (options: unknown): boolean => Array.isArray(options) && options.some((g) => g?.axis);
+
 /** O que a regra lê do produto (campos como vêm do banco) */
 export type BuildItem = {
   name: string;
@@ -50,7 +53,7 @@ export type BuildItem = {
 /** Dá para montar cada um neste item? Precisa ter o que escolher: um grupo de opções ou sabores escritos na descrição */
 export function buildFits(p: BuildItem, kind: StoreKind): boolean {
   if (kind === "service" || p.course != null || p.requiresPrescription || soldByAmount(p) || cleanPriceType(p.priceType) === "QUOTE") return false;
-  if (Array.isArray(p.comboItems) && p.comboItems.length) return false;
+  if ((Array.isArray(p.comboItems) && p.comboItems.length) || hasAxis(p.options)) return false;
   const options = parseOptionGroups(p.options);
   return options.length > 0 || choiceAsks({ name: p.name, description: p.description, options }, kind).some((a) => a.choices.length > 0);
 }
@@ -68,7 +71,7 @@ export const eachUnit = (groups: readonly OptionGroup[], units: number): OptionG
 /** O mesmo, direto do produto: para as listas, que não montam a venda. Item comum: os grupos como vieram */
 export function pricedOptions(p: { build?: unknown; options?: unknown; measure?: unknown; priceType?: string | null; comboItems?: unknown }, groups: OptionGroup[]): OptionGroup[] {
   const b = parseBuild(p.build);
-  const off = !b || soldByAmount(p) || cleanPriceType(p.priceType) === "QUOTE" || (Array.isArray(p.comboItems) && p.comboItems.length > 0);
+  const off = !b || soldByAmount(p) || cleanPriceType(p.priceType) === "QUOTE" || (Array.isArray(p.comboItems) && p.comboItems.length > 0) || hasAxis(p.options);
   return off ? groups : eachUnit(groups, b.units);
 }
 

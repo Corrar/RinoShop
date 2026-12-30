@@ -3,7 +3,7 @@
 import { CART_OPEN_PARAM } from "@/lib/cart-reminder-rules";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { toast as toastAll } from "@/components/ui/toast";
+import { dismissErrors, toast as toastAll } from "@/components/ui/toast";
 import { cartLanded } from "./fly-to-cart";
 import {
   addLine,
@@ -147,7 +147,9 @@ type Ctx = {
   /** fechou a pergunta sem responder (Voltar, Esc, fundo): o produto continua aberto, com o que foi escolhido */
   closeConflict: () => void;
   productId: string | null;
-  openProduct: (id: string) => void;
+  /** `picked`: escolhas já marcadas (o tamanho do filtro na loja de roupa) */
+  openProduct: (id: string, picked?: readonly string[]) => void;
+  openWith?: readonly string[];
   closeProduct: () => void;
   cartOpen: boolean;
   openCart: () => void;
@@ -380,6 +382,7 @@ export function StorePageProvider({
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const [productId, setProductId] = useState<string | null>(null);
   const [editKey, setEditKey] = useState<string | null>(null);
+  const [openWith, setOpenWith] = useState<readonly string[]>([]);
 
   const doAdd = useCallback(
     (productId: string, qty: number, note = "", options: string[] = [], answers?: Record<string, string>, quiet = false, amount?: number) => {
@@ -529,7 +532,8 @@ export function StorePageProvider({
       }),
     [write, productsById],
   );
-  const openProduct = useCallback((id: string) => {
+  const openProduct = useCallback((id: string, picked: readonly string[] = []) => {
+    setOpenWith(picked);
     setEditKey(null);
     setProductId(id);
   }, []);
@@ -546,6 +550,8 @@ export function StorePageProvider({
     (key: string, item: LineInput) => {
       write((c) => ({ ...c, lines: replaceLine(c.lines, key, { ...item, steps: unitNames(productsById.get(item.productId)?.options ?? []).length }) }));
       dropDraft(store.id, item.productId, key);
+      // "o tamanho M acabou" já foi resolvido
+      dismissErrors();
       toast("Item atualizado");
     },
     [write, toast, productsById, store.id],
@@ -634,6 +640,7 @@ export function StorePageProvider({
     closeConflict,
     productId,
     openProduct,
+    openWith,
     closeProduct: () => setProductId(null),
     cartOpen,
     openCart: () => setCartOpen(true),

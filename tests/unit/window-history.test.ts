@@ -119,10 +119,16 @@ describe("uma janela", () => {
     expect(sent).not.toHaveBeenCalled();
     b.settle();
     expect(sent).toHaveBeenCalledTimes(1);
+    // o toque fecha a janela e já pede a ida: no React a janela só some depois do toque
+    const late = open(b);
+    afterWindows(sent, b.win);
+    late.release();
+    b.settle();
+    expect(sent).toHaveBeenCalledTimes(2);
     // sem janela nenhuma, segue na hora
     afterWindows(sent, b.win);
     b.settle();
-    expect(sent).toHaveBeenCalledTimes(2);
+    expect(sent).toHaveBeenCalledTimes(3);
   });
 
   it("link tocado dentro dela: não volta (cancelaria a ida) e a página nova fica no lugar da janela", () => {

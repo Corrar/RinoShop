@@ -134,13 +134,14 @@ const CHOICE_REASON = (f: NonNullable<Finding["flavors"]>) => {
 /** Sinais fracos, que sozinhos não provam nada: vale uma segunda opinião */
 const ODD = /\b(sabores?|tamanhos?|cores|modelos|variad[oa]s|diversos|sortid[oa]s|kg|quilo|cento|duzia|hora|diaria|m2|metro)\b/;
 /** tamanho da embalagem, tempo de entrega, duração: falam do item, não de como ele é cobrado */
-const NOT_ODD = /\d[\d.,]* ?(kg|quilos?|litros?|horas?|h|diarias?|m2|metros?)\b|\b(na hora|hora marcada|horas? extras?|(tamanho|modelo) (unico|da foto|unica)|cores (iguais|parecidas|da estacao)|metro extra)\b/g;
+const NOT_ODD = /\d[\d.,]* ?(kg|quilos?|litros?|horas?|h|diarias?|m2|metros?)\b|\b(na hora|hora marcada|horas? extras?|(tamanho|modelo) (unico|da foto|unica)|tamanho (pp|p|m|g|gg|xg|\d{2})\b(?! ?([,/-]|e|a|ao|ou)? ?(pp|p|m|g|gg|xg|\d+)\b)|cores (iguais|parecidas|da estacao)|metro extra)\b/g;
 
 export function checkRules(d: ItemDraft): RuleCheck {
   const text = itemText(d);
   const wrong = (f: Omit<Finding, "confidence">): RuleCheck => ({ verdict: verdictOf(d, { ...f, confidence: "high" }), doubtful: false });
   const fine = (doubtful = false): RuleCheck => ({ verdict: OK, doubtful });
-  if (d.name.length < 2) return fine();
+  // trocar o jeito de cobrar de uma peça com grade apagaria a quantidade de cada tamanho
+  if (d.name.length < 2 || d.sized) return fine();
   const hint = suggestMode(d.name, d.trade);
   const goods = isGoods(d.trade);
   const flavors = missingChoice(d, text) ?? undefined;

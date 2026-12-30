@@ -35,6 +35,8 @@ export function Window({ title, note, onClose, busy = false, tall = false, foote
         tabIndex={-1}
         className={cn(
           "relative flex max-h-[min(90dvh,100%)] overflow-hidden w-full max-w-[520px] flex-col rounded-t-[28px] bg-bg outline-none transition-[translate,opacity] duration-300 ease-soft motion-reduce:transition-none starting:translate-y-10 starting:opacity-0 sm:rounded-[28px]",
+          // no escuro a janela quase some no fundo
+          "[[data-theme=dark]_&]:border [[data-theme=dark]_&]:border-line-2 max-sm:[[data-theme=dark]_&]:border-b-0",
           tall && "h-[90dvh] sm:h-[720px]",
         )}
       >

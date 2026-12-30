@@ -6,6 +6,10 @@ import { productsOutsidePlan } from "./billing";
 import { currentCity, listingStoreWhere } from "./city";
 import { brokenCombos } from "./combo-server";
 import { flavorTerms, listPrice, packTerms, type PriceExtra } from "./list-price";
+import { sold } from "./fashion-list";
+import { variantTerms } from "./fashion-view";
+import { isFashion } from "./variants";
+import { loadVariants } from "./variants-server";
 import { DEFAULT_CITY, type ServedCity } from "./served-cities";
 import { normalize, splitTags } from "./utils";
 import { onPublicCacheClear } from "./public-cache";
@@ -144,7 +148,7 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
         offersServices: true,
         products: {
           where: { available: true },
-          select: { id: true, name: true, section: true, tags: true, description: true, price: true, promoPrice: true, priceType: true, options: true, measure: true, build: true, course: true, requiresPrescription: true, comboItems: true, imageUrl: true },
+          select: { id: true, name: true, section: true, tags: true, description: true, price: true, promoPrice: true, priceType: true, options: true, measure: true, build: true, course: true, requiresPrescription: true, comboItems: true, imageUrl: true, stock: true },
           orderBy: { sortOrder: "asc" },
           // teto por loja: o índice fica pequeno mesmo com catálogo enorme (mercado, farmácia)
           take: MAX_INDEXED_PRODUCTS,
@@ -197,9 +201,11 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
   ]);
 
   // combo com item em falta não aparece como item (igual a um produto esgotado)
-  const [broken, outside] = await Promise.all([
+  const clothes = new Set(rows.filter(isFashion).map((s) => s.id));
+  const [broken, outside, variants] = await Promise.all([
     brokenCombos(rows.flatMap((s) => s.products.map((p) => ({ id: p.id, options: p.options, comboItems: p.comboItems, store: s })))),
     productsOutsidePlan(rows.map((s) => s.id)),
+    loadVariants(rows.flatMap((s) => (clothes.has(s.id) ? s.products.map((p) => p.id) : []))),
   ]);
 
   const words = new Map<string, number>();
@@ -210,7 +216,9 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
   const stores: StoreDoc[] = rows.map((full) => {
     // separa os campos de card (StoreCardRow) dos campos usados só na indexação
     const { products: allProducts, vehicles: rawVehicles, coupons: rawCoupons, description, tags: rawTags, categoryId, extraCategoryId, categoryOther, ...cardRow } = full;
-    const rawProducts = allProducts.filter((p) => !broken.has(p.id) && !outside.has(p.id));
+    // roupa: a peça vendida some, e o tamanho e a cor que têm unidade acham a peça ("vestido azul")
+    const fashion = clothes.has(full.id);
+    const rawProducts = allProducts.filter((p) => !broken.has(p.id) && !outside.has(p.id) && !(fashion && sold({ ...p, available: true })));
     const extraCategory = full.extraCategory;
     const r = { ...full, products: rawProducts, coupons: rawCoupons, description, tags: rawTags };
     const tags = splitTags(r.tags);
@@ -228,6 +236,7 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
         mkField("productMeta", p.section, 4),
         mkField("desc", p.description, 1.2),
         ...(packs.length ? [mkField("productMeta", packs, 4)] : []),
+        ...(fashion ? [mkField("tags", variantTerms({ ...p, available: true, variants: variants.get(p.id) }))] : []),
       ];
       packs.forEach((t) => soldBy.add(t));
       addVocab(fields);

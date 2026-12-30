@@ -16,7 +16,7 @@ export type GuideTopic = {
   href: string;
   label: string;
   /** só serve para este tipo de loja */
-  needs?: "service" | "vehicles" | "food";
+  needs?: "service" | "vehicles" | "food" | "fashion";
 };
 
 export const GUIDE_TOPICS: readonly GuideTopic[] = [
@@ -32,7 +32,7 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
   {
     id: "mudar-item",
     question: "Como mudo o preço ou o nome de um item?",
-    words: ["mudar preco", "mudo preco", "alterar preco", "trocar preco", "aumentar preco", "atualizar preco", "preco errado", "editar", "edito", "alterar produto", "alterar item", "mudar nome", "corrigir", "corrigir preco", "editar produto", "editar produto cadastrei", "mudar valor", "aumentar valor", "trocar valor"],
+    words: ["mudar preco", "mudo preco", "alterar preco", "trocar preco", "aumentar preco", "atualizar preco", "preco errado", "editar", "edito", "alterar produto", "alterar item", "mudar nome", "corrigir", "corrigir preco", "editar produto", "editar produto cadastrei", "mudar peca", "alterar peca", "preco peca", "mudar valor", "aumentar valor", "trocar valor"],
     answer: "Vá em Produtos e toque no item. Mude o que precisar e toque em “Salvar”. A mudança vale para os próximos pedidos. Quem já pediu continua com o preço do dia do pedido.",
     href: "/painel/produtos",
     label: "Abrir Produtos",
@@ -40,7 +40,7 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
   {
     id: "apagar-item",
     question: "Como apago um item ou desfaço uma mudança?",
-    words: ["apagar produto", "apago produto", "apaguei produto", "apagar item", "apaguei item", "excluir", "excluo", "excluir produto", "excluir item", "excluo produto", "remover produto", "tirar produto", "deletar", "deletar produto", "desfazer", "desfaco", "desfazer mudanca", "voltar atras", "sem querer", "recuperar produto"],
+    words: ["apagar produto", "apago produto", "apaguei produto", "apagar item", "apaguei item", "excluir", "excluo", "excluir produto", "excluir item", "excluo produto", "apagar peca", "excluir peca", "tirar peca", "remover produto", "tirar produto", "deletar", "deletar produto", "desfazer", "desfaco", "desfazer mudanca", "voltar atras", "sem querer", "recuperar produto"],
     answer: "Abra o item em Produtos e toque em “Excluir”. Isso não dá para desfazer. Se for só por um tempo, deixe como “Esgotado” e o item continua guardado. O botão “Desfazer” aparece logo depois de ler um cardápio e de arrumar itens em Conferir itens.",
     href: "/painel/produtos",
     label: "Abrir Produtos",
@@ -198,6 +198,79 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
     answer: "1. Abra o combo em Produtos, ou crie um com “Preço fixo” e o preço do conjunto.\n2. Em “Opções e adicionais”, coloque o que o cliente escolhe em um só.\n3. Ligue “Vem mais de um?” e diga em “Quantos vêm”. O cliente monta o primeiro, depois o segundo, e o pedido chega separado.",
     href: "/painel/produtos",
     label: "Abrir Produtos",
+  },
+  /* ------------------------------ roupas e calçados ------------------------------ */
+  {
+    id: "roupa-rapido",
+    question: "Como cadastro roupa rápido?",
+    words: ["cadastro roupa", "cadastrar roupa", "roupa rapido", "roupa nova", "mercadoria nova", "chegou mercadoria", "chegou roupa", "cadastrar peca", "varias pecas", "varias fotos", "colocar varias fotos", "muitas fotos", "novas pecas"],
+    answer: "Toque em “Novas peças” e escolha várias fotos de uma vez: cada foto vira uma peça. Em “Igual para todas”, diga a seção, o preço e os tamanhos uma vez só. Depois confira o nome e a quantidade de cada peça e publique.",
+    href: "/painel/produtos/pecas",
+    label: "Cadastrar novas peças",
+    needs: "fashion",
+  },
+  {
+    id: "roupa-dobrada",
+    question: "Tenho muita roupa dobrada. Preciso cadastrar tudo?",
+    words: ["roupa dobrada", "peca dobrada", "muita roupa", "muita peca", "peca parecida", "pecas iguais", "roupa prateleira", "foto de todas", "cadastrar todas"],
+    answer: "Não precisa. Novidade: uma foto para cada peça, porque é o que mais chama. Roupa dobrada, como camiseta e jeans: um cadastro por modelo, com a quantidade de cada tamanho. O resto pode ficar sem cadastro: em Minha loja, ligue “Produtos sob consulta” e o cliente pergunta pela peça que procura.",
+    href: "/painel/produtos/pecas",
+    label: "Cadastrar novas peças",
+    needs: "fashion",
+  },
+  {
+    id: "vendi-na-loja",
+    question: "Vendi na loja. Como tiro do app?",
+    words: ["vendi loja", "vendi balcao", "vendi peca", "vendi roupa", "venda balcao", "dar baixa", "dou baixa", "baixa peca", "tirar app", "tiro app", "tirar estoque"],
+    answer: "Em Produtos, toque em “Vendi” na peça e escolha o tamanho que saiu. O app tira uma unidade na hora. Se errar, toque em “Desfazer”. Quem é da equipe também pode fazer isso. O que vende pelo app sai sozinho.",
+    href: "/painel/produtos",
+    label: "Abrir Produtos",
+    needs: "fashion",
+  },
+  {
+    id: "acabou-tamanho",
+    question: "Acabou um tamanho. O que eu faço?",
+    words: ["acabou", "acabou tamanho", "acabou peca", "acabou roupa", "esgotado", "esgotou", "em falta", "faltou tamanho", "nao tenho mais", "sem estoque", "tirar de venda", "parar de vender", "repor", "chegou tamanho"],
+    answer: "Se vendeu na loja, toque em “Vendi” na peça e escolha o tamanho. Se vendeu pelo app, ele já saiu sozinho. O tamanho que acabou aparece riscado e o cliente não consegue pedir. Quando acaba tudo, a peça sai da loja. Chegou mais? Toque em “Repor”.",
+    href: "/painel/produtos",
+    label: "Abrir Produtos",
+    needs: "fashion",
+  },
+  {
+    id: "peca-unica",
+    question: "Como cadastro uma peça única?",
+    words: ["peca unica", "cadastrar peca unica", "unidade unica", "so tenho uma", "uma de cada", "roupa unica"],
+    answer: "Cadastre com o tamanho dela e quantidade 1. O cliente vê que é a última unidade e, quando alguém pede, ela sai da loja sozinha. Se vender no balcão, toque em “Vendi” na mesma hora, para ninguém pedir uma peça que já foi.",
+    href: "/painel/produtos/pecas",
+    label: "Cadastrar novas peças",
+    needs: "fashion",
+  },
+  {
+    id: "conjunto",
+    question: "Como cadastro um conjunto?",
+    words: ["conjunto", "cadastrar conjunto", "roupa conjunto", "duas pecas juntas", "blusa com calca"],
+    answer: "Cadastre o conjunto como uma peça só, com uma foto, um preço e a quantidade de cada tamanho. Se também vende separado, cadastre cada parte como outra peça. Ao vender uma parte no balcão, lembre de baixar também o conjunto. Peça com quantidade por tamanho não entra em combo.",
+    href: "/painel/produtos/pecas",
+    label: "Cadastrar novas peças",
+    needs: "fashion",
+  },
+  {
+    id: "tamanho-e-cor",
+    question: "Como coloco tamanho e cor?",
+    words: ["tamanho", "tamanhos", "tamanho cor", "cores", "cor da roupa", "cor da peca", "p m g", "p m e g", "tamanho roupa", "preco por tamanho", "numeracao", "grade de tamanhos", "estoque", "controlar estoque", "quantos tenho", "quantidade tamanho", "modelos"],
+    answer: "Em Produtos, toque na peça. Marque os tamanhos e as cores que você tem e escreva a quantidade de cada um. O cliente só consegue pedir o que tem, e cada pedido diminui sozinho. Se o preço muda com o tamanho, responda “Sim, muda” e escreva o valor de cada um.",
+    href: "/painel/produtos",
+    label: "Abrir Produtos",
+    needs: "fashion",
+  },
+  {
+    id: "so-novidades",
+    question: "Como mostro só as novidades?",
+    words: ["novidade", "novidades", "so novidades", "mostrar novidades", "peca nova em primeiro", "pecas novas primeiro", "ultimas pecas"],
+    answer: "As peças novas já aparecem sozinhas em Novidades, no topo da sua loja, por 14 dias. Se quiser mostrar só elas, cadastre só as novidades e ligue “Produtos sob consulta” em Minha loja. O cliente pergunta pelo resto no WhatsApp.",
+    href: "/painel/produtos",
+    label: "Abrir Produtos",
+    needs: "fashion",
   },
   /* ------------------------------ promoções ------------------------------ */
   {
@@ -486,9 +559,14 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
 const BY_ID = new Map(GUIDE_TOPICS.map((t) => [t.id, t]));
 export const topicById = (id: string): GuideTopic | undefined => BY_ID.get(id);
 
+/** Que loja é: decide os assuntos que servem */
+export type TopicPlace = { service: boolean; vehicles: boolean; food: boolean; /** roupas e calçados, com quantidade por tamanho */ fashion?: boolean };
+/** Na loja de roupa, estes têm resposta própria: a quantidade é por tamanho, e não num número só */
+const NOT_FASHION: ReadonlySet<string> = new Set(["tamanhos", "sabores", "estoque", "esgotado"]);
+
 /** Os assuntos que servem para esta loja */
-export function topicsFor(place: { service: boolean; vehicles: boolean; food: boolean }): GuideTopic[] {
+export function topicsFor(place: TopicPlace): GuideTopic[] {
   // quem já ligou não precisa ouvir como liga; quem presta serviço tem a agenda no lugar do pedido agendado
   const done: Record<string, boolean> = { "ligar-servico": place.service, "ligar-garagem": place.vehicles, "pedido-agendado": place.service };
-  return GUIDE_TOPICS.filter((t) => (!t.needs || place[t.needs]) && !done[t.id]);
+  return GUIDE_TOPICS.filter((t) => (!t.needs || place[t.needs]) && !done[t.id] && !(place.fashion && NOT_FASHION.has(t.id)));
 }

@@ -2,6 +2,7 @@
 
 import { PackageCheck, Zap } from "lucide-react";
 import { ItemArt } from "@/components/site/item-art";
+import { PieceArt } from "@/components/site/piece-art";
 import { Input, Textarea } from "@/components/ui/field";
 import { ImageInput } from "@/components/ui/image-input";
 import { LEAD_DAY_OPTIONS, LEAD_DAYS_MAX, daysText } from "@/lib/made-to-order";
@@ -13,11 +14,12 @@ import { Block, Pills, Title, TwoWay, Wrong } from "./ui";
 type Err = (key: string) => string | undefined;
 
 /** Foto pequena com o selo de câmera e o nome ao lado */
-export function PhotoName({ image, seed, emoji, name, onName, example, err, children }: { /** foto com que o campo abre */ image: string; seed: string; emoji: string; name: string; onName: (v: string) => void; example: string; err: Err; children?: React.ReactNode }) {
+export function PhotoName({ image, seed, emoji, name, onName, example, err, children, menu = false }: { /** peça de roupa: "Remover" fica dentro da câmera e a foto vazia é um desenho de linha */ menu?: boolean; /** foto com que o campo abre */ image: string; seed: string; emoji: string; name: string; onName: (v: string) => void; example: string; err: Err; children?: React.ReactNode }) {
+  const Art = menu ? PieceArt : ItemArt;
   return (
     <Block label="Foto e nome">
       <div className="flex items-start gap-3">
-        <ImageInput key={seed} name="imageUrl" defaultValue={image || null} aspect="product" crop label="Colocar foto" art={<ItemArt name={name || "Item"} emoji={emoji} rounded="rounded-[18px]" className="size-full" />} className="shrink-0 pb-1.5 pr-1.5" />
+        <ImageInput key={seed} name="imageUrl" defaultValue={image || null} aspect="product" crop menu={menu} label="Colocar foto" art={<Art name={name || "Item"} emoji={emoji} rounded="rounded-[18px]" className="size-full" />} className="shrink-0 pb-1.5 pr-1.5" />
         <div className="grid min-w-0 flex-1 gap-1.5">
           <Title htmlFor="name">Nome</Title>
           <Input id="name" name="name" value={name} onChange={(e) => onName(e.target.value)} placeholder={`Ex.: ${example}`} maxLength={80} aria-invalid={err("name") ? true : undefined} aria-describedby={err("name") ? "name-erro" : undefined} />

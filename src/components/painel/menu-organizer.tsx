@@ -22,7 +22,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { ArrowDownToLine, ArrowLeft, Check, ChevronDown, ChevronUp, FolderPlus, GripVertical, Loader2, Pencil, Plus, Star, Trash2, Undo2, X } from "lucide-react";
 import { ItemArt } from "@/components/site/item-art";
 import { runAction } from "@/lib/safe-action";
-import { catalogWord, type StoreKind } from "@/lib/verticals";
+import { catalogWord, itemsTitle, type StoreKind } from "@/lib/verticals";
 import { SECTION_MAX, addSection, cleanSectionName, hiddenByPlan, moveItems, removeEmptySection, renameSection, sectionChanges } from "@/lib/menu-order";
 import { DRAG_HELP, SEC, menuAnnouncements, secId } from "@/lib/menu-announce";
 import { menuFromDraft, menuToDraft } from "@/lib/menu-draft";
@@ -50,6 +50,37 @@ export type OrganizerGroup = { section: string; items: OrganizerItem[] };
 
 /** o leitor de tela dizia "sortable" na alça */
 const MOVABLE = { roleDescription: "alça de mover" };
+
+/** Em loja de roupa o painel fala em peças */
+const PRODUCTS = {
+  intro: "Sua loja mostra as seções e os produtos nesta ordem.",
+  bring: "Traga produtos de outra seção",
+  star: "Toque na estrela de um produto para ele aparecer em grade, com foto grande, no topo da loja",
+  plan: (n: number) => `Seu plano mostra ${n} produtos na loja. Os que ficarem depois deles nesta ordem não aparecem para o cliente: estão marcados com “Fora da loja”.`,
+  merge: "os produtos desta vão para lá",
+  empty: "Ela aparece na loja quando tiver produtos. Traga de outra seção ou cadastre um novo.",
+  add: "Cadastrar produto",
+  many: "produtos",
+  newSection: "Depois de criar, traga produtos de outra seção ou cadastre um novo nela.",
+  pick: "Escolha os produtos",
+  leave: "Eles saem da seção onde estão.",
+  some: (n: number) => (n === 1 ? "Trazer 1 produto" : `Trazer ${n} produtos`),
+};
+type Words = typeof PRODUCTS;
+const PIECES: Words = {
+  intro: "Sua loja mostra as seções e as peças nesta ordem.",
+  bring: "Traga peças de outra seção",
+  star: "Toque na estrela de uma peça para ela aparecer com foto grande no topo da loja",
+  plan: (n) => `Seu plano mostra ${n} peças na loja. As que ficarem depois delas nesta ordem não aparecem para o cliente: estão marcadas com “Fora da loja”.`,
+  merge: "as peças desta vão para lá",
+  empty: "Ela aparece na loja quando tiver peças. Traga de outra seção ou cadastre uma nova.",
+  add: "Cadastrar peça",
+  many: "peças",
+  newSection: "Depois de criar, traga peças de outra seção ou cadastre uma nova nela.",
+  pick: "Escolha as peças",
+  leave: "Elas saem da seção onde estão.",
+  some: (n) => (n === 1 ? "Trazer 1 peça" : `Trazer ${n} peças`),
+};
 
 const flatIds = (groups: OrganizerGroup[]) => groups.flatMap((g) => g.items.map((i) => i.id));
 const featuredOf = (groups: OrganizerGroup[]) => groups.flatMap((g) => g.items.filter((i) => i.featured && !i.rx).map((i) => i.id));
@@ -87,6 +118,7 @@ export function MenuOrganizer({
   sectionExamples: string;
 }) {
   const router = useRouter();
+  const words = kind === "fashion" ? PIECES : PRODUCTS;
   const [groups, setGroups] = useState(initial);
   const [featured, setFeatured] = useState<string[]>(() => featuredOf(initial));
   const [active, setActive] = useState<UniqueIdentifier | null>(null);
@@ -247,12 +279,12 @@ export function MenuOrganizer({
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5 pb-28 sm:gap-6">
       <header className="grid gap-4">
         <Link href="/painel/produtos" className="inline-flex w-fit items-center gap-1.5 text-[14px] font-medium text-fg-2 hover:text-ink">
-          <ArrowLeft className="size-4" /> Produtos
+          <ArrowLeft className="size-4" /> {itemsTitle(kind)}
         </Link>
         <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
           <div className="grid gap-1.5">
             <h1 className="text-[30px] font-bold leading-[1.05] tracking-[-0.03em] text-ink sm:text-[38px]">Organizar {catalogWord(kind)}</h1>
-            <p className="text-[15px] leading-snug text-fg-2">Sua loja mostra as seções e os produtos nesta ordem.</p>
+            <p className="text-[15px] leading-snug text-fg-2">{words.intro}</p>
           </div>
           <button
             type="button"
@@ -271,7 +303,7 @@ export function MenuOrganizer({
             <Pencil className="size-3.5 text-fg-3" aria-hidden /> Toque no nome para renomear
           </li>
           <li className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-card px-3 py-1.5 shadow-float">
-            <ArrowDownToLine className="size-3.5 text-fg-3" aria-hidden /> Traga produtos de outra seção
+            <ArrowDownToLine className="size-3.5 text-fg-3" aria-hidden /> {words.bring}
           </li>
         </ul>
         <p className="flex items-start gap-2.5 rounded-[18px] bg-card px-4 py-3 text-[14px] leading-snug text-fg-2 shadow-float">
@@ -280,13 +312,12 @@ export function MenuOrganizer({
             <b className="font-semibold text-ink">
               {featured.length === 0 ? "Nenhum destaque" : featured.length === 1 ? "1 destaque" : `${featured.length} destaques`}
             </b>
-            {" · "}Toque na estrela de um produto para ele aparecer em grade, com foto grande, no topo da loja (até {HIGHLIGHTS_MAX}).
+            {" · "}{words.star} (até {HIGHLIGHTS_MAX}).
           </span>
         </p>
         {visibleLimit != null && (
           <p className="rounded-[18px] bg-amber-soft px-4 py-3 text-[14px] leading-snug text-amber-deep">
-            Seu plano mostra {visibleLimit} produtos na loja. Os que ficarem depois deles nesta ordem não aparecem para o cliente:
-            estão marcados com &quot;Fora da loja&quot;.{" "}
+            {words.plan(visibleLimit)}{" "}
             {!inApp && (
               <Link href="/painel/plano" className="font-semibold underline underline-offset-2">
                 Ver planos
@@ -303,11 +334,12 @@ export function MenuOrganizer({
         <SortableContext items={groups.map((g) => secId(g.section))} strategy={verticalListSortingStrategy}>
           <ol className="grid grid-cols-[minmax(0,1fr)] gap-4" aria-label={`Seções do ${catalogWord(kind)}`}>
             {creating === "start" && (
-              <NewSectionForm names={sectionNames} examples={sectionExamples} onCreate={(name) => createSection(name, "start")} onCancel={() => setCreating(null)} />
+              <NewSectionForm words={words} names={sectionNames} examples={sectionExamples} onCreate={(name) => createSection(name, "start")} onCancel={() => setCreating(null)} />
             )}
             {groups.map((g, index) => (
               <SectionCard
                 key={g.section}
+                words={words}
                 group={g}
                 index={index}
                 total={groups.length}
@@ -327,7 +359,7 @@ export function MenuOrganizer({
               />
             ))}
             {creating === "end" ? (
-              <NewSectionForm names={sectionNames} examples={sectionExamples} onCreate={(name) => createSection(name, "end")} onCancel={() => setCreating(null)} />
+              <NewSectionForm words={words} names={sectionNames} examples={sectionExamples} onCreate={(name) => createSection(name, "end")} onCancel={() => setCreating(null)} />
             ) : (
               <li>
                 <button
@@ -358,6 +390,7 @@ export function MenuOrganizer({
 
       {picking && (
         <MovePicker
+          words={words}
           target={picking}
           groups={groups}
           onClose={() => setPicking(null)}
@@ -417,6 +450,7 @@ export function MenuOrganizer({
 }
 
 function SectionCard({
+  words,
   group,
   index,
   total,
@@ -434,6 +468,7 @@ function SectionCard({
   onPick,
   onRemove,
 }: {
+  words: Words;
   group: OrganizerGroup;
   index: number;
   total: number;
@@ -550,13 +585,13 @@ function SectionCard({
       </div>
       {editing && merges && (
         <p className="-mt-1 px-4 pb-2.5 text-[13px] text-fg-2">
-          Já existe a seção &quot;{clean}&quot;: os produtos desta vão para lá e as duas viram uma só.
+          Já existe a seção &quot;{clean}&quot;: {words.merge} e as duas viram uma só.
         </p>
       )}
       {empty ? (
         <div className="mx-3 mb-3 grid justify-items-center gap-1 rounded-[22px] border-[1.5px] border-dashed border-line-2 px-4 py-5 text-center">
           <p className="text-[15px] font-semibold text-ink">Seção vazia</p>
-          <p className="max-w-xs text-[13.5px] leading-snug text-fg-2">Ela aparece na loja quando tiver produtos. Traga de outra seção ou cadastre um novo.</p>
+          <p className="max-w-xs text-[13.5px] leading-snug text-fg-2">{words.empty}</p>
           <div className="mt-2.5 flex flex-wrap justify-center gap-2">
             {canPick && (
               <button
@@ -564,14 +599,14 @@ function SectionCard({
                 onClick={onPick}
                 className="inline-flex h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-[14px] font-semibold text-on-ink transition-opacity hover:opacity-90"
               >
-                <ArrowDownToLine className="size-4" /> Trazer produtos
+                <ArrowDownToLine className="size-4" /> Trazer {words.many}
               </button>
             )}
             <Link
               href={`/painel/produtos/novo?secao=${encodeURIComponent(group.section)}`}
               className="inline-flex h-10 items-center gap-1.5 rounded-full border-[1.5px] border-line-2 px-4 text-[14px] font-semibold text-ink transition-colors hover:border-ink"
             >
-              <Plus className="size-4" /> Cadastrar produto
+              <Plus className="size-4" /> {words.add}
             </Link>
           </div>
           <button
@@ -584,7 +619,7 @@ function SectionCard({
         </div>
       ) : (
       <SortableContext items={group.items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
-        <ul className="divide-y divide-line border-t border-line px-2 sm:px-3" aria-label={`Produtos de ${group.section}`}>
+        <ul className="divide-y divide-line border-t border-line px-2 sm:px-3" aria-label={`${words === PIECES ? "Peças" : "Produtos"} de ${group.section}`}>
           {group.items.map((item) => (
             <SortableItem
               key={item.id}
@@ -606,7 +641,7 @@ function SectionCard({
           onClick={onPick}
           className="flex w-full items-center justify-center gap-1.5 rounded-b-[28px] border-t border-line py-3 text-[14px] font-semibold text-fg-2 transition-colors hover:bg-sunken/60 hover:text-ink"
         >
-          <ArrowDownToLine className="size-4" /> Trazer produtos para cá
+          <ArrowDownToLine className="size-4" /> Trazer {words.many} para cá
         </button>
       )}
     </li>
@@ -614,7 +649,7 @@ function SectionCard({
 }
 
 /** Formulário curto de seção nova (no topo ou no fim da lista) */
-function NewSectionForm({ names, examples, onCreate, onCancel }: { names: string[]; examples: string; onCreate: (name: string) => void; onCancel: () => void }) {
+function NewSectionForm({ words, names, examples, onCreate, onCancel }: { words: Words; names: string[]; examples: string; onCreate: (name: string) => void; onCancel: () => void }) {
   const [name, setName] = useState("");
   const clean = cleanSectionName(name);
   const exists = clean != null && names.includes(clean);
@@ -654,7 +689,7 @@ function NewSectionForm({ names, examples, onCreate, onCancel }: { names: string
           </button>
         </div>
         <p id="nova-secao-dica" className={cn("text-[13px] leading-snug", exists ? "font-medium text-danger-deep" : "text-fg-2")}>
-          {exists ? `Já existe a seção "${clean}".` : "Depois de criar, traga produtos de outra seção ou cadastre um novo nela."}
+          {exists ? `Já existe a seção "${clean}".` : words.newSection}
         </p>
       </form>
     </li>
@@ -663,11 +698,13 @@ function NewSectionForm({ names, examples, onCreate, onCancel }: { names: string
 
 /** Janela para escolher produtos de outras seções e trazer para `target` */
 function MovePicker({
+  words,
   target,
   groups,
   onClose,
   onMove,
 }: {
+  words: Words;
   target: string;
   groups: OrganizerGroup[];
   onClose: () => void;
@@ -704,7 +741,7 @@ function MovePicker({
             <h2 id="trazer-titulo" className="text-[20px] font-bold leading-tight tracking-[-0.02em] text-ink">
               Trazer para &quot;{target}&quot;
             </h2>
-            <p className="mt-1 text-[14px] text-fg-2">Escolha os produtos. Eles saem da seção onde estão.</p>
+            <p className="mt-1 text-[14px] text-fg-2">{words.pick}. {words.leave}</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Fechar" className="grid size-10 shrink-0 place-items-center rounded-full bg-card text-ink shadow-float">
             <X className="size-5" />
@@ -755,7 +792,7 @@ function MovePicker({
             className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-ink px-5 text-[15px] font-semibold text-on-ink transition-opacity hover:opacity-90 disabled:opacity-30"
           >
             <ArrowDownToLine className="size-[18px]" />
-            {chosen.size === 0 ? "Escolha os produtos" : chosen.size === 1 ? "Trazer 1 produto" : `Trazer ${chosen.size} produtos`}
+            {chosen.size === 0 ? words.pick : words.some(chosen.size)}
           </button>
         </div>
       </div>

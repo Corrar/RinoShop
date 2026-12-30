@@ -13,7 +13,7 @@ import { keepsOwnPrice, listPrice } from "@/lib/list-price";
 import { priceText } from "@/lib/price-type";
 import { productPhotoEnabled } from "@/lib/product-photo/enabled";
 import { redirect } from "next/navigation";
-import { photoListWord, storeKindOf } from "@/lib/verticals";
+import { itemsTitle, photoListWord, storeKindOf } from "@/lib/verticals";
 
 export const metadata: Metadata = { title: "Cadastrar por foto" };
 
@@ -34,7 +34,7 @@ export default async function CadastrarPorFotoPage() {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <Link href="/painel/produtos" className="-my-3 inline-flex min-h-11 items-center gap-1 justify-self-start pr-3 text-[13.5px] font-medium text-fg-2 hover:text-ink">
-        <ChevronLeft className="size-4" /> Produtos
+        <ChevronLeft className="size-4" /> {itemsTitle(kind)}
       </Link>
       <PageHeader
         title={`Ler ${photoListWord(kind)}`}

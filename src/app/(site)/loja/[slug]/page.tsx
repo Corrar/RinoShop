@@ -29,6 +29,7 @@ import { acceptsQuotes } from "@/lib/quote";
 import { takesAppOrders } from "@/lib/app-orders";
 import { hoodKey, parsePayments, parseZones } from "@/lib/cart";
 import { cutText } from "@/lib/cut-text";
+import { arrangePieces } from "@/lib/fashion-view";
 import { oneLine } from "@/lib/multiline";
 import { saleView } from "@/lib/combo";
 import { onSaleAt } from "@/lib/sale-hours";
@@ -412,7 +413,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     .sort((a, b) => (orderCounts.get(b.id) ?? 0) - (orderCounts.get(a.id) ?? 0))
     .slice(0, 5)
     .map((p) => p.id);
-  const products: MenuProduct[] = menu.map((p) => {
+  const listed: MenuProduct[] = menu.map((p) => {
     const sale = views.get(p.id)!;
     // o valor está no obrigatório em que acabou tudo: fora de venda, mas não "Grátis"
     const paid = sale.short.length && !p.price && !sale.measure && !sale.options.some((g) => g.role) ? shownPrice({ ...p, options: pricedOptions(p, priceOptions(p.options)) }) : p;
@@ -431,10 +432,13 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
       section: p.section,
       available: sale.available,
       stock: sale.stock,
+      ...(p.variants.length ? { variants: p.variants } : {}),
+      ...(kind === "fashion" ? { createdAt: p.createdAt.getTime() } : {}),
       leadTimeDays: p.leadTimeDays,
       featured: p.featured && !p.requiresPrescription,
       topRank: topIds.includes(p.id) ? topIds.indexOf(p.id) + 1 : null,
-      emoji: courses[p.id] ? COURSE_EMOJI : productEmoji(p, store.category, store.serviceKind),
+      // roupa sem foto e sem desenho próprio (brinco, cinto): a sacola de compras, não um vestido
+      emoji: courses[p.id] ? COURSE_EMOJI : productEmoji(p, kind === "fashion" ? null : store.category, store.serviceKind),
       options: sale.options,
       ...(sale.gone.length ? { gone: sale.gone } : {}),
       combo: sale.parts.map(({ name, qty }) => ({ name, qty })),
@@ -449,6 +453,9 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
       ...(courses[p.id] ? { course: courses[p.id] } : {}),
     };
   });
+
+  // roupa: a mais nova primeiro em cada seção, e as vendidas no fim
+  const products = kind === "fashion" ? arrangePieces(listed) : listed;
 
   const coupons: StoreCoupon[] = allCoupons.map((c) => ({
     id: c.id,

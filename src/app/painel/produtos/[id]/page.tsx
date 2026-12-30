@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PageHeader } from "@/components/ui/misc";
+import { PieceHead } from "@/components/painel/pieces/head";
 import { ProductForm } from "@/components/painel/product-form";
 import { storeKindOf } from "@/lib/verticals";
 import { chargeTrade } from "@/lib/charge-mode";
@@ -21,6 +22,8 @@ import { panelClasses } from "@/lib/courses-server";
 import { lessonSchool } from "@/lib/queries/lesson-school";
 import { slotDay } from "@/lib/preferred-slot";
 import { storeZone } from "@/lib/store-zone";
+import { isFashion } from "@/lib/variants";
+import { loadVariants } from "@/lib/variants-server";
 import { CourseClasses } from "@/components/painel/courses/classes";
 import { saveGroup } from "../adicionais/actions";
 import { deleteProduct, saveProduct } from "../actions";
@@ -59,17 +62,23 @@ export default async function EditarProdutoPage({ params, searchParams }: PagePr
   const comboItems = parseComboItems(product.comboItems);
   const lostIds = comboItems.map((i) => i.productId).filter((x) => !comboChoices.some((c) => c.id === x));
   const comboLost = lostIds.length ? await db.product.findMany({ where: { storeId: store.id, id: { in: lostIds } }, select: { id: true, name: true } }) : [];
+  const fashion = isFashion(store);
+  const variants = fashion ? ((await loadVariants([product.id])).get(product.id) ?? []) : undefined;
   const missing = photoRound ? await db.product.count({ where: { storeId: store.id, imageUrl: null } }) : 0;
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       {sp.salvo === "curso" && <SavedToast message="Curso salvo. Agora crie as turmas." />}
       {sp.salvo === "foto" && <SavedToast message="Foto salva. Agora este:" />}
-      <PageHeader
-        eyebrow={photoRound ? `Colocando fotos · ${missing === 1 ? "falta 1" : `faltam ${missing}`}` : "Produtos"}
-        title={product.name}
-        description={photoRound ? "Toque na caixa da foto, escolha a foto e salve. O app já abre o próximo." : "Altere o que precisar e salve."}
-      />
+      {fashion && !photoRound ? (
+        <PieceHead title={product.name} />
+      ) : (
+        <PageHeader
+          eyebrow={photoRound ? `Colocando fotos · ${missing === 1 ? "falta 1" : `faltam ${missing}`}` : "Produtos"}
+          title={product.name}
+          description={photoRound ? "Toque na caixa da foto, escolha a foto e salve. O app já abre o próximo." : "Altere o que precisar e salve."}
+        />
+      )}
       {classes && <CourseClasses productId={product.id} initial={classes} today={slotDay(new Date(), 0, storeZone(store.state))} startOpen={sp.turmas === "nova"} pros={school?.pros ?? []} />}
       <ProductForm
         classCount={classes?.length ?? 0}
@@ -86,6 +95,7 @@ export default async function EditarProdutoPage({ params, searchParams }: PagePr
         serviceKind={storeServiceKind({ ...store, categorySlug: store.category.slug })}
         photoRound={photoRound}
         product={{ ...product, options: parseOptionGroups(product.options), questions: parseQuestions(product.questions), comboItems, saleHours: parseSaleHours(product.saleHours) }}
+        variants={variants}
         comboChoices={comboChoices}
         comboLost={comboLost}
         addons={addons}

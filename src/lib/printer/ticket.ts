@@ -11,6 +11,7 @@ import { isTimedSlot, orderSlotDateText } from "@/lib/preferred-slot";
 import { cleanPriceType, estimateText, itemPriceText, orderTotalText, priceEstimate, showsSubtotal } from "@/lib/price-type";
 import { isScheduled } from "@/lib/scheduled-order";
 import { answerLabel } from "@/lib/service-questions";
+import { groupToSay } from "@/lib/variant-bag";
 import { byWeight } from "@/lib/weigh-view";
 import { COPY_KINDS, type CopyKind, type PrinterConfig } from "./config";
 
@@ -130,7 +131,7 @@ type Option = Item["options"][number];
 /** O grupo da escolha, quando diz algo ("Molho"; no combo antigo, de qual unidade é). "Adicionais" sozinho e o que vem no combo só ocupam papel. */
 function groupOf(o: Option): string {
   // o nome da unidade já está em cima
-  const group = groupLabel(o.group, o.unit);
+  const group = groupToSay({ name: o.name, group: groupLabel(o.group, o.unit) });
   return isComboPart(o.id) || /^(adiciona(l|is)|extras?|acr[eé]scimos?)$/i.test(group.trim()) ? "" : group;
 }
 /** "Molho: Alho" */

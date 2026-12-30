@@ -23,14 +23,14 @@ const plural = (n: number, one: string, many: string) => `${n.toLocaleString("pt
 
 /* ------------------------------ preço fixo e "a partir de" ------------------------------ */
 
-export function FixedPrice({ form, change, err }: PartProps) {
+export function FixedPrice({ form, change, err, plain = false }: PartProps & { /** sem a explicação */ plain?: boolean }) {
   const from = form.mode === "from";
   if (form.fixed.on) return null;
   return (
     <Block label="Preço">
       <div className="flex items-center gap-2.5">
         <div className="min-w-0 flex-1">
-          <Title htmlFor="price" hint={from ? "O cliente vê “a partir de” e este valor. O final você combina com ele." : "O cliente paga este valor."}>
+          <Title htmlFor="price" hint={from ? "O cliente vê “a partir de” e este valor. O final você combina com ele." : plain ? undefined : "O cliente paga este valor."}>
             {from ? "Valor mínimo" : "Preço"}
           </Title>
         </div>

@@ -257,14 +257,17 @@ function daysIn(c: string): number[] {
 /* ------------------------------ tamanhos e quantidades ------------------------------ */
 
 const LETTERS = ["pp", "p", "m", "g", "gg", "xg"];
+const KIDS = /\b(?:infant\w+|crianca\w*|bebes?|juvenil)\b/;
 const SHOES = /\b(tenis|sapat\w+|sandalias?|chinelos?|botas?|calcados?)\b/;
-function sizesIn(t: string): string[] {
+function sizesIn(t: string, clothes: boolean): string[] {
   const out = new Set<string>();
   for (const m of t.matchAll(/\b(pp|p|m|g) (?:ao?|ate(?: o)?) (p|m|g|gg|xg)\b/g)) LETTERS.slice(LETTERS.indexOf(m[1]), LETTERS.indexOf(m[2]) + 1).forEach((x) => out.add(x));
-  for (const m of t.matchAll(/\b(\d{2}) (?:ao?|ate(?: o)?) (\d{2})\b(?! ?(?:min|anos|dias|pessoas|unid|reais|kg|cm))/g)) {
+  for (const m of t.matchAll(/\b(\d{1,2}) (?:ao?|ate(?: o)?) (\d{1,2})\b(?! ?(?:min|anos|dias|pessoas|unid|reais|kg|cm))/g)) {
     const [a, b] = [Number(m[1]), Number(m[2])];
     // roupa vai de dois em dois; calçado, de um em um
     const step = SHOES.test(t) ? 1 : 2;
+    // "infantil do 2 ao 10"; fora da loja de roupa, "bolo infantil de 10 a 15 fatias" não é tamanho
+    if (clothes && KIDS.test(t) && a >= 1 && b <= 16 && b > a) for (let n = a; n <= b; n += a % 2 === 0 && b % 2 === 0 ? 2 : 1) out.add(String(n));
     if (a >= 16 && b <= 60 && b > a && (step === 1 || (a % 2 === 0 && b % 2 === 0))) for (let n = a; n <= b; n += step) out.add(String(n));
   }
   return [...out];
@@ -294,7 +297,8 @@ function bare(answer: string, about: string): string {
   return /\b(quant[oa]s|quantidades?|unidades|cento)\b/.test(about) ? `${answer} unidades` : answer;
 }
 
-export function readSaid(talk: GuideTalk): Said {
+/** `clothes`: loja de roupa ou calçado */
+export function readSaid(talk: GuideTalk, clothes = false): Said {
   // "a fatia é 15": sem o acento, o "é" viraria o "e" que separa dois itens
   const read = (text: string, about = "") => ({ about, text: readMoney(bikes(measureRuns(sizeRuns(spelled(bare(typed(plain(unshort(text.normalize("NFC")).replace(/(?<=\s)é(?=\s)/giu, "="))), about)))))) });
   // pergunta só dá contexto: quem escreveu foi o assistente, e o que está nela não prova nada
@@ -319,7 +323,7 @@ export function readSaid(talk: GuideTalk): Said {
       out.days.push(...daysIn(c).map((value) => ({ value, clause })));
     }
   const text = all.map((s) => s.text).join("\n");
-  return { ...out, text, turns: turns.map((t) => t.text).join("\n"), units: new Set(unitsIn(text)), sizes: sizesIn(text) };
+  return { ...out, text, turns: turns.map((t) => t.text).join("\n"), units: new Set(unitsIn(text)), sizes: sizesIn(text, clothes) };
 }
 
 /* ------------------------------ de quem é o número ------------------------------ */

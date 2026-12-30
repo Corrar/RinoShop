@@ -1,4 +1,4 @@
-import { MAX_FLAVOR_CHOICES, choicePrice, parseOptionGroups, type OptionChoice, type OptionGroup } from "./cart";
+import { MAX_FLAVOR_CHOICES, choicePrice, parseOptionGroups, type OptionAxis, type OptionChoice, type OptionGroup } from "./cart";
 import { MAX_MONEY_CENTS, money } from "./format";
 import { UNIT, parseMeasure, type Measure, type MeasureUnit } from "./measure";
 import { cleanPriceType } from "./price-type";
@@ -193,7 +193,7 @@ const extras = (c: Pick<OptionChoice, "minutes">) => (c.minutes ? { minutes: c.m
 
 /** Um sabor (tamanho, tecido…) com o preço CHEIO dele */
 export type FlavorItem = { id: string; name: string; price: FormPrice; tier?: string; minutes?: number };
-export type FlavorForm = { id: string; name: string; items: FlavorItem[] };
+export type FlavorForm = { id: string; name: string; /** o preço muda pelo tamanho da roupa */ axis?: OptionAxis; items: FlavorItem[] };
 
 const flavorError = (f: FlavorForm, word: string) =>
   !f.items.length
@@ -207,6 +207,7 @@ function flavorGroup(f: FlavorForm, base: number, per: boolean): OptionGroup {
     id: f.id,
     name: f.name,
     role: "flavor",
+    ...(f.axis ? { axis: f.axis } : {}),
     min: 1,
     max: 1,
     choices: f.items.map((i) => ({ id: i.id, name: i.name, price: i.price! - base, ...extras(i), ...(per ? { per: true as const } : {}), ...(i.tier ? { tier: i.tier } : {}) })),
@@ -215,6 +216,7 @@ function flavorGroup(f: FlavorForm, base: number, per: boolean): OptionGroup {
 const readFlavor = (g: OptionGroup, base: number): FlavorForm => ({
   id: g.id,
   name: g.name,
+  ...(g.axis ? { axis: g.axis } : {}),
   items: g.choices.map((c) => ({ id: c.id, name: c.name, price: base + c.price, ...(c.tier ? { tier: c.tier } : {}), ...extras(c) })),
 });
 const cheapest = (f: FlavorForm) => Math.min(...f.items.map((i) => i.price!));

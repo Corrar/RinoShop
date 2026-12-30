@@ -614,6 +614,12 @@
     scroll-padding-bottom: calc(172px + env(safe-area-inset-bottom));
   }
 }
+/* tela de uma tarefa só (Novas peças, a peça da loja de roupa): no celular fica a barra dela, sem as abas embaixo */
+@media (width < 64rem) {
+  html:has([data-save-bar="so"]:not([hidden])) [data-abas] {
+    display: none;
+  }
+}
 @media (width >= 64rem) {
   html:has([data-save-bar]:not([hidden])) {
     scroll-padding-bottom: 104px;

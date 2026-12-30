@@ -9,6 +9,7 @@ import { ITEM_ASK_REF } from "@/lib/constants";
 import { itemAskText, itemPath } from "@/lib/item-ask";
 import { rxContactText } from "@/lib/rx";
 import { cn, whatsappLink } from "@/lib/utils";
+import { onePiece } from "@/lib/variant-bag";
 import { QtyStepper } from "./product-bits";
 import { StockAlertButton } from "./stock-alert-button";
 import type { MenuProduct } from "./types";
@@ -43,6 +44,7 @@ export function SheetBar({
   const { store, enabled, openInfo, toast } = useStorePage();
   let content: ReactNode;
   if (!p.available && p.combo.length > 0) content = <p className={NOTE}>Combo esgotado por enquanto: falta um dos itens.</p>;
+  else if (!p.available && onePiece(store.kind, p)) content = <p className={NOTE}>Vendida</p>;
   else if (!p.available) content = <StockAlertButton productId={p.id} toast={toast} />;
   else if (p.requiresPrescription)
     content = store.whatsapp ? (

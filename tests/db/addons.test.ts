@@ -447,6 +447,19 @@ describe("mudança que tira de venda ou deixa de graça pergunta antes", () => {
   });
 });
 
+describe("roupa: tamanho com quantidade", () => {
+  const size = { id: "eixo_tam", name: "Tamanho", min: 1, max: 1, axis: "size", choices: [{ id: "tam_p", name: "P", price: 0 }, { id: "tam_m", name: "M", price: 0 }] };
+  it("não vira adicional da loja nem dá lugar a um, mesmo mandando trocar", async () => {
+    const [a, b] = [await make("Vestido", [size]), await make("Saia", [size])];
+    expect((await S.addonBoard(store.id)).repeats).toEqual([]);
+    await expect(S.shareProductGroup(store.id, a, "eixo_tam")).rejects.toThrow();
+    const { group } = await S.createAddonGroup(store.id, { name: "Tamanho", min: 1, max: 1, choices: [{ name: "P", price: 0 }] }, []);
+    const r = await S.setAddonItems(store.id, group.id, [a, b], [], { swap: [a, b] });
+    expect(r.own.sort()).toEqual(["Saia", "Vestido"]);
+    for (const id of [a, b]) expect(await optionsOf(id)).toEqual([expect.objectContaining({ id: "eixo_tam", axis: "size" })]);
+  });
+});
+
 describe("desfazer", () => {
   it("tirar dos itens volta ao mesmo lugar, com os ids antigos", async () => {
     const a = await make("A", [own("m"), own("k", 300)]);

@@ -33,6 +33,7 @@ import { SITE } from "./order-board-text";
 import { ReachSign, TellButton, readyHref } from "./order-tell";
 import { PAY, ago, hhmm, payChangedText, pixBadge } from "./order-format";
 import { DELETE_ORDER_TEXT } from "@/lib/order-delete";
+import { groupToSay } from "@/lib/variant-bag";
 import { PrintOrderButton } from "./printer/print-order-button";
 
 /* Diálogo do pedido no painel: itens, cliente, entrega, pagamento e ações */
@@ -698,7 +699,7 @@ export function Box({ title, icon, children }: { title: string; icon: ReactNode;
 
 /** Uma ou mais escolhas do mesmo grupo: "Complementos: Granola, Paçoca (+R$ 2,00)" */
 function Choices({ of, measure }: { of: ChosenOption[]; measure: BoardOrder["items"][number]["measure"] }) {
-  const group = of[0].group && groupLabel(of[0].group, of[0].unit);
+  const group = of[0].group && groupToSay({ name: of[0].name, group: groupLabel(of[0].group, of[0].unit) });
   return (
     <span className="block text-[12.5px] text-fg-2">
       {group ? `${group}: ` : ""}

@@ -85,10 +85,11 @@ const SWEETS: CatalogExamples = {
 const CLOTHES: CatalogExamples = {
   ...NEUTRAL,
   name: "Camiseta básica de algodão",
-  description: "Tecido, medidas, cores…",
+  description: "Tecido, medidas, como veste…",
   options: "Tamanho, cor, estampa, embrulho para presente.",
   presets: [{ label: "Tamanho", min: 1, max: 1, choices: ["P", "M", "G", "GG"] }, COLOR],
-  combo: "camiseta, bermuda e boné",
+  // peça com tamanho não entra em combo
+  combo: "cinto, carteira e boné",
   sections: "Camisetas, Calças, Vestidos",
   tags: "algodão, infantil, verão",
   sheet: [
@@ -107,7 +108,7 @@ const BY_CATEGORY = new Map<string, CatalogExamples>([
       description: "Material, numeração, cores…",
       options: "Número, cor, embrulho para presente.",
       presets: [{ label: "Tamanho", min: 1, max: 1, choices: ["34", "35", "36", "37", "38", "39", "40", "41", "42"] }, COLOR],
-      combo: "tênis e três pares de meia",
+      combo: "meias, cadarço e graxa",
       sections: "Tênis, Sandálias, Chinelos",
       tags: "couro, infantil, esportivo",
       sheet: [

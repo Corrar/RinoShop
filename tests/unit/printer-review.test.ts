@@ -57,6 +57,12 @@ describe("o que está escrito", () => {
     const o = order({ items: [item({ name: "Suco", section: "Bebidas" }), item({ name: "Lanche", section: "Destaques" }), item({ name: "Água", section: "Bebidas" })] });
     for (const k of ["full", "kitchen"] as const) expect(say(o, k)).toMatch(/1x Suco\|.*\n<rule>\n1x Lanche\|.*\n<gap>\n\* Bebidas \*\n1x Água/);
   });
+  it("roupa: a comanda diz o tamanho uma vez só", () => {
+    const o = order({ items: [item({ options: [{ id: "m", group: "Tamanho", name: "Tamanho M", price: 0 }, { id: "z", group: "Cor", name: "Azul", price: 0 }] })] });
+    const rows = orderTickets(o, DEFAULT_CONFIG, store, "full")[0].rows.flatMap((r) => (r.k === "text" ? [nb(r.t)] : []));
+    expect(rows).toContain("Tamanho M");
+    expect(rows).toContain("Cor: Azul");
+  });
   it("cozinha e etiqueta por item: sabor, adicional e resposta em negrito, e maiores que o texto comum na cozinha", () => {
     const o = order({ items: [item({ options: [{ id: "s", group: "Sabores", name: "Calabresa", price: 0 }, { id: "a", group: "Adicionais", name: "Bacon", price: 300 }], answers: [{ q: "Ponto", a: "Ao ponto" }] })] });
     for (const k of ["kitchen", "item"] as const) {

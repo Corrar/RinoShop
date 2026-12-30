@@ -43,6 +43,13 @@ export function dismissOthers(id: string) {
   emit();
 }
 
+export const dropErrors = (list: Toast[]) => list.filter((t) => t.tone !== "error");
+/** A pessoa já resolveu o que o aviso vermelho pedia */
+export function dismissErrors() {
+  if (items.length === (items = dropErrors(items)).length) return;
+  emit();
+}
+
 /** Mostra um aviso flutuante. Mensagens iguais não se empilham. Com link ou botão, fica mais tempo na tela. */
 export function toast(message: string, tone: Tone = "info", link?: ToastLink | ToastAction) {
   if (typeof window === "undefined") return;

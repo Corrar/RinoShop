@@ -45,6 +45,8 @@ export type ItemDraft = {
   groups: { name: string; max: number; choices: string[] }[];
   /** perguntas ao cliente, só o texto */
   questions: string[];
+  /** roupa com tamanho ou cor marcados (lib/variants.ts): a grade já diz tudo, e o conferente não opina */
+  sized?: boolean;
   /** vem mais de um e o cliente monta cada um (lib/build.ts); ausente = item comum */
   build?: Build;
   /** ainda é comum, mas dá para montar cada um. `guess`: o que o nome diz; `units`: as quantidades que a loja não separou em grupos */
@@ -161,6 +163,7 @@ export function draftOf(p: ItemRow, trade: ChargeTrade): ItemDraft {
     flavors: flavor ? { title: flavor.name, names: flavor.choices.map((c) => c.name) } : null,
     groups: options.filter((g) => !g.role).map((g) => ({ name: g.name, max: g.max, choices: g.choices.map((c) => c.name) })),
     questions: parseQuestions(p.questions).map((q) => q.label),
+    ...(options.some((g) => g.axis) ? { sized: true } : {}),
     ...(least ? { least } : {}),
     ...buildPart(p, trade),
   };

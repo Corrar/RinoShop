@@ -205,3 +205,35 @@ describe("a lista", () => {
     }
   });
 });
+
+describe("loja de roupa", () => {
+  const shop = { category: { slug: "moda" } };
+  const long = new Date("2026-11-01");
+  const sold = (n: number, updatedAt = long) => many(n, { available: false, updatedAt }).map((i, k) => ({ ...i, name: `Vendida ${k}` }));
+
+  it("peça com tamanho e sem quantidade: um aviso só, com o caminho certo", () => {
+    expect(find("sem-quantidade", shop, { items: [...many(3), item({ name: "Vestido azul", uncounted: "p9" })] })).toMatchObject({
+      weight: "hurts", title: "1 peça com tamanho e sem quantidade", href: "/painel/produtos/p9",
+    });
+    const all = run(shop, { items: many(9, { uncounted: "p" }) });
+    expect(all.map((f) => f.id)).toEqual(["sem-quantidade"]);
+    expect(all[0]).toMatchObject({ title: "9 peças com tamanho e sem quantidade", href: "/painel/produtos?filtro=semquantidade" });
+    expect(ids(shop)).toEqual([]);
+  });
+
+  it("vendida é o normal: só fala quando junta muita há mais de 30 dias", () => {
+    expect(ids(shop, { items: [...many(3), ...sold(9)] })).toEqual([]);
+    expect(ids(shop, { items: [...many(3), ...sold(40, NOW)] })).toEqual([]);
+    const all = run(shop, { items: [...many(3), ...sold(12)] });
+    expect(all.map((f) => f.id)).toEqual(["vendidas"]);
+    expect(all[0]).toMatchObject({ weight: "better", title: "12 peças vendidas há mais de 30 dias" });
+    // tudo vendido: vale só o aviso de que não há nada à venda
+    expect(ids(shop, { items: sold(12) })).toEqual(["nada-a-venda"]);
+    expect(find("nada-a-venda", shop, { items: sold(12) })).toMatchObject({ title: "Nenhuma peça à venda", why: "A peça vendida sai da página: o cliente abre a loja vazia." });
+  });
+
+  it("os outros ramos seguem com o aviso de esgotados", () => {
+    expect(ids({}, { items: [...many(3), ...sold(12)] })).toEqual(["esgotados"]);
+    expect(ids({}, { items: many(3, { uncounted: "p" }) })).toEqual([]);
+  });
+});
