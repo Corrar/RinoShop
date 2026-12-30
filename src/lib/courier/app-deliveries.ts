@@ -5,6 +5,7 @@ import { DEFAULT_CITY, SERVED_CITIES, servedCityByName, servedCityBySlug } from 
 import { courierDeliveries, type Delivery, type DoneDelivery } from "@/lib/staff";
 import { storeZone, type StoreZone } from "@/lib/store-zone";
 import { riderOf, type Rider } from "./app-access";
+import { riderBikeAlert } from "./bike";
 import { breakText } from "./break-text";
 import { earningsView } from "./earnings";
 import { cashInHand } from "./rides";
@@ -30,6 +31,8 @@ export type RiderBoard = {
   available: boolean | null;
   /** "em pausa até 14:30"; null = não está em pausa */
   pause: string | null;
+  /** "Troca de óleo: faltam 80 km"; null = nenhum lembrete da moto perto */
+  bike: string | null;
 };
 
 const pointOf = (s: { latitude: number | null; longitude: number | null } | null | undefined): Point | null => (s?.latitude == null || s.longitude == null ? null : { lat: s.latitude, lng: s.longitude });
@@ -56,7 +59,7 @@ export async function riderDeliveries(userId: string, now: Date): Promise<{ stor
 /** A tela inteira: as entregas, o que fica por cima do mapa e, para quem é da rede, o dia de hoje. `rider`: se a página já leu */
 export async function riderBoard(userId: string, now: Date, rider?: Pick<Rider, "jobs" | "profile">): Promise<RiderBoard> {
   const { jobs, profile } = rider ?? (await riderOf(userId, now));
-  const [stores, today, money, cashCents, rest] = await Promise.all([listOf(jobs), profile ? courierToday(profile.id, now) : [], earningsView(userId, "dia", null, now), cashInHand(userId), db.riderBreak.findUnique({ where: { userId } })]);
+  const [stores, today, money, cashCents, rest, bike] = await Promise.all([listOf(jobs), profile ? courierToday(profile.id, now) : [], earningsView(userId, "dia", null, now), cashInHand(userId), db.riderBreak.findUnique({ where: { userId } }), riderBikeAlert(userId, now)]);
   const places = today.length ? await db.courierDay.findMany({ where: { id: { in: today.map((d) => d.id) } }, select: { id: true, deal: { select: { store: { select: { latitude: true, longitude: true } } } } } }) : [];
   const days = today.map((d) => ({ ...d, ...placeOf(d.city), point: pointOf(places.find((p) => p.id === d.id)?.deal.store) }));
   const home = stores[0]?.store ?? (days[0] && { city: days[0].city, state: days[0].uf });
@@ -65,6 +68,7 @@ export async function riderBoard(userId: string, now: Date, rider?: Pick<Rider, 
     stores, days, now: now.toISOString(), center: city.center, earnedCents: money.receivedCents + money.incomeCents, cashCents,
     available: profile && courierView(profile, now).key === "APPROVED" ? profile.available : null,
     pause: breakText(rest, storeZone(home?.state), now),
+    bike,
   };
 }
 

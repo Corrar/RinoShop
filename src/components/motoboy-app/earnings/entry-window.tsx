@@ -9,12 +9,13 @@ import { textButton } from "@/components/motoboy/ui";
 import { useAct } from "@/components/motoboy/use-act";
 import { dark, line, Window } from "@/components/painel/addons/window";
 import { MoneyInput } from "@/components/painel/fields";
-import { ENTRY_KINDS, ENTRY_NOTE_MAX, type EntryKind } from "@/lib/courier/earnings-text";
+import { isKm, parseKm } from "@/lib/courier/bike-text";
+import { ENTRY_KINDS, ENTRY_NOTE_MAX, hasKm, type EntryKind } from "@/lib/courier/earnings-text";
 import { centsToInput, money, parseMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /** com `id`, é uma anotação que já existe */
-export type EntryStart = { id?: string; kind: EntryKind; cents?: number; day: string; note?: string };
+export type EntryStart = { id?: string; kind: EntryKind; cents?: number; day: string; note?: string; km?: number };
 const KINDS = (["FUEL", "MAINTENANCE", "OTHER"] as const).map((key) => ({ key, label: ENTRY_KINDS[key] }));
 
 export function EntryWindow({ start, firstDay, today, onClose }: { start: EntryStart; firstDay: string; today: string; onClose: () => void }) {
@@ -25,6 +26,7 @@ export function EntryWindow({ start, firstDay, today, onClose }: { start: EntryS
   const [value, setValue] = useState(centsToInput(start.cents));
   const [day, setDay] = useState(start.day);
   const [note, setNote] = useState(start.note ?? "");
+  const [km, setKm] = useState(start.km === undefined ? "" : String(start.km));
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [asking, setAsking] = useState(false);
   const what = income ? "ganho" : "gasto";
@@ -33,9 +35,11 @@ export function EntryWindow({ start, firstDay, today, onClose }: { start: EntryS
     e.preventDefault();
     const cents = parseMoney(value);
     if (!(cents > 0)) return setErrors({ cents: ["Escreva o valor. Exemplo: 35,00"] });
+    const kms = hasKm(kind) ? parseKm(km) : null;
+    if (kms !== null && !isKm(kms)) return setErrors({ km: ["Escreva só os números. Exemplo: 18420"] });
     setErrors({});
     act(async () => {
-      const r = await saveEntryAction(start.id ?? null, { kind, cents, day, note });
+      const r = await saveEntryAction(start.id ?? null, { kind, cents, day, note, km: kms });
       if (!r.ok) setErrors(r.errors ?? {});
       return r;
     }, onClose);
@@ -83,6 +87,11 @@ export function EntryWindow({ start, firstDay, today, onClose }: { start: EntryS
         <SField id={`${id}-dia`} label="Dia" error={errors.day?.[0]}>
           <SInput id={`${id}-dia`} type="date" value={day} min={firstDay} max={today} onChange={(e) => setDay(e.target.value)} {...said(`${id}-dia`, errors.day?.[0])} />
         </SField>
+        {hasKm(kind) && (
+          <SField id={`${id}-km`} label="Km da moto" optional hint="Mostra quanto a gasolina custa por km e acerta os lembretes." error={errors.km?.[0]}>
+            <SInput id={`${id}-km`} inputMode="numeric" value={km} maxLength={10} autoComplete="off" onChange={(e) => setKm(e.target.value)} {...said(`${id}-km`, errors.km?.[0], true)} />
+          </SField>
+        )}
         <SField id={`${id}-obs`} label="Observação" optional error={errors.note?.[0]}>
           <SInput id={`${id}-obs`} value={note} maxLength={ENTRY_NOTE_MAX} autoComplete="off" onChange={(e) => setNote(e.target.value)} {...said(`${id}-obs`, errors.note?.[0])} />
         </SField>

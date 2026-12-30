@@ -261,6 +261,7 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
       await tx.storeStaff.deleteMany({ where: { storeId: { in: storeIds } } });
       await tx.favorite.deleteMany({ where: { userId } });
       await tx.courierEntry.deleteMany({ where: { userId } });
+      await tx.riderBike.deleteMany({ where: { userId } });
       await tx.savedAddress.deleteMany({ where: { userId } });
       await tx.review.deleteMany({ where: { userId } });
       await tx.loyaltyCard.deleteMany({ where: { userId } });

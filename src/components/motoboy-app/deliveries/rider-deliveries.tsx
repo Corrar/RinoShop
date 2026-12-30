@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, Banknote, Bike, ChevronDown, DoorOpen, Navigation, Route, Store } from "lucide-react";
+import { ArrowDown, ArrowUp, Banknote, Bike, ChevronDown, DoorOpen, Motorbike, Navigation, Route, Store } from "lucide-react";
 import { arrivedAtStoreAction } from "@/app/motoboy/offer-actions";
 import { advanceDeliveryAction } from "@/app/equipe/actions";
 import { DeliveryCard, PushCard } from "@/components/equipe/delivery-list";
@@ -324,6 +324,12 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId, example = 
 
 
               <div className={calm}>
+                {/* com pedido na mão, a moto espera */}
+                {empty && board.bike && (
+                  <div className={list}>
+                    <Row href="/motoboy/moto" icon={<Motorbike />} title={board.bike} hint="Lembrete da sua moto" />
+                  </div>
+                )}
                 {board.cashCents > 0 && (
                   <div className={list}>
                     <Row href="/motoboy/dinheiro" icon={<Banknote />} title={`${money(board.cashCents)} em dinheiro com você`} hint="Das entregas, para levar à loja" />

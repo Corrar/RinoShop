@@ -109,7 +109,7 @@ export function EarningsScreen({ view: v, network, cashCents = 0 }: { view: Earn
           <ul className="divide-y divide-line overflow-hidden rounded-[20px] bg-card shadow-float">
             {v.lines.filter((l) => l.day === day).map((l) => (
               <li key={`${l.type}-${l.id}`}>
-                <Line line={l} onEdit={() => l.type === "ENTRY" && setOpen({ id: l.id, kind: l.kind, cents: l.cents, day: l.day, note: l.note })} />
+                <Line line={l} onEdit={() => l.type === "ENTRY" && setOpen({ id: l.id, kind: l.kind, cents: l.cents, day: l.day, note: l.note, km: l.km })} />
               </li>
             ))}
           </ul>
