@@ -92,7 +92,7 @@ export function JobsScreen({ deals, days, open, s, mode, abroad, pushKey, now }:
   );
 }
 
-const Sheet = ({ children }: { children: ReactNode }) => <div className="divide-y divide-line overflow-hidden rounded-[20px] bg-card shadow-float sm:rounded-[26px]">{children}</div>;
+const Sheet = ({ children }: { children: ReactNode }) => <div className="divide-y divide-line overflow-hidden rounded-[20px] vd sm:rounded-[26px]">{children}</div>;
 
 function Rows({ title, rows, now }: { title: string; rows: { key: string; deal: Deal }[]; now: string }) {
   return (

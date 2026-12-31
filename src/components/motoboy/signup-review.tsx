@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition, type ReactNode } from "react";
-import { Check, ClipboardCheck, FileUp, ListChecks, Loader2, Mail, MailCheck, Scale } from "lucide-react";
+import { Check, FileUp, ListChecks, Loader2, Mail, MailCheck } from "lucide-react";
 import { confirmCodeAction, sendCodeAction } from "@/app/(site)/motoboys/actions";
 import type { ActionResult } from "@/components/painel/action-state";
 import { CodeBoxes } from "@/components/ui/code-boxes";
@@ -10,10 +10,9 @@ import { ANSWER_BY } from "@/lib/courier/rules";
 import { COURIER_DUTY_TEXT, DUTY_ACCEPT, DUTY_TITLE } from "@/lib/legal";
 import { runAction } from "@/lib/safe-action";
 import { cn } from "@/lib/utils";
-import type { FileKind } from "./file-field";
 import { GlassCard } from "./glass-card";
 import { Tick } from "./sheets";
-import { FieldError, Part, Question } from "./signup-kit";
+import { Box, FieldError, FoldPart, Question } from "./signup-kit";
 import type { StepKey } from "./signup-steps";
 import { inkButton, softButton, textButton } from "./ui";
 
@@ -24,7 +23,7 @@ export function DutyStep({ id, checked, error, onChange }: { id: string; checked
   return (
     <>
       <Question id={id} title={DUTY_TITLE} text="Leia antes de enviar. É importante." />
-      <Part title="Você, a loja e o Vitraa" icon={<Scale />}>
+      <Box>
         <ul className="grid gap-3.5">
           {COURIER_DUTY_TEXT.map((t) => (
             <li key={t} className="flex gap-3 text-[16px] leading-snug text-ink">
@@ -38,31 +37,33 @@ export function DutyStep({ id, checked, error, onChange }: { id: string; checked
             <b className="font-semibold text-ink">{DUTY_ACCEPT}</b>
           </Tick>
         </div>
-      </Part>
+      </Box>
     </>
   );
 }
 
-/** O que foi respondido, com "Mudar" uma vez por tela */
-export function Summary({ rows, onEdit }: { rows: [StepKey, string, string][]; onEdit: (k: StepKey) => void }) {
+/** O que foi respondido: uma linha por tela, e "Mudar" leva a ela */
+export function Summary({ rows, onEdit }: { rows: [StepKey, string, (string | undefined)[]][]; onEdit: (k: StepKey) => void }) {
   return (
-    <Part title="Seu cadastro" icon={<ClipboardCheck />}>
-      <dl className="-my-2 grid divide-y divide-line">
-        {rows.map(([step, label, value], i) => (
-          <div key={label} className="flex min-h-11 items-center gap-3 py-1.5">
-            <dt className="w-[92px] shrink-0 text-[13px] leading-tight text-fg-2">{label}</dt>
-            <dd className="flex min-w-0 flex-1 items-center justify-between gap-2 text-[14px] font-semibold leading-snug text-ink [overflow-wrap:anywhere]">
-              <span className="min-w-0">{value}</span>
-              {rows[i - 1]?.[0] !== step && (
-                <button type="button" onClick={() => onEdit(step)} aria-label={`Mudar: ${label}`} className={cn(textButton, "-my-1.5 shrink-0")}>
-                  Mudar
-                </button>
-              )}
-            </dd>
+    <Box>
+      <dl className="-my-2.5 grid divide-y divide-line">
+        {rows.map(([step, label, values]) => (
+          <div key={step} className="flex min-h-12 items-center gap-3 py-2">
+            <div className="min-w-0 flex-1">
+              <dt className="text-[12.5px] leading-tight text-fg-2">{label}</dt>
+              {values.filter(Boolean).map((v, i) => (
+                <dd key={i} className={cn("mt-0.5 leading-snug [overflow-wrap:anywhere]", i ? "text-[13.5px] text-fg" : "text-[15px] font-semibold text-ink")}>
+                  {v}
+                </dd>
+              ))}
+            </div>
+            <button type="button" onClick={() => onEdit(step)} aria-label={`Mudar: ${label}`} className={cn(textButton, "-my-1.5 shrink-0")}>
+              Mudar
+            </button>
           </div>
         ))}
       </dl>
-    </Part>
+    </Box>
   );
 }
 
@@ -189,46 +190,24 @@ export function MailCode({ email, done, error, onDone }: { email: string; done: 
   );
 }
 
-const FILES = [
-  ["CNH", "CNH"],
-  ["SELFIE", "Selfie"],
-  ["PHOTO", "Foto"],
-] as const;
-
-/** Os três arquivos que o cadastro precisa. Só marca o que o servidor confirmou que recebeu */
-export function FilesGlass({ got, onMissing }: { got: readonly FileKind[]; /** no resumo: volta para mandar */ onMissing?: () => void }) {
-  const n = FILES.filter(([k]) => got.includes(k)).length;
-  const all = n === FILES.length;
+/** No resumo, quando a CNH ainda não chegou */
+export function MissingCnh({ onSend }: { onSend: () => void }) {
   return (
-    <GlassCard tone={all ? "ok" : onMissing ? "fix" : "brand"} label="Documentos e fotos">
+    <GlassCard tone="fix" label="Foto da CNH">
       <div className="flex items-center gap-3">
-        <GlassIcon>{all ? <Check strokeWidth={2.6} /> : <FileUp />}</GlassIcon>
+        <GlassIcon>
+          <FileUp />
+        </GlassIcon>
         <div className="min-w-0 flex-1">
           <p role="status" className="text-[17px] font-bold leading-tight tracking-[-0.02em]">
-            {all ? "Os três chegaram" : `${n} de ${FILES.length} enviados`}
+            Falta a sua CNH
           </p>
-          <p className="mt-0.5 text-[13.5px] leading-snug text-fg-2">{all ? "A conferência começa depois que você enviar o cadastro." : "Cada um fica guardado assim que chega."}</p>
+          <p className="mt-0.5 text-[13.5px] leading-snug text-fg-2">Sem ela não dá para enviar.</p>
         </div>
       </div>
-      <ul className="flex flex-wrap gap-x-4 gap-y-2">
-        {FILES.map(([k, name]) => {
-          const ok = got.includes(k);
-          return (
-            <li key={k} data-chegou={ok} className={cn("flex items-center gap-2 text-[14px]", ok ? "font-semibold text-ink" : "font-medium text-fg-2")}>
-              <span className={cn("grid size-6 shrink-0 place-items-center rounded-full transition-colors duration-300", ok ? "bg-mint-deep text-card" : "border-[1.5px] border-fg-3")} aria-hidden>
-                {ok && <Check className="size-3.5" strokeWidth={3} />}
-              </span>
-              {name}
-              <span className="sr-only">{ok ? ", chegou" : ", falta"}</span>
-            </li>
-          );
-        })}
-      </ul>
-      {!all && onMissing && (
-        <button type="button" onClick={onMissing} className={cn(glassButton, "w-full")}>
-          Mandar o que falta
-        </button>
-      )}
+      <button type="button" onClick={onSend} className={cn(glassButton, "w-full")}>
+        Mandar a CNH
+      </button>
     </GlassCard>
   );
 }
@@ -248,7 +227,7 @@ export function NextUp({ byPerson, at }: { byPerson?: boolean; at: Place }) {
     ["Contato de emergência, seguro e INSS", "A gente pergunta no primeiro trabalho, porque vão no contrato."],
   ];
   return (
-    <Part title="Depois de enviar" icon={<ListChecks />}>
+    <FoldPart title="Depois de enviar" text="Conferência, Pix e o primeiro trabalho" icon={<ListChecks />} start={false} force={false}>
       <ol className="grid gap-3">
         {steps.map(([title, text], i) => (
           <li key={title} className="flex gap-3">
@@ -262,6 +241,6 @@ export function NextUp({ byPerson, at }: { byPerson?: boolean; at: Place }) {
           </li>
         ))}
       </ol>
-    </Part>
+    </FoldPart>
   );
 }

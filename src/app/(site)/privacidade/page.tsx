@@ -248,7 +248,7 @@ export default async function PrivacyPage() {
               IA.
             </li>
             <li>
-              Rede de motoboys: os documentos do cadastro de motoboy (CNH, selfie com código, foto e, se mandar, curso e documento da
+              Rede de motoboys: os documentos do cadastro de motoboy (a CNH e, se mandar, foto do perfil, curso e documento da
               moto) são lidos por IA para conferir os dados. Veja{" "}
               <a href="#motoboys" className="font-medium text-coral hover:underline">
                 rede de motoboys
@@ -344,17 +344,17 @@ export default async function PrivacyPage() {
       <NotOpenYet mode={net.mode} />
       <ul>
         <li>
-          <b>Cadastro do motoboy:</b> nome, CPF, nascimento, cidade, WhatsApp, foto, validade da CNH e, se você informar, moto, MEI,
+          <b>Cadastro do motoboy:</b> nome, CPF, nascimento, cidade, WhatsApp, validade da CNH, se tem moto e bolsa e, se você informar, foto, dados da moto, MEI,
           valores, seguro e INSS. Também o contato de emergência e a chave Pix. CPF, contato de emergência e chave Pix ficam cifrados. Da loja, guardamos o nome e o CPF (cifrado) de quem assina por ela.
         </li>
         <li>
-          <b>Documentos:</b> CNH, selfie e, se mandar, o certificado do curso e o documento da moto. Ficam cifrados. Só o
+          <b>Documentos:</b> a CNH e, se mandar, o certificado do curso e o documento da moto. Ficam cifrados. Só o
           sistema de conferência e, quando precisa, uma pessoa do {s.platformName} abrem, e cada abertura por uma pessoa fica registrada. {DOCS_DELETE_TEXT} {DB_HISTORY_TEXT} A loja nunca recebe esses arquivos, e não
           guardamos o número da CNH. Antes do envio, o próprio aparelho avisa se a foto parece escura, clara demais, pequena ou tremida. Essa conta não sai dele, e quem decide enviar é você.
         </li>
         <li>
           <b>Conferência:</b> {AI_CHECK_TEXT} As imagens vão para a Anthropic só para essa leitura. O sistema compara CPF, nome,
-          nascimento, validade, categoria A, EAR e o código da selfie com o que você digitou, e então aprova ou pede correção. Ele não
+          nascimento, validade, categoria A e EAR com o que você digitou, e então aprova ou pede correção. Ele não
           compara rostos nem faz reconhecimento facial, e nunca recusa ninguém: na suspeita de documento falso, decide uma pessoa;
           quando não dá para ler, pedimos outro arquivo e, depois de {MAX_FIXES} pedidos, decide uma pessoa. Se só faltava mandar arquivos de novo, o cadastro volta sozinho para a conferência quando o último arquivo chega, com o aceite que você já deu. Se a CNH mostra menos de 21 anos ou menos de 2 anos de habilitação na categoria A, o sistema responde sozinho que ainda não dá para entrar e, depois disso, quem confere os próximos envios é uma pessoa. Se ela estava vencida, sem EAR ou sem categoria A, a CNH nova segue na conferência automática, a não ser que o CPF ou o nascimento tenha mudado ou não batesse com o digitado: aí confere uma pessoa. Não concorda com uma resposta dele? Toque em &ldquo;Quero que uma pessoa confira&rdquo;. A conferência costuma levar poucos minutos e, quando precisa de uma pessoa, {ANSWER_BY}.
         </li>
@@ -367,7 +367,7 @@ export default async function PrivacyPage() {
           um arquivo parece alterado, a data da conferência, o nome do sistema e a validade da CNH. Se for o caso, também qual exigência a CNH não cumpria (idade, tempo de habilitação ou documento), sem a data de nascimento nem a da habilitação. O resto do que foi lido não é guardado.
         </li>
         <li>
-          <b>Antes de contratar:</b> as lojas liberadas na rede veem nome, foto, cidades, validade da CNH, se tem moto e bolsa, os valores
+          <b>Antes de contratar:</b> as lojas liberadas na rede veem nome, foto (se houver), cidades, validade da CNH, se tem moto e bolsa, os valores
           pedidos, o que foi conferido, o que falta e o histórico na rede (dias, faltas e se chamariam de novo). O motoboy vê
           o nome e o endereço da loja, os dias, os valores e o histórico de pagamento dela.
         </li>

@@ -111,7 +111,7 @@ export function DeliveryList({ slug, open: base, done: baseDone, storeCity, stor
         </a>
       )}
       {done.length > 0 && (
-        <section className="rounded-[24px] bg-card px-4 py-3 shadow-float">
+        <section className="rounded-[24px] vd px-4 py-3">
           <h2 className="py-1 text-[16px] font-semibold text-ink">
             {done.length} {done.length === 1 ? "entrega feita" : "entregas feitas"} nas últimas 24 horas
           </h2>
@@ -215,7 +215,7 @@ export function DeliveryCard({ d, storeCity, onChanged, store, storePhone, highl
   const door = { address: d.address, neighborhood: d.neighborhood, city: storeCity };
   const ref = d.reference ? `Ref.: ${d.reference}` : null;
   return (
-    <article id={`entrega-${d.id}`} aria-label={`Entrega ${orderNumber(d.number)}${store ? ` de ${store.name}` : ""}`} className={cn("scroll-mt-24 rounded-[24px] bg-card p-4 shadow-float sm:p-5", highlight && "ring-2 ring-ink")}>
+    <article id={`entrega-${d.id}`} aria-label={`Entrega ${orderNumber(d.number)}${store ? ` de ${store.name}` : ""}`} className={cn("scroll-mt-24 rounded-[24px] vd p-4 sm:p-5", highlight && "ring-2 ring-ink")}>
       <div className="flex items-center gap-3">
         <b className="shrink-0 text-[17px] font-bold tabular-nums text-ink">{orderNumber(d.number)}</b>
         {going && fail?.state === "WAITING" && <span className="shrink-0 rounded-full bg-amber-soft px-2.5 py-1 text-[12.5px] font-semibold text-amber-deep">Esperando a loja</span>}
@@ -367,7 +367,7 @@ export function PushCard({ pushKey }: { pushKey: string | null }) {
   }, []);
   if (state === "hidden") return null;
   return (
-    <div className="flex items-center gap-3 rounded-[24px] bg-card p-4 shadow-float">
+    <div className="flex items-center gap-3 rounded-[24px] vd p-4">
       <span className="grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] border-ink text-ink">
         <Bell className="size-[17px]" />
       </span>

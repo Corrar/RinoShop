@@ -1,3 +1,4 @@
+import { splitBike } from "@/lib/courier/bike-models";
 import type { About } from "./about-fields";
 import { SIGNUP_STEPS } from "./signup-steps";
 
@@ -25,12 +26,14 @@ const record = (v: unknown) => (v && typeof v === "object" ? v : {}) as Record<s
 /** Serve à ida e à volta: o que não está escrito aqui não entra no aparelho nem na tela */
 function clean(v: unknown): SignupDraft {
   const o = record(v), one = record(o.one), a = record(o.about), again = record(o.again);
+  // de antes das listas: a marca vinha junto do modelo
+  const bike = typeof a.bikeBrand === "string" ? { brand: text(a.bikeBrand), model: text(a.bikeModel) } : splitBike(text(a.bikeModel));
   return {
     step: Math.min(SIGNUP_STEPS.length, Math.max(1, Math.trunc(Number(o.step)) || 1)),
     one: { birth: text(one.birth), expires: text(one.expires), citySlug: text(one.citySlug), catA: among(one.catA, YES_NO), twoYears: among(one.twoYears, YES_NO), ear: among(one.ear, YES_NO) },
     about: {
       legalName: text(a.legalName), publicName: text(a.publicName), phone: text(a.phone), alsoCities: Array.isArray(a.alsoCities) ? a.alsoCities.filter((c) => typeof c === "string").slice(0, 20) : [],
-      hasBike: among(a.hasBike, YES_NO), bikeModel: text(a.bikeModel), bikeColor: text(a.bikeColor), bikeYear: text(a.bikeYear), plate: text(a.plate), hasBag: a.hasBag === true,
+      hasBike: among(a.hasBike, YES_NO), bikeBrand: bike.brand, bikeModel: bike.model, bikeColor: text(a.bikeColor), bikeYear: text(a.bikeYear), plate: text(a.plate), hasBag: a.hasBag === true ? "yes" : among(a.hasBag, YES_NO),
       course: among(a.course, HAS), redPlate: among(a.redPlate, HAS), inspection: among(a.inspection, HAS), dailyFrom: text(a.dailyFrom), deliveryFrom: text(a.deliveryFrom),
     },
     again: { cpf: again.cpf === true, mei: again.mei === true },

@@ -2,7 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import { CircleDot, Disc3, Droplet, FileText, Fuel, Link2, Lock, ShieldCheck } from "lucide-react";
-import { card, GroupLabel, inkButton, PageHead, softButton, Tag } from "@/components/motoboy/ui";
+import { GlassCard } from "@/components/motoboy/glass-card";
+import { GroupLabel, inkButton, PageHead, softButton, Tag } from "@/components/motoboy/ui";
 import { CARE_KINDS, CARES, careStatus, kmText, type BikeView, type CareKind } from "@/lib/courier/bike-text";
 import { dayText } from "@/lib/courier/rules";
 import { money } from "@/lib/format";
@@ -21,7 +22,7 @@ export function BikeScreen({ view: v }: { view: BikeView }) {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <PageHead back={{ href: "/motoboy/perfil", label: "Perfil" }} title="Minha moto" />
 
-      <section aria-label="Quilometragem" className={cn(card, "grid grid-cols-[minmax(0,1fr)] gap-3.5")}>
+      <GlassCard liquid tone="brand" label="Quilometragem">
         {v.km === null ? (
           <p className="text-[15px] leading-snug text-fg">
             <b className="block text-[17px] font-bold tracking-[-0.02em] text-ink">Quantos km a moto tem?</b> Com esse número, o app lembra você da troca de óleo e das outras.
@@ -50,7 +51,7 @@ export function BikeScreen({ view: v }: { view: BikeView }) {
             </span>
           )}
         </p>
-      </section>
+      </GlassCard>
 
       <GroupLabel>Lembretes</GroupLabel>
       <div className={list}>

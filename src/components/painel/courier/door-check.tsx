@@ -69,7 +69,8 @@ export function DoorCheck({ door, back }: { /** null = desmarcado, encerrado na 
           <h3 id="primeira-vez" className="text-[17px] font-semibold tracking-[-0.01em] text-ink">{door.newPhoto ? "Ele trocou a foto. Confira a CNH de novo." : "Primeira vez aqui: confira 3 coisas"}</h3>
           <ol className="mt-3 grid gap-3">
             {[
-              <>É a mesma pessoa da foto?</>,
+              // a foto do perfil é opcional: sem ela, quem mostra o rosto é a CNH original
+              door.photo ? <>É a mesma pessoa da foto?</> : <>É a pessoa que você combinou?</>,
               door.cnhName ? <>Peça a CNH original. O nome começa com <b className="font-semibold text-ink">{door.cnhName}</b> e a foto é da pessoa?</> : <>Peça a CNH original. O nome e a foto batem com a pessoa?</>,
               door.plate ? <>A placa é <b className="font-semibold tabular-nums text-ink">{door.plate}</b>?</> : <>Vai com a moto da loja: anote quilometragem, gasolina e danos na saída.</>,
             ].map((text, i) => (
@@ -138,8 +139,8 @@ export function DoorCheck({ door, back }: { /** null = desmarcado, encerrado na 
             </button>
           }
         >
-          <p className="text-[14px] leading-snug text-fg">Na dúvida, compare com a foto do cadastro e com a CNH antes de encerrar. Isto não se desfaz.</p>
-          <div className="mt-4 flex justify-center"><RiderPhoto name={name} photo={door.photo} size={140} /></div>
+          <p className="text-[14px] leading-snug text-fg">Na dúvida, compare {door.photo ? "com a foto do cadastro e com a CNH" : "o rosto com a foto da CNH original"} antes de encerrar. Isto não se desfaz.</p>
+          {door.photo && <div className="mt-4 flex justify-center"><RiderPhoto name={name} photo={door.photo} size={140} /></div>}
         </CourierSheet>
       )}
     </div>

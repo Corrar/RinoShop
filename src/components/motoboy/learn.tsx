@@ -13,7 +13,7 @@ export function Learn({ title, label = "Entenda", className, children }: { title
       <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" className={className ?? textButton}>
         {label}
       </button>
-      <Sheet open={open} onClose={() => setOpen(false)} labelledBy={id} size="sm">
+      <Sheet open={open} onClose={() => setOpen(false)} labelledBy={id} size="sm" className="vd-janela">
         <SheetHeader title={title} titleId={id} onClose={() => setOpen(false)} />
         <div className="grid min-h-0 gap-3 overflow-y-auto px-4 py-4 text-[14px] leading-relaxed text-fg sm:px-5">{children}</div>
         <div className="px-4 pb-[calc(16px+env(safe-area-inset-bottom))] sm:px-5">

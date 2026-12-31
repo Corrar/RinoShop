@@ -53,7 +53,7 @@ export default async function RiderExamplePage({ params, searchParams }: PagePro
           <div className={list}>
             <Row href="/motoboy/moto" icon={<Motorbike />} title="Minha moto" hint="Km, troca de óleo e gasolina por km" />
           </div>
-          <EmergencyButton className="bg-card! shadow-float" />
+          <EmergencyButton className="vd" />
           <AppRows supportPhone="" supportEmail="" />
         </div>
       </ExampleView>

@@ -16,7 +16,9 @@ describe("em que tela abre", () => {
     ["falta o WhatsApp", p({ phone: "" }), "contact"],
     ["falta a placa", p({ plate: "" }), "bike"],
     ["dados prontos, nenhum arquivo: curso e valores ainda não foram perguntados", p({ files: [] }), "course"],
-    ["falta uma foto", p({ files: files("CNH", "PHOTO") }), "files"],
+    ["falta a CNH", p({ files: files("PHOTO") }), "files"],
+    ["só a CNH já basta", p({ files: files("CNH") }), "duty"],
+    ["pediram a selfie de quem já tinha mandado uma", p({ key: "FIX", files: files("CNH"), asks: [{ text: "Mande outra selfie.", files: ["SELFIE"] }] }), "files"],
     // o aviso é lido de novo a cada envio: ninguém cai direto no botão de enviar
     ["tudo pronto", p(), "duty"],
     ["pediram o verso", p({ key: "FIX", text: "Mande também a foto do verso da CNH." }), "files"],
@@ -28,7 +30,7 @@ describe("em que tela abre", () => {
 
 describe("erros do servidor", () => {
   it("cada campo leva à sua tela", () => {
-    for (const [field, key] of Object.entries({ birth: "you", citySlug: "you", expires: "cnh", cpf: "name", phone: "contact", plate: "bike", hasBike: "bike", dailyFrom: "pay", meiCnpj: "pay", SELFIE: "files", COURSE: "files", liability: "duty", email: "review", truth: "review", terms: "review" }))
+    for (const [field, key] of Object.entries({ birth: "you", citySlug: "you", expires: "cnh", cpf: "name", phone: "contact", plate: "bike", hasBike: "bike", bikeBrand: "bike", hasBag: "bike", dailyFrom: "pay", meiCnpj: "pay", SELFIE: "files", COURSE: "files", liability: "duty", email: "review", truth: "review", terms: "review" }))
       expect(stepOf({ [field]: ["x"] }), field).toBe(stepNo(key as "you"));
   });
   it("vários: a primeira tela com erro; campo desconhecido fica no fim", () => {

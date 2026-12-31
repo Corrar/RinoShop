@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Camera, Check, CircleAlert, FileUp, Loader2, RotateCcw } from "lucide-react";
+import { Camera, Check, ChevronDown, CircleAlert, FileUp, Loader2, RotateCcw } from "lucide-react";
 import { shrinkForUpload } from "@/lib/image-render";
 import { checkPhoto, PHOTO_TEXT, type PhotoProblem } from "@/lib/photo-check";
 import { uploadPlan } from "@/lib/upload-limits";
@@ -53,7 +53,7 @@ function send(kind: FileKind, blob: Blob, name: string, onPct: (n: number) => vo
  * e nunca fica guardado no navegador. Foto que parece ruim pergunta antes de sair do aparelho. `sent`: já está lá, de antes.
  */
 export function FileField({
-  kind, title, hint, optional, pdf, camera, sent, error, onSent, sentText = "Recebido", look = "line", art, children,
+  kind, title, hint, optional, pdf, camera, sent, error, onSent, sentText = "Recebido", look = "line", art, folded, onOpen, children,
 }: {
   kind: FileKind; title: string; hint?: string; optional?: boolean;
   /** aceita PDF */
@@ -68,6 +68,8 @@ export function FileField({
   look?: "card" | "line" | "row";
   /** desenho no lugar do ícone */
   art?: ReactNode;
+  /** ainda não é a vez dele: só uma linha, e o toque abre. Com arquivo, envio ou erro, nunca dobra */
+  folded?: boolean; onOpen?: () => void;
   /** explicação maior, no lugar da dica, até o arquivo chegar */
   children?: ReactNode;
 }) {
@@ -119,11 +121,12 @@ export function FileField({
   const ok = now ? now.done : sent;
   const problem = now?.error ?? (!busy && !now?.done ? error : undefined);
   const choose = () => input.current?.click();
+  const shut = Boolean(folded && onOpen && !now && !ok && !problem);
   return (
     <div role="group" aria-label={title} data-kind={kind} className={cn(
         "min-w-0 transition-colors",
         look === "row" ? "py-3" : "border-[1.5px] p-3",
-        look === "card" ? "rounded-[22px] bg-card shadow-float" : look === "line" && "rounded-[18px]",
+        look === "card" ? "rounded-[22px] vd" : look === "line" && "rounded-[18px]",
         look !== "row" && (problem ? "border-danger" : ok ? "border-mint-deep/40" : look === "card" ? "border-transparent" : "border-line"),
       )}>
       <input
@@ -164,14 +167,19 @@ export function FileField({
             {busy ? (now!.looking ? "Vendo se a foto ficou boa" : now!.pct < 100 ? `Enviando ${now!.pct}%` : "Conferindo o arquivo") : ok ? sentText : null}
           </p>
         </div>
-        {!now?.error && !now?.doubt && (
+        {shut && (
+          <button type="button" onClick={onOpen} aria-expanded={false} aria-label={`Abrir: ${title}`} className="hit relative grid size-10 shrink-0 place-items-center rounded-full text-fg-2 transition-colors hover:bg-sunken">
+            <ChevronDown className="size-5" aria-hidden />
+          </button>
+        )}
+        {!shut && !now?.error && !now?.doubt && (
           <button type="button" onClick={choose} disabled={busy} aria-label={`${ok ? "Trocar" : camera ? "Tirar foto" : "Escolher"}: ${title}`} className={cn(softButton, "hit-y relative min-h-10! shrink-0 text-[13px]!")}>
             {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : ok ? "Trocar" : camera ? "Tirar foto" : "Escolher"}
           </button>
         )}
       </div>
-      {children && !ok && !busy && !now?.doubt && <div className="mt-3">{children}</div>}
-      {hint && !ok && !busy && !now?.doubt && <p className="mt-2 text-[12.5px] leading-snug text-fg-2">{hint}</p>}
+      {children && !shut && !ok && !busy && !now?.doubt && <div className="mt-3">{children}</div>}
+      {hint && !shut && !ok && !busy && !now?.doubt && <p className="mt-2 text-[12.5px] leading-snug text-fg-2">{hint}</p>}
       {now?.doubt && <PhotoDoubt problem={now.doubt} title={title} camera={Boolean(camera)} url={now.url} onAgain={choose} onUse={() => void go(now.file, now.url)} />}
       {busy && !now!.looking && (
         <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-sunken" role="progressbar" aria-label={`Envio: ${title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={now!.pct}>

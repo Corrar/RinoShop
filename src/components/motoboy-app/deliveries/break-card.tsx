@@ -23,7 +23,7 @@ export function BreakCard({ pause, onChanged }: { /** "em pausa até 14:30" */ p
     });
   if (pause)
     return (
-      <section aria-label="Pausa" className="flex flex-wrap items-center gap-3 rounded-[24px] bg-card p-4 shadow-float">
+      <section aria-label="Pausa" className="flex flex-wrap items-center gap-3 rounded-[24px] vd p-4">
         <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-amber-soft text-amber-deep"><Coffee className="size-[18px]" /></span>
         <p className="min-w-[150px] flex-1 text-[13.5px] leading-snug text-fg-2">
           <b className="block text-[15.5px] font-semibold text-ink">Você está {pause}</b> A loja vê a pausa, mas ainda pode te passar um pedido.

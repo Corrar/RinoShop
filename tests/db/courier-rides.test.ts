@@ -115,7 +115,8 @@ describe("acerto do dinheiro", () => {
     const drop = await say();
     expect(await hand()).toMatchObject({ cents: 0, rides: 0, drops: [{ cents: 7550, rides: 2, state: "SAID" }] });
     expect(pushes).toEqual([expect.objectContaining({ to: shop.owner.id, url: "/painel/pedidos#dinheiro" })]);
-    expect(JSON.stringify(pushes)).not.toMatch(/75|R\$/);
+    // sem o `to`: o código da conta é sorteado e às vezes tem "75"
+    expect(JSON.stringify(pushes.map(({ title, body, url }) => [title, body, url]))).not.toMatch(/75|R\$/);
     pushes.length = 0;
     expect(await check(drop.id)).toEqual({ ok: true, message: "Dinheiro conferido." });
     expect(await check(drop.id)).toMatchObject({ ok: true });

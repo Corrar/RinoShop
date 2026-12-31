@@ -248,7 +248,7 @@ describe("reenvio sozinho", () => {
     expect(await count(x.id, "TYPED")).toBe(1);
     await stays(x);
     // a tela da moto também é guardada ao passar por ela: igual ao que está, não conta
-    const two = { publicName: "Pessoa", phone: "18900000002", hasBike: "yes", bikeModel: "Honda CG 160", bikeColor: "preta", bikeYear: "2020", plate: "ABC1D23", hasBag: "on", course: "NO", redPlate: "UNKNOWN", inspection: "UNKNOWN", dailyFrom: "", deliveryFrom: "6,00" };
+    const two = { publicName: "Pessoa", phone: "18900000002", hasBike: "yes", bikeBrand: "Honda", bikeModel: "CG 160", bikeColor: "preta", bikeYear: "2020", plate: "ABC1D23", hasBag: "on", course: "NO", redPlate: "UNKNOWN", inspection: "UNKNOWN", dailyFrom: "", deliveryFrom: "6,00" };
     const saves = [];
     for (let i = 0; i < 2; i++) saves.push([(await savePart(x.user.id, 2, two, now())).ok, await count(x.id, "TYPED")]);
     expect(saves).toEqual([[true, 2], [true, 2]]);

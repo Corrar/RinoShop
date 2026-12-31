@@ -40,7 +40,7 @@ export function WorkStores({ stores, now }: { stores: WorkStore[]; now: string }
           })}
         </ul>
       ) : (
-        <p className="rounded-[20px] bg-card px-3.5 py-3 text-[13.5px] leading-snug text-fg shadow-float">Você não está em nenhuma loja agora.</p>
+        <p className="rounded-[20px] vd px-3.5 py-3 text-[13.5px] leading-snug text-fg">Você não está em nenhuma loja agora.</p>
       )}
     </section>
   );

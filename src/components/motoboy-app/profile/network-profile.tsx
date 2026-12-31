@@ -76,7 +76,7 @@ export function NetworkProfile({ view: v, account, phone, bikeColor, emergency, 
         {LOCKED[s.key] && <p className="text-[12.5px] leading-snug text-fg-2">{LOCKED[s.key]}</p>}
       </section>
 
-      <section className="overflow-hidden rounded-[20px] bg-card shadow-float">
+      <section className="overflow-hidden rounded-[20px] vd">
         <SeenByStore view={v} tz={tz} />
         {edit && (
           <div className="px-3.5 pb-3.5">

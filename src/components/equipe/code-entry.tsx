@@ -178,7 +178,7 @@ export function AskStore({ locked, onAsk, onClose }: { locked: boolean; onAsk: (
       {other && (
         <form
           noValidate
-          className="rounded-[22px] bg-card p-4 shadow-float"
+          className="rounded-[22px] vd p-4"
           onSubmit={(e) => {
             e.preventDefault();
             send("LEFT_WITH");

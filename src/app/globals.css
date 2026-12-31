@@ -2433,6 +2433,115 @@ main:has(> .fixed .vf-liquid) { min-height: 100dvh; }
   .vf-orb { background: var(--color-card); }
 }
 
+/* vidro do Vitraa Entrega */
+/* O acabamento do app do entregador, com a receita do vidro fosco de github.com/bilalgursen/liquid-glass (luz de cima,
+   fio claro na borda, sombra curta). Atrás só há manchas suaves e paradas: não precisa desfocar cartão por cartão, e a
+   lista rola leve em celular simples. Desfoque de verdade só na janela e no pé do pedido novo; o vidro líquido (WebGL) é
+   do cartão principal de cada tela (motoboy/glass-card.tsx). Fora de [data-app="entrega"], .vd é o cartão de sempre. */
+@layer components {
+  .vd { background-color: var(--color-card); box-shadow: var(--shadow-float); }
+  :root:has([data-app="entrega"]) {
+    --vd-alto: rgb(255 255 255 / 0.86);
+    --vd-baixo: rgb(255 255 255 / 0.6);
+    --vd-fio: inset 0 0 0 1px rgb(255 255 255 / 0.6), inset 0 1.5px 1px -0.5px #fff, inset 0 -1px 1px -0.5px rgb(255 255 255 / 0.8);
+    --vd-sombra: 0 0 0 0.5px rgb(60 46 30 / 0.09), 0 1px 2px rgb(60 46 30 / 0.04), 0 8px 22px -10px rgb(60 46 30 / 0.18);
+    --vd-a: #fde2ca;
+    --vd-b: #d7e9f2;
+    --vd-c: #daeedf;
+    --vd-d: #fcecc6;
+    --vd-luz: rgb(255 255 255 / 0.2);
+  }
+  :root[data-theme="dark"]:has([data-app="entrega"]) {
+    --vd-alto: rgb(255 250 240 / 0.12);
+    --vd-baixo: rgb(255 250 240 / 0.055);
+    --vd-fio: inset 0 0 0 1px rgb(255 255 255 / 0.05), inset 0 1.5px 1px -0.5px rgb(255 255 255 / 0.3), inset 0 -1px 1px -0.5px rgb(255 255 255 / 0.1);
+    --vd-sombra: 0 0 0 0.5px rgb(0 0 0 / 0.5), 0 8px 22px -10px rgb(0 0 0 / 0.55);
+    --vd-a: #4a2f1d;
+    --vd-b: #1c3645;
+    --vd-c: #1c3b2a;
+    --vd-d: #3f3315;
+    --vd-luz: rgb(255 255 255 / 0.55);
+  }
+  /* em cima de cor, o cinza dos textos menores fica um tom mais forte (AA) */
+  :is([data-app="entrega"], :root:has([data-app="entrega"]) .vd-janela) {
+    --color-fg-2: #4f4c48;
+    --color-fg-3: #55524e;
+    --color-sunken: rgb(60 46 30 / 0.085);
+    --color-raised: rgb(60 46 30 / 0.14);
+  }
+  :root[data-theme="dark"] :is([data-app="entrega"], :root:has([data-app="entrega"]) .vd-janela) {
+    --color-fg-2: #c9c6bf;
+    --color-fg-3: #b9b6af;
+    --color-sunken: rgb(255 250 240 / 0.1);
+    --color-raised: rgb(255 250 240 / 0.17);
+  }
+  [data-app="entrega"] .vd-fundo {
+    background:
+      radial-gradient(ellipse 95% 42% at 0 4%, var(--vd-a), transparent),
+      radial-gradient(ellipse 85% 40% at 108% 30%, var(--vd-b), transparent),
+      radial-gradient(ellipse 90% 42% at -8% 68%, var(--vd-c), transparent),
+      radial-gradient(ellipse 90% 38% at 104% 100%, var(--vd-d), transparent),
+      var(--color-bg);
+  }
+  [data-app="entrega"] .vd {
+    background-color: transparent;
+    background-image: linear-gradient(var(--vd-alto), var(--vd-baixo));
+    box-shadow: var(--vd-fio), var(--vd-sombra);
+  }
+  /* o painel do Início sobe por cima do mapa: precisa ser cheio, então traz as próprias manchas */
+  [data-app="entrega"] .vd-painel {
+    background:
+      radial-gradient(ellipse 340px 300px at 0 60px, var(--vd-a), transparent),
+      radial-gradient(ellipse 320px 320px at 108% 330px, var(--vd-b), transparent),
+      radial-gradient(ellipse 340px 320px at -8% 640px, var(--vd-c), transparent),
+      var(--color-bg);
+    box-shadow: inset 0 1.5px 1px -0.5px var(--vd-luz), 0 -10px 26px -14px rgb(30 28 24 / 0.3);
+  }
+  /* o pé preso do cartão de pedido novo: o cartão rola por trás dele */
+  [data-app="entrega"] .vd-pe {
+    background-color: color-mix(in srgb, var(--color-card) 80%, transparent);
+    -webkit-backdrop-filter: blur(14px) saturate(1.5);
+    backdrop-filter: blur(14px) saturate(1.5);
+  }
+  /* botões: a luz corre no alto e a peça incha no toque, como o GlassButton */
+  :root:has([data-app="entrega"]) :is(.vd-tinta, .vd-leve) { transition: background-color 200ms, opacity 200ms, scale 420ms cubic-bezier(0.3, 1.5, 0.5, 1); }
+  :root:has([data-app="entrega"]) .vd-tinta {
+    background-image: linear-gradient(var(--vd-luz), transparent 60%);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14), inset 0 1.5px 1px -0.5px rgb(255 255 255 / 0.42), 0 8px 18px -8px rgb(30 28 24 / 0.45);
+  }
+  :root:has([data-app="entrega"]) .vd-leve { box-shadow: var(--vd-fio); }
+  :root:has([data-app="entrega"]) :is(.vd-tinta, .vd-leve):active { scale: 1.035; transition-duration: 90ms; }
+  /* chave: trilho fundo e bolinha de vidro que incha enquanto o dedo segura */
+  :root:has([data-app="entrega"]) .vd-trilho { box-shadow: inset 0 1px 3px rgb(30 28 24 / 0.2), inset 0 -1px 0 rgb(255 255 255 / 0.25); }
+  :root:has([data-app="entrega"]) .vd-bola {
+    background-image: linear-gradient(#fff, #eceae6);
+    box-shadow: inset 0 1px 1px #fff, inset 0 0 0 0.5px rgb(255 255 255 / 0.9), 0 2px 6px rgb(30 28 24 / 0.3);
+    transition: translate 420ms cubic-bezier(0.3, 1.4, 0.46, 1), scale 260ms ease-out;
+  }
+  :root:has([data-app="entrega"]) :is(button, label):active .vd-bola { scale: 1.16 1.08; }
+}
+/* a janela sobe em vidro, e a página atrás escurece menos. Fora da camada: vence os cantos e o fundo do Sheet */
+:root:has([data-app="entrega"]) .vd-janela {
+  background: color-mix(in srgb, var(--color-card) 90%, transparent);
+  border-radius: 30px 30px 0 0;
+  -webkit-backdrop-filter: blur(26px) saturate(1.7);
+  backdrop-filter: blur(26px) saturate(1.7);
+  box-shadow: var(--vd-fio), 0 -14px 40px -12px rgb(30 28 24 / 0.35);
+}
+@media (min-width: 640px) {
+  :root:has([data-app="entrega"]) .vd-janela { border-radius: 30px; }
+}
+:root:has([data-app="entrega"]) :has(> .vd-janela) > [aria-hidden] { background: rgb(20 18 15 / 0.36); }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root:has([data-app="entrega"]) { --vd-alto: var(--color-card); --vd-baixo: var(--color-card); --vd-a: var(--color-bg); --vd-b: var(--color-bg); --vd-c: var(--color-bg); --vd-d: var(--color-bg); }
+  :root:has([data-app="entrega"]) .vd-janela { background: var(--color-card); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  [data-app="entrega"] .vd-pe { background-color: var(--color-card); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:has([data-app="entrega"]) :is(.vd-tinta, .vd-leve, .vd-bola) { transition: none; scale: none; }
+}
+/* fim do vidro do Vitraa Entrega */
+
 /* ==========================================================================
    Busca de vidro do Início (components/site/glass-search.tsx): uma peça só, que cresce até
    os resultados. --h é a altura do que está aberto; --mx, onde a pessoa tocou.

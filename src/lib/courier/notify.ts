@@ -421,7 +421,7 @@ async function dayNotice(kind: DayKind, dayId: string) {
     }
     case "ARRIVED": {
       if (!d.arrivedAt || d.doorOkAt || d.cancelledAt || !deal.store) return;
-      const n = { title: `${deal.courierName} chegou`, body: "Confira na porta se é a pessoa da foto. Só depois ele vê as entregas." };
+      const n = { title: `${deal.courierName} chegou`, body: "Confira na porta se é a pessoa da CNH. Só depois ele vê as entregas." };
       const delivery: DeliveryOptions = { ttl: 3600 };
       await send("STORE", "chegou", n, { delivery });
       // o atendente também confere, na página da equipe

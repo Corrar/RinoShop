@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStore, useTransition, type ComponentProps } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStore, useTransition, type ComponentProps, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, GraduationCap, HandCoins, IdCard, Loader2, MessageCircle, Motorbike, Paperclip, PenLine, ReceiptText, ShieldCheck, UserRound, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2, ReceiptText, ShieldCheck, X } from "lucide-react";
 import { savePartAction, submitAction } from "@/app/(site)/motoboys/actions";
 import type { ActionResult } from "@/components/painel/action-state";
 import { deviceAccount } from "@/components/site/cart/device-account";
 import { useStepBack } from "@/components/ui/use-step-back";
+import { bikeText } from "@/lib/courier/bike-models";
 import { type Place, PLACES } from "@/lib/courier/places";
 import type { SignupView } from "@/lib/courier/profile";
 import { dayText, LAW, NO_EAR, openAsks, refusedText } from "@/lib/courier/rules";
@@ -18,14 +19,16 @@ import { cn, whatsappLink } from "@/lib/utils";
 import { aboutForm, aboutOf, BikeFields, ContactFields, COURSE_TEXT, CourseFields, MeiField, NameFields, PriceFields, type About } from "./about-fields";
 import { Consent } from "./consent";
 import { docArt, SelfieGuide } from "./doc-art";
+import { DocField } from "./doc-field";
+import { dateKey, docProblem, maskCnpj } from "./doc-mask";
 import { EarSheet } from "./ear-sheet";
 import { FileField, type FileKind } from "./file-field";
 import { AskPerson } from "./profile-panel";
 import { Tick } from "./sheets";
 import { clearSignupDrafts, readSignupDraft, saveSignupDraft, type One } from "./signup-draft";
-import { DutyStep, FilesGlass, MailCode, NextUp, Summary } from "./signup-review";
+import { DutyStep, MailCode, MissingCnh, NextUp, Summary } from "./signup-review";
 import { resumeStep, SIGNUP_STEPS, stepErrors, stepNo, stepOf, type StepKey } from "./signup-steps";
-import { dateKey, FieldError, FoldPart, Help, maskCnpj, maskDate, Part, Question, said, SField, SInput, SSelect } from "./signup-kit";
+import { Box, FieldError, FoldPart, Help, Question, said, SField, SSelect } from "./signup-kit";
 import { inkButton, Note, textButton } from "./ui";
 
 type Errors = Record<string, string[]>;
@@ -38,7 +41,6 @@ const YES_NO = [
 const STEPS = SIGNUP_STEPS.length;
 /** o servidor guarda os dados em duas partes: a primeira ao passar da CNH, a segunda a cada tela a partir da moto */
 const PART_TWO: readonly StepKey[] = ["name", "contact", "bike", "course", "pay"];
-const NEED = ["CNH", "SELFIE", "PHOTO"] as const;
 
 /**
  * Cadastro com uma coisa por tela, no molde do cadastro da loja. Quem fecha volta para a tela em que parou (signup-steps.ts).
@@ -84,6 +86,8 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
   const [sent, setSent] = useState<FileKind[]>(() => (p?.files ?? []).map((f) => f.kind as FileKind));
   // correção: o arquivo que já foi mandado de novo não é mais assunto
   const asked = openAsks(p?.asks ?? [], sent);
+  /** além da CNH: o que a correção pediu e o verso que já veio ou venceu. O que chegou continua à vista */
+  const wanted = [...(p?.asks ?? []).flatMap((a) => a.files), ...sent.filter((k) => k === "CNH_BACK"), ...Object.keys(errors)];
   const [mailOk, setMailOk] = useState(view.emailConfirmed);
   // confirmar atualiza a página: o cartão continua à vista, agora dizendo que deu certo
   const [mailAsked] = useState(!view.emailConfirmed);
@@ -96,6 +100,8 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
 
   // um "Não" que a lei não deixa passar: ele lê o porquê na hora, sem preencher o resto
   const blocked = one.catA === "no" || one.twoYears === "no" ? refusedText(LAW, Boolean(p)) : one.ear === "no" ? NO_EAR : null;
+  /** CNH: quantas perguntas já aparecem. A próxima vem com o Sim da anterior */
+  const asks = one.catA !== "yes" ? 1 : one.twoYears !== "yes" ? 2 : one.ear !== "yes" ? 3 : 4;
   const answers = { step, one, about, again: { cpf: !p?.cpf && (again.cpf || about.cpf !== ""), mei: again.mei || about.meiCnpj !== savedMei } };
   const [untouched] = useState(() => JSON.stringify(answers));
   /** enviou, ou está enviando: nada volta para o aparelho */
@@ -245,20 +251,23 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
     const empty: Errors = {};
     if (key === "you") {
       if (!dateKey(one.birth)) empty.birth = ["Informe a data completa, como 10/05/1990."];
+      else if (docProblem("date", one.birth)) empty.birth = [docProblem("date", one.birth)!];
       if (!one.citySlug) empty.citySlug = ["Escolha a cidade."];
     }
     if (key === "cnh") {
-      for (const k of ["catA", "twoYears", "ear"] as const) if (!one[k]) empty[k] = ["Responda sim ou não."];
-      if (!dateKey(one.expires)) empty.expires = ["Informe a data completa, como está na CNH."];
+      const k = (["catA", "twoYears", "ear"] as const)[asks - 1];
+      if (k) empty[k] = ["Responda sim ou não."];
+      else if (!dateKey(one.expires)) empty.expires = ["Informe a data completa, como está na CNH."];
+      else if (docProblem("date", one.expires)) empty.expires = [docProblem("date", one.expires)!];
     }
     if (key === "duty" && !boxes.liability) empty.liability = ["Leia e marque para continuar."];
-    if (key === "files" && !boxes.documents) empty.documents = ["Autorize a conferência para mandar os documentos."];
+    if (key === "files" && !boxes.documents) empty.documents = ["Autorize a conferência para mandar a CNH."];
     if (Object.keys(empty).length) return fail({ ok: false, errors: empty });
     if (key === "files") {
-      const missing = NEED.filter((k) => !sent.includes(k));
-      if (!missing.length) return setDirect(false), goOn();
-      setErrors(Object.fromEntries(missing.map((k) => [k, [MISSING[k]]])));
-      root.current?.querySelector(`[data-kind="${missing[0]}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+      const missing = (["CNH", "SELFIE", "PHOTO"] as const).find((k) => !sent.includes(k) && (k === "CNH" || wanted.includes(k)));
+      if (!missing) return setDirect(false), goOn();
+      setErrors({ [missing]: [MISSING[missing]] });
+      root.current?.querySelector(`[data-kind="${missing}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
       return;
     }
     // a data e a cidade só são guardadas junto com a CNH: antes dela não se sabe se a pessoa pode
@@ -269,19 +278,20 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
   }
 
   const fields = { value: about, set: (part: Partial<About>) => (setAbout((a) => ({ ...a, ...part })), clear(...Object.keys(part))), errors };
-  const consent = <Consent own byPerson={p?.byPerson} checked={boxes.documents} error={e("documents")} onChange={(documents) => (setBoxes((b) => ({ ...b, documents })), clear("documents"))} />;
-  // celular simples: no máximo duas camadas de desfoque. Com os cartões de vidro, o topo e o rodapé ficam lisos
-  const solid = key === "files" || key === "review";
-  const got = NEED.filter((k) => sent.includes(k)).length;
+  const consent = <Consent own short={key === "files"} byPerson={p?.byPerson} checked={boxes.documents} error={e("documents")} onChange={(documents) => (setBoxes((b) => ({ ...b, documents })), clear("documents"))} />;
+  // celular simples: no máximo duas camadas de desfoque. Com os cartões de vidro do resumo, o topo e o rodapé ficam lisos
+  const solid = key === "review";
+  const skip = key === "pay" && !about.dailyFrom && !about.deliveryFrom && !about.meiCnpj;
   const city = cities.find((c) => c.slug === one.citySlug)?.name;
+  const also = new Intl.ListFormat("pt-BR").format(cities.filter((c) => c.slug !== one.citySlug && about.alsoCities.includes(c.slug)).map((c) => c.name));
   const file = (kind: FileKind, title: string, more: Partial<Parameters<typeof FileField>[0]> = {}) => (
     <FileField key={kind} look="card" art={docArt(kind)} kind={kind} title={title} sent={sent.includes(kind)} error={e(kind)} onSent={(resent) => (resent ? finished() : (setSent((s) => (s.includes(kind) ? s : [...s, kind])), clear(kind)))} {...more} />
   );
 
   return (
-    <div ref={root} className="fixed inset-0 z-[60] overflow-y-auto overscroll-contain bg-bg">
+    <div ref={root} className="fixed inset-0 z-[60] overflow-y-auto overscroll-contain bg-bg vd-fundo">
       <div className="flex min-h-full flex-col">
-        <header className={cn("sticky top-0 z-30 pt-[env(safe-area-inset-top)]", solid ? "bg-bg" : "bg-bg/90 backdrop-blur-md")}>
+        <header className={cn("sticky top-0 z-30 pt-[env(safe-area-inset-top)]", solid ? "bg-bg" : "bg-bg/60 backdrop-blur-md")}>
           <div className="mx-auto flex h-14 w-full max-w-[720px] items-center justify-between gap-3 px-2 sm:h-16 sm:px-5">
             {step > 1 ? (
               <button type="button" onClick={goBack} disabled={busy} aria-label={editing ? "Voltar para o resumo" : "Voltar para a tela anterior"} className="grid size-11 place-items-center rounded-full text-ink transition-colors hover:bg-sunken active:scale-[.96]">
@@ -295,12 +305,8 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
             <Help href={whatsappLink(supportPhone, "Olá! Preciso de ajuda com o cadastro de motoboy.")} />
           </div>
           <div className="mx-auto w-full max-w-[480px] px-4 pb-2.5">
-            <div className="flex gap-1" role="progressbar" aria-label="Progresso do cadastro" aria-valuemin={1} aria-valuemax={STEPS} aria-valuenow={step} aria-valuetext={`Passo ${step} de ${STEPS}: ${label}`}>
-              {SIGNUP_STEPS.map((x, i) => (
-                <span key={x.key} className="h-1.5 flex-1 overflow-hidden rounded-full bg-raised">
-                  <span className={cn("block h-full rounded-full bg-brand transition-[width] duration-500 ease-soft", i < step ? "w-full" : "w-0")} />
-                </span>
-              ))}
+            <div className="h-1.5 overflow-hidden rounded-full bg-raised" role="progressbar" aria-label="Progresso do cadastro" aria-valuemin={1} aria-valuemax={STEPS} aria-valuenow={step} aria-valuetext={`Passo ${step} de ${STEPS}: ${label}`}>
+              <span className="block h-full rounded-full bg-brand transition-[width] duration-500 ease-soft" style={{ width: `${(step / STEPS) * 100}%` }} />
             </div>
           </div>
         </header>
@@ -316,7 +322,6 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
         >
           <p className="mb-1.5 text-[13px] font-semibold text-fg-2">
             {editing ? "Mudar" : `Passo ${step} de ${STEPS}`}
-            <span className="font-medium"> · {label}</span>
             {store && step === 1 && <span className="font-medium"> · convite de {store.name}</span>}
           </p>
           <div key={step} className="stagger grid grid-cols-[minmax(0,1fr)] gap-3 pb-6">
@@ -336,11 +341,9 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
             )}
             {key === "you" && (
               <>
-                <Question id="cadastro-pergunta" title="Quem vai rodar?" text="Quem contrata e paga é a loja. O Vitraa só aproxima. Deixe a CNH por perto." />
-                <Part title="Você" icon={<UserRound />}>
-                <SField id="birth" label="Data de nascimento" error={e("birth")}>
-                  <SInput id="birth" name="birth" value={one.birth} onChange={(x) => (setOne((o) => ({ ...o, birth: maskDate(x.target.value) })), clear("birth"))} inputMode="numeric" autoComplete="bday" placeholder="dia/mês/ano" {...said("birth", e("birth"))} />
-                </SField>
+                <Question id="cadastro-pergunta" title="Quem vai rodar?" text="Deixe a CNH por perto. Quem contrata e paga é a loja." />
+                <Box>
+                <DocField kind="date" id="birth" label="Data de nascimento" value={one.birth} onChange={(birth) => (setOne((o) => ({ ...o, birth })), clear("birth"))} autoComplete="bday" error={e("birth")} />
                 <SField id="citySlug" label="Sua cidade" error={e("citySlug")}>
                   <SSelect id="citySlug" name="citySlug" value={one.citySlug} onChange={(x) => (setOne((o) => ({ ...o, citySlug: x.target.value })), clear("citySlug"))} {...said("citySlug", e("citySlug"))}>
                     <option value="" disabled>
@@ -353,23 +356,21 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
                     ))}
                   </SSelect>
                 </SField>
-                </Part>
+                </Box>
               </>
             )}
 
             {key === "cnh" && (
               <>
                 <Question id="cadastro-pergunta" title="Sua CNH" text="Responda com ela na mão." />
-                <Part title="O que está escrito nela" icon={<IdCard />} aside={<EarSheet label="O que é EAR?" className={cn(textButton, "-my-1.5 shrink-0")} />}>
+                <Box>
                   <div className="-my-2.5 grid divide-y divide-line">
                     <Ask name="catA" label="Tem a categoria A?" value={one.catA} error={e("catA")} onChange={(catA) => (setOne((o) => ({ ...o, catA })), clear("catA"), peekWhy(catA))} />
-                    <Ask name="twoYears" label="Categoria A há 2 anos ou mais?" value={one.twoYears} error={e("twoYears")} onChange={(twoYears) => (setOne((o) => ({ ...o, twoYears })), clear("twoYears"), peekWhy(twoYears))} />
-                    <Ask name="ear" label="Tem EAR escrito nela?" hint="Exerce atividade remunerada" value={one.ear} error={e("ear")} onChange={(ear) => (setOne((o) => ({ ...o, ear })), clear("ear"), peekWhy(ear))} />
+                    {asks > 1 && <Ask name="twoYears" label="Categoria A há 2 anos ou mais?" value={one.twoYears} error={e("twoYears")} onChange={(twoYears) => (setOne((o) => ({ ...o, twoYears })), clear("twoYears"), peekWhy(twoYears))} />}
+                    {asks > 2 && <Ask name="ear" label="Tem EAR escrito nela?" more={<EarSheet label="O que é EAR?" className={cn(textButton, "-my-1.5 justify-self-start")} />} value={one.ear} error={e("ear")} onChange={(ear) => (setOne((o) => ({ ...o, ear })), clear("ear"), peekWhy(ear))} />}
                   </div>
-                <SField id="expires" label="A CNH vale até" error={e("expires")}>
-                  <SInput id="expires" name="expires" value={one.expires} onChange={(x) => (setOne((o) => ({ ...o, expires: maskDate(x.target.value) })), clear("expires"))} inputMode="numeric" autoComplete="off" placeholder="dia/mês/ano" {...said("expires", e("expires"))} />
-                </SField>
-                </Part>
+                  {asks > 3 && <DocField kind="date" id="expires" label="A CNH vale até" value={one.expires} onChange={(expires) => (setOne((o) => ({ ...o, expires })), clear("expires"))} error={e("expires")} />}
+                </Box>
                 {(blocked ?? refused) && (
                   <div id="cadastro-recusa" role="alert" tabIndex={-1} className="scroll-mb-28 outline-none">
                     <Note>{blocked ?? refused}</Note>
@@ -381,45 +382,45 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
             {key === "name" && (
               <>
                 <Question id="cadastro-pergunta" title="Seus dados" text="Do jeito que estão na CNH." />
-                <Part title="Você" icon={<UserRound />}>
+                <Box>
                   <NameFields {...fields} cpfSaved={p?.cpf ?? ""} />
-                </Part>
+                </Box>
               </>
             )}
 
             {key === "contact" && (
               <>
-                <Question id="cadastro-pergunta" title="Contato e cidades" text={city && `Sua cidade é ${city}.`} />
-                <Part title="Como falar com você" icon={<MessageCircle />}>
+                <Question id="cadastro-pergunta" title="Contato e cidades" />
+                <Box>
                   <ContactFields {...fields} cities={cities.filter((c) => c.slug !== one.citySlug)} />
-                </Part>
+                </Box>
               </>
             )}
 
             {key === "bike" && (
               <>
-                <Question id="cadastro-pergunta" title="Moto e bag" text="Se a moto for da loja, é só dizer." />
-                <Part title="Com o que você trabalha" icon={<Motorbike />}>
+                <Question id="cadastro-pergunta" title="Moto e bag" />
+                <Box>
                   <BikeFields {...fields} />
-                </Part>
+                </Box>
               </>
             )}
 
             {key === "course" && (
               <>
                 <Question id="cadastro-pergunta" title={about.hasBike === "yes" ? "Curso e placa" : "Curso de motofrete"} text={COURSE_TEXT} />
-                <Part title="O que você já tem" icon={<GraduationCap />}>
+                <Box>
                   <CourseFields {...fields} />
-                </Part>
+                </Box>
               </>
             )}
 
             {key === "pay" && (
               <>
-                <Question id="cadastro-pergunta" title="Quanto você cobra?" text="Opcional. Dá para deixar em branco e preencher depois." />
-                <Part title="Valores mínimos" text="A loja vê antes de te chamar. O valor de cada trabalho vocês combinam." icon={<HandCoins />}>
+                <Question id="cadastro-pergunta" title="Quanto você cobra?" text="O mínimo, se quiser. A loja vê antes de te chamar, e o valor de cada trabalho vocês combinam." />
+                <Box>
                   <PriceFields {...fields} />
-                </Part>
+                </Box>
                 <FoldPart title="Tenho MEI" text="Só se você tiver CNPJ." icon={<ReceiptText />} start={Boolean(about.meiCnpj) || again.mei} force={Boolean(e("meiCnpj"))}>
                   <MeiField {...fields} />
                 </FoldPart>
@@ -428,26 +429,24 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
 
             {key === "files" && (
               <>
-                <Question id="cadastro-pergunta" title="Documentos e fotos" text="São três. Se fechar o app, o que já foi fica guardado." />
-                <FilesGlass got={sent} />
+                <Question id="cadastro-pergunta" title="Foto da CNH" text="É o único documento que a gente pede." />
                 {consent}
                 {/* antes de autorizar, nenhum arquivo sai do celular */}
-                <div inert={!boxes.documents} className={cn("grid grid-cols-[minmax(0,1fr)] gap-3 transition-opacity", !boxes.documents && "opacity-45")}>
-                  {file("CNH", "CNH", { pdf: true, hint: "Melhor o PDF do app da CNH. Ou foto dela aberta, com o QR. Não mande print." })}
-                  {file("SELFIE", "Selfie com o papel", p?.phoneCode ? { camera: "user", sentText: `Recebido. Código ${p.phoneCode}`, children: <SelfieGuide code={p.phoneCode} /> } : { camera: "user", hint: "Rosto e papel bem visíveis." })}
-                  {file("PHOTO", "Foto do perfil", { camera: "user", hint: "Só o rosto. É com ela que a loja confere você na porta." })}
-                  <Part title="Se tiver" text="Não precisa para enviar o cadastro." icon={<Paperclip />}>
-                    <div className="-my-3 grid grid-cols-[minmax(0,1fr)] divide-y divide-line">
-                      {file("CNH_BACK", "Verso da CNH", { look: "row", camera: "environment", hint: "Só se você mandou foto e a observação EAR está no verso." })}
-                      {file("COURSE", "Certificado do curso", { look: "row", pdf: true, hint: "Foto ou PDF." })}
-                      {about.hasBike === "yes" && file("BIKE_DOC", "Documento da moto", { look: "row", pdf: true, hint: "Foto ou PDF." })}
-                    </div>
-                  </Part>
+                <div hidden={!boxes.documents}>
+                  <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+                    {file("CNH", "CNH", { pdf: true, hint: "Melhor o PDF do app da CNH. Ou foto dela aberta, com o QR. Não mande print." })}
+                    {/* só quando a conferência pediu */}
+                    {wanted.includes("CNH_BACK") && file("CNH_BACK", "Verso da CNH", { camera: "environment", hint: "O lado das observações." })}
+                    {wanted.includes("SELFIE") && file("SELFIE", "Selfie com o papel", { camera: "user", ...(p?.phoneCode ? { sentText: `Recebido. Código ${p.phoneCode}`, children: <SelfieGuide code={p.phoneCode} /> } : { hint: "Rosto e papel bem visíveis." }) })}
+                    {wanted.includes("PHOTO") && file("PHOTO", "Foto do perfil", { camera: "user", hint: "Só o rosto." })}
+                    {wanted.includes("COURSE") && file("COURSE", "Certificado do curso", { pdf: true, hint: "Foto ou PDF." })}
+                    {wanted.includes("BIKE_DOC") && file("BIKE_DOC", "Documento da moto", { pdf: true, hint: "Foto ou PDF." })}
+                    <p className="flex items-start gap-2 px-1 pt-1 text-[12.5px] leading-snug text-fg-2">
+                      <ShieldCheck className="mt-px size-4 shrink-0" aria-hidden />
+                      Só para conferir o cadastro. {docsText} A loja nunca recebe sua CNH.
+                    </p>
+                  </div>
                 </div>
-                <p className="flex items-start gap-2 px-1 pt-1 text-[12.5px] leading-snug text-fg-2">
-                  <ShieldCheck className="mt-px size-4 shrink-0" aria-hidden />
-                  Sua CNH e sua selfie só servem para conferir o cadastro. {docsText} A loja nunca recebe esses arquivos.
-                </p>
               </>
             )}
 
@@ -458,27 +457,23 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
                 <Question id="cadastro-pergunta" title="Confira e envie" text="Algo errado? Toque em Mudar e volte para cá." />
                 <Summary
                   rows={[
-                    ["you", "Nascimento", one.birth],
-                    ["you", "Cidade", city ?? ""],
-                    ["cnh", "CNH", `Vale até ${one.expires}`],
-                    ["name", "Nome", about.legalName],
-                    ["name", "A loja vê", about.publicName],
-                    ["contact", "WhatsApp", about.phone],
-                    ["contact", "Também atendo", new Intl.ListFormat("pt-BR").format(cities.filter((c) => c.slug !== one.citySlug && about.alsoCities.includes(c.slug)).map((c) => c.name)) || "Só a minha cidade"],
-                    ["bike", "Moto", about.hasBike === "yes" ? [about.bikeModel, about.bikeColor, about.plate].filter(Boolean).join(", ") : "Só com a da loja"],
-                    ["bike", "Bag", about.hasBag ? "Tenho" : "Não tenho"],
-                    ["course", "Curso", { DECLARED: "Tenho", NO: "Não tenho", UNKNOWN: "Não sei" }[about.course ?? "UNKNOWN"]],
-                    ["pay", "Valores", [about.dailyFrom && `Diária R$ ${about.dailyFrom}`, about.deliveryFrom && `Entrega R$ ${about.deliveryFrom}`].filter(Boolean).join(", ") || "Não informados"],
-                    ["files", "Documentos", `${got} de ${NEED.length} enviados`],
+                    ["you", "Você", [one.birth, city]],
+                    ["cnh", "CNH", [`Vale até ${one.expires}`]],
+                    ["name", "Nome", [about.legalName, `A loja vê: ${about.publicName}`]],
+                    ["contact", "Contato", [about.phone, also ? `Também ${also}` : "Só a minha cidade"]],
+                    ["bike", "Moto", [about.hasBike === "yes" ? [bikeText(about.bikeBrand, about.bikeModel), about.bikeColor, about.plate].filter(Boolean).join(", ") : "Só com a da loja", about.hasBag === "yes" ? "Com bag" : "Sem bag"]],
+                    ["course", "Curso", [{ DECLARED: "Tenho", NO: "Não tenho", UNKNOWN: "Não sei" }[about.course ?? "UNKNOWN"]]],
+                    ["pay", "Valores", [[about.dailyFrom && `Diária R$ ${about.dailyFrom}`, about.deliveryFrom && `Entrega R$ ${about.deliveryFrom}`].filter(Boolean).join(", ") || "Não informados"]],
+                    ["files", "Foto da CNH", [sent.includes("CNH") ? "Recebida" : "Falta mandar"]],
                   ]}
                   onEdit={(k) => go(stepNo(k), true)}
                 />
-                <FilesGlass got={sent} onMissing={() => go(stepNo("files"), true)} />
+                {!sent.includes("CNH") && <MissingCnh onSend={() => go(stepNo("files"), true)} />}
                 {mailAsked && <MailCode email={email} done={mailOk || view.emailConfirmed} error={e("email")} onDone={() => (setMailOk(true), clear("email"))} />}
 
                 {/* quem volta direto para esta tela com os arquivos já guardados */}
                 {direct && consent}
-                <Part title="Para terminar" icon={<PenLine />}>
+                <Box>
                   <div className="grid gap-1">
                     <Tick name="truth" checked={boxes.truth} onChange={(truth) => (setBoxes((b) => ({ ...b, truth })), clear("truth"))} error={e("truth")}>
                       Os dados são meus e são verdadeiros. Trabalho com capacete e colete.
@@ -495,16 +490,16 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
                       .
                     </Tick>
                   </div>
-                </Part>
+                </Box>
                 <NextUp byPerson={p?.byPerson} at={at} />
               </>
             )}
           </div>
 
-          <div className={cn("sticky bottom-0 z-20 -mx-4 mt-auto px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-3", solid ? "bg-bg" : "bg-bg/95 backdrop-blur-md")}>
+          <div className={cn("sticky bottom-0 z-20 -mx-4 mt-auto px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-3", solid ? "bg-bg" : "bg-bg/60 backdrop-blur-md")}>
             <button type="submit" disabled={busy} className={cn(inkButton, "min-h-13! w-full text-[16px]!")}>
               {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
-              {step === STEPS ? "Enviar cadastro" : editing ? "Guardar e voltar ao resumo" : "Continuar"}
+              {step === STEPS ? "Enviar cadastro" : editing ? "Guardar e voltar ao resumo" : skip ? "Pular por agora" : "Continuar"}
               {!busy && step < STEPS && !editing && <ArrowRight className="size-[18px]" strokeWidth={2.4} aria-hidden />}
             </button>
           </div>
@@ -516,18 +511,17 @@ function Steps({ view, first, name, email, cities, openCities, store, supportPho
 
 const MISSING = { CNH: "Mande a CNH.", SELFIE: "Mande a selfie com o papel.", PHOTO: "Mande a foto do perfil." };
 const EMPTY_ABOUT: About = {
-  legalName: "", publicName: "", cpf: "", phone: "", alsoCities: [], meiCnpj: "", hasBike: null, bikeModel: "", bikeColor: "", bikeYear: "", plate: "", hasBag: false, course: null, redPlate: null, inspection: null, dailyFrom: "", deliveryFrom: "",
+  legalName: "", publicName: "", cpf: "", phone: "", alsoCities: [], meiCnpj: "", hasBike: null, bikeBrand: "", bikeModel: "", bikeColor: "", bikeYear: "", plate: "", hasBag: null, course: null, redPlate: null, inspection: null, dailyFrom: "", deliveryFrom: "",
 };
 
 /** Pergunta de sim ou não numa linha: a resposta fica à direita */
-function Ask({ name, label, hint, value, error, onChange }: { name: string; label: string; hint?: string; value: YesNo | null; error?: string; onChange: (v: YesNo) => void }) {
+function Ask({ name, label, more, value, error, onChange }: { name: string; label: string; /** ajuda, embaixo da pergunta */ more?: ReactNode; value: YesNo | null; error?: string; onChange: (v: YesNo) => void }) {
   const id = useId();
   return (
     <div role="radiogroup" aria-labelledby={id} aria-describedby={error ? `${id}-msg` : undefined} aria-invalid={error ? true : undefined} className="grid gap-1.5 py-2.5">
       <div className="flex items-center gap-3">
         <p id={id} className="min-w-0 flex-1 text-[14px] font-semibold leading-snug text-ink">
           {label}
-          {hint && <span className="block text-[12.5px] font-normal text-fg-2">{hint}</span>}
         </p>
         <div className={cn("flex shrink-0 rounded-full bg-sunken p-1", error && "ring-[1.5px] ring-danger")}>
           {YES_NO.map((o) => (
@@ -544,6 +538,7 @@ function Ask({ name, label, hint, value, error, onChange }: { name: string; labe
           ))}
         </div>
       </div>
+      {more}
       {error && <FieldError id={`${id}-msg`}>{error}</FieldError>}
     </div>
   );

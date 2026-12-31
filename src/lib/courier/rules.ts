@@ -78,7 +78,7 @@ export const ITEM_LABEL: Record<ItemKey, string> = {
   cpf: "CPF",
   cnh: "CNH",
   // ninguém compara rostos na conferência automática: o nome do item diz o que foi visto
-  face: "selfie com código",
+  face: "foto do perfil",
   phone: "WhatsApp",
   catA: "tempo na categoria A",
   ear: "EAR",
@@ -297,7 +297,7 @@ export const sentence = (s: string) => {
 export const ANSWER_DAYS = 3;
 export const ANSWER_BY = `em até ${ANSWER_DAYS} dias`;
 /** O que o selo "Documentos conferidos em" quer dizer, para a loja e para o motoboy. O rosto ninguém compara */
-export const SEAL_TEXT = "Conferência automática: CPF, nome e nascimento iguais aos da CNH, validade, categoria A, EAR e selfie com código.";
+export const SEAL_TEXT = "Conferência automática: CPF, nome e nascimento iguais aos da CNH, validade, categoria A e EAR.";
 /** quem caiu na fila do Vitraa não passou pelo sistema automático: o selo não pode dizer só "automática" */
 export const PERSON_TEXT = "Quando há dúvida, quem confere é uma pessoa do Vitraa.";
 export const DOOR_TEXT = "O rosto e a CNH original você confere na porta.";

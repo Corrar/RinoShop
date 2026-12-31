@@ -35,7 +35,7 @@ const LAW = "A lei pede 21 anos ou mais e CNH A há pelo menos 2 anos. Ainda nã
 
 const one = { birth: "1995-03-10", catA: "yes", twoYears: "yes", ear: "yes", expires: "2031-08-20", citySlug: "rinopolis" };
 const two = {
-  legalName: "João Pereira", publicName: "João", cpf: "529.982.247-25", phone: "(18) 90000-0002", alsoCities: ["piacatu"], hasBike: "yes", bikeModel: "Honda CG 160", bikeColor: "preta", bikeYear: "2019",
+  legalName: "João Pereira", publicName: "João", cpf: "529.982.247-25", phone: "(18) 90000-0002", alsoCities: ["piacatu"], hasBike: "yes", bikeBrand: "Honda", bikeModel: "CG 160", bikeColor: "preta", bikeYear: "2019",
   plate: "abc-1d23", hasBag: "on", course: "NO", redPlate: "UNKNOWN", inspection: "UNKNOWN", dailyFrom: "", deliveryFrom: "6,00",
 };
 const boxes = { truth: "on", documents: "on", terms: "on", liability: "on" };
@@ -199,12 +199,32 @@ describe("tela 2", () => {
   it("sem moto própria, placa e modelo saem; curso, placa vermelha e vistoria nunca são cobrados", async () => {
     const u = await draft();
     ok(await s.savePart(u.id, 2, two, now()));
-    const bare = { legalName: two.legalName, publicName: two.publicName, cpf: two.cpf, phone: two.phone, hasBike: "no" };
+    const bare = { legalName: two.legalName, publicName: two.publicName, cpf: two.cpf, phone: two.phone, hasBike: "no", hasBag: "no" };
     ok(await s.savePart(u.id, 2, bare, now()));
     const p = await profileOf(u.id);
     expect(p).toMatchObject({ hasBike: false, plate: null, bikeModel: "", bikeYear: null, hasBag: false });
     expect(p.items).toEqual({ catA: "DECLARED", ear: "DECLARED", course: "UNKNOWN" });
-    ok(await s.savePart(u.id, 2, { ...bare, hasBike: "yes", bikeModel: "Honda", bikeColor: "preta", plate: "ABC1D23" }, now()));
+    ok(await s.savePart(u.id, 2, { ...bare, hasBike: "yes", bikeBrand: "Honda", bikeModel: "CG 160", bikeColor: "preta", plate: "ABC1D23" }, now()));
+  });
+
+  it("a bag precisa de resposta; marca e modelo vêm separados e ficam num texto só", async () => {
+    const u = await draft();
+    const wrong = async (more: object) => {
+      const r = await s.savePart(u.id, 2, { ...two, ...more }, now());
+      return r.ok ? [] : Object.keys(r.errors ?? {});
+    };
+    expect(await wrong({ hasBag: undefined })).toEqual(["hasBag"]);
+    expect(await wrong({ hasBag: "", hasBike: "no" })).toEqual(["hasBag"]);
+    expect(await wrong({ bikeBrand: "" })).toEqual(["bikeBrand"]);
+    expect(await wrong({ bikeModel: "" })).toEqual(["bikeModel"]);
+    expect(await wrong({ hasBag: "no" })).toEqual([]);
+    expect(await profileOf(u.id)).toMatchObject({ bikeModel: "Honda CG 160", hasBag: false });
+  });
+
+  it("cadastro antigo sem a marca: completar a marca não é trocar de moto", async () => {
+    const { user, profile } = await w.rider({ cpfSealed: seal(CPF, s.SEALED.cpf), bikeModel: "cg 160", bikeColor: "preta", items: { plate: "CHECKED", inspection: "CHECKED" } });
+    ok(await s.savePart(user.id, 2, { ...two, legalName: "", publicName: "João", cpf: "", plate: "ABC1D23", inspection: "DECLARED" }, now()));
+    expect(await db.courierProfile.findUniqueOrThrow({ where: { id: profile.id } })).toMatchObject({ bikeModel: "Honda CG 160", items: { plate: "CHECKED", inspection: "CHECKED" } });
   });
 
   it("o que está errado volta por campo, sem repetir o que foi digitado", async () => {
@@ -301,9 +321,22 @@ describe("envio", () => {
     ok(await s.savePart(u.id, 1, one, now()));
     const r = await s.submitProfile(u.id, {}, ip(), now());
     const errors = r.ok ? {} : (r.errors ?? {});
-    expect(Object.keys(errors).sort()).toEqual(["CNH", "PHOTO", "SELFIE", "cpf", "documents", "email", "legalName", "liability", "phone", "publicName", "terms", "truth"]);
+    expect(Object.keys(errors).sort()).toEqual(["CNH", "cpf", "documents", "email", "legalName", "liability", "phone", "publicName", "terms", "truth"]);
     expect(JSON.stringify(r)).not.toMatch(/curso|placa|vistoria/i);
     expect((await profileOf(u.id)).status).toBe("DRAFT");
+  });
+
+  it("só com a CNH envia; selfie e foto de um rascunho antigo que já venceram saem em vez de travar", async () => {
+    const { u, id } = await ready(CPF, { files: false });
+    ok(await saveCourierFile(id, "CNH", photo));
+    for (const kind of ["SELFIE", "PHOTO"] as const) ok(await saveCourierFile(id, kind, photo));
+    await db.courierFile.updateMany({ where: { profileId: id, kind: { not: "CNH" } }, data: { createdAt: new Date(Date.now() - 3 * DAY) } });
+    ok(await s.submitProfile(u.id, boxes, ip(), now()));
+    expect((await db.courierFile.findMany({ where: { profileId: id } })).map((f) => f.kind)).toEqual(["CNH"]);
+    const p = await profileOf(u.id);
+    expect(p.status).toBe("PENDING");
+    // ninguém conferiu rosto nenhum: o item não aparece como declarado
+    expect(p.items).not.toHaveProperty("face");
   });
 
   it("com o agente ligado, ele lê que a resposta sai em minutos, e o cadastro não ocupa lugar na fila de gente", async () => {

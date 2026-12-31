@@ -205,7 +205,7 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId, example = 
     <div className="relative -mx-4">
       <h1 className="sr-only">Início</h1>
       {/* o mapa fica parado e o painel sobe por cima; com pedido novo ele encolhe, para o "Aceitar pedido" caber em celular baixo */}
-      <div className={cn("isolate overflow-hidden bg-sunken", ride ? "fixed inset-0 z-[44]" : "sticky top-0", !ride && (offers.length ? (barred ? "h-[clamp(140px,calc(100dvh-32.5rem),340px)]" : "h-[clamp(200px,calc(100dvh-28.5rem),340px)]") : "h-[clamp(220px,40dvh,380px)]"))}>
+      <div className={cn("isolate overflow-hidden bg-bg", ride ? "fixed inset-0 z-[44]" : "sticky top-0", !ride && (offers.length ? (barred ? "h-[clamp(140px,calc(100dvh-32.5rem),340px)]" : "h-[clamp(200px,calc(100dvh-28.5rem),340px)]") : "h-[clamp(220px,40dvh,380px)]"))}>
         <LiveMap still={example} router={routes} ways={ways} focus={focus} pins={pins} ride={ride && focus ? stopsOf(board, order, focus) : null} center={board.center} top={TOP} bottom={ride ? nav.cover : OVER}>
           {(position) => <MapTop earnedCents={board.earnedCents} available={board.available} pushKey={pushKey} position={position} />}
         </LiveMap>
@@ -214,7 +214,7 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId, example = 
       <div
         data-navegando={ride || undefined}
         style={ride ? nav.style : { marginTop: -OVER }}
-        className={cn("rounded-t-[28px] bg-bg", ride ? "fixed inset-x-0 bottom-0 z-[45] mx-auto flex max-h-[calc(100dvh-100px)] w-full max-w-[560px] flex-col shadow-pop" : "relative z-10")}
+        className={cn("rounded-t-[28px]", ride ? "bg-bg fixed inset-x-0 bottom-0 z-[45] mx-auto flex max-h-[calc(100dvh-100px)] w-full max-w-[560px] flex-col shadow-pop" : "vd-painel relative z-10")}
       >
         {ride && focus && (
           <div ref={head}>
@@ -273,7 +273,7 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId, example = 
 
               {sum && <h2 className={cn(ride && "hidden", "px-1 text-[20px] font-bold leading-tight tracking-[-0.02em] text-ink")}>{sum}</h2>}
               {near && (
-                <button type="button" onClick={() => orderStore.set(near)} className={cn(softButton, "w-full bg-card! shadow-float")}>
+                <button type="button" onClick={() => orderStore.set(near)} className={cn(softButton, "w-full vd")}>
                   <Route className="size-4" aria-hidden /> Organizar as paradas por proximidade
                 </button>
               )}
@@ -294,7 +294,7 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId, example = 
                         </button>
                       </>
                     )}
-                    <button type="button" onClick={() => go(d.id)} aria-label={`Navegar até ${placeOf({ d, store }).title}`} className={cn(softButton, "bg-card! shadow-float", !numbers.has(d.id) && "w-full")}>
+                    <button type="button" onClick={() => go(d.id)} aria-label={`Navegar até ${placeOf({ d, store }).title}`} className={cn(softButton, "vd", !numbers.has(d.id) && "w-full")}>
                       <Navigation className="size-4" aria-hidden /> Navegar
                     </button>
                   </div>
@@ -312,7 +312,7 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId, example = 
                     <WhatsAppIcon className="size-4 shrink-0 text-[#25D366]" /> <span className="min-w-0 [overflow-wrap:anywhere]">Falar com {store.name}</span>
                   </a>
                 ))}
-              <div className={cn("flex gap-1 rounded-[24px] p-1", ride ? "bg-sunken" : "bg-card shadow-float")}>
+              <div className={cn("flex gap-1 rounded-[24px] p-1", ride ? "bg-sunken" : "vd")}>
                 {talk.length === 1 && (
                   <a href={talk[0].href} target="_blank" rel="noopener noreferrer" className={cn(tile, "text-ink")}>
                     <WhatsAppIcon className="text-[#25D366]" /> Falar com a loja
@@ -336,7 +336,7 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId, example = 
                   </div>
                 )}
                 {done.length > 0 && (
-                  <details className="group rounded-[24px] bg-card px-4 py-1.5 shadow-float">
+                  <details className="group rounded-[24px] vd px-4 py-1.5">
                     <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-[14.5px] font-semibold text-ink [&::-webkit-details-marker]:hidden">
                       {done.length} {done.length === 1 ? "entrega feita" : "entregas feitas"} nas últimas 24 horas
                       <ChevronDown className="size-4 shrink-0 text-fg-3 transition-transform group-open:rotate-180" aria-hidden />
@@ -364,4 +364,4 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId, example = 
   );
 }
 
-const arrow = "grid size-11 shrink-0 place-items-center rounded-full bg-card text-ink shadow-float disabled:opacity-35";
+const arrow = "grid size-11 shrink-0 place-items-center rounded-full vd text-ink disabled:opacity-35";

@@ -110,7 +110,7 @@ function PositionButton({ me, ways, wide = false, onOn, onOff }: { me: LocatorSt
   const Icon = me.fix ? LocateFixed : Locate;
   return (
     <>
-      <button type="button" aria-label={wide ? undefined : `Botão de posição: ${on ? "ligado" : "desligado"}`} onClick={() => setOpen(true)} className={cn(pill, "relative justify-center", wide ? "h-auto! min-h-12 gap-2 px-5 py-2 text-[15px] font-semibold" : "w-11")}>
+      <button type="button" aria-label={wide ? undefined : `Botão de posição: ${on ? "ligado" : "desligado"}`} onClick={() => setOpen(true)} className={cn(pill, "relative justify-center", wide ? "h-auto! bg-card shadow-float min-h-12 gap-2 px-5 py-2 text-[15px] font-semibold" : "glass w-11")}>
         <Icon className={cn("size-[19px] shrink-0", on && "text-mint")} aria-hidden />
         {wide && (me.issue ? "Sem a sua posição. Ver por quê" : on ? "Procurando onde você está…" : "Ligar minha posição")}
         {me.issue && !wide && <span aria-hidden className="absolute right-2.5 top-2.5 size-2.5 rounded-full border-2 border-card bg-coral" />}

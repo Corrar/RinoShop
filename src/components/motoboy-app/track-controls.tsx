@@ -120,8 +120,8 @@ export function TrackControls({ orderId, track, onChanged }: { orderId: string; 
       >
         <MapPin className="size-[18px] shrink-0 text-fg-2" aria-hidden />
         <span className="min-w-0 flex-1">Mostrar onde estou ao cliente</span>
-        <span aria-hidden className={cn("relative h-7 w-12 shrink-0 rounded-full transition-colors", on ? "bg-mint" : "bg-line-2")}>
-          <span className={cn("absolute left-0.5 top-0.5 size-6 rounded-full bg-white shadow-key transition-transform", on && "translate-x-5")} />
+        <span aria-hidden className={cn("vd-trilho relative h-7 w-12 shrink-0 rounded-full transition-colors", on ? "bg-mint" : "bg-line-2")}>
+          <span className={cn("vd-bola absolute left-0.5 top-0.5 size-6 rounded-full bg-white shadow-key transition-transform", on && "translate-x-5")} />
         </span>
       </button>
 

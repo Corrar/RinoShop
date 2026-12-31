@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Bike, ChevronLeft, ChevronRight } from "lucide-react";
-import { card, Empty, GroupLabel, PageHead, upper } from "@/components/motoboy/ui";
+import { GlassCard } from "@/components/motoboy/glass-card";
+import { Empty, GroupLabel, PageHead, upper } from "@/components/motoboy/ui";
 import { orderNumber } from "@/lib/constants";
 import type { HistoryRide, RideHistory } from "@/lib/courier/cash-text";
 import { money } from "@/lib/format";
@@ -24,7 +25,8 @@ export function HistoryScreen({ history: h }: { history: RideHistory }) {
       {h.total === 0 ? (
         <Empty icon={<Bike />} title="Nenhuma entrega neste mês." />
       ) : (
-        <section aria-label="Resumo do mês" className={card}>
+        <GlassCard liquid tone="ok" label="Resumo do mês">
+          <div>
           <p className="text-[28px] font-bold leading-tight tracking-[-0.03em] tabular-nums text-ink">{count(h.total)}</p>
           {many ? (
             <dl className="mt-3 grid gap-2 border-t border-line pt-3">
@@ -38,14 +40,15 @@ export function HistoryScreen({ history: h }: { history: RideHistory }) {
           ) : (
             <p className="mt-0.5 text-[13.5px] text-fg-2 [overflow-wrap:anywhere]">{h.stores[0]?.store}</p>
           )}
-        </section>
+          </div>
+        </GlassCard>
       )}
       {h.days.map(({ day, rides }) => (
         <section key={day} aria-labelledby={`dia-${day}`} className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
           <GroupLabel id={`dia-${day}`}>
             {dayName(day)} · {count(rides.length)}
           </GroupLabel>
-          <ul className="divide-y divide-line overflow-hidden rounded-[20px] bg-card shadow-float">
+          <ul className="divide-y divide-line overflow-hidden rounded-[20px] vd">
             {rides.map((r) => (
               <Ride key={r.id} ride={r} store={many} />
             ))}
@@ -60,7 +63,7 @@ export function HistoryScreen({ history: h }: { history: RideHistory }) {
 function Step({ month, label, icon }: { month: string | null; label: string; icon: React.ReactNode }) {
   const cls = "grid size-11 shrink-0 place-items-center rounded-full [&_svg]:size-5";
   return month ? (
-    <Link href={`/motoboy/historico?m=${month}`} scroll={false} aria-label={label} className={cn(cls, "press bg-card text-ink shadow-float")}>
+    <Link href={`/motoboy/historico?m=${month}`} scroll={false} aria-label={label} className={cn(cls, "press vd text-ink")}>
       {icon}
     </Link>
   ) : (

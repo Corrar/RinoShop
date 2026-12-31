@@ -130,15 +130,15 @@ export function CheckSheet({ c }: { c: CheckData }) {
       ),
     },
     need("face") && {
-      id: "face", title: "Selfie, foto e CNH", rows: [{ key: "face" as const, label: "" }],
+      id: "face", title: has("SELFIE") ? "Selfie, foto e CNH" : "Foto e CNH", rows: [{ key: "face" as const, label: "" }],
       body: (
         <>
           <div className="grid grid-cols-2 gap-2">
-            <DocTile kind="SELFIE" className="aspect-[3/4]" />
-            <DocTile kind={photo} className="aspect-[3/4]" />
+            {has("SELFIE") && <DocTile kind="SELFIE" className="aspect-[3/4]" />}
+            {has(photo) && <DocTile kind={photo} className="aspect-[3/4]" />}
           </div>
           {has("CNH") && !cnhPdf && <DocTile kind="CNH" className="aspect-[3/2]" />}
-          {c.phoneCode && (
+          {has("SELFIE") && c.phoneCode && (
             <p className="flex items-center justify-between gap-3 rounded-[14px] bg-sunken px-3.5 py-2.5 text-[13px] text-fg-2">
               Código no papel <b className="text-[18px] font-bold tracking-[0.08em] text-ink">{c.phoneCode}</b>
             </p>

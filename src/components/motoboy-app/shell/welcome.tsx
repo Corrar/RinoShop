@@ -28,7 +28,7 @@ export function Welcome({ name, signup }: { name: string | null; signup: boolean
         <ul className="mt-4 grid gap-3">
           {POINTS.map(({ Icon, title, text }) => (
             <li key={title} className="flex items-center gap-3">
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-card text-ink shadow-float" aria-hidden>
+              <span className="grid size-10 shrink-0 place-items-center rounded-full vd text-ink" aria-hidden>
                 <Icon className="size-[18px]" />
               </span>
               <p className="min-w-0 text-[13.5px] leading-snug text-fg-2">

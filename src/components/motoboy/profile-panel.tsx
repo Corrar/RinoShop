@@ -37,8 +37,8 @@ export function Available({ on: saved }: { on: boolean }) {
           }}
           className="peer sr-only"
         />
-        <span className="h-7 w-12 rounded-full bg-raised transition-colors peer-checked:bg-[#2e7d4f] peer-focus-visible:ring-4 peer-focus-visible:ring-ink/15" />
-        <span className="absolute left-0.5 top-0.5 size-6 rounded-full bg-white shadow-[0_1px_3px_rgb(0_0_0/.25)] transition-transform duration-300 ease-spring peer-checked:translate-x-5" />
+        <span className="vd-trilho h-7 w-12 rounded-full bg-raised transition-colors peer-checked:bg-[#2e7d4f] peer-focus-visible:ring-4 peer-focus-visible:ring-ink/15" />
+        <span className="vd-bola absolute left-0.5 top-0.5 size-6 rounded-full bg-white shadow-[0_1px_3px_rgb(0_0_0/.25)] transition-transform duration-300 ease-spring peer-checked:translate-x-5" />
       </span>
     </label>
   );

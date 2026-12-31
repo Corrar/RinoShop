@@ -141,6 +141,30 @@ describe("aprova sozinho", () => {
     expect(m.create).toHaveBeenCalledTimes(1);
   });
 
+  it("só com a CNH aprova, sem dizer que viu o rosto; a foto mandada depois é conferida e entra", async () => {
+    const { face: _, ...items } = DECLARED;
+    const x = await waiting({ items }, ["CNH"]);
+    expect(await checkCourier(x.id, model(x.read({}, ["CNH"])))).toBe("APPROVED");
+    const p = await get(x.id);
+    expect(p).toMatchObject({ status: "APPROVED", checkedAt: expect.any(Date), items: { cpf: "CHECKED", cnh: "CHECKED", catA: "DECLARED", ear: "CHECKED" } });
+    expect((p.items as Items).face).toBeUndefined();
+    expect(await kinds(x.id)).toEqual([]);
+    await put(x.id, "PHOTO_NEW");
+    await db.courierProfile.update({ where: { id: x.id }, data: { submittedAt: now() } });
+    expect(await checkCourier(x.id, model(x.read({ photo: "MORE" }, ["PHOTO_NEW"])))).toBe("FIX");
+    expect(await kinds(x.id)).toEqual([]);
+    await put(x.id, "PHOTO_NEW");
+    await db.courierProfile.update({ where: { id: x.id }, data: { submittedAt: now() } });
+    expect(await checkCourier(x.id, model(x.read({}, ["PHOTO_NEW"])))).toBe("APPROVED");
+    expect(await kinds(x.id)).toEqual(["PHOTO"]);
+    expect((await get(x.id)).items).toMatchObject({ face: "CHECKED" });
+  });
+
+  it("sem a CNH, selfie e foto não aprovam ninguém", async () => {
+    const x = await waiting({}, ["SELFIE", "PHOTO"]);
+    expect(await checkCourier(x.id, model(x.read({}, ["SELFIE", "PHOTO"])))).toBe("PERSON");
+  });
+
   it("curso, placa vermelha e vistoria que faltam nunca impedem, nem quando o documento da moto mostra que não tem", async () => {
     for (const items of [{ ...DECLARED, course: "UNKNOWN" }, { ...DECLARED, course: "DECLARED", redPlate: "DECLARED", inspection: "DECLARED" }] as Items[]) {
       const x = await waiting({ items }, [...DOCS, "BIKE_DOC"]);

@@ -57,10 +57,13 @@ export function Question({ title, text, id }: { title: string; text?: ReactNode;
   );
 }
 
+/** Os campos da tela, num cartão sem título: a pergunta já está em cima */
+export const Box = ({ children }: { children: ReactNode }) => <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 rounded-[22px] vd p-4 sm:p-5">{children}</section>;
+
 /** Um assunto dentro da tela: cartão com ícone no cadastro; `flat`, só uma linha em cima, para quem já está num cartão */
 export function Part({ title, text, icon, flat, aside, children }: { title: string; text?: ReactNode; icon?: ReactNode; flat?: boolean; aside?: ReactNode; children: ReactNode }) {
   return (
-    <section className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4", flat ? "border-t border-line pt-5" : "rounded-[22px] bg-card p-4 shadow-float sm:p-5")}>
+    <section className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4", flat ? "border-t border-line pt-5" : "rounded-[22px] vd p-4 sm:p-5")}>
       <div className="flex items-start gap-2.5">
         {!flat && icon && <PartIcon>{icon}</PartIcon>}
         <div className={cn("min-w-0 flex-1", !flat && icon && "pt-1")}>
@@ -85,7 +88,7 @@ export function FoldPart({ title, text, icon, start, force, children }: { title:
   const id = useId();
   if (force && !open) setOpen(true);
   return (
-    <section className="min-w-0 rounded-[22px] bg-card shadow-float">
+    <section className="min-w-0 rounded-[22px] vd">
       <h2>
         <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls={id} className="flex w-full items-center gap-2.5 rounded-[22px] p-4 text-left sm:p-5">
           <PartIcon>{icon}</PartIcon>
@@ -112,15 +115,3 @@ export const Help = ({ href }: { href: string | null }) =>
   ) : (
     <span className="w-11" aria-hidden />
   );
-
-/** "10/05/1990" enquanto digita */
-export function maskDate(v: string): string {
-  const d = v.replace(/\D/g, "").slice(0, 8);
-  return [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join("/");
-}
-/** "10/05/1990" → "1990-05-10"; incompleta vai como está, e o servidor diz o que falta */
-export const dateKey = (v: string) => (/^\d{2}\/\d{2}\/\d{4}$/.test(v) ? v.split("/").reverse().join("-") : "");
-export const maskCpf = (v: string) =>
-  v.replace(/\D/g, "").slice(0, 11).replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})\.(\d{3})(\d)/, "$1.$2.$3").replace(/\.(\d{3})(\d{1,2})$/, ".$1-$2");
-export const maskCnpj = (v: string) =>
-  v.replace(/\D/g, "").slice(0, 14).replace(/^(\d{2})(\d)/, "$1.$2").replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3").replace(/\.(\d{3})(\d)/, ".$1/$2").replace(/(\d{4})(\d)/, "$1-$2");
