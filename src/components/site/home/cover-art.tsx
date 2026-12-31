@@ -12,7 +12,7 @@ const titleSize = (t: string) => {
 };
 
 /**
- * Um quadro do topo do Início: a foto inteira, o nome grande embaixo e o botão branco com o convite.
+ * Um quadro do topo do Início: a foto inteira, o nome grande embaixo e o botão de vidro com o convite.
  * O anúncio usa o mesmo desenho, com "Patrocinado", a cor e o texto do lojista. No computador vira um cartão.
  */
 export function CoverArt({
@@ -78,8 +78,9 @@ export function CoverArt({
             </span>
           )}
         </span>
-        <span className="grid min-h-[56px] max-w-[46%] shrink-0 content-center justify-items-center rounded-[20px] bg-white px-4 py-2 text-center text-[#121211]">
-          <b className="line-clamp-2 text-[14px] font-bold leading-tight tracking-[-0.02em]">{b.cta}</b>
+        {/* no computador a foto do anúncio fica atrás do botão, sem sombra: o vidro escurece para a letra aparecer */}
+        <span className={cn("cover-chip grid min-h-[46px] max-w-[46%] shrink-0 content-center justify-items-center rounded-[23px] px-[19px] py-2 text-center", !p && wide("md:bg-[rgb(24_20_16/.62)]!"))}>
+          <b className="line-clamp-2 text-[14.5px] font-semibold leading-tight tracking-[-0.02em]">{b.cta}</b>
           {b.couponCode && (
             <span className="mt-0.5 text-[11.5px] font-medium leading-tight">
               cupom <span className="break-all font-bold">{b.couponCode}</span>

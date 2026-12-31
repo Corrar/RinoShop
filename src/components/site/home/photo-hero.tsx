@@ -20,7 +20,7 @@ export function photoToBanner(p: PhotoTile): PromoBannerData {
     title: `${title}, ${p.store.name}`,
     bg: p.store.brandColor,
     emoji: "",
-    cta: "Vem conferir",
+    cta: "Ver mais",
     photo: {
       imageUrl: p.imageUrl!,
       name: title,

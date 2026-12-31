@@ -47,7 +47,7 @@ const art = (p: PhotoTile) => renderToStaticMarkup(createElement(CoverArt, { ban
 
 describe("foto do topo", () => {
   it("só o produto, a loja e o convite: sem selo e sem preço", () => {
-    expect(art(item())).toBe("|Pastel de queijo|BP|Banca da Praça|Vem conferir|");
+    expect(art(item())).toBe("|Pastel de queijo|BP|Banca da Praça|Ver mais|");
   });
   it("fechada, pausada, fora do horário, a partir de ou sob orçamento: o mesmo convite, sem prometer pedido", () => {
     for (const p of [
@@ -56,10 +56,10 @@ describe("foto do topo", () => {
       item({ off: "só no almoço" } as Partial<PhotoTile>),
       item({ priceType: "FROM" }),
       item({ priceType: "QUOTE", price: 0 }),
-    ]) expect(art(p)).toBe("|Pastel de queijo|BP|Banca da Praça|Vem conferir|");
+    ]) expect(art(p)).toBe("|Pastel de queijo|BP|Banca da Praça|Ver mais|");
   });
   it("a medida vendida não fica no nome", () => {
-    expect(art(item({ name: "Beijinho - meio cento" }))).toBe("|Pastel · Beijinho|BP|Banca da Praça|Vem conferir|");
+    expect(art(item({ name: "Beijinho - meio cento" }))).toBe("|Pastel · Beijinho|BP|Banca da Praça|Ver mais|");
   });
 });
 

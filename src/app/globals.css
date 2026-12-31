@@ -1133,6 +1133,18 @@ html:has([data-abas="sempre"]) {
   html:has([data-cover]) .site-header[data-over] .over-chip > svg:last-of-type { color: #fff; }
 }
 
+/* botão do quadro do topo: o mesmo vidro da cidade e do sininho */
+.cover-chip {
+  color: #fff;
+  background: rgb(24 20 16 / 0.34);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22), inset 0 1px 0 rgb(255 255 255 / 0.35);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .cover-chip { background: rgb(24 20 16 / 0.85); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
 /* carrossel da home: o pontinho ativo enche no tempo do avanço automático */
 .hero-progress {
   transform-origin: left;
