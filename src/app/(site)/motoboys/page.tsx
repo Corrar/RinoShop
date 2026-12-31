@@ -24,8 +24,8 @@ export const metadata: Metadata = {
 };
 
 const STEPS = [
-  { icon: UserRoundPen, title: "Faça o cadastro", text: "Separe a CNH, um papel e uma caneta." },
-  { icon: FileCheck2, title: "A gente confere", text: `Um sistema de inteligência artificial lê seus documentos. Costuma levar poucos minutos. Se precisar de uma pessoa, ${ANSWER_BY}.` },
+  { icon: UserRoundPen, title: "Faça o cadastro", text: "O único documento é a CNH." },
+  { icon: FileCheck2, title: "A gente confere", text: `Um sistema de inteligência artificial lê a sua CNH. Costuma levar poucos minutos. Se precisar de uma pessoa, ${ANSWER_BY}.` },
   { icon: Handshake, title: "Combine com a loja", text: "Você escolhe a vaga, lê o contrato e recebe direto da loja." },
 ];
 
