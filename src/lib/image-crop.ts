@@ -23,7 +23,7 @@ export type SafeArea = { w: number; h: number; label: string };
 export const DISPLAY_RATIOS = {
   // capa da loja: celular ≈ 390×168; computador ≈ 1152×240 (store-header.tsx)
   cover: { phone: 390 / 168, desktop: 1152 / 240 },
-  // foto do banner no carrossel: só a parte direita do banner (promo-banner.tsx, hero-carousel.tsx)
+  // foto do banner na categoria: só a parte direita (promo-banner.tsx). No topo do Início ela aparece quase inteira (home/cover-art.tsx)
   banner: { phone: 183 / 172, desktop: 306 / 212 },
 };
 

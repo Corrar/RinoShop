@@ -42,7 +42,7 @@ export function SiteHeader({ user, offerDot = false }: { user: SiteUser; offerDo
           <Link
             href="/cupons"
             aria-label={offerDot ? "Cupons e novidades: tem cupom ou promoção valendo" : "Cupons e novidades"}
-            className="hit relative grid size-9 shrink-0 place-items-center rounded-full bg-card text-ink shadow-float transition-transform active:scale-95"
+            className="over-chip hit relative grid size-9 shrink-0 place-items-center rounded-full bg-card text-ink shadow-float transition-transform active:scale-95"
           >
             <Bell className="size-[17px]" strokeWidth={1.9} />
             {/* antes ficava sempre aceso, mesmo sem nada valendo */}

@@ -94,7 +94,7 @@ const slide = (over: Partial<HeroSlide> = {}): HeroSlide => ({
   ...over,
 });
 const shown = (s: HeroSlide) =>
-  renderToStaticMarkup(createElement(PromoBannerArt, { banner: heroToBanner(s), sponsored: true, tall: true }))
+  renderToStaticMarkup(createElement(PromoBannerArt, { banner: heroToBanner(s), sponsored: true }))
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ");
 
@@ -108,42 +108,40 @@ describe("banner pago: o cliente vê o que o lojista montou", () => {
 });
 
 describe("banner na tela larga: o texto branco nunca fica em cima do prato branco", () => {
-  const html = (over: Partial<HeroSlide>, tall: boolean) => renderToStaticMarkup(createElement(PromoBannerArt, { banner: heroToBanner(slide(over)), sponsored: true, tall }));
+  const html = (over: Partial<HeroSlide>) => renderToStaticMarkup(createElement(PromoBannerArt, { banner: heroToBanner(slide(over)), sponsored: true }));
   const pct = (s: string, re: RegExp) => Number(re.exec(s)?.[1]);
 
-  it.each([true, false])("prato e texto cabem lado a lado (cartão alto: %s)", (tall) => {
-    const s = html({ title: "Pastel de carne com 15% na primeira compra" }, tall);
+  it("prato e texto cabem lado a lado", () => {
+    const s = html({ title: "Pastel de carne com 15% na primeira compra" });
     const plate = pct(s, /sm:\[--prato:min\((\d+)%/) + pct(s, /sm:right-\[(\d+)%\]/);
     expect(plate + pct(s, /sm:max-w-\[(\d+)%\]/)).toBeLessThanOrEqual(100);
   });
 
   it("palavra comprida diminui a letra em vez de sair da coluna", () => {
-    expect(html({ title: "Pastel" }, true)).toContain("sm:text-[30px]");
-    expect(html({ title: "Hambúrguer" }, true)).toContain("sm:text-[24px]");
-    expect(html({ title: "Supermercadinho" }, true)).toContain("sm:text-[20px]");
-    expect(html({ title: "Supermercadinho por R$ 5" }, true)).toContain("sm:text-[19px]");
+    expect(html({ title: "Pastel" })).toContain("sm:text-[30px]");
+    expect(html({ title: "Hambúrguer" })).toContain("sm:text-[24px]");
+    expect(html({ title: "Supermercadinho" })).toContain("sm:text-[20px]");
+    expect(html({ title: "Supermercadinho por R$ 5" })).toContain("sm:text-[19px]");
   });
 });
 
 describe("cartão baixo da categoria no celular: o texto não encosta nas bordas", () => {
   const subtitle = "Só esta semana na loja da Ana";
-  const sub = (title: string, tall = false) =>
-    [...renderToStaticMarkup(createElement(PromoBannerArt, { banner: heroToBanner(slide({ title, subtitle })), sponsored: true, tall })).matchAll(/class="([^"]*)">([^<]*)</g)].find((m) => m[2] === subtitle)![1].split(" ");
+  const sub = (title: string) =>
+    [...renderToStaticMarkup(createElement(PromoBannerArt, { banner: heroToBanner(slide({ title, subtitle })), sponsored: true })).matchAll(/class="([^"]*)">([^<]*)</g)].find((m) => m[2] === subtitle)![1].split(" ");
 
   it("com a linha 'por apenas' o subtítulo fica em uma linha, e em duas na tela larga", () => {
     expect(sub("Smash Duplo por R$ 24,90")).toEqual(expect.arrayContaining(["line-clamp-1", "sm:line-clamp-2"]));
   });
   it("nome comprido com a linha 'por apenas': o número diminui no celular e continua grande na tela larga", () => {
-    const art = (title: string, tall = false) => renderToStaticMarkup(createElement(PromoBannerArt, { banner: heroToBanner(slide({ title, subtitle })), sponsored: true, tall }));
+    const art = (title: string) => renderToStaticMarkup(createElement(PromoBannerArt, { banner: heroToBanner(slide({ title, subtitle })), sponsored: true }));
     for (const offer of ["por R$ 24,90", "com 15% OFF"]) {
       expect(art(`Hambúrguer artesanal duplo ${offer}`)).toContain("text-[27px] sm:text-[44px]");
       expect(art(`Smash Duplo ${offer}`)).toContain("text-[36px] sm:text-[60px]");
-      expect(art(`Hambúrguer artesanal duplo ${offer}`, true)).toContain("text-[36px]");
     }
   });
   it("onde cabem duas linhas, elas continuam", () => {
     expect(sub("Smash Duplo R$ 24,90")).toContain("line-clamp-2");
-    expect(sub("Smash Duplo por R$ 24,90", true)).toContain("line-clamp-2");
   });
 });
 

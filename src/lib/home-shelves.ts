@@ -294,7 +294,8 @@ export type ShelfLayout = "rail" | "mosaic" | "list";
 const LAYOUTS: ShelfLayout[] = ["rail", "mosaic", "list"];
 /** abaixo disso a prateleira parece vazia: não aparece */
 export const SHELF_MIN = 3;
-const HERO_MAX = 4;
+/** quadros do topo do Início: cada um é uma loja */
+const HERO_MAX = 8;
 const TYPES_MIN = 3;
 
 /** "Ver mais": sempre, só no celular (que mostra 3 do mosaico e da lista) ou nunca */

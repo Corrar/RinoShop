@@ -100,7 +100,7 @@ export function CityPicker({ variant }: { variant: "chip" | "title" }) {
           onClick={() => setOpen(true)}
           aria-haspopup="dialog"
           aria-expanded={open}
-          className="hit-y relative inline-flex h-9 min-w-0 max-w-full items-center gap-1.5 rounded-full bg-card px-3 text-[13px] font-semibold tracking-[-0.02em] text-ink shadow-float transition-transform active:scale-[.97]"
+          className="over-chip hit-y relative inline-flex h-9 min-w-0 max-w-full items-center gap-1.5 rounded-full bg-card px-3 text-[13px] font-semibold tracking-[-0.02em] text-ink shadow-float transition-transform active:scale-[.97]"
         >
           <MapsPin className="h-4 w-auto shrink-0" />
           <span className="truncate">{street || `${city.name}, ${city.uf}`}</span>

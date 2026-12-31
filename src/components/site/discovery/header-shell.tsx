@@ -4,8 +4,10 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
-/** No Início, a partir daqui a busca da página já saiu da tela */
+/** No Início, a partir daqui a busca da página já saiu da tela (com a foto grande no topo, ela fica depois da foto) */
 const PEEK_FROM = 260;
+const coverOf = () => document.querySelector<HTMLElement>("[data-cover]");
+const peekFrom = () => Math.max(PEEK_FROM, (coverOf()?.offsetHeight ?? 0) + 20);
 
 /** Como o cabeçalho aparece no celular em cada rota */
 export type HeaderMode = "start" | "home" | "search" | "top" | "none";
@@ -24,7 +26,7 @@ export function headerModeFor(pathname: string): HeaderMode {
  * - publica a altura real em `--site-header-h` (as barras de filtro grudam logo abaixo);
  * - celular: "home" = saudação/endereço + busca (a busca recolhe ao rolar para baixo);
  *   "start" = só o endereço (a busca grande fica na página, embaixo da saudação; a do
- *   cabeçalho aparece ao rolar de volta para cima); "search" = só a busca; "top" = só o endereço, sem busca (Perfil);
+ *   cabeçalho aparece ao rolar de volta para cima; por cima da foto do topo ele é de vidro); "search" = só a busca; "top" = só o endereço, sem busca (Perfil);
  *   "none" = oculto (categoria e loja têm topo próprio);
  * - desktop: sempre a barra única `desktop`.
  * O cabeçalho é `fixed` com um espaçador de altura constante: recolher não muda o
@@ -45,6 +47,8 @@ export function HeaderShell({
   const [collapsed, setCollapsed] = useState(false);
   /** Início: a busca do cabeçalho está à mostra (rolando para cima, com a da página fora da tela) */
   const [peek, setPeek] = useState(false);
+  /** Início: o cabeçalho está por cima da foto do topo e fica transparente (só vale se a página tem a foto: globals.css) */
+  const [over, setOver] = useState(true);
   /** a busca só desliza quando a pessoa rola: ao trocar de aba ela passava por cima da saudação */
   const [slides, setSlides] = useState(false);
   // página nova começa no topo: o que foi rolado na anterior não vale mais
@@ -54,6 +58,7 @@ export function HeaderShell({
     setPeek(false);
     setCollapsed(false);
     setSlides(false);
+    setOver(true);
   }
 
   // altura → variável CSS (0 quando oculto no celular)
@@ -81,8 +86,11 @@ export function HeaderShell({
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
         const y = window.scrollY;
+        const photo = mode === "start" ? coverOf() : null;
+        // 80 = a barra (48) e a dobra da folha clara que sobe por cima da foto (32)
+        if (photo) setOver(photo.getBoundingClientRect().bottom > 80);
         const dy = y - last;
-        if (Math.abs(dy) < 8 && y > (mode === "start" ? PEEK_FROM : 72)) return;
+        if (Math.abs(dy) < 8 && y > (mode === "start" ? peekFrom() : 72)) return;
         last = y;
         if (!mq.matches) {
           setPeek(false);
@@ -92,7 +100,7 @@ export function HeaderShell({
         if (ref.current?.contains(document.activeElement)) return;
         setSlides(true);
         setCollapsed(dy > 0 && y > 72);
-        setPeek(dy < 0 && y > PEEK_FROM);
+        setPeek(dy < 0 && y > peekFrom());
       });
     };
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -130,8 +138,9 @@ export function HeaderShell({
       <header
         ref={ref}
         data-collapsed={isCollapsed || undefined}
+        data-over={(mode === "start" && over) || undefined}
         className={cn(
-          "fixed inset-x-0 top-0 z-40 bg-bg/90 pt-[env(safe-area-inset-top)] backdrop-blur-md lg:left-[232px]",
+          "site-header fixed inset-x-0 top-0 z-40 bg-bg/90 pt-[env(safe-area-inset-top)] backdrop-blur-md lg:left-[232px]",
           mode === "none" && "max-md:hidden",
           mode === "top" && "top-over-stage",
           mode === "home" && isCollapsed && "shadow-[0_1px_0_var(--color-line)]",

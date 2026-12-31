@@ -194,6 +194,11 @@ describe("Início", () => {
     expect(h.shelves.flatMap((s) => s.items).some((p) => top.has(p.imageUrl))).toBe(false);
     expect(h.shelves.map((s) => s.layout)).toEqual(["rail", "mosaic"]);
   });
+  it("o topo passa por até 8 lojas, uma foto de cada", () => {
+    const h = buildHomeShelves(Array.from({ length: 11 }, (_, i) => foods(`t${i}`, 2)).flat());
+    expect(h.hero).toHaveLength(8);
+    expect(new Set(h.hero.map((p) => p.store.id)).size).toBe(8);
+  });
   it("loja aberta sobe no topo e nas prateleiras, mesmo que não seja de comida", () => {
     const care = ["Sérum", "Hidratante", "Batom", "Gloss"].map((x) => item(x, { loja: "s3", cat: "beleza", aberta: true }));
     const h = buildHomeShelves([...foods("s1", 5), ...care]);
