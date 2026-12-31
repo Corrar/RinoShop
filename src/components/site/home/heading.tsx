@@ -23,13 +23,13 @@ export function HomeHeading({
   className?: string;
 }) {
   return (
-    <div className={cn("mb-3.5 flex items-center justify-between gap-4 sm:mb-5", className)}>
-      <Tag className="min-w-0 text-[27px] font-bold leading-[1.1] tracking-[-0.045em] text-ink max-[379px]:text-[24px] sm:text-[32px]">
+    <div className={cn("mb-3 flex items-center justify-between gap-4 sm:mb-4", className)}>
+      <Tag className="min-w-0 text-[23px] font-bold leading-[1.1] tracking-[-0.04em] text-ink max-[379px]:text-[21px] sm:text-[28px]">
         {href ? (
           <Link href={href} className="hit-y relative inline-flex items-center gap-1 transition-opacity hover:opacity-75">
             {title}
             <span className="sr-only">: ver todos</span>
-            <ChevronRight className="mt-[3px] size-[21px] shrink-0 text-fg-3 sm:size-6" strokeWidth={2.3} aria-hidden />
+            <ChevronRight className="mt-[2px] size-[19px] shrink-0 text-fg-3 sm:size-6" strokeWidth={2.3} aria-hidden />
           </Link>
         ) : (
           title
