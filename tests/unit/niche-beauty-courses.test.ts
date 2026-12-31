@@ -159,6 +159,13 @@ describe("lista pronta de unhas, cílios e aulas", () => {
     expect(both).toContain("Manicure");
     expect(both).toContain("Extensão de cílios fio a fio");
   });
+  it("só sobrancelha tem a lista dela; unhas e sobrancelhas, as duas, sem cílios", () => {
+    for (const n of ["Designer de Sobrancelhas Exemplo", "Exemplo Brows", "Micropigmentação Exemplo"]) expect(menu(n).title, n).toBe("Comece pelos serviços de sobrancelhas");
+    const both = menu("Unhas e sobrancelhas").rows.map((r) => r.name);
+    expect(both).toContain("Manicure");
+    expect(both).toContain("Design com henna");
+    expect(both.join()).not.toMatch(/cílios/);
+  });
   it("beleza sem pista no nome também oferece unha em gel, sem tirar o que já vinha marcado", () => {
     const m = menu("Ana Exemplo");
     expect(m.rows.map((r) => r.name)).toContain("Unha em gel");

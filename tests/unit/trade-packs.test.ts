@@ -25,7 +25,8 @@ const KNOWN: Partial<Record<PackId, readonly (string | readonly [string, string]
   barbeiro: [["Barbearia do Téo", "beleza"], ["Téo Barbeiro", "beleza"], ["Barber Shop Téo", "beleza"], "Barbeiros da Vila"],
   cabelo: [["Cabeleireira Nair", "beleza"], ["Salão da Bárbara", "beleza"], ["Cabelereiro Ivo", "beleza"], ["Salão de Beleza Nair", "beleza"], ["Trancista Dara", "beleza"]],
   unhas: [["Manicure Rê", "beleza"], ["Rê Nails", "beleza"], ["Studio de Unhas Rê", "beleza"], ["Manicure e Pedicure Rê", "beleza"], ["Nail Designer Rê", "beleza"]],
-  cilios: [["Lash Designer Gabi", "beleza"], ["Cílios da Gabi", "beleza"], ["Design de Sobrancelhas Gabi", "beleza"], ["Micropigmentação Gabi", "beleza"]],
+  cilios: [["Lash Designer Gabi", "beleza"], ["Cílios da Gabi", "beleza"], ["Cílios e Sobrancelhas Gabi", "beleza"], ["Lash e Brow Gabi", "beleza"]],
+  sobrancelhas: [["Design de Sobrancelhas Gabi", "beleza"], ["Designer de Sobrancelhas Gabi", "servicos"], ["Gabi Brows", "beleza"], ["Brow Designer Gabi", "beleza"], ["Micropigmentação Gabi", "beleza"], ["Gabi Microblading", "beleza"]],
   estetica: [["Esteticista Cléo", "beleza"], ["Clínica de Estética Cléo", "beleza"], ["Limpeza de pele da Cléo", "beleza"]],
   maquiagem: [["Maquiadora Sol", "beleza"], ["Sol Makeup", "beleza"], ["Sol Maquiagem", "beleza"], ["Maquiagem e Penteado Sol", "beleza"]],
   depilacao: [["Depilação da Lia", "beleza"], ["Lia Depiladora", "beleza"], ["Depilação a laser Lia", "beleza"]],
@@ -113,6 +114,26 @@ describe("packOf: acha a profissão pelo nome", () => {
     for (const n of ["Elétrica Beto", "Hidráulica do Zeca"]) expect(id(n, "casa-e-construcao"), n).toBeNull();
     expect(id("Elétrica Beto", "casa-e-construcao", { offersServices: true })).toBe("eletricista");
     expect(packOf({})).toBeNull();
+  });
+});
+
+describe("designer de sobrancelhas", () => {
+  it("só sobrancelha é ela; com cílios, a lista das duas; de cabelo ou de quem vende, não", () => {
+    expect(id("Gabi Lima", "beleza", { tagline: "Sobrancelha com henna e micropigmentação" })).toBe("sobrancelhas");
+    expect(id("Gabi Lima", "beleza", { categoryOther: "Design de sobrancelhas" })).toBe("sobrancelhas");
+    expect(id("Sobrancelhas e Extensão de Cílios Gabi", "beleza")).toBe("cilios");
+    for (const n of ["Micropigmentação Capilar Reis", "Produtos para sobrancelhas", "Curso de sobrancelhas", "Brownie da Gabi", "Unhas e Sobrancelhas da Rê", "Tudo para designer de sobrancelhas"]) expect(id(n, "beleza"), n).toBeNull();
+  });
+  it("quem já está gravada em cílios continua lá, mesmo com sobrancelha no nome", () => {
+    expect(id("Design de Sobrancelhas Gabi", "beleza", { trade: "cilios" })).toBe("cilios");
+    expect(id("Gabi Lima", "beleza", { trade: "sobrancelhas" })).toBe("sobrancelhas");
+  });
+  it("a lista dela não fala de cílios e traz a volta marcada", () => {
+    const { services, tips } = PACKS.sobrancelhas;
+    expect(JSON.stringify(PACKS.sobrancelhas)).not.toMatch(/c[ií]lio|lash/i);
+    expect(services.find((s) => s.name === "Design de sobrancelha")).toMatchObject({ priceType: "FIXED", returnDays: 20 });
+    expect(services.find((s) => /^Micropigmentação/.test(s.name))?.priceType).toBe("FROM");
+    expect(tips.join(" ")).toMatch(/fotos/);
   });
 });
 

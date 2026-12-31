@@ -11,10 +11,10 @@ import { useHiddenInputValue } from "./fields";
 const act = "press flex h-11 items-center gap-2 rounded-full border-[1.5px] border-line-2 px-4 text-[14px] font-semibold [&_svg]:size-4";
 
 /**
- * As outras fotos da peça, numa fileira embaixo da principal. Tocar numa delas mostra o que dá para fazer; a caixinha
+ * As outras fotos da peça ou do serviço, numa fileira embaixo da principal. Tocar numa delas mostra o que dá para fazer; a caixinha
  * do fim põe mais uma, pelo mesmo envio da principal. Quem grava é o formulário (campo escondido `photos`).
  */
-export function ExtraPhotos({ value, onChange, onMain }: { value: readonly PiecePhoto[]; onChange: (fn: (list: PiecePhoto[]) => PiecePhoto[]) => void; onMain: (url: string) => void }) {
+export function ExtraPhotos({ hint, value, onChange, onMain }: { /** o convite, enquanto não há outra */ hint: string; value: readonly PiecePhoto[]; onChange: (fn: (list: PiecePhoto[]) => PiecePhoto[]) => void; onMain: (url: string) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   // a foto que acabou de subir entra na fileira, e o campo do envio volta a ficar vazio (chave nova)
@@ -65,7 +65,7 @@ export function ExtraPhotos({ value, onChange, onMain }: { value: readonly Piece
             className="[&_button]:size-16! [&_button>span:last-child:not(:first-child)]:hidden"
           />
         )}
-        {value.length === 0 && <span className="min-w-0 flex-1 text-[13px] leading-snug text-fg-2">Mais fotos: costas, detalhe, outra cor</span>}
+        {value.length === 0 && <span className="min-w-0 flex-1 text-[13px] leading-snug text-fg-2">{hint}</span>}
       </div>
       {at >= 0 && (
         <div className="flex flex-wrap gap-2">

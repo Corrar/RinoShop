@@ -120,7 +120,7 @@ function ReportCard({ r }: { r: ReportRow }) {
   const review = r.review;
   const appHref = storeAppHref(r.store);
   const target = TARGET[r.target as keyof typeof TARGET] ?? TARGET.STORE;
-  // peça de roupa com várias fotos: a denúncia pode ser de qualquer uma
+  // peça ou serviço com várias fotos: a denúncia pode ser de qualquer uma
   const shots = cleanPhotos(r.product?.photos, r.product?.imageUrl);
   return (
     <li className={cn("grid gap-3 rounded-[22px] bg-card p-5 shadow-float", !isOpen && "opacity-80")}>

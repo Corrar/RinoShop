@@ -30,7 +30,7 @@ export type MenuProduct = {
   /** "Serve até N pessoas" (null = não informado; por kg fica em measure.serves) */
   serves?: number | null;
   imageUrl: string | null;
-  /** roupa: as outras fotos (a principal é `imageUrl`); ausente = só uma */
+  /** roupa e serviço: as outras fotos (a principal é `imageUrl`); ausente = só uma */
   photos?: PiecePhoto[];
   section: string;
   available: boolean;

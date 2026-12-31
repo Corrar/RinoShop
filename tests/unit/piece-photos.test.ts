@@ -73,11 +73,14 @@ describe("regras", () => {
     // com outra cor sem foto não dá para saber da principal: a outra foto continua ligada
     expect(makeMain([{ url: B, c: "br" }, { url: C, c: "br" }], B, A, [...colors, "vd"])).toEqual([{ url: A }, { url: C, c: "br" }]);
   });
-  it("a loja manda as fotos só na roupa, e só quando há", () => {
+  it("a loja manda as fotos na roupa e no serviço, e só quando há", () => {
     expect(menuPhotos("fashion", { imageUrl: A, photos: [{ url: B }] })).toEqual({ photos: [{ url: B }] });
     expect(menuPhotos("fashion", { imageUrl: A, photos: [] })).toEqual({});
     expect(menuPhotos("fashion", { imageUrl: null, photos: [{ url: B }] })).toEqual({});
+    expect(menuPhotos("service", { imageUrl: A, photos: [{ url: B }, { url: C }] })).toEqual({ photos: [{ url: B }, { url: C }] });
+    expect(menuPhotos("service", { imageUrl: null, photos: [{ url: B }] })).toEqual({});
     expect(menuPhotos("retail", { imageUrl: A, photos: [{ url: B }] })).toEqual({});
+    expect(menuPhotos("food", { imageUrl: A, photos: [{ url: B }] })).toEqual({});
   });
 });
 
@@ -142,11 +145,12 @@ describe("ficha", () => {
 });
 
 describe("cadastro", () => {
-  const form = (kind: "fashion" | "retail", p: Record<string, unknown>) =>
+  const slugs = { fashion: "moda", retail: "presentes", service: "beleza" };
+  const form = (kind: "fashion" | "retail" | "service", p: Record<string, unknown>) =>
     renderToStaticMarkup(
       createElement(ProductForm, {
         product: { id: "x1", name: "Vestido", description: "", price: 9900, promoPrice: null, imageUrl: A, section: "Vestidos", tags: "", available: true, stock: null, leadTimeDays: null, featured: false, requiresPrescription: false, sortOrder: 0, options: [], ...p },
-        sections: ["Vestidos"], category: { slug: kind === "fashion" ? "moda" : "presentes", icon: "" }, kind, trade: chargeTrade({ categorySlug: kind === "fashion" ? "moda" : "presentes", offersServices: false }), action: async () => null,
+        sections: ["Vestidos"], category: { slug: slugs[kind], icon: "" }, kind, trade: chargeTrade({ categorySlug: slugs[kind], offersServices: false }), action: async () => null,
       }),
     );
   const sent = (html: string, name: string) => JSON.parse(new RegExp(`name="${name}" value="([^"]*)"`).exec(html)![1].replaceAll("&quot;", '"'));
@@ -160,6 +164,15 @@ describe("cadastro", () => {
   it("sem foto principal, nem a fila aparece; cheia, não oferece mais", () => {
     expect(form("fashion", { imageUrl: null })).not.toContain("Pôr outra foto");
     expect(form("fashion", { photos: [2, 3, 4, 5, 6].map((n) => ({ url: url(n) })) })).not.toContain("Pôr outra foto");
+  });
+  it("serviço: a mesma fila, com o convite na fala dele", () => {
+    const html = form("service", { name: "Design de sobrancelha", photos: [{ url: B }, { url: C }] });
+    expect(sent(html, "photos")).toEqual([{ url: B }, { url: C }]);
+    expect(html).toContain('aria-label="Outra foto 2"');
+    const none = form("service", { name: "Design de sobrancelha" });
+    expect(none).toContain("Pôr outra foto");
+    expect(none).toContain("Mais fotos: o resultado, um detalhe");
+    expect(none).not.toContain("costas");
   });
   it("outra loja: nada muda", () => {
     const html = form("retail", { photos: [{ url: B }] });

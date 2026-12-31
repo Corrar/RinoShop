@@ -1,4 +1,4 @@
-import { cleanPhotos, type PiecePhoto } from "@/lib/piece-photos";
+import { cleanPhotos, hasExtraPhotos, type PiecePhoto } from "@/lib/piece-photos";
 import { normalize } from "@/lib/utils";
 
 /** quantos destaques da loja aparecem na grade do topo do cardápio (3 linhas de 3 no celular) */
@@ -26,8 +26,8 @@ export function menuShelves<P extends ShelfProduct>(products: P[], sectionLabels
   };
 }
 
-/** As outras fotos da peça, para a ficha: só na loja de roupa, e só quando há */
+/** As outras fotos da peça ou do serviço, para a loja: só quando há */
 export function menuPhotos(kind: string, p: { imageUrl: string | null; photos: unknown }): { photos?: PiecePhoto[] } {
-  const photos = kind === "fashion" && p.imageUrl ? cleanPhotos(p.photos, p.imageUrl) : [];
+  const photos = hasExtraPhotos(kind) && p.imageUrl ? cleanPhotos(p.photos, p.imageUrl) : [];
   return photos.length ? { photos } : {};
 }

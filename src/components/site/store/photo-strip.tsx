@@ -82,15 +82,22 @@ function Slide({ url, name, label, first, art }: { url: string; name: string; la
   );
 }
 
-/** Pontinhos: em qual foto está. O fundo escuro segura a leitura em foto clara */
+/** Só o desenho: o fundo escuro segura a leitura em foto clara */
+export function Dots({ at, count }: Pick<Strip, "at" | "count">) {
+  return (
+    <span aria-hidden className="flex items-center gap-1.5 rounded-full bg-black/35 px-2 py-1.5">
+      {Array.from({ length: count }, (_, i) => (
+        <i key={i} className={cn("h-1.5 rounded-full bg-white transition-[width,opacity] duration-200 motion-reduce:transition-none", i === at ? "w-4" : "w-1.5 opacity-60")} />
+      ))}
+    </span>
+  );
+}
+
+/** Pontinhos: em qual foto está */
 export function StripDots({ at, count }: Strip) {
   return (
     <span className="justify-self-center">
-      <span aria-hidden className="flex items-center gap-1.5 rounded-full bg-black/35 px-2 py-1.5">
-        {Array.from({ length: count }, (_, i) => (
-          <i key={i} className={cn("h-1.5 rounded-full bg-white transition-[width,opacity] duration-200 motion-reduce:transition-none", i === at ? "w-4" : "w-1.5 opacity-60")} />
-        ))}
-      </span>
+      <Dots at={at} count={count} />
       <span role="status" className="sr-only">
         Foto {at + 1} de {count}
       </span>
@@ -99,7 +106,7 @@ export function StripDots({ at, count }: Strip) {
 }
 
 /** Computador: sem o dedo, duas setas pequenas */
-export function StripArrows({ at, go }: Strip) {
+export function StripArrows({ at, go }: Pick<Strip, "at" | "go">) {
   const round = "press absolute top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-card/90 text-ink shadow-[0_2px_10px_rgb(0_0_0/.16)] hover:bg-card max-sm:hidden";
   return (
     <>
