@@ -20,7 +20,7 @@ import { centsToInput, parseMoney } from "@/lib/format";
 import { completeFix, fixLoses, type ItemDraft, type ItemFix, type ItemWrong } from "@/lib/item-check/types";
 import { UNIT } from "@/lib/measure";
 import { monthlyKit } from "@/lib/monthly";
-import { makeMain, type PiecePhoto } from "@/lib/piece-photos";
+import { hasExtraPhotos, makeMain, type PiecePhoto } from "@/lib/piece-photos";
 import { startQuestions } from "@/lib/quote-questions";
 import type { LessonSchool } from "@/lib/queries/lesson-school";
 import type { SaleWindow } from "@/lib/sale-hours";
@@ -316,7 +316,7 @@ export function ProductForm({
   const [questionsSeed, setQuestionsSeed] = useState(0);
   const [imageSeed, setImageSeed] = useState(product.imageUrl ?? "");
   const image = useHiddenInputValue(ref, "imageUrl", imageSeed);
-  // roupa: as outras fotos. `photosWere`: as de quando a tela abriu (outro aparelho pode mudar enquanto isso)
+  // roupa e serviço: as outras fotos. `photosWere`: as de quando a tela abriu (outro aparelho pode mudar enquanto isso)
   const [photosWere] = useState(product.photos ?? []);
   const [photos, setPhotos] = useState(photosWere);
   const changePhotos = (fn: (list: PiecePhoto[]) => PiecePhoto[]) => {
@@ -986,12 +986,13 @@ export function ProductForm({
           )}
           <PhotoName menu={pieces} image={imageSeed} seed={imageSeed} emoji={emoji} name={name} onName={setName} example={isCourse ? "Inglês para iniciantes" : ex.name} err={err}>
             {/* na rodada de fotos a loja só põe a principal: sem os campos, as outras ficam como estão */}
-            {pieces && !photoRound && (
+            {hasExtraPhotos(kind) && !photoRound && (
               <>
                 <input type="hidden" name="photos" value={JSON.stringify(photos)} />
                 <input type="hidden" name="photosBefore" value={JSON.stringify(photosWere)} />
                 {(image || photos.length > 0) && (
                   <ExtraPhotos
+                    hint={pieces ? "Mais fotos: costas, detalhe, outra cor" : "Mais fotos: o resultado, um detalhe, o espaço"}
                     value={photos}
                     onChange={changePhotos}
                     onMain={(url) => {

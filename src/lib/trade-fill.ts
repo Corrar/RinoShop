@@ -238,6 +238,7 @@ const OPTIONS: Partial<Record<PackId, OptionPreset[]>> = {
   barbeiro: [extras("Sobrancelha", "Lavagem", "Hidratação")],
   unhas: [one("Esmalte", "Comum", "Em gel"), extras("Unha decorada", "Retirada do gel", "Hidratação")],
   cilios: [extras("Retirada dos cílios antigos", "Henna na sobrancelha")],
+  sobrancelhas: [one("Cor da henna", "Castanho claro", "Castanho médio", "Castanho escuro"), extras("Henna", "Buço", "Retoque")],
   estetica: [PLACE, extras("Esfoliação", "Hidratação", "Massagem")],
   maquiagem: [PLACE, extras("Cílios postiços", "Penteado")],
   depilacao: [one("Método", "Cera quente", "Cera fria", "Linha")],

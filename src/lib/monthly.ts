@@ -141,6 +141,7 @@ const KITS: Partial<Record<PackId, MonthlyKit | null>> = {
   cabelo: kit(PLAN, "Escova toda semana, hidratação", 4, CARE, 200),
   unhas: kit(PLAN, "Manicure toda semana, manutenção do gel", 4, CARE, 140),
   cilios: kit(PLAN, "Manutenção dos cílios, sobrancelha", 2, CARE, 160),
+  sobrancelhas: kit(PLAN, "Design de sobrancelha a cada 15 dias, com henna", 2, CARE, 60),
   estetica: kit(PLAN, "Limpeza de pele, cuidados com o corpo", 2, SESSION, 200),
   maquiagem: kit(PLAN, "Maquiagem para trabalho, para gravação", 4, CARE, 400),
   depilacao: kit(PLAN, "Depilação todo mês", 1, SESSION, 120),

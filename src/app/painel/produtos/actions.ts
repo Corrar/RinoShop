@@ -38,7 +38,7 @@ import { productLimitMessage } from "@/lib/plan-rules";
 import { afterItemSaved } from "@/lib/item-check/server";
 import { IN_COMBO, comboRefusal, gridPlan, readGrid, plainAxes, saveGrid, withSentAxes } from "@/lib/piece-save";
 import { heldOf, noteChange } from "@/lib/piece-moves";
-import { savedPhotos } from "@/lib/piece-photos";
+import { hasExtraPhotos, savedPhotos } from "@/lib/piece-photos";
 import { inOtherCombo, isReward } from "@/lib/product-guards";
 import { elsewhereText } from "@/lib/opened-mark";
 import { setProductAvailable } from "@/lib/product-availability";
@@ -324,9 +324,9 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     if (sentBuild !== undefined || (now?.build != null && why)) Object.assign(data, { build: wanted && !why ? wanted : Prisma.DbNull });
   };
 
-  // roupa: as outras fotos. Sem o campo na tela (aba antiga) ficam as gravadas
+  // roupa e serviço: as outras fotos. Sem o campo na tela (aba antiga) ficam as gravadas
   const setPhotos = (now: unknown) => {
-    if (kind !== "fashion") return;
+    if (!hasExtraPhotos(kind)) return;
     const r = savedPhotos({ sent: readJson(fd.get("photos")) ?? undefined, opened: readJson(fd.get("photosBefore")) ?? undefined, now, main: v.imageUrl });
     if (!r) throw new Refused("Este item mudou em outro aparelho ou aba depois que você abriu esta tela: fotos. Nada foi salvo. Recarregue a página e troque as fotos de novo.");
     Object.assign(data, { imageUrl: r.main, photos: r.photos });

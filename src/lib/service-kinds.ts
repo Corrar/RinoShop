@@ -5,7 +5,7 @@
  */
 import type { ServiceQuestion } from "./service-questions";
 import { notHealth } from "./trade-kits";
-import { KIND_SERVICES, PACKS, PHOTO_ASKS, literal, packOf, type PackId, type PackStore, type ServiceSuggestion } from "./trade-packs";
+import { BROWS, KIND_SERVICES, LASHES, PACKS, PHOTO_ASKS, literal, packOf, type PackId, type PackStore, type ServiceSuggestion } from "./trade-packs";
 import { normalize } from "./utils";
 
 export type ServiceKind = "beauty" | "pet" | "auto" | "install" | "health" | "project" | "photo" | "other";
@@ -184,6 +184,7 @@ const PACK_TITLE: Partial<Record<PackId, string>> = {
   cabelo: "Comece pelos serviços do salão",
   unhas: "Comece pelos serviços de unhas",
   cilios: "Comece pelos serviços de cílios e sobrancelhas",
+  sobrancelhas: "Comece pelos serviços de sobrancelhas",
   aulas: "Comece pelas aulas e cursos",
   idiomas: "Comece pelas aulas e cursos",
   "assistencia-tecnica": "Comece pelos consertos",
@@ -197,13 +198,14 @@ const PACK_TITLE: Partial<Record<PackId, string>> = {
 export function serviceMenu(kind: ServiceKind, { categorySlug, text = "", store }: { categorySlug?: string | null; text?: string; store?: PackStore } = {}): { title: string; list: ServiceSuggestion[] } {
   const pack = store ? packOf(store) : null;
   if (pack) return { title: PACK_TITLE[pack.id] ?? (["health", "auto", "photo"].includes(pack.kind) ? TITLE[pack.kind] : TITLE.other), list: pack.services };
-  const { barbeiro, unhas, cilios, aulas } = PACKS;
+  const { barbeiro, unhas, cilios, sobrancelhas, aulas } = PACKS;
   if (kind === "beauty") {
     const hair = /\b(salao|cabel\w*|hair)\b/.test(text);
     if (/\bbarb(a|er\w*|ear\w*|eir\w*)\b/.test(text)) return { title: PACK_TITLE.barbeiro!, list: barbeiro.services };
-    const lashes = /\b(cilios?|lash\w*|sobrancelhas?|micropigmenta\w*)\b/.test(text);
-    if (!hair && /\b(unhas?|manicures?|pedicures?|nails?|esmalteria|alongamento em gel)\b/.test(text)) return { title: PACK_TITLE.unhas!, list: lashes ? [...unhas.services, ...cilios.services] : unhas.services };
-    if (!hair && lashes) return { title: PACK_TITLE.cilios!, list: cilios.services };
+    // com cílios, a lista das duas; só sobrancelha, a dela
+    const eyes = LASHES.test(text) ? cilios : BROWS.test(text) ? sobrancelhas : null;
+    if (!hair && /\b(unhas?|manicures?|pedicures?|nails?|esmalteria|alongamento em gel)\b/.test(text)) return { title: PACK_TITLE.unhas!, list: eyes ? [...unhas.services, ...eyes.services] : unhas.services };
+    if (!hair && eyes) return { title: PACK_TITLE[eyes.id]!, list: eyes.services };
     return hair ? { title: PACK_TITLE.cabelo!, list: KIND_SERVICES.beauty } : { title: TITLE.beauty, list: beautyList() };
   }
   if (kind === "other" && categorySlug === "eletronicos") return { title: PACK_TITLE["assistencia-tecnica"]!, list: PACKS["assistencia-tecnica"].services };

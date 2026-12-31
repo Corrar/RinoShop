@@ -38,7 +38,7 @@ export type ServiceSuggestion = {
 
 export type PackId =
   | "nutri" | "psico" | "fisio" | "dentist" | "fono" | "ocupacional" | "veterinaria" | "banho-tosa" | "adestrador"
-  | "barbeiro" | "cabelo" | "unhas" | "cilios" | "estetica" | "maquiagem" | "depilacao" | "massagem" | "podologia" | "tatuagem"
+  | "barbeiro" | "cabelo" | "unhas" | "cilios" | "sobrancelhas" | "estetica" | "maquiagem" | "depilacao" | "massagem" | "podologia" | "tatuagem"
   | "personal" | "aulas" | "idiomas"
   | "eletricista" | "encanador" | "ar-condicionado" | "pintor" | "pedreiro" | "marceneiro" | "serralheiro" | "jardineiro" | "piscineiro"
   | "diarista" | "cuidadora" | "costureira" | "lava-jato" | "mecanico" | "borracharia" | "chaveiro" | "montador" | "dedetizacao" | "frete"
@@ -355,6 +355,24 @@ function defs(): Record<PackId, Def> {
       story: "Sou lash designer. O fio a fio começa em 120 reais e leva 2 horas. A manutenção é até 20 dias e custa 80. Também faço sobrancelha.",
       examples: { description: "Efeito, tempo de duração e cuidados. Uma coisa por linha.", options: "Efeito, tamanho dos fios, remoção.", combo: "cílios e design de sobrancelha", tags: "fio a fio, volume, henna", questions: "se já usa extensão ou se tem alergia a cola" },
       tips: ["Escreva até quantos dias vale a manutenção.", "Deixe a remoção como adicional.", "Mostre fotos de cada efeito em Trabalhos."],
+      careful: {},
+    },
+    sobrancelhas: {
+      label: "Designer de sobrancelhas",
+      kind: "beauty",
+      services: [
+        fixed("Design de sobrancelha", "Sobrancelha", 35, 30, { returnDays: 20 }),
+        fixed("Design com henna", "Sobrancelha", 50, 45, { returnDays: 20 }),
+        fixed("Design com coloração", "Sobrancelha", 60, 45, { returnDays: 30 }),
+        fixed("Brow lamination", "Sobrancelha", 120, 60, { returnDays: 45, description: "Alinha os fios e já vem com o design." }),
+        fixed("Buço", "Rosto", 15, 15, { returnDays: 20 }),
+        from("Micropigmentação de sobrancelha", "Micropigmentação", 350, 150, { returnDays: 30, questions: [yesNo("Já fez micropigmentação antes?")] }),
+        fixed("Retoque da micropigmentação", "Micropigmentação", 150, 90),
+      ],
+      asks: [ASK_WHERE, { id: "retoque", question: "O retoque da micropigmentação está incluso?", choices: ["Sim, o primeiro", "Não, é cobrado", "Não faço"], why: "Vai escrito no serviço, sem dúvida depois." }, { id: "teste", question: "Faz teste de alergia antes da henna?", choices: ["Sim, no dia", "Sim, um dia antes", "Não"], why: "A cliente já se programa antes de marcar." }],
+      story: "Sou designer de sobrancelhas e atendo no meu espaço. O design custa 35 reais e leva meia hora. Com henna sai 50. Micropigmentação começa em 350.",
+      examples: { description: "O que está incluso, quanto dura e os cuidados depois. Uma coisa por linha.", options: "Cor da henna, buço, retoque.", combo: "design com henna e buço", tags: "henna, natural, fio a fio", questions: "se já usou henna ou se tem alergia a tintura" },
+      tips: ["Ponha várias fotos no próprio serviço: o resultado, um detalhe de perto e de frente.", "Marque a volta em 20 dias: o app lembra a cliente.", "Escreva se o retoque da micropigmentação está incluso."],
       careful: {},
     },
     estetica: {
@@ -1164,6 +1182,9 @@ export function tradeFits(key: TradeKey, slugs: readonly (string | null | undefi
  */
 type Clue = { re: RegExp; soft?: RegExp; only?: readonly string[]; not?: RegExp };
 
+export const LASHES = /\b(cilios?|lash\w*)\b/;
+export const BROWS = /\b((design(ers?)? de )?sobrancelhas?|brows?|microblading|micropigmenta\w*\b(?! capilar))\b/;
+
 /** gráfica e loja de revelação */
 const COPIES = /\b(revela\w*|xerox|(foto)?copias?|impress(ao|oes|os?))\b/;
 const CLUES: Partial<Record<PackId, Clue>> = {
@@ -1176,7 +1197,9 @@ const CLUES: Partial<Record<PackId, Clue>> = {
   barbeiro: { re: /\b(barba|barber\w*|barbear\w*|barbeir\w*)\b/ },
   cabelo: { re: /\b(cabele\w+|cabelos?(?! de (anjo|milho))|hair|trancistas?|trancas|salao de beleza)\b/, soft: /\bsalao\b(?! (de (festas?|eventos?|jogos|danca|barbeiro)|paroquial|do reino|comunitario))/, only: ["beleza"] },
   unhas: { re: /\b(unhas?(?! de gato)|manicures?|pedicures?|nails?|esmalteria|alongamento em gel)\b/ },
-  cilios: { re: /\b(cilios?|lash\w*|sobrancelhas?|micropigmenta\w*|microblading)\b/ },
+  cilios: { re: LASHES },
+  // "Cílios e sobrancelhas" fica na lista das duas; micropigmentação capilar é de cabelo
+  sobrancelhas: { re: BROWS, not: LASHES },
   estetica: { re: /\b(esteticistas?|estetica(?! (automotiva|veicular|animal|pet|canina|dental|facial dental|predial|residencial|d[aeo]s? (lar|casas?|moveis|estofados?|sofas?|jardi(m|ns))\b))|limpeza de pele)\b/ },
   maquiagem: { re: /\b(maquiador(a|as|es)?|make ?up|maquiagem (e penteados?|social|profissional|para))\b/, soft: /\bmaquiagem\b/ },
   depilacao: { re: /\bdepila\w*/ },

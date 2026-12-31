@@ -1,11 +1,14 @@
 import { isOwnImage } from "./images";
+import type { StoreKind } from "./verticals";
 
-/** As outras fotos da peça (Product.photos). A principal continua em Product.imageUrl. Regras puras. */
+/** As outras fotos da peça ou do serviço (Product.photos). A principal continua em Product.imageUrl. Regras puras. */
 
 /** `c` = id da cor que a foto mostra */
 export type PiecePhoto = { url: string; c?: string };
 /** sem contar a principal */
 export const MAX_EXTRA_PHOTOS = 5;
+/** Loja em que o item tem várias fotos: na roupa, as da peça; no serviço, as do trabalho feito */
+export const hasExtraPhotos = (kind: string): boolean => (["fashion", "service"] satisfies StoreKind[] as string[]).includes(kind);
 
 /** Só imagem nossa, sem repetir (nem a principal), até o limite. Só no servidor: o navegador não sabe qual Blob é o nosso */
 export function cleanPhotos(raw: unknown, main?: string | null): PiecePhoto[] {

@@ -54,7 +54,7 @@ export type Home = {
 /** Vive da agenda: sem hora marcada, fica com os pedidos */
 const BY_HOUR: ReadonlySet<PackId> = new Set<PackId>([
   "nutri", "psico", "fisio", "dentist", "fono", "ocupacional", "podologia", "veterinaria", "banho-tosa", "adestrador",
-  "barbeiro", "cabelo", "unhas", "cilios", "estetica", "maquiagem", "depilacao", "massagem", "personal", "lava-jato",
+  "barbeiro", "cabelo", "unhas", "cilios", "sobrancelhas", "estetica", "maquiagem", "depilacao", "massagem", "personal", "lava-jato",
 ]);
 const TEACHES: ReadonlySet<PackId> = new Set<PackId>(["aulas", "idiomas"]);
 

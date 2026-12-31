@@ -65,8 +65,8 @@ export function SheetHero({ product: p, color = null, artRef, pillRef }: { produ
     <div
       className={cn(
         "relative shrink-0 sm:h-auto sm:min-h-[min(440px,70dvh)]",
-        // roupa: a foto em pé aparece quase inteira
-        !p.imageUrl ? "h-[max(26dvh,200px)]" : fashion ? "h-[min(125vw,56svh)]" : "h-[max(32dvh,216px)]",
+        // roupa: a foto em pé aparece quase inteira; serviço com várias fotos: elas são o trabalho de quem faz
+        !p.imageUrl ? "h-[max(26dvh,200px)]" : fashion ? "h-[min(125vw,56svh)]" : store.kind === "service" && many ? "h-[min(78vw,44svh)]" : "h-[max(32dvh,216px)]",
       )}
     >
       {/* o pé da foto passa por baixo dos cantos da folha */}

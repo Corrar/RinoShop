@@ -23,6 +23,7 @@ const J = JSON.stringify;
 let ownerId = "";
 let fashion: Record<string, unknown> = {};
 let other: Record<string, unknown> = {};
+let beauty: Record<string, unknown> = {};
 let id = "";
 
 async function save(fields: Record<string, string>, product = id) {
@@ -46,6 +47,7 @@ beforeAll(async () => {
   };
   fashion = await make("moda", "Moda");
   other = await make("presentes", "Presentes");
+  beauty = await make("beleza", "Beleza");
 });
 beforeEach(async () => {
   me = { store: fashion };
@@ -88,6 +90,15 @@ describe("fotos da peça", () => {
   it("peça nova já nasce com as fotos", async () => {
     await save({ name: "Saia", photos: J([{ url: C }]), photosBefore: "[]" }, "");
     expect(await db.product.findFirstOrThrow({ where: { storeId: fashion.id as string, name: "Saia" } })).toMatchObject({ imageUrl: A, photos: [{ url: C }] });
+  });
+  it("serviço: grava as fotos, a página da loja recebe, e a tela antiga não apaga", async () => {
+    me = { store: beauty };
+    await save({ name: "Design de sobrancelha", section: "Sobrancelha", durationMin: "30", photos: J([{ url: C }, { url: D }]), photosBefore: "[]" }, "");
+    const one = await db.product.findFirstOrThrow({ where: { storeId: beauty.id as string } });
+    expect(one).toMatchObject({ imageUrl: A, photos: [{ url: C }, { url: D }] });
+    expect((await getStoreMenu(beauty.id as string)).find((p) => p.id === one.id)?.photos).toEqual([{ url: C }, { url: D }]);
+    await save({ name: "Design de sobrancelha", section: "Sobrancelha", durationMin: "30" }, one.id);
+    expect((await db.product.findUniqueOrThrow({ where: { id: one.id } })).photos).toEqual([{ url: C }, { url: D }]);
   });
   it("outra loja não grava fotos", async () => {
     me = { store: other };

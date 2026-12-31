@@ -372,7 +372,7 @@ model Product {
   price                Int // centavos
   promoPrice           Int? // centavos
   imageUrl             String?
-  /// roupa: as outras fotos da peça [{ url, c? }], até 5; c = id da cor que a foto mostra (lib/piece-photos.ts)
+  /// roupa e serviço: as outras fotos [{ url, c? }], até 5; c = id da cor que a foto mostra (lib/piece-photos.ts)
   photos               Json     @default("[]")
   section              String   @default("Destaques") // seção no cardápio/catálogo
   tags                 String   @default("")
