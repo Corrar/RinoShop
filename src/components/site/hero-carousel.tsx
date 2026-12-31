@@ -174,7 +174,7 @@ export function HeroCarousel({
                 : cn("press h-[140px] rounded-[16px] sm:h-[196px] lg:h-[212px]", banners.length === 1 ? "w-full" : "w-[88%] sm:w-[64%] lg:w-[calc(50%-8px)]"),
             )}
             aria-roledescription="slide"
-            aria-label={`${i + 1} de ${banners.length}: ${b.title}${b.photo ? `, ${b.photo.price}, ${b.photo.when}` : ""}${b.couponCode ? `, cupom ${b.couponCode}` : ""}${b.ad ? " (patrocinado)" : ""}`}
+            aria-label={`${i + 1} de ${banners.length}: ${b.title}${b.couponCode ? `, cupom ${b.couponCode}` : ""}${b.ad ? " (patrocinado)" : ""}`}
           >
             {cover ? <CoverArt banner={b} priority={i === 0} /> : <PromoBannerArt banner={b} sponsored={Boolean(b.ad)} />}
           </Link>
