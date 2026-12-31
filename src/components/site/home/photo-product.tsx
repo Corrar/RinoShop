@@ -108,7 +108,7 @@ function PricePill({ item, unit }: { item: Item; unit: string | null }) {
   const from = !only && (item.priceType === "FROM" || (item.max ?? 0) > now);
   return (
     <span className="mt-0.5 flex shrink-0 flex-col items-end">
-      <span className="inline-flex items-baseline gap-1 whitespace-nowrap rounded-full bg-sunken px-3.5 py-2 text-[15px] font-semibold leading-[1.2] tracking-[-0.02em] text-ink">
+      <span className="inline-flex items-baseline gap-1 whitespace-nowrap rounded-full bg-sunken px-2.5 py-[5px] text-[13.5px] font-semibold leading-[1.2] tracking-[-0.02em] text-ink">
         {from && <small className="text-[12px] font-normal tracking-normal text-fg-2">desde</small>}
         {promo != null && !only && (
           <>
@@ -119,7 +119,7 @@ function PricePill({ item, unit }: { item: Item; unit: string | null }) {
         )}
         <b className={cn("font-semibold", !only && promo != null && "text-mint", only === "Grátis" && "text-mint")}>{only ?? money(now)}</b>
       </span>
-      {!only && unit && <small className="mt-1 pr-3.5 text-[12px] leading-none text-fg-2">{unit}</small>}
+      {!only && unit && <small className="mt-1 pr-2.5 text-[11.5px] leading-none text-fg-2">{unit}</small>}
     </span>
   );
 }
@@ -128,13 +128,13 @@ function PricePill({ item, unit }: { item: Item; unit: string | null }) {
 export function PhotoCard({ item }: { item: Item }) {
   const { title, unit } = photoName(item);
   return (
-    <article className="w-[83%] max-w-[340px] shrink-0 snap-start sm:w-[300px]">
-      <Link href={storeHref(item.store.slug, "HOME", `p-${item.id}`)} className="press block rounded-[28px]">
-        <ItemArt name="" imageUrl={item.imageUrl} emoji={productEmoji(item, item.store.category)} className="aspect-[17/19] w-full" rounded="rounded-[28px]" sizes="(min-width: 640px) 300px, 83vw" />
-        <span className="mt-3.5 flex items-start justify-between gap-3 pl-1">
+    <article className="w-[63%] max-w-[260px] shrink-0 snap-start sm:w-[260px]">
+      <Link href={storeHref(item.store.slug, "HOME", `p-${item.id}`)} className="press block rounded-[24px]">
+        <ItemArt name="" imageUrl={item.imageUrl} emoji={productEmoji(item, item.store.category)} className="aspect-square w-full" rounded="rounded-[24px]" sizes="260px" />
+        <span className="mt-2.5 flex items-start justify-between gap-2 pl-0.5">
           <span className="min-w-0 flex-1">
-            <span className="line-clamp-2 text-[17.5px] font-semibold leading-[1.2] tracking-[-0.03em] text-ink">{title}</span>
-            <StoreLine item={item} className="mt-1 text-[14px] sm:text-[14px]" />
+            <span className="line-clamp-2 text-[15px] font-semibold leading-[1.25] tracking-[-0.02em] text-ink">{title}</span>
+            <StoreLine item={item} className="mt-0.5 text-[13px] sm:text-[13px]" />
           </span>
           <PricePill item={item} unit={unit} />
         </span>
