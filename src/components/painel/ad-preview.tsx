@@ -82,7 +82,7 @@ export function PlacementPreview({ type, creative, store }: { type: string; crea
       )}
       <div inert>
         {home ? (
-          <HomeHeading before="Lojas em" word="destaque" after={<small className="text-[12.5px] font-normal tracking-normal text-fg-2">patrocinadas</small>} />
+          <HomeHeading title="Lojas em destaque" after={<small className="text-[12.5px] font-normal tracking-normal text-fg-2">patrocinadas</small>} />
         ) : (
           <SectionHeader title="Lojas em destaque" />
         )}

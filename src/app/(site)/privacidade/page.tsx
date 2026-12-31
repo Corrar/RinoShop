@@ -260,6 +260,10 @@ export default async function PrivacyPage() {
               da equipe decide.
             </li>
             <li>
+              Fotos dos produtos à venda: a IA vê se a foto é uma arte com texto, para a página inicial mostrar antes as fotos limpas.
+              Só a foto é enviada.
+            </li>
+            <li>
               Ferramentas do painel do lojista: a leitura de fotos de cardápio ou produtos para cadastrar itens, a leitura das
               fotos de peças novas (junto com os nomes das seções), a frase escrita na busca de Peças, só quando o app não entende
               sozinho (junto com nome, seção, tamanhos, cores, preço e quantidade das peças; antes de mandar, o app tira da frase

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildHomeShelves, isDrink, photoLabel, rankPhotos, sameThing, shelfOf, splitUnit, spread, typeOf, vitrineOf, type PhotoItem } from "@/lib/home-shelves";
+import { HOME_SHELVES, buildHomeShelves, homeTitle, isDrink, photoLabel, rankPhotos, sameThing, shelfOf, splitUnit, spread, typeOf, vitrineOf, type PhotoItem } from "@/lib/home-shelves";
 
 let n = 0;
 const item = (name: string, over: Partial<Omit<PhotoItem, "store">> & { loja?: string; aberta?: boolean; pausada?: boolean; cat?: string } = {}): PhotoItem => {
@@ -192,7 +192,6 @@ describe("Início", () => {
     expect(h.hero.map((p) => p.store.id).sort()).toEqual(["s1", "s2"]);
     const top = new Set(h.hero.map((p) => p.imageUrl));
     expect(h.shelves.flatMap((s) => s.items).some((p) => top.has(p.imageUrl))).toBe(false);
-    expect(h.shelves.map((s) => s.layout)).toEqual(["rail", "mosaic"]);
   });
   it("o topo passa por até 8 lojas, uma foto de cada", () => {
     const h = buildHomeShelves(Array.from({ length: 11 }, (_, i) => foods(`t${i}`, 2)).flat());
@@ -214,12 +213,39 @@ describe("Início", () => {
     const same = [1, 2, 3].map((i) => item(`Pastel ${i}`, { loja: "s9", imageUrl: "/f/igual.webp" }));
     expect(buildHomeShelves(same).byStore.get("s9")).toHaveLength(1);
   });
-  it("Ver mais: sempre que sobra; só no celular quando ele esconde parte do mosaico", () => {
+  it("o título abre a página inteira só quando sobra produto", () => {
     const more = (k: number) => buildHomeShelves([...foods("s1", 4), ...sweets("s2", k)]).shelves.find((s) => s.key === "doce")!;
-    expect(more(9)).toMatchObject({ layout: "mosaic", more: "always" });
-    const four = buildHomeShelves([...foods("s1", 4), ...foods("s2", 1), ...Array.from({ length: 5 }, (_, i) => item(`Bolo ${i}`))]).shelves.find((s) => s.key === "doce")!;
-    expect(four).toMatchObject({ layout: "mosaic", more: "phone" });
-    expect(four.items).toHaveLength(5);
+    expect(more(12).items).toHaveLength(8);
+    expect(more(12).more).toBe(true);
+    expect(buildHomeShelves([...foods("s1", 4), ...sweets("s1", 5)]).shelves.find((s) => s.key === "doce")).toMatchObject({ more: false });
+  });
+  it("no máximo 3 fileiras, com quem está aberto na frente", () => {
+    const care = ["Sérum", "Hidratante", "Batom", "Gloss"].map((x) => item(x, { loja: "s3", cat: "beleza" }));
+    const wear = [1, 2, 3, 4].map((i) => item(`Vestido ${i}`, { loja: "s4", cat: "moda", aberta: true }));
+    const h = buildHomeShelves([...foods("s1", 5), ...sweets("s2", 5), ...care, ...wear]);
+    expect(h.shelves).toHaveLength(HOME_SHELVES);
+    expect(h.shelves.map((s) => s.key)).toEqual(["vestir", "fome", "doce"]);
+  });
+  it("fileira que abre com foto limpa vem antes da que só tem arte aberta; loja fechada fica por último", () => {
+    const art = foods("s1", 4, { aberta: true, flyer: true });
+    const care = ["Sérum", "Hidratante", "Batom", "Gloss"].map((x) => item(x, { loja: "s3", cat: "beleza", aberta: true }));
+    expect(buildHomeShelves([...art, ...sweets("s2", 4), ...care]).shelves.map((s) => s.key)).toEqual(["cuidar", "fome", "doce"]);
+  });
+  it("foto limpa vem antes da arte com texto, sem passar loja fechada na frente da aberta", () => {
+    const art = foods("s1", 4, { aberta: true, flyer: true });
+    const clean = foods("s2", 3, { aberta: true });
+    const shut = foods("s3", 3);
+    const items = buildHomeShelves([...art, ...shut, ...clean]).shelves[0].items;
+    expect(items.map((p) => p.store.id)).toEqual(["s2", "s2", "s1", "s1", "s1", "s3", "s3"]);
+  });
+  it("no topo, a loja aparece com a foto limpa dela; quem só tem arte com texto continua entrando", () => {
+    const own = [item("Bolo A", { flyer: true, aberta: true, orders: 9 }), item("Bolo B", { aberta: true })];
+    const only = [item("Pastel", { loja: "s2", flyer: true, aberta: true, orders: 20 })];
+    expect(names(buildHomeShelves([...own, ...only]).hero)).toEqual(["Bolo B", "Pastel"]);
+    // aberta com arte continua antes da fechada com foto limpa
+    expect(names(buildHomeShelves([item("Crepe", { loja: "s3" }), ...only]).hero)).toEqual(["Pastel", "Crepe"]);
+    // produto fora do horário não ganha do que dá para pedir agora só por ter foto limpa
+    expect(names(buildHomeShelves([item("Pastel 1", { flyer: true, aberta: true }), item("Marmita", { aberta: true, off: "no almoço" })]).hero)).toEqual(["Pastel 1"]);
   });
   it("capa começa pelo que a loja mais tem, um de cada tipo, e suco por último", () => {
     const menu = [...[1, 2, 3, 4].map((i) => item(`Suco ${i}`)), ...[1, 2, 3, 4, 5, 6].map((i) => item(`Pastel ${i}`)), item("Crepe 1"), item("Crepe 2"), item("Batata frita")];
@@ -242,6 +268,16 @@ describe("Início", () => {
     const h = buildHomeShelves([item("Pastel 1"), item("Crepe 1"), item("Suco de uva")]);
     expect(buildHomeShelves([item("Sérum", { loja: "s4", cat: "beleza", aberta: true }), item("Pastel 1"), item("Suco de uva")]).types.map((t) => t.label)).toEqual(["Pastéis", "Sucos", "Pele"]);
     expect(h.types.map((t) => t.label).sort()).toEqual(["Crepes", "Pastéis", "Sucos"]);
+  });
+});
+
+describe("título da fileira", () => {
+  it("doce muda com a hora; os outros não", () => {
+    expect([6, 11.9, 12, 17.9, 18, 23, 2].map((h) => homeTitle("doce", h * 60))).toEqual([
+      "Para adoçar o dia", "Para adoçar o dia", "Doce da tarde", "Doce da tarde", "Para adoçar a noite", "Para adoçar a noite", "Para adoçar a noite",
+    ]);
+    expect([9, 20].map((h) => homeTitle("cuidar", h * 60))).toEqual(["Hora de se cuidar", "Hora de se cuidar"]);
+    expect(homeTitle("fome", 0)).toBe("Bateu a fome");
   });
 });
 

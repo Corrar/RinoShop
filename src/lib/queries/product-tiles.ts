@@ -158,7 +158,15 @@ export async function getDailyDeals(take = 12): Promise<DealData[]> {
 
 export const TOP_DAYS = 30;
 
-export type PhotoTile = ProductTileData & { orders: number; featured: boolean; off: string | null };
+export type PhotoTile = ProductTileData & {
+  orders: number;
+  featured: boolean;
+  off: string | null;
+  /** arte com texto por cima (lib/photo-look); foto ainda não lida conta como limpa */
+  flyer?: boolean;
+  /** a foto já foi lida */
+  seen?: boolean;
+};
 
 /** Produto fora do horário dele (almoço só até as 14h): diz quando é vendido. Serviço e encomenda não têm essa regra. */
 function offHours(r: { saleHours: unknown; leadTimeDays: number | null; store: { state: string; offersServices: boolean; category: { slug: string } } }, now: Date): string | null {
@@ -189,10 +197,15 @@ export function getPhotoTiles(city: ServedCity): Promise<PhotoTile[]> {
       _count: { _all: true },
     });
     const orders = new Map(groups.map((g) => [g.refId, g._count._all]));
-    const [broken, outside] = await Promise.all([brokenCombos(rows), productsOutsidePlan(rows.map((r) => r.store.id))]);
+    const [broken, outside, looks] = await Promise.all([
+      brokenCombos(rows),
+      productsOutsidePlan(rows.map((r) => r.store.id)),
+      db.photoLook.findMany({ where: { url: { in: rows.map((r) => r.imageUrl!) } }, select: { url: true, flyer: true } }),
+    ]);
+    const flyers = new Map(looks.map((l) => [l.url, l.flyer === true]));
     return rows
       .filter((r) => r.imageUrl && !broken.has(r.id) && !outside.has(r.id) && !soldPiece(r))
-      .map((r) => ({ ...toTile(r, now), orders: orders.get(r.id) ?? 0, featured: r.featured, off: offHours(r, now) }));
+      .map((r) => ({ ...toTile(r, now), orders: orders.get(r.id) ?? 0, featured: r.featured, off: offHours(r, now), flyer: flyers.get(r.imageUrl!) ?? false, seen: flyers.has(r.imageUrl!) }));
   });
 }
 

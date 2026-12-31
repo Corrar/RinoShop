@@ -11,6 +11,9 @@ describe("explainError", () => {
     expect(explainError(pool).key).toBe("db-pool");
     expect(explainError(down).key).toBe("db-down");
   });
+  it("conexão derrubada pelo banco tem causa própria", () => {
+    expect(explainError("PrismaClientKnownRequestError: \nInvalid `prisma.quote.aggregate()` invocation:\n\n\nServer has closed the connection.").key).toBe("db-closed");
+  });
   it("reconhece erros comuns do navegador", () => {
     expect(explainError("ChunkLoadError: Loading chunk 123 failed").key).toBe("chunk");
     expect(explainError("Minified React error #418; visit https://react.dev").key).toBe("hydration");

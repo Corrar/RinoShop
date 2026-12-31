@@ -2399,3 +2399,11 @@ model ClientReport {
 
   @@index([clientId, createdAt])
 }
+
+/// O que a IA viu na foto de um produto, uma vez por foto (lib/photo-look): o Início mostra antes as fotos limpas
+model PhotoLook {
+  url       String   @id
+  /// true = arte com texto (preço, nome, lista de sabores); null = não deu para abrir a foto
+  flyer     Boolean?
+  checkedAt DateTime @default(now())
+}

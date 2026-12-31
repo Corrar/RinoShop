@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { currentCity } from "@/lib/city";
-import { SHELF_KEYS, SHELVES, buildHomeShelves, shelfText, vitrineOf } from "@/lib/home-shelves";
+import { zonedClock } from "@/lib/hours";
+import { SHELF_KEYS, SHELVES, buildHomeShelves, homeTitle, shelfText, vitrineOf } from "@/lib/home-shelves";
 import { getPhotoTiles } from "@/lib/queries/public";
+import { storeZone } from "@/lib/store-zone";
 import { cn } from "@/lib/utils";
 import { CHIP_RAIL, chip } from "@/components/site/bits";
 import { IllustratedEmpty, pillButton } from "@/components/site/discovery/empty";
@@ -28,6 +30,9 @@ export default async function VitrinePage(props: PageProps<"/vitrine/[slug]">) {
     ...SHELF_KEYS.filter((k) => k === slug || vitrineOf(all, k)!.items.length >= 3).map((k) => ({ slug: k as string, label: SHELVES[k].word })),
     ...buildHomeShelves(all).types.map((t) => ({ slug: t.slug, label: t.label })),
   ];
+  // o mesmo título em que a pessoa tocou no Início
+  const key = SHELF_KEYS.find((k) => k === slug);
+  const title = key ? homeTitle(key, zonedClock(undefined, storeZone(city.uf)).minutes) : shelfText(v.title);
   return (
     <div className="mx-auto max-w-[1200px] px-4 pt-2 sm:px-6 md:pt-10">
       {chips.length > 1 && (
@@ -40,7 +45,7 @@ export default async function VitrinePage(props: PageProps<"/vitrine/[slug]">) {
         </nav>
       )}
       <div className="mt-5 sm:mt-7">
-        <HomeHeading as="h1" {...v.title} />
+        <HomeHeading as="h1" title={title} />
         {v.items.length > 0 ? (
           <div className="stagger grid grid-cols-2 gap-x-3.5 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-7 lg:grid-cols-4 xl:grid-cols-5">
             {v.items.map((p, i) => (

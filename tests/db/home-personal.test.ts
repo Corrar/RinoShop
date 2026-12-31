@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { getHomePersonal } from "@/lib/home-personal";
+import { getHomeLive } from "@/lib/home-personal";
 import { servedCityBySlug } from "@/lib/served-cities";
 
 const TAG = `home-${randomUUID().slice(0, 8)}`;
@@ -70,18 +70,15 @@ const newOrder = (storeId: string, userId: string, extra: Record<string, unknown
     },
   });
 
-describe("getHomePersonal", () => {
-  it("pedido novo da conta: aparece em andamento e em Peça de novo", async () => {
+describe("getHomeLive", () => {
+  it("pedido novo da conta: aparece em andamento", async () => {
     const owner = await newUser("MERCHANT");
     const store = await newStore(owner.id);
     const u = await newUser();
     const o = await newOrder(store.id, u.id);
-    const r = await getHomePersonal(u.id, rino);
-    expect(r.live.map((x) => x.id)).toEqual([o.id]);
-    expect(r.live[0].store.name).toBe(store.name);
-    expect(r.reorders.map((x) => x.orderId)).toEqual([o.id]);
-    expect(r.reorders[0].items).toBe("1× X");
-    expect(r.reorders[0].store.slug).toBe(store.slug);
+    const r = await getHomeLive(u.id);
+    expect(r.map((x) => x.id)).toEqual([o.id]);
+    expect(r[0].store.name).toBe(store.name);
   });
 
   it("diz se a loja é de serviço: o cartão usa as palavras de atendimento", async () => {
@@ -94,7 +91,7 @@ describe("getHomePersonal", () => {
     for (const [store, service] of [[byCategory, true], [bySwitch, true], [food, false]] as const) {
       const u = await newUser();
       await newOrder(store.id, u.id, { status: "READY", mode: "DELIVERY" });
-      expect((await getHomePersonal(u.id, rino)).live.map((x) => x.service)).toEqual([service]);
+      expect((await getHomeLive(u.id)).map((x) => x.service)).toEqual([service]);
     }
   });
 
@@ -103,7 +100,7 @@ describe("getHomePersonal", () => {
     const store = await newStore(owner.id);
     const u = await newUser();
     await newOrder(store.id, u.id, { status: "ACCEPTED", mode: "PICKUP", preferredSlot: "2030-06-10|18:30" }); // 21:30Z
-    const at = async (iso: string) => (await getHomePersonal(u.id, rino, new Date(iso))).live.map((x) => [x.scheduledWhen, x.scheduledAhead]);
+    const at = async (iso: string) => (await getHomeLive(u.id, new Date(iso))).map((x) => [x.scheduledWhen, x.scheduledAhead]);
     expect(await at("2030-06-10T20:00:00Z")).toEqual([["hoje, às 18:30", true]]);
     expect(await at("2030-06-10T21:00:00Z")).toEqual([["hoje, às 18:30", false]]);
   });
@@ -113,8 +110,8 @@ describe("getHomePersonal", () => {
     const store = await newStore(owner.id);
     const [a, b] = [await newUser(), await newUser()];
     await newOrder(store.id, a.id);
-    const r = await getHomePersonal(b.id, rino);
-    expect(r).toEqual({ live: [], reorders: [] });
+    const r = await getHomeLive(b.id);
+    expect(r).toEqual([]);
   });
 
   it("pedido apagado da lista não aparece", async () => {
@@ -122,16 +119,6 @@ describe("getHomePersonal", () => {
     const store = await newStore(owner.id);
     const u = await newUser();
     await newOrder(store.id, u.id, { hiddenAt: new Date() });
-    expect(await getHomePersonal(u.id, rino)).toEqual({ live: [], reorders: [] });
-  });
-
-  it("loja suspensa ou de outra cidade não entra em Peça de novo", async () => {
-    const owner = await newUser("MERCHANT");
-    const suspended = await newStore(owner.id, { status: "SUSPENDED" });
-    const other = await newStore(owner.id, { city: "Piacatu" });
-    const u = await newUser();
-    await newOrder(suspended.id, u.id, { status: "COMPLETED" });
-    await newOrder(other.id, u.id, { status: "COMPLETED" });
-    expect((await getHomePersonal(u.id, rino)).reorders).toEqual([]);
+    expect(await getHomeLive(u.id)).toEqual([]);
   });
 });

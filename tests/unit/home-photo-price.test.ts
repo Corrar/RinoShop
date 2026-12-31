@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { photoToBanner } from "@/components/site/home/photo-hero";
-import { PhotoTile } from "@/components/site/home/photo-product";
+import { PhotoCard, PhotoTile } from "@/components/site/home/photo-product";
 import type { PhotoTile as Item } from "@/lib/queries/public";
 
 /* O preço embaixo da foto, no Início, fala igual à busca e à página da loja */
@@ -77,5 +77,25 @@ describe("os outros preços seguem iguais", () => {
   it("sob orçamento é guardado com preço zero e não é de graça", () => {
     expect(hero({ priceType: "QUOTE" })).toBe("Sob orçamento");
     expect(tile({ priceType: "QUOTE" })).toBe("AvaliaçãoSob orçamento");
+  });
+});
+
+describe("cartão grande da fileira", () => {
+  const big = (over?: Partial<Item>) => renderToStaticMarkup(createElement(PhotoCard, { item: item(over) })).replace(/\u00a0/g, " ").replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+  it("nome, loja e preço", () => {
+    expect(big({ price: 990 })).toBe("|Avaliação|Clínica|R$ 9,90|");
+    expect(big({ price: 7500, name: "Beijinho - meio cento" })).toBe("|Beijinho|Clínica|R$ 75,00|meio cento|");
+  });
+  it("preço que varia diz que é o menor; promoção mostra o preço de antes", () => {
+    expect(big({ price: 990, priceType: "FROM" })).toBe("|Avaliação|Clínica|desde|R$ 9,90|");
+    expect(big({ price: 6000, max: 9000, unit: "kg" })).toBe("|Avaliação|Clínica|desde|R$ 60,00|o kg|");
+    expect(big({ price: 990, promoPrice: 790 })).toBe("|Avaliação|Clínica|de |R$ 9,90| por |R$ 7,90|");
+  });
+  it("de graça e sob orçamento", () => {
+    expect(big()).toBe("|Avaliação|Clínica|Grátis|");
+    expect(big({ priceType: "QUOTE" })).toBe("|Avaliação|Clínica|Sob orçamento|");
+  });
+  it("loja fechada avisa", () => {
+    expect(big({ price: 990, store: { ...item().store, open: false, openLabel: "Abre hoje às 18:00" } })).toContain("fechada");
   });
 });

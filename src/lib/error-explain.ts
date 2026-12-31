@@ -32,6 +32,16 @@ const CAUSES: { test: RegExp; cause: ErrorCause }[] = [
     },
   },
   {
+    test: /Server has closed the connection|P1017/,
+    cause: {
+      key: "db-closed",
+      emoji: "🔌",
+      title: "Conexão com o banco caiu",
+      text: "O banco fechou as conexões que estavam abertas e a página não carregou naquela hora.",
+      tip: "O app agora tenta até 4 vezes antes de mostrar erro. Um caso isolado é normal.",
+    },
+  },
+  {
     test: /ChunkLoadError|Loading chunk|dynamically imported module|Importing a module script failed/,
     cause: {
       key: "chunk",

@@ -32,6 +32,17 @@ describe("retryTransient", () => {
     await expect(retryTransient(run, { delayMs: 1 })).rejects.toThrow("P2024");
     expect(run).toHaveBeenCalledTimes(2);
   });
+  it("banco derrubou todas as conexões: cada tentativa pega outra caída, e insiste até achar uma boa", async () => {
+    const dead = err("P1017");
+    const run = vi.fn().mockRejectedValueOnce(dead).mockRejectedValueOnce(dead).mockRejectedValueOnce(dead).mockResolvedValueOnce("ok");
+    await expect(retryTransient(run, { delayMs: 1 })).resolves.toBe("ok");
+    expect(run).toHaveBeenCalledTimes(4);
+  });
+  it("conexão que não para de cair também tem fim", async () => {
+    const run = vi.fn().mockRejectedValue(err("P1017"));
+    await expect(retryTransient(run, { delayMs: 1 })).rejects.toThrow("P1017");
+    expect(run).toHaveBeenCalledTimes(4);
+  });
   it("não repete erro que não é passageiro", async () => {
     const run = vi.fn().mockRejectedValue(err("P2002"));
     await expect(retryTransient(run, { delayMs: 1 })).rejects.toThrow("P2002");

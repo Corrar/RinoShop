@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { ItemMeasure } from "@/lib/measure";
-import { itemsSummary } from "@/lib/home-personal-rules";
 import { orderPixView } from "@/lib/order-pix";
 import { newOrderItemsText } from "@/lib/order-details";
 import { orderStatusPush } from "@/lib/push";
@@ -85,7 +84,6 @@ describe("textos", () => {
 
   it("pedido novo e listas curtas dizem a quantidade", () => {
     expect(newOrderItemsText([{ name: "Bolo", qty: 1, options: [kg, fill] }])).toBe("1× Bolo (2 kg, Ninho)");
-    expect(itemsSummary([{ name: "Bolo", qty: 1, measure: m() }, { name: "Coca", qty: 2 }])).toBe("1× Bolo (2 kg), 2× Coca");
   });
 });
 
