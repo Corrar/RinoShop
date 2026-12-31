@@ -19,6 +19,8 @@ export type PhotoItem = PriceExtra & {
   featured: boolean;
   /** quando o produto é vendido, se agora está fora do horário dele ("segunda a sexta, das 11:00 às 14:00") */
   off?: string | null;
+  /** a foto é uma arte com texto por cima: nas fotos grandes, vem depois das limpas */
+  flyer?: boolean;
   store: { id: string; open: boolean; paused?: boolean; category: { slug: string } };
 };
 
@@ -188,6 +190,11 @@ export const SHELVES: Record<ShelfKey, ShelfTitle> = {
   pet: { before: "Para o seu", word: "pet" },
 };
 export const SHELF_KEYS = Object.keys(SHELVES) as ShelfKey[];
+/** No Início o título é curto e o de doce acompanha a hora (`minutes`: minutos desde a meia-noite, no relógio da cidade) */
+export function homeTitle(key: ShelfKey, minutes: number): string {
+  if (key === "doce") return minutes >= 18 * 60 || minutes < 5 * 60 ? "Para adoçar a noite" : minutes >= 12 * 60 ? "Doce da tarde" : "Para adoçar o dia";
+  return { fome: "Bateu a fome", cuidar: "Hora de se cuidar", vestir: "Para vestir", casa: "Para a casa", pet: "Para o pet" }[key];
+}
 export const shelfText = (t: ShelfTitle) => [t.before, t.word, t.after].filter(Boolean).join(" ");
 
 const TYPE_SHELF: Record<string, ShelfKey> = {
@@ -290,31 +297,34 @@ export function rankPhotos<T extends PhotoItem>(list: readonly T[]): T[] {
   return [...mix(unique.filter(ready)), ...mix(unique.filter((p) => live(p) && !ready(p))), ...mix(unique.filter((p) => !live(p)))];
 }
 
-export type ShelfLayout = "rail" | "mosaic" | "list";
-const LAYOUTS: ShelfLayout[] = ["rail", "mosaic", "list"];
+/** fileiras no Início: as fotos são grandes, e com mais que isso a lista de lojas fica longe */
+export const HOME_SHELVES = 3;
 /** abaixo disso a prateleira parece vazia: não aparece */
 export const SHELF_MIN = 3;
 /** quadros do topo do Início: cada um é uma loja */
 const HERO_MAX = 8;
 const TYPES_MIN = 3;
 
-/** "Ver mais": sempre, só no celular (que mostra 3 do mosaico e da lista) ou nunca */
-export type ShelfMore = "always" | "phone" | null;
-
 export type HomeShelves<T> = {
   /** fotos grandes do topo: uma por loja */
   hero: T[];
   /** "Escolha pela foto": um produto de exemplo por tipo */
   types: { slug: string; label: string; item: T }[];
-  shelves: { key: ShelfKey; title: ShelfTitle; layout: ShelfLayout; items: T[]; more: ShelfMore }[];
+  shelves: { key: ShelfKey; items: T[]; /** sobrou produto para a página da prateleira */ more: boolean }[];
   /** até 3 fotos de cada loja, para os cupons (sem repetir o topo quando dá) */
   byStore: Map<string, T[]>;
 };
 
+/** Foto limpa antes da arte com texto, dentro de cada grupo (dá para pedir, loja aberta, fechada); as lojas seguem se revezando */
+function cleanFirst<T extends PhotoItem>(ranked: readonly T[]): T[] {
+  const group = (p: T) => (ready(p) ? 0 : live(p) ? 2 : 4) + Number(Boolean(p.flyer));
+  return [0, 1, 2, 3, 4, 5].flatMap((g) => spread(ranked.filter((p) => group(p) === g), (p) => p.store.id));
+}
+
 const foodOrSweet = new Set<ShelfKey | null>(["fome", "doce"]);
 
 /** Monta o Início a partir de todos os produtos com foto da cidade */
-export function buildHomeShelves<T extends PhotoItem>(all: readonly T[], { perShelf = 10 } = {}): HomeShelves<T> {
+export function buildHomeShelves<T extends PhotoItem>(all: readonly T[], { perShelf = 8 } = {}): HomeShelves<T> {
   const ranked = rankPhotos(all.filter((p) => p.imageUrl));
   const shelf = new Map(ranked.map((p) => [p.id, shelfOf(p)]));
 
@@ -322,7 +332,11 @@ export function buildHomeShelves<T extends PhotoItem>(all: readonly T[], { perSh
   const hero: T[] = [];
   const heroStores = new Set<string>();
   const inHeroOrder = [...ranked].sort(
-    (a, b) => Number(ready(b)) - Number(ready(a)) || Number(live(b)) - Number(live(a)) || Number(foodOrSweet.has(shelf.get(b.id)!)) - Number(foodOrSweet.has(shelf.get(a.id)!)),
+    (a, b) =>
+      Number(ready(b)) - Number(ready(a)) ||
+      Number(live(b)) - Number(live(a)) ||
+      Number(Boolean(a.flyer)) - Number(Boolean(b.flyer)) ||
+      Number(foodOrSweet.has(shelf.get(b.id)!)) - Number(foodOrSweet.has(shelf.get(a.id)!)),
   );
   for (const p of inHeroOrder) {
     if (hero.length >= HERO_MAX) break;
@@ -339,19 +353,18 @@ export function buildHomeShelves<T extends PhotoItem>(all: readonly T[], { perSh
     if (!lists.has(k)) lists.set(k, []);
     lists.get(k)!.push(p);
   }
-  // quem tem loja aberta sobe; no mais, a ordem fixa
-  const keys = SHELF_KEYS.filter((k) => (lists.get(k)?.length ?? 0) >= SHELF_MIN).sort(
-    (a, b) => Number(live(lists.get(b)![0])) - Number(live(lists.get(a)![0])),
-  );
-  const shelves = keys.map((key, i) => {
-    const list = lists.get(key)!;
-    const fresh = list.filter((p) => !used.has(p.imageUrl));
-    const pick = fresh.length >= SHELF_MIN ? fresh : list;
-    const layout = LAYOUTS[i % LAYOUTS.length];
-    const items = pick.slice(0, layout === "rail" ? perShelf : layout === "mosaic" ? 5 : 6);
-    const more: ShelfMore = list.length > items.length ? "always" : layout !== "rail" && items.length > 3 ? "phone" : null;
-    return { key, title: SHELVES[key], layout, items, more };
-  });
+  // aberta com foto limpa na frente, depois aberta só com arte, depois fechada; no mais, a ordem fixa
+  const lead = (p: T) => (live(p) ? Number(Boolean(p.flyer)) : 2);
+  const shelves = SHELF_KEYS.filter((k) => (lists.get(k)?.length ?? 0) >= SHELF_MIN)
+    .map((key) => {
+      const list = lists.get(key)!;
+      const fresh = list.filter((p) => !used.has(p.imageUrl));
+      // a foto que está no topo não conta como sobra
+      const pick = cleanFirst(fresh.length >= SHELF_MIN ? fresh : list);
+      return { key, items: pick.slice(0, perShelf), more: pick.length > perShelf };
+    })
+    .sort((a, b) => lead(a.items[0]) - lead(b.items[0]))
+    .slice(0, HOME_SHELVES);
   const shown = new Set(shelves.flatMap((s) => s.items.map((p) => p.imageUrl)));
 
   // tipos: de preferência uma foto que ainda não apareceu na página

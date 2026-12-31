@@ -54,6 +54,15 @@ afterAll(async () => {
 const photo = () => ({ imageUrl: `/api/uploads/${randomUUID()}.webp` });
 
 describe("vitrine por foto do Início", () => {
+  it("sabe quais fotos são arte com texto; foto ainda não lida conta como limpa", async () => {
+    const s = await makeStore("artes");
+    const [art, clean, fresh] = [photo(), photo(), photo()];
+    for (const [i, p] of [art, clean, fresh].entries()) await makeProduct(s.id, { name: `Bolo ${i}`, ...p });
+    await db.photoLook.createMany({ data: [{ url: art.imageUrl, flyer: true }, { url: clean.imageUrl, flyer: false }] });
+    const own = (await getPhotoTiles(DEFAULT_CITY)).filter((p) => p.store.id === s.id);
+    expect(own.map((p) => [p.flyer, p.seen])).toEqual([[true, true], [false, true], [false, false]]);
+    await db.photoLook.deleteMany({ where: { url: { in: [art.imageUrl, clean.imageUrl] } } });
+  });
   it("traz os pedidos da cidade; a loja de outra cidade não toma as vagas", async () => {
     const big = await makeStore("grande", { city: "Três Lagoas", state: "MS" });
     const here = await makeStore("daqui");

@@ -3,8 +3,8 @@
  * /termos ou /privacidade, troque as duas constantes: os aceites novos passam a gravar
  * a versão nova e as páginas mostram a data certa. Segunda mudança no mesmo dia: letra no fim ("b").
  */
-export const TERMS_VERSION = "2026-12-30c";
-export const TERMS_UPDATED = "30 de dezembro de 2026";
+export const TERMS_VERSION = "2026-12-31";
+export const TERMS_UPDATED = "31 de dezembro de 2026";
 
 /**
  * Versão dos termos da rede de motoboys, gravada no aceite do motoboy e da loja. Anda separada da de cima:

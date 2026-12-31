@@ -6,7 +6,8 @@
  * demais na fila (P2024), e a página inteira vira erro. Na segunda tentativa o banco já está de pé.
  *
  * Só leituras: repetir uma escrita poderia gravar duas vezes. Uma repetição só, para o pior
- * caso não dobrar o tempo de espera mais de uma vez.
+ * caso não dobrar o tempo de espera mais de uma vez. A exceção é a conexão que o banco fechou
+ * (P1017): ele fecha todas juntas, a repetição pode pegar outra já caída, e essa falha é na hora.
  */
 export const READ_OPERATIONS = new Set([
   "findUnique",
@@ -21,6 +22,9 @@ export const READ_OPERATIONS = new Set([
 
 /** falhas de conexão/fila (passageiras); erro de consulta ou de dado não entra */
 export const TRANSIENT_CODES = new Set(["P1001", "P1002", "P1008", "P1017", "P2024"]);
+
+const CLOSED_RETRIES = 3;
+const isClosed = (error: unknown) => (error as { code?: unknown } | null)?.code === "P1017";
 
 export function isTransientDbError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
@@ -39,7 +43,7 @@ export async function retryTransient<T>(
     try {
       return await run();
     } catch (error) {
-      if (attempt >= retries || !isTransientDbError(error)) throw error;
+      if (attempt >= (isClosed(error) ? Math.max(retries, CLOSED_RETRIES) : retries) || !isTransientDbError(error)) throw error;
       onRetry?.(error);
       await new Promise((r) => setTimeout(r, delayMs));
     }

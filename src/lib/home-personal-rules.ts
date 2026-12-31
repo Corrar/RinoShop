@@ -5,13 +5,10 @@
 import { OPEN_ORDER_STATUS } from "@/lib/constants";
 import { isScheduled, scheduleDue, slotInstant } from "@/lib/scheduled-order";
 import type { StoreZone } from "@/lib/store-zone";
-import type { ItemMeasure } from "@/lib/measure";
-import { nameWithAmount } from "@/lib/weigh-order";
 
 /** Pedido em andamento só ocupa o topo nas primeiras 24 h (encomenda ou pedido esquecido não) */
 export const LIVE_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const MAX_LIVE = 2;
-export const MAX_REORDERS = 8;
 /** Sem login: quantos pedidos recentes do aparelho consultar */
 const MAX_DEVICE_LOOKUPS = 5;
 
@@ -29,22 +26,6 @@ function startOf(o: { createdAt: Date; preferredSlot?: string | null; tz?: Store
   return Math.max(o.createdAt.getTime(), when?.getTime() ?? 0);
 }
 
-/** "Peça de novo": o pedido mais recente de cada loja da vitrine, sem cancelados nem pedidos sem itens */
-export function pickReorders<T extends { storeId: string; status: string; items: readonly unknown[] }>(
-  orders: readonly T[],
-  visibleStoreIds: ReadonlySet<string>,
-): T[] {
-  const seen = new Set<string>();
-  const out: T[] = [];
-  for (const o of orders) {
-    if (out.length >= MAX_REORDERS) break;
-    if (seen.has(o.storeId) || o.status === "CANCELLED" || !o.items.length || !visibleStoreIds.has(o.storeId)) continue;
-    seen.add(o.storeId);
-    out.push(o);
-  }
-  return out;
-}
-
 /**
  * Sem login: pedidos deste aparelho das últimas 24 h, para consultar o status. Pedido feito com
  * login (account), ou por quem entrou depois dele (owner), fica fora: num celular dividido, quem usa depois não
@@ -54,13 +35,13 @@ export function recentDeviceOrders<T extends { createdAt: number; account?: stri
   return list.filter((o) => !o.account && !o.owner && Math.max(o.createdAt, o.scheduledFor ?? 0) >= now - LIVE_WINDOW_MS).slice(0, MAX_DEVICE_LOOKUPS);
 }
 
-/** O início não cai se a parte pessoal falhar: os blocos somem e o resto da página segue */
-export async function personalOrEmpty<T extends { live: unknown[]; reorders: unknown[] }>(p: Promise<T>): Promise<T> {
+/** O início não cai se a parte pessoal falhar: o bloco some e o resto da página segue */
+export async function liveOrEmpty<T>(p: Promise<T[]>): Promise<T[]> {
   try {
     return await p;
   } catch (e) {
     console.error("[inicio] parte pessoal falhou", e);
-    return { live: [], reorders: [] } as unknown as T;
+    return [];
   }
 }
 
@@ -79,9 +60,4 @@ export function orderStepLabels(mode: string | null, service = false, waiting = 
   // serviço não tem preparo, entrega nem retirada
   if (service) return ["Enviado", "Confirmado", delivery ? "A caminho" : "Pronto", "Concluído"];
   return ["Enviado", waiting ? "Confirmado" : "Em preparo", delivery ? "A caminho" : "Pronto", delivery ? "Entregue" : "Retirado"];
-}
-
-/** "2× X-Burguer, 1× Coca", "1× Bolo (2 kg)" */
-export function itemsSummary(items: readonly { qty: number; name: string; measure?: ItemMeasure }[]): string {
-  return items.map((it) => `${it.qty}× ${nameWithAmount(it)}`).join(", ");
 }
