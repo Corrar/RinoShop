@@ -1,7 +1,8 @@
 import { ChevronLeft, Search } from "lucide-react";
 import { SectionHeader } from "@/components/site/bits";
+import { CoverArt } from "@/components/site/home/cover-art";
 import { HomeHeading } from "@/components/site/home/heading";
-import { heroToBanner, PromoBannerArt } from "@/components/site/promo-banner";
+import { heroToBanner } from "@/components/site/promo-banner";
 import { StoreCard, StoreListRow } from "@/components/site/store-card";
 import type { StoreCardData } from "@/lib/queries/public";
 import { cn } from "@/lib/utils";
@@ -42,8 +43,8 @@ export function HeroBannerPreview({ creative, store, className }: { creative: Ad
   });
   return (
     // largura de celular também no computador: mais larga, a foto e o texto não ficariam como o cliente vê
-    <div className={cn("group mx-auto h-[194px] w-full max-w-[358px] overflow-hidden rounded-[24px]", className)}>
-      <PromoBannerArt banner={banner} sponsored tall phone />
+    <div className={cn("relative mx-auto h-[440px] w-full max-w-[358px] overflow-hidden rounded-[24px]", className)}>
+      <CoverArt banner={banner} phone />
     </div>
   );
 }
@@ -53,13 +54,8 @@ export function PlacementPreview({ type, creative, store }: { type: string; crea
   if (type === "HOME_HERO") {
     return (
       <PhoneFrame label="Página inicial">
-        <FakeSearch />
         <HeroBannerPreview creative={creative} store={store} />
-        <div className="flex justify-center gap-1">
-          <i className="h-1.5 w-4 rounded-full bg-ink" />
-          <i className="size-1.5 rounded-full bg-line-2" />
-          <i className="size-1.5 rounded-full bg-line-2" />
-        </div>
+        <FakeSearch />
         <SkeletonRows />
       </PhoneFrame>
     );

@@ -5,7 +5,9 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PromoBannerArt, type PromoBannerData } from "./promo-banner";
-import { PhotoHeroArt } from "./home/photo-hero";
+import { CoverArt } from "./home/cover-art";
+import { COVER_H } from "./home/cover-size";
+import { useCoverBar } from "./home/use-cover-bar";
 import { track, trackImpressionOnce } from "./track";
 
 const AUTO_MS = 5500;
@@ -30,10 +32,11 @@ export function HeroCarousel({
 }: {
   banners: PromoBannerData[];
   label?: string;
-  /** "photo": cartões altos do topo do Início */
-  look?: "banner" | "photo";
+  /** "cover": topo do Início; no celular a foto ocupa a tela de ponta a ponta, por trás do cabeçalho */
+  look?: "banner" | "cover";
   className?: string;
 }) {
+  const cover = look === "cover";
   const trackRef = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -65,7 +68,7 @@ export function HeroCarousel({
     const onScroll = () => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
-        const kids = Array.from(el.children) as HTMLElement[];
+        const kids = (Array.from(el.children) as HTMLElement[]).filter((k) => k.offsetWidth > 0);
         let best = 0;
         let bestDist = Infinity;
         kids.forEach((k, i) => {
@@ -77,7 +80,11 @@ export function HeroCarousel({
         });
         // no fim do trilho (desktop mostra 2 por vez) o último fica ativo
         if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 4) best = kids.length - 1;
-        setIndex(best);
+        // chegou na cópia do primeiro: volta ao começo sem a pessoa ver, e o carrossel segue sempre para a frente
+        if (kids[best]?.dataset.index === undefined && bestDist < 2) {
+          el.scrollTo({ left: 0, behavior: "instant" });
+        }
+        setIndex(Number(kids[best]?.dataset.index ?? 0));
       });
     };
     el.addEventListener("scroll", onScroll, { passive: true });
@@ -102,6 +109,8 @@ export function HeroCarousel({
     const t = setTimeout(() => {
       const el = trackRef.current;
       if (!el) return;
+      const copy = el.children[banners.length] as HTMLElement | undefined;
+      if (index === banners.length - 1 && copy && copy.offsetWidth > 0) return scrollTo(banners.length);
       const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 8;
       scrollTo(atEnd ? 0 : (index + 1) % banners.length);
     }, AUTO_MS);
@@ -126,11 +135,14 @@ export function HeroCarousel({
     return () => io.disconnect();
   }, [banners]);
 
+  useCoverBar(trackRef, cover, index);
+
   if (banners.length === 0) return null;
 
   return (
     <div
-      className={cn("relative", className)}
+      data-cover={cover || undefined}
+      className={cn("relative", cover && "-mx-4 max-md:mt-[calc(-48px-env(safe-area-inset-top))] sm:-mx-6 md:mx-0", className)}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onTouchStart={() => setPaused(true)}
@@ -142,7 +154,12 @@ export function HeroCarousel({
     >
       <div
         ref={trackRef}
-        className="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto overscroll-x-contain px-4 sm:-mx-6 sm:scroll-px-6 sm:gap-4 sm:px-6 lg:mx-0 lg:scroll-px-0 lg:px-0"
+        className={cn(
+          "no-scrollbar flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain",
+          cover
+            ? "md:-mx-6 md:scroll-px-6 md:gap-4 md:px-6 lg:mx-0 lg:scroll-px-0 lg:px-0"
+            : "-mx-4 scroll-px-4 gap-2.5 px-4 sm:-mx-6 sm:scroll-px-6 sm:gap-4 sm:px-6 lg:mx-0 lg:scroll-px-0 lg:px-0",
+        )}
       >
         {banners.map((b, i) => (
           <Link
@@ -151,20 +168,26 @@ export function HeroCarousel({
             href={b.href}
             onClick={() => b.ad && track({ storeId: b.ad.storeId, type: "AD_CLICK", source: b.ad.source, refId: b.ad.promotionId })}
             className={cn(
-              "press group relative block shrink-0 snap-start overflow-hidden",
-              look === "photo" ? "h-[194px] rounded-[24px] shadow-float max-[359px]:h-[178px] sm:h-[300px] sm:rounded-[28px] lg:h-[320px]" : "h-[140px] rounded-[16px] sm:h-[196px] lg:h-[212px]",
-              banners.length === 1 ? "w-full" : look === "photo" ? "w-[calc(100%-30px)] sm:w-[64%] lg:w-[calc(50%-8px)]" : "w-[88%] sm:w-[64%] lg:w-[calc(50%-8px)]",
+              "group relative block shrink-0 snap-start overflow-hidden",
+              cover
+                ? cn(COVER_H, "w-full snap-always md:h-[320px] md:rounded-[28px]", banners.length > 1 && "md:w-[64%] lg:w-[calc(50%-8px)]")
+                : cn("press h-[140px] rounded-[16px] sm:h-[196px] lg:h-[212px]", banners.length === 1 ? "w-full" : "w-[88%] sm:w-[64%] lg:w-[calc(50%-8px)]"),
             )}
             aria-roledescription="slide"
             aria-label={`${i + 1} de ${banners.length}: ${b.title}${b.photo ? `, ${b.photo.price}, ${b.photo.when}` : ""}${b.couponCode ? `, cupom ${b.couponCode}` : ""}${b.ad ? " (patrocinado)" : ""}`}
           >
-            {b.photo ? <PhotoHeroArt photo={b.photo} priority={i === 0} single={banners.length === 1} /> : <PromoBannerArt banner={b} sponsored={Boolean(b.ad)} tall={look === "photo"} />}
+            {cover ? <CoverArt banner={b} priority={i === 0} /> : <PromoBannerArt banner={b} sponsored={Boolean(b.ad)} />}
           </Link>
         ))}
+        {cover && banners.length > 1 && (
+          <span aria-hidden inert className={cn(COVER_H, "relative block w-full shrink-0 snap-start snap-always overflow-hidden md:hidden")}>
+            <CoverArt banner={banners[0]} />
+          </span>
+        )}
       </div>
 
       {banners.length > 1 && (
-        <div className="mt-1.5 flex items-center justify-center gap-4 sm:mt-2.5 lg:justify-between">
+        <div className={cn("flex items-center justify-center gap-4 lg:justify-between", cover ? "max-md:absolute max-md:inset-x-0 max-md:bottom-[34px] md:mt-2.5" : "mt-1.5 sm:mt-2.5")}>
           <span className="hidden lg:block lg:w-[76px]" />
           <div className="flex items-center" role="tablist" aria-label="Escolher destaque">
             {banners.map((b, i) => {
@@ -178,12 +201,14 @@ export function HeroCarousel({
                   aria-selected={on}
                   aria-label={`Ir para o destaque ${i + 1}`}
                   onClick={() => scrollTo(i)}
-                  className="hit-y group relative grid h-6 min-w-6 place-items-center px-[3px]"
+                  className={cn("hit-y group relative grid h-6 min-w-6 place-items-center px-[3px]", cover && "max-md:min-w-0")}
                 >
                   <span
                     className={cn(
                       "relative block h-1.5 overflow-hidden rounded-full transition-[width,background-color] duration-500 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none",
                       on ? (running ? "w-7 bg-line-2" : "w-7 bg-ink") : "w-1.5 bg-line-2 group-hover:bg-fg-3",
+                      cover && (on ? (running ? "max-md:w-5 max-md:bg-white/40" : "max-md:w-5 max-md:bg-white") : "max-md:bg-white/40"),
+                      cover && "max-md:h-[5px]",
                     )}
                   >
                     {/* tempo até o próximo destaque; recomeça a cada troca ou ao retomar */}
@@ -191,7 +216,7 @@ export function HeroCarousel({
                       <span
                         key={`${index}-${b.id}`}
                         aria-hidden
-                        className="hero-progress absolute inset-0 rounded-full bg-ink"
+                        className={cn("hero-progress absolute inset-0 rounded-full bg-ink", cover && "max-md:bg-white")}
                         style={{ "--hero-ms": `${AUTO_MS}ms` } as React.CSSProperties}
                       />
                     )}

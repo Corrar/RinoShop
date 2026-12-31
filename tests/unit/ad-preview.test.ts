@@ -2,7 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PlacementPreview, type AdCreative } from "@/components/painel/ad-preview";
-import { heroToBanner, PromoBannerArt } from "@/components/site/promo-banner";
+import { CoverArt } from "@/components/site/home/cover-art";
+import { heroToBanner } from "@/components/site/promo-banner";
 import { toStoreCard, type StoreCardRow } from "@/lib/queries/public";
 
 /* O lojista só paga pelo que vê: a prévia é desenhada com as mesmas peças do app do cliente */
@@ -73,8 +74,8 @@ describe("prévia do destaque", () => {
       couponCode: creative.couponCode ?? null,
       store: { id: "l1", slug: "loja-da-ana", name: "Loja da Ana", logoUrl: null, brandColor: "#2F80ED", categoryName: "Lanches", categorySlug: "lanches", categoryIcon: "x" },
     });
-    expect(html("HOME_HERO")).toContain(renderToStaticMarkup(createElement(PromoBannerArt, { banner: live, sponsored: true, tall: true, phone: true })));
-    expect(html("HOME_HERO")).not.toMatch(/\bsm:text-/);
+    expect(html("HOME_HERO")).toContain(renderToStaticMarkup(createElement(CoverArt, { banner: live, phone: true })));
+    expect(html("HOME_HERO")).not.toMatch(/\b(?:sm|md|lg):text-/);
   });
 
   it("sem título ainda, a prévia do banner diz o que vai ali", () => {

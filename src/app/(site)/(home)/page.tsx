@@ -6,8 +6,10 @@ import { benefitLine, benefitRule, benefitValue } from "@/lib/coupon-benefit";
 import { getHomePersonal } from "@/lib/home-personal";
 import { personalOrEmpty } from "@/lib/home-personal-rules";
 import { buildHomeShelves, shelfText, spread } from "@/lib/home-shelves";
+import { zonedClock } from "@/lib/hours";
 import { stampsBadge } from "@/lib/loyalty";
 import { getUserLoyaltyCards } from "@/lib/loyalty-server";
+import { openStores } from "@/lib/open-stores";
 import { applyStoreFilters, getFavoriteStores, getHomeData } from "@/lib/queries/public";
 import { jsonLdText } from "@/lib/seo";
 import { siteJsonLd } from "@/lib/seo-site";
@@ -41,12 +43,12 @@ import { CartWaitingCard } from "@/components/site/home/cart-waiting-card";
 import { CouponTickets } from "@/components/site/home/coupon-tickets";
 import { DeviceLiveOrders } from "@/components/site/home/device-live-orders";
 import { HomeHeading } from "@/components/site/home/heading";
+import { OpenStoresPill } from "@/components/site/home/open-stores-pill";
 import { HomeCategories } from "@/components/site/home/home-categories";
 import { LiveOrderCard } from "@/components/site/home/live-order-card";
 import { LiveRefresh } from "@/components/site/live-refresh";
 import { photoToBanner } from "@/components/site/home/photo-hero";
 import { PhotoList, PhotoMosaic, PhotoTile } from "@/components/site/home/photo-product";
-import { PhotoTypes } from "@/components/site/home/photo-types";
 import { Shortcuts, type Shortcut } from "@/components/site/home/shortcuts";
 import { StoreShowcase } from "@/components/site/home/store-showcase";
 
@@ -69,6 +71,8 @@ export default async function HomePage(props: PageProps<"/">) {
 
   const home = buildHomeShelves(data.photos);
   const banners = [...data.slides.map((s) => heroToBanner(s)), ...home.hero.map(photoToBanner)];
+  const cover = banners.length > 0;
+  const openNow = openStores(data.stores, city.name, zonedClock(undefined, storeZone(city.uf)).day);
 
   // melhores primeiro (o cupom que não serve para ninguém nem chega aqui: activeCouponWhere)
   const usable = [...data.coupons].sort((a, b) => benefitRank(b.discountType) - benefitRank(a.discountType) || (b.discountValue ?? 0) - (a.discountValue ?? 0));
@@ -131,76 +135,83 @@ export default async function HomePage(props: PageProps<"/">) {
     <div className="home-in mx-auto max-w-[1200px] px-4 sm:px-6">
       {/* quem é o Vitraa para o Google: logo, perfis oficiais (Google Meu Negócio) e a busca do site */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText(siteJsonLd(siteUrl())) }} />
-      {one(sp, "conta") === "excluida" && (
-        <p role="status" className="mx-auto mt-4 max-w-md rounded-full bg-mint-soft px-4 py-2 text-center text-[12.5px] font-medium text-mint sm:py-2.5 sm:text-[13.5px]">
-          Sua conta foi excluída. Obrigado por ter usado o Vitraa.
-        </p>
+      {/* no celular, com a foto no topo, a saudação fica só para o leitor de tela e para o Google */}
+      <h1
+        id="home-title"
+        className={cn(
+          "pt-3 text-[22px] font-semibold leading-[1.18] tracking-[-0.045em] text-muted max-[359px]:text-[20px] sm:text-[36px] md:pt-10 md:text-[48px] md:leading-[1.06]",
+          cover && "max-md:sr-only",
+        )}
+      >
+        <span className="line-clamp-1 break-all">
+          {greeting(undefined, storeZone(city.uf))}
+          {first ? `, ${first}` : ""}.
+        </span>
+        O que {first ? "você" : "a Região"} <b className="font-bold text-ink">pede</b> hoje?
+      </h1>
+
+      {/* TOPO: uma foto por loja, de ponta a ponta no celular; anúncios pagos primeiro (com "Patrocinado") */}
+      {cover && (
+        <section className="md:mt-7" aria-label="Destaques">
+          <HeroCarousel banners={banners} look="cover" label="Destaques" />
+        </section>
       )}
 
-      {/* TOPO: saudação em cinza com a palavra-chave em preto e, no celular, a busca logo embaixo */}
-      <section className="relative z-20 pt-3 md:pt-10" aria-labelledby="home-title">
-        <h1 id="home-title" className="text-[22px] font-semibold leading-[1.18] tracking-[-0.045em] text-muted max-[359px]:text-[20px] sm:text-[36px] md:text-[48px] md:leading-[1.06]">
-          <span className="line-clamp-1 break-all">
-            {greeting(undefined, storeZone(city.uf))}
-            {first ? `, ${first}` : ""}.
-          </span>
-          O que {first ? "você" : "a Região"} <b className="font-bold text-ink">pede</b> hoje?
-        </h1>
-        <div className="mt-3 md:hidden">
-          <GlassSearch placeholder="Busque por item ou loja" coupons={searchCoupons} />
+      {/* no celular, daqui para baixo é uma folha que sobe por cima da foto */}
+      <div className={cn(cover && "relative z-10 max-md:-mx-4 max-md:-mt-7 max-md:rounded-t-[30px] max-md:bg-bg max-md:px-4 max-md:pt-4 sm:max-md:-mx-6 sm:max-md:px-6")}>
+        {one(sp, "conta") === "excluida" && (
+          <p role="status" className="mx-auto my-3 max-w-md rounded-full bg-mint-soft px-4 py-2 text-center text-[12.5px] font-medium text-mint sm:py-2.5 sm:text-[13.5px]">
+            Sua conta foi excluída. Obrigado por ter usado o Vitraa.
+          </p>
+        )}
+
+        <div className={cn("relative z-20 md:hidden", !cover && "mt-3")}>
+          <GlassSearch placeholder="O que você quer hoje?" coupons={searchCoupons} />
         </div>
-      </section>
 
-      {/* PEDIDO EM ANDAMENTO: com login vem da conta; sem login, dos pedidos deste aparelho */}
-      {user ? (
-        personal.live.length > 0 && (
-          <section className="rise mt-4 grid max-w-xl grid-cols-[minmax(0,1fr)] gap-2 sm:mt-5 sm:gap-2.5 md:mt-7" aria-label="Pedido em andamento">
-            {personal.live.map((o) => (
-              <LiveOrderCard
-                key={o.id}
-                storeName={o.store.name}
-                logoUrl={o.store.logoUrl}
-                brandColor={o.store.brandColor}
-                number={o.number}
-                status={o.status}
-                mode={o.mode}
-                leadTimeDays={o.leadTimeDays}
-                scheduledWhen={o.scheduledWhen}
-                scheduledAhead={o.scheduledAhead}
-                service={o.service}
-                href={`/pedido/${o.id}`}
-              />
-            ))}
-            <LiveRefresh orders={personal.live.map((o) => ({ id: o.id, status: o.status, scheduledAhead: o.scheduledAhead }))} />
+        {/* PEDIDO EM ANDAMENTO: com login vem da conta; sem login, dos pedidos deste aparelho */}
+        {user ? (
+          personal.live.length > 0 && (
+            <section className="rise mt-4 grid max-w-xl grid-cols-[minmax(0,1fr)] gap-2 sm:mt-5 sm:gap-2.5 md:mt-7" aria-label="Pedido em andamento">
+              {personal.live.map((o) => (
+                <LiveOrderCard
+                  key={o.id}
+                  storeName={o.store.name}
+                  logoUrl={o.store.logoUrl}
+                  brandColor={o.store.brandColor}
+                  number={o.number}
+                  status={o.status}
+                  mode={o.mode}
+                  leadTimeDays={o.leadTimeDays}
+                  scheduledWhen={o.scheduledWhen}
+                  scheduledAhead={o.scheduledAhead}
+                  service={o.service}
+                  href={`/pedido/${o.id}`}
+                />
+              ))}
+              <LiveRefresh orders={personal.live.map((o) => ({ id: o.id, status: o.status, scheduledAhead: o.scheduledAhead }))} />
+            </section>
+          )
+        ) : (
+          <DeviceLiveOrders className="rise mt-4 sm:mt-5 md:mt-7" />
+        )}
+
+        {/* SACOLA ESPERANDO: a sacola deste aparelho, com ou sem login */}
+        <CartWaitingCard className="rise mt-4 sm:mt-5 md:mt-7" />
+
+        {/* CATEGORIAS (no lg+ elas ficam na barra lateral) */}
+        {data.categories.length > 0 && (
+          <section className="rise mt-4 sm:mt-6 lg:hidden" style={{ "--d": 1 } as React.CSSProperties} aria-label="Categorias">
+            <HomeCategories categories={data.categories} />
           </section>
-        )
-      ) : (
-        <DeviceLiveOrders className="rise mt-4 sm:mt-5 md:mt-7" />
-      )}
+        )}
 
-      {/* SACOLA ESPERANDO: a sacola deste aparelho, com ou sem login */}
-      <CartWaitingCard className="rise mt-4 sm:mt-5 md:mt-7" />
-
-      {/* CATEGORIAS (no lg+ elas ficam na barra lateral) */}
-      {data.categories.length > 0 && (
-        <section className="rise mt-4 sm:mt-6 lg:hidden" style={{ "--d": 1 } as React.CSSProperties} aria-label="Categorias">
-          <HomeCategories categories={data.categories} />
-        </section>
-      )}
-
-      {/* FOTOS GRANDES: anúncios pagos primeiro (com "Patrocinado"), depois uma foto por loja */}
-      {banners.length > 0 && (
-        <section className="rise mt-4 sm:mt-7 md:mt-9" style={{ "--d": 2 } as React.CSSProperties} aria-label="Destaques">
-          <HeroCarousel banners={banners} look="photo" label="Destaques" />
-        </section>
-      )}
-
-      {home.types.length > 0 && (
-        <section className={cn(banners.length > 1 ? "mt-3 sm:mt-7" : GAP)} aria-label="Escolha pela foto">
-          <HomeHeading before="Escolha pela" word="foto" />
-          <PhotoTypes types={home.types} />
-        </section>
-      )}
+        {openNow && (
+          <section className="rise mt-4 sm:mt-6 md:mt-7" style={{ "--d": 2 } as React.CSSProperties} aria-label="Lojas abertas">
+            <OpenStoresPill data={openNow} />
+          </section>
+        )}
+      </div>
 
       {coupons.length > 0 && (
         <section className={GAP} aria-label="Cupons para usar">
