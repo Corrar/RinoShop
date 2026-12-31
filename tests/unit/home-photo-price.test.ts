@@ -1,7 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { photoToBanner } from "@/components/site/home/photo-hero";
 import { PhotoCard, PhotoTile } from "@/components/site/home/photo-product";
 import type { PhotoTile as Item } from "@/lib/queries/public";
 
@@ -37,16 +36,10 @@ const item = (over: Partial<Item> = {}): Item => ({
   ...over,
 });
 
-const hero = (over?: Partial<Item>) => photoToBanner(item(over)).photo!.price.replace(/\u00a0/g, " ");
 const html = (over?: Partial<Item>) => renderToStaticMarkup(createElement(PhotoTile, { item: item(over), art: "h-40", showStore: false })).replace(/\u00a0/g, " ");
 const tile = (over?: Partial<Item>) => html(over).replace(/<[^>]+>/g, "");
 
 describe("produto de graça", () => {
-  it("na foto grande do topo", () => {
-    expect(hero()).toBe("Grátis");
-    expect(hero({ name: "Avaliação - unidade" })).toBe("Grátis");
-  });
-
   it("no cartão da prateleira, em verde e sem a quantidade", () => {
     expect(tile()).toBe("AvaliaçãoGrátis");
     expect(tile({ name: "Avaliação - unidade" })).toBe("AvaliaçãoGrátis");
@@ -55,17 +48,11 @@ describe("produto de graça", () => {
 });
 
 describe("os outros preços seguem iguais", () => {
-  it("preço fechado, com quantidade, a partir de e promoção", () => {
-    expect(hero({ price: 990 })).toBe("R$ 9,90");
-    expect(hero({ price: 990, name: "Beijinho - meio cento" })).toBe("R$ 9,90 meio cento");
-    expect(hero({ price: 990, priceType: "FROM" })).toBe("desde R$ 9,90");
-    expect(hero({ price: 990, promoPrice: 790 })).toBe("R$ 7,90");
+  it("promoção mostra o preço de antes", () => {
     expect(tile({ price: 990, promoPrice: 790 })).toBe("AvaliaçãoR$ 7,90R$ 9,90");
   });
 
   it("por kg e por quantidade: diz de quanto é o preço", () => {
-    expect(hero({ price: 6000, unit: "kg" })).toBe("R$ 60,00 o kg");
-    expect(hero({ price: 6000, max: 9000, unit: "kg" })).toBe("desde R$ 60,00 o kg");
     expect(tile({ price: 6000, unit: "kg" })).toBe("AvaliaçãoR$ 60,00o kg");
     expect(tile({ price: 6000, max: 9000, unit: "kg" })).toBe("AvaliaçãoR$ 60,00a R$ 90,00o kg");
     expect(tile({ price: 7500, priceType: "FROM", pack: "o meio cento" })).toBe("Avaliaçãoa partir deR$ 75,00o meio cento");
@@ -75,7 +62,6 @@ describe("os outros preços seguem iguais", () => {
   });
 
   it("sob orçamento é guardado com preço zero e não é de graça", () => {
-    expect(hero({ priceType: "QUOTE" })).toBe("Sob orçamento");
     expect(tile({ priceType: "QUOTE" })).toBe("AvaliaçãoSob orçamento");
   });
 });

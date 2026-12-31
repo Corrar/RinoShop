@@ -46,23 +46,20 @@ const item = (over: Partial<PhotoTile> = {}, shop: object = {}): PhotoTile =>
 const art = (p: PhotoTile) => renderToStaticMarkup(createElement(CoverArt, { banner: photoToBanner(p) })).replace(/\u00a0/g, " ").replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
 
 describe("foto do topo", () => {
-  it("aberta: diz que está aberta, o produto, a loja e Pedir com o preço", () => {
-    expect(art(item())).toBe("|Aberta agora|Pastel de queijo|BP|Banca da Praça|Pedir|R$ 12,90|");
+  it("só o produto, a loja e o convite: sem selo e sem preço", () => {
+    expect(art(item())).toBe("|Pastel de queijo|BP|Banca da Praça|Vem conferir|");
   });
-  it("fechada, pausada ou fora do horário do produto: não promete pedido agora", () => {
-    expect(art(item({}, { open: false, openLabel: "Abre hoje às 18:00" }))).toContain("|Abre hoje, 18:00|");
-    for (const p of [item({}, { open: false, openLabel: "Abre hoje às 18:00" }), item({}, { paused: true }), item({ off: "só no almoço" } as Partial<PhotoTile>)]) {
-      expect(art(p)).toContain("|Ver|R$ 12,90|");
-      expect(art(p)).not.toContain("Aberta agora");
-    }
+  it("fechada, pausada, fora do horário, a partir de ou sob orçamento: o mesmo convite, sem prometer pedido", () => {
+    for (const p of [
+      item({}, { open: false, openLabel: "Abre hoje às 18:00" }),
+      item({}, { paused: true }),
+      item({ off: "só no almoço" } as Partial<PhotoTile>),
+      item({ priceType: "FROM" }),
+      item({ priceType: "QUOTE", price: 0 }),
+    ]) expect(art(p)).toBe("|Pastel de queijo|BP|Banca da Praça|Vem conferir|");
   });
-  it("sem horário informado, não repete o nome da loja no selo", () => {
-    expect(art(item({}, { open: false, openLabel: "Horário não informado" })).match(/Banca da Praça/g)).toHaveLength(1);
-  });
-  it("preço que varia vira A partir de; sob orçamento e grátis ficam numa linha", () => {
-    expect(art(item({ priceType: "FROM" }))).toContain("|A partir de|R$ 12,90|");
-    expect(art(item({ name: "Beijinho - meio cento" }))).toContain("|Pedir|R$ 12,90|meio cento|");
-    expect(art(item({ priceType: "QUOTE", price: 0 }))).toContain("|Ver|Sob orçamento|");
+  it("a medida vendida não fica no nome", () => {
+    expect(art(item({ name: "Beijinho - meio cento" }))).toBe("|Pastel · Beijinho|BP|Banca da Praça|Vem conferir|");
   });
 });
 

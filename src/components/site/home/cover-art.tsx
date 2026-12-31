@@ -12,7 +12,7 @@ const titleSize = (t: string) => {
 };
 
 /**
- * Um quadro do topo do Início: a foto inteira, o nome grande embaixo e o botão branco com o preço.
+ * Um quadro do topo do Início: a foto inteira, o nome grande embaixo e o botão branco com o convite.
  * O anúncio usa o mesmo desenho, com "Patrocinado", a cor e o texto do lojista. No computador vira um cartão.
  */
 export function CoverArt({
@@ -29,7 +29,6 @@ export function CoverArt({
   const store = p?.store ?? b.store;
   const wide = (c: string) => (phone ? "" : c);
   const title = p?.name ?? b.title;
-  const chip = !p ? "Patrocinado" : p.when === p.store.name ? null : p.when;
   const bg = p ? undefined : promoBg(b.bg);
   const sizes = "(min-width: 1024px) 580px, (min-width: 768px) 64vw, 100vw";
   return (
@@ -69,11 +68,7 @@ export function CoverArt({
 
       <span className={cn("absolute inset-x-5 bottom-[62px] flex items-end gap-3", wide("md:inset-x-6 md:bottom-6"))}>
         <span className="grid min-w-0 flex-1 justify-items-start">
-          {chip && (
-            <span className={cn("mb-2.5 inline-flex h-[25px] max-w-full items-center rounded-full px-[11px] text-[12px] font-semibold", p?.when === "Aberta agora" ? "bg-[#23804a]" : "bg-black/45 backdrop-blur-md")}>
-              <span className="truncate">{chip}</span>
-            </span>
-          )}
+          {!p && <span className="mb-2.5 inline-flex h-[25px] items-center rounded-full bg-black/45 px-[11px] text-[12px] font-semibold backdrop-blur-md">Patrocinado</span>}
           <b className={cn("line-clamp-3 max-w-full pb-[0.12em] text-balance break-words font-bold leading-[1.05] tracking-[-0.045em]", titleSize(title))}>{title}</b>
           {!p && b.subtitle && b.subtitle !== store?.name && <span className="mt-1.5 line-clamp-2 text-[13.5px] font-medium leading-snug text-white/90">{b.subtitle}</span>}
           {store && (
@@ -84,21 +79,11 @@ export function CoverArt({
           )}
         </span>
         <span className="grid min-h-[56px] max-w-[46%] shrink-0 content-center justify-items-center rounded-[20px] bg-white px-4 py-2 text-center text-[#121211]">
-          {p ? (
-            <>
-              <span className="text-[12px] font-medium leading-tight">{p.from ? "A partir de" : p.now ? "Pedir" : "Ver"}</span>
-              <b className="text-[15.5px] font-bold leading-tight tracking-[-0.03em] whitespace-nowrap">{p.value}</b>
-              {p.unit && <span className="text-[11.5px] font-medium leading-tight">{p.unit}</span>}
-            </>
-          ) : (
-            <>
-              <b className="line-clamp-2 text-[14px] font-bold leading-tight tracking-[-0.02em]">{b.cta}</b>
-              {b.couponCode && (
-                <span className="mt-0.5 text-[11.5px] font-medium leading-tight">
-                  cupom <span className="break-all font-bold">{b.couponCode}</span>
-                </span>
-              )}
-            </>
+          <b className="line-clamp-2 text-[14px] font-bold leading-tight tracking-[-0.02em]">{b.cta}</b>
+          {b.couponCode && (
+            <span className="mt-0.5 text-[11.5px] font-medium leading-tight">
+              cupom <span className="break-all font-bold">{b.couponCode}</span>
+            </span>
           )}
         </span>
       </span>
