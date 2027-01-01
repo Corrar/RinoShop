@@ -74,7 +74,12 @@ const byHand = async (clientId: string, over: object = {}) => {
 };
 /** encerrando em `days` dias, contando de hoje */
 const ending = (clientId: string, days = 3) => db.clientPlan.create({ data: { storeId, clientId, name: "Acompanhamento", months: 3, visits: 3, startsOn: shiftMonth(addDays(TODAY, days), -3), endsOn: addDays(TODAY, days) }, select: { id: true } });
-const visit = async (clientId: string, day: string, time = "15:00") => (await db.storeVisit.create({ data: { storeId, clientId, slot: `${day}|${time}`, minutes: 30 }, select: { id: true } })).id;
+const visit = async (clientId: string, day: string, time = "15:00") => {
+  const { id, updatedAt } = await db.storeVisit.create({ data: { storeId, clientId, slot: `${day}|${time}`, minutes: 30 }, select: { id: true, updatedAt: true } });
+  // o banco arredonda a hora ao milésimo, às vezes para cima: sem esperar, o pacote encerrado logo depois "acaba" antes desta consulta
+  await vi.waitUntil(() => Date.now() > updatedAt.getTime(), { interval: 1 });
+  return id;
+};
 const statusOf = async (id: string) => (await db.storeVisit.findUniqueOrThrow({ where: { id } })).status;
 
 beforeAll(async () => {
