@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { Children, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { ChevronDown } from "lucide-react";
 import { GlassPill, GlassTabs, useGlassPill } from "@/components/ui/glass";
 import { RollingNumber } from "@/components/ui/rolling-number";
 import { cn } from "@/lib/utils";
@@ -24,8 +25,8 @@ const weekday = (key: string) => new Date(`${key}T12:00:00Z`).getUTCDay();
 const dayName = (key: string, i: number) => (i === 6 ? "hoje" : i === 5 ? "ontem" : NAMES[weekday(key)]);
 
 /**
- * O cartão de vidro no topo do Início: um número grande, os últimos sete dias em barras (toque
- * ou arraste para ver outro dia) e a fila de pedidos, que abre a coluna dela no quadro.
+ * O dinheiro do dia numa faixa baixa: o número à esquerda e a semana em barrinhas à direita. Tocar abre
+ * o gráfico grande, com um dia de cada vez. Os números da fila só aparecem quando há o que ver.
  */
 export function SalesCard({
   title,
@@ -45,6 +46,7 @@ export function SalesCard({
   cells: QueueCell[];
   children?: ReactNode;
 }) {
+  const [open, setOpen] = useState(false);
   const [range, setRange] = useState<"dia" | "semana">("dia");
   // guarda o dia pela data: a página se atualiza sozinha e, à meia-noite, a semana anda
   const [picked, setPicked] = useState<string | null>(null);
@@ -52,27 +54,69 @@ export function SalesCard({
   const found = days.findIndex((d) => d.key === picked);
   const index = found < 0 ? days.length - 1 : found;
   const day = days[index];
-  const chart = days.some((d) => d.value > 0);
+  // só hoje teve venda: não há semana para comparar
+  const chart = days.some((d) => d.value > 0 && d.key !== today.key);
+  const max = Math.max(1, ...days.map((d) => d.value));
   function choose(key: string) {
     setPicked(key === today.key ? null : key);
     setRange("dia");
   }
+  function toggle() {
+    setOpen(!open);
+    // fechado, a faixa fala sempre de hoje
+    setPicked(null);
+    setRange("dia");
+  }
   const shown = range === "semana" ? week : day;
-  // dia sem venda encolhe, mas só por hoje: tocar em outro dia do gráfico não mexe no tamanho do cartão
-  const quiet = today.value === 0;
+  // dia zerado: a frase já diz tudo, e o R$ 0,00 grande só ocuparia espaço
+  const quiet = !open && today.value === 0;
 
   return (
-    <section aria-labelledby="vendas" className="glass @container rounded-[32px] p-5 sm:p-7">
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="vendas" className="min-w-0 text-balance text-[15px] font-semibold leading-tight tracking-[-0.01em] text-ink">
-          {title} {range === "semana" ? "em 7 dias" : `${/pedid[oa]s$/.test(title) ? "" : "de "}${dayName(day.key, index)}`}
-        </h2>
+    <section aria-labelledby="vendas" className="glass @container rounded-[28px] px-5 py-4">
+      <div className="flex items-center justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <h2 id="vendas" className="text-[13.5px] font-medium leading-tight text-fg-2">
+            {title} {range === "semana" ? "em 7 dias" : `${/pedid[oa]s$/.test(title) ? "" : "de "}${dayName(day.key, index)}`}
+          </h2>
+          <div aria-live="polite">
+            {/* a chave recria a linha: o leitor de tela fala o valor inteiro, mesmo quando é igual ao anterior */}
+            {!quiet && (
+              <p key={`${range}${day.key}`} className="sr-only">
+                {prefix} {shown.figure}
+              </p>
+            )}
+            {!quiet && (
+              <p aria-hidden className="mt-1.5 flex items-baseline gap-1 whitespace-nowrap font-bold leading-none tracking-[-0.045em] text-ink tabular-nums">
+                {prefix && <span className="text-[15px] font-semibold tracking-[-0.02em] text-fg-2">{prefix}</span>}
+                <RollingNumber text={shown.figure} className="text-[min(34px,10cqi)]" />
+              </p>
+            )}
+            <p className={cn("mt-1 leading-snug", quiet ? "text-[15px] font-semibold text-ink" : "text-[13px] text-fg-2")}>{shown.note}</p>
+          </div>
+        </div>
         {chart && (
+          <button type="button" onClick={toggle} aria-expanded={open} aria-controls="vendas-semana" aria-label={open ? "Fechar o gráfico da semana" : "Ver a semana"} className="-mr-2 flex h-16 shrink-0 items-center gap-2 rounded-[18px] px-2 active:scale-[.97]">
+            {!open && (
+              <span aria-hidden className="flex h-10 items-end gap-[5px]">
+                {days.map((d) => (
+                  <i key={d.key} style={{ height: `${Math.round((d.value / max) * 100)}%` }} className={cn("block min-h-[4px] w-[7px] rounded-[3px]", d.key === today.key ? "bg-brand" : "bg-ink/20")} />
+                ))}
+              </span>
+            )}
+            <ChevronDown aria-hidden className={cn("size-[18px] text-fg-3 transition-transform", open && "rotate-180")} />
+          </button>
+        )}
+      </div>
+
+      {chart && open && (
+        <div id="vendas-semana">
+          <DayBars label={`${title} por dia`} prefix={prefix} days={days} index={index} week={range === "semana"} onChoose={choose} />
           <GlassTabs
             label="Período"
             kind="radio"
             size="sm"
-            className="shrink-0"
+            fill
+            className="mt-3"
             value={range}
             onSelect={(k) => {
               setPicked(null);
@@ -83,52 +127,40 @@ export function SalesCard({
               { key: "semana", label: "7 dias" },
             ]}
           />
-        )}
-      </div>
+        </div>
+      )}
 
-      {/* sete dias sem venda: uma linha, sem gráfico nem número gigante */}
-      <div aria-live="polite" className={cn("relative", !chart && "mt-1 flex items-baseline justify-between gap-3")}>
-        {/* a chave recria a linha: o leitor de tela fala o valor inteiro, mesmo quando é igual ao anterior */}
-        <p key={`${range}${day.key}`} className="sr-only">
-          {prefix} {shown.figure}
-        </p>
-        <p aria-hidden className={cn(!chart && "order-last shrink-0", "mt-1.5 flex items-baseline gap-1.5 whitespace-nowrap font-bold leading-none tracking-[-0.05em] text-ink tabular-nums")}>
-          {prefix && <span className={cn(!chart ? "text-[15px]" : quiet ? "text-[18px]" : "text-[min(26px,7.4cqi)]", "font-semibold tracking-[-0.02em] text-fg-2")}>{prefix}</span>}
-          <RollingNumber text={shown.figure} className={!chart ? "text-[28px]" : quiet ? "text-[min(44px,12cqi)]" : "text-[min(64px,17cqi)]"} />
-        </p>
-        <p className="mt-1 text-[14px] leading-snug text-fg-2">{shown.note}</p>
-      </div>
-
-      {chart && <DayBars label={`${title} por dia`} prefix={prefix} days={days} index={index} week={range === "semana"} low={quiet} onChoose={choose} />}
-
-      <ul className="mt-4 flex gap-2">
-        {cells.map((c) => (
-          // nunca mais estreita que a palavra: "Confirmados" cabe inteira e as vizinhas cedem
-          <li key={c.label} className="min-w-min flex-1">
-            <Link
-              href={c.href}
-              className={cn(
-                "grid h-full content-start gap-1 rounded-[20px] px-3 py-3 leading-none transition-[background-color,transform] active:scale-[.97]",
-                c.alert ? "bg-[#c8371f] text-white hover:bg-[#b5311b]" : "bg-ink/[.06] text-ink hover:bg-ink/[.1]",
-              )}
-            >
-              <b className="text-[24px] font-bold tracking-[-0.03em] tabular-nums">{c.value}</b>
-              <span className={cn("text-[min(13px,3.9cqi)] font-medium leading-tight", c.alert ? "text-white" : "text-fg-2")}>{c.label}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-      {children && <div className="-mb-2 mt-2.5 sm:-mb-3">{children}</div>}
+      {cells.length > 0 && (
+        <ul className="-mx-1 mt-2 flex flex-wrap gap-x-2">
+          {cells.map((c) => (
+            <li key={c.label}>
+              {/* a pílula tem 34 px e o toque, 44 */}
+              <Link href={c.href} className="group flex h-11 items-center">
+                <span
+                  className={cn(
+                    "flex h-[34px] items-center gap-1.5 rounded-full px-3.5 leading-none transition-[background-color,transform] group-active:scale-[.97]",
+                    c.alert ? "bg-[#c8371f] text-white group-hover:bg-[#b5311b]" : "bg-ink/[.06] text-ink group-hover:bg-ink/[.1]",
+                  )}
+                >
+                  <b className="text-[14.5px] font-bold tracking-[-0.02em] tabular-nums">{c.value}</b>
+                  <span className={cn("text-[13px] font-medium lowercase leading-none", c.alert ? "text-white" : "text-fg-2")}>{c.label}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {Children.toArray(children).length > 0 && <div className="-mb-2 mt-2 border-t border-line">{children}</div>}
     </section>
   );
 }
 
 /** As sete barras. Peça à parte: a pílula se prende à trilha quando o gráfico aparece */
-function DayBars({ label, prefix, days, index, week, low, onChoose }: { label: string; prefix?: string; days: SalesDay[]; index: number; week: boolean; low: boolean; onChoose: (key: string) => void }) {
+function DayBars({ label, prefix, days, index, week, onChoose }: { label: string; prefix?: string; days: SalesDay[]; index: number; week: boolean; onChoose: (key: string) => void }) {
   const max = Math.max(1, ...days.map((d) => d.value));
   const { track, pill, lens, handlers } = useGlassPill<HTMLDivElement>(week ? null : days[index].key, { live: true, onPick: onChoose });
   return (
-    <div ref={track} role="radiogroup" aria-label={label} className={cn("glass-track -mx-1.5 flex items-stretch", low ? "mt-3.5 h-[92px]" : "mt-5 h-[124px]")} {...handlers}>
+    <div ref={track} role="radiogroup" aria-label={label} className={"glass-track -mx-1.5 mt-3 flex h-[108px] items-stretch"} {...handlers}>
       <GlassPill pill={pill} lens={lens} className="glass-pill-day" />
       {days.map((d, i) => {
         const on = !week && i === index;

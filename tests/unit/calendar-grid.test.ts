@@ -8,7 +8,7 @@ import {
   diffDays,
   freeGaps,
   gapAt,
-  hourWindow,
+  hourWindow, openMinute,
   layoutDay,
   monthTitle,
   monthWeeks,
@@ -180,5 +180,25 @@ describe("vãos livres", () => {
     expect(gapAt(gap, 700, 30)).toEqual({ start: 690, end: 720 });
     expect(gapAt({ start: 550, end: 575 }, 552, 30)).toEqual({ start: 550, end: 575 });
     expect(gapAt(gap, 540, 15, 30)).toEqual({ start: 540, end: 570 });
+  });
+});
+
+describe("openMinute: por onde a grade abre", () => {
+  const at = (...h: [number, number][]) => h.map(([a, b]) => ({ start: a * 60, end: b * 60 }));
+  it("hoje: meia hora antes de agora, sem as horas vazias que já passaram", () => {
+    expect(openMinute(at([17, 18]), 480, 950)).toBe(900);
+  });
+  it("hoje com alguém em atendimento: o começo dele fica à vista", () => {
+    expect(openMinute(at([14, 16], [17, 18]), 480, 950)).toBe(810);
+    // um bloqueio da tarde inteira não puxa a tela para trás
+    expect(openMinute(at([9, 18]), 480, 950)).toBe(900);
+  });
+  it("outro dia: perto do primeiro compromisso; vazio, na abertura", () => {
+    expect(openMinute(at([17, 18], [14, 15]), 480, null)).toBe(810);
+    expect(openMinute([], 480, null)).toBe(480);
+    expect(openMinute(at([0, 24]), 540, null)).toBe(540);
+  });
+  it("loja 24 horas sem ninguém: abre de manhã", () => {
+    expect(openMinute([], 0, null)).toBe(480);
   });
 });

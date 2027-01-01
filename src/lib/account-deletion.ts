@@ -273,6 +273,8 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
       // garagem: cada veículo guarda o nome e o WhatsApp de quem negocia
       await tx.vehicle.deleteMany({ where: { storeId: { in: storeIds } } });
       await tx.addonGroup.deleteMany({ where: { storeId: { in: storeIds } } });
+      // caixa: o que o dono anotou é texto livre e pode ter nome de gente
+      await tx.storeCashEntry.deleteMany({ where: { storeId: { in: storeIds } } });
       // a equipe da loja (nomes e convites) sai junto
       await tx.storeStaff.deleteMany({ where: { storeId: { in: storeIds } } });
       await tx.favorite.deleteMany({ where: { userId } });

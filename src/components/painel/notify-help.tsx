@@ -17,7 +17,7 @@ export function notifySteps(kind: NotifyHelpKind, where: "board" | "home" = "boa
         "Escolha \u201cAdicionar à Tela de Início\u201d e confirme.",
         where === "home"
           ? "Abra o Vitraa pelo ícone novo, entre no painel da loja e toque em \u201cLigar avisos\u201d."
-          : "Abra o Vitraa pelo ícone novo, entre em Pedidos e toque em \u201cAtivar avisos\u201d.",
+          : "Abra o Vitraa pelo ícone novo, entre em Pedidos e toque no sino.",
       ]
     : [
         "Android (Chrome): toque no cadeado ao lado do endereço → Permissões → Notificações → Permitir.",

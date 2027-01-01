@@ -1,4 +1,5 @@
 import { priceOptions } from "@/lib/addons";
+import { priceEdit } from "@/lib/catalog-list";
 import { sold } from "@/lib/fashion-list";
 import { priceText, promoOf, shownPrice } from "@/lib/price-type";
 import { normalize } from "@/lib/utils";
@@ -23,6 +24,8 @@ export type PieceRow = {
   imageUrl: string | null;
   emoji: string;
   price: string;
+  /** o preço é um número só e muda na própria lista; sem ele, o toque abre o cadastro */
+  edit?: { cents: number; from: boolean } | null;
   /** preço antes da promoção */
   old: string | null;
   available: boolean;
@@ -35,7 +38,7 @@ export type PieceRow = {
 
 export type PieceSource = {
   id: string; name: string; section: string; tags: string; imageUrl: string | null; available: boolean; stock: number | null;
-  price: number; promoPrice: number | null; priceType: string; measure: unknown; course: unknown; comboItems: unknown; leadTimeDays: number | null; options: unknown; build?: unknown;
+  price: number; promoPrice: number | null; priceType: string; measure: unknown; course: unknown; comboItems: unknown; monthly?: unknown; leadTimeDays: number | null; options: unknown; build?: unknown;
 };
 
 export function pieceRow(p: PieceSource, variants: Variant[] | null | undefined, store: FashionStore, emoji: string): PieceRow {
@@ -47,9 +50,10 @@ export function pieceRow(p: PieceSource, variants: Variant[] | null | undefined,
   const { size, color } = variantAxes(counts && !canUseVariants(store, { ...p, options }) ? [] : options);
   const named = (g: typeof size) => (g?.choices ?? []).map(({ id, name }) => ({ id, name }));
   const kind: PieceKind = !counts ? "none" : hasVariants(variants) ? "grid" : size || color || p.stock === null ? "ask" : "single";
+  const how = priceEdit(p);
   return {
     id: p.id, name: p.name, section: p.section, tags: p.tags, imageUrl: p.imageUrl, emoji,
-    price: priceText(price), old: promo?.was ?? null,
+    price: priceText(price), edit: how && { cents: p.price, from: how === "FROM" }, old: promo?.was ?? null,
     available: p.available, stock: p.stock, kind, sizes: named(size), colors: named(color), v: variants ?? [],
   };
 }

@@ -15,7 +15,7 @@ import { money } from "@/lib/format";
 import { orderTotalText } from "@/lib/price-type";
 import { WEIGHT_MAX } from "@/lib/weigh-order";
 import { totalLabel } from "@/lib/weigh-view";
-import { OrderError, advanceOrder, cancelOrderByStore, deleteOrderByStore, getBoardOrder, setOrderPixPaid, weighOrder } from "@/lib/orders";
+import { OrderError, advanceOrder, cancelOrderByStore, deleteOrderByStore, finishOrder, getBoardOrder, setOrderPixPaid, weighOrder } from "@/lib/orders";
 import { OfferError, setPacked, locateOffer } from "@/lib/courier/offer";
 import { FailError, answerFail } from "@/lib/delivery-fail";
 import { FAIL_ANSWERS } from "@/lib/delivery-fail-text";
@@ -84,6 +84,25 @@ export async function advanceOrderAction(raw: unknown): Promise<ToldResult> {
     after(() => syncOrderToGoogle(p.data.orderId).then(() => undefined));
     revalidatePath("/painel", "layout");
     return { ok: true, message, status, told };
+  } catch (e) {
+    if (e instanceof OrderError) return { ok: false, message: e.message };
+    throw e;
+  }
+}
+
+/** Conclui direto do aceito, sem passar por "pronto": o cliente já foi atendido, e um aviso só chega a ele */
+export async function completeOrderAction(raw: unknown): Promise<ToldResult> {
+  const p = advanceSchema.safeParse(raw);
+  if (!p.success || p.data.from !== "ACCEPTED") return { ok: false, message: "Pedido inválido." };
+  const { orderId, seen } = p.data;
+  const desk = await deskOfOrder(orderId);
+  if (!desk) return NO_ACCESS;
+  try {
+    const status = await finishOrder(desk.storeId, orderId, { via: "STORE", userId: desk.userId }, seen);
+    after(() => notifyOrderStatus(orderId));
+    after(() => syncOrderToGoogle(orderId).then(() => undefined));
+    revalidatePath("/painel", "layout");
+    return { ok: true, message: "Pedido concluído.", status };
   } catch (e) {
     if (e instanceof OrderError) return { ok: false, message: e.message };
     throw e;

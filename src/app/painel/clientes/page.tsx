@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Plus, UsersRound } from "lucide-react";
 import { CustomersList } from "@/components/painel/customers/customers-list";
-import { BigHeader, Segmented, SURFACE } from "@/components/painel/surface";
-import { ButtonLink } from "@/components/ui/button";
-import { makesSweets } from "@/lib/client-card";
+import { Segmented, SURFACE } from "@/components/painel/surface";
+import { cameOf, makesSweets } from "@/lib/client-card";
 import { listCustomers } from "@/lib/clients/light";
 import { requireCustomers } from "@/lib/clients/light-gate";
 import { callLink } from "@/lib/clients/light-link";
@@ -23,15 +23,16 @@ export default async function CustomersPage({ searchParams }: PageProps<"/painel
   const orders = makesSweets(store);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-5">
-      <BigHeader eyebrow={orders ? "Encomendas" : "Atendimentos"} title={people.many}>
+      <header className="flex items-center justify-between gap-3">
+        <h1 className="text-[26px] font-bold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[38px] sm:leading-[1.05]">{people.many}</h1>
         {open && (
-          <ButtonLink href={`${LIST}/novo`} variant="ink" size="lg" className="w-full sm:w-auto">
-            <Plus className="size-[18px]" aria-hidden />
-            Novo {people.one.toLowerCase()}
-          </ButtonLink>
+          <Link href={`${LIST}/novo`} aria-label={`Novo ${people.one.toLowerCase()}`} className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-on-ink transition-transform active:scale-95">
+            <Plus className="size-5" aria-hidden />
+          </Link>
         )}
-      </BigHeader>
-      {all.length > 0 && (
+      </header>
+      {/* ninguém para chamar: a aba não aparece */}
+      {(due.length > 0 || back) && (
         <Segmented
           label={`Filtrar ${people.many.toLowerCase()}`}
           fill
@@ -43,7 +44,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/painel
       )}
       {rows.length ? (
         // a chave limpa a busca ao trocar de aba
-        <CustomersList key={back ? "voltar" : "todos"} rows={rows} call={back ? { link: callLink(store, orders), orders } : null} one={people.one.toLowerCase()} today={today} />
+        <CustomersList key={back ? "voltar" : "todos"} rows={rows} call={back ? { link: callLink(store, orders), orders } : null} one={people.one.toLowerCase()} came={cameOf(store)} today={today} />
       ) : back ? (
         <Empty title="Ninguém para chamar agora" text="Marque quando a pessoa volta. No dia, ela aparece aqui." />
       ) : (

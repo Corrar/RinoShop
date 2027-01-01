@@ -139,15 +139,15 @@ describe("a página", () => {
     await order(id, { status: "ACCEPTED", customerName: "Rui Lopes", preferredSlot: `${today()}|MORNING` });
     const h = await page(id);
     expect(h).not.toContain("Ligue a hora marcada");
-    for (const t of ["Manhã", "Rui Lopes", "Cliente hoje", "Amanhã", "Atendimentos pedidos hoje"]) expect(h, t).toContain(t);
-    for (const t of ["Prontos", "para atender"]) expect(h, t).not.toContain(t);
+    for (const t of ["Manhã", "Rui Lopes", "Atendimentos pedidos hoje"]) expect(h, t).toContain(t);
+    for (const t of ["Prontos", "para atender", "Cliente hoje"]) expect(h, t).not.toContain(t);
   });
   it("aceito sem dia há muito tempo sai da agenda e vai para Para resolver", async () => {
     const id = await make("Barbearia do Téo", "beleza");
     await product(id);
     await order(id, { status: "ACCEPTED", customerName: "Rui Lopes", createdAt: new Date(Date.now() - 20 * 86_400_000) });
     const h = await page(id);
-    expect(h).toContain("1 pedido para atender");
+    expect(h).toContain("1 agendamento para atender");
     expect(h).not.toContain("Rui Lopes");
   });
   it("professor e eletricista não recebem convite de hora marcada", async () => {
@@ -168,7 +168,9 @@ describe("a página", () => {
     const h = await page(id);
     expect(h).toContain("BLOCO-AGENDA");
     expect(h).not.toContain("Rui Lopes");
-    for (const t of ["Cliente hoje", "Livres hoje", "Para voltar"]) expect(h).toContain(t);
+    // gente e vagas de hoje já estão no bloco
+    expect(h).toContain("Para voltar");
+    for (const t of ["Cliente hoje", "Livres hoje"]) expect(h).not.toContain(t);
   });
   it("a ordem: bloco principal, pedidos esperando, vendas, para resolver, atalhos", async () => {
     const id = await make("Barbearia do Téo", "beleza", TIMED);
@@ -178,8 +180,8 @@ describe("a página", () => {
     const h = await page(id);
     const places = ["BLOCO-AGENDA", 'id="esperando"', 'id="vendas"', 'id="resolver"', 'id="atalhos"'].map((t) => at(h, t));
     expect(places).toEqual([...places].sort((a, b) => a - b));
-    // sem números do bloco, a fila de sempre
-    expect(h).toContain("Confirmados");
+    // fila vazia não vira número
+    expect(h).not.toContain("Confirmados");
   });
   it("orçamento sem resposta aparece uma vez só: no bloco ou em Para resolver, nunca some", async () => {
     const id = await make("Eletricista Beto", "servicos");
@@ -210,18 +212,26 @@ describe("a página", () => {
     await order(barber);
     expect(await page(barber)).toContain("Corte da casa");
   });
-  it("cozinha e loja comum: vendas, fila e mais vendidos como sempre", async () => {
+  it("cozinha e loja comum: vendas, o que está em andamento e mais vendidos", async () => {
     for (const [name, slug] of [["Lanches do Zé", "lanches"], ["Mercado Bom Dia", "mercados"]]) {
       const id = await make(name, slug);
       const p = await product(id);
       await order(id, { status: "ACCEPTED", createdAt: new Date(), lines: { create: { productId: p.id, name: p.name, unitPrice: 100, qty: 2 } } });
       const h = await page(id);
-      for (const t of ["Vendas de hoje", "2 vendidos", "Novos", "Em preparo", "Prontos"]) expect(h, name).toContain(t);
+      for (const t of ["Vendas de hoje", "Em preparo", "Recebendo pedidos"]) expect(h, name).toContain(t);
+      for (const t of ["Novos", "Prontos"]) expect(h, name).not.toContain(t);
       // na cozinha, o que mais sai vem com a chave de esgotado
       const kitchen = slug === "lanches";
       expect([h.includes("O que tem hoje"), h.includes("Mais vendidos")], name).toEqual([kitchen, !kitchen]);
       expect(h.includes('role="switch" aria-checked="true" aria-label="Item'), name).toBe(kitchen);
       expect(h).not.toContain("Próximo<");
     }
+  });
+  it("caixa do mês: some sem nada para ver, e com anotação mostra o que sobrou", async () => {
+    const id = await make("Barbearia do Léo", "beleza", TIMED);
+    expect(await page(id)).not.toContain("Caixa do mês");
+    await db.storeCashEntry.createMany({ data: [{ storeId: id, kind: "IN", amount: 9000, day: today(), idemKey: "a" }, { storeId: id, kind: "OUT", amount: 2500, day: today(), idemKey: "b" }] });
+    const h = (await page(id)).replace(/<[^>]+>/g, "").replace(/\u00a0/g, " ");
+    expect(h).toContain("Caixa do mêsSobrou R$ 65,00");
   });
 });

@@ -4,7 +4,8 @@ import type { QuotesLeadData } from "@/lib/home/quotes-lead";
 import type { HomeCtx } from "@/lib/home/types";
 import { orderPanelUrl } from "@/lib/order-details";
 import { quotePanelUrl } from "@/lib/quote";
-import { DayTile, LEAD_CARD, LeadPart, LeadRow, LeadStepCard, NameTile } from "./lead-parts";
+import { ActRow } from "./act-row";
+import { DayTile, LEAD_CARD, LEAD_LINK, LeadBody, LeadGo, LeadPart, LeadRow, LeadStepCard, NameTile } from "./lead-parts";
 
 /** Orçamentos para responder, próximos trabalhos marcados e quem ainda não respondeu */
 export function QuotesLead({ data: d }: { data: QuotesLeadData; ctx: HomeCtx }) {
@@ -20,9 +21,16 @@ export function QuotesLead({ data: d }: { data: QuotesLeadData; ctx: HomeCtx }) 
       )}
       {d.jobs.length > 0 && (
         <LeadPart id="trabalhos" title={d.jobsTitle}>
-          {d.jobs.map((j) => (
-            <LeadRow key={j.id} href={orderPanelUrl(j.id)} tile={<DayTile day={j.day} />} name={j.name} note={[j.when, j.service].filter(Boolean).join(" · ")} />
-          ))}
+          {d.jobs.map((j) => {
+            const note = [j.when, j.service].filter(Boolean).join(" · ");
+            return (
+              <ActRow key={j.id} act={j.act ?? null} href={orderPanelUrl(j.id)} name={j.name} text={note} link={LEAD_LINK}>
+                <LeadBody tile={<DayTile day={j.day} />} name={j.name} note={note} tight={Boolean(j.act?.tap)}>
+                  {!j.act?.tap && <LeadGo />}
+                </LeadBody>
+              </ActRow>
+            );
+          })}
         </LeadPart>
       )}
       {d.waiting.length > 0 && (

@@ -54,7 +54,7 @@ const page = async (id: string) => {
   return { html, text: html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") };
 };
 const count = (s: string, part: string) => s.split(part).length - 1;
-const shortcuts = (html: string) => html.slice(html.indexOf('id="atalhos"'), html.indexOf("</section>", html.indexOf('id="atalhos"')));
+const shortcuts = (html: string) => html.slice(html.indexOf('id="atalhos"'), html.indexOf("</nav>", html.indexOf('id="atalhos"')));
 beforeAll(async () => {
   ownerId = (await db.user.create({ data: { name: "Lia Prado", email: `${TAG}@teste.local`, passwordHash: "x", role: "MERCHANT" } })).id;
 });
@@ -85,12 +85,24 @@ describe("pedido aceito não some", () => {
     expect(text).toContain("1 pedido para entregar");
     expect(html).toContain('href="/painel/pedidos?aba=READY"');
   });
-  it("serralheria: aceito sem data é para atender; o marcado já está em Trabalhos marcados", async () => {
+  it("serralheria: aceito sem data é para fazer; o marcado já está em Trabalhos marcados", async () => {
     const id = await ready("Serralheria do Ivo", "servicos", {}, { priceType: "QUOTE" });
     await order(id, { preferredSlot: `${addDays(today, 1)}|MORNING`, customerName: "Rui Lopes" });
-    expect((await page(id)).text).not.toContain("para atender");
+    expect((await page(id)).text).not.toContain("para fazer");
     await order(id);
-    expect((await page(id)).text).toContain("1 pedido para atender");
+    expect((await page(id)).text).toContain("1 serviço para fazer");
+  });
+  it("atendimento com hora de outro dia que ninguém concluiu: uma linha, na palavra do ramo, e nada de Tudo em dia", async () => {
+    const id = await ready("Barbearia do Téo", "beleza", TIMED);
+    for (const slot of [`${addDays(today, -1)}|10:00`, `${addDays(today, -2)}|MORNING`]) await order(id, { preferredSlot: slot });
+    const { html, text } = await page(id);
+    expect(text).toContain("2 agendamentos para concluir");
+    expect(html).toContain('href="/painel/pedidos?aba=ACCEPTED"');
+    for (const t of ["para atender", "Tudo em dia"]) expect(text, t).not.toContain(t);
+    // o sem dia é outra pessoa: cada um é contado uma vez
+    await order(id);
+    const both = (await page(id)).text;
+    for (const t of ["2 agendamentos para concluir", "1 agendamento para atender"]) expect(both).toContain(t);
   });
   it("roupas: a fila não está no cartão, então a linha aparece; na loja comum ela já está", async () => {
     const [clothes, market] = [await ready("Lia Modas", "moda"), await ready("Mercado Bom Dia", "mercados")];
@@ -111,6 +123,33 @@ describe("pedido aceito não some", () => {
   });
 });
 
+describe("cartão de vendas", () => {
+  const card = (html: string) => html.slice(html.indexOf('aria-labelledby="vendas"'), html.indexOf("</section>", html.indexOf('aria-labelledby="vendas"')));
+  it("sem chave nem caixa, não sobra um risco solto; dia zerado não tem R$ 0,00 grande", async () => {
+    const id = await ready("Barbearia do Téo", "beleza", TIMED);
+    const empty = card((await page(id)).html);
+    expect(empty).toContain("Nenhum horário pedido hoje");
+    expect(empty).not.toContain("border-t");
+    expect(empty).not.toContain("0,00");
+    await db.storeCashEntry.create({ data: { storeId: id, kind: "IN", amount: 9000, day: today, idemKey: "a" } });
+    expect(card((await page(id)).html)).toMatch(/border-t[^]*Caixa do mês/);
+  });
+  it("o que ninguém aceitou não entra no dinheiro, e o texto diz", async () => {
+    const id = await ready("Confeitaria da Nina", "acai-e-doces", {}, { leadTimeDays: 2 });
+    for (const data of [{ status: "NEW", total: 7000 }, { total: 4500 }]) await order(id, data);
+    const text = card((await page(id)).html).replace(/<[^>]+>/g, "");
+    expect(text).toContain("2 encomendas, 1 sem resposta");
+    expect(text).toContain("45,00");
+    expect(text).not.toContain("115,00");
+    // só o que espera resposta, que já está no cartão de cima: não repete a conta
+    const other = await ready("Lia Modas", "moda");
+    await order(other, { status: "NEW" });
+    const all = (await page(other)).text;
+    for (const t of ["1 pedido esperando você", "Nenhum pedido aceito ainda"]) expect(all).toContain(t);
+    expect(all).not.toContain("sem resposta");
+  });
+});
+
 describe("cada pessoa uma vez só", () => {
   it("quem pediu para hoje responde na agenda; o cartão de baixo fica com os outros", async () => {
     const id = await make("Barbearia do Téo", "beleza", TIMED);
@@ -118,12 +157,12 @@ describe("cada pessoa uma vez só", () => {
     const a = await order(id, { status: "NEW", preferredSlot: `${today}|23:58`, slotMinutes: 1 });
     const only = await page(id);
     expect(count(only.html, a.id)).toBe(1);
-    expect(count(only.text, "Responder")).toBe(1);
+    expect(count(only.text, "Aceitar")).toBe(1);
     expect(only.text).not.toContain("esperando você");
     const b = await order(id, { status: "NEW", customerName: "Bia Luz" });
     const both = await page(id);
     expect([count(both.html, a.id), count(both.html, b.id)]).toEqual([1, 1]);
-    expect(both.text).toContain("1 pedido esperando você");
+    expect(both.text).toContain("1 agendamento esperando você");
   });
   it("advogado: nem na agenda nem nos pedidos aparece o assunto", async () => {
     const id = await make("Silva Advocacia", "servicos", TIMED);
@@ -196,7 +235,7 @@ it("escola sem hora marcada: número e atalho levam a telas que mostram algo", a
   await db.courseClass.create({ data: { storeId: id, productId: p.id, name: "Turma A", days: [0, 1, 2, 3, 4, 5, 6], start: 1438, end: 1439, seats: 10 } });
   const { html } = await page(id);
   const card = html.slice(html.indexOf('aria-labelledby="vendas"'), html.indexOf('id="atalhos"'));
-  expect(card).toContain("/painel/pedidos/matriculas");
+  // sem aula nem matrícula hoje, nenhum número; e nunca um caminho para a agenda desligada
   expect(card).not.toContain('href="/painel/agenda"');
   expect(shortcuts(html)).toContain('href="/painel/aulas"');
   expect(shortcuts(html)).not.toContain("secao=servico");
@@ -222,7 +261,7 @@ it("suspensa: o passo é o suporte; nada de cadastrar nem de falar com cliente, 
   await product(id, { durationMin: 30 });
   await order(id, { status: "NEW" });
   const busy = await page(id);
-  expect(busy.text).toContain("1 pedido esperando você");
+  expect(busy.text).toContain("1 agendamento esperando você");
   expect(busy.html).not.toContain("Divulgar horários livres");
 });
 

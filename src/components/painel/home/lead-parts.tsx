@@ -49,34 +49,47 @@ export const DayTile = ({ day }: { day: string }) => (
   </span>
 );
 
-const LINK = "group flex min-w-0 flex-1 items-center gap-3.5 pl-4 transition-colors hover:bg-hover active:bg-hover sm:pl-5";
+export const LEAD_LINK = "group flex min-w-0 flex-1 items-center gap-3.5 pl-4 transition-colors hover:bg-hover active:bg-hover sm:pl-5";
 /** `answer`: espera resposta, com o botão vermelho. `side`: outro toque, fora do link da linha */
 export function LeadRow({ href, tile, name, note, wait, answer, side }: { href: string; tile: ReactNode; name: string; note?: string; /** "há 2 h" */ wait?: string; answer?: string; side?: ReactNode }) {
   return (
     <li className="group/item flex items-center">
-      <Link href={href} className={LINK}>
-        {tile}
-        <span className={cn("flex min-h-[72px] min-w-0 flex-1 items-center gap-3 border-line-2 py-2.5 group-[:not(:last-child)]/item:border-b", side ? "pr-3" : "pr-4 sm:pr-5")}>
-          <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-0.5">
-            <b className="text-[15.5px] [overflow-wrap:anywhere] font-semibold leading-tight tracking-[-0.01em] text-ink">{name}</b>
-            {/* com o tempo de espera embaixo, uma linha; sem ele, alunos, vagas e serviço cabem em duas */}
-            {note && <span className={cn("text-[13px] leading-snug text-fg-2", wait ? "truncate" : "line-clamp-2")}>{note}</span>}
-            {wait && (
-              <span className="text-[13px] font-semibold leading-snug text-ink">
-                <Clock className="mr-1 inline size-3.5 -translate-y-px text-coral" strokeWidth={2.4} aria-hidden />
-                {wait}
-              </span>
-            )}
-          </span>
+      <Link href={href} className={LEAD_LINK}>
+        <LeadBody tile={tile} name={name} note={note} wait={wait} tight={Boolean(side)}>
           {answer ? (
             <span className="shrink-0 rounded-full bg-[#c8371f] px-3 py-1.5 text-[12.5px] font-semibold leading-none text-white">{answer}</span>
           ) : (
-            !side && <ChevronRight className="size-[18px] shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden />
+            !side && <LeadGo />
           )}
-        </span>
+        </LeadBody>
       </Link>
       {side}
     </li>
+  );
+}
+
+export const LeadGo = () => <ChevronRight className="size-[18px] shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden />;
+
+/** O miolo da linha: quadrinho, nome e uma frase */
+export function LeadBody({ tile, name, note, wait, tight, children }: { tile: ReactNode; name: string; note?: string; wait?: string; tight?: boolean; children?: ReactNode }) {
+  return (
+    <>
+      {tile}
+      <span className={cn("flex min-h-[72px] min-w-0 flex-1 items-center gap-3 border-line-2 py-2.5 group-[:not(:last-child)]/item:border-b", tight ? "pr-3" : "pr-4 sm:pr-5")}>
+        <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-0.5">
+          <b className="text-[15.5px] [overflow-wrap:anywhere] font-semibold leading-tight tracking-[-0.01em] text-ink">{name}</b>
+          {/* com o tempo de espera embaixo, uma linha; sem ele, alunos, vagas e serviço cabem em duas */}
+          {note && <span className={cn("text-[13px] leading-snug text-fg-2", wait ? "truncate" : "line-clamp-2")}>{note}</span>}
+          {wait && (
+            <span className="text-[13px] font-semibold leading-snug text-ink">
+              <Clock className="mr-1 inline size-3.5 -translate-y-px text-coral" strokeWidth={2.4} aria-hidden />
+              {wait}
+            </span>
+          )}
+        </span>
+        {children}
+      </span>
+    </>
   );
 }
 

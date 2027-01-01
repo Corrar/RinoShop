@@ -1620,9 +1620,17 @@ export async function advanceOrder(
   by?: ConfirmedBy,
   seen?: { slot: string | null; pro: string | null },
 ) {
-  const to = ORDER_NEXT[from];
+  return moveOrder(storeId, orderId, [from], { etaMinutes, courierId, by, seen });
+}
+
+/** Do aceito direto ao concluído, tudo ou nada. Com alguém para levar não vale: a entrega termina com o código do cliente */
+export const finishOrder = (storeId: string, orderId: string, by: ConfirmedBy, seen?: { slot: string | null; pro: string | null }) => moveOrder(storeId, orderId, ["ACCEPTED", "READY"], { by, seen, alone: true });
+export const WITH_COURIER = "Este pedido está com quem entrega. Avise quando sair e conclua depois.";
+
+/** `steps`: a situação de onde sai cada passo. `alone`: só se ninguém foi escolhido para levar */
+async function moveOrder(storeId: string, orderId: string, steps: readonly OrderStatus[], { etaMinutes, courierId, by, seen, alone }: { etaMinutes?: number | null; courierId?: string | null; by?: ConfirmedBy; seen?: { slot: string | null; pro: string | null }; alone?: boolean }) {
+  const to = ORDER_NEXT[steps[steps.length - 1]];
   if (!to) throw new OrderError("Este pedido já foi finalizado.");
-  const stamp = STAMP[to]!;
   // o valor só fecha na balança: sem pesar, o pedido não segue (o peso confirmado leva o pedido para Pronto em weighOrder)
   if (to !== "ACCEPTED") {
     const o = await db.order.findFirst({ where: { id: orderId, storeId, channel: "APP" }, select: { items: true } });
@@ -1634,10 +1642,12 @@ export async function advanceOrder(
     const o = await db.order.findFirst({ where: { id: orderId, storeId }, select: { preferredSlot: true, slotMinutes: true, leadTimeDays: true, store: { select: { state: true } } } });
     if (o && !takesEta({ ...o, tz: storeZone(o.store.state) })) etaMinutes = null;
   }
-  await db.$transaction(async (tx) => {
+  const step = async (tx: Prisma.TransactionClient, from: OrderStatus) => {
+    const to = ORDER_NEXT[from]!;
+    const stamp = STAMP[to]!;
     const res = await tx.order.updateMany({
       // previsão em dias só vale para pedido sob encomenda
-      where: { id: orderId, storeId, channel: "APP", status: from, ...(seen ? { preferredSlot: seen.slot, professionalName: seen.pro } : {}), ...(courierId ? { courierId } : {}), ...(etaMinutes && etaMinutes > 240 ? { leadTimeDays: { not: null } } : {}) },
+      where: { id: orderId, storeId, channel: "APP", status: from, ...(alone ? { courierId: null } : {}), ...(seen ? { preferredSlot: seen.slot, professionalName: seen.pro } : {}), ...(courierId ? { courierId } : {}), ...(etaMinutes && etaMinutes > 240 ? { leadTimeDays: { not: null } } : {}) },
       data: {
         status: to,
         [stamp]: new Date(),
@@ -1645,8 +1655,9 @@ export async function advanceOrder(
       },
     });
     if (!res.count) {
-      const o = seen && (await tx.order.findFirst({ where: { id: orderId, storeId, channel: "APP" }, select: { preferredSlot: true, professionalName: true } }));
-      if (o && (o.preferredSlot !== seen.slot || o.professionalName !== seen.pro)) throw new OrderError("O cliente trocou o horário. Confira o novo antes de continuar.");
+      const o = (seen || alone) && (await tx.order.findFirst({ where: { id: orderId, storeId, channel: "APP" }, select: { preferredSlot: true, professionalName: true, courierId: true } }));
+      if (o && alone && o.courierId) throw new OrderError(WITH_COURIER);
+      if (o && seen && (o.preferredSlot !== seen.slot || o.professionalName !== seen.pro)) throw new OrderError("O cliente trocou o horário. Confira o novo antes de continuar.");
       throw new OrderError(MOVED);
     }
     // com o pedido já travado: a loja pode ter mandado voltar neste instante
@@ -1665,6 +1676,9 @@ export async function advanceOrder(
       await closeOffer(tx, { orderId });
       await closeFail(tx, { orderId });
     }
+  };
+  await db.$transaction(async (tx) => {
+    for (const from of steps) await step(tx, from);
   });
   if (to === "ACCEPTED") autoLinkLater(orderId);
   // pedido entregue: selo no cartão fidelidade do cliente (erro aqui não desfaz a conclusão)

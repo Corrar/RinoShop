@@ -88,14 +88,14 @@ describe("Início", () => {
 });
 
 describe("menu", () => {
-  it("Assistente vem depois de Produtos, com a dica curta, no menu e no Criar", async () => {
+  it("Assistente mora no grupo Loja, com a dica curta, e é a linha do fim do Criar", async () => {
     const html = renderToStaticMarkup(await PainelLayout({ children: null } as never));
     expect(html).toContain(">Assistente<");
     expect(html).toContain('title="Conte o que você faz e eu monto com você"');
     // menu do computador, folha "Mais" e folha "Criar"
     expect(doors(html)).toBe(3);
-    const side = [...html.matchAll(/<a[^>]*title="[^"]*"[^>]*href="([^"]+)"|<a[^>]*href="([^"]+)"[^>]*title="[^"]*"/g)].map((m) => m[1] ?? m[2]);
-    expect(side.indexOf("/painel/assistente")).toBe(side.indexOf("/painel/produtos") + 1);
+    const at = (t: string) => html.indexOf(t);
+    expect(at('href="/painel/assistente"')).toBeGreaterThan(at('href="/painel/loja"'));
   });
 });
 

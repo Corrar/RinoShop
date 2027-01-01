@@ -27,7 +27,8 @@ const TELL = "Avisar pelo WhatsApp";
 describe("sinal de aviso", () => {
   it.each([["device", "Cliente recebe os avisos"], ["whatsapp", "Cliente recebe os avisos"], ["email", "Cliente avisado por e-mail"], [null, "Cliente sem avisos"]])("%s", (reach, text) => {
     for (const status of ["NEW", "ACCEPTED", "READY"]) {
-      expect(card(order({ status, reach }))).toContain(`aria-label="${text}"`);
+      // no cartão, sino cortado em todo pedido parecia aviso desligado da loja: lá, só o botão na hora de avisar
+      expect(card(order({ status, reach }))).not.toContain(text);
       expect(dialog(order({ status, reach }))).toContain(`${text}<`);
     }
   });

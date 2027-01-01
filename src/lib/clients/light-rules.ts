@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { CardField } from "@/lib/client-card";
 import { addDays, diffDays } from "@/lib/calendar-grid";
 import { helloName } from "@/lib/first-name";
-import { parseSlot, slotDay, slotPassed } from "@/lib/preferred-slot";
+import { parseSlot, slotDay } from "@/lib/preferred-slot";
 import type { StoreZone } from "@/lib/store-zone";
 import { line, lines, phone, whenText } from "./forms";
 import { backMessage } from "./return-text";
@@ -38,7 +38,7 @@ export const RETURN_LIMIT = 730;
 
 export type Clock = { now: Date; tz: StoreZone };
 
-/** O dia em que a pessoa foi atendida. O que a loja nunca aceitou não conta, nem a mensagem aberta no WhatsApp */
+/** O dia em que a pessoa foi atendida. O que a loja nunca aceitou não conta, nem a mensagem aberta no WhatsApp. Hoje, só depois de concluído: a hora passou, mas a pessoa pode ter faltado */
 export function seenDay(o: SeenOrder, { now, tz }: Clock): string | null {
   if (o.channel !== "APP") return null;
   const slot = parseSlot(o.preferredSlot);
@@ -47,13 +47,13 @@ export function seenDay(o: SeenOrder, { now, tz }: Clock): string | null {
     // concluído só no dia seguinte: vale o dia combinado
     return slot && slot.day < done ? slot.day : done;
   }
-  return slot && (o.status === "ACCEPTED" || o.status === "READY") && slotPassed(slot, now, tz) ? slot.day : null;
+  return slot && (o.status === "ACCEPTED" || o.status === "READY") && slot.day < slotDay(now, 0, tz) ? slot.day : null;
 }
 
-/** Ainda vem, no dia pedido ou combinado */
+/** Ainda vem, no dia pedido ou combinado (o de hoje, até a loja concluir) */
 function nextDay(o: SeenOrder, { now, tz }: Clock): string | null {
   const slot = parseSlot(o.preferredSlot);
-  return slot && o.channel === "APP" && ["NEW", "ACCEPTED", "READY"].includes(o.status) && !slotPassed(slot, now, tz) ? slot.day : null;
+  return slot && o.channel === "APP" && ["NEW", "ACCEPTED", "READY"].includes(o.status) && slot.day >= slotDay(now, 0, tz) ? slot.day : null;
 }
 
 /** Uma pessoa, com os pedidos dela do mais novo para o mais antigo */
@@ -79,7 +79,7 @@ export function customerOf(card: LightCard | null, orders: readonly SeenOrder[],
   };
 }
 
-/** Todo mundo, um por telefone: quem veio ou foi cadastrado há menos tempo primeiro. `orders` do mais novo para o mais antigo */
+/** Todo mundo, um por telefone: quem tem dia marcado, do mais perto para o mais longe; depois, quem veio ou foi cadastrado há menos tempo. `orders` do mais novo para o mais antigo */
 export function customersOf(cards: readonly LightCard[], orders: readonly SeenOrder[], clock: Clock): Customer[] {
   const groups = new Map<string, { card: LightCard | null; orders: SeenOrder[]; at: number }>();
   for (const o of orders) {
@@ -98,7 +98,8 @@ export function customersOf(cards: readonly LightCard[], orders: readonly SeenOr
     const all = mine.flatMap((g) => g.orders).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
     groups.set(key, { card: c, orders: all, at: (all[0] ?? c).createdAt.getTime() });
   }
-  return [...groups.values()].sort((a, b) => b.at - a.at).map((g) => customerOf(g.card, g.orders, clock));
+  const list = [...groups.values()].sort((a, b) => b.at - a.at).map((g) => customerOf(g.card, g.orders, clock));
+  return [...list.filter((c) => c.next).sort((a, b) => a.next!.localeCompare(b.next!)), ...list.filter((c) => !c.next)];
 }
 
 /** Quem chamar de volta: o atraso maior primeiro */
@@ -106,11 +107,22 @@ export const dueFirst = (list: readonly Customer[]): Customer[] => list.filter((
 
 /* ------------------------------ textos ------------------------------ */
 
-/** "Marcado para amanhã" ou "Última vez 12/12 · 3 vezes" */
-export function seenText(c: Pick<Customer, "next" | "last" | "times">, today: string): string {
+/** Há quanto tempo, curto: "ontem", "há 20 dias", "há 3 meses" */
+export function agoText(day: string, today: string): string {
+  const n = diffDays(day, today);
+  if (n < 2) return whenText(day, today);
+  if (n < 60) return `há ${n} dias`;
+  return n < 365 ? `há ${Math.round(n / 30.4)} meses` : n < 730 ? "há 1 ano" : `há ${Math.floor(n / 365)} anos`;
+}
+
+/** Quem senta na cadeira veio, quem encomenda pediu, e quem atende na casa da pessoa atendeu */
+export type CameWord = "Veio" | "Pediu" | "Atendi";
+
+/** "Marcado para amanhã" ou "Veio há 20 dias · 4 vezes" */
+export function seenText(c: Pick<Customer, "next" | "last" | "times">, today: string, came: CameWord = "Veio"): string {
   if (c.next) return `Marcado para ${whenText(c.next, today)}`;
   if (!c.last) return "Ainda sem atendimento";
-  return `Última vez ${whenText(c.last, today)}${c.times > 1 ? ` · ${c.times} vezes` : ""}`;
+  return `${came} ${agoText(c.last, today)}${c.times > 1 ? ` · ${c.times} vezes` : ""}`;
 }
 
 /** Nunca diz do que se trata. `link`: a página da loja. `orders`: quem encomenda não marca horário */

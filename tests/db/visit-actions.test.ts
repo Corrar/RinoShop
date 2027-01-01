@@ -9,7 +9,7 @@ const TAG = `consulta-${randomUUID().slice(0, 8)}`;
 let me = "";
 vi.mock("@/lib/auth", () => ({ requireMerchant: async () => ({ user: { id: "x" }, store: await db.store.findUniqueOrThrow({ where: { id: me }, include: { category: true } }) }) }));
 vi.mock("@/lib/public-cache", async (orig) => ({ ...(await orig<object>()), revalidatePath: () => {} }));
-vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), redirect: (to: string) => { throw new Error(`vai para ${to}`); } }));
+vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh() {} }), useSearchParams: () => new URLSearchParams(), redirect: (to: string) => { throw new Error(`vai para ${to}`); } }));
 const { saveVisit, rescheduleVisit, changeVisit, linkToClient, orderMissed } = await import("@/app/painel/agenda/visit-actions");
 
 const { default: AgendaPage } = await import("@/app/painel/agenda/page");
@@ -161,7 +161,7 @@ describe("a página da agenda", () => {
     const o = await db.order.create({ data: { storeId: mine, channel: "APP", number: 2, status: "ACCEPTED", preferredSlot: `${DAY}|15:00`, slotMinutes: 60, itemCount: 1, subtotal: 1, total: 1, items: [], customerName: "Maria", customerPhone: "18991112222" }, select: { id: true } });
     const { people, html } = await open({ dia: DAY, novo: "1", paciente: id });
     expect(people).toEqual({ one: "Paciente", clients: [{ id, name: "Maria Souza", seen: false }], matches: { [o.id]: [{ id, name: "Maria Souza" }] } });
-    expect(html).not.toContain("marcar sozinho");
+    expect(html).not.toContain("horário marcado");
   });
   it("sem o aceite, ou em profissão sem fichas: a agenda de sempre", async () => {
     await setStore({ clientsTermsAt: null });
@@ -174,7 +174,7 @@ describe("a página da agenda", () => {
     await expect(page({ novo: "1" })).rejects.toThrow("vai para /painel/pacientes/comecar");
     await setStore({ openingHours: "{}" });
     await expect(page({ novo: "1" })).rejects.toThrow("vai para /painel/pacientes/comecar");
-    expect(await off()).toContain("Cadastre o horário de funcionamento");
+    expect(await off()).toContain("Cadastrar seus horários");
   });
   it("com fichas e sem horário cadastrado: agenda completa, consulta marcada e o convite curto", async () => {
     await setStore({ openingHours: "{}" });
@@ -184,20 +184,21 @@ describe("a página da agenda", () => {
     // nada de "A loja não abre neste dia": sem horário cadastrado, o dia é dela
     expect(days[0].open).toEqual([[480, 1080]]);
     expect(minis.every((m) => !Object.keys(m.off).length)).toBe(true);
-    expect(html.replace(/<[^>]+>/g, "")).toContain("Cadastre seus horários para o cliente marcar sozinho");
+    expect(html.replace(/<[^>]+>/g, "")).toBe("Cadastrar seus horários");
     expect(html).toContain('href="/painel/loja?secao=horarios"');
   });
   it("com fichas e horário por período: a agenda abre e o convite leva a ligar o horário marcado", async () => {
     await setStore({ booking: { mode: "PERIOD", step: 30, pros: [] } });
     const { days, html } = await open({ dia: DAY });
     expect(days[0].open).toEqual([[480, 1080]]);
-    expect(html.replace(/<[^>]+>/g, "")).toContain("Ligue o horário marcado para o cliente marcar sozinho");
+    expect(html.replace(/<[^>]+>/g, "")).toBe("Ligar o horário marcado");
     expect(html).toContain('href="/painel/loja?secao=servico"');
   });
-  it("loja sem fichas e sem horário marcado: o convite de sempre", async () => {
+  it("loja sem fichas e sem horário marcado: a agenda por período, e o convite numa linha", async () => {
     await setStore({ trade: "other", clientsTermsAt: null, openingHours: "{}" });
-    expect(await off({ novo: "1" })).toContain("Cadastrar horários");
-    await setStore({ booking: { mode: "PERIOD", step: 30, pros: [] } });
-    expect(await off()).toContain("Ligar horário marcado");
+    const html = await off({ novo: "1" });
+    for (const t of [">Agenda</h1>", "Anotar atendimento", "Ninguém marcado", "Cadastrar seus horários"]) expect(html).toContain(t);
+    await setStore({ openingHours: OPEN.openingHours, booking: { mode: "PERIOD", step: 30, pros: [] } });
+    expect(await off()).toContain("Ligar o horário marcado");
   });
 });

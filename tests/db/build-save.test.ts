@@ -124,11 +124,11 @@ describe("salvar", () => {
 });
 
 describe("lista e combo", () => {
-  it("a lista diz quantos o cliente monta, e só quando vale", async () => {
+  it("item que o cliente monta: o preço não muda na lista, abre o cadastro", async () => {
     await make({ build: B2 });
-    await make({ name: "Açaí no quilo", build: B2, measure: { unit: "kg", min: 1000, step: 500, weigh: false } });
     const html = renderToStaticMarkup(await (ProdutosPage as unknown as (p: object) => Promise<ReactElement>)({ params: Promise.resolve({}), searchParams: Promise.resolve({}) }));
-    expect(html.match(/>Monta (?:<!-- -->)?2</g)).toHaveLength(1);
+    expect(html).toContain((await last()).id);
+    expect(html).not.toContain("Mudar o preço de");
   });
   it("os produtos do combo dizem se o cliente escolhe algo neles", async () => {
     await make({ name: "Açaí 300 ml" });

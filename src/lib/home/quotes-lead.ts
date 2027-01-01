@@ -9,6 +9,8 @@ import { keepsSecret } from "@/lib/home-kit";
 import { readOrderItems } from "@/lib/orders";
 import { minutesNow, parseSlot, PERIOD_HOURS, slotText } from "@/lib/preferred-slot";
 import { whatsappLink } from "@/lib/utils";
+import type { RowAct } from "./row-act";
+import { rowActs } from "./row-acts";
 import { workToShow } from "./show-work";
 import { NO_LEAD, type Cover, type HomeCtx, type Lead } from "./types";
 import { wordsOf } from "./words";
@@ -23,7 +25,7 @@ export type QuotesLeadData = {
   total: number;
   /** "Ensaios marcados", "Festas marcadas" */
   jobsTitle: string;
-  jobs: { id: string; name: string; day: string; /** "Hoje, às 14:00" ou "Agora" */ when: string; service: string }[];
+  jobs: { id: string; name: string; day: string; /** "Hoje, às 14:00" ou "Agora" */ when: string; service: string; act?: RowAct | null }[];
   /** respondidos no último mês sem retorno, um por cliente, quem já dá para lembrar na frente; `waitingTotal` conta todos */
   waiting: { id: string; name: string; minutes: number; /** conversa pronta; null = cedo para lembrar, ou loja fora do ar */ chat: string | null }[];
   waitingTotal: number;
@@ -104,12 +106,13 @@ export async function loadQuotesLead(ctx: HomeCtx): Promise<Lead<QuotesLeadData>
 
   const busy = fresh.length > 0 || jobs.length > 0 || waiting.length > 0;
   const step = busy ? null : await nextStep(ctx);
+  const acts = await rowActs(ctx, jobs.map((j) => j.id), "Concluir");
   const covers: Cover[] = [];
   if (fresh.length) covers.push("orcamento");
   if (next?.next && jobs.some((j) => j.id === next.next!.orderId)) covers.push("next");
   return {
     ...NO_LEAD,
-    data: busy || step ? { toAnswer: fresh.map((q) => ({ id: q.id, name: q.customerName, text: secret ? "" : q.text.replace(/\s+/g, " ").trim().slice(0, 140), minutes: minutes(q.createdAt) })), total, jobsTitle: wordsOf(ctx.pack)?.jobs ?? "Trabalhos marcados", jobs, waiting, waitingTotal: people.length, step } : null,
+    data: busy || step ? { toAnswer: fresh.map((q) => ({ id: q.id, name: q.customerName, text: secret ? "" : q.text.replace(/\s+/g, " ").trim().slice(0, 140), minutes: minutes(q.createdAt) })), total, jobsTitle: wordsOf(ctx.pack)?.jobs ?? "Trabalhos marcados", jobs: jobs.map((j) => ({ ...j, act: acts.get(j.id) ?? null })), waiting, waitingTotal: people.length, step } : null,
     // saúde não recebe orçamento: sem nenhum guardado, o número não existe
     cells: ctx.discreet && !(total + people.length + accepted) ? {} : { toAnswer: total, waitingClient: people.length, accepted },
     covers,

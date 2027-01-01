@@ -1,5 +1,6 @@
 import { parseBooking } from "./booking";
-import { kitOf, type KitStore, type QuietKey, type TabKey, type TradeKit } from "./trade-kits";
+import { KITS, kitOf, type KitStore, type QuietKey, type TabKey, type TradeKit } from "./trade-kits";
+import { packOf } from "./trade-packs";
 import { itemsTitle, storeKindOf } from "./verticals";
 
 /** Liga o kit da profissão (lib/trade-kits.ts) às telas do painel que existem. Puro, sem servidor. */
@@ -21,7 +22,10 @@ export type PanelStore = Omit<KitStore, "categorySlug" | "timed"> & { category: 
 /** `clientsOn`: o cofre das fichas está pronto (clientsReady). Sem ele, a profissão fica só com o que já funciona */
 export function panelKit({ category, booking, ...s }: PanelStore, clientsOn: boolean): TradeKit {
   const about = { ...s, categorySlug: category.slug };
-  const kit = kitOf({ ...about, timed: parseBooking(booking).mode === "TIME" });
+  const timed = parseBooking(booking).mode === "TIME";
+  const own = kitOf({ ...about, timed });
+  // a mesma regra da nutricionista vale para toda profissão em que o conselho não aceita preço como propaganda
+  const kit = own.quiet.length === 0 && packOf({ ...about, timed })?.careful.noPromo ? { ...own, quiet: KITS.nutri.quiet } : own;
   // o mesmo nome do título da página, também na garagem que presta serviço
   const items = itemsTitle(storeKindOf(about));
   if (!kit.people || clientsOn) return { ...kit, items };

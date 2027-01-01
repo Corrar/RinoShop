@@ -1,6 +1,7 @@
 "use server";
 
 import { LEAD_DAYS_MAX } from "@/lib/made-to-order";
+import { STOCK_MAX } from "@/lib/catalog-list";
 import { revalidatePath } from "@/lib/public-cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -67,7 +68,7 @@ const schema = z
     // em branco = sem controle de estoque
     stock: z.preprocess(
       (v) => (v == null || (typeof v === "string" && v.trim() === "") ? null : v),
-      z.coerce.number({ error: "Use um número inteiro." }).int("Use um número inteiro.").min(0, "Não pode ser negativo.").max(99_999, "Número muito alto.").nullable(),
+      z.coerce.number({ error: "Use um número inteiro." }).int("Use um número inteiro.").min(0, "Não pode ser negativo.").max(STOCK_MAX, "Número muito alto.").nullable(),
     ),
     // "Serve quantas pessoas?"; em branco = não diz
     serves: z.preprocess(

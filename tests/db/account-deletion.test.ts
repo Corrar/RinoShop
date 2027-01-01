@@ -198,10 +198,13 @@ describe("eraseAccount", () => {
     const o = await newOrder(store.id, customer.id);
     // garagem: o veículo guarda nome e WhatsApp de quem negocia
     await db.vehicle.create({ data: { storeId: store.id, brand: "Fiat", model: "Uno", contactName: "Fulano", contactPhone: "18990000000" } });
+    // caixa: anotação livre do dono. A loja só é fechada, então a cascata não chega nela
+    await db.storeCashEntry.create({ data: { storeId: store.id, kind: "IN", amount: 3500, label: "Corte da Fulana", day: "2026-12-01" } });
 
     const res = await eraseAccount(owner.id);
     expect(res.ok).toBe(true);
     expect(await db.vehicle.count({ where: { storeId: store.id } })).toBe(0);
+    expect(await db.storeCashEntry.count({ where: { storeId: store.id } })).toBe(0);
 
     const u = await db.user.findUniqueOrThrow({ where: { id: owner.id } });
     expect(u.active).toBe(false);

@@ -209,20 +209,39 @@ export async function conflictsOf(tx: Client, c: Ctx, busy: Busy[]): Promise<Age
 /**
  * Bloqueia o horário. O que já estava marcado dentro dele continua valendo e volta em `conflicts`, para a loja
  * falar com cada um. Com a loja travada: quem marcar junto ou respeita o bloqueio ou aparece na lista.
+ * `key`: vira o id, e a segunda tentativa com ela acha o que a primeira gravou.
  */
-export async function addBlock(storeId: string, raw: BlockInput, now = new Date()): Promise<{ id: string; conflicts: AgendaItem[] }> {
+export async function addBlock(storeId: string, raw: BlockInput, now = new Date(), key?: string): Promise<{ id: string; conflicts: AgendaItem[] }> {
   const b: BlockInput = { ...raw, proId: raw.proId || null, note: raw.note.replace(/\s+/g, " ").trim() };
   return db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${storeId} FOR UPDATE`;
+    if (key) {
+      const old = await tx.agendaBlock.findUnique({ where: { id: key }, select: { storeId: true } });
+      if (old?.storeId === storeId) return { id: key, conflicts: [] };
+      if (old) throw new AgendaError("Não deu certo agora. Feche e tente de novo.");
+    }
     const { ctx } = await loadStore(tx, storeId, now);
     const error = blockError(b, ctx.pros, now, ctx.tz);
     if (error) throw new AgendaError(error);
     if ((await tx.agendaBlock.count({ where: { storeId, endDay: { gte: slotDay(now, 0, ctx.tz) } } })) >= MAX_FUTURE_BLOCKS)
       throw new AgendaError(`Você já tem ${MAX_FUTURE_BLOCKS} bloqueios. Tire algum antes de fazer outro.`);
-    const { id } = await tx.agendaBlock.create({ data: { storeId, day: b.day, endDay: b.endDay, start: b.start, end: b.end, proId: b.proId, note: b.note }, select: { id: true } });
+    const { id } = await tx.agendaBlock.create({ data: { ...(key && { id: key }), storeId, day: b.day, endDay: b.endDay, start: b.start, end: b.end, proId: b.proId, note: b.note }, select: { id: true } });
     const days = windowOf(b.day, diffDays(b.day, b.endDay) + 1);
     const conflicts = await conflictsOf(tx, ctx, days.map((day) => ({ day, start: b.start, end: b.end, pro: b.proId })));
     return { id, conflicts };
+  });
+}
+
+/** Corrige no lugar o que a loja anotou num dia só. Não mexe na profissional nem conta no limite: nada novo entra */
+export async function changeBlock(storeId: string, id: string, { day, start, end, note: raw }: Pick<BlockInput, "day" | "start" | "end" | "note">, now = new Date()): Promise<void> {
+  const note = raw.replace(/\s+/g, " ").trim();
+  await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${storeId} FOR UPDATE`;
+    const { ctx } = await loadStore(tx, storeId, now);
+    const error = blockError({ day, endDay: day, start, end, note, proId: null }, ctx.pros, now, ctx.tz);
+    if (error) throw new AgendaError(error);
+    const { count } = await tx.agendaBlock.updateMany({ where: { id, storeId }, data: { day, endDay: day, start, end, note } });
+    if (!count) throw new AgendaError("Esta anotação já tinha saído.");
   });
 }
 

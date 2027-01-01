@@ -112,28 +112,19 @@ export function QuotesBoard({
 /** O motivo e o que muda isso */
 const OFF_TEXT: Record<QuoteButtonOff, string> = {
   health: "Saúde e farmácia não têm este pedido, para o cliente não mandar receita nem dado de saúde pelo app.",
-  onRequest: "“Produtos sob consulta” está ligado em Minha loja, e o cliente já pergunta direto pelo WhatsApp. Com essa opção desligada, o botão aparece em quem presta serviço e em loja sem produtos cadastrados.",
+  onRequest: "“Produtos sob consulta” está ligado em Minha loja, e o cliente já pergunta direto pelo WhatsApp. Com essa opção desligada, o botão “Pedir orçamento” aparece em quem presta serviço e em loja sem produtos cadastrados.",
   vehicles: "Na garagem, o cliente negocia cada veículo pelo WhatsApp. Se você também presta serviço, ligue “Minha loja presta serviços” em Minha loja e cadastre os serviços.",
-  products: "Ele aparece em quem presta serviço e em loja sem produtos cadastrados. Se você presta serviço, ligue “Minha loja presta serviços” em Minha loja.",
-  fixedPrices: "Seus serviços têm preço fixo, e o cliente já escolhe e marca direto. Para o botão aparecer, deixe pelo menos um serviço como “A partir de” ou “Sob orçamento” em Serviços.",
-  paused: "Os pedidos estão pausados agora. Ele volta quando a loja voltar a receber pedidos.",
+  products: "O botão “Pedir orçamento” aparece em quem presta serviço e em loja sem produtos cadastrados. Se você presta serviço, ligue “Minha loja presta serviços” em Minha loja.",
+  fixedPrices: "Seus serviços têm preço fixo, e o cliente já escolhe e marca direto. Para o botão “Pedir orçamento” aparecer, deixe pelo menos um serviço como “A partir de” ou “Sob orçamento” em Serviços.",
+  paused: "Os pedidos estão pausados agora. O botão “Pedir orçamento” volta quando a loja voltar a receber pedidos.",
 };
 
 function Empty({ off }: { off: QuoteButtonOff | null }) {
   return (
-    <section className="grid justify-items-center gap-1.5 rounded-[20px] bg-card px-6 py-12 text-center ring-1 ring-line">
-      <span className="grid size-12 place-items-center rounded-full border-[1.5px] border-line-2 text-fg-2">
-        <ClipboardList className="size-5" aria-hidden />
-      </span>
-      <h2 className="mt-2 text-[18px] font-semibold tracking-[-0.01em] text-ink">Nenhum pedido de orçamento ainda</h2>
-      <p className="max-w-[440px] text-[14.5px] leading-relaxed text-fg-2">
-        {off
-          ? "O botão “Pedir orçamento” não aparece na página da sua loja."
-          : "Serve para o que não tem preço fixo. Na página da sua loja, o cliente conta o que precisa e pode mandar fotos. Você responde aqui com preço e prazo, e ele aceita ou recusa pelo app."}
-      </p>
-      <p className="mt-1 max-w-[440px] text-[13.5px] leading-relaxed text-fg-2">
-        {off ? OFF_TEXT[off] : "O botão “Pedir orçamento” aparece em quem presta serviço e em loja sem produtos cadastrados."}
-      </p>
+    <section className="grid justify-items-center gap-1.5 rounded-[24px] bg-card px-6 py-9 text-center shadow-float">
+      <ClipboardList className="size-6 text-fg-3" aria-hidden />
+      <h2 className="text-[16px] font-semibold tracking-[-0.01em] text-ink">Nenhum pedido de orçamento</h2>
+      <p className="max-w-[440px] text-[13.5px] leading-snug text-fg-2">{off ? OFF_TEXT[off] : "O cliente conta o que precisa na sua página, e você responde aqui com preço e prazo."}</p>
     </section>
   );
 }

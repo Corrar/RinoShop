@@ -81,7 +81,7 @@ describe("encomenda", () => {
     const lead = await loadPreorderLead(await ctx(id));
     expect(Object.fromEntries(Object.entries(lead.cells).map(([k, v]) => [k, (v as { value: number }).value]))).toEqual({ dueToday: 1, dueTomorrow: 1, dueWeek: 2 });
     const h = draw(PreorderLead, lead.data);
-    for (const t of ["Hoje", "Amanhã", "Rosa Lima", "15:00", "Entrega", "Retirada", "1× Bolo de cenoura", "Fazer", "Ver todas"]) expect(h).toContain(t);
+    for (const t of ["Hoje", "Amanhã", "Rosa Lima", "15:00", "Entrega", "Retirada", "1× Bolo de cenoura", "Saiu", "Ver todas"]) expect(h).toContain(t);
     expect(hrefs(h)[0]).toBe("/painel/pedidos?aba=ACCEPTED");
     expect(hrefs(h).some((x) => x.includes(first.id))).toBe(true);
   });
@@ -109,16 +109,17 @@ describe("encomenda", () => {
     expect(today).toContain("Rosa Lima");
     expect(today).toContain("Ivo Melo");
     expect(tomorrow.match(/pedido=/g)).toHaveLength(7);
-    expect(tomorrow).toContain("Mais 3");
+    expect(tomorrow).toContain("Ver mais 5");
   });
-  it("no Início, encomenda atrasada tem número, e a frase das vendas não fala de pedidos de baixo", async () => {
+  it("no Início, encomenda atrasada aparece uma vez só, e a frase das vendas não fala de pedidos de baixo", async () => {
     const id = await make("Bolos da Nina", "padarias");
     await product(id, { leadTimeDays: 2 });
     const before = new Date(Date.now() - 5 * DAY);
     await order(id, { customerName: "Lara Nunes", createdAt: before, acceptedAt: before, leadTimeDays: 2, etaMinutes: 2880 });
     const h = await page(id);
     expect(h).toContain("Atrasada");
-    expect(h).toMatch(/>1<\/b><span[^>]*>Hoje</);
+    // a lista já diz: o número de baixo não repete
+    expect(h).not.toMatch(/>1<\/b><span[^>]*>Hoje</);
     expect(h).not.toContain("Os de baixo");
   });
   it("nenhum pedido aberto: o bloco não aparece, e o zero é zero mesmo", async () => {

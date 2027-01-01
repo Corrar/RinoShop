@@ -287,6 +287,8 @@ model Store {
 
   clientIntakes ClientIntake[]
 
+  cashEntries StoreCashEntry[]
+
   @@index([categoryId])
   @@index([extraCategoryId])
   @@index([loyaltyRewardProductId])
@@ -1948,6 +1950,34 @@ model AgendaWeekly {
   store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@index([storeId])
+}
+
+enum StoreCashKind {
+  IN
+  OUT
+}
+
+/// Caixa da loja: o que o dono anotou que entrou ou saiu fora do app (venda no balcão, material). Os pedidos do app não
+/// ganham linha aqui: são somados na leitura (lib/store-cash.ts). Não é a despesa do Vitraa (Expense) nem o dinheiro
+/// do motoboy (CashDrop)
+model StoreCashEntry {
+  id        String        @id @default(cuid())
+  storeId   String
+  kind      StoreCashKind
+  /// centavos, sempre maior que zero: o sinal é o `kind`
+  amount    Int
+  label     String        @default("")
+  /// "AAAA-MM-DD" no relógio da loja
+  day       String
+  /// sorteada no aparelho a cada anotação nova: tentar de novo depois de uma falha não anota duas vezes
+  idemKey   String?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @default(now()) @updatedAt
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, idemKey])
+  @@index([storeId, day])
 }
 
 /// Turma de um curso: dias da semana, horário e vagas

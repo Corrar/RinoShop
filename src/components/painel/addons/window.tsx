@@ -7,14 +7,11 @@ import { useVisibleViewport } from "@/components/site/use-visible-viewport";
 import { useBackToClose } from "@/components/ui/use-back-to-close";
 import { useModal } from "@/components/ui/use-modal";
 import { cn } from "@/lib/utils";
+import { dark, line } from "../pills";
 
 /* Janelas da página Adicionais: folha embaixo no celular, cartão no meio da tela no computador */
 
-// vd-*: só têm efeito dentro do Vitraa Entrega (globals.css)
-export const dark =
-  "vd-tinta inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-ink px-5 text-[15px] font-semibold text-on-ink transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-35 [&_svg]:size-[18px]";
-export const line =
-  "inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full border-[1.5px] border-ink px-5 text-[15px] font-semibold text-ink transition-[background-color,transform] hover:bg-sunken/60 active:scale-[.98] disabled:opacity-35 [&_svg]:size-[18px]";
+export { dark, line } from "../pills";
 
 export function Window({ title, note, onClose, busy = false, tall = false, footer, children }: { title: string; note?: ReactNode; onClose: () => void; busy?: boolean; /** altura fixa: a janela não encolhe enquanto a busca filtra */ tall?: boolean; footer?: ReactNode; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);

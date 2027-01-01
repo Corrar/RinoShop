@@ -107,8 +107,8 @@ describe("loja", () => {
 
   it("voltou: a previsão do primeiro aceite não vira atraso nem 'hora de preparar'", () => {
     const eta = { etaMinutes: 30 };
-    expect(board(back({ ...eta, fail: null }))).toContain("previsão 30 min");
-    expect(board(back(eta))).not.toContain("previsão");
+    expect(board(back({ ...eta, fail: null }))).toMatch(/passou das \d\d:\d\d/);
+    expect(board(back(eta))).not.toMatch(/passou das|até \d/);
     expect(boardHtml([back({ ...eta, fail: null })])).toContain("font-semibold text-coral");
     expect(boardHtml([back(eta)])).not.toContain("font-semibold text-coral\"><svg");
     expect(board(back({ preferredSlot: "2027-01-08|19:00" }))).not.toMatch(/Hora de preparar|Passou da hora|45 min antes/);

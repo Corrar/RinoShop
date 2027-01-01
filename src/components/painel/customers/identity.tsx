@@ -16,8 +16,8 @@ import { TermsSwitch } from "./terms-switch";
 type Person = { id: string; name: string; phone: string; one: string; /** falta a confirmação da primeira anotação */ ask: boolean };
 const ASK = "O que você escreveu ainda não foi salvo. Sair e perder?";
 
-/** Nome, última vez e WhatsApp. "Editar" troca tudo pelos dois campos. `children`: o botão de conversa */
-export function Identity({ seen, canEdit, children, ...p }: Person & { seen: string; canEdit: boolean; children: ReactNode }) {
+/** Nome, telefone e o que importa dela (`seen`). "Editar" troca tudo pelos dois campos. `children`: o botão de conversa */
+export function Identity({ seen, canEdit, children, ...p }: Person & { seen: ReactNode; canEdit: boolean; children: ReactNode }) {
   const [editing, setEditing] = useState(false);
   const close = useCallback(() => setEditing(false), []);
   if (editing) return <EditForm {...p} onClose={close} />;
@@ -26,8 +26,7 @@ export function Identity({ seen, canEdit, children, ...p }: Person & { seen: str
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="break-words text-[26px] font-bold leading-tight tracking-[-0.03em] text-ink">{p.name}</h1>
-          <p className="mt-1 text-[14.5px] leading-snug text-fg-2">{seen}</p>
-          <p className="text-[14.5px] tabular-nums text-fg-2">{phoneText(p.phone)}</p>
+          <p className="mt-1 text-[14.5px] leading-snug tabular-nums text-fg-2">{phoneText(p.phone)}</p>
         </div>
         {canEdit && (
           <Button type="button" variant="ghost" className="-mr-3 -mt-1.5 h-11 shrink-0 px-3" onClick={() => setEditing(true)}>
@@ -35,6 +34,7 @@ export function Identity({ seen, canEdit, children, ...p }: Person & { seen: str
           </Button>
         )}
       </div>
+      {seen}
       {children}
     </>
   );

@@ -22,8 +22,9 @@ it("abre a cada pedido do endereço, com a pessoa dele, e uma vez só", async ()
   const { createRoot } = await import("react-dom/client");
   const { useAsked } = await import("@/components/painel/agenda/use-asked");
   const asks: (string | null)[] = [];
+  const visits: string[] = [];
   function Agenda() {
-    useAsked((id) => asks.push(id));
+    useAsked((id) => asks.push(id), (id) => visits.push(id));
     return null;
   }
   const box = { ...listen, nodeType: 1, nodeName: "DIV", tagName: "DIV", namespaceURI: "http://www.w3.org/1999/xhtml", textContent: "", ownerDocument: document };
@@ -45,4 +46,10 @@ it("abre a cada pedido do endereço, com a pessoa dele, e uma vez só", async ()
   await at("");
   await at("novo=1&paciente=ficha-0001");
   expect(asks).toEqual([null, null, "ficha-0001"]);
+  // "Remarcar" no Início: a folha daquela consulta
+  await at("");
+  await at("dia=2027-03-12&abrir=visita-01");
+  await at("dia=2027-03-12&abrir=visita-01");
+  expect(visits).toEqual(["visita-01"]);
+  expect(asks).toHaveLength(3);
 });

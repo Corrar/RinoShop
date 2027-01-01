@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronRight, LayoutGrid, Menu, Plus, X } from "lucide-react";
+import { ChevronDown, LayoutGrid, Menu, Plus, X } from "lucide-react";
 import { GlassPill, useGlassPill } from "@/components/ui/glass";
 import { useBackToClose } from "@/components/ui/use-back-to-close";
 import { lockPage } from "@/lib/page-lock";
@@ -20,20 +20,18 @@ export type ShellNavItem = {
   /** marca ativo apenas quando o caminho é exatamente igual */
   exact?: boolean;
   badge?: string | number;
-  /** frase curta do que tem ali (folha "Mais" do celular e dica no computador) */
+  /** estado curto à direita: "Desligada", "1 ativo" */
+  note?: string;
+  /** frase curta do que tem ali (dica no computador) */
   hint?: string;
 };
 
-export type ShellNavGroup = { title?: string; items: ShellNavItem[] };
+/** `look`: "grid" = a grade do alto do Mais; "later" = recolhido atrás do título. Sem ele, linhas baixas */
+export type ShellNavGroup = { title?: string; look?: "grid" | "later"; items: ShellNavItem[] };
 
-/**
- * Layout de painel (referência fivebot): barra lateral cinza à esquerda,
- * conteúdo em um "palco" arredondado. No celular vira barra superior + gaveta.
- */
 export type ShellAction = {
   href: string;
   label: string;
-  description?: string;
   icon: ReactNode;
   /** abre em outra aba (ex.: ver a loja no app) */
   external?: boolean;
@@ -43,11 +41,12 @@ export type ShellAction = {
  * Layout de painel (referência fivebot): barra lateral cinza à esquerda,
  * conteúdo em um "palco" arredondado. No celular: topo com a identidade, barra
  * inferior no estilo PicPay (botão central elevado para criar) e o "Mais" como
- * folha que sobe de baixo, com tudo em blocos fáceis de tocar.
+ * folha que sobe de baixo: a grade do que mais se usa e o resto em linhas baixas.
  */
 export function AppShell({
   groups,
   footer,
+  phoneFooter,
   logoSuffix,
   logoHref = "/",
   top,
@@ -55,12 +54,13 @@ export function AppShell({
   create,
   mobileTop,
   moreTitle = "Menu",
-  leave,
   hero,
   children,
 }: {
   groups: ShellNavGroup[];
   footer?: ReactNode;
+  /** fim da folha "Mais" do celular, quando é diferente do rodapé do computador */
+  phoneFooter?: ReactNode;
   logoSuffix?: string;
   logoHref?: string;
   /** bloco logo abaixo da marca (ex.: cartão da loja com o status) — sidebar e gaveta */
@@ -68,13 +68,11 @@ export function AppShell({
   /** abas fixas no rodapé do celular (depois delas vem "Mais", que abre o menu completo) */
   tabs?: ShellNavItem[];
   /** botão central da barra do celular: atalhos para criar (novo produto, cupom…) */
-  create?: { label: string; title: string; items: ShellAction[] };
+  create?: { label: string; title: string; items: ShellAction[]; /** linha discreta embaixo das ações */ help?: ShellAction };
   /** topo do celular no lugar da marca (ex.: logo e status da loja) */
   mobileTop?: ReactNode;
   /** título da folha "Mais" do celular */
   moreTitle?: string;
-  /** saída do painel para o app: primeiro cartão da folha "Mais" do celular */
-  leave?: ShellAction;
   /** foto larga atrás do topo da primeira página (o endereço de `logoHref`), com o texto claro por cima */
   hero?: ReactNode;
   children: ReactNode;
@@ -136,12 +134,33 @@ export function AppShell({
   const tabHrefs = new Set(tabs?.map((t) => t.href));
   const moreAlert = groups.some((g) => g.items.some((it) => !tabHrefs.has(it.href) && it.badge != null && it.badge !== 0));
 
+  // "Ver tudo": recolhido, menos quando a página aberta mora ali
+  const [later, setLater] = useState(false);
+  const laterOpen = (g: ShellNavGroup) => g.look !== "later" || later || g.items.some(isActive);
+  const laterButton = (g: ShellNavGroup, className: string) => (
+    <button type="button" onClick={() => setLater(!laterOpen(g))} aria-expanded={laterOpen(g)} className={className}>
+      <ChevronDown className={cn("text-fg-3 transition-transform duration-200", laterOpen(g) && "rotate-180")} aria-hidden />
+      <span>{g.title}</span>
+      <span className="ml-auto pl-3 text-[13px] font-normal tabular-nums text-fg-2" aria-hidden>{g.items.length}</span>
+    </button>
+  );
+  const alerts = (it: ShellNavItem) => it.badge != null && it.badge !== 0;
+  /** à direita do nome: o número que pede atenção ou o estado curto */
+  const tail = (it: ShellNavItem) =>
+    alerts(it) ? (
+      <span className={cn(BADGE, "ml-auto h-5 min-w-5 shrink-0 px-1.5 text-[11px]")}>{it.badge}</span>
+    ) : it.note ? (
+      <span className="ml-auto shrink-0 pl-2 text-[12.5px] font-normal text-fg-2">{it.note}</span>
+    ) : null;
+
   const nav = (
     <nav className="grid grid-cols-[minmax(0,1fr)] gap-5">
       {groups.map((g, gi) => (
         <div key={gi} className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
-          {g.title && <div className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-[.09em] text-fg-3">{g.title}</div>}
-          {g.items.map((it) => {
+          {g.look === "later"
+            ? laterButton(g, "flex h-10 items-center gap-3 rounded-[12px] px-3 text-left text-[14px] text-fg transition-colors hover:bg-hover hover:text-ink [&_svg]:size-[18px]")
+            : g.title && <div className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-[.09em] text-fg-3">{g.title}</div>}
+          {laterOpen(g) && g.items.map((it) => {
             const active = isActive(it);
             return (
               <Link
@@ -156,11 +175,7 @@ export function AppShell({
               >
                 <span className={cn(active ? "text-brand" : "text-fg-2 group-hover:text-ink")}>{it.icon}</span>
                 <span className="truncate">{it.label}</span>
-                {it.badge != null && it.badge !== 0 && (
-                  <span className={cn(BADGE, "ml-auto h-5 min-w-5 px-1.5 text-[11px]")}>
-                    {it.badge}
-                  </span>
-                )}
+                {tail(it)}
               </Link>
             );
           })}
@@ -169,53 +184,62 @@ export function AppShell({
     </nav>
   );
 
-  /* celular com abas: o "Mais" lista o que não está na barra de baixo, em cartões
-     agrupados, cada item com uma frase curta do que tem ali */
+  /* celular com abas: o "Mais" lista o que não está na barra de baixo */
   const moreGroups = groups
     .map((g) => ({ ...g, items: g.items.filter((it) => !tabHrefs.has(it.href)) }))
     .filter((g) => g.items.length > 0);
+  const CARD = "overflow-hidden rounded-[20px] bg-card shadow-[0_1px_2px_rgb(0_0_0/.05)]";
   const tiles = (
-    <nav className="grid gap-5" aria-label="Menu completo">
-      {moreGroups.map((g, gi) => (
-        <section key={gi} className="grid gap-2">
-          {g.title && <h3 className="px-1 text-[12px] font-semibold uppercase tracking-[.08em] text-fg-3">{g.title}</h3>}
-          <ul className="overflow-hidden rounded-[22px] bg-card shadow-[0_1px_2px_rgb(0_0_0/.05)]">
-            {g.items.map((it, i) => {
+    <nav className="grid gap-4" aria-label="Menu completo">
+      {moreGroups.map((g, gi) =>
+        g.look === "grid" ? (
+          <ul key={gi} className="grid grid-cols-3 gap-2">
+            {g.items.map((it) => {
               const active = isActive(it);
-              const alert = it.badge != null && it.badge !== 0;
               return (
-                <li key={it.href} className={cn(i > 0 && "border-t border-line")}>
+                <li key={it.href}>
                   <Link
                     href={it.href}
                     aria-current={active ? "page" : undefined}
-                    className="flex min-h-[68px] items-center gap-3.5 px-4 py-3 transition-colors active:bg-hover [&_svg]:size-[20px]"
+                    className="relative flex h-[78px] flex-col items-center justify-center gap-1.5 rounded-[20px] bg-card px-1 text-ink shadow-[0_1px_2px_rgb(0_0_0/.05)] transition-transform active:scale-[.97] [&_svg]:size-[22px]"
                   >
-                    <span
-                      className={cn(
-                        "grid size-11 shrink-0 place-items-center rounded-full",
-                        active ? "bg-ink text-on-ink" : alert ? "bg-brand/10 text-brand" : "bg-sunken text-ink",
-                      )}
-                    >
-                      {it.icon}
-                    </span>
-                    <span className="grid min-w-0 flex-1 gap-0.5">
-                      <b className="truncate text-[15px] font-semibold leading-tight text-ink">{it.label}</b>
-                      {it.hint && <small className="text-[12.5px] leading-snug text-fg-2">{it.hint}</small>}
-                    </span>
-                    {alert ? (
-                      <span className={cn(BADGE, "h-6 min-w-6 shrink-0 px-2 text-[12px]")}>
-                        {it.badge}
-                      </span>
-                    ) : (
-                      <ChevronRight className="!size-[18px] shrink-0 text-fg-3" aria-hidden />
-                    )}
+                    <span className={cn(active && "text-brand")} aria-hidden>{it.icon}</span>
+                    <span className="max-w-full truncate text-[12.5px] font-semibold leading-[1.3]">{it.label}</span>
+                    {alerts(it) && <span className={cn(BADGE, "absolute right-2 top-2 h-5 min-w-5 px-1.5 text-[11px]")}>{it.badge}</span>}
                   </Link>
                 </li>
               );
             })}
           </ul>
-        </section>
-      ))}
+        ) : (
+          <section key={gi} className="grid gap-1.5">
+            {g.look !== "later" && g.title && <h3 className="px-1 text-[13px] font-medium text-fg-2">{g.title}</h3>}
+            <div className={CARD}>
+              {g.look === "later" && laterButton(g, "flex h-[46px] w-full items-center gap-3 px-4 text-left text-[15px] font-medium text-ink active:bg-hover [&_svg]:size-[19px]")}
+              {laterOpen(g) && (
+                <ul>
+                  {g.items.map((it, i) => {
+                    const active = isActive(it);
+                    return (
+                      <li key={it.href} className={cn((i > 0 || g.look === "later") && "border-t border-line")}>
+                        <Link
+                          href={it.href}
+                          aria-current={active ? "page" : undefined}
+                          className="flex h-[46px] items-center gap-3 px-4 text-[15px] font-medium text-ink transition-colors active:bg-hover [&_svg]:size-[19px]"
+                        >
+                          <span className={cn("shrink-0", active ? "text-brand" : "text-fg-2")} aria-hidden>{it.icon}</span>
+                          <span className="truncate">{it.label}</span>
+                          {tail(it)}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </section>
+        ),
+      )}
     </nav>
   );
 
@@ -276,7 +300,7 @@ export function AppShell({
         {tabs && mobileTop ? mobileTop : <Logo href={logoHref} suffix={logoSuffix} />}
         <button
           onClick={() => toggle("more")}
-          className={cn("grid size-10 place-items-center rounded-full text-fg-2 hover:bg-hover", tabs && "hidden")}
+          className={cn("grid size-11 place-items-center rounded-full text-fg-2 hover:bg-hover", tabs && "hidden")}
           aria-label="Abrir menu"
         >
           {open ? <X className="size-5" /> : <Menu className="size-5" />}
@@ -298,7 +322,7 @@ export function AppShell({
             ref={drawerRef}
             aria-label="Menu"
             className={cn(
-              "absolute inset-x-0 bottom-0 flex max-h-[calc(100dvh-56px)] flex-col gap-5 overflow-y-auto overscroll-contain rounded-t-[28px] bg-bg px-4 pt-2",
+              "absolute inset-x-0 bottom-0 flex max-h-[calc(100dvh-56px)] flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-[28px] bg-bg px-4 pt-2",
               "pb-[calc(88px+env(safe-area-inset-bottom))] shadow-[0_-12px_32px_rgb(0_0_0/.14)]",
               "transition-transform duration-[320ms] ease-[cubic-bezier(.22,1,.36,1)]",
               open ? "translate-y-0" : "translate-y-full shadow-none",
@@ -307,13 +331,13 @@ export function AppShell({
             <span aria-hidden className="mx-auto h-1.5 w-10 shrink-0 rounded-full bg-line-2" />
             {/* a loja já aparece no topo da tela: aqui só o título */}
             {mobileTop ? (
-              <div className="-mb-1 flex items-center justify-between gap-3 px-1">
-                <h2 className="text-[22px] font-semibold tracking-[-0.02em] text-ink">{moreTitle}</h2>
+              <div className="-my-1 flex items-center justify-between gap-3 px-1">
+                <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-ink">{moreTitle}</h2>
                 <button
                   type="button"
                   onClick={close}
                   aria-label="Fechar menu"
-                  className="grid size-10 place-items-center rounded-full bg-card text-ink shadow-[0_1px_2px_rgb(0_0_0/.06)] active:scale-95"
+                  className="grid size-11 place-items-center rounded-full bg-card text-ink shadow-[0_1px_2px_rgb(0_0_0/.06)] active:scale-95"
                 >
                   <X className="size-[18px]" />
                 </button>
@@ -321,26 +345,10 @@ export function AppShell({
             ) : (
               top
             )}
-            {leave && (
-              <Link
-                href={leave.href}
-                className="flex min-h-[68px] shrink-0 items-center gap-3.5 rounded-[22px] bg-ink px-4 py-3 text-on-ink transition-transform active:scale-[.98] [&_svg]:size-[20px]"
-              >
-                <span className="grid size-11 shrink-0 place-items-center rounded-full bg-on-ink/15">{leave.icon}</span>
-                <span className="grid min-w-0 flex-1 gap-0.5">
-                  <b className="text-[15px] font-semibold leading-tight">{leave.label}</b>
-                  {leave.description && <small className="text-[12.5px] leading-snug opacity-75">{leave.description}</small>}
-                </span>
-                <ChevronRight className="!size-[18px] shrink-0 opacity-70" aria-hidden />
-              </Link>
-            )}
             {tiles}
-            {/* conta e ajuda no mesmo cartão branco dos grupos acima */}
-            {footer && (
-              <section className="grid gap-2">
-                <h3 className="px-1 text-[12px] font-semibold uppercase tracking-[.08em] text-fg-3">Conta</h3>
-                <div className="rounded-[22px] bg-card px-2 py-2 shadow-[0_1px_2px_rgb(0_0_0/.05)] [&>div]:border-t-0 [&>div]:pt-0">{footer}</div>
-              </section>
+            {/* conta, ajuda e sair: discretos, no fim */}
+            {(phoneFooter ?? footer) && (
+              <section aria-label="Conta" className={cn(CARD, "shrink-0 p-2 [&>div]:border-t-0 [&>div]:pt-0")}>{phoneFooter ?? footer}</section>
             )}
           </aside>
         ) : (
@@ -381,24 +389,31 @@ export function AppShell({
           >
             <span aria-hidden className="mx-auto h-1.5 w-10 rounded-full bg-line-2" />
             <h2 className="px-1 text-[20px] font-semibold tracking-[-0.02em] text-ink">{create.title}</h2>
-            <ul className="grid grid-cols-2 gap-2.5">
-              {create.items.map((a) => (
-                <li key={a.href}>
-                  <Link
-                    href={a.href}
-                    target={a.external ? "_blank" : undefined}
-                    onClick={close}
-                    className="flex h-full flex-col gap-3 rounded-[22px] bg-card p-4 shadow-[0_1px_2px_rgb(0_0_0/.05)] transition-transform active:scale-[.97] [&_svg]:size-[20px]"
-                  >
-                    <span className="grid size-11 place-items-center rounded-full bg-brand/10 text-brand">{a.icon}</span>
-                    <span className="grid gap-0.5">
-                      <b className="text-[15px] font-semibold leading-tight text-ink">{a.label}</b>
-                      {a.description && <small className="text-[12.5px] leading-snug text-fg-2">{a.description}</small>}
-                    </span>
-                  </Link>
-                </li>
-              ))}
+            {/* a mais usada primeiro; número ímpar: ela ocupa a linha toda */}
+            <ul className="grid grid-cols-2 gap-2">
+              {create.items.map((a, i) => {
+                const wide = i === 0 && create.items.length % 2 === 1;
+                return (
+                  <li key={a.href} className={cn(wide && "col-span-2")}>
+                    <Link
+                      href={a.href}
+                      target={a.external ? "_blank" : undefined}
+                      onClick={close}
+                      className="flex h-[60px] items-center gap-3 rounded-[20px] bg-card px-4 shadow-[0_1px_2px_rgb(0_0_0/.05)] transition-transform active:scale-[.97] [&_svg]:size-[21px]"
+                    >
+                      <span className={cn("shrink-0", i === 0 ? "text-brand" : "text-fg-2")} aria-hidden>{a.icon}</span>
+                      <b className="text-[14.5px] font-semibold leading-tight text-ink">{a.label}</b>
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
+            {create.help && (
+              <Link href={create.help.href} onClick={close} className="-my-1.5 flex h-11 items-center justify-center gap-2 text-[13.5px] font-medium text-fg-2 [&_svg]:size-4">
+                <span aria-hidden>{create.help.icon}</span>
+                {create.help.label}
+              </Link>
+            )}
             {/* o botão de fechar da barra fica fora da janela: o leitor de tela precisa de um aqui dentro */}
             <button type="button" onClick={close} className="sr-only">
               Fechar

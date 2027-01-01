@@ -1,4 +1,5 @@
 import "server-only";
+import { LOW_STOCK } from "@/lib/catalog-list";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { productEmoji } from "@/lib/visuals";
@@ -21,8 +22,6 @@ export type StockRow = {
 export type StockLeadData = { rows: StockRow[]; out: number };
 
 const MAX_ROWS = 4;
-/** "Restam 3", como nos mais vendidos */
-const LOW = 3;
 const DAYS_30 = 30 * 86_400_000;
 const select = { id: true, name: true, section: true, tags: true, imageUrl: true, available: true, stock: true, _count: { select: { stockAlerts: true, variants: true } } } satisfies Prisma.ProductSelect;
 
@@ -43,7 +42,7 @@ export async function loadStockLead(ctx: HomeCtx): Promise<Lead<StockLeadData>> 
     db.product.count({ where: gone }),
     // acabando só interessa no que está saindo: loja de peça única tem sempre uma de cada
     db.product.findMany({
-      where: { storeId, available: true, stock: { gte: 1, lte: LOW }, orderItems: { some: { order: { storeId, status: { not: "CANCELLED" }, createdAt: { gte: since } } } } },
+      where: { storeId, available: true, stock: { gte: 1, lte: LOW_STOCK }, orderItems: { some: { order: { storeId, status: { not: "CANCELLED" }, createdAt: { gte: since } } } } },
       orderBy: [{ stock: "asc" }, { updatedAt: "desc" }],
       take: MAX_ROWS,
       select,

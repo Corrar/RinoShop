@@ -9,6 +9,13 @@ describe("productSaved", () => {
     expect(productSaved("ordem", "ACTIVE", "fashion")).toMatch(/^Catálogo salvo/);
     expect(productSaved("constructor", "ACTIVE", "fashion")).toBeNull();
   });
+  it("quem presta serviço lê serviço", () => {
+    expect(productSaved("novo", "ACTIVE", "service")).toBe("Serviço cadastrado! Ele já aparece na sua página.");
+    expect(productSaved("novo", "PENDING", "service")).toBe("Serviço cadastrado! Ele aparece na sua página quando a loja estiver no ar.");
+    expect(productSaved("editado", "ACTIVE", "service")).toBe("Serviço atualizado.");
+    expect(productSaved("removido", "ACTIVE", "service")).toBe("Serviço excluído.");
+    expect(productSaved("fotos", "ACTIVE", "service")).toBe("Pronto: todos os serviços estão com foto.");
+  });
   it("loja no ar: já aparece", () => {
     expect(productSaved("novo", "ACTIVE", "food")).toBe("Produto cadastrado! Ele já aparece na sua página.");
     expect(productSaved("ordem", "ACTIVE", "food")).toBe("Cardápio salvo: ordem, seções e destaques. A sua página já mostra assim.");

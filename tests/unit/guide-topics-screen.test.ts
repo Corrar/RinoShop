@@ -68,7 +68,7 @@ describe("o nome da área de itens é o do menu da loja", () => {
       expect(all(trade), trade).toContain(`Abrir ${area}`);
       expect(all(trade), trade).not.toContain("Produtos");
     }
-    expect(all("health", { service: true })).toContain("Vá em Serviços e toque em “Novo serviço”");
+    expect(all("health", { service: true })).toContain("Vá em Serviços e toque em “+ Novo”");
     expect(onScreen("Ligue “Produtos sob consulta” em Minha loja. Depois abra Produtos.", "Serviços")).toBe("Ligue “Produtos sob consulta” em Minha loja. Depois abra Serviços.");
     // loja de produtos: os mesmos textos, só sem falar em cardápio
     const said = (t: { answer: string; question: string }) => `${t.question} ${t.answer}`;

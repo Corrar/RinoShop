@@ -18,6 +18,14 @@ const PIECES: typeof SAVED = {
   fotos: () => "Pronto: todas as peças estão com foto.",
 };
 
+const SERVICES: typeof SAVED = {
+  novo: (live) => SAVED.novo(live, "service").replace("Produto", "Serviço"),
+  editado: () => "Serviço atualizado.",
+  removido: () => "Serviço excluído.",
+  fotos: () => "Pronto: todos os serviços estão com foto.",
+};
+const OWN: Partial<Record<StoreKind, typeof SAVED>> = { fashion: PIECES, service: SERVICES };
+
 /** Texto do aviso; a chave vem do endereço, então a desconhecida não mostra nada */
 export const productSaved = (key: unknown, storeStatus: string, kind: StoreKind): string | null =>
-  typeof key === "string" && Object.hasOwn(SAVED, key) ? ((kind === "fashion" && Object.hasOwn(PIECES, key) && PIECES[key]) || SAVED[key])(storeStatus === "ACTIVE", kind) : null;
+  typeof key === "string" && Object.hasOwn(SAVED, key) ? (OWN[kind]?.[key] ?? SAVED[key])(storeStatus === "ACTIVE", kind) : null;

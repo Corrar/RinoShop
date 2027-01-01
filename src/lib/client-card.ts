@@ -1,4 +1,5 @@
 import { parseBooking } from "./booking";
+import type { CameWord } from "./clients/light-rules";
 import { discreetStore } from "./discreet-store";
 import { wordsOf } from "./home/words";
 import { keepsSecret, livesByHour } from "./home-kit";
@@ -111,6 +112,13 @@ export function peopleOf(s: Store): { one: "Paciente" | "Cliente"; many: "Pacien
   const pack = packOf(about(s));
   const health = s.category.slug === "saude" || (!pack && s.serviceKind === "health");
   return (wordsOf(pack)?.who?.[0] ?? (health ? "Paciente" : null)) === "Paciente" ? { one: "Paciente", many: "Pacientes" } : { one: "Cliente", many: "Clientes" };
+}
+
+/** O verbo da última vez, na lista e na ficha */
+export function cameOf(s: Store): CameWord {
+  const pack = packOf(about(s));
+  if (makesSweets(s)) return "Pediu";
+  return (pack && AT_HOME.has(pack.id)) || ["install", "project", "photo"].includes(pack?.kind ?? s.serviceKind ?? "") ? "Atendi" : "Veio";
 }
 
 const NOTHING: ClientCard = { fields: [], note: false, services: false };

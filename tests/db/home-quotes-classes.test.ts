@@ -393,17 +393,21 @@ describe("na página", () => {
     expect(h.match(/Caio Reis/g)).toHaveLength(1);
     expect(h).toContain("1 orçamento para responder");
     expect(h).not.toContain("Responder 1 orçamento");
-    for (const t of ["Serviços pedidos hoje", "Aceitos"]) expect(h).toContain(t);
+    expect(h).toContain("Serviços pedidos hoje");
+    // ninguém aceitou ainda: zero não ocupa lugar
+    expect(h).not.toContain("Aceitos");
 
     const s = await make("Escola de Música Céu");
     const p = await course(s, "Violão");
-    await klass(s, p.id, "Turma A");
+    // todo dia, o dia inteiro: o número de hoje não depende de quando o teste roda
+    const a = await klass(s, p.id, "Turma A", { days: [0, 1, 2, 3, 4, 5, 6], start: 0, end: 1439 });
+    await enroll(s, p.id, "Gil Dias", { classId: a.id, status: "CONFIRMED" });
     await enroll(s, p.id, "Dora Lins", { createdAt: new Date() });
     const h2 = await page(s);
     expect(h2.match(/Dora Lins/g)).toHaveLength(1);
     expect(h2).not.toContain("Responder 1 pedido de aluno");
     // sem horário marcado, a tela Agenda só tem um convite: nada do Início leva aula até ela
-    expect(h2).toMatch(/href="\/painel\/pedidos\/matriculas"[^>]*>(?:(?!<\/a>).)*Aulas hoje/);
+    expect(h2).toMatch(/href="\/painel\/pedidos\/matriculas"[^>]*>(?:(?!<\/a>).)*Aula hoje/);
     for (const t of ["1 aluno esperando você", "Matrícula nova", "Vagas"]) expect(h2).toContain(t);
   });
 });

@@ -1,292 +1,239 @@
 import type { Metadata } from "next";
-import { House, LayoutGrid, Link2, Megaphone, ReceiptText, Search, TicketPercent } from "lucide-react";
+import Link from "next/link";
+import { ChevronRight, MapPin, QrCode, ReceiptText, Share2, Star } from "lucide-react";
 import type { ReactNode } from "react";
-import { TagPill } from "@/app/(site)/perfil/parts";
+import { InstagramIcon } from "@/components/site/icons";
 import { OverviewChart } from "@/components/painel/overview-chart";
-import { BigHeader, SURFACE, SectionHead, Segmented, StatCell as Stat } from "@/components/painel/surface";
-import { Progress } from "@/components/painel/ui";
+import { BigHeader, SURFACE, SectionHead, Segmented } from "@/components/painel/surface";
 import { ButtonLink } from "@/components/ui/button";
-import { EmptyState, Table } from "@/components/ui/misc";
+import { Table } from "@/components/ui/misc";
 import { lastDay } from "@/lib/ad-slots";
-import { isAndroidApp } from "@/lib/app-mode-server";
 import { requireMerchant } from "@/lib/auth";
 import { AD_TYPE_LABEL, type AdType } from "@/lib/constants";
-import { date, number, percent } from "@/lib/format";
-import { contactRate, delta } from "@/lib/kpi";
-import {
-  PERIODS,
-  getChannelSummary,
-  getDailySeries,
-  getRefBreakdown,
-  resolvePeriod,
-  type ChannelKey,
-  type ChannelStats,
-} from "@/lib/queries/merchant";
+import { date, number } from "@/lib/format";
+import { orderWords, performanceView, type Cell, type Performance } from "@/lib/performance";
+import { PERIODS, getDailySeries, getRefBreakdown, resolvePeriod, type ChannelKey, type ChannelStats } from "@/lib/queries/merchant";
+import { getPerformance } from "@/lib/queries/performance";
 import { storeZone } from "@/lib/store-zone";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Desempenho" };
 
-const VIEWS = [
-  { key: "canal", label: "Por canal" },
-  { key: "dia", label: "Por dia" },
-  { key: "cupom", label: "Cupons" },
-] as const;
+const CHANNELS: Record<ChannelKey, string> = { HOME: "Página inicial", SEARCH: "Busca", CATEGORY: "Categorias", AD: "Destaques pagos", COUPONS: "Cupons", DIRECT: "Link direto e favoritos" };
+/** com menos dias que isto, o gráfico é uma linha quase vazia */
+const CHART_DAYS = 3;
 
-const CHANNELS: { key: ChannelKey; label: string; icon: ReactNode }[] = [
-  { key: "HOME", label: "Página inicial", icon: <House /> },
-  { key: "SEARCH", label: "Busca", icon: <Search /> },
-  { key: "CATEGORY", label: "Categorias", icon: <LayoutGrid /> },
-  { key: "AD", label: "Destaques pagos", icon: <Megaphone /> },
-  { key: "COUPONS", label: "Cupons", icon: <TicketPercent /> },
-  { key: "DIRECT", label: "Direto e favoritos", icon: <Link2 /> },
-];
-
-const contactsOf = (s: ChannelStats) => s.whatsapp + s.phone;
 const plural = (n: number, one: string, many: string) => `${number(n)} ${n === 1 ? one : many}`;
+const hrefFor = (key: string) => (key === "30" ? "/painel/desempenho" : `/painel/desempenho?periodo=${key}`);
 
-/** Visitas, contatos, cupons copiados e de onde vem o cliente */
+/** "Estou indo bem?": uma frase, os números que têm valor e, embaixo, só o que tiver dado */
 export default async function DesempenhoPage({ searchParams }: PageProps<"/painel/desempenho">) {
   const sp = await searchParams;
   const { store } = await requireMerchant();
-  const inApp = await isAndroidApp();
   const tz = storeZone(store.state);
   const period = resolvePeriod(sp.periodo);
-  const view = VIEWS.find((v) => v.key === sp.ver)?.key ?? "canal";
-  const [summary, series, refs] = await Promise.all([
-    getChannelSummary(store.id, period.days, tz),
-    view === "dia" ? getDailySeries(store.id, period.days, tz) : null,
-    view === "cupom" ? getRefBreakdown(store.id, period.days, tz) : null,
-  ]);
-  const { totals, previous, channels } = summary;
-  const contacts = contactsOf(totals);
-  const rankedChannels = [...CHANNELS].sort((a, b) => channels[b.key].views - channels[a.key].views);
-  const topChannel = rankedChannels[0];
-  const maxShare = totals.views ? channels[topChannel.key].views / totals.views : 0;
-  /** embaixo do número: a variação ou, se nada mudou, a frase que diz isso */
-  const versus = (key: "views" | "whatsapp" | "coupons" | "shares") => {
-    if (!previous) return {};
-    const change = delta(totals[key], previous[key]);
-    return change || !previous[key] ? { delta: change } : { caption: "igual ao anterior" };
-  };
-
-  const href = (patch: Record<string, string>) => {
-    const params = new URLSearchParams();
-    const merged = { ver: view, periodo: period.key, ...patch };
-    if (merged.ver !== "canal") params.set("ver", merged.ver);
-    if (merged.periodo !== "30") params.set("periodo", merged.periodo);
-    const q = params.toString();
-    return q ? `/painel/desempenho?${q}` : "/painel/desempenho";
-  };
-
-  const periodText = period.days ? `Nos últimos ${period.days} dias` : "Desde que sua loja entrou no Vitraa";
+  const [{ counts, totals, channels }, series, refs] = await Promise.all([getPerformance(store.id, period.days, tz), getDailySeries(store.id, period.days, tz), getRefBreakdown(store.id, period.days, tz)]);
+  const view = performanceView(counts, period.days, orderWords(store));
+  const coupons = refs.coupons.filter((c) => c.copies > 0);
+  const days = series.filter((d) => d.views + d.contacts > 0).length;
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <BigHeader
-        eyebrow="Acompanhar"
-        title="Desempenho"
-        description={
-          totals.views > 0 ? (
-                <>
-                  {periodText}, <b className="font-semibold text-ink">{plural(totals.views, "visita", "visitas")}</b> e{" "}
-                  <b className="font-semibold text-ink">{plural(contacts, "contato", "contatos")}</b>. Quem mais trouxe gente:{" "}
-                  <b className="font-semibold text-ink">{topChannel.label}</b>.
-                </>
-              ) : (
-                <>{periodText} ainda não registramos visitas. Complete sua loja e compartilhe o link.</>
-              )
-        }
-      >
-        <ButtonLink href="/painel/pedidos/relatorio" variant="outline" className="w-fit shrink-0">
-          <ReceiptText className="size-4" /> Relatório de pedidos
-        </ButtonLink>
-      </BigHeader>
-          <Segmented
-            fill
-            label="Período"
-            className="mt-2 lg:w-[340px]"
-            items={PERIODS.map((p) => ({ label: p.label, href: href({ periodo: p.key }), active: p.key === period.key }))}
-          />
-
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[28px] bg-line shadow-float sm:grid-cols-3" aria-label="Indicadores">
-          <Stat label="Visualizações" value={number(totals.views)} {...versus("views")} />
-          <Stat label="WhatsApp" value={number(totals.whatsapp)} {...versus("whatsapp")} />
-          <Stat label="Taxa de contato" value={percent(contactRate(contacts, totals.views))} caption={`${number(contacts)} em ${plural(totals.views, "visita", "visitas")}`} />
-          <Stat label="Cupons copiados" value={number(totals.coupons)} {...versus("coupons")} />
-          <Stat
-            label="Avaliação média"
-            value={store.ratingCount ? store.ratingAvg.toFixed(1).replace(".", ",") : "—"}
-            caption={store.ratingCount ? plural(store.ratingCount, "avaliação", "avaliações") : "Sem avaliações ainda"}
-          />
-          <Stat
-            label="Compartilhados"
-            value={number(totals.shares)}
-            caption={totals.shares ? undefined : "Links da loja enviados"}
-            {...versus("shares")}
-          />
-        </div>
-
+      <BigHeader eyebrow="Acompanhar" title="Desempenho">
         <Segmented
           fill
-          label="Visualização"
-          className="mt-2 sm:w-[360px] sm:justify-self-start"
-          items={VIEWS.map((v) => ({ label: v.label, href: href({ ver: v.key }), active: v.key === view }))}
+          label="Período"
+          className="sm:w-[340px] sm:shrink-0"
+          items={PERIODS.map((p) => ({ label: p.label, href: hrefFor(p.key), active: p.key === period.key }))}
         />
+      </BigHeader>
 
-        {view === "canal" && (
-          <section className={cn(SURFACE, "p-5 sm:p-6")} aria-label="Visitas por canal">
-            <SectionHead title="De onde vêm as visitas" caption="Cada canal do app que levou gente até a sua loja." />
-            <ol className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-5">
-              {rankedChannels.map((c, i) => {
-                const s = channels[c.key];
-                const share = totals.views ? s.views / totals.views : 0;
-                const sc = contactsOf(s);
-                const w = maxShare ? share / maxShare : 0;
-                return (
-                  <li key={c.key} className="flex items-start gap-3.5">
-                    <span className="grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] border-line-2 text-ink [&_svg]:size-[18px]">
-                      {c.icon}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline justify-between gap-3">
-                        <span className="flex min-w-0 items-center gap-2">
-                          <span className="truncate text-[15px] font-semibold text-ink">{c.label}</span>
-                          {i === 0 && s.views > 0 && <TagPill size="sm">Top</TagPill>}
-                        </span>
-                        <span className="shrink-0 text-[15px] font-semibold text-ink tabular-nums">{number(s.views)}</span>
-                      </div>
-                      <div className="mt-2 h-[6px] overflow-hidden rounded-full bg-sunken">
-                        <div
-                          className="grow-x h-full rounded-full bg-ink"
-                          style={{ width: `${Math.max(w * 100, w > 0 ? 3 : 0)}%`, opacity: i === 0 ? 1 : 0.55 }}
-                        />
-                      </div>
-                      <p className="mt-1.5 text-[12.5px] text-fg-2 tabular-nums">
-                        {percent(share)} das visitas · {plural(sc, "contato", "contatos")}
-                        <span className="hidden sm:inline">
-                          {" "}
-                          ({percent(contactRate(sc, s.views))}) · {plural(s.coupons, "cupom copiado", "cupons copiados")}
-                        </span>
-                      </p>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-          </section>
-        )}
+      {view.empty ? <Invite period={period.days ? `nos últimos ${period.days} dias` : "ainda"} /> : <Summary view={view} />}
 
-        {view === "dia" && series && (
-          <section className={cn(SURFACE, "p-5 sm:p-6")} aria-label="Visitas por dia">
-            <SectionHead title="Visitas e contatos por dia" caption="Passe o dedo ou o mouse sobre o gráfico para ver cada dia." />
-            <div className="mt-5">
-              <OverviewChart data={series} />
-            </div>
-            <details className="mt-5 overflow-hidden rounded-[18px] bg-sunken/60">
-              <summary className="cursor-pointer px-4 py-3.5 text-[14px] font-semibold text-ink">Ver em tabela</summary>
-              <Table className="max-h-80 overflow-y-auto bg-card">
-                <thead>
-                  <tr>
-                    <th>Dia</th>
-                    <th className="text-right">Visitas</th>
-                    <th className="text-right">Contatos</th>
-                    <th className="text-right">Cupons</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[...series].reverse().map((p) => (
-                    <tr key={p.day}>
-                      <td>{date(`${p.day}T12:00:00Z`, { weekday: "short", day: "2-digit", month: "short", timeZone: "UTC" })}</td>
-                      <td className="text-right tabular-nums">{p.views}</td>
-                      <td className="text-right tabular-nums">{p.contacts}</td>
-                      <td className="text-right tabular-nums">{p.coupons}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </Table>
-            </details>
-          </section>
-        )}
-
-        {view === "cupom" && refs && (
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
-            <section className={cn(SURFACE, "p-5 sm:p-6")} aria-label="Cupons">
-              <SectionHead title="Cupons" caption="Quantas vezes cada cupom foi copiado no período." more={{ href: "/painel/cupons", label: "Gerenciar" }} />
-              <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-4">
-                {refs.coupons.length === 0 ? (
-                  <EmptyState
-                    icon={<TicketPercent />}
-                    title="Nenhum cupom ainda"
-                    description="Cupons atraem quem está procurando promoção na aba Cupons do app."
-                    action={<ButtonLink href="/painel/cupons/novo" size="sm">Criar cupom</ButtonLink>}
-                  />
-                ) : (
-                  <>
-                    {refs.coupons.map((c) => {
-                      const max = Math.max(1, refs.coupons[0].copies);
-                      return (
-                        <div key={c.id}>
-                          <div className="flex items-center justify-between gap-3">
-                            <span className="flex min-w-0 items-center gap-2.5">
-                              <b className="shrink-0 rounded-full border-[1.5px] border-dashed border-ink px-2.5 py-0.5 text-[12px] font-bold tracking-wide text-ink">
-                                {c.code}
-                              </b>
-                              <span className="truncate text-[13.5px] text-fg-2">{c.title}</span>
-                            </span>
-                            <b className="text-[15px] font-semibold text-ink tabular-nums">{number(c.copies)}</b>
-                          </div>
-                          <Progress value={c.copies / max} color="var(--color-ink)" className="mt-2" />
-                        </div>
-                      );
-                    })}
-                    {refs.untaggedCopies > 0 && (
-                      <p className="text-[12.5px] text-fg-3">
-                        + {plural(refs.untaggedCopies, "cópia feita", "cópias feitas")} pela lista geral de cupons (sem cupom identificado).
-                      </p>
-                    )}
-                  </>
-                )}
-              </div>
-            </section>
-            {/* no app, sem destaques no período a seção não aparece (nada de convite para anunciar) */}
-            {!(inApp && refs.promotions.length === 0) && <section className={cn(SURFACE, "p-5 sm:p-6")} aria-label="Destaques pagos">
-              <SectionHead title="Destaques pagos" caption="Quantas pessoas viram e clicaram nos seus anúncios." more={{ href: "/painel/destaques", label: "Ver todos" }} />
-              <div className="mt-4">
-                {refs.promotions.length === 0 ? (
-                  <EmptyState
-                    icon={<Megaphone />}
-                    title="Nenhum destaque no período"
-                    description={inApp ? "Quando houver destaques no período, os números aparecem aqui." : "Coloque sua loja no topo da página inicial a partir de poucos reais por dia."}
-                    action={inApp ? undefined : <ButtonLink href="/painel/destaques/novo" size="sm">Destacar minha loja</ButtonLink>}
-                  />
-                ) : (
-                  <ul className="divide-y divide-line">
-                    {refs.promotions.map((p) => (
-                      <li key={p.id} className="flex items-center gap-3 py-3.5">
-                        <span className="size-10 shrink-0 rounded-full ring-1 ring-line-2" style={{ background: p.bgColor }} />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-[14.5px] font-semibold text-ink">{p.title}</p>
-                          <p className="truncate text-[12.5px] text-fg-2">
-                            {AD_TYPE_LABEL[p.adProduct.type as AdType] ?? p.adProduct.name} · {date(p.startsAt, { day: "2-digit", month: "short" })} –{" "}
-                            {date(lastDay(p.endsAt), { day: "2-digit", month: "short" })}
-                          </p>
-                        </div>
-                        <div className="shrink-0 text-right">
-                          <b className="block text-[15px] font-semibold text-ink tabular-nums">{plural(p.clicks, "clique", "cliques")}</b>
-                          <span className="text-[12px] text-fg-3 tabular-nums" title={plural(p.impressions, "vista", "vistas")}>
-                            <span className="hidden sm:inline">{plural(p.impressions, "vista", "vistas")} · </span>CTR{" "}
-                            {percent(p.impressions ? p.clicks / p.impressions : 0)}
-                          </span>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </section>}
+      {days >= CHART_DAYS && (
+        <section className={cn(SURFACE, "p-5 sm:p-6")} aria-label="Visitas por dia">
+          <SectionHead title="Dia a dia" />
+          <div className="mt-4">
+            <OverviewChart data={series} />
           </div>
+          <details className="mt-2">
+            <summary className="-mb-2 w-fit cursor-pointer py-3 text-[13.5px] font-medium text-fg-2">Ver em tabela</summary>
+            <Table className="mt-2 max-h-80 overflow-y-auto bg-card">
+              <thead>
+                <tr>
+                  <th>Dia</th>
+                  <th className="text-right">Visitas</th>
+                  <th className="text-right">Contatos</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...series].reverse().map((p) => (
+                  <tr key={p.day}>
+                    <td>{date(`${p.day}T12:00:00Z`, { weekday: "short", day: "2-digit", month: "short", timeZone: "UTC" })}</td>
+                    <td className="text-right tabular-nums">{p.views}</td>
+                    <td className="text-right tabular-nums">{p.contacts}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </details>
+        </section>
+      )}
+
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-2">
+        {totals.views > 0 && <Channels channels={channels} />}
+        {coupons.length + refs.untaggedCopies > 0 && (
+          <section className={cn(SURFACE, "p-5 sm:p-6")} aria-label="Cupons copiados">
+            <SectionHead title="Cupons copiados" more={{ href: "/painel/cupons", label: "Ver" }} />
+            <ul className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3.5">
+              {coupons.map((c) => (
+                <li key={c.id} className="flex items-center justify-between gap-3 text-[14.5px]">
+                  <span className="flex min-w-0 items-baseline gap-2">
+                    <b className="shrink-0 font-semibold text-ink">{c.code}</b>
+                    <span className="truncate text-[13px] text-fg-2">{c.title}</span>
+                  </span>
+                  <b className="font-semibold text-ink tabular-nums">{number(c.copies)}</b>
+                </li>
+              ))}
+              {refs.untaggedCopies > 0 && <li className="text-[13px] text-fg-2">+ {plural(refs.untaggedCopies, "cópia feita", "cópias feitas")} pela lista geral de cupons</li>}
+            </ul>
+          </section>
         )}
+        {refs.promotions.length > 0 && (
+          <section className={cn(SURFACE, "p-5 sm:p-6")} aria-label="Destaques pagos">
+            <SectionHead title="Destaques pagos" more={{ href: "/painel/destaques", label: "Ver" }} />
+            <ul className="mt-2 divide-y divide-line">
+              {refs.promotions.map((p) => (
+                <li key={p.id} className="flex items-center gap-3 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[14.5px] font-semibold text-ink">{p.title}</p>
+                    <p className="truncate text-[13px] text-fg-2">
+                      {AD_TYPE_LABEL[p.adProduct.type as AdType] ?? p.adProduct.name} · {date(p.startsAt, { day: "2-digit", month: "short" })} – {date(lastDay(p.endsAt), { day: "2-digit", month: "short" })}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right tabular-nums">
+                    <b className="block text-[14.5px] font-semibold text-ink">{plural(p.clicks, "clique", "cliques")}</b>
+                    <span className="text-[13px] text-fg-2">{plural(p.impressions, "vista", "vistas")}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <Also
+          rows={[
+            store.ratingCount > 0 && { icon: <Star />, label: "Avaliação média", value: `${store.ratingAvg.toFixed(1).replace(".", ",")} de ${plural(store.ratingCount, "avaliação", "avaliações")}`, href: "/painel/avaliacoes" },
+            totals.shares > 0 && { icon: <Share2 />, label: "Mandaram sua loja a alguém", value: number(totals.shares) },
+            totals.map > 0 && { icon: <MapPin />, label: "Abriram o mapa", value: number(totals.map) },
+            totals.instagram > 0 && { icon: <InstagramIcon />, label: "Foram ao seu Instagram", value: number(totals.instagram) },
+            counts.orders.now > 0 && { icon: <ReceiptText />, label: `Relatório de ${orderWords(store).many}`, href: `/painel/pedidos/relatorio${period.key === "30" ? "" : `?periodo=${period.key}`}` },
+          ]}
+        />
+      </div>
     </div>
+  );
+}
+
+/** Nada no período: um convite só, sem parede de zeros */
+function Invite({ period }: { period: string }) {
+  return (
+    <section className={cn(SURFACE, "grid justify-items-center gap-1.5 px-6 py-10 text-center")}>
+      <span className="grid size-12 place-items-center rounded-full bg-sunken text-ink" aria-hidden>
+        <QrCode className="size-6" />
+      </span>
+      <h2 className="mt-2 text-[20px] font-semibold tracking-[-0.02em] text-ink">{period === "ainda" ? "Ainda sem visitas" : `Sem visitas ${period}`}</h2>
+      <p className="max-w-[30ch] text-balance text-[14.5px] leading-snug text-fg-2">Mande o link para quem já te conhece. É assim que começa.</p>
+      <ButtonLink href="/painel/divulgar" variant="ink" className="mt-3">
+        Divulgar
+      </ButtonLink>
+    </section>
+  );
+}
+
+function Summary({ view }: { view: Performance }) {
+  const { verdict, cells, rate } = view;
+  return (
+    <section className={cn(SURFACE, "grid gap-5 p-5 sm:p-6")} aria-label="Resumo do período">
+      {verdict && (
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-[22px] font-bold leading-tight tracking-[-0.02em] text-ink">{verdict.lead}</h2>
+            <p className="mt-1 text-[14.5px] leading-snug text-fg-2">{verdict.rest}</p>
+          </div>
+          {verdict.trend === "down" && (
+            <ButtonLink href="/painel/divulgar" variant="ink" size="sm" className="hit relative shrink-0">
+              Divulgar
+            </ButtonLink>
+          )}
+        </div>
+      )}
+      <dl className="grid auto-cols-fr grid-flow-col gap-3">
+        {cells.map((c) => (
+          <Figure key={c.key} cell={c} />
+        ))}
+      </dl>
+      {rate && <p className="border-t border-line pt-4 text-[14px] text-fg-2">{rate}</p>}
+    </section>
+  );
+}
+
+function Figure({ cell: { label, value, diff } }: { cell: Cell }) {
+  return (
+    <div className="@container flex min-w-0 flex-col-reverse justify-end gap-1">
+      <dt className="truncate text-[13px] text-fg-2">{label}</dt>
+      <dd className="flex flex-wrap items-baseline gap-x-1.5">
+        <span className="text-[min(30px,26cqi)] font-bold leading-none tracking-[-0.03em] text-ink tabular-nums">{number(value)}</span>
+        {diff && (
+          <span className={cn("text-[13px] font-semibold leading-none tabular-nums", diff.up ? "text-mint-deep" : "text-coral")}>
+            <span aria-hidden>{diff.text}</span>
+            <span className="sr-only">{diff.say}</span>
+          </span>
+        )}
+      </dd>
+    </div>
+  );
+}
+
+function Channels({ channels }: { channels: Record<ChannelKey, ChannelStats> }) {
+  const rows = (Object.keys(CHANNELS) as ChannelKey[]).map((key) => ({ key, views: channels[key].views })).filter((c) => c.views > 0).sort((a, b) => b.views - a.views);
+  return (
+    <section className={cn(SURFACE, "p-5 sm:p-6")} aria-label="De onde vieram as visitas">
+      <SectionHead title="De onde vieram" />
+      <ol className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3.5">
+        {rows.map((c, i) => (
+          <li key={c.key}>
+            <p className="flex items-baseline justify-between gap-3 text-[14.5px]">
+              <span className="truncate text-ink">{CHANNELS[c.key]}</span>
+              <b className="font-semibold text-ink tabular-nums">{number(c.views)}</b>
+            </p>
+            <div className="mt-1.5 h-[6px] overflow-hidden rounded-full bg-sunken" aria-hidden>
+              <div className="grow-x h-full rounded-full bg-ink" style={{ width: `${Math.max(3, (c.views / rows[0].views) * 100)}%`, opacity: i === 0 ? 1 : 0.55 }} />
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+type Row = { icon: ReactNode; label: string; value?: string; href?: string };
+function Also({ rows }: { rows: (Row | false)[] }) {
+  const list = rows.filter((r): r is Row => Boolean(r));
+  if (!list.length) return null;
+  const line = "flex min-h-[50px] items-center gap-3 px-5 text-[14.5px] text-ink [&>svg]:size-[18px] [&>svg]:shrink-0 [&>svg]:text-fg-2";
+  const inside = (r: Row) => (
+    <>
+      {r.icon}
+      <span className="min-w-0 flex-1 truncate">{r.label}</span>
+      {r.value && <b className="shrink-0 font-semibold tabular-nums">{r.value}</b>}
+      {r.href && <ChevronRight aria-hidden />}
+    </>
+  );
+  return (
+    <ul className={cn(SURFACE, "divide-y divide-line overflow-hidden")} aria-label="Também neste período">
+      {list.map((r) => (
+        <li key={r.label}>{r.href ? <Link href={r.href} className={cn(line, "transition-colors hover:bg-hover")}>{inside(r)}</Link> : <p className={line}>{inside(r)}</p>}</li>
+      ))}
+    </ul>
   );
 }

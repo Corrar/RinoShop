@@ -141,16 +141,18 @@ export async function sendBackInStockAlerts({
 
 /**
  * Depois da resposta: avisa quem esperava estes produtos, se algum voltou à venda. Fora de um
- * pedido do Next (teste, script) roda na hora. Nunca derruba quem chamou.
+ * pedido do Next (teste, script) roda na hora. `waitMs`: espera antes de olhar o que está à venda. Nunca derruba quem chamou.
  */
-export function alertBackInStockLater(productIds: string[]) {
+export function alertBackInStockLater(productIds: string[], waitMs = 0) {
   const ids = [...new Set(productIds)].filter(Boolean);
   if (!ids.length) return;
-  const task = () =>
-    sendBackInStockAlerts({ productIds: ids, budgetMs: 20_000 }).then(
+  const task = async () => {
+    if (waitMs) await new Promise((r) => setTimeout(r, waitMs));
+    await sendBackInStockAlerts({ productIds: ids, budgetMs: 20_000 }).then(
       () => {},
       (e) => console.error("[volta] aviso", e),
     );
+  };
   try {
     after(task);
   } catch {

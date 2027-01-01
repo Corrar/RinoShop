@@ -684,7 +684,7 @@ describe("depois do pedido", () => {
     me = { store: (await db.store.findUniqueOrThrow({ where: { id: shop }, include: { category: true } })) as unknown as Record<string, unknown> };
     const { default: ReportPage } = await import("@/app/painel/pedidos/relatorio/page");
     const html = renderToStaticMarkup(await ReportPage({ params: Promise.resolve({}), searchParams: Promise.resolve({ periodo: "tudo" }) }));
-    expect(html).toContain("dos pedidos usaram promoção");
+    expect(html).toContain("usaram promoção");
     expect(html).toContain("Leve dois");
   });
 });

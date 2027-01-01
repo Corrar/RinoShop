@@ -4,12 +4,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, refresh: () => {} }), usePathname: () => "/painel/produtos/novo", useSearchParams: () => new URLSearchParams() }));
+import { AppShell } from "@/components/shell/app-shell";
 import { ChargeQuestion } from "@/components/painel/charge/question";
 import { GuideInvite, GuideLink } from "@/components/painel/guide-invite";
 import { ProductForm, type ProductFormData } from "@/components/painel/product-form";
 import { helpFaq } from "@/lib/help";
-import { painelCreateActions } from "@/lib/painel-app-mode";
-import { KITS } from "@/lib/trade-kits";
 
 const HREF = 'href="/painel/assistente"';
 const none = () => {};
@@ -25,11 +24,10 @@ describe("convite do Assistente", () => {
     expect(line).toContain("min-h-11");
     expect(card + line).not.toMatch(/[—–]/);
   });
-  it("no botão Criar vem logo depois de Novo produto, no site e no app", () => {
-    for (const inApp of [true, false]) {
-      const hrefs = painelCreateActions(inApp, KITS.garage).map((a) => a.href);
-      expect(hrefs.indexOf("/painel/assistente")).toBe(hrefs.indexOf("/painel/produtos/novo") + 1);
-    }
+  it("na folha Criar é a linha discreta do fim, e não mais uma ação", () => {
+    const html = renderToStaticMarkup(createElement(AppShell, { groups: [], tabs: [{ href: "/painel", label: "Início", icon: null }], create: { label: "Criar", title: "O que você quer fazer?", items: [{ href: "/painel/produtos/novo", label: "Novo produto", icon: null }], help: { href: "/painel/assistente", label: "Não sabe como? Conte ao Assistente", icon: null } } } as never));
+    expect(html.indexOf(HREF)).toBeGreaterThan(html.indexOf('href="/painel/produtos/novo"'));
+    expect(html).toContain("Não sabe como? Conte ao Assistente");
   });
 });
 

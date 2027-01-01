@@ -4,9 +4,8 @@ import { redirect } from "next/navigation";
 import { CalendarClock, CalendarSync, ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { AgendaView } from "@/components/painel/agenda/agenda-view";
+import { PeriodBoard } from "@/components/painel/agenda/period-board";
 import type { People } from "@/components/painel/agenda/visit-sheet";
-import { BigHeader, SURFACE } from "@/components/painel/surface";
-import { ButtonLink } from "@/components/ui/button";
 import { agendaRange, type AgendaItem } from "@/lib/agenda-blocks";
 import { storeTone } from "@/lib/agenda-colors";
 import { longBlocks } from "@/lib/agenda-home";
@@ -18,12 +17,12 @@ import { listClients } from "@/lib/clients/server";
 import { parseBooking, timeBookingOn } from "@/lib/booking";
 import { addDays } from "@/lib/calendar-grid";
 import { storeCourses } from "@/lib/courses-server";
+import { periodDays } from "@/lib/period-days";
 import { slotDay } from "@/lib/preferred-slot";
 import { returnsDue } from "@/lib/return-reminder";
 import { sectionHref } from "@/lib/store-sections";
 import { storeZone } from "@/lib/store-zone";
 import { kitOf } from "@/lib/trade-kits";
-import { cn } from "@/lib/utils";
 import { clientMatches } from "@/lib/visits";
 
 export const metadata: Metadata = { title: "Agenda" };
@@ -35,14 +34,24 @@ export default async function AgendaPage({ searchParams }: PageProps<"/painel/ag
   const files = clientsReady() ? kitOf({ ...store, categorySlug: store.category.slug, timed: true }).people : null;
   if (files && !store.clientsTermsAt && sp.novo === "1") redirect("/painel/pacientes/comecar");
   const timed = timeBookingOn(booking, store.openingHours);
-  // quem tem fichas marca as próprias consultas, mesmo que o cliente ainda não possa marcar sozinho
-  if (!timed && !(files && store.clientsTermsAt)) return <Off noHours={booking.mode === "TIME"} />;
   const noHours = !timeBookingOn({ ...booking, mode: "TIME" }, store.openingHours);
-
   const now = new Date();
   const tz = storeZone(store.state);
   const today = slotDay(now, 0, tz);
   const { view, day } = readAgendaView(sp, today);
+  const invite = !timed && (
+    <LinkRow href={sectionHref(noHours ? "horarios" : "servico")} icon={<CalendarClock />}>
+      {noHours ? "Cadastrar seus horários" : "Ligar o horário marcado"}
+    </LinkRow>
+  );
+  // por período. Quem tem fichas usa a agenda por hora, mesmo que o cliente ainda não possa marcar sozinho
+  if (!timed && !(files && store.clientsTermsAt))
+    return (
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-5">
+        <PeriodBoard {...await periodDays(store, now)} start={day} tone={storeTone(store.brandColor)} />
+        {invite}
+      </div>
+    );
   const { from, days } = viewRange(view, day);
   const [found, returns, longer, courses] = await Promise.all([agendaRange(store.id, from, days, now), returnsDue(store.id, now), longBlocks(store.id, today, addDays(today, 13)), storeCourses(store.id)]);
   // sem horário cadastrado, todo dia pareceria fechado
@@ -52,11 +61,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/painel/ag
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-5">
-      {!timed && (
-        <LinkRow href={sectionHref(noHours ? "horarios" : "servico")} icon={<CalendarClock />}>
-          <b className="font-semibold text-ink">{noHours ? "Cadastre seus horários" : "Ligue o horário marcado"}</b> para o cliente marcar sozinho
-        </LinkRow>
-      )}
+      {invite}
       <AgendaView
         view={view}
         day={day}
@@ -99,25 +104,4 @@ const LinkRow = ({ href, icon, children }: { href: string; icon: ReactNode; chil
 async function peopleOf(storeId: string, one: string, items: AgendaItem[]): Promise<People> {
   const [clients, matches, plans] = await Promise.all([listClients(storeId), clientMatches(storeId, items), plansOpen(storeId)]);
   return { one, clients: clients.map((c) => ({ id: c.id, name: c.name, seen: c.lastSeenOn !== null, ...(plans.has(c.id) && { plan: plans.get(c.id) }) })), matches };
-}
-
-/** Sem horário marcado não há agenda: diz o que muda e leva ao lugar de ligar */
-function Off({ noHours }: { noHours: boolean }) {
-  return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 sm:gap-6">
-      <BigHeader eyebrow="Atendimentos" title="Agenda" />
-      <section className={cn(SURFACE, "grid justify-items-center gap-1 px-6 py-12 text-center")}>
-        <span className="mb-3 grid size-16 place-items-center rounded-full bg-sunken text-ink [&_svg]:size-7">
-          <CalendarClock strokeWidth={1.8} aria-hidden />
-        </span>
-        <h2 className="text-[21px] font-bold leading-tight tracking-[-0.025em] text-ink">Sua agenda anda sozinha</h2>
-        <p className="max-w-[340px] text-[14.5px] leading-snug text-fg-2">
-          {noHours ? "Cadastre o horário de funcionamento: é dele que saem os horários livres." : "Com o horário marcado, cada cliente escolhe uma hora livre e você vê tudo aqui."}
-        </p>
-        <ButtonLink href={sectionHref(noHours ? "horarios" : "servico")} variant="ink" size="lg" className="mt-5">
-          {noHours ? "Cadastrar horários" : "Ligar horário marcado"}
-        </ButtonLink>
-      </section>
-    </div>
-  );
 }
