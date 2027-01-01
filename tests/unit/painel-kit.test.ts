@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace: () => {} }), usePathname: () => "/painel" }));
 import { AppShell } from "@/components/shell/app-shell";
-import { painelCreateActions } from "@/lib/painel-app-mode";
 import { hiddenAreas, isShown, panelKit, type PanelStore } from "@/lib/painel-kit";
 import { activationMessage, checklistItems, itemsMessage } from "@/lib/store-readiness";
 import { KITS } from "@/lib/trade-kits";
@@ -15,7 +14,6 @@ import { nextStep, weeklyDigestPush } from "@/lib/weekly-digest";
 
 const store = (slug: string, over: Partial<PanelStore> = {}): PanelStore => ({ category: { slug }, booking: {}, name: "Loja Exemplo", ...over });
 const nutri = store("servicos", { name: "Nutricionista Lia" });
-const hrefs = (list: { href: string }[]) => list.map((a) => a.href);
 
 describe("panelKit", () => {
   it("cada loja recebe o kit dela, e o nome da área é o mesmo do título da página", () => {
@@ -64,21 +62,6 @@ describe("propaganda guardada", () => {
   });
   it("nas outras lojas nada some", () => {
     for (const k of Object.values(KITS).filter((x) => x.id !== "nutri")) expect(hiddenAreas(k, off), k.id).toEqual([]);
-  });
-});
-
-describe("Criar", () => {
-  const hidden = hiddenAreas(KITS.nutri, {});
-  it("nutricionista: consulta, paciente, serviço, Assistente e Divulgar", () => {
-    const list = painelCreateActions(false, KITS.nutri, hidden);
-    expect(hrefs(list)).toEqual(["/painel/agenda?novo=1", "/painel/pacientes/novo", "/painel/produtos/novo", "/painel/assistente", "/painel/divulgar"]);
-    expect(list.map((a) => a.label).slice(0, 3)).toEqual(["Marcar consulta", "Novo paciente", "Novo serviço"]);
-    expect(hrefs(painelCreateActions(false, panelKit(nutri, false), hidden))).toEqual(["/painel/produtos/novo", "/painel/assistente", "/painel/divulgar"]);
-    // cupom no ar: dá para criar outro
-    expect(hrefs(painelCreateActions(false, KITS.nutri, hiddenAreas(KITS.nutri, { coupons: true })))).toContain("/painel/cupons/novo");
-  });
-  it("quem presta serviço cria serviço", () => {
-    expect(painelCreateActions(false, KITS.booking)[0]).toMatchObject({ href: "/painel/produtos/novo", label: "Novo serviço" });
   });
 });
 

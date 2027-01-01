@@ -7,7 +7,7 @@ import { requireMerchant } from "@/lib/auth";
 import { getLessonRules } from "@/lib/lesson-rules-server";
 import { countNewOrders } from "@/lib/orders";
 import { enrollmentBoard } from "@/lib/queries/enrollment-board";
-import { countNewQuotes } from "@/lib/quotes";
+import { quotesTab } from "@/lib/queries/order-area";
 import { siteUrl } from "@/lib/site";
 import { storeZone } from "@/lib/store-zone";
 
@@ -18,9 +18,9 @@ export default async function PainelMatriculasPage({ searchParams }: PageProps<"
   // o aviso de matrícula nova abre direto nela (?matricula=<id>)
   const { matricula } = await searchParams;
   const tz = storeZone(store.state);
-  const [board, newCount, newQuotes, rules] = await Promise.all([enrollmentBoard(store.id, tz), countNewOrders(store.id), countNewQuotes(store.id), getLessonRules(store.id)]);
+  const [board, newCount, newQuotes, rules] = await Promise.all([enrollmentBoard(store.id, tz), countNewOrders(store.id), quotesTab(store), getLessonRules(store.id)]);
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-7">
       {/* quem abriu este endereço vê a aba, mesmo sem curso ainda */}
       <OrdersHeader active="matriculas" newCount={newCount} newQuotes={newQuotes} enrollments={board.enrollments.filter((e) => deskTab(e) === "novas").length} />
       <EnrollmentsBoard

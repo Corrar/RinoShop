@@ -70,7 +70,7 @@ afterAll(async () => {
 });
 
 describe("agenda por período", () => {
-  it("Manhã, Tarde, Noite e A combinar; quem passou da hora fica até concluir, e quem espera tem Responder", async () => {
+  it("Manhã, Tarde, Noite e A combinar; quem passou da hora fica até concluir, e quem espera tem Aceitar", async () => {
     const id = await make("Barbearia do Téo", "beleza");
     await order(id, "Noemi", `${FRI}|EVENING`);
     await order(id, "Tadeu", `${FRI}|AFTERNOON`, { status: "NEW" });
@@ -86,19 +86,20 @@ describe("agenda por período", () => {
     await order(await make("Barbearia do Ivo", "beleza"), "Outra Loja", `${FRI}|MORNING`);
     const r = await open(id);
     expect(r.group).toBe("period");
-    inOrder(r.text, ["Hoje", "Ver todos", "Manhã", "Mauro", "Corte da casa", "Tarde", "Hilda", "às 17:00", "Tadeu", "Responder", "Noite", "Noemi", "A combinar"]);
+    inOrder(r.text, ["Hoje", "Ver agenda", "Manhã", "Mauro", "Corte da casa", "Tarde", "Hilda", "às 17:00", "Tadeu", "Aceitar", "Noite", "Noemi", "Ver mais 2", "A combinar"]);
     for (const no of ["Concluída", "Cancelado", "Sem Resposta", "Parado", "Amanda", "Outra Loja"]) expect(r.text, no).not.toContain(no);
-    expect(r.data).toMatchObject({ more: 0, empty: null });
+    expect(r.data).toMatchObject({ more: 2, empty: null });
     expect(r.cells).toMatchObject({ clients: { value: 6 }, dueTomorrow: { value: 1 } });
     expect(r).toMatchObject({ pending: true, advice: false });
     expect(r.answers).toHaveLength(1);
   });
-  it("seis linhas no máximo, e quantos sobraram", async () => {
+  it("quatro pessoas à vista, e o resto abre ali mesmo", async () => {
     const id = await make("Barbearia do Téo", "beleza");
     for (let i = 0; i < 8; i++) await order(id, `Pessoa ${i}`, `${FRI}|${i < 5 ? "MORNING" : "AFTERNOON"}`);
     const r = await open(id);
-    expect(r.data!.today.map((p) => p.people.length)).toEqual([5, 1]);
-    expect(r.text).toContain("Mais 2 hoje");
+    expect(r.data!.today.map((p) => p.people.length)).toEqual([4]);
+    expect(r.data!.rest!.map((p) => [p.title, p.people.length])).toEqual([["Manhã", 1], ["Tarde", 3]]);
+    expect(r.text).toContain("Ver mais 4");
   });
   it("hoje vazio: o próximo dia; sem ninguém, um passo na palavra da profissão", async () => {
     const id = await make("Studio Olhar Sobrancelhas", "beleza");

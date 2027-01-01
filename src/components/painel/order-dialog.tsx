@@ -5,15 +5,15 @@ import { splitChoiceNote } from "@/lib/choice-ask";
 import { CONSULT } from "@/lib/monthly";
 import { answerLabel } from "@/lib/service-questions";
 import { googleCalendarLink } from "@/lib/calendar-feed";
-import { MINUTES_PER_DAY, leadBadge } from "@/lib/made-to-order";
+import { leadBadge } from "@/lib/made-to-order";
 import Link from "next/link";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { BellRing, Bike, CalendarCheck, CalendarPlus, Check, ChefHat, Clock, MapPin, Pencil, Phone, ReceiptText, Store as StoreIcon, Trash2, Undo2, UserRound, X } from "lucide-react";
+import { BellRing, Bike, CalendarPlus, Check, Clock, MapPin, Pencil, Phone, ReceiptText, Store as StoreIcon, Trash2, Undo2, UserRound, X } from "lucide-react";
 import { changeText } from "@/lib/change-for";
 import { TroubleNote } from "./courier/trouble-note";
 import { PickupDesk } from "@/components/painel/courier/pickup-desk";
-import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
+import { orderNextLabel, orderNumber } from "@/lib/constants";
 import { cancelReasons } from "@/lib/order-details";
 import { failText, type FailAnswer, type FailReason } from "@/lib/delivery-fail-text";
 import type { BoardOrder } from "@/lib/orders";
@@ -30,7 +30,8 @@ import { WhatsAppIcon } from "@/components/site/icons";
 import { OrderTrack } from "@/components/site/order-track";
 import { useBackToClose } from "@/components/ui/use-back-to-close";
 import { useModal } from "@/components/ui/use-modal";
-import { SITE } from "./order-board-text";
+import { SITE, contactText } from "./order-board-text";
+import { boardWords, leadEta, nextStep, stageTitle, type BoardWords } from "./order-words";
 import { ReachSign, TellButton, readyHref, inviteHref } from "./order-tell";
 import { PAY, ago, hhmm, payChangedText, pixBadge, itemTimeText } from "./order-format";
 import { DELETE_ORDER_TEXT } from "@/lib/order-delete";
@@ -150,8 +151,17 @@ export function OrderDialog({
   picking = false,
   stopping = false,
   onFail,
+  words,
+  paper = true,
+  onFinish,
 }: {
   storeCity: string;
+  /** as palavras da loja; sem elas, as comuns */
+  words?: BoardWords;
+  /** a loja usa impressora */
+  paper?: boolean;
+  /** conclui direto do aceito; `ask`: antes da hora combinada, pergunta */
+  onFinish?: (o: BoardOrder, ask: boolean) => Promise<boolean>;
   /** loja de serviço: atendimento no endereço ou no local */
   service?: boolean;
   /** "consulta", "corte": cada vez do serviço por mês */
@@ -208,7 +218,7 @@ export function OrderDialog({
   const [custom, setCustom] = useState("");
   const open = o.status === "NEW" || o.status === "ACCEPTED" || o.status === "READY";
   const off = orderDiscounts(o);
-  const timed = service && Boolean(o.preferredSlot);
+  const w = words ?? boardWords({ service });
   const help = askedHelp(o);
   const waiting = waitingFor(o);
   const changed = payChangedText(o, now);
@@ -216,7 +226,13 @@ export function OrderDialog({
   const canPick = Boolean(onCourier && open && (couriers.length > 0 || o.courier || callCourier));
   const confirmed = o.status === "COMPLETED" && o.handoff ? confirmedText(o.handoff) : null;
   const returning = o.status === "READY" && o.fail?.state === "RETURN";
-  const next = help ? "Confirmar entrega" : orderNextLabel(o.status, o.mode, service, timed);
+  const step = nextStep(o, w, now, true);
+  const next = help ? "Confirmar entrega" : step?.label;
+  const direct = o.status === "ACCEPTED" && step?.to === "COMPLETED" && onFinish;
+  /** concluir é o passo principal; avisar que é a vez (ou que saiu) fica ao lado da conversa */
+  const call = direct ? (o.mode === "DELIVERY" ? "Estou a caminho" : "Avisar que é a vez") : null;
+  /** loja sem entregador no pedido: quem já levou não precisa passar por "pronto" */
+  const skip = !service && o.status === "ACCEPTED" && !o.courierId && !o.fail && !needsWeighing(o.items) && onFinish;
   // cancelado não vai mais ser pesado
   const openValue = o.status === "CANCELLED" && needsWeighing(o.items) ? null : openValueText(o.items);
 
@@ -239,16 +255,21 @@ export function OrderDialog({
     setDeleting(false);
   });
 
-  const wa = whatsappLink(
-    o.customerPhone,
-    `Olá, ${o.customerName.split(" ")[0]}! Aqui é da loja, sobre o seu pedido ${orderNumber(o.number)} feito pelo Vitraa.`,
-  );
+  const wa = whatsappLink(o.customerPhone, contactText(o, storeName, w.one));
   const tell = readyHref(o, storeName, service);
   const invite = inviteHref(o, storeName, service);
   async function answer(a: FailAnswer) {
     setBusy(true);
     try {
       await onFail?.(o, a);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function hold(work: () => Promise<unknown> | undefined) {
+    setBusy(true);
+    try {
+      await work();
     } finally {
       setBusy(false);
     }
@@ -273,7 +294,7 @@ export function OrderDialog({
             <p className="text-[13.5px] font-medium text-fg-3">
               Pedido {orderNumber(o.number)} · {hhmm(o.createdAt, o.tz)} ({ago(o.createdAt, now, o.tz)})
             </p>
-            <h2 className="mt-1 text-[26px] font-bold leading-tight tracking-[-0.03em] text-ink">{orderStatusLabel(o.status, o.mode, service, Boolean(o.leadTimeDays), isScheduled(o))}</h2>
+            <h2 className="mt-1 text-[26px] font-bold leading-tight tracking-[-0.03em] text-ink">{stageTitle(o, w)}</h2>
             {o.status === "CANCELLED" && o.cancelReason && (
               <p className="mt-0.5 text-[13.5px] font-medium text-coral">
                 {o.cancelledBy === "CUSTOMER" ? "Cancelado pelo cliente" : `Motivo: ${o.cancelReason}`}
@@ -333,19 +354,20 @@ export function OrderDialog({
               <a href={`tel:${o.customerPhone}`} className="inline-flex h-11 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-4 text-[13.5px] font-semibold text-ink transition-colors hover:bg-sunken/60">
                 <Phone className="size-4" /> Ligar
               </a>
+              {call && (
+                <button type="button" disabled={busy || saving} onClick={() => void hold(() => onAdvance(o))} className="inline-flex h-11 items-center gap-1.5 rounded-full border-[1.5px] border-line-2 px-4 text-[13.5px] font-semibold text-ink transition-colors hover:border-ink disabled:opacity-60">
+                  <BellRing className="size-4" /> {call}
+                </button>
+              )}
             </div>
           </Box>
 
           {orderSlotText(o) && (
             <Box title={isScheduled(o) ? "Pedido agendado para" : isTimedSlot(o.preferredSlot) ? "Horário marcado" : "Quando o cliente prefere"} icon={<Clock className="size-4" />}>
               <p className="text-[14.5px] font-medium text-ink first-letter:uppercase">{orderSlotText(o)}</p>
-              <p className="text-[13px] text-fg-2">
-                {isScheduled(o)
-                  ? "O cliente pediu com a loja fechada e escolheu este horário. Aceite para ele saber que está combinado."
-                  : isTimedSlot(o.preferredSlot)
-                  ? "O cliente escolheu um horário livre da sua agenda. Ele fica reservado até o pedido ser cancelado."
-                  : "É uma preferência. Confirme o dia e o horário com o cliente."}
-              </p>
+              {o.status === "NEW" && (
+                <p className="text-[13px] text-fg-2">{isScheduled(o) ? "O cliente pediu com a loja fechada. Aceite para confirmar este horário." : isTimedSlot(o.preferredSlot) ? "O horário fica reservado até você responder." : "É uma preferência. Ao aceitar, combine a hora com o cliente."}</p>
+              )}
               {calendarHref && (
                 <a
                   href={calendarHref}
@@ -359,7 +381,7 @@ export function OrderDialog({
             </Box>
           )}
 
-          <Box
+          {o.mode && <Box
             title={
               o.mode === "DELIVERY"
                 ? service
@@ -443,7 +465,7 @@ export function OrderDialog({
             ) : (
               <p className="text-[14px] text-fg-2">{o.mode === "PICKUP" ? (service ? "O cliente vem até você." : "O cliente vem buscar na loja.") : "Combine com o cliente."}</p>
             )}
-          </Box>
+          </Box>}
 
           <Box title="Itens" icon={<ReceiptText className="size-4" />}>
             <ul className="grid gap-2">
@@ -605,6 +627,11 @@ export function OrderDialog({
             </div>
           )}
 
+          {skip && !cancelling && !deleting && (
+            <button type="button" disabled={busy || saving} onClick={() => void hold(() => skip(o, true))} className="mx-auto mt-4 flex min-h-11 items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold text-fg-2 transition-colors hover:bg-hover hover:text-ink disabled:opacity-60">
+              <Check className="size-4" aria-hidden /> O cliente já levou: concluir
+            </button>
+          )}
           {onDelete && !cancelling && !deleting && (
             <button
               type="button"
@@ -645,7 +672,7 @@ export function OrderDialog({
         </div>
 
         <footer className="flex flex-wrap items-center gap-2 border-t border-line bg-card px-5 py-3.5 sm:px-6">
-          <PrintOrderButton o={o} slug={slug} storeName={storeName} service={service} logoUrl={logoUrl} cnpj={cnpj} href={printHref} />
+          {paper && <PrintOrderButton o={o} slug={slug} storeName={storeName} service={service} logoUrl={logoUrl} cnpj={cnpj} href={printHref} />}
           {open && !cancelling && (
             <button type="button" onClick={() => setCancelling(true)} className="inline-flex h-11 items-center rounded-full px-3 text-[14px] font-semibold text-coral transition-colors hover:bg-coral-soft">
               Cancelar pedido
@@ -655,23 +682,15 @@ export function OrderDialog({
             <button
               type="button"
               disabled={busy || saving}
-              onClick={async () => {
-                setBusy(true);
-                try {
-                  if (returning) return void (await onFail?.(o, "BACK"));
-                  // encomenda aceita pelo detalhe: previsão = prazo do produto (o quadro permite ajustar)
-                  await onAdvance(o, o.status === "NEW" && o.leadTimeDays ? o.leadTimeDays * MINUTES_PER_DAY : null);
-                } finally {
-                  setBusy(false);
-                }
-              }}
+              // encomenda aceita pelo detalhe: previsão = prazo do produto (o quadro permite ajustar)
+              onClick={() => void hold(async () => (returning ? onFail?.(o, "BACK") : direct ? direct(o, Boolean(step?.ask)) : onAdvance(o, o.status === "NEW" ? leadEta(o) : null)))}
               className={cn(
                 "ml-auto inline-flex h-11 items-center justify-center gap-1.5 rounded-full px-5 max-sm:order-first max-sm:h-12 max-sm:w-full text-[14.5px] font-semibold transition-[opacity,transform] active:scale-[.98] disabled:opacity-60",
                 // esperando a resposta da loja, ou sem ninguém para levar, seguir não é o mais provável
                 failWaits(o) ? "border-[1.5px] border-ink text-ink hover:bg-sunken/60" : "bg-ink text-on-ink hover:opacity-90",
               )}
             >
-              {o.status !== "NEW" ? <Check className="size-4" /> : timed ? <CalendarCheck className="size-4" /> : service ? <Check className="size-4" /> : <ChefHat className="size-4" />}
+<Check className="size-4" aria-hidden />
               {returning ? "Recebi de volta" : next}
             </button>
           )}

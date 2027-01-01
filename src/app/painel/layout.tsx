@@ -3,10 +3,11 @@ import Link from "next/link";
 import {
   ArrowUpRight,
   BadgePercent,
-  BookOpen,
   Bike,
+  BookOpen,
   CalendarDays,
   CalendarPlus,
+  Camera,
   Car,
   ChartNoAxesColumn,
   ChevronRight,
@@ -14,13 +15,14 @@ import {
   ContactRound,
   Crown,
   Gift,
+  Images,
   LayoutDashboard,
   LifeBuoy,
   LogOut,
   Megaphone,
-  QrCode,
   Package,
   Printer,
+  QrCode,
   ReceiptText,
   Shirt,
   ShoppingBag,
@@ -28,17 +30,15 @@ import {
   Star,
   Store,
   TicketPercent,
-  Images,
   UserPlus,
   UsersRound,
+  Wallet,
 } from "lucide-react";
-import { storeKindOf } from "@/lib/verticals";
 import type { ReactNode } from "react";
 import { AppShell, ShellUser, type ShellNavGroup } from "@/components/shell/app-shell";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { parseBooking } from "@/lib/booking";
-import { barOf, hasCustomers, peopleOf } from "@/lib/client-card";
+import { barOf } from "@/lib/client-card";
 import { clientsReady } from "@/lib/clients/secret";
 import { panelStatusNow } from "@/lib/panel-status";
 import { publicStoreHref } from "@/lib/store-live";
@@ -54,13 +54,13 @@ import { AutoPrint } from "@/components/painel/printer/auto-print";
 import { getEnrollmentDesk } from "@/lib/enrollments";
 import { countNewOrders } from "@/lib/orders";
 import { printStore } from "@/lib/printer/store";
-import { hiddenPanelAreas } from "@/lib/queries/merchant";
+import { menuUse } from "@/lib/queries/panel-menu";
 import { getQuoteDesk } from "@/lib/queries/quote-desk";
 import { arrivedCount, courierMenu } from "@/lib/courier/queries-store";
 import { acceptingNow, pauseKey } from "@/lib/order-pause";
 import { isAndroidApp } from "@/lib/app-mode-server";
-import { growthLinks, painelCreateActions } from "@/lib/painel-app-mode";
-import { isShown, panelKit } from "@/lib/painel-kit";
+import { panelKit } from "@/lib/painel-kit";
+import { createActions, menuOf, type AreaKey, type CreateAction, type MenuItem } from "@/lib/painel-menu";
 import { storeZone } from "@/lib/store-zone";
 import type { TradeKit } from "@/lib/trade-kits";
 import { logout } from "./conta/actions";
@@ -70,20 +70,48 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-/** O desenho e a frase da área de itens, conforme o nome que ela tem nesta loja */
-const ITEMS: Record<TradeKit["items"], { icon: ReactNode; hint: string }> = {
-  Produtos: { icon: <Package />, hint: "O que você vende, com fotos e preços" },
-  Cardápio: { icon: <BookOpen />, hint: "O que você vende, com fotos e preços" },
-  Peças: { icon: <Shirt />, hint: "O que você vende, com fotos e preços" },
-  Serviços: { icon: <ClipboardList />, hint: "O que você faz, com preço e tempo" },
+/** O desenho da área de itens, conforme o nome que ela tem nesta loja */
+const ITEMS: Record<TradeKit["items"], ReactNode> = { Produtos: <Package />, Cardápio: <BookOpen />, Peças: <Shirt />, Serviços: <ClipboardList /> };
+const ICON: Record<Exclude<AreaKey, "items">, ReactNode> = {
+  orders: <ReceiptText />,
+  agenda: <CalendarDays />,
+  clients: <ContactRound />,
+  customers: <ContactRound />,
+  vehicles: <Car />,
+  cash: <Wallet />,
+  performance: <ChartNoAxesColumn />,
+  reviews: <Star />,
+  share: <QrCode />,
+  instagram: <InstagramIcon />,
+  coupons: <TicketPercent />,
+  deal: <BadgePercent />,
+  loyalty: <Gift />,
+  ads: <Megaphone />,
+  store: <Store />,
+  works: <Images />,
+  team: <UsersRound />,
+  whatsapp: <WhatsAppIcon />,
+  printer: <Printer />,
+  couriers: <Bike />,
+  assistant: <Sparkles />,
+  plan: <Crown />,
+};
+const CREATE_ICON: Record<Exclude<CreateAction["key"], "item">, ReactNode> = {
+  book: <CalendarPlus />,
+  person: <UserPlus />,
+  vehicle: <Car />,
+  cash: <Wallet />,
+  work: <Camera />,
+  deal: <BadgePercent />,
+  coupon: <TicketPercent />,
+  share: <QrCode />,
 };
 
 export default async function PainelLayout({ children }: LayoutProps<"/painel">) {
   const { user, store } = await requireMerchant();
   const kit = panelKit(store, clientsReady());
-  const [unanswered, pendingPayments, newOrders, quotes, enrollments, settings, takesOrders, [couriers, doors], hidden] = await Promise.all([
-    db.review.count({ where: { storeId: store.id, reply: null, comment: { not: "" }, hiddenAt: null } }),
-    db.promotion.count({ where: { storeId: store.id, status: "PENDING_PAYMENT" } }),
+  const [used, newOrders, quotes, enrollments, settings, takesOrders, [couriers, doors]] = await Promise.all([
+    menuUse(store, storeZone(store.state)),
     countNewOrders(store.id),
     getQuoteDesk(store.id),
     getEnrollmentDesk(store.id),
@@ -91,91 +119,50 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
     store.sellsVehicles ? db.product.findFirst({ where: { storeId: store.id }, select: { id: true } }).then(Boolean) : true,
     // sem a rede e sem contrato, ninguém está na porta
     courierMenu(store.id, store).then(async (on) => [on, on ? await arrivedCount(store.id, new Date()) : 0] as const),
-    hiddenPanelAreas(store, kit, storeZone(store.state)),
   ]);
   // o selo de Pedidos soma os orçamentos e as matrículas sem resposta, que ficam em abas dele
-  const ordersBadge = newOrders + quotes.newQuotes + enrollments.newEnrollments || undefined;
-  // app da Play Store: sem Destaques e sem selo de pagamento pendente (ver lib/painel-app-mode.ts)
+  const ordersBadge = newOrders + quotes.newQuotes + enrollments.newEnrollments;
+  // app da Play Store: sem Destaques e sem selo de pagamento pendente
   const inApp = await isAndroidApp();
-  const navHint: Record<string, string> = {
-    "/painel/divulgar": "QR code, imagem para status e link",
-    "/painel/destaques": pendingPayments && !inApp ? `${pendingPayments} esperando pagamento` : "Apareça primeiro no app",
-    "/painel/plano": "Seu plano e quanto já usou",
-  };
-  const isService = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
-  // quem já marca hora ou tem fichas tem Agenda mesmo que o ramo não seja de serviço
-  const hasAgenda = isService || Boolean(kit.people) || kit.tabs.includes("agenda") || parseBooking(store.booking).mode === "TIME";
-  const navIcon: Record<string, ReactNode> = {
-    "/painel/divulgar": <QrCode />,
-    "/painel/destaques": <Megaphone />,
-    "/painel/plano": <Crown />,
-    "/painel/loja": <Store />,
-  };
+  const use = { ...used, newOrders: ordersBadge, doors };
+  const bar = barOf(store, kit);
+  const about = { store, kit, use, inApp, couriers, whatsapp: whatsappOpenFor(store.slug) };
 
-  const growth = growthLinks(inApp, pendingPayments).map((l) => ({ ...l, icon: navIcon[l.href], hint: navHint[l.href] }));
-
-  const allGroups: ShellNavGroup[] = [
-    {
-      items: [
-        { href: "/painel", label: "Início", icon: <LayoutDashboard />, exact: true, hint: "Hoje na loja e o que resolver" },
-        { href: "/painel/pedidos", label: "Pedidos", icon: <ReceiptText />, badge: ordersBadge, hint: "Pedidos do app e orçamentos" },
-        ...(hasAgenda ? [{ href: "/painel/agenda", label: "Agenda", icon: <CalendarDays />, hint: "Quem vem hoje e os seus horários" }] : []),
-        ...(kit.people ? [{ href: "/painel/pacientes", label: kit.people.many, icon: <ContactRound />, hint: "Fichas, avaliações e planos" }] : []),
-        ...(hasCustomers(store) ? [{ href: "/painel/clientes", label: peopleOf(store).many, icon: <ContactRound />, hint: "Quem já veio e quando volta" }] : []),
-        ...(store.sellsVehicles ? [{ href: "/painel/veiculos", label: "Veículos", icon: <Car />, hint: "Carros, motos e caminhões à venda" }] : []),
-        { href: "/painel/produtos", label: kit.items, ...ITEMS[kit.items] },
-        { href: "/painel/assistente", label: "Assistente", icon: <Sparkles />, hint: "Conte o que você faz e eu monto com você" },
-      ],
-    },
-    {
-      title: "Loja",
-      items: [
-        { href: "/painel/loja", label: "Minha loja", icon: <Store />, hint: "Dados, horários, entrega e pagamento" },
-        {
-          href: "/painel/trabalhos",
-          label: isService ? "Trabalhos realizados" : "Galeria",
-          icon: <Images />,
-          hint: isService ? "Fotos do que você já fez" : "Fotos do ambiente e do dia a dia",
-        },
-        { href: "/painel/impressora", label: "Impressora", icon: <Printer />, hint: "Pedido impresso sozinho, do seu jeito" },
-        { href: "/painel/equipe", label: "Equipe", icon: <UsersRound />, hint: "Acesso para atendente e entregador" },
-        ...(couriers ? [{ href: "/painel/motoboys", label: "Motoboys", icon: <Bike />, badge: doors || undefined, hint: doors ? `${doors} esperando na porta` : "Chamar, combinar e acertar" }] : []),
-        ...(whatsappOpenFor(store.slug) ? [{ href: "/painel/whatsapp", label: "WhatsApp", icon: <WhatsAppIcon />, hint: "Respostas e avisos automáticos" }] : []),
-      ],
-    },
-    {
-      title: "Atrair clientes",
-      items: [
-        ...growth.filter((l) => l.href !== "/painel/plano"),
-        { href: "/painel/promocoes", label: "Promoção do dia", icon: <BadgePercent />, hint: "Desconto que entra sozinho na sacola" },
-        { href: "/painel/cupons", label: "Cupons", icon: <TicketPercent />, hint: "Descontos para trazer clientes" },
-        { href: "/painel/fidelidade", label: "Cartão fidelidade", icon: <Gift />, hint: "Selos que fazem o cliente voltar" },
-        { href: "/painel/instagram", label: "Instagram", icon: <InstagramIcon />, hint: "Seus posts na página da loja" },
-      ],
-    },
-    {
-      title: "Acompanhar",
-      items: [
-        {
-          href: "/painel/avaliacoes",
-          label: "Avaliações",
-          icon: <Star />,
-          badge: unanswered || undefined,
-          hint: unanswered ? `${unanswered} esperando resposta` : "O que os clientes dizem",
-        },
-        { href: "/painel/desempenho", label: "Desempenho", icon: <ChartNoAxesColumn />, hint: "Visitas, contatos e de onde vêm" },
-        ...growth.filter((l) => l.href === "/painel/plano"),
-      ],
-    },
+  const draw = ({ key, ...it }: MenuItem) => ({ ...it, icon: key === "items" ? ITEMS[kit.items] : ICON[key] });
+  const menu = menuOf({ ...about, bar });
+  const home = { href: "/painel", label: "Início", icon: <LayoutDashboard />, exact: true, hint: "Hoje na loja e o que resolver" };
+  // celular: Início e a primeira do kit | botão Criar | a segunda do kit e Mais (estilo PicPay)
+  const tabs = [home, ...menu.bar.map(draw)];
+  const groups: ShellNavGroup[] = [
+    { look: "grid", items: [...tabs, ...menu.front.map(draw)] },
+    ...menu.groups.map((g) => ({ title: g.title, items: g.items.map(draw) })),
+    ...(menu.rest.length ? [{ look: "later" as const, title: "Ver tudo", items: menu.rest.map(draw) }] : []),
   ];
-
-  const groups = allGroups.map((g) => ({ ...g, items: g.items.filter((it) => isShown(it.href, hidden)) }));
 
   // ajuda: WhatsApp do suporte (configurado no admin) ou, sem ele, o Instagram
   const help =
     whatsappLink(settings.supportPhone, `Olá! Sou da loja ${store.name} e preciso de ajuda no painel.`) ??
     `https://instagram.com/${INSTAGRAM}`;
 
+  const account = (
+  <ShellUser
+    name={user.name}
+    subtitle="Minha conta"
+    href="/painel/conta"
+    trailing={
+      <form action={logout}>
+        <button
+          type="submit"
+          aria-label="Sair da conta"
+          className="hit relative flex h-9 items-center gap-1.5 rounded-full bg-sunken px-3 text-[13px] font-medium text-fg transition-colors hover:bg-hover hover:text-ink"
+        >
+          <LogOut className="size-[15px]" />
+          Sair
+        </button>
+      </form>
+    }
+  />
+  );
   const footer = (
     <div className="grid gap-1 border-t border-line pt-3">
       <a
@@ -188,28 +175,26 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
         Ajuda e suporte
         <ArrowUpRight className="ml-auto !size-3.5 text-fg-3" />
       </a>
-      <ShellUser
-        name={user.name}
-        subtitle="Minha conta"
-        href="/painel/conta"
-        trailing={
-          <form action={logout}>
-            <button
-              type="submit"
-              aria-label="Sair da conta"
-              className="flex h-9 items-center gap-1.5 rounded-full bg-sunken px-3 text-[13px] font-medium text-fg transition-colors hover:bg-hover hover:text-ink"
-            >
-              <LogOut className="size-[15px]" />
-              Sair
-            </button>
-          </form>
-        }
-      />
+      {account}
     </div>
   );
 
-  // do painel para o app, na mesma conta (a volta é Perfil › Minha loja)
-  const leave = { href: "/", label: "Usar como cliente", description: "Ver lojas, fazer pedidos e usar cupons", icon: <ShoppingBag /> };
+  // celular: conta, sair, voltar ao app e ajuda em duas linhas discretas, no fim do Mais
+  const quiet = "flex h-11 items-center justify-center gap-2 rounded-full bg-sunken px-3 text-[13.5px] font-medium text-fg active:bg-hover [&_svg]:size-4 [&_svg]:text-fg-2";
+  const phoneFooter = (
+    <div className="grid gap-2">
+      {account}
+      <div className="grid grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] gap-2 whitespace-nowrap">
+        {/* do painel para o app, na mesma conta (a volta é Perfil › Minha loja) */}
+        <Link href="/" className={quiet}>
+          <ShoppingBag /> Usar como cliente
+        </Link>
+        <a href={help} target="_blank" rel="noopener noreferrer" className={quiet}>
+          <LifeBuoy /> Ajuda
+        </a>
+      </div>
+    </div>
+  );
 
   // cartão da loja no topo do menu: identidade, status de agora e atalho para a vitrine
   const status = panelStatusNow(store, takesOrders);
@@ -238,35 +223,22 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
         </Link>
       )}
       <Link
-        href={leave.href}
-        title={leave.description}
+        href="/"
+        title="Ver lojas, fazer pedidos e usar cupons"
         className="flex h-9 items-center justify-between border-t border-line px-3 text-[12.5px] font-medium text-fg-2 transition-colors hover:bg-hover hover:text-ink"
       >
-        {leave.label}
+        Usar como cliente
         <ShoppingBag className="size-3.5" />
       </Link>
     </div>
   );
 
-  // celular: Início e a primeira do kit | botão Criar | a segunda do kit e Mais (estilo PicPay)
-  const items = groups.flatMap((g) => g.items);
-  const tabs = ["/painel", ...barOf(store, kit)].flatMap((href) => items.filter((it) => it.href === href));
-  const createIcon: Record<string, ReactNode> = {
-    "/painel/veiculos/novo": <Car />,
-    "/painel/agenda?novo=1": <CalendarPlus />,
-    "/painel/pacientes/novo": <UserPlus />,
-    "/painel/produtos/novo": kit.items === "Serviços" ? ITEMS.Serviços.icon : <Package />,
-    "/painel/produtos/pecas": <Shirt />,
-    "/painel/assistente": <Sparkles />,
-    "/painel/promocoes/novo": <BadgePercent />,
-    "/painel/cupons/novo": <TicketPercent />,
-    "/painel/destaques/novo": <Megaphone />,
-    "/painel/divulgar": <QrCode />,
-  };
   const create = {
     label: "Criar",
     title: "O que você quer fazer?",
-    items: painelCreateActions(inApp, kit, hidden).map((a) => ({ ...a, icon: createIcon[a.href] })),
+    items: createActions(about).map(({ key, ...a }) => ({ ...a, icon: key === "item" ? ITEMS[kit.items] : CREATE_ICON[key] })),
+    // quem não sabe por onde começar conta e o Assistente monta
+    help: { href: "/painel/assistente", label: "Não sabe como? Conte ao Assistente", icon: <Sparkles /> },
   };
 
   // topo do celular: a loja (logo, nome e se está aberta) e o atalho para vê-la no app
@@ -287,7 +259,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
           href={publicHref}
           target="_blank"
           aria-label="Ver minha loja no app"
-          className="grid size-10 shrink-0 place-items-center rounded-full bg-card text-ink shadow-[0_1px_2px_rgb(0_0_0/.06)] active:scale-95"
+          className="grid size-11 shrink-0 place-items-center rounded-full bg-card text-ink shadow-[0_1px_2px_rgb(0_0_0/.06)] active:scale-95"
         >
           <ArrowUpRight className="size-[18px]" />
         </Link>
@@ -309,12 +281,12 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
       hero={hero}
       groups={groups}
       footer={footer}
+      phoneFooter={phoneFooter}
       top={top}
       tabs={tabs}
       create={create}
       mobileTop={mobileTop}
-      moreTitle="Tudo da sua loja"
-      leave={leave}
+      moreTitle="Mais"
       logoSuffix="empresas"
       logoHref="/painel"
     >

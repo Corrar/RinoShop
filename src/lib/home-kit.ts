@@ -112,8 +112,8 @@ const SHORTCUTS: Partial<Record<HomeGroup, readonly HomeShortcut[]>> = {
   // foto do bolo pronto vende mais que promoção do dia
   preorder: ["hours", "delivery", "works", "customers", "share", "printer", "coupons"],
 };
-/** a regra da profissão não aceita cupom, brinde nem anúncio de preço */
-const NO_PROMO: readonly HomeShortcut[] = ["agenda", "hours", "services", "share", "printer", "team"];
+/** a regra da profissão não aceita cupom, brinde nem anúncio de preço. Quem atende quase não imprime: a impressora fica por último, fora dos quatro do celular */
+const NO_PROMO: readonly HomeShortcut[] = ["agenda", "hours", "services", "share", "team", "printer"];
 const NO_PROMO_QUOTES: readonly HomeShortcut[] = ["quotes", "customers", "agenda", "hours", "services", "share", "team"];
 
 export function homeOf(store: HomeStore, kit: TradeKit, pack: TradePack | null, use: HomeUse): Home {
@@ -182,9 +182,9 @@ const CELL: Record<CellKey, readonly [one: string, many: string, href: string, a
   stale: ["Parada", "Paradas", "/painel/produtos"],
   vehicles: ["Veículo à venda", "Veículos à venda", "/painel/veiculos"],
   views: ["Visita em 7 dias", "Visitas em 7 dias", "/painel/desempenho?periodo=7"],
-  new: ["Novos", "Novos", ORDERS, true],
+  new: ["Novo", "Novos", ORDERS, true],
   preparing: ["Em preparo", "Em preparo", ACCEPTED],
-  ready: ["Prontos", "Prontos", `${ORDERS}?aba=READY`],
+  ready: ["Pronto", "Prontos", `${ORDERS}?aba=READY`],
 };
 
 /**
@@ -218,4 +218,19 @@ export function cellsOf(
       ...(alert && value > 0 ? { alert: true } : {}),
     };
   });
+}
+
+/** O que cada bloco principal já diz com nome e hora */
+const IN_LEAD: Partial<Record<string, readonly CellKey[]>> = {
+  agenda: ["coming", "clients", "free"],
+  period: ["clients"],
+  preorder: ["dueToday", "dueTomorrow"],
+};
+/**
+ * Dos números do grupo, os que a tela mostra: zero não ocupa lugar e o que já está na lista de cima não se repete.
+ * `lead`: o bloco principal à vista; `waiting`: a lista de quem espera resposta está à vista; `listed`: quantas encomendas hoje e amanhã somam.
+ */
+export function shownCells(cells: readonly HomeCell[], on: { lead: string | null; waiting: boolean; listed?: number }): HomeCell[] {
+  const seen = new Set<CellKey>([...((on.lead && IN_LEAD[on.lead]) || []), ...(on.waiting ? (["new", "orders"] as const) : [])]);
+  return cells.filter((c) => c.value > 0 && !seen.has(c.key) && !(c.key === "dueWeek" && on.listed === c.value));
 }

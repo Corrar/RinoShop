@@ -1,10 +1,10 @@
 "use client";
 
-import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Check, CircleHelp, Lock } from "lucide-react";
 import type { AgendaTone } from "@/lib/agenda-colors";
 import { fromMinutes } from "@/lib/booking";
-import { dayTitle, freeGaps, gapAt, hourWindow, layoutDay, WEEK_HEAD, weekdayOf, type Span } from "@/lib/calendar-grid";
+import { dayTitle, freeGaps, gapAt, hourWindow, layoutDay, openMinute, WEEK_HEAD, weekdayOf, type Span } from "@/lib/calendar-grid";
 import { cn } from "@/lib/utils";
 import { ProAvatar } from "./pro-avatar";
 import type { StoreNow } from "./use-store-now";
@@ -75,8 +75,6 @@ const GUTTER = 46;
 const TOP = 10;
 /** e a última não sumir no canto redondo do cartão */
 const BOTTOM = 22;
-/** loja 24 horas: sem ninguém de madrugada, o dia abre daqui */
-const MORNING = 480;
 const MIN_PX = 24;
 /** beirada do bloqueio que sobra ao lado de quem está marcado em cima dele */
 const EDGE = 20;
@@ -98,17 +96,18 @@ export function Timeline({ label, columns, events, now, step, onEvent, onGap, on
   const nowIn = columns.some((c) => c.day === now.day) && now.minute >= from && now.minute <= to;
   const heads = columns.some((c) => c.head);
 
-  // agora fica a um terço da tela; em outro dia, começa no primeiro horário marcado
-  const opens = Math.min(...columns.flatMap((c) => c.open.map((o) => o[0])));
-  const firstAt = Math.min(...events.filter((e) => e.start > 0).map((e) => e.start), opens < 360 ? MORNING : opens);
-  const target = nowIn ? now.minute : firstAt;
-  const live = useRef({ top: 0, nowIn });
+  const today = nowIn ? columns.filter((c) => c.day === now.day).map((c) => c.id) : null;
+  const target = openMinute(events.filter((e) => e.kind !== "block" && (!today || e.columns.some((id) => today.includes(id)))), Math.min(...columns.flatMap((c) => c.open.map((o) => o[0]))), today && now.minute);
+  // vale a hora em que a tela abriu: a cada minuto nada se mexe debaixo do dedo
+  const [seen, setSeen] = useState({ key: scrollKey, at: target });
+  if (seen.key !== scrollKey) setSeen({ key: scrollKey, at: target });
+  const opened = Number.isFinite(seen.at) ? Math.max(0, y(seen.at) - TOP) : 0;
+  const top = useRef(0);
   useLayoutEffect(() => {
-    live.current = { top: Number.isFinite(target) ? y(target) : 0, nowIn };
+    top.current = opened;
   });
   useLayoutEffect(() => {
-    const el = box.current;
-    if (el) el.scrollTop = Math.max(0, live.current.top - (live.current.nowIn ? el.clientHeight / 3 : TOP));
+    if (box.current) box.current.scrollTop = top.current;
   }, [scrollKey]);
 
   function tapGap(e: MouseEvent<HTMLButtonElement>, c: TimelineColumn, gap: Span) {
@@ -124,7 +123,8 @@ export function Timeline({ label, columns, events, now, step, onEvent, onGap, on
       aria-label={label}
       tabIndex={0}
       className={cn("no-scrollbar relative overflow-auto bg-card outline-offset-[-2px]", className)}
-      style={{ touchAction: onSwipe && narrow ? "pan-y pinch-zoom" : undefined }}
+      // --rest: do ponto em que abre até o fim do dia. Quem chama pode parar a caixa aí, sem completar com horas que já passaram
+      style={{ touchAction: onSwipe && narrow ? "pan-y pinch-zoom" : undefined, ["--rest" as string]: `${Math.ceil(height - opened) + (heads ? 66 : 0)}px` }}
       {...swipe}
     >
       <div style={{ minWidth: GUTTER + columns.length * columnMin, ["--head" as string]: heads ? "66px" : "6px" }}>

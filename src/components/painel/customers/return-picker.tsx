@@ -40,8 +40,8 @@ export function ReturnPicker({ id, day, due, today, open }: { id: string; day: s
               {n} dias
             </button>
           ))}
-          <button type="button" aria-expanded={other !== null} className={pill} disabled={pending} onClick={() => setOther(other === null ? "" : null)}>
-            Outro dia
+          <button type="button" aria-label="Outro dia" aria-expanded={other !== null} className={pill} disabled={pending} onClick={() => setOther(other === null ? "" : null)}>
+            Outro
           </button>
         </div>
       )}

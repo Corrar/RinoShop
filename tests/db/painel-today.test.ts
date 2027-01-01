@@ -16,7 +16,8 @@ beforeAll(async () => {
   otherId = await make("b");
   const order = (at: string, total: number, over: object = {}) =>
     db.order.create({ data: { storeId, channel: "APP", items: [], itemCount: 1, subtotal: total, total, status: "COMPLETED", createdAt: new Date(at), ...over } });
-  await order("2026-12-24T03:10:00Z", 1000, { status: "NEW" }); // hoje em SP
+  await order("2026-12-24T03:10:00Z", 1000, { status: "NEW" }); // hoje em SP, sem resposta: conta como pedido, não como dinheiro
+  await order("2026-12-24T03:05:00Z", 300);
   await order("2026-12-24T03:20:00Z", 500, { status: "CANCELLED" }); // cancelado não conta
   await order("2026-12-24T03:15:00Z", 700, { channel: "WHATSAPP" }); // registro antigo do WhatsApp não conta
   await order("2026-12-23T12:00:00Z", 2000); // ontem em SP
@@ -40,10 +41,10 @@ describe("getStoreToday", () => {
   it("conta o dia no relógio da loja, sem cancelados, e separa a fila", async () => {
     const t = await getStoreToday(storeId, "America/Sao_Paulo", now);
     expect(t).toMatchObject({ waiting: 1, preparing: 1, ready: 0 });
-    expect(t.today).toEqual({ day: "2026-12-24", orders: 1, revenue: 1000 });
-    expect(t.yesterday).toEqual({ day: "2026-12-23", orders: 1, revenue: 2000 });
+    expect(t.today).toEqual({ day: "2026-12-24", orders: 2, open: 1, revenue: 300 });
+    expect(t.yesterday).toEqual({ day: "2026-12-23", orders: 1, open: 0, revenue: 2000 });
     expect(t.week.map((d) => [d.day, d.revenue])).toEqual([
-      ["2026-12-18", 0], ["2026-12-19", 100], ["2026-12-20", 200], ["2026-12-21", 0], ["2026-12-22", 9000], ["2026-12-23", 2000], ["2026-12-24", 1000],
+      ["2026-12-18", 0], ["2026-12-19", 100], ["2026-12-20", 200], ["2026-12-21", 0], ["2026-12-22", 9000], ["2026-12-23", 2000], ["2026-12-24", 300],
     ]);
   });
   it("Pix a conferir: na fila ou avisado nos últimos 7 dias depois de concluído, e abre o mais antigo", async () => {
@@ -51,7 +52,7 @@ describe("getStoreToday", () => {
   });
   it("em MS ainda é ontem: tudo cai no dia 23", async () => {
     const t = await getStoreToday(storeId, "America/Campo_Grande", now);
-    expect(t.today).toEqual({ day: "2026-12-23", orders: 2, revenue: 3000 });
+    expect(t.today).toEqual({ day: "2026-12-23", orders: 3, open: 1, revenue: 2300 });
     expect(t.yesterday.revenue).toBe(9000);
   });
 });

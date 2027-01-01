@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Fragment, startTransition, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
-import { Ellipsis, Loader2, Plus, Search, Shirt, X } from "lucide-react";
+import { Loader2, Plus, Search, Shirt, X } from "lucide-react";
 import { toggleProductAvailable } from "@/app/painel/produtos/actions";
 import { sellPiece, undoPiece } from "@/app/painel/produtos/piece-actions";
 import { useLocalStore } from "@/components/site/cart/local-store";
@@ -12,6 +12,9 @@ import type { MovesDone, NextStep } from "@/lib/piece-agent/types";
 import { runAction } from "@/lib/safe-action";
 import { cn } from "@/lib/utils";
 import { dark, line } from "../addons/window";
+import { CatalogHead } from "../catalog/head";
+import { MoreButton } from "../catalog/menu";
+import { PriceTap } from "../catalog/value-tap";
 import { listStore, waitingText } from "../photo/saved";
 import { SURFACE } from "../surface";
 import { HelperCard } from "./helper/helper-card";
@@ -113,11 +116,7 @@ export function PiecesList({ pieces, tab: first, start, search, toCount, notice,
     window.history.replaceState(window.history.state, "", "/painel/produtos?filtro=semquantidade");
   };
 
-  const more = (
-    <button type="button" aria-label="Mais opções" onClick={() => setOpen({ kind: "more" })} className="grid size-11 shrink-0 place-items-center rounded-full bg-card text-ink shadow-float transition-transform active:scale-[.97] motion-reduce:transition-none sm:size-12">
-      <Ellipsis className="size-5" />
-    </button>
-  );
+  const more = <MoreButton onClick={() => setOpen({ kind: "more" })} />;
   const sheets = (
     <>
       {open?.kind === "more" && <MoreSheet empty={!list.length} full={full} photo={photo} onAuto={auto.on ? () => setOpen({ kind: "auto" }) : undefined} onClose={() => setOpen(null)} />}
@@ -141,7 +140,7 @@ export function PiecesList({ pieces, tab: first, start, search, toCount, notice,
   if (!pieces.length)
     return (
       <>
-        <Header>{more}</Header>
+        <CatalogHead title="Peças">{more}</CatalogHead>
         <EmptyShelf storeSlug={storeSlug} asks={asks} />
         {sheets}
       </>
@@ -149,14 +148,9 @@ export function PiecesList({ pieces, tab: first, start, search, toCount, notice,
 
   return (
     <>
-      <Header>
+      <CatalogHead title="Peças" add={full ? null : { href: NEW_HREF, label: "Novas peças" }}>
         {more}
-        {!full && (
-          <Link href={NEW_HREF} className={cn(dark, "max-sm:h-11 max-sm:px-4")}>
-            <Plus /> Novas peças
-          </Link>
-        )}
-      </Header>
+      </CatalogHead>
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
         <SearchBox
           ref={field}
@@ -274,13 +268,6 @@ function SearchBox({ ref, first, onSearch, onEnter }: { ref: Ref<SearchField>; f
   );
 }
 
-const Header = ({ children }: { children?: React.ReactNode }) => (
-  <header className="flex items-center gap-2.5">
-    <h1 className="min-w-0 flex-1 text-[30px] font-bold leading-[1.05] tracking-[-0.03em] text-ink sm:text-[38px]">Peças</h1>
-    {children}
-  </header>
-);
-
 /** Loja sem peças: um começo só, que vira "Continuar" para quem parou no meio */
 function EmptyShelf({ storeSlug, asks }: { storeSlug: string; asks: boolean }) {
   const left = useWaiting(storeSlug);
@@ -313,15 +300,22 @@ function Row({ piece: p, first, busy, count, onSell, onRestock, onBack }: { piec
   const paused = out && (p.stock === null || p.stock > 0);
   const act = out ? (paused ? { text: "Voltar à venda", run: onBack } : { text: "Repor", run: onRestock }) : p.kind === "none" ? null : { text: count ? "Contar" : "Vendi", run: onSell };
   return (
-    <li className="flex items-center gap-3 py-3">
-      <Link href={`/painel/produtos/${p.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+    // o nome é o link da linha toda; o preço e o botão ficam por cima dele
+    <li className="relative flex items-center gap-3 py-3">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
         <PieceArt add name="" imageUrl={p.imageUrl} emoji={p.emoji} dim={out} priority={first} sizes="60px" rounded="rounded-[14px]" className="h-[76px] w-[60px] shrink-0" />
         <span className="grid min-w-0 flex-1 gap-0.5 leading-snug">
-          <b className="line-clamp-2 text-[15px] font-semibold text-ink [overflow-wrap:anywhere]">{p.name}</b>
-          <span className="text-[14px] tabular-nums text-fg">
-            {p.price}
-            {p.old && <s className="ml-1.5 text-[12.5px] text-fg-3">{p.old}</s>}
-          </span>
+          <Link href={`/painel/produtos/${p.id}`} className="line-clamp-2 text-[15px] font-semibold text-ink [overflow-wrap:anywhere] after:absolute after:inset-0">
+            {p.name}
+          </Link>
+          {p.edit ? (
+            <PriceTap id={p.id} name={p.name} cents={p.edit.cents} text={p.price} from={p.edit.from} className="my-0.5 justify-self-start" />
+          ) : (
+            <span className="text-[14px] tabular-nums text-fg">
+              {p.price}
+              {p.old && <s className="ml-1.5 text-[12.5px] text-fg-3">{p.old}</s>}
+            </span>
+          )}
           {(units.length > 0 || one) && (
             <span className="line-clamp-2 text-[13px] tabular-nums text-fg-2">
               {one}
@@ -337,9 +331,9 @@ function Row({ piece: p, first, busy, count, onSell, onRestock, onBack }: { piec
             </span>
           )}
         </span>
-      </Link>
+      </div>
       {act && (
-        <button type="button" onClick={act.run} disabled={busy} aria-label={`${act.text}: ${p.name}`} className={cn(pill, out ? "border-[1.5px] border-line-2 text-ink" : "min-w-[76px] bg-sunken text-ink")}>
+        <button type="button" onClick={act.run} disabled={busy} aria-label={`${act.text}: ${p.name}`} className={cn(pill, "relative z-10", out ? "border-[1.5px] border-line-2 text-ink" : "min-w-[76px] bg-sunken text-ink")}>
           {busy ? <Loader2 className="size-[18px] animate-spin" aria-hidden /> : act.text}
         </button>
       )}

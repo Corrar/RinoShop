@@ -10,6 +10,8 @@ import { readOrderItems, type OrderItem } from "@/lib/orders";
 import { parseSlot, slotDay } from "@/lib/preferred-slot";
 import type { StoreZone } from "@/lib/store-zone";
 import { nameWithAmount } from "@/lib/weigh-order";
+import type { RowAct } from "./row-act";
+import { rowActs } from "./row-acts";
 import { NO_LEAD, type HomeCtx, type Lead } from "./types";
 
 export type PreorderSource = {
@@ -26,7 +28,7 @@ export type PreorderSource = {
   imageUrl: string | null;
 };
 /** `late` passou do dia; `todo` é para hoje e não está pronta; `later` é de outro dia; `ready` só espera o cliente buscar */
-export type PreorderRow = { id: string; name: string; items: string; imageUrl: string | null; mode: string | null; time: string | null; state: "late" | "todo" | "later" | "ready" };
+export type PreorderRow = { id: string; name: string; items: string; imageUrl: string | null; mode: string | null; time: string | null; state: "late" | "todo" | "later" | "ready"; /** o que a linha resolve aqui mesmo */ act?: RowAct | null };
 /** `first`: quantas já aparecem; as outras abrem com um toque. `total` conta também o que não coube em `rows` */
 export type PreorderGroup = { id: string; title: string; total: number; first: number; rows: PreorderRow[] };
 export type Todo = { title: string; lines: { qty: number; text: string }[]; more: number };
@@ -34,7 +36,8 @@ export type Todo = { title: string; lines: { qty: number; text: string }[]; more
 /** Entregas de hoje, de amanhã e da semana (grupo preorder) */
 export type PreorderLeadData = { groups: PreorderGroup[]; todo: Todo | null };
 
-const MAX_ROWS = 6;
+/** pedidos à vista */
+const MAX_ROWS = 4;
 /** o que passou do dia pode ser só pedido que ninguém concluiu: não empurra o de hoje para fora */
 const MAX_PAST = 2;
 /** pedidos que ninguém concluiu se juntam por meses: a tela fica com os mais recentes, e o total diz quantos são */
@@ -143,6 +146,8 @@ export async function loadPreorderLead(ctx: HomeCtx): Promise<Lead<PreorderLeadD
     rows.map(({ lines, ...o }) => ({ ...o, items: readOrderItems(o.items), imageUrl: lines.find((l) => l.product?.imageUrl)?.product?.imageUrl ?? null })),
     ctx,
   );
+  const acts = await rowActs(ctx, groups.flatMap((g) => g.rows.map((r) => r.id)), "Entreguei", new Map(all.map((o) => [o.id, o.day])));
+  for (const g of groups) for (const r of g.rows) r.act = acts.get(r.id) ?? null;
   // o número abre a lista dele, aqui mesmo: no quadro do celular, confirmados e prontos ficam em abas separadas
   const to = (day: string) => (!groups.length ? "/painel/pedidos" : `/painel#${groups.some((g) => g.id === day) ? `dia-${day}` : "encomendas"}`);
   const before = groups[0]?.id === "antes";

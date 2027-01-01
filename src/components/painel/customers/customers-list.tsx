@@ -8,15 +8,17 @@ import { SURFACE } from "@/components/painel/surface";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { Button } from "@/components/ui/button";
 import { matchesClient, whenText } from "@/lib/clients/forms";
-import { callMessage, seenText, type Customer } from "@/lib/clients/light-rules";
+import { callMessage, seenText, type CameWord, type Customer } from "@/lib/clients/light-rules";
 import { calledText } from "@/lib/clients/return-text";
 import { runAction } from "@/lib/safe-action";
 import { cn, initials, whatsappLink } from "@/lib/utils";
 
 const PAGE = 60;
+/** até aqui a lista inteira cabe no olho: sem busca */
+const EASY = 8;
 
 /** `call`: na aba "Para voltar", cada pessoa ganha o WhatsApp com a conversa pronta. A busca acontece no aparelho: o nome nunca vai no endereço */
-export function CustomersList({ rows, call, one, today }: { rows: Customer[]; call: { link: string | null; orders: boolean } | null; /** "cliente" ou "paciente" */ one: string; today: string }) {
+export function CustomersList({ rows, call, one, came, today }: { rows: Customer[]; call: { link: string | null; orders: boolean } | null; /** "cliente" ou "paciente" */ one: string; came: CameWord; today: string }) {
   const [text, setText] = useState("");
   const [shown, setShown] = useState(PAGE);
   const q = useDeferredValue(text);
@@ -24,23 +26,25 @@ export function CustomersList({ rows, call, one, today }: { rows: Customer[]; ca
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-      <div role="search" className="relative">
-        <Search className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-fg-3" aria-hidden />
-        <input
-          type="search"
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            setShown(PAGE);
-          }}
-          placeholder="Nome ou telefone"
-          aria-label={`Buscar ${one}`}
-          maxLength={80}
-          autoComplete="off"
-          enterKeyHint="search"
-          className="h-12 w-full rounded-full bg-card pl-11 pr-4 text-[16px] text-ink shadow-float outline-none placeholder:text-fg-3 focus:ring-[1.5px] focus:ring-ink"
-        />
-      </div>
+      {rows.length > EASY && (
+        <div role="search" className="relative">
+          <Search className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-fg-3" aria-hidden />
+          <input
+            type="search"
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              setShown(PAGE);
+            }}
+            placeholder="Nome ou telefone"
+            aria-label={`Buscar ${one}`}
+            maxLength={80}
+            autoComplete="off"
+            enterKeyHint="search"
+            className="h-12 w-full rounded-full bg-card pl-11 pr-4 text-[16px] text-ink shadow-float outline-none placeholder:text-fg-3 focus:ring-[1.5px] focus:ring-ink"
+          />
+        </div>
+      )}
       {found.length === 0 ? (
         <p role="status" className="px-4 py-10 text-center text-[14.5px] text-fg-2">
           Ninguém com esse nome ou telefone.
@@ -48,7 +52,7 @@ export function CustomersList({ rows, call, one, today }: { rows: Customer[]; ca
       ) : (
         <ul className={cn(SURFACE, "divide-y divide-line overflow-hidden")}>
           {found.slice(0, shown).map((r) => (
-            <Row key={r.id} row={r} call={call} today={today} />
+            <Row key={r.id} row={r} call={call} came={came} today={today} />
           ))}
         </ul>
       )}
@@ -61,7 +65,7 @@ export function CustomersList({ rows, call, one, today }: { rows: Customer[]; ca
   );
 }
 
-function Row({ row: r, call, today }: { row: Customer; call: { link: string | null; orders: boolean } | null; today: string }) {
+function Row({ row: r, call, came, today }: { row: Customer; call: { link: string | null; orders: boolean } | null; came: CameWord; today: string }) {
   const chat = call && whatsappLink(r.phone, callMessage(r, call.link, call.orders));
   return (
     <li className="flex items-center">
@@ -71,7 +75,7 @@ function Row({ row: r, call, today }: { row: Customer; call: { link: string | nu
         </span>
         <span className="min-w-0 flex-1">
           <b className="block truncate text-[15.5px] font-semibold text-ink">{r.name}</b>
-          <span className="block truncate text-[13.5px] text-fg-2">{call ? r.returnOn === today ? "Volta hoje" : `Volta era ${whenText(r.returnOn!, today)}` : (calledText(r, today) ?? seenText(r, today))}</span>
+          <span className="block truncate text-[13.5px] text-fg-2">{call ? r.returnOn === today ? "Volta hoje" : `Volta era ${whenText(r.returnOn!, today)}` : (calledText(r, today) ?? seenText(r, today, came))}</span>
         </span>
         {!call && r.returnOn && (
           <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-[12.5px] font-semibold tabular-nums", r.due ? "bg-amber-soft text-amber-deep" : "bg-sunken text-fg-2")}>Volta {whenText(r.returnOn, today)}</span>

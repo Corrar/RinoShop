@@ -11,7 +11,7 @@ import type { MeasureUnit } from "./measure";
 import type { ServiceKind } from "./service-kinds";
 import type { RETURN_DAYS } from "./service-product";
 import type { ServiceQuestion } from "./service-questions";
-import { AIMED, TRADES, tradeOf, type KitStore } from "./trade-kits";
+import { AIMED, NO_TRADE, TRADES, tradeOf, type KitStore } from "./trade-kits";
 import { normalize } from "./utils";
 import { storeKindOf } from "./verticals";
 
@@ -151,7 +151,8 @@ function defs(): Record<PackId, Def> {
       story: "Sou psicóloga e atendo adultos e casais, no consultório e online. Cada consulta dura 1 hora e custa 150 reais, uma vez por semana.",
       examples: { description: "Para quem é, quanto dura e como funciona. Uma coisa por linha.", options: "Particular ou convênio, no consultório ou online.", combo: "quatro consultas no mês", tags: "adulto, infantil, online", questions: "se é a primeira consulta ou qual é o convênio" },
       tips: ["Crie um serviço para o atendimento online, se fizer.", "Escreva seu nome completo e o número do CRP na loja.", "Nunca peça detalhes do caso no pedido."],
-      // CFP, Código de Ética (Resolução 010/2005), art. 20, "d" e "e": preço não é propaganda e não há previsão taxativa de resultado
+      // CFP, Código de Ética (Resolução 010/2005), art. 20, "d" e "e": preço não é propaganda e não há previsão taxativa de resultado.
+      // Nota Técnica CFP 1/2022: sem "desconto" nem "pacote promocional", e cupom promocional e sorteio não são permitidos
       careful: { noPromo: true, noResults: true, note: "O conselho não deixa usar o preço como propaganda nem prometer resultado." },
     },
     fisio: {
@@ -1310,6 +1311,8 @@ export function packOf(about: PackStore): TradePack | null {
   if (saved && (isFour(saved) || about.categorySlug == null || about.offersServices || tradeFits(saved, [about.categorySlug]))) return saved === SWEETS_TRADE ? null : PACKS[saved];
   // gravada para outra categoria: volta a valer o nome
   if (saved) return packOf({ ...about, trade: null });
+  // chave que não existe mais não diz nada: vale o nome também, senão a regra do conselho deixaria de valer
+  if (about.trade && about.trade !== NO_TRADE) return packOf({ ...about, trade: null });
   const trade = tradeOf(about);
   const service = storeKindOf(about) === "service";
   if (!service && !ALSO_SERVICE.has(about.categorySlug ?? "")) return null;

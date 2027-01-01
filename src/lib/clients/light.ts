@@ -87,6 +87,8 @@ export type CustomerPage = Customer & {
   card: (Pick<CardData, "fields" | "note"> & { /** a cifra não abriu: a tela avisa e não deixa gravar por cima */ broken: boolean }) | null;
   /** do mais novo para o mais antigo. `items` vazio: a loja não mostra o serviço */
   visits: { id: string; day: string; items: string }[];
+  /** centavos do que foi concluído, desde sempre. null = esta loja não mostra (saúde, advocacia) ou nada ainda */
+  spent: number | null;
 };
 
 /** `services`: esta loja pode mostrar o que a pessoa fez (cardOf) */
@@ -98,12 +100,15 @@ export async function getCustomer(storeId: string, id: string, services: boolean
     const orders = keys.length ? (await db.order.findMany({ where: { ...orderWhere(storeId, now), OR: keys.map((k) => ({ customerPhone: ends(k) })) }, select: ORDER, orderBy: { createdAt: "desc" } })).filter((o) => keys.includes(phoneKey(o.customerPhone) ?? "")) : [];
     const seen = orders.flatMap((o) => seenDay(o, clock)?.concat("|", o.id) ?? []).sort().reverse().slice(0, SHOWN);
     const names = services && seen.length ? await itemsOf(seen.map((s) => s.slice(11))) : new Map<string, string>();
+    const paid = services && keys.length ? await db.order.findMany({ where: { storeId, channel: "APP", status: "COMPLETED", OR: keys.map((k) => ({ customerPhone: ends(k) })) }, select: { customerPhone: true, total: true } }) : [];
+    const spent = paid.filter((o) => keys.includes(phoneKey(o.customerPhone) ?? "")).reduce((n, o) => n + o.total, 0);
     const base = who.card || orders.length ? customerOf(who.card, orders, clock) : empty(id, who);
     const data = who.card && openCard(storeId, who.card);
     return {
       ...base,
       card: who.card && { fields: data?.fields ?? {}, note: data?.note ?? "", broken: data === null },
       visits: seen.map((s) => ({ id: s.slice(11), day: s.slice(0, 10), items: names.get(s.slice(11)) ?? "" })),
+      spent: spent || null,
     };
   });
 }

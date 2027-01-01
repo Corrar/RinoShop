@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { ArrowRight, BadgePercent, Banknote, Bike, CalendarClock, Check, ChevronDown, ChevronRight, CirclePlus, ClipboardList, Clock, ContactRound, Gift, GraduationCap, ImageOff, Images, Megaphone, MessageCircleQuestionMark, MessageSquareText, PackageCheck, PackagePlus, PackageX, Printer, QrCode, Star, TicketPercent, UserRoundCheck, UsersRound } from "lucide-react";
+import { ArrowRight, BadgePercent, Banknote, Bike, CalendarCheck, CalendarClock, Check, ChevronDown, ChevronRight, CirclePlus, ClipboardList, Clock, ContactRound, Gift, GraduationCap, ImageOff, Images, Megaphone, MessageCircleQuestionMark, MessageSquareText, PackageCheck, PackagePlus, PackageX, Printer, QrCode, Star, TicketPercent, UserRoundCheck, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { AcceptingSwitch } from "@/components/painel/accepting-switch";
 import { AlertsCard } from "@/components/painel/alerts-card";
@@ -17,6 +17,7 @@ import { NextUp } from "@/components/painel/agenda/next-up";
 import { GuideInvite } from "@/components/painel/guide-invite";
 import { DoorStrip } from "@/components/painel/courier/door-strip";
 import { SURFACE } from "@/components/painel/surface";
+import { boardWords, countOf, noneOf, type BoardWords } from "@/components/painel/order-words";
 import { WeekBars } from "@/components/painel/week-bars";
 import { ItemArt } from "@/components/site/item-art";
 import { PilotCertificate } from "@/components/pilot/pilot";
@@ -28,12 +29,12 @@ import { requireMerchant } from "@/lib/auth";
 import { parseBooking, timeBookingOn } from "@/lib/booking";
 import { clientsReady } from "@/lib/clients/secret";
 import { deskDays } from "@/lib/courier/queries-store";
-import { peopleOf } from "@/lib/client-card";
+import { barOf, peopleOf } from "@/lib/client-card";
 import { lightToCall } from "@/lib/clients/light";
 import { db } from "@/lib/db";
 import { discreetStore } from "@/lib/discreet-store";
 import { date, elapsedText, money, number } from "@/lib/format";
-import { ACCEPTED, agendaOpens, cellsOf, homeOf, keepsSecret, type HomeGroup, type HomeShortcut } from "@/lib/home-kit";
+import { ACCEPTED, agendaOpens, cellsOf, homeOf, keepsSecret, shownCells, type HomeGroup, type HomeShortcut } from "@/lib/home-kit";
 import { loadLead } from "@/lib/home/lead";
 import { offPeriod } from "@/lib/home/period-agenda";
 import { NO_LEAD, type HomeCtx } from "@/lib/home/types";
@@ -47,7 +48,9 @@ import { attentionItems, type AttentionItem, type AttentionKey } from "@/lib/pai
 import { isShown, panelKit } from "@/lib/painel-kit";
 import { slotDay } from "@/lib/preferred-slot";
 import { pushPublicKey } from "@/lib/push";
+import { monthCash } from "@/lib/store-cash";
 import { getBestSellers, getDailySeries, getStoreChecklist, getStoreToday, getWaitingOrders, hiddenPanelAreas, type WaitingOrder } from "@/lib/queries/merchant";
+import { storeBoardWords } from "@/lib/queries/order-area";
 import { getEnrollmentDesk } from "@/lib/enrollments";
 import { getQuoteDesk } from "@/lib/queries/quote-desk";
 import { validCouponWhere } from "@/lib/queries/public";
@@ -114,12 +117,14 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     const home = homeOf(store, kit, pack, use);
     const ctx: HomeCtx = { store, home, kit, pack, timed, discreet, inApp, now, today: day, tz, day: agendaToday };
     const calls = use.customers && store.status === "ACTIVE" && CALLS_BACK.has(home.group);
-    const [lead, toCall, bestSellers, accepted] = await Promise.all([loadLead(ctx), calls ? lightToCall(store.id, day).then((c) => c.count) : 0, home.bestTitle ? getBestSellers(store.id, tz, now) : [], home.group in OFF_LEAD ? db.order.groupBy({ by: ["status"], where: { storeId: store.id, channel: "APP", status: { in: ["ACCEPTED", "READY"] }, ...OFF_LEAD[home.group]!(day, now) }, _count: true }) : []]);
+    // aceitos que o bloco não mostra: os que passaram do dia ("para concluir") e os outros ("para atender"), cada um numa conta só
+    const open = (where: Prisma.OrderWhereInput) => (home.group in OFF_LEAD ? db.order.groupBy({ by: ["status"], where: { storeId: store.id, channel: "APP", status: { in: ["ACCEPTED", "READY"] }, ...where }, _count: true }) : []);
+    const [lead, toCall, bestSellers, late, accepted, board] = await Promise.all([loadLead(ctx), calls ? lightToCall(store.id, day).then((c) => c.count) : 0, home.bestTitle === "Mais vendidos" ? getBestSellers(store.id, tz, now) : [], open({ preferredSlot: { lt: day } }), open({ AND: [{ OR: [{ preferredSlot: null }, { preferredSlot: { gte: day } }] }, OFF_LEAD[home.group]?.(day, now) ?? {}] }), storeBoardWords(store, use.preorder)]);
     // uma linha só: a de Clientes. Os do retorno pelo serviço continuam no número "Para voltar", que abre a Agenda
     const found = toCall && lead.block === "agenda" && lead.data ? { ...lead, data: { ...lead.data, call: null } } : lead;
-    return { ctx, found, toCall, bestSellers, accepted };
+    return { ctx, found, toCall, bestSellers, late, accepted, board };
   };
-  const [{ ctx, found, toCall, bestSellers, accepted }, today, week, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, vehicleCount, soldOut, noPhoto, devices, pushKey, waitingOrders, quotes, stuck, desk, enrollments, agenda, onRequest, hidden] = await Promise.all([
+  const [{ ctx, found, toCall, bestSellers, late, accepted, board }, today, week, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, vehicleCount, soldOut, noPhoto, devices, pushKey, waitingOrders, quotes, stuck, desk, enrollments, agenda, onRequest, hidden, cash] = await Promise.all([
     loadHome(),
     getStoreToday(store.id, tz, now),
     getDailySeries(store.id, 7, tz),
@@ -145,6 +150,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     agendaToday && nextToday(store.id, now, tz, agendaToday),
     onRequestReady(store),
     hiddenPanelAreas(store, kit, tz, now),
+    monthCash(store.id, tz, now),
   ]);
 
   const hours = openState(store.openingHours, now, tz);
@@ -155,6 +161,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
   const service = kind === "service";
   const { home } = ctx;
+  // pet shop que marca hora também entrega ração: no Início dela, o que chega é pedido
+  const words = board.service && home.salesTitle === "Vendas" ? boardWords({}) : board;
   const agendaOn = agendaOpens(ctx);
   const byAgenda = home.group === "clients" || home.byDay;
   // suspensa ou recusada: o próximo passo é falar com o suporte, no aviso do topo
@@ -181,6 +189,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const contacts = week.reduce((n, d) => n + d.contacts, 0);
   const weekRevenue = today.week.reduce((n, d) => n + d.revenue, 0);
   const weekOrders = today.week.reduce((n, d) => n + d.orders, 0);
+  const weekOpen = today.week.reduce((n, d) => n + d.open, 0);
   // regra da profissão: nada de desconto nem de anúncio como propaganda
   const noPromo = kit.quiet.includes("ads") || Boolean(pack?.careful.noPromo);
   const stepsLeft = checklist.items;
@@ -212,22 +221,19 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const values = garageOnly ? { vehicles: vehicleCount, views: visits } : lead.cells;
   const cells = cellsOf(home, values, { new: today.waiting, preparing: today.preparing, ready: today.ready }, { service, agenda: agendaOn, people: kit.people });
   const showsQueue = cells.some((c) => c.key === "preparing");
-  const toDeliver = showsQueue ? 0 : accepted.reduce((n, s) => n + s._count, 0);
+  const numberOf = (k: string) => cells.find((c) => c.key === k)?.value ?? 0;
+  const shown = shownCells(cells, { lead: lead.data ? lead.block : null, waiting: waitingRows.length > 0 || answers.length > 0, listed: numberOf("dueToday") + numberOf("dueTomorrow") });
+  const sum = (rows: typeof accepted) => (showsQueue ? 0 : rows.reduce((n, s) => n + s._count, 0));
+  const toBoard = (rows: typeof accepted) => (rows.some((s) => s.status === "ACCEPTED") ? ACCEPTED : "/painel/pedidos?aba=READY");
+  const [toFinish, toDeliver] = [sum(late), sum(accepted)];
   const attention: TodoItem[] = waitingFor.filter((i) => !lead.covers.includes(i.key));
-  if (toDeliver) {
-    const at = attention.findIndex((i) => !i.urgent);
-    attention.splice(at < 0 ? attention.length : at, 0, {
-      key: "entregar",
-      label: `${toDeliver === 1 ? "1 pedido" : `${number(toDeliver)} pedidos`} para ${home.salesTitle === "Vendas" ? "entregar" : "atender"}`,
-      hint: "Você já aceitou. Falta concluir.",
-      href: accepted.some((s) => s.status === "ACCEPTED") ? ACCEPTED : "/painel/pedidos?aba=READY",
-    });
-  }
-
-  if (toCall) {
-    const at = attention.findIndex((i) => !i.urgent && i.key !== "entregar");
-    attention.splice(at < 0 ? attention.length : at, 0, { key: "voltar", label: `${number(toCall)} para chamar de volta`, hint: "Chegou o dia que você marcou.", href: "/painel/clientes?filtro=voltar" });
-  }
+  // depois do que é urgente, antes do resto
+  const at = attention.findIndex((i) => !i.urgent);
+  const mine: TodoItem[] = [];
+  if (toFinish) mine.push({ key: "concluir", label: `${countOf(words, toFinish)} para concluir`, hint: "O dia já passou.", href: toBoard(late) });
+  if (toDeliver) mine.push({ key: "entregar", label: `${countOf(words, toDeliver)} para ${home.salesTitle === "Vendas" ? "entregar" : words.one === "serviço" ? "fazer" : "atender"}`, hint: "Você já aceitou. Falta concluir.", href: toBoard(accepted) });
+  if (toCall) mine.push({ key: "voltar", label: `${number(toCall)} para chamar de volta`, hint: "Chegou o dia que você marcou.", href: "/painel/clientes?filtro=voltar" });
+  attention.splice(at < 0 ? attention.length : at, 0, ...mine);
   // o nome já diz a profissão: confirmar é um toque, e só quando não há ninguém esperando
   const asksTrade = pack !== null && !store.trade && !down && !welcome && today.waiting === 0 && attention.length === 0 && !lead.pending;
 
@@ -277,24 +283,27 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     },
     team,
   };
-  const shortcuts = home.shortcuts.map((k) => allShortcuts[k]).filter((s) => isShown(s.href, hidden));
+  // o que já está na barra de baixo não vira atalho também
+  const inBar = new Set<string>(barOf(store, kit));
+  const shortcuts = home.shortcuts.map((k) => allShortcuts[k]).filter((s) => isShown(s.href, hidden) && !inBar.has(s.href));
 
   const firstName = user.name.split(" ")[0];
 
   // "Tudo em dia" só quando é verdade: loja no ar, avisos ligados, sem passo pendente e sem pedido, orçamento nem matrícula esperando
-  const allDone = live && !alertsOff && waitingFor.length === 0 && toDeliver === 0 && toCall === 0 && !lead.pending && stepsDone === stepsLeft.length && today.waiting === 0 && quotes.newQuotes === 0 && enrollments.newEnrollments === 0;
+  const allDone = live && !alertsOff && waitingFor.length === 0 && toFinish === 0 && toDeliver === 0 && toCall === 0 && !lead.pending && stepsDone === stepsLeft.length && today.waiting === 0 && quotes.newQuotes === 0 && enrollments.newEnrollments === 0;
   const hour = Number(date(now, { hour: "2-digit", hourCycle: "h23", timeZone: tz }).replace(/\D/g, ""));
   const greeting = hour < 5 || hour >= 18 ? "Boa noite" : hour < 12 ? "Bom dia" : "Boa tarde";
 
   const dayText = date(now, { weekday: "long", day: "numeric", month: "long", timeZone: tz });
 
   // só fala dos pedidos "de baixo" quando a fila está logo abaixo, no cartão; "Consultas pedidas hoje" é o que entrou pelo app
-  const nothingToday = queue > 0 && showsQueue ? "Nenhum pedido novo hoje. Os de baixo são de outros dias" : home.byDay && home.salesTitle !== "Vendas" ? "Nenhum horário pedido hoje" : home.salesTitle === "Vendas" ? "Nenhum pedido ainda hoje" : "Nenhum pedido pelo app hoje";
+  const nothingToday = queue > 0 && showsQueue ? `${noneOf(words)} ${words.female ? "nova hoje. As" : "novo hoje. Os"} de baixo são de outros dias` : home.byDay && home.salesTitle !== "Vendas" ? "Nenhum horário pedido hoje" : home.salesTitle === "Vendas" ? `${noneOf(words)} ainda hoje` : `${noneOf(words)} pelo app hoje`;
 
   // computador: com bloco principal ou pedido esperando, eles ficam com a primeira coluna e as vendas abrem a segunda.
   // Sem eles, vendas na primeira, e os primeiros passos completam a coluna mais curta
   const front = first !== null || lead.data !== null || waitingRows.length > 0;
   const side = !front && attention.length > 3;
+  const hasCash = cash.in > 0 || cash.out > 0;
   const sales = garageOnly ? (
     <SalesCard
       title="Contatos"
@@ -305,8 +314,10 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
         note: d.contacts ? "Gente que chamou no WhatsApp ou ligou" : i === 6 ? "Quando alguém chamar no WhatsApp ou ligar, aparece aqui" : "Ninguém chamou neste dia",
       }))}
       week={{ figure: number(contacts), note: "Gente que chamou no WhatsApp ou ligou" }}
-      cells={cells}
-    />
+      cells={shown}
+    >
+      {hasCash && <CashRow cash={cash} />}
+    </SalesCard>
   ) : (
     <SalesCard
       // o dinheiro é do que foi pedido no dia, não de quem vem nele
@@ -316,22 +327,24 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
         key: d.day,
         value: d.revenue,
         figure: bare(d.revenue),
-        note: i < 6 ? orderCount(d.orders) : [d.orders ? orderCount(d.orders) : nothingToday, today.yesterday.revenue > 0 && `ontem ${money(today.yesterday.revenue)}`].filter(Boolean).join(" · "),
+        note: i < 6 ? orderCount(words, d) : [!d.orders ? nothingToday : d.open === d.orders && waitingRows.length > 0 ? `${noneOf(words)} ${words.female ? "aceita" : "aceito"} ainda` : orderCount(words, d), today.yesterday.revenue > 0 && `ontem ${money(today.yesterday.revenue)}`].filter(Boolean).join(" · "),
       }))}
-      week={{ figure: bare(weekRevenue), note: orderCount(weekOrders) }}
-      cells={cells}
+      week={{ figure: bare(weekRevenue), note: orderCount(words, { orders: weekOrders, open: weekOpen }) }}
+      cells={shown}
     >
-      {live && <AcceptingSwitch accepting={accepting} resume={resume} />}
+      {/* quem vive da agenda quase não pausa: para ele a chave fica em Pedidos, e só volta aqui enquanto estiver pausada */}
+      {live && (!accepting || PAUSES.has(home.group)) && <AcceptingSwitch accepting={accepting} resume={resume} words={words} />}
+      {hasCash && <CashRow cash={cash} />}
     </SalesCard>
   );
   // um passo de cada vez: a lista vem depois do primeiro cadastro
   const steps = !first && !down && stepsDone < stepsLeft.length && <Checklist items={stepsLeft} done={stepsDone} total={stepsLeft.length} />;
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-8">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-7">
       <header className="on-photo px-1">
-        <p className="text-[14px] font-medium first-letter:uppercase text-fg-2">{dayText}</p>
-        <h1 className="mt-0.5 text-[30px] font-bold leading-[1.05] tracking-[-0.035em] text-ink sm:text-[40px]">
+        <p className="text-[13.5px] font-medium first-letter:uppercase text-fg-2">{dayText}</p>
+        <h1 className="mt-0.5 text-[26px] font-bold leading-[1.1] tracking-[-0.035em] text-ink sm:text-[38px]">
           {greeting}, {firstName}
         </h1>
       </header>
@@ -368,19 +381,19 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
       {live && !garageOnly && pushKey && <AlertsCard off={alertsOff} pushKey={pushKey} />}
 
       {/* a ordem é a da urgência, no celular e na leitura; no computador, duas colunas */}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:items-start">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:items-start lg:gap-6">
         {front && (
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:gap-6">
             {first && <LeadStepCard {...first} />}
             {/* na cozinha, responder o pedido vem antes de mexer no cardápio */}
             {home.group !== "kitchen" && <HomeLead lead={lead} ctx={ctx} />}
-            {waitingRows.length > 0 && <Waiting orders={waitingRows} total={Math.max(waitingRows.length, today.waiting - answers.length)} service={service} />}
+            {waitingRows.length > 0 && <Waiting orders={waitingRows} total={Math.max(waitingRows.length, today.waiting - answers.length)} service={service} words={words} />}
             {home.group === "kitchen" && <HomeLead lead={lead} ctx={ctx} />}
           </div>
         )}
         {/* sempre no mesmo lugar da árvore: chegar pedido não apaga o dia que a pessoa escolheu no gráfico */}
         <div className={cn("lg:row-start-1", front ? "lg:col-start-2" : "lg:col-start-1")}>{sales}</div>
-        <div className={cn("grid grid-cols-[minmax(0,1fr)] gap-6 empty:hidden lg:col-start-2", front ? "lg:row-start-2" : "lg:row-span-2 lg:row-start-1")}>
+        <div className={cn("grid grid-cols-[minmax(0,1fr)] gap-4 empty:hidden lg:col-start-2 lg:gap-6", front ? "lg:row-start-2" : "lg:row-span-2 lg:row-start-1")}>
           {attention.length > 0 ? (
             <Attention items={attention} />
           ) : (
@@ -401,46 +414,39 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
         {side && steps && <div className="lg:col-start-1 lg:row-start-2">{steps}</div>}
       </div>
 
-      {home.bestTitle && bestSellers.length > 0 && <BestSellers title={home.bestTitle} items={bestSellers} category={store.category} serviceKind={store.serviceKind} />}
+      {/* em quem atende, o que mais sai é pergunta de relatório: fica em Desempenho */}
+      {home.bestTitle === "Mais vendidos" && bestSellers.length > 0 && <BestSellers title={home.bestTitle} items={bestSellers} category={store.category} serviceKind={store.serviceKind} />}
 
-      <section className={cn(SURFACE, "p-5 sm:p-6")} aria-labelledby="atalhos">
-        <h2 id="atalhos" className={HEADING}>
-          Atalhos
-        </h2>
-        <ul className="mt-4 grid grid-cols-3 gap-x-1 gap-y-2 lg:grid-cols-6">
-          {shortcuts.map((t) => (
-            <li key={t.href}>
-              <Link href={t.href} className="group flex h-full flex-col items-center gap-2 rounded-[20px] px-1 py-2.5 text-center">
-                <span className="grid size-[54px] place-items-center rounded-full bg-sunken text-ink transition-transform group-hover:scale-105 group-active:scale-95 [&_svg]:size-[22px] [&_svg]:stroke-[1.8]">
+      {/* celular: uma fileira com os quatro da profissão; os outros estão no Mais */}
+      <nav id="atalhos" aria-label="Atalhos">
+        <ul className="grid grid-cols-4 gap-1 lg:grid-cols-6">
+          {shortcuts.map((t, i) => (
+            <li key={t.href} className={cn(i > 3 && "hidden lg:block")}>
+              <Link href={t.href} className="group flex h-full flex-col items-center gap-1.5 rounded-[18px] px-0.5 py-1.5 text-center">
+                <span className="relative grid size-[52px] place-items-center rounded-full bg-card text-ink shadow-float transition-transform group-hover:scale-105 group-active:scale-95 [&_svg]:size-[21px] [&_svg]:stroke-[1.8]">
                   {t.icon}
+                  {t.alert && <i aria-hidden className="absolute right-0.5 top-0.5 size-3 rounded-full border-2 border-card bg-coral" />}
                 </span>
-                <span className="grid w-full min-w-0 gap-0.5">
-                  <b className="truncate text-[14px] font-semibold leading-tight tracking-[-0.01em] text-ink">{t.label}</b>
-                  <span className={cn("line-clamp-2 text-[12px] leading-tight", t.alert ? "font-semibold text-coral" : "text-fg-2")}>{t.caption}</span>
-                </span>
+                <b className="w-full truncate text-[12.5px] font-medium leading-tight tracking-[-0.01em] text-ink">{t.label}</b>
+                {/* no celular a legenda é só para quem ouve a tela */}
+                <span className={cn("sr-only lg:not-sr-only lg:line-clamp-2 lg:text-[12px] lg:leading-tight", t.alert ? "font-semibold text-coral" : "text-fg-2")}>{t.caption}</span>
               </Link>
             </li>
           ))}
         </ul>
-      </section>
+      </nav>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-2 lg:gap-6">
-        {!garageOnly && (
-          <Link href="/painel/desempenho?periodo=7" className={cn(SURFACE, "group flex items-center justify-between gap-5 p-5 transition-shadow hover:shadow-mat sm:p-6")}>
-            <span className="grid min-w-0 flex-1">
-              <span className="flex items-center gap-1 text-[14px] font-medium text-fg-2">
-                Visitas em 7 dias <ChevronRight className="size-4 text-fg-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
-              </span>
-              <b className="mt-1.5 text-[34px] font-bold leading-none tracking-[-0.04em] text-ink tabular-nums">{number(visits)}</b>
-              <span className="mt-2 text-[13px] leading-snug text-fg-2">
-                {visits === 0 ? "Compartilhe o link da sua loja" : `${number(contacts)} ${contacts === 1 ? "contato" : "contatos"} por WhatsApp ou telefone`}
-              </span>
+        {visits > 0 && !garageOnly && (
+          <Link href="/painel/desempenho?periodo=7" className={cn(SURFACE, "group flex min-h-[64px] items-center gap-3 px-5 py-3 transition-shadow hover:shadow-mat")}>
+            <span className="grid min-w-0 flex-1 gap-0.5">
+              <b className="text-[15px] font-semibold leading-tight tracking-[-0.01em] text-ink">
+                {number(visits)} {visits === 1 ? "visita" : "visitas"} em 7 dias
+              </b>
+              <span className="text-[13px] leading-snug text-fg-2">{contacts ? `${number(contacts)} ${contacts === 1 ? "contato" : "contatos"} por WhatsApp ou telefone` : "Ninguém chamou ainda"}</span>
             </span>
-            {visits > 0 && <WeekBars
-              label="Visitas por dia"
-              points={week.map((d) => ({ key: d.day, value: d.views, text: `${number(d.views)} ${d.views === 1 ? "visita" : "visitas"}` }))}
-              className="h-[76px] w-[44%] max-w-[180px] shrink-0"
-            />}
+            <WeekBars label="Visitas por dia" points={week.map((d) => ({ key: d.day, value: d.views, text: `${number(d.views)} ${d.views === 1 ? "visita" : "visitas"}` }))} className="h-9 w-[84px] shrink-0" />
+            <ChevronRight className="size-4 shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
           </Link>
         )}
         {live && activePromos === 0 && !inApp && !noPromo && <PromoBanner city={store.city} fromPrice={minAdPrice} />}
@@ -449,8 +455,24 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   );
 }
 
+/** O caixa do mês numa linha, só para quem já tem o que ver. Uma conta diferente das vendas do dia: aqui entra o que foi concluído e o que a pessoa anotou */
+function CashRow({ cash }: { cash: Awaited<ReturnType<typeof monthCash>> }) {
+  const [word, value] = !cash.out ? ["Entrou", cash.in] : !cash.in ? ["Saiu", cash.out] : cash.left < 0 ? ["Faltou", -cash.left] : ["Sobrou", cash.left];
+  return (
+    <Link href="/painel/caixa" className="group flex min-h-11 items-center justify-between gap-3 text-[14px] text-fg-2">
+      <span>Caixa do mês</span>
+      <span className="flex items-center gap-1">
+        {word} <b className={cn("font-semibold tabular-nums", cash.left < 0 ? "text-coral" : "text-ink")}>{money(value)}</b>
+        <ChevronRight className="size-4 text-fg-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
+      </span>
+    </Link>
+  );
+}
+
 /** Quem marca a volta de cada pessoa na área Clientes */
 const CALLS_BACK: ReadonlySet<HomeGroup> = new Set(["period", "timed", "quotes", "preorder"]);
+/** Quem para de receber no aperto do balcão: a chave fica à mão no Início */
+const PAUSES: ReadonlySet<HomeGroup> = new Set(["kitchen", "preorder", "shop", "fashion"]);
 /** quantos pedidos sem resposta o cartão mostra */
 const WAITING = 3;
 /** Grupos que não mostram a fila de pedidos: quais dos aceitos e prontos o bloco deles deixa de fora */
@@ -470,14 +492,15 @@ const firstStep = (what: "serviço" | "produto", ask: "marcar" | "pedir") => ({ 
 
 const HEADING = "text-[19px] font-bold leading-tight tracking-[-0.025em] text-ink";
 const bare = (cents: number) => money(cents).replace(/^R\$\s*/, "");
-const orderCount = (n: number) => (n === 0 ? "Nenhum pedido" : `${number(n)} ${n === 1 ? "pedido" : "pedidos"}`);
+/** "3 encomendas, 1 sem resposta": a que ninguém aceitou é contada, mas não está no valor ao lado */
+const orderCount = (w: BoardWords, { orders, open }: { orders: number; open: number }) => (!orders ? noneOf(w) : `${countOf(w, orders)}${!open ? "" : open === orders ? " sem resposta" : `, ${number(open)} sem resposta`}`);
 
 /** Quem fez pedido e ainda não teve resposta: o toque abre o pedido no quadro, pronto para aceitar */
-function Waiting({ orders, total, service }: { orders: WaitingOrder[]; total: number; service: boolean }) {
+function Waiting({ orders, total, service, words }: { orders: WaitingOrder[]; total: number; service: boolean; words: BoardWords }) {
   return (
     <section className="glass glass-flat overflow-hidden rounded-[28px] pb-1.5 pt-5" aria-labelledby="esperando">
       <h2 id="esperando" className={cn(HEADING, "px-5")}>
-        {total === 1 ? "1 pedido esperando você" : `${number(total)} pedidos esperando você`}
+        {countOf(words, total)} esperando você
       </h2>
       <ul className="mt-1.5">
         {orders.map((o) => (
@@ -550,8 +573,9 @@ function BestSellers({ title, items, category, serviceKind }: { title: string; i
   );
 }
 
-type TodoItem = Omit<AttentionItem, "key"> & { key: AttentionKey | "entregar" | "voltar" };
+type TodoItem = Omit<AttentionItem, "key"> & { key: AttentionKey | "concluir" | "entregar" | "voltar" };
 const ATTENTION_ICON: Record<TodoItem["key"], ReactNode> = {
+  concluir: <CalendarCheck />,
   entregar: <PackageCheck />,
   voltar: <UserRoundCheck />,
   pix: <Banknote />,
@@ -604,45 +628,35 @@ function Attention({ items }: { items: TodoItem[] }) {
 /** Primeiros passos: só o próximo aparece grande; os outros abrem com um toque */
 function Checklist({ items, done, total }: Awaited<ReturnType<typeof getStoreChecklist>>) {
   const [next, ...rest] = items.filter((i) => !i.done);
-  const left = total - done;
   if (!next) return null;
   return (
-    <section className={cn(SURFACE, "p-4 sm:p-5")} aria-labelledby="checklist">
-      <div className="flex items-center gap-4 px-1 pt-1">
-        <Ring value={done / total}>
+    <section className={cn(SURFACE, "overflow-hidden")} aria-labelledby="checklist">
+      <Link href={next.href} className="group flex min-h-[76px] items-center gap-3.5 py-3 pl-4 pr-3.5 transition-colors hover:bg-hover active:bg-hover">
+        <Ring value={done / total} small>
           {done}/{total}
         </Ring>
-        <div className="min-w-0">
-          <h2 id="checklist" className="text-[19px] font-bold leading-tight tracking-[-0.025em] text-ink">
-            Deixe a loja pronta
-          </h2>
-          <p className="mt-0.5 text-[13.5px] leading-snug text-fg-2">{left === 1 ? "Falta só um passo." : `Faltam ${left} passos. O próximo é este:`}</p>
-        </div>
-      </div>
-      <Link href={next.href} className="group mt-4 flex items-center gap-4 rounded-[22px] bg-sunken/70 p-4 transition-colors hover:bg-sunken active:scale-[.99]">
         <span className="grid min-w-0 flex-1 gap-0.5">
-          <b className="text-[15.5px] font-semibold leading-tight text-ink">{next.label}</b>
-          <span className="text-[13px] leading-snug text-fg-2">{next.hint}</span>
+          <span id="checklist" className="text-[12.5px] font-medium leading-tight text-fg-2">
+            Deixe a loja pronta
+          </span>
+          <b className="text-[15.5px] font-semibold leading-tight tracking-[-0.01em] text-ink">{next.label}</b>
         </span>
         <span className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-on-ink transition-transform group-hover:translate-x-0.5">
           <ArrowRight className="size-[18px]" strokeWidth={2.2} aria-hidden />
         </span>
       </Link>
       {rest.length > 0 && (
-        <details className="group/more">
-          <summary className="-mb-2 mt-1 flex h-12 cursor-pointer list-none items-center justify-center gap-1 text-[14px] font-semibold text-ink [&::-webkit-details-marker]:hidden">
-            <span className="group-open/more:hidden">{rest.length === 1 ? "Ver o outro passo" : `Ver os outros ${rest.length} passos`}</span>
+        <details className="group/more border-t border-line">
+          <summary className="flex h-11 cursor-pointer list-none items-center justify-center gap-1 text-[13.5px] font-medium text-fg-2 [&::-webkit-details-marker]:hidden">
+            <span className="group-open/more:hidden">{rest.length === 1 ? "Falta mais 1 passo" : `Faltam mais ${rest.length} passos`}</span>
             <span className="hidden group-open/more:inline">Mostrar menos</span>
             <ChevronDown className="size-4 transition-transform group-open/more:rotate-180" aria-hidden />
           </summary>
-          <ul className="mt-2 divide-y divide-line px-1">
+          <ul className="divide-y divide-line px-5 pb-2">
             {rest.map((it) => (
               <li key={it.key}>
-                <Link href={it.href} className="group flex min-h-[60px] items-center gap-3 py-2.5">
-                  <span className="grid min-w-0 flex-1 gap-0.5">
-                    <b className="text-[15px] font-semibold leading-tight text-ink">{it.label}</b>
-                    <span className="text-[13px] leading-snug text-fg-2">{it.hint}</span>
-                  </span>
+                <Link href={it.href} className="group flex min-h-[52px] items-center gap-3 py-2">
+                  <b className="min-w-0 flex-1 text-[15px] font-medium leading-tight text-ink">{it.label}</b>
                   <ChevronRight className="size-[18px] shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
                 </Link>
               </li>
@@ -659,17 +673,14 @@ function PromoBanner({ fromPrice, city }: { fromPrice: number | null; city: stri
   return (
     <Link
       href="/painel/destaques/novo"
-      className="group flex items-center gap-4 rounded-[28px] bg-coral-soft p-5 transition-transform active:scale-[.99] sm:p-6"
+      className="group flex min-h-[64px] items-center gap-3 rounded-[28px] bg-coral-soft px-5 py-3 transition-transform active:scale-[.99]"
     >
-      <span className="grid min-w-0 flex-1 gap-1">
-        <b className="text-balance text-[19px] font-bold leading-[1.15] tracking-[-0.025em] text-ink">Apareça no topo para toda {city}</b>
-        <span className="text-[13.5px] leading-snug text-fg">
-          {fromPrice ? `Destaques a partir de ${money(fromPrice)} por dia.` : "Escolha onde e por quantos dias."} Sem contrato.
-        </span>
+      <Megaphone className="size-5 shrink-0 text-coral" strokeWidth={1.9} aria-hidden />
+      <span className="grid min-w-0 flex-1 gap-0.5">
+        <b className="text-[15px] font-semibold leading-tight tracking-[-0.01em] text-ink">Apareça no topo para toda {city}</b>
+        <span className="text-[13px] leading-snug text-fg">{fromPrice ? `A partir de ${money(fromPrice)} por dia` : "Você escolhe por quantos dias"}</span>
       </span>
-      <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[#c8371f] text-white transition-transform group-hover:translate-x-0.5">
-        <ArrowRight className="size-[18px]" strokeWidth={2.2} aria-hidden />
-      </span>
+      <ChevronRight className="size-4 shrink-0 text-coral transition-transform group-hover:translate-x-0.5" aria-hidden />
     </Link>
   );
 }

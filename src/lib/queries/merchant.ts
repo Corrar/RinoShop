@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import "server-only";
 import { db } from "@/lib/db";
+import { menuUse } from "@/lib/queries/panel-menu";
 import { CONTACT_REFS, type EventSource } from "@/lib/constants";
 import { checklistItems, type ReadinessStore } from "@/lib/store-readiness";
 import { readinessCounts } from "@/lib/queries/readiness";
@@ -48,7 +49,7 @@ export function periodStart(days: number | null, now = new Date(), tz: StoreZone
 // ---------------------------------------------------------------------------
 // Hoje na loja (início do painel)
 // ---------------------------------------------------------------------------
-/** Pedidos e vendas de hoje e de ontem (relógio da loja, sem cancelados) e o que está na fila agora */
+/** Pedidos e vendas de hoje e de ontem (relógio da loja, sem cancelados) e o que está na fila agora. `open`: sem resposta da loja, ainda não é dinheiro dela */
 export async function getStoreToday(storeId: string, tz: StoreZone = DEFAULT_ZONE, now = new Date()) {
   const today = dayStart(localDayKey(now, tz), tz);
   const days = Array.from({ length: 7 }, (_, i) => new Date(today.getTime() - (6 - i) * DAY));
@@ -62,20 +63,21 @@ export async function getStoreToday(storeId: string, tz: StoreZone = DEFAULT_ZON
     OR: [{ status: { in: ["ACCEPTED", "READY"] } }, donePixToCheck(now)],
   };
   const [sold, waiting, preparing, ready, pixToCheck, pixOrder] = await Promise.all([
-    db.order.findMany({ where: { ...app, status: { not: "CANCELLED" }, createdAt: { gte: days[0] } }, select: { createdAt: true, total: true } }),
+    db.order.findMany({ where: { ...app, status: { not: "CANCELLED" }, createdAt: { gte: days[0] } }, select: { createdAt: true, status: true, total: true } }),
     queue("NEW"),
     queue("ACCEPTED"),
     queue("READY"),
     db.order.count({ where: pix }),
     db.order.findFirst({ where: pix, orderBy: { createdAt: "asc" }, select: { id: true } }),
   ]);
-  const week = days.map((d) => ({ day: localDayKey(d, tz), orders: 0, revenue: 0 }));
+  const week = days.map((d) => ({ day: localDayKey(d, tz), orders: 0, open: 0, revenue: 0 }));
   const byDay = new Map(week.map((d) => [d.day, d]));
   for (const o of sold) {
     const d = byDay.get(localDayKey(o.createdAt, tz));
     if (!d) continue;
     d.orders++;
-    d.revenue += o.total;
+    if (o.status === "NEW") d.open++;
+    else d.revenue += o.total;
   }
   return { today: week[6], yesterday: week[5], week, waiting, preparing, ready, pixToCheck, pixOrderId: pixOrder?.id ?? null };
 }
@@ -325,15 +327,8 @@ export async function getStoreChecklist(store: ReadinessStore & { id: string }, 
 /** As telas guardadas deste kit, menos as que a loja está usando. Kit que não guarda nada não consulta o banco */
 export async function hiddenPanelAreas(store: { id: string; loyaltyEnabled: boolean; referralEnabled: boolean }, kit: TradeKit, tz: StoreZone, now = new Date()): Promise<string[]> {
   if (!kit.quiet.length) return [];
-  const storeId = store.id;
-  const [coupon, deal, ad, work, courier] = await Promise.all([
-    db.coupon.findFirst({ where: { storeId, userId: null, active: true, OR: [{ endsAt: null }, { endsAt: { gte: now } }] }, select: { id: true } }),
-    db.storeDeal.findFirst({ where: { storeId, active: true, OR: [{ endDay: null }, { endDay: { gte: slotDay(now, 0, tz) } }] }, select: { id: true } }),
-    db.promotion.findFirst({ where: { storeId, OR: [{ status: { in: ["PENDING_PAYMENT", "PENDING_REVIEW"] } }, { status: "ACTIVE", endsAt: { gte: now } }] }, select: { id: true } }),
-    db.portfolioItem.findFirst({ where: { storeId }, select: { id: true } }),
-    db.courierDeal.findFirst({ where: { storeId, acceptedAt: { not: null } }, select: { id: true } }),
-  ]);
-  return hiddenAreas(kit, { couriers: Boolean(courier), coupons: Boolean(coupon), deal: Boolean(deal), ads: Boolean(ad), works: Boolean(work), loyalty: store.loyaltyEnabled, referral: store.referralEnabled });
+  const use = await menuUse(store, tz, now);
+  return hiddenAreas(kit, { couriers: use.couriers, coupons: !!use.coupons, deal: !!use.deals, ads: !!use.ads || !!use.pendingAds, works: use.works, loyalty: use.loyalty, referral: use.referral });
 }
 
 /** Os números do Início de quem atende pacientes. Só contagens: nada da ficha é aberto. `agenda`: a de hoje, se já foi pedida */
@@ -455,6 +450,7 @@ export async function getOrderInsights(storeId: string, days: number | null, tz:
       select: {
         id: true,
         channel: true,
+        status: true,
         items: true,
         itemCount: true,
         subtotal: true,
@@ -466,7 +462,7 @@ export async function getOrderInsights(storeId: string, days: number | null, tz:
         createdAt: true,
       },
     }),
-    prevRange ? db.order.aggregate({ where: { ...live, ...prevRange }, _sum: { total: true } }) : null,
+    prevRange ? db.order.aggregate({ where: { ...live, ...prevRange, NOT: { channel: "APP", status: "NEW" } }, _sum: { total: true } }) : null,
     db.storeEvent.groupBy({
       by: ["refId"],
       where: { storeId, type: "PRODUCT_ORDER", refId: { not: null }, ...range },
@@ -494,6 +490,8 @@ export async function getOrderInsights(storeId: string, days: number | null, tz:
   }
 
   // itens e valores (pedidos de quem tem conta)
+  // sem o aceite da loja ainda não é venda, como no Início. O registro do WhatsApp nunca sai de NEW: esse vale
+  const sold = (o: (typeof orders)[number]) => o.channel !== "APP" || o.status !== "NEW";
   const perProduct = new Map<string, { name: string; qty: number; revenue: number; orders: number; unit: MeasureUnit | null; amount: number }>();
   const couponCount = new Map<string, number>();
   const dealCount = new Map<string, number>();
@@ -505,7 +503,7 @@ export async function getOrderInsights(storeId: string, days: number | null, tz:
   let withDeal = 0;
   const parsed = orders.map((o) => {
     const list = readOrderItems(o.items);
-    revenue += o.total;
+    if (sold(o)) revenue += o.total;
     items += o.itemCount;
     if (o.mode === "DELIVERY") delivery++;
     else if (o.mode === "PICKUP") pickup++;
@@ -521,7 +519,7 @@ export async function getOrderInsights(storeId: string, days: number | null, tz:
     for (const it of list) {
       const p = perProduct.get(it.productId) ?? { name: it.name, qty: 0, revenue: 0, orders: 0, unit: it.measure?.unit ?? null, amount: 0 };
       p.qty += it.qty;
-      p.revenue += it.qty * it.unitPrice;
+      if (sold(o)) p.revenue += it.qty * it.unitPrice;
       // mudou de jeito no meio do período: não dá para somar kg com unidades
       if (p.unit !== (it.measure?.unit ?? null)) p.unit = null;
       p.amount += it.measure?.amount ?? 0;
@@ -560,7 +558,7 @@ export async function getOrderInsights(storeId: string, days: number | null, tz:
 
   const valued = orders.length;
   // sem preço nos itens, o total é zero ou só o deslocamento: não é o valor do pedido
-  const pricedOrders = orders.filter((o) => o.subtotal > 0);
+  const pricedOrders = orders.filter((o) => o.subtotal > 0 && sold(o));
   const priced = pricedOrders.length;
   return {
     sent: Math.max(sentEvents.length, valued - appOrders.length) + appOrders.length,

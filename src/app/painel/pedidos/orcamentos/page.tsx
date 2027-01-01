@@ -18,7 +18,7 @@ export default async function PainelOrcamentosPage({ searchParams }: PageProps<"
   const [quotes, newCount, enrollments] = await Promise.all([getStoreQuotes(store.id), countNewOrders(store.id), enrollmentTab(store.id)]);
   const buttonOff = quotes.length ? null : await quoteButtonOff(store);
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-7">
       <OrdersHeader active="orcamentos" newCount={newCount} newQuotes={quotes.filter((q) => q.status === "NEW").length} enrollments={enrollments} />
       <QuotesBoard
         quotes={quotes}

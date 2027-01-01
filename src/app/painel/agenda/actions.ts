@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { requireMerchant } from "@/lib/auth";
-import { addBlock, AgendaError, BLOCK_NOTE_MAX, removeBlock, type AgendaItem } from "@/lib/agenda-blocks";
+import { addBlock, changeBlock, AgendaError, BLOCK_NOTE_MAX, removeBlock, type AgendaItem } from "@/lib/agenda-blocks";
 import { revalidatePath } from "@/lib/public-cache";
 import { markReturnSent } from "@/lib/return-reminder";
 
@@ -18,7 +18,10 @@ const blockSchema = z.object({
   end: z.number().int().min(0).max(1440).default(1440),
   proId: z.string().max(40).nullable().default(null),
   note: z.string().trim().max(BLOCK_NOTE_MAX, `Use até ${BLOCK_NOTE_MAX} letras na anotação.`).default(""),
+  /** sorteada no aparelho: tentar de novo depois de uma falha não anota duas vezes */
+  key: z.uuid().optional(),
 });
+const noteSchema = z.object({ day, start: z.number().int().min(0).max(1440), end: z.number().int().min(0).max(1440), note: z.string().trim().min(1, "Escreva quem vem.").max(BLOCK_NOTE_MAX, `Use até ${BLOCK_NOTE_MAX} letras na anotação.`) });
 
 /** Bloqueia um horário ou vários dias. `conflicts`: quem já estava marcado ali (nada é cancelado sozinho). `id`: para desfazer */
 export async function blockTime(raw: unknown): Promise<Result & { id?: string; conflicts?: AgendaItem[] }> {
@@ -29,9 +32,29 @@ export async function blockTime(raw: unknown): Promise<Result & { id?: string; c
     return { ok: false, message: /^(Escolha|Use)/.test(message) ? message : "Confira o dia e o horário do bloqueio." };
   }
   try {
-    const { id, conflicts } = await addBlock(store.id, { ...p.data, endDay: p.data.endDay ?? p.data.day });
+    const { key, ...b } = p.data;
+    const { id, conflicts } = await addBlock(store.id, { ...b, endDay: b.endDay ?? b.day }, new Date(), key);
     revalidatePath("/painel/agenda");
     return { ok: true, message: conflicts.length ? "Horário bloqueado. Fale com quem já estava marcado." : "Horário bloqueado.", id, conflicts };
+  } catch (e) {
+    if (e instanceof AgendaError) return { ok: false, message: e.message };
+    throw e;
+  }
+}
+
+/** Corrige uma anotação no lugar: o dia, a hora e o nome. A profissional continua a mesma */
+export async function changeNote(id: unknown, raw: unknown): Promise<Result & { id?: string }> {
+  const { store } = await requireMerchant();
+  const p = noteSchema.safeParse(raw);
+  if (!p.success) {
+    const message = p.error.issues[0]?.message ?? "";
+    return { ok: false, message: /^(Escolha|Escreva|Use)/.test(message) ? message : "Confira o dia e o horário." };
+  }
+  if (typeof id !== "string" || !id || id.length > 40) return { ok: false, message: "Anotação não encontrada." };
+  try {
+    await changeBlock(store.id, id, p.data);
+    revalidatePath("/painel/agenda");
+    return { ok: true, message: "Anotação mudada.", id };
   } catch (e) {
     if (e instanceof AgendaError) return { ok: false, message: e.message };
     throw e;

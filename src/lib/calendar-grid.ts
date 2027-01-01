@@ -183,6 +183,22 @@ export function hourWindow(open: readonly (readonly [number, number])[], spans: 
   return { from, to: Math.min(DAY_MINUTES, Math.max(to, from + 60)) };
 }
 
+/** bloqueio mais comprido que isto não puxa a tela para trás */
+const LONG = 240;
+/** loja 24 horas: sem ninguém de madrugada, o dia abre daqui */
+const MORNING = 480;
+const halfBefore = (m: number) => Math.max(0, Math.floor((m - 30) / 30) * 30);
+
+/**
+ * O minuto que a grade mostra no alto ao abrir. Hoje (`now`): logo antes de agora, com quem está sendo atendido inteiro
+ * à vista. Outro dia: logo antes do primeiro compromisso; sem nenhum, a abertura (`opens`)
+ */
+export function openMinute(spans: readonly Span[], opens: number, now: number | null): number {
+  if (now !== null) return halfBefore(Math.min(now, ...spans.filter((s) => s.start <= now && now < s.end && s.end - s.start <= LONG).map((s) => s.start)));
+  const first = Math.min(...spans.filter((s) => s.start > 0).map((s) => s.start));
+  return Number.isFinite(first) ? halfBefore(first) : opens < 360 ? MORNING : opens;
+}
+
 /** Os vãos livres dentro do funcionamento, a partir de `after` (hoje: o minuto de agora) */
 export function freeGaps(open: readonly (readonly [number, number])[], busy: readonly Span[], after = 0): Span[] {
   const taken = [...busy].sort((a, b) => a.start - b.start);

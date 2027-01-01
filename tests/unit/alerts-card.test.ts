@@ -37,7 +37,7 @@ describe("passo a passo", () => {
   it("o último passo do iPhone fala do lugar em que a pessoa está", () => {
     expect(notifySteps("ios", "home").at(-1)).toContain("Ligar avisos");
     expect(notifySteps("ios", "home").at(-1)).not.toContain("Pedidos");
-    expect(notifySteps("ios", "board").at(-1)).toContain("Ativar avisos");
+    expect(notifySteps("ios", "board").at(-1)).toContain("toque no sino");
   });
   it("o quadro de pedidos mantém a ajuda que abre e fecha", () => {
     const html = renderToStaticMarkup(createElement(NotifyHelp, { kind: "denied", onClose: () => {} }));

@@ -119,6 +119,35 @@ describe("a lista", () => {
     expect((await getCustomer(storeId, first, false))!.visits[0].items).toBe("");
     expect(await getCustomer(otherId, first, true)).toBeNull();
   });
+  it("a linha diz há quanto tempo veio; busca só em lista comprida, e Para voltar só com alguém para chamar", async () => {
+    const phone = newPhone();
+    await order(phone);
+    await order(phone);
+    const few = await list();
+    expect(few).toContain("Veio há 20 dias · 2 vezes");
+    expect(few).toContain('aria-label="Novo cliente"');
+    expect(few).not.toMatch(/type="search"|Para voltar/);
+    ok(await addCustomer(storeId, "Bia Souto", newPhone()));
+    for (let i = 0; i < 8; i++) await order(newPhone());
+    expect(await list()).toContain('type="search"');
+  });
+  it("a página da pessoa: quanto já gastou (só o concluído, desde sempre), menos onde o serviço é segredo", async () => {
+    const phone = newPhone();
+    const id = await order(phone, { total: 4000 });
+    await order(phone, { total: 3500, createdAt: ago(500), completedAt: ago(500) });
+    await order(phone, { total: 9900, status: "ACCEPTED", completedAt: null });
+    await order(phone, { total: 7700, status: "CANCELLED" });
+    await order(newPhone(), { total: 100 });
+    expect(await getCustomer(storeId, id, true)).toMatchObject({ spent: 7500 });
+    expect((await getCustomer(storeId, id, false))!.spent).toBeNull();
+    expect((await person(id)).replace(/\s/g, " ")).toMatch(/há 20 dias[\s\S]*Já gastou[\s\S]*R\$ 75,00/);
+  });
+  it("as anotações ficam recolhidas, com o que já foi escrito à vista", async () => {
+    const id = await order(newPhone());
+    ok(await saveCard(storeId, id, { fields: {}, note: "gosta de café" }));
+    const page = await person(id);
+    expect(page).toMatch(/<details[^>]*>\s*<summary[\s\S]*Anotações[\s\S]*gosta de café[\s\S]*<\/summary>/);
+  });
 });
 
 describe("a ficha curta", () => {
@@ -266,7 +295,7 @@ describe("pela tela", () => {
     await db.store.update({ where: { id: storeId }, data: { trade: "psico" } });
     expect(await list()).toMatch(/>Pacientes<\/h1>[\s\S]*Novo paciente/);
     expect(await person(id)).toContain("Pacientes</a>");
-    expect(page).not.toMatch(/Corte degradê|Anotações|<textarea/);
+    expect(page).not.toMatch(/Corte degradê|Anotações|Já gastou|<textarea/);
     expect(await list()).not.toContain("Corte degradê");
     expect(await actions.saveCustomer(null, fd({ id, note: "x", terms: "on" }))).toMatchObject({ ok: false });
     expect(await db.storeClient.count({ where: { storeId } })).toBe(0);

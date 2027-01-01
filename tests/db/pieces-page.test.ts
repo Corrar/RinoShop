@@ -172,7 +172,7 @@ describe("lista de peças", () => {
     await piece("Caneca", null);
     const t = text(await list());
     expect(t).toMatch(/\|Produtos\|/);
-    expect(t).toContain("Novo produto");
+    expect(t).toContain("Novo|");
     expect(t).not.toContain("Vendi|");
   });
 });

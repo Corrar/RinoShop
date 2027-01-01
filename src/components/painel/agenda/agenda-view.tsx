@@ -306,11 +306,21 @@ export function AgendaView({
     const start = (known && suggestStart(known, pro, after)) ?? (at === today ? Math.min(Math.ceil(after / step) * step, 1380) : 540);
     openNew({ day: at, start, end: Math.min(start + 60, 1440), proId: team ? (pro ?? undefined) : null }, client);
   }
-  useAsked((id) => {
-    // recarregar ou voltar não abre a folha outra vez. Sem as chaves do Next, o roteador também troca de endereço
-    window.history.replaceState(null, "", agendaHref({ ...aim, pro }, today));
-    addNew(people?.clients.find((c) => c.id === id));
-  });
+  // recarregar ou voltar não abre a folha outra vez. Sem as chaves do Next, o roteador também troca de endereço
+  const forget = () => window.history.replaceState(null, "", agendaHref({ ...aim, pro }, today));
+  useAsked(
+    (id) => {
+      forget();
+      addNew(people?.clients.find((c) => c.id === id));
+    },
+    (id) => {
+      forget();
+      const item = days.flatMap((d) => d.items).find((i) => i.id === id);
+      if (!item) return;
+      if (item.kind === "visit" && item.status === "BOOKED") actsOf(item).onMove();
+      else setOpen({ kind: "item", item });
+    },
+  );
 
   const closed = here ? dayClosed(here, pro) : false;
   const opens = here ? here.open.length > 0 && workingPros(here, pro).length > 0 : false;
@@ -465,16 +475,18 @@ export function AgendaView({
                 title
               )}
             </h2>
-            <button
-              type="button"
-              onClick={() => {
-                setNudge((n) => n + 1);
-                go({ view: aim.view, day: today });
-              }}
-              className="mr-0.5 h-11 min-w-11 shrink-0 rounded-full border-[1.5px] border-line-2 px-3 text-[13px] font-semibold text-ink transition-colors hover:border-ink max-[379px]:px-1.5"
-            >
-              Hoje
-            </button>
+            {aim.day !== today && (
+              <button
+                type="button"
+                onClick={() => {
+                  setNudge((n) => n + 1);
+                  go({ view: aim.view, day: today });
+                }}
+                className="mr-0.5 h-11 min-w-11 shrink-0 rounded-full border-[1.5px] border-line-2 px-3 text-[13px] font-semibold text-ink transition-colors hover:border-ink max-[379px]:px-1.5"
+              >
+                Hoje
+              </button>
+            )}
             <button type="button" onClick={() => stepBy(-1)} disabled={aim.day <= agendaLimits(today).min} aria-label="Anterior" className={ARROW}>
               <ChevronLeft aria-hidden />
             </button>

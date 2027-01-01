@@ -8,6 +8,7 @@ import { deskDays, doorView } from "@/lib/courier/queries-store";
 import { getBoardOrder, getOrderBoard } from "@/lib/orders";
 import { getEnrollmentDesk } from "@/lib/enrollments";
 import { enrollmentTab } from "@/lib/queries/enrollment-tab";
+import { storeBoardWords } from "@/lib/queries/order-area";
 import { getQuoteDesk } from "@/lib/queries/quote-desk";
 import { acceptingNow } from "@/lib/order-pause";
 import { pushPublicKey } from "@/lib/push";
@@ -70,8 +71,8 @@ export default async function TeamStorePage(props: PageProps<"/equipe/[slug]">) 
   }
 
   const now = new Date();
-  const [orders, pushKey, couriers, quotes, desk, enrollments, enrollTab, cash] = await Promise.all([
-    getOrderBoard(store.id), pushPublicKey(), listCouriers(store.id, now), getQuoteDesk(store.id), deskDays(store.id, now), getEnrollmentDesk(store.id), enrollmentTab(store.id), deskCash(store.id, now),
+  const [orders, pushKey, couriers, quotes, desk, enrollments, enrollTab, cash, words] = await Promise.all([
+    getOrderBoard(store.id), pushPublicKey(), listCouriers(store.id, now), getQuoteDesk(store.id), deskDays(store.id, now), getEnrollmentDesk(store.id), enrollmentTab(store.id), deskCash(store.id, now), storeBoardWords(store),
   ]);
   const openInList = !openId || orders.some((o) => o.id === openId);
   const found = openInList ? null : await getBoardOrder(store.id, openId);
@@ -90,6 +91,7 @@ export default async function TeamStorePage(props: PageProps<"/equipe/[slug]">) 
         </div>
       )}
       <OrderBoard
+        words={words}
         visitWord={visitWordOf({ ...store, categorySlug: store.category.slug })[0]}
         team={store.slug}
         slug={store.slug}

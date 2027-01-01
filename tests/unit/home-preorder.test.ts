@@ -34,7 +34,7 @@ describe("para quando é", () => {
 describe("os dias", () => {
   it("antes de hoje, hoje, amanhã e o dia pelo nome; os números contam hoje (com o que atrasou), amanhã e sete dias", () => {
     const v = view([due(4), due(3), due(2), due(1), due(20)]);
-    expect(v.groups.map((g) => g.title)).toEqual(["Antes de hoje", "Hoje", "Amanhã", "Sexta, 1 de janeiro", "Domingo, 17 de janeiro"]);
+    expect(v.groups.map((g) => g.title)).toEqual(["Antes de hoje", "Hoje", "Amanhã", "Sexta, 1 de janeiro"]); // dia 17 passa dos sete dias e das quatro linhas: fica em "Ver todas"
     expect([v.today, v.tomorrow, v.week]).toEqual([2, 1, 4]);
   });
   it("no dia, pela hora; sem hora fica depois, e o que falta fazer antes do pronto", () => {
@@ -49,9 +49,9 @@ describe("os dias", () => {
     const v = view([due(2, { status: "READY", mode: "DELIVERY" })]);
     expect(v).toMatchObject({ groups: [], today: 0, week: 0 });
   });
-  it("lista curta: seis à vista, e o resto da semana a um toque: nenhum dia some", () => {
+  it("lista curta: quatro à vista, e o resto da semana a um toque: nenhum dia some", () => {
     const v = view([...Array.from({ length: 5 }, () => due(1)), ...Array.from({ length: 9 }, () => due(2)), due(3), due(8), due(9)]);
-    expect(v.groups.map((g) => [g.title, g.total, g.first, g.rows.length])).toEqual([["Antes de hoje", 5, 2, 5], ["Hoje", 9, 4, 9], ["Amanhã", 1, 0, 1], ["Terça, 5 de janeiro", 1, 0, 1]]);
+    expect(v.groups.map((g) => [g.title, g.total, g.first, g.rows.length])).toEqual([["Antes de hoje", 5, 2, 5], ["Hoje", 9, 2, 9], ["Amanhã", 1, 0, 1], ["Terça, 5 de janeiro", 1, 0, 1]]);
   });
   it("esquecidas aos milhares: cem na tela, com o total de verdade, e a que falta fazer antes da pronta", () => {
     const v = view([...Array.from({ length: 150 }, () => due(1, { status: "READY" })), due(1, { customerName: "Lara Nunes" })]);

@@ -223,8 +223,8 @@ describe("responder", () => {
 describe("telas", () => {
   it("sem nenhum: explica para que serve", async () => {
     const html = text(await ownerHtml());
-    expect(html).toContain("Nenhum pedido de orçamento ainda");
-    expect(html).toContain("sem produtos cadastrados");
+    expect(html).toContain("Nenhum pedido de orçamento");
+    expect(html).toContain("O cliente conta o que precisa na sua página");
   });
 
   it("os que esperam a loja primeiro, com pedido, fotos sem segredo, contato e contador", async () => {
@@ -324,7 +324,7 @@ describe("estado vazio: diz se o botão aparece nesta loja", () => {
   };
   const setStore = async (data: Record<string, unknown>) => void (await db.store.update({ where: { id: storeId }, data }));
   const cat = async (slug: string) => (await db.category.findUniqueOrThrow({ where: { slug }, select: { id: true } })).id;
-  const PROMISE = "Na página da sua loja, o cliente conta o que precisa";
+  const PROMISE = "O cliente conta o que precisa na sua página";
   afterEach(async () => {
     await setItem(null);
     await setStore({ serviceKind: null, extraCategoryId: null, catalogOnRequest: false, sellsVehicles: false, acceptingOrders: true, pausedUntil: null, categoryId: await cat("servicos") });
@@ -343,7 +343,6 @@ describe("estado vazio: diz se o botão aparece nesta loja", () => {
       await setItem("FIXED");
       for (const html of [await ownerHtml(), (as(ana), await teamHtml())]) {
         const t = text(html);
-        expect(t).toContain("não aparece na página da sua loja");
         // o nome da área é o que está no menu de quem presta serviço
         expect(t).toContain("“A partir de” ou “Sob orçamento” em Serviços.");
         expect(t).not.toContain(PROMISE);
@@ -357,7 +356,6 @@ describe("estado vazio: diz se o botão aparece nesta loja", () => {
   it("saúde e farmácia, sob consulta, garagem, loja de produtos e pausada: cada uma com o seu motivo", async () => {
     const says = async (why: string) => {
       const t = text(await ownerHtml());
-      expect(t).toContain("não aparece na página da sua loja");
       expect(t).toContain(why);
       expect(t).not.toContain(PROMISE);
     };
@@ -376,7 +374,7 @@ describe("estado vazio: diz se o botão aparece nesta loja", () => {
     await says("“Minha loja presta serviços”");
     // tudo esgotado: continua sendo loja de produtos, não garagem
     await db.product.updateMany({ where: { storeId }, data: { available: false } });
-    await says("Ele aparece em quem presta serviço e em loja sem produtos cadastrados");
+    await says("aparece em quem presta serviço e em loja sem produtos cadastrados");
     await setStore({ categoryId: await cat("servicos"), acceptingOrders: false });
     await says("pedidos estão pausados");
   });

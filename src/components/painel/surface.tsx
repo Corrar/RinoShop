@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 export const SURFACE = "rounded-[28px] bg-card shadow-float";
 
-/** Cabeçalho grande de página: sobretítulo cinza, título e descrição */
+/** Cabeçalho de página: no celular só o título; a partir do tablet, sobretítulo e descrição */
 export function BigHeader({
   eyebrow,
   title,
@@ -25,11 +25,12 @@ export function BigHeader({
   children?: ReactNode;
 }) {
   return (
-    <header className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+    <header className="flex flex-col gap-4 sm:gap-5 lg:flex-row lg:items-end lg:justify-between">
       <div className="min-w-0 max-w-2xl">
-        <p className="text-[13.5px] font-medium text-fg-3">{eyebrow}</p>
-        <h1 className="mt-1 text-[30px] font-bold leading-[1.05] tracking-[-0.03em] text-ink sm:text-[38px]">{title}</h1>
-        {description && <p className="mt-2 text-[15px] leading-snug text-fg-2">{description}</p>}
+        {/* celular: só o título. O sobretítulo repete o menu e a frase empurra o que a pessoa veio fazer */}
+        <p className="hidden text-[13.5px] font-medium text-fg-3 sm:block">{eyebrow}</p>
+        <h1 className="text-[26px] font-bold leading-[1.1] tracking-[-0.03em] text-ink sm:mt-1 sm:text-[38px] sm:leading-[1.05]">{title}</h1>
+        {description && <p className="mt-2 hidden text-[15px] leading-snug text-fg-2 sm:block">{description}</p>}
       </div>
       {children}
     </header>
@@ -113,7 +114,7 @@ export function SectionHead({
         <Link
           href={more.href}
           target={more.external ? "_blank" : undefined}
-          className="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-full border-[1.5px] border-ink pl-3 pr-2 text-[12.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-on-ink"
+          className="hit relative inline-flex h-8 shrink-0 items-center gap-0.5 rounded-full border-[1.5px] border-ink pl-3 pr-2 text-[12.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-on-ink"
         >
           {more.label}
           <ChevronRight className="size-3.5" />

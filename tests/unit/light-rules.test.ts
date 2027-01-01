@@ -1,6 +1,6 @@
 /** Área Clientes: a lista que nasce dos pedidos, quem é para chamar e o que cabe na ficha curta. */
 import { describe, expect, it } from "vitest";
-import { callMessage, cardFormSchema, customersOf, dueFirst, newCustomerSchema, seenText, validReturn, type LightCard, type SeenOrder } from "@/lib/clients/light-rules";
+import { callMessage, cardFormSchema, customersOf, dueFirst, newCustomerSchema, agoText, seenText, validReturn, type LightCard, type SeenOrder } from "@/lib/clients/light-rules";
 
 const now = new Date("2027-01-10T15:00:00Z");
 const clock = { now, tz: "America/Sao_Paulo" } as const;
@@ -35,11 +35,33 @@ describe("a lista", () => {
     // 23h de ontem na loja já é hoje no relógio do servidor
     expect(last({ completedAt: new Date("2027-01-10T02:00:00Z") })).toBe("2027-01-09");
   });
+  it("hoje só conta como vinda depois de concluído: com a hora passada, continua marcado", () => {
+    // 12h na loja
+    const early = { status: "ACCEPTED", completedAt: null, preferredSlot: `${today}|09:00` };
+    expect(one([], [order(early)])).toMatchObject({ last: null, times: 0, next: today });
+    expect(one([], [order({ ...early, status: "COMPLETED", completedAt: now })])).toMatchObject({ last: today, times: 1, next: null });
+  });
+  it("quem vem primeiro aparece primeiro; depois, os outros do mais novo para o mais antigo", () => {
+    const who = (id: string, phone: string, o: Partial<SeenOrder>) => order({ id, customerPhone: phone, ...o });
+    const next = (day: string) => ({ status: "ACCEPTED", completedAt: null, preferredSlot: `${day}|09:00` });
+    const list = customersOf([], [
+      who("novo", "18990000003", { createdAt: new Date("2027-01-09T12:00:00Z") }),
+      who("longe", "18990000004", { ...next("2027-01-20"), createdAt: new Date("2027-01-08T12:00:00Z") }),
+      who("antigo", "18990000005", {}),
+      who("perto", "18990000006", next("2027-01-11")),
+    ], clock);
+    expect(list.map((c) => c.id)).toEqual(["perto", "longe", "novo", "antigo"]);
+  });
   it("diz quando a pessoa vem, ou a última vez e quantas", () => {
     expect(seenText(one([], [order({ status: "ACCEPTED", completedAt: null, preferredSlot: "2027-01-11|TIME" })]), today)).toBe("Ainda sem atendimento");
     expect(seenText(one([], [order({ status: "ACCEPTED", completedAt: null, preferredSlot: "2027-01-11|09:00" }), order()]), today)).toBe("Marcado para amanhã");
-    expect(seenText(one([], [order(), order()]), today)).toBe("Última vez 20/12 · 2 vezes");
-    expect(seenText(one([], [order()]), today)).toBe("Última vez 20/12");
+    expect(seenText(one([], [order(), order()]), today)).toBe("Veio há 21 dias · 2 vezes");
+    expect(seenText(one([], [order()]), today)).toBe("Veio há 21 dias");
+    // quem encomenda não "vem", e quem atende em casa vai até a pessoa
+    expect(seenText(one([], [order()]), today, "Pediu")).toBe("Pediu há 21 dias");
+  });
+  it("o tempo em palavras curtas", () => {
+    expect(["2027-01-10", "2027-01-09", "2027-01-01", "2026-11-11", "2026-09-10", "2025-12-30"].map((d) => agoText(d, today))).toEqual(["hoje", "ontem", "há 9 dias", "há 2 meses", "há 4 meses", "há 1 ano"]);
   });
 });
 

@@ -1,163 +1,176 @@
-import { isScheduled } from "@/lib/scheduled-order";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Bike, Printer, ReceiptText, Search, ShoppingBag, Store as StoreIcon, Trash2, X } from "lucide-react";
+import { ChevronDown, Printer, ReceiptText, Search, Trash2, X } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
-import { countNewOrders, searchStoreOrders } from "@/lib/orders";
+import { countNewOrders, searchStoreOrders, type BoardOrder } from "@/lib/orders";
 import { enrollmentTab } from "@/lib/queries/enrollment-tab";
-import { countNewQuotes } from "@/lib/quotes";
-import { orderNumber, orderStatusLabel } from "@/lib/constants";
+import { quotesTab, storeBoardWords } from "@/lib/queries/order-area";
+import { optionsText } from "@/lib/cart";
+import { orderNumber } from "@/lib/constants";
 import { date } from "@/lib/format";
+import { orderSlotText, parseSlot, PERIOD_HOURS, SLOT_PERIODS, slotDay } from "@/lib/preferred-slot";
 import { orderTotalText } from "@/lib/price-type";
 import { confirmedText } from "@/lib/handoff-text";
-import { cn } from "@/lib/utils";
-import { storeKindOf } from "@/lib/verticals";
+import { cn, whatsappLink } from "@/lib/utils";
+import { WhatsAppIcon } from "@/components/site/icons";
 import { SURFACE } from "@/components/painel/surface";
 import { OrdersHeader } from "@/components/painel/orders-tabs";
-import { HISTORY_LIMIT, historyLimitNote, payChangedText } from "@/components/painel/order-format";
+import { contactText } from "@/components/painel/order-board-text";
+import { HISTORY_LIMIT, PAY, historyLimitNote, payChangedText } from "@/components/painel/order-format";
+import { noneOf, stageTitle, type BoardWords } from "@/components/painel/order-words";
 import { ActionButton } from "@/components/painel/confirm-button";
 import { deleteOrderAction } from "@/app/painel/pedidos/actions";
 import { DELETE_ORDER_TEXT } from "@/lib/order-delete";
 
 export const metadata: Metadata = { title: "Histórico de pedidos" };
 
-const PAY: Record<string, string> = { PIX: "Pix", CARD: "Cartão", CASH: "Dinheiro" };
-const MODE: Record<string, string> = { DELIVERY: "Entrega", PICKUP: "Retirada" };
-const SERVICE_MODE: Record<string, string> = { DELIVERY: "No endereço", PICKUP: "No local" };
+/** O dia e a hora combinados e, sem combinado, os de quando o pedido chegou: quem marca hora procura pelo dia do atendimento */
+function whenOf(o: BoardOrder): { day: string; time: string; sort: string } {
+  const slot = parseSlot(o.preferredSlot);
+  const made = date(o.createdAt, { hour: "2-digit", minute: "2-digit", timeZone: o.tz });
+  if (!slot) return { day: slotDay(new Date(o.createdAt), 0, o.tz), time: made, sort: made };
+  if (slot.time !== undefined) return { day: slot.day, time: slot.time, sort: slot.time };
+  return { day: slot.day, time: SLOT_PERIODS.find((p) => p.id === slot.period)!.label, sort: `${String(PERIOD_HOURS[slot.period][0]).padStart(2, "0")}:00` };
+}
+
+/** "Amanhã", "Hoje", "Ontem", "seg., 28/12" e, de outro ano, com o ano */
+function dayTitle(day: string, o: BoardOrder, now: Date): string {
+  if (day === slotDay(now, 1, o.tz)) return "Amanhã";
+  if (day === slotDay(now, 0, o.tz)) return "Hoje";
+  if (day === slotDay(now, -1, o.tz)) return "Ontem";
+  const year = day.slice(0, 4) === slotDay(now, 0, o.tz).slice(0, 4) ? {} : { year: "numeric" as const };
+  const text = date(`${day}T12:00:00Z`, { weekday: "short", day: "2-digit", month: "2-digit", ...year, timeZone: "UTC" });
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
 
 export default async function OrderHistoryPage({ searchParams }: PageProps<"/painel/pedidos/historico">) {
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.slice(0, 60) : "";
   const { store } = await requireMerchant();
-  const [orders, newCount, newQuotes, enrollments] = await Promise.all([searchStoreOrders(store.id, q, HISTORY_LIMIT), countNewOrders(store.id), countNewQuotes(store.id), enrollmentTab(store.id)]);
-  // loja de serviço: as mesmas palavras do quadro e da tela do cliente
-  const service = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
-  const modes = service ? SERVICE_MODE : MODE;
-  const now = new Date().getTime();
+  const [orders, newCount, newQuotes, enrollments, words] = await Promise.all([searchStoreOrders(store.id, q, HISTORY_LIMIT), countNewOrders(store.id), quotesTab(store), enrollmentTab(store.id), storeBoardWords(store)]);
+  const now = new Date();
   const cut = historyLimitNote(orders.length, q);
+  const days: { day: string; list: BoardOrder[] }[] = [];
+  const sorted = orders.map((o) => ({ o, ...whenOf(o) })).sort((a, b) => b.day.localeCompare(a.day) || b.sort.localeCompare(a.sort));
+  for (const { o, day } of sorted) {
+    if (days.at(-1)?.day === day) days.at(-1)!.list.push(o);
+    else days.push({ day, list: [o] });
+  }
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:gap-6">
       <OrdersHeader active="historico" newCount={newCount} newQuotes={newQuotes} enrollments={enrollments} />
 
-      <form action="/painel/pedidos/historico" className="relative max-w-[520px]" role="search">
-        <Search className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-fg-3" />
-        <input
-          name="q"
-          defaultValue={q}
-          placeholder="#0042, Maria ou 99876…"
-          aria-label="Buscar pedido"
-          className="h-12 w-full rounded-full bg-card pl-11 pr-11 text-[15px] text-ink shadow-float outline-none placeholder:text-fg-3 focus:ring-[1.5px] focus:ring-ink"
-        />
-        {q && (
-          <Link
-            href="/painel/pedidos/historico"
-            aria-label="Limpar busca"
-            className="absolute right-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-fg"
-          >
-            <X className="size-4" />
-          </Link>
-        )}
-      </form>
-
-      {orders.length === 0 ? (
-        <section className={cn(SURFACE, "grid justify-items-center gap-1.5 px-6 py-12 text-center")}>
-          <span className="grid size-12 place-items-center rounded-full border-[1.5px] border-line-2 text-fg-2">
-            {q ? <Search className="size-5" /> : <ReceiptText className="size-5" />}
-          </span>
-          <p className="mt-2 text-[18px] font-semibold tracking-[-0.01em] text-ink">
-            {q ? "Nenhum pedido encontrado" : "Nenhum pedido ainda"}
-          </p>
-          <p className="max-w-sm text-[14px] text-fg-2">
-            {q ? `Nada com “${q}”. Confira o número ou tente parte do nome.` : "Os pedidos feitos pelo app ficam guardados aqui."}
-          </p>
+      {(orders.length > 0 || q) && (
+        <form action="/painel/pedidos/historico" className="relative max-w-[520px]" role="search">
+          <Search className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-fg-3" aria-hidden />
+          <input
+            name="q"
+            defaultValue={q}
+            enterKeyHint="search"
+            placeholder="Nome, número ou telefone"
+            aria-label="Buscar pedido"
+            className="h-12 w-full rounded-full bg-card pl-11 pr-12 text-[16px] text-ink shadow-float outline-none placeholder:text-fg-3 focus:ring-[1.5px] focus:ring-ink"
+          />
           {q && (
-            <Link
-              href="/painel/pedidos/historico"
-              className="mt-3 inline-flex h-11 items-center rounded-full border-[1.5px] border-ink px-5 text-[14.5px] font-semibold text-ink hover:bg-sunken/60"
-            >
-              Ver todos
+            <Link href="/painel/pedidos/historico" aria-label="Limpar busca" className="absolute right-0.5 top-0.5 grid size-11 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-fg">
+              <X className="size-4" aria-hidden />
             </Link>
           )}
+        </form>
+      )}
+
+      {orders.length === 0 ? (
+        <section className={cn(SURFACE, "grid justify-items-center gap-1.5 px-6 py-9 text-center")}>
+          <ReceiptText className="size-6 text-fg-3" aria-hidden />
+          <p className="text-[16px] font-semibold tracking-[-0.01em] text-ink">{q ? "Nenhum pedido encontrado" : `${noneOf(words)} ainda`}</p>
+          <p className="max-w-sm text-[13.5px] leading-snug text-fg-2">{q ? `Nada com “${q}”. Tente só parte do nome.` : "O que passar pela loja fica guardado aqui."}</p>
         </section>
       ) : (
-        <section className="grid grid-cols-[minmax(0,1fr)] gap-3">
-          <h2 className="flex items-baseline gap-2 px-1 text-[20px] font-semibold tracking-[-0.02em] text-ink">
-            {q ? "Resultados" : "Mais recentes"}
-            <span className="text-[14px] font-medium tabular-nums text-fg-3">{orders.length}</span>
-          </h2>
-          <ul className={cn(SURFACE, "divide-y divide-line px-4 sm:px-5")}>
-            {orders.map((o) => (
-              <li key={o.id} className="flex items-center gap-3.5 py-3.5">
-                <span className="grid size-11 shrink-0 place-items-center rounded-full border-[1.5px] border-line-2 text-ink max-sm:hidden [&_svg]:size-[18px]">
-                  {o.mode === "DELIVERY" ? <Bike /> : o.mode === "PICKUP" ? <StoreIcon /> : <ShoppingBag />}
-                </span>
-                <div className="grid grid-cols-[minmax(0,1fr)] min-w-0 flex-1 gap-0.5">
-                  <p className="flex min-w-0 items-baseline gap-2">
-                    <b className="shrink-0 text-[13.5px] font-semibold tabular-nums text-fg-2">{orderNumber(o.number)}</b>
-                    <span className="truncate text-[15.5px] font-semibold tracking-[-0.01em] text-ink">{o.customerName}</span>
-                  </p>
-                  <p className="truncate text-[13px] text-fg-3">
-                    {date(o.createdAt, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: o.tz })}
-                    {" · "}
-                    {(o.mode && modes[o.mode]) || "Combinar"}
-                    {" · "}
-                    {o.payment ? PAY[o.payment] : "A combinar"}
-                  </p>
-                  {o.payChange && <p className="text-[13px] leading-snug text-fg-3">{payChangedText(o, now)}</p>}
-                  {o.status === "COMPLETED" && o.handoff?.via && <p className="text-[13px] leading-snug text-fg-3">{confirmedText(o.handoff)}</p>}
-                  <span className="mt-1 sm:hidden">
-                    <StatusPill status={o.status} label={orderStatusLabel(o.status, o.mode, service, Boolean(o.leadTimeDays), isScheduled(o))} />
-                  </span>
-                </div>
-                <span className="max-sm:hidden">
-                  <StatusPill status={o.status} label={orderStatusLabel(o.status, o.mode, service, Boolean(o.leadTimeDays), isScheduled(o))} />
-                </span>
-                <div className="grid shrink-0 justify-items-end gap-1.5">
-                  <b className="text-[15.5px] font-semibold tabular-nums text-ink">{orderTotalText(o, true)}</b>
-                  <Link
-                    href={`/painel/pedidos/${o.id}/imprimir`}
-                    target="_blank"
-                    aria-label={`Ver comanda do pedido ${orderNumber(o.number)}`}
-                    className="hit relative inline-flex h-8 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-3 text-[12.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-on-ink max-sm:size-8 max-sm:justify-center max-sm:px-0"
-                  >
-                    <Printer className="size-3.5" />
-                    <span className="max-sm:hidden">Comanda</span>
-                  </Link>
-                </div>
-                <ActionButton
-                  action={deleteOrderAction.bind(null, { orderId: o.id })}
-                  confirm={`${DELETE_ORDER_TEXT.title}\n\n${DELETE_ORDER_TEXT.body}`}
-                  title={`Apagar pedido ${orderNumber(o.number)}`}
-                  size="icon"
-                  className="size-10 shrink-0 text-fg-3 hover:bg-coral-soft hover:text-coral"
-                >
-                  <Trash2 className="size-4" />
-                </ActionButton>
-              </li>
-            ))}
-          </ul>
+        <>
+          {days.map(({ day, list }) => (
+            <section key={day} className="grid grid-cols-[minmax(0,1fr)] gap-2">
+              <h2 className="px-1 text-[14px] font-semibold text-fg-2">{dayTitle(day, list[0], now)}</h2>
+              <ul className={cn(SURFACE, "divide-y divide-line overflow-hidden")}>
+                {list.map((o) => (
+                  <HistoryRow key={o.id} o={o} words={words} storeName={store.name} now={now} />
+                ))}
+              </ul>
+            </section>
+          ))}
           {cut && <p className="px-1 text-[13px] leading-relaxed text-fg-3">{cut}</p>}
-        </section>
+        </>
       )}
     </div>
   );
 }
 
-/** Situação do pedido: concluído (contorno escuro), cancelado (cinza) ou em andamento (ponto âmbar) */
-function StatusPill({ status, label }: { status: string; label: string }) {
-  const done = status === "COMPLETED";
-  const cancelled = status === "CANCELLED";
+const ROW_BUTTON = "inline-flex h-11 items-center gap-1.5 rounded-full border-[1.5px] border-line-2 px-3 text-[13.5px] sm:px-4 font-semibold text-ink transition-colors hover:border-ink";
+
+/** Uma linha por pedido; o toque abre itens, pagamento e o que dá para fazer com ele */
+function HistoryRow({ o, words, storeName, now }: { o: BoardOrder; words: BoardWords; storeName: string; now: Date }) {
+  const changed = payChangedText(o, now.getTime());
+  const chat = whatsappLink(o.customerPhone, contactText(o, storeName, words.one));
+  const slot = orderSlotText(o);
+  const place = o.mode === "DELIVERY" ? (words.service ? "No endereço" : "Entrega") : o.mode === "PICKUP" ? (words.service ? "No local" : "Retirada") : null;
+  // com dia marcado, a linha mostra o dele: aqui fica quando o pedido chegou
+  const made = slot && `pedido em ${date(o.createdAt, { day: "2-digit", month: "2-digit", timeZone: o.tz })}`;
+  const facts = [orderNumber(o.number), slot, made, place, o.payment && PAY[o.payment]].filter(Boolean).join(" · ");
   return (
-    <span
-      className={cn(
-        "inline-flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] px-2.5 text-[11.5px] font-semibold",
-        cancelled ? "border-line-2 text-fg-3" : "border-ink text-ink",
-      )}
-    >
-      {!done && !cancelled && <span className="size-1.5 rounded-full bg-amber" aria-hidden />}
-      {done && <span className="size-1.5 rounded-full bg-mint" aria-hidden />}
-      {label}
-    </span>
+    <li>
+      <details className="group">
+        <summary className="flex min-h-[60px] cursor-pointer list-none items-center gap-3 px-4 py-3 transition-colors hover:bg-hover sm:px-5 [&::-webkit-details-marker]:hidden">
+          <span className="grid min-w-0 flex-1 gap-0.5">
+            <b className={cn("truncate text-[15.5px] font-semibold tracking-[-0.01em]", o.status === "CANCELLED" ? "text-fg-2" : "text-ink")}>{o.customerName}</b>
+            <span className="flex min-w-0 items-center gap-2 text-[13px] text-fg-2">
+              {/* concluído é o normal: só o que fugiu disso leva selo */}
+              {o.status !== "COMPLETED" && (
+                <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-sunken px-2 py-0.5 text-[12px] font-semibold text-fg-2">
+                  {o.status !== "CANCELLED" && <span className="size-1.5 rounded-full bg-amber" aria-hidden />}
+                  {o.status === "NEW" ? (words.female ? "Nova" : "Novo") : o.status === "ACCEPTED" && words.preorder ? "Para fazer" : stageTitle(o, words)}
+                </span>
+              )}
+              <span className="truncate">
+                {whenOf(o).time} · {o.items.map((i) => (i.qty > 1 ? `${i.qty}× ${i.name}` : i.name)).join(", ")}
+              </span>
+            </span>
+          </span>
+          <b className={cn("shrink-0 text-[15.5px] font-semibold tabular-nums", o.status === "CANCELLED" ? "text-fg-3 line-through" : "text-ink")}>{orderTotalText(o, true)}</b>
+          <ChevronDown className="size-4 shrink-0 text-fg-3 transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
+        <div className="grid gap-3 px-4 pb-4 pt-1 sm:px-5">
+          <p className="text-[13px] leading-snug text-fg-2">{facts}</p>
+          <ul className="grid gap-1 text-[14px] text-fg">
+            {o.items.map((i, k) => (
+              <li key={k} className="[overflow-wrap:anywhere]">
+                <b className="font-semibold tabular-nums">{i.qty}×</b> {i.name}
+                {i.options.length > 0 && <span className="text-fg-2"> ({optionsText(i.options)})</span>}
+              </li>
+            ))}
+          </ul>
+          {changed && <p className="text-[13px] leading-snug text-fg-2">{changed}</p>}
+          {o.status === "COMPLETED" && o.handoff?.via && <p className="text-[13px] leading-snug text-fg-2">{confirmedText(o.handoff)}</p>}
+          <div className="flex flex-wrap items-center gap-2">
+            {chat && (
+              <a href={chat} target="_blank" rel="noopener noreferrer" className={ROW_BUTTON}>
+                <WhatsAppIcon className="size-4 text-mint" /> WhatsApp
+              </a>
+            )}
+            <Link href={`/painel/pedidos/${o.id}/imprimir`} target="_blank" aria-label={`Ver comanda do pedido ${orderNumber(o.number)}`} className={ROW_BUTTON}>
+              <Printer className="size-4" aria-hidden /> Comanda
+            </Link>
+            <ActionButton
+              action={deleteOrderAction.bind(null, { orderId: o.id })}
+              confirm={`${DELETE_ORDER_TEXT.title}\n\n${DELETE_ORDER_TEXT.body}`}
+              title={`Apagar pedido ${orderNumber(o.number)}`}
+              size="icon"
+              className="ml-auto !size-11 shrink-0 text-fg-3 hover:bg-coral-soft hover:text-coral"
+            >
+              <Trash2 className="size-4" />
+            </ActionButton>
+          </div>
+        </div>
+      </details>
+    </li>
   );
 }

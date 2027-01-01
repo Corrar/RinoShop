@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { itemHref } from "@/components/site/item-href";
 import { isCarServiceNiche, isGarageNiche } from "@/lib/niche-search";
-import { painelCreateActions } from "@/lib/painel-app-mode";
-import { KITS } from "@/lib/trade-kits";
+import { createActions } from "@/lib/painel-menu";
+import { panelKit, type PanelStore } from "@/lib/painel-kit";
 import { kitCopy, kitShareText } from "@/lib/promo-kit";
 import { digestNumbers, nextStep } from "@/lib/weekly-digest";
 import { looksLikeOrder } from "@/lib/store-verification/checks";
@@ -34,8 +34,12 @@ describe("lava-jato e estética automotiva: ramo no cadastro", () => {
 
 describe("garagem: painel", () => {
   it("Criar começa por Novo veículo só na garagem", () => {
-    expect(painelCreateActions(false, KITS.garage)[0].href).toBe("/painel/veiculos/novo");
-    expect(painelCreateActions(false).map((a) => a.href)).not.toContain("/painel/veiculos/novo");
+    const create = (over: Partial<PanelStore>) => {
+      const store: PanelStore = { category: { slug: "automotivo" }, booking: {}, name: "Loja Exemplo", ...over };
+      return createActions({ store, kit: panelKit(store, true), use: {} }).map((a) => a.href);
+    };
+    expect(create({ sellsVehicles: true })[0]).toBe("/painel/veiculos/novo");
+    expect(create({})).not.toContain("/painel/veiculos/novo");
   });
 
   it("checklist pede veículos no lugar de produtos, fotos e cupom", () => {

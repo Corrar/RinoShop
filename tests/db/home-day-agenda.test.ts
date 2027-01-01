@@ -85,7 +85,7 @@ afterAll(async () => {
 });
 
 describe("as pessoas de hoje", () => {
-  it("quem está agora em destaque, os 4 próximos em ordem e quantos sobram; quem já foi não aparece", async () => {
+  it("quatro pessoas à vista: quem está agora e os próximos em ordem; o resto abre ali; quem já foi não aparece", async () => {
     const id = await barber();
     await order(id, "08:00", { customerName: "Já Atendido", status: "COMPLETED" });
     const now = await order(id, "09:00", { customerName: "Rui Lopes" });
@@ -93,17 +93,22 @@ describe("as pessoas de hoje", () => {
     const { data, covers, cells, html, text } = await open(id, at("09:20"));
     expect(data.now).toMatchObject([{ name: "Rui Lopes", time: "09:00", until: "10:00", detail: "Corte da casa", assess: null }]);
     expect(data.now[0].href).toContain(now.id);
-    expect(data.next.map((p) => p.name)).toEqual(["Ana", "Bia", "Cid", "Davi"]);
-    expect(data).toMatchObject({ more: 2, empty: null });
+    expect(data.next.map((p) => p.name)).toEqual(["Ana", "Bia", "Cid"]);
+    expect(data.rest!.map((p) => p.name)).toEqual(["Davi", "Eva", "Fred"]);
+    expect(data).toMatchObject({ more: 3, past: [], empty: null });
     // a página não repete a pessoa no cartão "Próximo"
     expect(covers).toEqual(["next"]);
     expect(cells.clients).toBe(8);
     expect(text).toContain("Agora");
-    expect(text).toContain("Mais 2 hoje");
+    expect(text).toContain("Ver mais 3");
+    // um caminho só para a agenda, e um botão só: o de quem está na hora
+    expect(html.match(/href="\/painel\/agenda"/g)).toHaveLength(1);
+    expect(html.match(/<button/g)).toHaveLength(1);
+    expect(html).toContain('aria-label="Atendi: Rui Lopes"');
     expect(html).toContain('href="/painel/agenda"');
     expect(text).not.toContain("Já Atendido");
   });
-  it("pedido sem resposta ganha Responder na linha, a página sabe que ele já está aqui, e nunca é o de agora", async () => {
+  it("pedido sem resposta ganha Aceitar na linha, a página sabe que ele já está aqui, e nunca é o de agora", async () => {
     const id = await barber();
     const o = await order(id, "09:00", { status: "NEW", customerName: "Ivo" });
     await order(id, "10:00", { customerName: "Ana" });
@@ -111,11 +116,36 @@ describe("as pessoas de hoje", () => {
     expect(data.now).toEqual([]);
     expect(data.next).toMatchObject([{ name: "Ivo", waiting: true }, { name: "Ana", waiting: false }]);
     expect(answers).toEqual([o.id]);
-    expect(text.match(/Responder/g)).toHaveLength(1);
+    expect(text.match(/Aceitar/g)).toHaveLength(1);
     // só amanhã: a linha do próximo também responde
     const later = await barber();
     const next = await order(later, `${SAT}|09:00`, { status: "NEW" });
     expect(await open(later, at("09:20"))).toMatchObject({ answers: [next.id], advice: false });
+  });
+  it("quem passou da hora e ninguém concluiu fica à vista com Atendi, sem tirar o lugar do próximo", async () => {
+    const id = await barber();
+    for (const [h, name] of [["08:00", "Ana"], ["09:00", "Bia"], ["10:00", "Cid"], ["15:00", "Davi"], ["16:00", "Eva"], ["17:00", "Fred"]]) await order(id, h, { customerName: name });
+    const { data, html, pending } = await open(id, at("13:00"));
+    expect(data.past!.map((p) => p.name)).toEqual(["Bia", "Cid"]);
+    expect(data.next.map((p) => p.name)).toEqual(["Davi", "Eva"]);
+    expect(data.rest!.map((p) => p.name)).toEqual(["Ana", "Fred"]);
+    expect(data.past![0].act).toMatchObject({ from: "ACCEPTED", tap: { to: "COMPLETED", label: "Atendi" }, missed: "order" });
+    expect(data.next[0].act).toMatchObject({ tap: null, missed: null });
+    expect(html).toContain('aria-label="Atendi: Bia"');
+    expect(pending).toBe(true);
+    // fim do dia: "Por hoje é só" seria mentira enquanto falta concluir
+    expect((await open(id, at("19:00"))).data).toMatchObject({ empty: { title: "Mais ninguém hoje" }, past: [{ name: "Cid" }, { name: "Davi" }, { name: "Eva" }, { name: "Fred" }], more: 2 });
+  });
+  it("Pix avisado ou item por pesar: sem atalho, o toque abre o pedido; fora do ar, sem conversa", async () => {
+    const id = await barber();
+    await order(id, "09:00", { customerName: "Rui", pixClaimedAt: new Date() });
+    await order(id, "09:00", { customerName: "Bia" });
+    const act = async () => Object.fromEntries((await open(id, at("09:20"))).data.now.map((p) => [p.name, p.act]));
+    const a = await act();
+    expect(a.Rui).toBeNull();
+    expect(decodeURIComponent(a.Bia!.chat!)).toContain("Oi, Bia! Aqui é Barbearia do Téo.");
+    await db.store.update({ where: { id }, data: { status: "PENDING" } });
+    expect((await act()).Bia).toMatchObject({ chat: null, move: null });
   });
   it("equipe: diz quem atende, e mostra todo mundo que está sendo atendido", async () => {
     const id = await barber({ booking: { mode: "TIME", step: 30, pros: [pro("ana", "Ana Dias"), pro("bia", "Bia Luz")] } });
@@ -151,6 +181,9 @@ describe("com fichas", () => {
     expect(data.now).toMatchObject([{ name: "Maria Souza", href: `/painel/pacientes/${maria}`, assess: `/painel/pacientes/${maria}/avaliar?visita=${v.id}`, detail: "" }]);
     expect(data.next).toMatchObject([{ name: "João Lima", assess: null }]);
     expect(html).toContain('aria-label="Avaliar Maria Souza"');
+    // Avaliar é a ação da hora: Atendi não aparece junto
+    expect(html).not.toContain("Atendi:");
+    expect(data.next[0].act).toMatchObject({ kind: "visit", tap: null, missed: null, move: { out: false } });
     expect(cells).toMatchObject({ coming: 2, back: 2, people: 4 });
     expect(text).toContain("2 para chamar de volta");
     expect(html).toContain('href="/painel/pacientes?filtro=voltar"');

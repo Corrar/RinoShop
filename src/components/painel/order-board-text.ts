@@ -4,7 +4,7 @@ import { orderNumber, orderStatusLabel } from "@/lib/constants";
 import { etaText } from "@/lib/made-to-order";
 import type { OrderReach } from "@/lib/order-reach";
 import type { BoardOrder } from "@/lib/orders";
-import { isTimedSlot, orderSlotDateText } from "@/lib/preferred-slot";
+import { PERIOD_HOURS, isTimedSlot, orderSlotDateText, parseSlot } from "@/lib/preferred-slot";
 import { orderTotalText } from "@/lib/price-type";
 import { orderLate, slotInstant } from "@/lib/scheduled-order";
 import type { StoreZone } from "@/lib/store-zone";
@@ -82,11 +82,18 @@ export function tellMessage(o: Tell, storeName: string, { service = false }: { s
 /** A conversa do cliente com a mensagem pronta (null = pedido sem telefone) */
 export const tellHref = (o: Tell & Pick<BoardOrder, "customerPhone">, storeName: string, opts?: { service?: boolean }) => whatsappLink(o.customerPhone, tellMessage(o, storeName, opts));
 
-/** O que a loja informa ao aceitar, acima dos botões de tempo */
+const FEMALE = new Set(["encomenda", "consulta", "aula"]);
+/** Começo de conversa aberto pelo cartão. `word`: como a loja chama o pedido */
+export function contactText(o: Pick<BoardOrder, "customerName" | "number" | "preferredSlot" | "tz">, storeName: string, word: string): string {
+  const when = orderSlotDateText({ preferredSlot: o.preferredSlot, tz: o.tz });
+  return `${hello(o, storeName).replace(/\.$/, "")}, sobre ${FEMALE.has(word) ? "a sua" : "o seu"} ${word} ${when ? `de ${when}` : orderNumber(o.number)}.`;
+}
+
+/** O que a loja informa ao aceitar, ao lado dos botões de tempo */
 export function etaPrompt({ lead, mode, service }: { lead: boolean; mode: string | null; service: boolean }): string {
-  if (lead) return "Prazo para ficar pronto";
-  if (service) return "Previsão de atendimento (opcional)";
-  return mode === "DELIVERY" ? "Previsão de entrega (opcional)" : "Fica pronto em (opcional)";
+  if (lead) return "Pronta em";
+  if (service) return "Atender em";
+  return mode === "DELIVERY" ? "Entrega em" : "Pronto em";
 }
 
 type Booked = { status: string; createdAt: string; acceptedAt: string | null; preferredSlot: string | null; slotMinutes: number | null; tz?: StoreZone };
@@ -103,5 +110,12 @@ export function bookedNote(o: Booked, now: Date): { text: string; late: boolean 
   return { text: alone ? "Confirmado sozinho" : "Confirmado", late: false };
 }
 
-/** Ordem na coluna: atendimento marcado pela hora dele, o resto pela chegada (quem espera há mais tempo no topo) */
-export const boardOrder = (o: Booked): number => bookedAt(o)?.getTime() ?? new Date(o.createdAt).getTime();
+/** O período escolhido, no começo dele: "hoje à tarde" vem depois de "hoje de manhã" */
+function periodAt(o: Booked): number | null {
+  const s = o.status === "ACCEPTED" ? parseSlot(o.preferredSlot) : null;
+  if (!s) return null;
+  return slotInstant(`${s.day}|${s.time ?? `${String(PERIOD_HOURS[s.period][0]).padStart(2, "0")}:00`}`, o.tz)?.getTime() ?? null;
+}
+
+/** Ordem na coluna: o aceito com dia marcado pela vez dele, o resto pela chegada (quem espera há mais tempo no topo) */
+export const boardOrder = (o: Booked): number => periodAt(o) ?? new Date(o.createdAt).getTime();

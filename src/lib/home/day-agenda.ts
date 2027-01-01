@@ -17,7 +17,10 @@ import { returnsDue } from "@/lib/return-reminder";
 import { siteUrl } from "@/lib/site";
 import { publicStoreHref } from "@/lib/store-live";
 import { sectionHref } from "@/lib/store-sections";
+import { whatsappLink } from "@/lib/utils";
 import { storeKindOf } from "@/lib/verticals";
+import type { RowAct } from "./row-act";
+import { hello, rowActs } from "./row-acts";
 import { workToShow } from "./show-work";
 import { NO_LEAD, type HomeCtx, type Lead } from "./types";
 
@@ -39,6 +42,8 @@ export type DayPerson = {
   waiting: boolean;
   /** a consulta acabou e ainda falta avaliar */
   late: boolean;
+  /** o que a linha resolve aqui mesmo; sem ele (aula, Pix a conferir, peso), o toque abre a tela completa */
+  act?: RowAct | null;
 };
 type Step = { label: string; href: string };
 
@@ -48,21 +53,26 @@ export type DayAgendaData = {
   now: DayPerson[];
   /** os próximos de hoje */
   next: DayPerson[];
-  /** quantos ainda vêm além dos mostrados */
+  /** quantos de hoje não couberam */
   more: number;
+  /** já passou da hora e a loja não concluiu */
+  past?: DayPerson[];
+  /** os que não couberam: abrem ali mesmo */
+  rest?: DayPerson[];
   /** ninguém mais hoje: o próximo compromisso ou um passo só */
   empty: { title: string; text: string | null; next: DayPerson | null; step: Step | null } | null;
   /** hora marcada ligada sem horário de funcionamento: o cliente não consegue marcar, e a tela Agenda está desligada */
   hours: Step | null;
   /** para chamar de volta; fora do ar, nada convida a falar com cliente */
   call: { count: number; href: string } | null;
-  /** sem ficha: atendidos de hoje que a loja ainda não concluiu. Concluir é o que conta a vinda e chama de volta depois */
-  finish: { count: number; href: string } | null;
   /** inícios que o cliente ainda consegue marcar hoje; `url` null = a loja não recebe pedido agora */
   free: { times: string[]; url: string | null } | null;
 };
 
+/** pessoas à vista, contando quem está agora; o resto abre em "Ver mais" */
 const ROWS = 4;
+/** dessas, quantas podem ser de quem já passou da hora: o próximo nunca some por causa delas */
+const PAST_ROWS = 2;
 /** atendidos ao mesmo tempo, na loja com equipe */
 const NOW_ROWS = 3;
 /** a consulta que passou da hora sem avaliação continua à mão por este tempo, ou até a próxima começar */
@@ -91,6 +101,12 @@ function personOf(i: AgendaItem, ctx: HomeCtx, team: boolean, at: number, seen: 
     waiting: i.status === "NEW",
     late: i.day === ctx.today && endOf(i) <= at,
   };
+}
+
+/** A consulta que a loja marcou: tudo nela volta atrás. Remarcar é na agenda, que mostra as horas livres */
+function visitAct(i: AgendaItem, ctx: HomeCtx, started: boolean): RowAct {
+  const to = (text: string) => (ctx.store.status === "ACTIVE" ? whatsappLink(i.phone, text) : null);
+  return { id: i.id, kind: "visit", from: i.status, seen: null, tap: started ? { to: "COMPLETED", label: "Atendi" } : null, extra: null, chat: to(hello(ctx.store, i.name)), move: { href: `/painel/agenda?dia=${i.day}&abrir=${i.id}`, out: false }, missed: started ? "visit" : null };
 }
 
 /** Ninguém atende neste dia: sem turno, folga de todo mundo ou bloqueio no dia inteiro */
@@ -151,7 +167,6 @@ export async function loadDayAgenda(ctx: HomeCtx): Promise<Lead<DayAgendaData>> 
   const late = open.filter((i) => owes(i) && !seen.has(i.clientId ?? "") && began(i, today, at) && endOf(i) <= at && at < endOf(i) + LATE_MINUTES).slice(-1);
   const current = (going.length ? going : late).slice(0, NOW_ROWS);
   const coming = open.filter((i) => endOf(i) > at && !going.includes(i));
-  const shape = (i: AgendaItem) => personOf(i, ctx, day.pros.length > 1, at, seen);
 
   const live = publicStoreHref(store);
   const service = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
@@ -159,9 +174,16 @@ export async function loadDayAgenda(ctx: HomeCtx): Promise<Lead<DayAgendaData>> 
   const down = store.status !== "ACTIVE" && store.status !== "PENDING";
   const back = people ? people.back : returns.length;
 
+  // concluir é o que conta a vinda e chama a pessoa de volta depois
   const undone = ctx.kit.people ? [] : open.filter((i) => i.orderId && i.status !== "NEW" && endOf(i) <= at);
+  const room = ROWS - current.length;
+  const lastRows = coming.length ? Math.min(PAST_ROWS, room - 1) : room;
+  const past = lastRows ? undone.slice(-lastRows) : [];
+  const upNext = coming.slice(0, room - past.length);
+  const listed = new Set([...current, ...past, ...upNext]);
+  const rest = [...undone, ...going, ...coming].filter((i) => !listed.has(i));
 
-  const findEmpty = async (): Promise<DayAgendaData["empty"]> => {
+  const findEmpty = async () => {
     const closed = !noHours && isOff(day);
     const ahead = await agendaRange(store.id, addDays(today, 1), RANGE_MAX_DAYS, now);
     const next = ahead.flatMap((d) => d.items).find((i) => !DONE.includes(i.status));
@@ -176,21 +198,27 @@ export async function loadDayAgenda(ctx: HomeCtx): Promise<Lead<DayAgendaData>> 
       if (!services.minutes.length) return { label: services.total ? "Pôr o tempo dos serviços" : "Cadastrar um serviço", href: "/painel/produtos" };
       if (care) return { label: "Marcar consulta", href: "/painel/agenda?novo=1" };
       // fechado já diz quando abre; com horário livre, o convite é a linha dele
-      // concluir quem já foi atendido vem antes de conselho
       if (closed || times?.length || !live || undone.length) return null;
       const work = await workToShow(ctx);
       return work ? { label: `Mostre ${work}`, href: "/painel/trabalhos/novo" } : { label: "Divulgar a loja", href: "/painel/divulgar" };
     };
     return {
-      title: closed ? "Fechado hoje" : day.items.length ? "Por hoje é só" : "Ninguém marcado hoje",
+      title: closed ? "Fechado hoje" : undone.length ? "Mais ninguém hoje" : day.items.length ? "Por hoje é só" : "Ninguém marcado hoje",
       text: opens ? `Abre ${on}${on!.includes(",") ? "," : ""} às ${opensAt(opens)}` : closed ? "Nenhum dia aberto nas próximas semanas" : null,
-      next: next ? shape(next) : null,
+      next: next ?? null,
       step: await step(),
     };
   };
 
-  const next = coming.slice(0, ROWS).map(shape);
-  const empty = current.length || coming.length ? null : await findEmpty();
+  const found = current.length || coming.length ? null : await findEmpty();
+  const shown = [...past, ...current, ...upNext, ...rest, ...(found?.next ? [found.next] : [])];
+  const acts = await rowActs(ctx, shown.flatMap((i) => i.orderId ?? []), "Atendi");
+  const shape = (i: AgendaItem): DayPerson => {
+    const p = personOf(i, ctx, day.pros.length > 1, at, seen);
+    return { ...p, act: i.kind === "visit" ? visitAct(i, ctx, began(i, today, at)) : i.orderId ? (acts.get(i.orderId) ?? null) : null };
+  };
+  const next = upNext.map(shape);
+  const empty = found && { ...found, next: found.next && shape(found.next) };
   const call = back && store.status === "ACTIVE" ? { count: back, href: care ? BACK : AGENDA_BACK } : null;
   const cells: CellValues = people
     ? { coming: people.visits, back: people.back, people: people.total }
@@ -201,11 +229,12 @@ export async function loadDayAgenda(ctx: HomeCtx): Promise<Lead<DayAgendaData>> 
     data: {
       now: current.map(shape),
       next,
-      more: Math.max(0, coming.length - ROWS) + Math.max(0, going.length - NOW_ROWS),
+      more: rest.length,
+      past: past.map(shape),
+      rest: rest.map(shape),
       empty,
       hours: booking.mode === "TIME" && noHours && !down ? HOURS : null,
       call,
-      finish: undone.length ? { count: undone.length, href: undone.length === 1 ? orderPanelUrl(undone[0].orderId!) : ACCEPTED } : null,
       free: times?.length ? { times, url } : null,
     },
     cells,

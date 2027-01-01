@@ -13,7 +13,8 @@ import type { NewBlock } from "./block-sheet";
 import { ItemRow, RowTime } from "./item-row";
 import { countText, isNew, PILL } from "./ui";
 
-const TALL = "max-h-[max(420px,calc(100dvh-300px))] border-t border-line";
+/** a altura da tela; menos, se o dia que falta for curto */
+const TALL = "max-h-[max(420px,min(calc(100dvh-300px),var(--rest)))] border-t border-line";
 
 type Taps = {
   onEvent: (id: string) => void;

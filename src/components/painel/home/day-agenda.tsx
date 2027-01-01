@@ -1,12 +1,13 @@
 import Link from "next/link";
-import { CheckCheck, ChevronRight, UserRoundCheck } from "lucide-react";
+import { ChevronDown, ChevronRight, UserRoundCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { buttonClass, ButtonLink } from "@/components/ui/button";
 import { dayName } from "@/lib/calendar-grid";
-import { ACCEPTED, agendaOpens } from "@/lib/home-kit";
+import { agendaOpens } from "@/lib/home-kit";
 import type { DayAgendaData, DayPerson } from "@/lib/home/day-agenda";
 import type { HomeCtx } from "@/lib/home/types";
 import { cn } from "@/lib/utils";
+import { ActRow } from "./act-row";
 import { ShareTimes } from "./share-times";
 
 /* também no bloco por período (period-agenda.tsx) */
@@ -16,7 +17,7 @@ export const GO = "size-4 shrink-0 text-fg-3 transition-transform group-hover:tr
 
 /** Agenda de hoje: hora, nome e um toque (grupos clients e timed) */
 export function DayAgenda({ data, ctx }: { data: DayAgendaData; ctx: HomeCtx }) {
-  const { now, next, more, empty, hours, call, free, finish } = data;
+  const { past = [], now, next, rest = [], empty, hours, call, free } = data;
   const agenda = agendaOpens(ctx);
   // sem horário de funcionamento o cliente não marca: vem antes de qualquer conselho, mesmo com gente marcada
   const step = hours ?? empty?.step;
@@ -24,6 +25,13 @@ export function DayAgenda({ data, ctx }: { data: DayAgendaData; ctx: HomeCtx }) 
     <section className="glass glass-flat overflow-hidden rounded-[28px] pb-1.5 pt-2.5" aria-labelledby="hoje">
       <TodayHead more={agenda ? { href: "/painel/agenda", label: "Ver agenda" } : null} />
 
+      {past.length > 0 && (
+        <ul>
+          {past.map((p) => (
+            <Row key={p.id} p={p} />
+          ))}
+        </ul>
+      )}
       {now.length > 0 && (
         <ul className="grid grid-cols-[minmax(0,1fr)] gap-2 px-2.5 pb-1.5 pt-1">
           {now.map((p) => (
@@ -38,15 +46,19 @@ export function DayAgenda({ data, ctx }: { data: DayAgendaData; ctx: HomeCtx }) 
           ))}
         </ul>
       )}
-      {more > 0 && (
-        <Link href={agenda ? "/painel/agenda" : ACCEPTED} className="flex h-11 items-center pl-[88px] text-[13.5px] font-medium text-fg-2">
-          Mais {more} hoje
-        </Link>
+      {rest.length > 0 && (
+        <SeeMore n={rest.length} className="pl-[88px]">
+          <ul>
+            {rest.map((p) => (
+              <Row key={p.id} p={p} />
+            ))}
+          </ul>
+        </SeeMore>
       )}
 
       {empty && (
         <>
-          <div className="grid gap-0.5 px-5 pb-3">
+          <div className={cn("grid gap-0.5 px-5 pb-3", past.length > 0 && "border-t border-line-2 pt-3")}>
             <p className="text-[15.5px] font-semibold leading-tight text-ink">{empty.title}</p>
             {empty.text && <p className="text-[13.5px] leading-snug text-fg-2">{empty.text}</p>}
           </div>
@@ -65,14 +77,27 @@ export function DayAgenda({ data, ctx }: { data: DayAgendaData; ctx: HomeCtx }) 
         </div>
       )}
 
-      {(call || free || finish) && (
+      {(call || free) && (
         <div className="divide-y divide-line-2 border-t border-line-2">
           {free && <ShareTimes {...free} day={ctx.today} tz={ctx.tz} />}
-          {finish && <FootRow href={finish.href} icon={<CheckCheck />} title={`${finish.count} para concluir`} />}
           {call && <FootRow href={call.href} icon={<UserRoundCheck />} title={`${call.count} para chamar de volta`} />}
         </div>
       )}
     </section>
+  );
+}
+
+/** O que não coube abre ali mesmo: o caminho para a tela inteira já está no título */
+export function SeeMore({ n, className, children }: { n: number; className?: string; children: ReactNode }) {
+  return (
+    <details className="group/more">
+      <summary className={cn("flex h-11 cursor-pointer list-none items-center gap-1 text-[13.5px] font-semibold text-fg-2 [&::-webkit-details-marker]:hidden", className)}>
+        <span className="group-open/more:hidden">Ver mais {n}</span>
+        <span className="hidden group-open/more:inline">Ver menos</span>
+        <ChevronDown className="size-4 transition-transform group-open/more:rotate-180 motion-reduce:transition-none" aria-hidden />
+      </summary>
+      {children}
+    </details>
   );
 }
 
@@ -107,30 +132,40 @@ export function FootRow({ href, icon, title, hint }: { href: string; icon: React
   );
 }
 
+const openText = (p: DayPerson) => (p.orderId ? "Abrir pedido" : "Abrir ficha");
+
 /** Quem está sendo atendido */
 function Current({ p }: { p: DayPerson }) {
   return (
-    <li className="flex items-center gap-2 rounded-[20px] bg-ink/[.07] pr-2.5">
-      <Link href={p.href} className="group flex min-h-[72px] min-w-0 flex-1 items-center gap-3 rounded-[20px] py-3 pl-3.5">
-        <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-0.5">
-          <span className="flex items-center gap-1.5 text-[13px] font-semibold leading-snug text-mint-deep">
-            <i className="size-2 shrink-0 rounded-full bg-mint" aria-hidden />
-            {p.late ? "Falta avaliar" : "Agora"}
-            <span className="font-normal tabular-nums text-fg-2">
-              {p.time} às {p.until}
-            </span>
+    <ActRow
+      act={p.act ?? null}
+      href={p.href}
+      name={p.name}
+      text={[`${p.time} às ${p.until}`, p.detail].filter(Boolean).join(" · ")}
+      open={openText(p)}
+      className="rounded-[20px] bg-ink/[.07]"
+      link="flex min-h-[72px] items-center gap-3 rounded-[20px] py-3 pl-3.5 pr-3"
+      end={<ChevronRight className={GO} aria-hidden />}
+      side={
+        p.assess ? (
+          <Link href={p.assess} aria-label={`Avaliar ${p.name}`} className={buttonClass("ink", "md", "mr-2.5 h-11 shrink-0 text-[14px] font-semibold")}>
+            Avaliar
+          </Link>
+        ) : undefined
+      }
+    >
+      <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-0.5">
+        <span className="flex items-center gap-1.5 text-[13px] font-semibold leading-snug text-mint-deep">
+          <i className="size-2 shrink-0 rounded-full bg-mint" aria-hidden />
+          {p.late ? "Falta avaliar" : "Agora"}
+          <span className="font-normal tabular-nums text-fg-2">
+            {p.time} às {p.until}
           </span>
-          <b className={cn(NAME, "text-[18px]")}>{p.name}</b>
-          {p.detail && <span className={DETAIL}>{p.detail}</span>}
         </span>
-        {!p.assess && <ChevronRight className={GO} aria-hidden />}
-      </Link>
-      {p.assess && (
-        <Link href={p.assess} aria-label={`Avaliar ${p.name}`} className={buttonClass("ink", "md", "h-11 shrink-0 text-[14px] font-semibold")}>
-          Avaliar
-        </Link>
-      )}
-    </li>
+        <b className={cn(NAME, "text-[18px]")}>{p.name}</b>
+        {p.detail && <span className={DETAIL}>{p.detail}</span>}
+      </span>
+    </ActRow>
   );
 }
 
@@ -138,17 +173,22 @@ function Current({ p }: { p: DayPerson }) {
 function Row({ p, when }: { p: DayPerson; when?: string }) {
   const detail = [when, p.detail].filter(Boolean).join(" · ");
   return (
-    <li className="group/item">
-      <Link href={p.href} className="group flex min-h-[56px] items-stretch pl-5 pr-4 transition-colors hover:bg-hover active:bg-hover sm:pr-5">
-        <b className="w-[46px] shrink-0 self-center text-[15px] font-bold tracking-[-0.02em] text-ink tabular-nums">{p.time}</b>
-        <Rail />
-        <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] content-center gap-0.5 py-2">
-          <b className={cn(NAME, "text-[15.5px]")}>{p.name}</b>
-          {detail && <span className={DETAIL}>{detail}</span>}
-        </span>
-        <RowEnd waiting={p.waiting} />
-      </Link>
-    </li>
+    <ActRow
+      act={p.act ?? null}
+      href={p.href}
+      name={p.name}
+      text={[when, p.time, p.detail].filter(Boolean).join(" · ")}
+      open={openText(p)}
+      link="flex min-h-[56px] items-stretch pl-5 pr-4 transition-colors hover:bg-hover active:bg-hover sm:pr-5"
+      end={<RowEnd waiting={p.waiting} />}
+    >
+      <b className="w-[46px] shrink-0 self-center text-[15px] font-bold tracking-[-0.02em] text-ink tabular-nums">{p.time}</b>
+      <Rail />
+      <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] content-center gap-0.5 py-2">
+        <b className={cn(NAME, "text-[15.5px]")}>{p.name}</b>
+        {detail && <span className={DETAIL}>{detail}</span>}
+      </span>
+    </ActRow>
   );
 }
 

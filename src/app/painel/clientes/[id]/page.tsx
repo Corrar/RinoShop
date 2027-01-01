@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Back } from "@/components/painel/clients/back";
 import { CustomerSheet } from "@/components/painel/customers/customer-sheet";
-import { makesSweets } from "@/lib/client-card";
+import { cameOf, makesSweets } from "@/lib/client-card";
 import { getCustomer, termsOk } from "@/lib/clients/light";
 import { requireCustomers } from "@/lib/clients/light-gate";
 import { callLink } from "@/lib/clients/light-link";
@@ -21,7 +21,7 @@ export default async function CustomerPage({ params }: PageProps<"/painel/client
   return (
     <div className="grid max-w-xl grid-cols-[minmax(0,1fr)] gap-4">
       <Back href="/painel/clientes" label={people.many} />
-      <CustomerSheet person={person} one={people.one.toLowerCase()} fields={card.fields} note={card.note} open={open} ask={!(await termsOk(store.id))} message={person.due ? callMessage(person, callLink(store, orders), orders) : undefined} today={today} />
+      <CustomerSheet person={person} one={people.one.toLowerCase()} fields={card.fields} note={card.note} came={cameOf(store)} open={open} ask={!(await termsOk(store.id))} message={person.due ? callMessage(person, callLink(store, orders), orders) : undefined} today={today} />
     </div>
   );
 }

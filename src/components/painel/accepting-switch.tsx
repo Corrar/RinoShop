@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { setAcceptingOrders } from "@/app/painel/pedidos/actions";
 import { runAction } from "@/lib/safe-action";
 import { cn } from "@/lib/utils";
+import { titleOf, type BoardWords } from "./order-words";
 import { PauseDialog } from "./pause-dialog";
 
 /**
@@ -12,7 +13,7 @@ import { PauseDialog } from "./pause-dialog";
  * tempo e liga na hora. O estado vem sempre do servidor (a ação atualiza a página), então a
  * pausa que venceu e a mudança feita em outro aparelho aparecem iguais aqui e no quadro.
  */
-export function AcceptingSwitch({ accepting, resume }: { accepting: boolean; resume: string | null }) {
+export function AcceptingSwitch({ accepting, resume, words }: { accepting: boolean; resume: string | null; words: Pick<BoardWords, "one" | "female"> }) {
   const [choosing, setChoosing] = useState(false);
   const [busy, start] = useTransition();
   const apply = (next: boolean, minutes: number | null) => {
@@ -27,15 +28,16 @@ export function AcceptingSwitch({ accepting, resume }: { accepting: boolean; res
         type="button"
         role="switch"
         aria-checked={accepting}
-        aria-label="Receber pedidos pelo app"
+        aria-label={`Receber ${words.one}s pelo app`}
         aria-describedby="recebendo-nota"
         disabled={busy}
         onClick={() => (accepting ? setChoosing(true) : apply(true, null))}
-        className="flex min-h-[56px] w-full items-center gap-3 text-left disabled:opacity-60"
+        className="flex min-h-[52px] w-full items-center gap-3 text-left disabled:opacity-60"
       >
         <span className="grid min-w-0 flex-1 gap-0.5 leading-tight">
-          <b className="text-[15px] font-semibold text-ink">{accepting ? "Recebendo pedidos" : "Pedidos pausados"}</b>
-          <span id="recebendo-nota" className={cn("text-[13px]", accepting ? "text-fg-2" : "font-medium text-coral")}>
+          <b className="text-[15px] font-semibold text-ink">{accepting ? `Recebendo ${words.one}s` : `${titleOf(words)} ${words.female ? "pausadas" : "pausados"}`}</b>
+          {/* ligada, a chave já se explica; a frase fica para quem ouve a tela */}
+          <span id="recebendo-nota" className={accepting ? "sr-only" : "text-[13px] font-medium text-coral"}>
             {accepting ? "Desligue para pausar um pouco" : resume ? `A loja ${resume} sozinha` : "Ligue quando quiser voltar"}
           </span>
         </span>

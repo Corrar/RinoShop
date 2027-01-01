@@ -52,13 +52,13 @@ export function OverviewChart({ data }: { data: Point[] }) {
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-4 text-[12.5px] text-fg-2" aria-hidden>
         <span className="inline-flex items-center gap-2">
-          <i className="h-0.5 w-4 rounded-full" style={{ background: VIEWS }} /> Visitas na página
+          <i className="h-0.5 w-4 rounded-full" style={{ background: VIEWS }} /> Visitas
         </span>
         <span className="inline-flex items-center gap-2">
-          <i className="size-2.5 rounded-[3px]" style={{ background: CONTACTS }} /> Contatos (WhatsApp + ligações)
+          <i className="size-2.5 rounded-[3px]" style={{ background: CONTACTS }} /> Contatos
         </span>
       </div>
-      <div className="h-[240px] w-full sm:h-[280px]" role="img" aria-label="Gráfico de visitas e contatos por dia">
+      <div className="h-[190px] w-full sm:h-[280px]" role="img" aria-label="Gráfico de visitas e contatos por dia">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={data} margin={{ top: 8, right: 4, left: -18, bottom: 0 }} barCategoryGap="28%">
             <defs>

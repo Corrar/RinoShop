@@ -29,7 +29,7 @@ const read = async (page: unknown, search: Search = {}) =>
     .replaceAll("&nbsp;", " ")
     .replaceAll("\u00a0", " ");
 const as = async (data: object = {}) => {
-  me = { store: (await db.store.update({ where: { id: storeId }, data })) as unknown as Record<string, unknown> };
+  me = { store: (await db.store.update({ where: { id: storeId }, data, include: { category: true } })) as unknown as Record<string, unknown> };
 };
 /** anúncio que já acabou, para "Repetir" */
 const promo = (adProductId: string, days: number) =>
@@ -97,26 +97,39 @@ describe("Desempenho", () => {
     await event("WHATSAPP_CLICK");
     await as({ ratingCount: 1, ratingAvg: 5 });
     const text = await read(DesempenhoPage, { periodo: "7" });
-    expect(text).toContain("Nos últimos 7 dias, 1 visita e 1 contato.");
-    expect(text).toContain("1 em 1 visita");
-    expect(text).toContain("1 avaliação");
+    expect(text).toContain("Bom começo");
+    expect(text).toContain("Visita1Contato1");
+    expect(text).toContain("5,0 de 1 avaliação");
     expect(text).not.toMatch(/\b1 (visitas|contatos|avaliações)/);
+    // zero não ocupa lugar
+    expect(text).not.toMatch(/Compartilh|Mandaram|mapa|Busca/);
   });
 
-  it("mais contatos do que visitas: a taxa para em 100%, no total e no canal", async () => {
-    await event("PHONE_CLICK");
+  it("compara com o período anterior, e só mostra o que tem", async () => {
+    await event("VIEW", 8);
     const text = await read(DesempenhoPage, { periodo: "7" });
-    expect(text).toContain("2 em 1 visita");
-    expect(text).toContain("100%");
-    expect(text).not.toContain("200%");
+    expect(text).toContain("No mesmo ritmo");
+    expect(text).not.toMatch(/[+−]0/);
   });
 
-  it("número igual ao do período anterior: diz isso, sem +0%", async () => {
-    await event("COUPON_COPY", 1);
-    await event("COUPON_COPY", 8);
+  it("loja sem nada no período: um convite só", async () => {
+    const other = await db.store.create({ data: { slug: `${TAG}-nova`, ownerId, categoryId: String(me.store.categoryId), name: "Loja nova", status: "ACTIVE" } });
+    const was = me;
+    me = { store: { ...other, category: { slug: "mercados" } } as unknown as Record<string, unknown> };
     const text = await read(DesempenhoPage, { periodo: "7" });
-    expect(text).toContain("Cupons copiados1igual ao anterior");
-    expect(text).not.toContain("+0%");
+    me = was;
+    expect(text).toContain("Sem visitas nos últimos 7 dias");
+    expect(text).toContain("Divulgar");
+    expect(text).not.toMatch(/De onde vieram|Dia a dia|Relatório/);
+  });
+
+  it("pedido cancelado não conta", async () => {
+    const order = (status: string) => db.order.create({ data: { storeId, channel: "APP", status: status as never, items: [], itemCount: 1, subtotal: 100, total: 100 } });
+    await Promise.all([order("NEW"), order("CANCELLED")]);
+    const text = await read(DesempenhoPage, { periodo: "7" });
+    expect(text).toContain("Pedido1");
+    expect(text).toContain("Relatório de pedidos");
+    await db.order.deleteMany({ where: { storeId } });
   });
 
   it("destaque de 3 dias: o mesmo último dia em Destaques e em Desempenho", async () => {
@@ -127,7 +140,7 @@ describe("Desempenho", () => {
     });
     const day = (n: number) => date(new Date(startsAt.getTime() + n * DAY), { day: "2-digit", month: "short" });
     const span = `${day(0)} – ${day(2)}`;
-    const ads = await read(DesempenhoPage, { periodo: "7", ver: "cupom" });
+    const ads = await read(DesempenhoPage, { periodo: "7" });
     expect(ads).toContain(span);
     expect(ads).toContain("1 clique");
     expect(ads).not.toContain("1 cliques");
@@ -136,8 +149,9 @@ describe("Desempenho", () => {
   });
 
   it("uma cópia só pela lista geral de cupons", async () => {
+    await event("COUPON_COPY");
     await db.coupon.create({ data: { storeId, code: "TELAS10", title: "10% off", discountType: "PERCENT", discountValue: 10 } });
-    const text = await read(DesempenhoPage, { periodo: "7", ver: "cupom" });
+    const text = await read(DesempenhoPage, { periodo: "7" });
     expect(text).toContain("+ 1 cópia feita pela lista geral de cupons");
   });
 });

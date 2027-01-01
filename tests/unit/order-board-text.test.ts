@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardOrder, boardTitle, bookedNote, etaPrompt, keepTitle } from "@/components/painel/order-board-text";
+import { boardOrder, boardTitle, bookedNote, contactText, etaPrompt, keepTitle } from "@/components/painel/order-board-text";
 
 describe("título da aba do quadro", () => {
   it("conta os pedidos novos; sem nenhum, é o título da página", () => {
@@ -19,14 +19,14 @@ describe("título da aba do quadro", () => {
 
 describe("pergunta da previsão ao aceitar", () => {
   it("só fala em entrega quando é entrega", () => {
-    expect(etaPrompt({ lead: false, mode: "DELIVERY", service: false })).toBe("Previsão de entrega (opcional)");
-    expect(etaPrompt({ lead: false, mode: "PICKUP", service: false })).toBe("Fica pronto em (opcional)");
-    expect(etaPrompt({ lead: false, mode: null, service: false })).toBe("Fica pronto em (opcional)");
+    expect(etaPrompt({ lead: false, mode: "DELIVERY", service: false })).toBe("Entrega em");
+    expect(etaPrompt({ lead: false, mode: "PICKUP", service: false })).toBe("Pronto em");
+    expect(etaPrompt({ lead: false, mode: null, service: false })).toBe("Pronto em");
   });
   it("serviço não é entrega nem fica pronto; encomenda pede o prazo", () => {
     for (const mode of ["DELIVERY", "PICKUP"]) {
-      expect(etaPrompt({ lead: false, mode, service: true })).toBe("Previsão de atendimento (opcional)");
-      expect(etaPrompt({ lead: true, mode, service: false })).toBe("Prazo para ficar pronto");
+      expect(etaPrompt({ lead: false, mode, service: true })).toBe("Atender em");
+      expect(etaPrompt({ lead: true, mode, service: false })).toBe("Pronta em");
     }
   });
 });
@@ -49,5 +49,20 @@ describe("atendimento marcado no quadro", () => {
     const later = { ...o, preferredSlot: "2026-12-29|09:00", createdAt: "2026-12-19T12:00:00.000Z" };
     const walkIn = { ...o, preferredSlot: null, slotMinutes: null, createdAt: "2026-12-27T12:00:00.000Z" };
     expect([later, o, walkIn].sort((a, b) => boardOrder(a) - boardOrder(b))).toEqual([walkIn, o, later]);
+  });
+  it("só com o período, vale o dia e a parte do dia, e não quem pediu antes", () => {
+    const by = (slot: string, createdAt: string) => ({ ...o, slotMinutes: null, preferredSlot: slot, createdAt });
+    const [night, morning, tomorrow] = [by("2026-12-28|EVENING", "2026-12-20T10:00:00.000Z"), by("2026-12-28|MORNING", "2026-12-21T10:00:00.000Z"), by("2026-12-29|MORNING", "2026-12-19T10:00:00.000Z")];
+    expect([tomorrow, night, morning].sort((a, b) => boardOrder(a) - boardOrder(b))).toEqual([morning, night, tomorrow]);
+    // novo ainda é fila: quem espera resposta há mais tempo vem antes
+    expect(boardOrder({ ...night, status: "NEW" })).toBe(new Date(night.createdAt).getTime());
+  });
+});
+
+describe("conversa aberta pelo cartão", () => {
+  const o = { customerName: "Ana Souza", number: 7, preferredSlot: null, tz: "America/Sao_Paulo" as const };
+  it("diz quem é a loja e de que pedido fala, com a palavra dela", () => {
+    expect(contactText(o, "Doceria", "encomenda")).toBe("Olá, Ana! Aqui é Doceria, sobre a sua encomenda #0007.");
+    expect(contactText({ ...o, preferredSlot: "2026-12-28|15:00" }, "Barbearia", "agendamento")).toBe("Olá, Ana! Aqui é Barbearia, sobre o seu agendamento de segunda, 28/12, às 15:00.");
   });
 });

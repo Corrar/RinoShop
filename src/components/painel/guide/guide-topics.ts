@@ -13,8 +13,8 @@ export type Area = ReturnType<typeof itemsTitle>;
 export const areaOf = (trade: ChargeTrade): Area => itemsTitle(trade === "sweets" ? "food" : trade === "food" || trade === "fashion" || trade === "retail" ? trade : "service");
 /** Os assuntos falam em Produtos; quem lê procura o nome que está no menu dela. A opção “Produtos sob consulta” não muda */
 export function onScreen(text: string, area: Area): string {
-  const named = (area === "Cardápio" ? text : text.replace("“Ler cardápio” ou “Ler tabela”", "“Ler tabela”").replace(/\bo cardápio inteiro\b/g, "a lista inteira").replace(/\bum cardápio\b/g, "uma lista")).replace(/(?<!“)\bProdutos\b/g, area);
-  return area === "Serviços" ? named.replaceAll("“Novo produto”", "“Novo serviço”") : named;
+  const named = (area === "Cardápio" ? text : text.replace("“Ler cardápio por foto” ou “Ler tabela por foto”", "“Ler tabela por foto”").replace(/\bo cardápio inteiro\b/g, "a lista inteira").replace(/\bum cardápio\b/g, "uma lista")).replace(/(?<!“)\bProdutos\b/g, area);
+  return named;
 }
 export const topicOnScreen = (t: GuideTopic, area: Area): GuideTopic => ({ ...t, question: onScreen(t.question, area), answer: onScreen(t.answer, area), label: onScreen(t.label, area) });
 

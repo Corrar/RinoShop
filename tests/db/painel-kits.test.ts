@@ -57,7 +57,7 @@ afterAll(async () => {
 /** Os nomes dos links de um pedaço da tela, na ordem */
 const names = (html: string) => [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/gs)].map((m) => ({ href: m[1], text: m[2].replace(/<svg.*?<\/svg>/gs, "").replace(/<[^>]+>/g, "|").replace(/\|+/g, "|").replace(/^\||\|$/g, "") }));
 const bar = (html: string) => names(html.slice(html.lastIndexOf("<nav"))).map((a) => a.text);
-const shortcuts = (html: string) => names(html.slice(html.indexOf('id="atalhos"'), html.indexOf("</section>", html.indexOf('id="atalhos"')))).map((a) => a.text.split("|")[0]);
+const shortcuts = (html: string) => names(html.slice(html.indexOf('id="atalhos"'), html.indexOf("</nav>", html.indexOf('id="atalhos"')))).map((a) => a.text.split("|")[0]);
 const cells = (html: string) => {
   const from = html.indexOf('aria-labelledby="vendas"');
   return names(html.slice(from, html.indexOf("</section>", from))).map((a) => `${a.text} ${a.href}`);
@@ -74,7 +74,7 @@ const patient = async (storeId: string, name: string, goal = "") => {
 };
 
 describe("loja comum", () => {
-  it("segue com a barra, os atalhos e a fila de sempre", async () => {
+  it("segue com a barra e os atalhos; fila vazia não vira número", async () => {
     const id = await make("mercados");
     const m = await menu(id);
     expect(bar(m)).toEqual(["Início", "Pedidos", "Produtos"]);
@@ -83,7 +83,7 @@ describe("loja comum", () => {
     const h = await home(id);
     expect(shortcuts(h)).toEqual(["Horários", "Entrega", "Cupons", "Fidelidade", "Divulgar", "Destaques"]);
     expect(shortcuts(await home(id, true)).at(-1)).toBe("Equipe");
-    expect(cells(h)).toEqual(["0|Novos /painel/pedidos", "0|Em preparo /painel/pedidos?aba=ACCEPTED", "0|Prontos /painel/pedidos?aba=READY"]);
+    expect(cells(h)).toEqual([]);
   });
 });
 
@@ -134,8 +134,8 @@ describe("nutricionista", () => {
       const [m, h] = [await menu(id), await home(id)];
       expect(bar(m)).toEqual(["Início", "Agenda", "Pedidos"]);
       expect(m + h).not.toMatch(/pacientes/i);
-      expect(cells(h)[0]).toContain("Novos");
-      expect(shortcuts(h)).toEqual(["Agenda", "Horários", "Serviços", "Divulgar", "Impressora", "Equipe"]);
+      expect(cells(h)).toEqual([]);
+      expect(shortcuts(h)).toEqual(["Agenda", "Horários", "Serviços", "Divulgar", "Equipe", "Impressora"]);
     } finally {
       vi.unstubAllEnvs();
     }
@@ -149,8 +149,8 @@ describe("nutricionista", () => {
     const product = await db.product.create({ data: { storeId: id, name: "Consulta para diabetes", price: 100, imageUrl: "/x-diabetes.png" } });
     await db.order.create({ data: { storeId: id, channel: "APP", status: "NEW", customerName: "Caio Reis", lines: { create: { productId: product.id, name: product.name, unitPrice: 100, qty: 1 } }, items: [{ productId: "x", name: "Consulta para diabetes", price: 100, qty: 1 }], itemCount: 1, subtotal: 100, total: 100 } });
     const h = await home(id);
-    expect(cells(h)).toEqual(["1|Vem hoje /painel/agenda", "1|Para voltar /painel/pacientes?filtro=voltar", "2|Pacientes /painel/pacientes"]);
-    expect(shortcuts(h)).toEqual(["Pacientes", "Para voltar", "Horários", "Serviços", "Divulgar", "Equipe"]);
+    expect(cells(h)).toEqual(["1|Para voltar /painel/pacientes?filtro=voltar", "2|Pacientes /painel/pacientes"]);
+    expect(shortcuts(h)).toEqual(["Para voltar", "Horários", "Serviços", "Divulgar", "Equipe"]);
     expect(h).toContain("Nina Rocha");
     expect(h).toContain("Caio");
     expect(h).not.toMatch(/SEGREDO|diabetes|Primeira consulta/);
@@ -165,13 +165,13 @@ describe("nutricionista", () => {
     expect(names(m)).toContainEqual({ href: "/painel/pacientes", text: expect.stringContaining("Pacientes") });
     expect(hrefs(m)).toContain("/painel/agenda");
     const h = await home(id);
-    expect(cells(h).map((c) => c.split(" /")[0])).toEqual(["0|Novos", "0|Em preparo", "0|Prontos"]);
+    expect(cells(h)).toEqual([]);
     expect(shortcuts(h)).toEqual(["Horários", "Entrega", "Adicionais", "Promoção", "Impressora", "Divulgar"]);
   });
   it("ficha de outra loja não entra na conta", async () => {
     await patient(await make("saude", NUTRI), "Outra Pessoa");
     const h = await home(await make("saude", NUTRI));
-    expect(cells(h)[2]).toBe("0|Pacientes /painel/pacientes");
+    expect(cells(h)).toEqual([]);
     expect(h).not.toContain("Outra Pessoa");
   });
   it("primeiros passos: o Início e o convite do admin contam igual", async () => {
