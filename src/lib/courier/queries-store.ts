@@ -68,6 +68,8 @@ export async function storeEntry(storeId: string, now: Date): Promise<StoreEntry
 export type RiderCard = {
   id: string; name: string; photo: string | null; city: string; alsoServes: string[]; checkedAt: string | null; cnhExpires: string | null;
   hasBike: boolean; hasBag: boolean; dailyFrom: number | null; deliveryFrom: number | null; record: CourierRecord; items: ItemView[]; missing: ItemKey[]; missingText: string;
+  /** os dias e horários que a pessoa marcou (lib/courier/week.ts); vazio = não marcou */
+  week: string[];
   /** só se tem; o número, no contrato */
   mei: boolean;
   /** já trabalhou com esta loja */
@@ -89,7 +91,7 @@ async function cards(profiles: CourierProfile[], storeId: string, now: Date): Pr
       {
         id: p.id, name: nameOf(p), photo: photos.get(p.id) ?? null, city: servedCityBySlug(p.citySlug)?.name ?? "", alsoServes: alsoServes(p), checkedAt: p.checkedAt?.toISOString() ?? null,
         cnhExpires: p.cnhExpires?.toISOString().slice(0, 10) ?? null, hasBike: p.hasBike, hasBag: p.hasBag, dailyFrom: p.dailyFrom, deliveryFrom: p.deliveryFrom, record: records.get(p.id)!,
-        items: itemViews(p), mei: Boolean(p.meiCnpj), ...missingFor(p, "ANY"), worked: known.has(p.id),
+        items: itemViews(p), mei: Boolean(p.meiCnpj), week: p.week, ...missingFor(p, "ANY"), worked: known.has(p.id),
       },
     ]),
   );

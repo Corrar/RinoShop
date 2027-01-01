@@ -49,6 +49,7 @@ import { ETAS, PAY, ago, doneSummary, hhmm, payChangedText, pixBadge, pixToCheck
 import { NotifyHelp } from "./notify-help";
 import { AskWindow } from "./addons/window";
 import { FailBox, HelpStrip, OrderDialog, askedHelp, failWaits, refusedText, waitingFor } from "./order-dialog";
+import { RidersNow } from "./courier/riders-now";
 import { arrivedText } from "./courier/pickup-desk";
 import { OrderWeighDialog, type WeighResult } from "./order-weigh-dialog";
 import { PauseDialog } from "./pause-dialog";
@@ -775,6 +776,8 @@ export function OrderBoard({
           </p>
         </div>
       )}
+
+      <RidersNow couriers={couriers} orders={orders} onOpen={setSelected} />
 
       {/* abas no celular */}
       <GlassTabs

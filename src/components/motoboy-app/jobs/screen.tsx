@@ -7,6 +7,7 @@ import { card, Empty, inkButton, PageHead, ScamNote } from "@/components/motoboy
 import type { CourierDeals, CourierProfilePage, DealRow as Deal, JobsView } from "@/lib/courier/queries-courier";
 import type { Mode } from "@/lib/courier/types";
 import { Agenda, Block, StepCard } from "./agenda";
+import { WeekRow } from "./week-row";
 import { noJobsText, splitDays, type RiderDay } from "./days";
 
 export type JobsData = {
@@ -14,10 +15,12 @@ export type JobsData = {
   /** a rede não abriu em nenhuma cidade dele */
   abroad: boolean;
   pushKey: string | null; now: string;
+  /** os dias e horários que ele marcou */
+  week: string[];
 };
 
 /** Trabalhos de quem é da rede: o que espera a resposta dele, a agenda, o que falta acertar, as vagas e o que já passou */
-export function JobsScreen({ deals, days, open, s, mode, abroad, pushKey, now }: JobsData) {
+export function JobsScreen({ deals, days, open, s, mode, abroad, pushKey, now, week }: JobsData) {
   const invites = deals.waiting.filter((d) => d.state === "ANSWER");
   const { asks, agenda, settling } = splitDays(days, now);
   const pending = invites.length + asks.length;
@@ -67,6 +70,7 @@ export function JobsScreen({ deals, days, open, s, mode, abroad, pushKey, now }:
       {sent.length > 0 && <Rows title="Esperando a loja" rows={sent.map((d) => ({ key: d.id, deal: d }))} now={now} />}
 
       <Block title="Vagas abertas" count={jobs.length} />
+      <WeekRow week={week} />
       {jobs.length > 0 ? (
         jobs.map((j) => <JobRow key={j.code} job={j} now={now} at="app" />)
       ) : (

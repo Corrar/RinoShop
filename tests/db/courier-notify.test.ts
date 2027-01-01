@@ -38,6 +38,8 @@ vi.mock("@/lib/email-pace", async () => {
 const { deliver, announce, sendDailyNotices, DOCS_LATE } = await import("@/lib/courier/notify");
 const { saveCare, setKm } = await import("@/lib/courier/bike");
 const { bannedIn } = await import("@/lib/courier/rules");
+const { parseJobTerms } = await import("@/lib/courier/terms");
+const { jobShifts, WEEK_CODES } = await import("@/lib/courier/week");
 
 const w = courierWorld(`moto-aviso-${randomUUID().slice(0, 8)}`);
 const HOUR = 3_600_000;
@@ -181,6 +183,22 @@ describe("vaga nova", () => {
     expect(p.body).toContain("R$ 80 a diária + R$ 6 por entrega");
     // vaga nunca vai por e-mail
     expect(out.mail).toEqual([]);
+  });
+
+  it("quem marcou os dias só recebe a vaga que combina; quem não marcou recebe todas", async () => {
+    const { store } = await w.store({ isTest: false });
+    const rider = async (week: string[]) => {
+      const r = await w.rider({ isTest: false, week });
+      await subscribe(r.user.id);
+      return r.user;
+    };
+    const job = await makeJob(store.id, soon);
+    const t = parseJobTerms(job.terms);
+    const fits = jobShifts(t.days[0], t.tz);
+    const [all, yes, no] = [await rider([]), await rider([fits[0]]), await rider(WEEK_CODES.filter((c) => !fits.includes(c)))];
+    await deliver({ kind: "JOB_OPEN", jobId: job.id });
+    for (const u of [all, yes]) expect(toPush(u)).toHaveLength(1);
+    expect(toPush(no)).toEqual([]);
   });
 
   it("encerrada, de convite, vencida ou com a rede desligada: ninguém recebe", async () => {

@@ -5,6 +5,7 @@ import { requireMerchant } from "@/lib/auth";
 import { ownCases } from "@/lib/courier/cases";
 import { pastDeals, storeEntry, storeJobs, storeRiders, storeToday, type StoreDay } from "@/lib/courier/queries-store";
 import { DOOR_TEXT, PERSON_TEXT, SEAL_TEXT } from "@/lib/courier/rules";
+import { nearDays } from "@/lib/courier/week";
 import { siteUrl } from "@/lib/site";
 import { momentText } from "@/components/motoboy/text";
 import { storeZone, type StoreZone } from "@/lib/store-zone";
@@ -30,7 +31,7 @@ const page = "grid grid-cols-[minmax(0,1fr)] gap-6";
 
 export default async function PainelMotoboysPage(props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { user, store } = await requireMerchant();
-  const { aba } = await props.searchParams;
+  const { aba, dia } = await props.searchParams;
   const now = new Date();
   const tz = storeZone(store.state);
   const [entry, today] = await Promise.all([storeEntry(store.id, now), storeToday(store.id, now)]);
@@ -74,7 +75,7 @@ export default async function PainelMotoboysPage(props: { searchParams: Promise<
       )}
       {tab === "hoje" && <Today today={today} canHire={entry.canHire} storeId={store.id} now={now} tz={tz} />}
       {tab === "vagas" && <Jobs jobs={jobs} canHire={entry.canHire} now={now} tz={tz} />}
-      {tab === "motoboys" && <Riders storeId={store.id} now={now} tz={tz} inviteText={inviteText} />}
+      {tab === "motoboys" && <Riders storeId={store.id} now={now} tz={tz} inviteText={inviteText} day={dia === "hoje" || dia === "amanha" ? dia : null} />}
       {tab === "motoboys" && <BeforeHiring closed />}
     </div>
   );
@@ -210,12 +211,16 @@ function Jobs({ jobs, canHire, now, tz }: { jobs: Awaited<ReturnType<typeof stor
 
 const GROUP = { WORKED: "Já trabalharam com você", CITY: (city: string) => `Em ${city}`, ALSO: (city: string) => `Também atendem ${city}` };
 
-async function Riders({ storeId, now, tz, inviteText }: { storeId: string; now: Date; tz: StoreZone; inviteText: string }) {
+async function Riders({ storeId, now, tz, inviteText, day }: { storeId: string; now: Date; tz: StoreZone; inviteText: string; day: "hoje" | "amanha" | null }) {
   const list = await storeRiders(storeId, now);
   // o motivo já está no aviso do topo
   if (list.message) return <Empty icon={<Bike />} title="A lista abre quando a loja puder chamar" />;
   const invite = <ShareText text={inviteText} label="Convidar quem já entrega" quiet={list.groups.length > 0} />;
   if (!list.groups.length) return <Empty icon={<Bike />} title={`Ainda não tem motoboy conferido em ${list.city}.`} text="Convide quem já entrega para você.">{invite}</Empty>;
+  const near = nearDays(now, tz);
+  // o filtro só aparece quando alguém marcou os dias
+  const days = list.groups.some((g) => g.riders.some((r) => r.week.length)) && ([[null, "Qualquer dia"], ["hoje", "Hoje"], ["amanha", "Amanhã"]] as const).map(([key, label]) => ({ label, href: `/painel/motoboys?aba=motoboys${key ? `&dia=${key}` : ""}`, active: key === (day ?? null) }));
+  const groups = days && day ? list.groups.map((g) => ({ ...g, riders: g.riders.filter((r) => r.week.some((c) => near[day].includes(c))) })).filter((g) => g.riders.length) : list.groups;
   return (
     <>
       <details className="group -mb-3 px-1">
@@ -229,7 +234,14 @@ async function Riders({ storeId, now, tz, inviteText }: { storeId: string; now: 
           <p><b className="font-semibold text-ink">Documentos conferidos em:</b> {SEAL_TEXT} {PERSON_TEXT} {DOOR_TEXT}</p>
         </div>
       </details>
-      {list.groups.map((g) => (
+      {days && (
+        <div className="grid gap-2">
+          <p className="px-1 text-[13.5px] font-semibold text-ink">Quem costuma trabalhar</p>
+          <Segmented label="Quem costuma trabalhar" className="sm:w-[420px]" fill items={days} />
+          {day && <p className="px-1 text-[13px] leading-snug text-fg-2">{groups.length ? "Só quem marcou esse dia. Confirme com a pessoa: o convite é que fecha." : "Ninguém marcou esse dia. Em Qualquer dia pode ter quem trabalhe e não marcou."}</p>}
+        </div>
+      )}
+      {groups.map((g) => (
         <section key={g.key} className="grid grid-cols-[minmax(0,1fr)] gap-3" aria-labelledby={`grupo-${g.key}`}>
           <h2 id={`grupo-${g.key}`} className={H2}>{g.key === "WORKED" ? GROUP.WORKED : GROUP[g.key](list.city)}</h2>
           <ul className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-2">

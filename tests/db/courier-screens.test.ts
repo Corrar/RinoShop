@@ -16,6 +16,7 @@ const { correctMember } = await import("@/lib/courier/check");
 const day = await import("@/lib/courier/day");
 const C = await import("@/lib/courier/queries-courier");
 const S = await import("@/lib/courier/queries-store");
+const { jobShifts } = await import("@/lib/courier/week");
 const w = dealWorld(`moto-telas-${randomUUID().slice(0, 8)}`);
 
 beforeEach(() => w.network());
@@ -308,6 +309,20 @@ describe("vagas do motoboy", () => {
     expect(await codes(third.profile.id)).not.toContain(job.code);
     // quem fechou continua vendo a sua
     expect((await C.jobsForCourier(o.profile.id, after(2 * MIN))).jobs.find((j) => j.code === job.code)!.deal).toMatchObject({ state: "CLOSED" });
+  });
+
+  it("a vaga que combina com os dias dele vem marcada e primeiro; sem dias, nenhuma vem marcada", async () => {
+    const p = await pair();
+    const job = await publish(p);
+    const mine = async () => (await C.jobsForCourier(p.profile.id, NOW)).jobs;
+    expect((await mine()).some((j) => j.fits)).toBe(false);
+    const found = (await mine()).find((j) => j.code === job.code)!;
+    await db.courierProfile.update({ where: { id: p.profile.id }, data: { week: jobShifts(found.terms.days[0], found.terms.tz) } });
+    const jobs = await mine();
+    expect(jobs.find((j) => j.code === job.code)!.fits).toBe(true);
+    expect(jobs.findIndex((j) => !j.fits) === -1 || jobs.findLastIndex((j) => j.fits) < jobs.findIndex((j) => !j.fits)).toBe(true);
+    const rider = (await S.storeRiders(p.store.id, NOW)).groups.flatMap((g) => g.riders).find((r) => r.id === p.profile.id)!;
+    expect(rider.week).toEqual(jobShifts(found.terms.days[0], found.terms.tz));
   });
 
   it("em conferência só vê; pausado não vê; ocupado aparece no dia", async () => {

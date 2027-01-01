@@ -42,7 +42,7 @@ async function Network({ profile }: { profile: CourierProfile }) {
   return (
     <>
       <Live />
-      <JobsScreen deals={deals} days={days} open={open} s={s} mode={net.mode} abroad={abroad} pushKey={net.mode === "ON" ? await pushPublicKey() : null} now={now} />
+      <JobsScreen deals={deals} days={days} open={open} s={s} mode={net.mode} abroad={abroad} pushKey={net.mode === "ON" ? await pushPublicKey() : null} now={now} week={profile.week} />
     </>
   );
 }
