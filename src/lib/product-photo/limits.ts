@@ -5,6 +5,9 @@ export const MAX_PHOTOS = 5;
 export const MAX_PDF_PAGES = 8;
 /** o que cabe ler, com folga, no tempo de uma chamada */
 export const PDF_PAGES_PER_READ = 2;
+/** texto de página ou colado: o que cabe ler numa chamada, em letras e em linhas com preço (cada uma vira um item na resposta) */
+export const TEXT_PER_READ = 6_500;
+export const PRICES_PER_READ = 60;
 /** corpo do pedido de leitura; a Vercel recusa acima de 4,5 MB */
 export const MAX_BODY = 4_000_000;
 /** na conferência vai junto o rascunho */

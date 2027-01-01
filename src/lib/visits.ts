@@ -66,7 +66,7 @@ export async function bookVisit(storeId: string, v: VisitInput, now = new Date()
   return quiet("marcar a consulta", () =>
     db.$transaction(async (tx): Promise<SaveResult> => {
       await lockStore(tx, storeId);
-      const client = await tx.storeClient.findFirst({ where: { id: v.clientId, storeId }, select: { archivedAt: true } });
+      const client = await tx.storeClient.findFirst({ where: { id: v.clientId, storeId, light: false }, select: { archivedAt: true } });
       if (!client) return { ok: false, error: "Não achei essa ficha." };
       if (client.archivedAt) return { ok: false, error: "Esta ficha está arquivada. Tire do arquivo para marcar." };
       const at = await place(tx, storeId, v, now);
@@ -163,7 +163,7 @@ export async function linkOrder(storeId: string, orderId: string, clientId: stri
     db.$transaction(async (tx) => {
       // a loja travada, como na ligação sozinha (auto-link.ts)
       await lockStore(tx, storeId);
-      if (clientId !== null && !(await tx.storeClient.count({ where: { id: clientId, storeId } }))) return { ok: false as const, error: "Não achei essa ficha." };
+      if (clientId !== null && !(await tx.storeClient.count({ where: { id: clientId, storeId, light: false } }))) return { ok: false as const, error: "Não achei essa ficha." };
       await tx.$queryRaw`SELECT 1 FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`;
       const o = await tx.order.findFirst({ where: { id: orderId, storeId }, select: { id: true, clientId: true, customerPhone: true } });
       if (!o) return { ok: false as const, error: GONE };

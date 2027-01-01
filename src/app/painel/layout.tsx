@@ -38,6 +38,7 @@ import { AppShell, ShellUser, type ShellNavGroup } from "@/components/shell/app-
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { parseBooking } from "@/lib/booking";
+import { barOf, hasCustomers, peopleOf } from "@/lib/client-card";
 import { clientsReady } from "@/lib/clients/secret";
 import { panelStatusNow } from "@/lib/panel-status";
 import { publicStoreHref } from "@/lib/store-live";
@@ -59,7 +60,7 @@ import { arrivedCount, courierMenu } from "@/lib/courier/queries-store";
 import { acceptingNow, pauseKey } from "@/lib/order-pause";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { growthLinks, painelCreateActions } from "@/lib/painel-app-mode";
-import { isShown, panelKit, TAB_HREF } from "@/lib/painel-kit";
+import { isShown, panelKit } from "@/lib/painel-kit";
 import { storeZone } from "@/lib/store-zone";
 import type { TradeKit } from "@/lib/trade-kits";
 import { logout } from "./conta/actions";
@@ -120,6 +121,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
         { href: "/painel/pedidos", label: "Pedidos", icon: <ReceiptText />, badge: ordersBadge, hint: "Pedidos do app e orçamentos" },
         ...(hasAgenda ? [{ href: "/painel/agenda", label: "Agenda", icon: <CalendarDays />, hint: "Quem vem hoje e os seus horários" }] : []),
         ...(kit.people ? [{ href: "/painel/pacientes", label: kit.people.many, icon: <ContactRound />, hint: "Fichas, avaliações e planos" }] : []),
+        ...(hasCustomers(store) ? [{ href: "/painel/clientes", label: peopleOf(store).many, icon: <ContactRound />, hint: "Quem já veio e quando volta" }] : []),
         ...(store.sellsVehicles ? [{ href: "/painel/veiculos", label: "Veículos", icon: <Car />, hint: "Carros, motos e caminhões à venda" }] : []),
         { href: "/painel/produtos", label: kit.items, ...ITEMS[kit.items] },
         { href: "/painel/assistente", label: "Assistente", icon: <Sparkles />, hint: "Conte o que você faz e eu monto com você" },
@@ -248,7 +250,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
 
   // celular: Início e a primeira do kit | botão Criar | a segunda do kit e Mais (estilo PicPay)
   const items = groups.flatMap((g) => g.items);
-  const tabs = ["/painel", ...kit.tabs.map((t) => TAB_HREF[t])].flatMap((href) => items.filter((it) => it.href === href));
+  const tabs = ["/painel", ...barOf(store, kit)].flatMap((href) => items.filter((it) => it.href === href));
   const createIcon: Record<string, ReactNode> = {
     "/painel/veiculos/novo": <Car />,
     "/painel/agenda?novo=1": <CalendarPlus />,

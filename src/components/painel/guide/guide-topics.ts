@@ -50,7 +50,7 @@ export function commonTopics(trade: ChargeTrade, place: Place, noResults = false
 const GROUPS: readonly { title: string; ids: readonly string[] }[] = [
   { title: "Pacientes", ids: ["paciente-novo", "paciente-preencher", "paciente-volta", "paciente-relatorio", "paciente-proximas"] },
   { title: "Roupas", ids: ["roupa-rapido", "roupa-dobrada", "vendi-na-loja", "acabou-tamanho", "tamanho-e-cor", "peca-unica", "conjunto", "so-novidades"] },
-  { title: "Itens e fotos", ids: ["cadastrar-item", "mudar-item", "apagar-item", "conferir", "foto-nao-vai", "foto-ajustar", "esgotado", "estoque", "encomenda", "dias-do-item", "secoes", "cardapio-inteiro"] },
+  { title: "Itens e fotos", ids: ["cadastrar-item", "mudar-item", "apagar-item", "conferir", "foto-nao-vai", "foto-ajustar", "esgotado", "estoque", "encomenda", "dias-do-item", "secoes", "cardapio-inteiro", "trazer-pelo-link"] },
   { title: "Preço e opções", ids: ["a-partir-de", "sob-orcamento", "por-medida", "por-quantidade", "tamanhos", "sabores", "meio-a-meio", "adicionais", "combo", "monta-cada-um"] },
   { title: "Promoções", ids: ["promocao", "compre-e-leve", "cupom", "fidelidade"] },
   { title: "Trabalhos, agenda e serviço", ids: ["trabalhos", "pedidos-de-orcamento", "agenda", "folga", "por-mes", "curso", "matricula", "ligar-servico"] },

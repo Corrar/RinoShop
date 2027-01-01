@@ -7,10 +7,11 @@ import { db } from "@/lib/db";
 import { helloName } from "@/lib/first-name";
 import { keepsSecret } from "@/lib/home-kit";
 import { readOrderItems } from "@/lib/orders";
-import { minutesNow, parseSlot, PERIOD_HOURS, slotPassed, slotText } from "@/lib/preferred-slot";
-import type { PackId } from "@/lib/trade-packs";
+import { minutesNow, parseSlot, PERIOD_HOURS, slotText } from "@/lib/preferred-slot";
 import { whatsappLink } from "@/lib/utils";
+import { workToShow } from "./show-work";
 import { NO_LEAD, type Cover, type HomeCtx, type Lead } from "./types";
+import { wordsOf } from "./words";
 
 /** O único conselho do dia vazio */
 export type LeadStep = { title: string; hint: string; href: string };
@@ -20,6 +21,8 @@ export type QuotesLeadData = {
   /** os mais antigos sem resposta; `total` conta todos */
   toAnswer: { id: string; name: string; /** "" = advocacia e saúde não mostram o que a pessoa escreveu */ text: string; minutes: number }[];
   total: number;
+  /** "Ensaios marcados", "Festas marcadas" */
+  jobsTitle: string;
   jobs: { id: string; name: string; day: string; /** "Hoje, às 14:00" ou "Agora" */ when: string; service: string }[];
   /** respondidos no último mês sem retorno, um por cliente, quem já dá para lembrar na frente; `waitingTotal` conta todos */
   waiting: { id: string; name: string; minutes: number; /** conversa pronta; null = cedo para lembrar, ou loja fora do ar */ chat: string | null }[];
@@ -30,43 +33,20 @@ export type QuotesLeadData = {
 
 const DAY = 86_400_000;
 const REMIND_AFTER = 3 * DAY;
+const JOBS = 2;
+const TODAY_JOBS = 4;
 /** depois de um mês sem retorno, o cliente não está mais esperando: sai da lista e do número */
 const WAIT_UNTIL = 30 * DAY;
 
-/** O que fotografar, na palavra de quem faz. Profissão reconhecida fora daqui não tem trabalho para mostrar em foto */
-const PHOTO: Partial<Record<PackId, string>> = {
-  eletricista: "um quadro que você montou",
-  encanador: "um banheiro que você fez",
-  "ar-condicionado": "uma instalação pronta",
-  pintor: "uma parede que você pintou",
-  pedreiro: "uma obra que você fez",
-  marceneiro: "um móvel que você fez",
-  serralheiro: "um portão que você fez",
-  jardineiro: "um jardim que você cuidou",
-  piscineiro: "uma piscina que você cuidou",
-  costureira: "uma peça que você fez",
-  montador: "um móvel que você montou",
-  mecanico: "um conserto que você fez",
-  eletrodomesticos: "um conserto que você fez",
-  "assistencia-tecnica": "um conserto que você fez",
-  tatuagem: "uma tatuagem que você fez",
-  fotografo: "sua melhor foto",
-  som: "uma festa que você animou",
-  "decoracao-festa": "uma festa que você montou",
-  cerimonial: "um evento que você fez",
-  projeto: "um projeto seu",
-  design: "uma arte que você fez",
-};
-
-async function nextStep({ store, pack, discreet }: HomeCtx): Promise<LeadStep | null> {
+async function nextStep(ctx: HomeCtx): Promise<LeadStep | null> {
+  const { store, discreet } = ctx;
   const [work, waiting] = await Promise.all([
-    db.portfolioItem.findFirst({ where: { storeId: store.id }, select: { id: true } }),
+    workToShow(ctx),
     db.order.findFirst({ where: { storeId: store.id, channel: "APP", status: "NEW" }, select: { id: true } }),
   ]);
   // pedido esperando logo abaixo: conselho não passa na frente de trabalho
   if (waiting) return null;
-  const photo = pack ? PHOTO[pack.id] : "um trabalho que você fez";
-  if (!work && !discreet && photo) return { title: `Mostre ${photo}`, hint: "Quem vê seu trabalho pede orçamento.", href: "/painel/trabalhos/novo" };
+  if (work) return { title: `Mostre ${work}`, hint: "Quem vê seu trabalho pede orçamento.", href: "/painel/trabalhos/novo" };
   // fora do ar o link não abre
   if (store.status !== "ACTIVE") return null;
   return { title: discreet ? "Traga o próximo cliente" : "Traga o próximo orçamento", hint: "Mande seu link para quem já conhece você.", href: "/painel/divulgar" };
@@ -95,13 +75,12 @@ export async function loadQuotesLead(ctx: HomeCtx): Promise<Lead<QuotesLeadData>
       const slot = parseSlot(o.preferredSlot);
       if (!slot) return [];
       const start = slot.time === undefined ? PERIOD_HOURS[slot.period][0] * 60 : toMinutes(slot.time);
-      const here = slot.time !== undefined && slot.day === today && start <= at;
-      // com hora, vale até terminar; só com período, até o período acabar
-      const over = here ? start + (o.slotMinutes || DEFAULT_SLOT_MINUTES) <= at : slotPassed(slot, now, tz);
-      return over ? [] : [{ o, day: slot.day, start, here }];
+      const here = slot.time !== undefined && slot.day === today && start <= at && start + (o.slotMinutes || DEFAULT_SLOT_MINUTES) > at;
+      return [{ o, day: slot.day, start, here }];
     })
     .sort((a, b) => a.day.localeCompare(b.day) || a.start - b.start)
-    .slice(0, 2)
+    // os de hoje ficam até a loja concluir, mesmo com a hora passada; sobrando lugar, os próximos
+    .filter((j, i) => i < (j.day === today ? TODAY_JOBS : JOBS))
     .map(({ o, day, here }) => {
       const when = slotText(o.preferredSlot, now, { tz });
       return { id: o.id, name: o.customerName, day, when: here ? "Agora" : when.charAt(0).toUpperCase() + when.slice(1), service: secret ? "" : cartItemsText([...new Set(readOrderItems(o.items).map((i) => i.name))]) };
@@ -130,7 +109,7 @@ export async function loadQuotesLead(ctx: HomeCtx): Promise<Lead<QuotesLeadData>
   if (next?.next && jobs.some((j) => j.id === next.next!.orderId)) covers.push("next");
   return {
     ...NO_LEAD,
-    data: busy || step ? { toAnswer: fresh.map((q) => ({ id: q.id, name: q.customerName, text: secret ? "" : q.text.replace(/\s+/g, " ").trim().slice(0, 140), minutes: minutes(q.createdAt) })), total, jobs, waiting, waitingTotal: people.length, step } : null,
+    data: busy || step ? { toAnswer: fresh.map((q) => ({ id: q.id, name: q.customerName, text: secret ? "" : q.text.replace(/\s+/g, " ").trim().slice(0, 140), minutes: minutes(q.createdAt) })), total, jobsTitle: wordsOf(ctx.pack)?.jobs ?? "Trabalhos marcados", jobs, waiting, waitingTotal: people.length, step } : null,
     // saúde não recebe orçamento: sem nenhum guardado, o número não existe
     cells: ctx.discreet && !(total + people.length + accepted) ? {} : { toAnswer: total, waitingClient: people.length, accepted },
     covers,

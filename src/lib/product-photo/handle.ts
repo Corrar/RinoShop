@@ -52,7 +52,7 @@ export async function handlePhotoRequest(user: Login, req: PhotoRequest, deps: P
   const refused = await refuseEarly(user, req.length, MAX_BODY, deps);
   if (refused || !user) return refused!;
   const body = await req.read().catch(() => null);
-  const files = readSources((body as { images?: unknown } | null)?.images);
+  const files = readSources((body as { images?: unknown } | null)?.images, { text: true });
   if (!files.ok) return { status: files.status, json: { error: files.error } };
 
   if (!(await deps.limit(user.id, files.units))) return { status: 429, json: { error: LIMIT } };

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { ArrowDown, ArrowUp, Images, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Images, Link2, Pencil, Plus, Trash2 } from "lucide-react";
 import { db } from "@/lib/db";
 import { PORTFOLIO_MAX_ITEMS } from "@/lib/portfolio";
+import { productPhotoEnabled } from "@/lib/product-photo/enabled";
 import { readyMenus, worksFirst } from "@/lib/ready-items";
 import { BigHeader, SURFACE } from "@/components/painel/surface";
 import { ActionButton } from "@/components/painel/confirm-button";
@@ -25,6 +26,7 @@ export default async function PortfolioPage() {
   });
   const items = rows.map((r) => ({ ...toFormItem(r), productName: r.product?.name ?? null }));
   const full = items.length >= PORTFOLIO_MAX_ITEMS;
+  const byLink = productPhotoEnabled() && !full;
   // veio do começo da loja (Produtos): salvar um trabalho cai aqui, e o próximo passo vem junto
   const about = { ...store, categorySlug: store.category.slug };
   const starting = products.length === 0 && items.length > 0 && !store.catalogOnRequest && worksFirst(about);
@@ -42,10 +44,19 @@ export default async function PortfolioPage() {
         }
       >
         {!full && (
-          <ButtonLink href="/painel/trabalhos/novo" variant="ink" className="w-full sm:w-auto">
-            <Plus />
-            Novo trabalho
-          </ButtonLink>
+          <div className="grid gap-2.5 sm:flex sm:shrink-0">
+            {/* sem nenhum trabalho, o convite fica embaixo, junto do primeiro */}
+            {byLink && items.length > 0 && (
+              <ButtonLink href="/painel/trabalhos/link" variant="outline" size="lg">
+                <Link2 className="size-[18px]" />
+                Trazer pelo link
+              </ButtonLink>
+            )}
+            <ButtonLink href="/painel/trabalhos/novo" variant="ink" size="lg">
+              <Plus className="size-[18px]" />
+              Novo trabalho
+            </ButtonLink>
+          </div>
         )}
       </BigHeader>
 
@@ -68,6 +79,12 @@ export default async function PortfolioPage() {
             <Plus />
             Adicionar o primeiro
           </ButtonLink>
+          {byLink && (
+            <ButtonLink href="/painel/trabalhos/link" variant="secondary">
+              <Link2 className="size-[18px]" />
+              Trazer pelo link
+            </ButtonLink>
+          )}
           <GuideLink>Peça ideias ao Assistente</GuideLink>
         </section>
       ) : (

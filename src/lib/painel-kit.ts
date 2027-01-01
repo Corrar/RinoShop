@@ -36,6 +36,7 @@ export const TAB_HREF: Record<TabKey, string> = {
   items: "/painel/produtos",
   vehicles: "/painel/veiculos",
   clients: "/painel/pacientes",
+  customers: "/painel/clientes",
 };
 
 /** A indicação não tem item próprio: mora dentro de Cupons */

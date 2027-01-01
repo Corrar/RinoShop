@@ -2,7 +2,8 @@ import type { HomeLeadData } from "@/lib/home/lead";
 import type { HomeCtx } from "@/lib/home/types";
 import { ClassesLead } from "./classes-lead";
 import { DayAgenda } from "./day-agenda";
-import { LeadStepCard } from "./lead-parts";
+import { KitchenLead } from "./kitchen-lead";
+import { PeriodAgenda } from "./period-agenda";
 import { PiecesLead } from "./pieces-lead";
 import { PreorderLead } from "./preorder-lead";
 import { QuotesLead } from "./quotes-lead";
@@ -14,8 +15,10 @@ export function HomeLead({ lead, ctx }: { lead: HomeLeadData; ctx: HomeCtx }) {
   switch (lead.block) {
     case "agenda":
       return <DayAgenda data={lead.data} ctx={ctx} />;
-    case "step":
-      return <LeadStepCard {...lead.data} />;
+    case "period":
+      return <PeriodAgenda data={lead.data} ctx={ctx} />;
+    case "kitchen":
+      return <KitchenLead data={lead.data} ctx={ctx} />;
     case "quotes":
       return <QuotesLead data={lead.data} ctx={ctx} />;
     case "classes":

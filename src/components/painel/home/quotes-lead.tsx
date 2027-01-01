@@ -19,7 +19,7 @@ export function QuotesLead({ data: d }: { data: QuotesLeadData; ctx: HomeCtx }) 
         </LeadPart>
       )}
       {d.jobs.length > 0 && (
-        <LeadPart id="trabalhos" title="Trabalhos marcados">
+        <LeadPart id="trabalhos" title={d.jobsTitle}>
           {d.jobs.map((j) => (
             <LeadRow key={j.id} href={orderPanelUrl(j.id)} tile={<DayTile day={j.day} />} name={j.name} note={[j.when, j.service].filter(Boolean).join(" · ")} />
           ))}

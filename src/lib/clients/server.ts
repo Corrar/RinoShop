@@ -33,6 +33,7 @@ import {
 /**
  * Fichas de pacientes. Toda função recebe a loja de quem está logado e só enxerga o que é dela:
  * quem chama passou por requireMerchant. Nada daqui vai para IA, aviso, e-mail ou registro de erro.
+ * Toda consulta a StoreClient leva `light: false`: as fichas curtas da área Clientes são de light.ts.
  */
 
 /** Erro do banco pode trazer a linha inteira na mensagem: aqui ele vira só o nome do passo e o código */
@@ -77,7 +78,7 @@ const toRow = ({ archivedAt, ...r }: RowRaw): ClientRow => ({ ...r, archived: ar
 /** `q`: parte do nome (sem acento) ou do telefone. `back` (hoje): só quem é para chamar de volta */
 export async function listClients(storeId: string, { q = "", archived = false, back }: { q?: string; archived?: boolean; back?: string } = {}): Promise<ClientRow[]> {
   const rows = await quiet("listar", () =>
-    back ? toCallBack(storeId, back) : db.storeClient.findMany({ where: { storeId, archivedAt: archived ? { not: null } : null }, select: ROW, orderBy: { name: "asc" }, take: MAX_CLIENTS }),
+    back ? toCallBack(storeId, back) : db.storeClient.findMany({ where: { storeId, light: false, archivedAt: archived ? { not: null } : null }, select: ROW, orderBy: { name: "asc" }, take: MAX_CLIENTS }),
   );
   const words = normalize(q).split(/\s+/).filter(Boolean);
   const digits = q.replace(/\D/g, "");
@@ -111,6 +112,7 @@ async function owedReturn(storeId: string, today: string, which: Prisma.StoreCli
   const people = await db.storeClient.findMany({
     where: {
       storeId,
+      light: false,
       archivedAt: null,
       returnOn: { not: null },
       visits: { none: { status: "BOOKED", slot: { gte: today } } },
@@ -146,7 +148,7 @@ export async function askedAlready(storeId: string, today: string): Promise<(c: 
 }
 
 export async function getClient(storeId: string, id: string, tx: Prisma.TransactionClient = db): Promise<ClientFull | null> {
-  const r = await quiet("abrir a ficha", () => tx.storeClient.findFirst({ where: { id, storeId }, select: { ...ROW, data: true, createdAt: true } }));
+  const r = await quiet("abrir a ficha", () => tx.storeClient.findFirst({ where: { id, storeId, light: false }, select: { ...ROW, data: true, createdAt: true } }));
   if (!r) return null;
   const data = openJson("client", storeId, r.id, r.data, clientDataSchema);
   return { ...toRow({ id: r.id, name: r.name, phone: r.phone, returnOn: r.returnOn, lastSeenOn: r.lastSeenOn, calledOn: r.calledOn, archivedAt: r.archivedAt }), data: data ?? EMPTY, broken: data === null, createdAt: r.createdAt };
@@ -183,7 +185,7 @@ export async function saveClient(storeId: string, input: ClientInput, id?: strin
       if (!id) {
         // a trava na loja segura o teto com dois aparelhos ao mesmo tempo
         await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${storeId} FOR UPDATE`;
-        if ((await tx.storeClient.count({ where: { storeId } })) >= MAX_CLIENTS) return { ok: false, error: `Você já tem ${MAX_CLIENTS} fichas, que é o limite.` };
+        if ((await tx.storeClient.count({ where: { storeId, light: false } })) >= MAX_CLIENTS) return { ok: false, error: `Você já tem ${MAX_CLIENTS} fichas, que é o limite.` };
         const newId = randomUUID();
         await tx.storeClient.create({ data: { id: newId, storeId, name, phone, data: sealJson("client", storeId, newId, data.data) } });
         return { ok: true, id: newId };
@@ -203,7 +205,7 @@ export const BROKEN = "Esta ficha não abriu. Para não perder o que está nela,
 /** Trava a ficha e lê de novo. Quem muda avaliação, plano ou retorno passa por aqui primeiro */
 export async function lockClient(tx: Prisma.TransactionClient, storeId: string, id: string) {
   await tx.$queryRaw`SELECT 1 FROM "StoreClient" WHERE "id" = ${id} AND "storeId" = ${storeId} FOR UPDATE`;
-  return tx.storeClient.findFirst({ where: { id, storeId } });
+  return tx.storeClient.findFirst({ where: { id, storeId, light: false } });
 }
 
 export type NearClient = { id: string; name: string; phone: string; archivedAt: Date | null; /** o telefone dela, o do responsável por ela, ou só o nome completo */ by: "phone" | "guardian" | "name" };
@@ -216,7 +218,7 @@ export async function nearClients(tx: Prisma.TransactionClient, storeId: string,
   if (!people.length) return [];
   const ends = [...new Set(people.flatMap((p) => phoneKey(p.phone)?.slice(-8) ?? []))];
   const rows = await quiet("procurar a ficha", () =>
-    tx.storeClient.findMany({ where: { storeId, OR: [{ phone: "" }, ...ends.map((e) => ({ phone: { endsWith: e } }))] }, select: { id: true, name: true, phone: true, archivedAt: true, data: true }, orderBy: { name: "asc" } }),
+    tx.storeClient.findMany({ where: { storeId, light: false, OR: [{ phone: "" }, ...ends.map((e) => ({ phone: { endsWith: e } }))] }, select: { id: true, name: true, phone: true, archivedAt: true, data: true }, orderBy: { name: "asc" } }),
   );
   const all = rows.map(({ data, ...c }) => ({ c, name: normalize(c.name), key: phoneKey(c.phone), guardian: c.phone ? null : phoneKey(openJson("client", storeId, c.id, data, clientDataSchema)?.guardian?.phone ?? "") }));
   return people.map((p) => {
@@ -234,7 +236,7 @@ type LinkedOrder = { id: string; customerPhone: string };
 
 /** O número já é de outra ficha da loja? Mãe e filho, casal, irmãos: com duas fichas no mesmo número, a consulta de nenhuma se liga mais sozinha */
 async function takenPhone(tx: Prisma.TransactionClient, storeId: string, clientId: string, key: string): Promise<boolean> {
-  const rows = await tx.storeClient.findMany({ where: { storeId, id: { not: clientId }, phone: { endsWith: key.slice(-8) } }, select: { phone: true } });
+  const rows = await tx.storeClient.findMany({ where: { storeId, light: false, id: { not: clientId }, phone: { endsWith: key.slice(-8) } }, select: { phone: true } });
   return rows.some((r) => phoneKey(r.phone) === key);
 }
 
@@ -273,7 +275,7 @@ export async function refusedBy(tx: Prisma.TransactionClient, storeId: string, o
   const out = new Map<string, string[]>();
   if (!orders.length) return out;
   const since = new Date(Math.min(...orders.map((o) => o.createdAt.getTime())));
-  const rows = await tx.storeClient.findMany({ where: { storeId, updatedAt: { gte: since } }, select: { id: true, data: true } });
+  const rows = await tx.storeClient.findMany({ where: { storeId, light: false, updatedAt: { gte: since } }, select: { id: true, data: true } });
   const ids = new Set(orders.map((o) => o.id));
   for (const e of await tx.storeEvent.findMany({ where: { storeId, type: REFUSED, refId: { in: [...ids] } }, select: { refId: true } })) out.set(e.refId!, []);
   for (const r of rows) for (const id of openJson("client", storeId, r.id, r.data, clientDataSchema)?.notOrders ?? []) if (ids.has(id)) out.set(id, [...(out.get(id) ?? []), r.id]);
@@ -281,16 +283,16 @@ export async function refusedBy(tx: Prisma.TransactionClient, storeId: string, o
 }
 
 export async function setArchived(storeId: string, id: string, archived: boolean): Promise<boolean> {
-  return (await quiet("arquivar", () => db.storeClient.updateMany({ where: { id, storeId }, data: { archivedAt: archived ? new Date() : null } }))).count > 0;
+  return (await quiet("arquivar", () => db.storeClient.updateMany({ where: { id, storeId, light: false }, data: { archivedAt: archived ? new Date() : null } }))).count > 0;
 }
 
 export async function setReturnOn(storeId: string, id: string, returnOn: string | null): Promise<boolean> {
-  return (await quiet("marcar o retorno", () => db.storeClient.updateMany({ where: { id, storeId }, data: { returnOn } }))).count > 0;
+  return (await quiet("marcar o retorno", () => db.storeClient.updateMany({ where: { id, storeId, light: false }, data: { returnOn } }))).count > 0;
 }
 
 /** Foi chamado hoje. Quem não tem mais retorno nem acompanhamento valendo (já saiu da fila) não muda */
 export async function setCalled(storeId: string, id: string, today: string): Promise<boolean> {
-  return (await quiet("anotar o chamado", () => db.storeClient.updateMany({ where: { id, storeId, OR: [{ returnOn: { not: null } }, { plans: { some: { endedAt: null } } }] }, data: { calledOn: today } }))).count > 0;
+  return (await quiet("anotar o chamado", () => db.storeClient.updateMany({ where: { id, storeId, light: false, OR: [{ returnOn: { not: null } }, { plans: { some: { endedAt: null } } }] }, data: { calledOn: today } }))).count > 0;
 }
 
 /**
@@ -306,7 +308,7 @@ export async function removeEmptyClient(storeId: string, id: string, also: Prism
       if (!client) return false;
       const refused = openJson("client", storeId, id, client.data, clientDataSchema)?.notOrders ?? [];
       const orders = await tx.order.findMany({ where: { storeId, status: { in: OPEN_ORDER_STATUS }, OR: [{ clientId: id }, { id: { in: refused } }] }, select: { id: true } });
-      const { count } = await tx.storeClient.deleteMany({ where: { AND: [{ id, storeId, records: { none: {} }, reports: { none: {} }, intakes: { none: { doneAt: { not: null } } }, plans: { none: { endedAt: null } } }, also] } });
+      const { count } = await tx.storeClient.deleteMany({ where: { AND: [{ id, storeId, light: false, records: { none: {} }, reports: { none: {} }, intakes: { none: { doneAt: { not: null } } }, plans: { none: { endedAt: null } } }, also] } });
       if (count && orders.length) await tx.storeEvent.createMany({ data: orders.map((o) => ({ storeId, type: REFUSED, refId: o.id })) });
       return count > 0;
     }),

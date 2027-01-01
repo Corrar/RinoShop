@@ -221,7 +221,7 @@ async function people(storeId: string, which: Prisma.StoreClientWhereInput, now:
   // o mais longo dura um ano
   const slot = { gte: addDays(today, -ENDED_DAYS - 370) };
   const rows = await db.storeClient.findMany({
-    where: { AND: [which], storeId, plans: { some: plans } },
+    where: { AND: [which], storeId, light: false, plans: { some: plans } },
     select: {
       id: true, name: true, phone: true, returnOn: true, lastSeenOn: true, calledOn: true, archivedAt: true,
       plans: { where: plans, orderBy: { createdAt: "asc" } },

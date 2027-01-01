@@ -1,8 +1,8 @@
 /** Parâmetros que nunca vão para as métricas de visita: o segredo e o código do pedido, o destino do login (que os carrega), o código do QR de avaliação da loja e o da ficha */
 const PRIVATE_PARAMS = ["t", "next", "c", "pedido", "paciente"];
 
-/** Páginas que nem são medidas: a visita já diria que alguém é paciente. Área de pacientes, relatório e ficha */
-export const isPrivatePath = (path: string): boolean => /^\/(painel\/pacientes|relatorio|ficha)(\/|$)/.test(path);
+/** Páginas que nem são medidas: a visita já diria que alguém é paciente. Área de pacientes e de clientes, relatório e ficha */
+export const isPrivatePath = (path: string): boolean => /^\/(painel\/(pacientes|clientes)|relatorio|ficha)(\/|$)/.test(path);
 
 /** Caminho sem o segredo que vem nele: o link de criar a senha, o convite da equipe e o código do cartaz de avaliação */
 export function scrubPath(path: string): string {

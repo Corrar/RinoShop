@@ -18,7 +18,7 @@ vi.mock("next/server", async (orig) => ({ ...(await orig<object>()), after: () =
 vi.mock("@/lib/app-mode-server", () => ({ isAndroidApp: async () => false }));
 vi.mock("@/lib/home/day-agenda", () => ({ loadDayAgenda: async (ctx: HomeCtx) => ((state.ctx = ctx), state.agenda) }));
 vi.mock("@/lib/home/quotes-lead", () => ({ loadQuotesLead: async () => state.quotes }));
-vi.mock("@/components/painel/home/day-agenda", () => ({ DayAgenda: () => createElement("i", null, "BLOCO-AGENDA") }));
+vi.mock("@/components/painel/home/day-agenda", async (orig) => ({ ...(await orig<object>()), DayAgenda: () => createElement("i", null, "BLOCO-AGENDA") }));
 vi.mock("@/components/painel/home/quotes-lead", () => ({ QuotesLead: () => createElement("i", null, "BLOCO-ORCAMENTOS") }));
 vi.mock("@/lib/auth", async (orig) => ({
   ...(await orig<object>()),
@@ -71,7 +71,7 @@ describe("o que a loja usa de verdade", () => {
   };
   it("orçamento: item sob orçamento à venda ou um pedido já recebido; saúde nunca", async () => {
     const id = await make("Eletricista Beto", "servicos");
-    expect(await use(id)).toEqual({ timed: false, quotes: false, takesQuotes: true, classes: false, preorder: false, empty: true });
+    expect(await use(id)).toEqual({ timed: false, quotes: false, takesQuotes: true, customers: true, classes: false, preorder: false, empty: true });
     await product(id);
     await product(id, { priceType: "QUOTE", available: false });
     expect(await use(id)).toMatchObject({ quotes: false, empty: false });
@@ -117,7 +117,6 @@ describe("a página", () => {
     expect(h).toContain("já pode marcar");
     expect(h).toContain("Atendimentos pedidos hoje");
     expect(h).toContain("Nenhum horário pedido hoje");
-    expect(h).toContain("Agenda");
     for (const t of ["Vendas de hoje", "Orçamentos", "Prontos"]) expect(h, t).not.toContain(t);
     // já tem serviço: o convite fica sozinho
     await product(id);
@@ -134,11 +133,22 @@ describe("a página", () => {
       expect(await page(id), JSON.stringify(data)).not.toContain("Ligue a hora marcada");
     }
   });
-  it("loja antiga, sem a profissão gravada, continua igual", async () => {
-    const h = await page(await make("Barbearia do Téo", "beleza"));
+  it("loja antiga, sem a profissão gravada: o nome basta para ter a agenda do dia", async () => {
+    const id = await make("Barbearia do Téo", "beleza", { createdAt: new Date(Date.now() - 400 * 86_400_000) });
+    await product(id);
+    await order(id, { status: "ACCEPTED", customerName: "Rui Lopes", preferredSlot: `${today()}|MORNING` });
+    const h = await page(id);
     expect(h).not.toContain("Ligue a hora marcada");
-    expect(h).toContain("Vendas");
-    expect(h).toContain("Nenhum pedido ainda hoje");
+    for (const t of ["Manhã", "Rui Lopes", "Cliente hoje", "Amanhã", "Atendimentos pedidos hoje"]) expect(h, t).toContain(t);
+    for (const t of ["Prontos", "para atender"]) expect(h, t).not.toContain(t);
+  });
+  it("aceito sem dia há muito tempo sai da agenda e vai para Para resolver", async () => {
+    const id = await make("Barbearia do Téo", "beleza");
+    await product(id);
+    await order(id, { status: "ACCEPTED", customerName: "Rui Lopes", createdAt: new Date(Date.now() - 20 * 86_400_000) });
+    const h = await page(id);
+    expect(h).toContain("1 pedido para atender");
+    expect(h).not.toContain("Rui Lopes");
   });
   it("professor e eletricista não recebem convite de hora marcada", async () => {
     for (const trade of ["aulas", "eletricista"]) expect(await page(await make("Lia Reis", "servicos", { trade }))).not.toContain("Ligue a hora marcada");
@@ -206,7 +216,11 @@ describe("a página", () => {
       const p = await product(id);
       await order(id, { status: "ACCEPTED", createdAt: new Date(), lines: { create: { productId: p.id, name: p.name, unitPrice: 100, qty: 2 } } });
       const h = await page(id);
-      for (const t of ["Vendas de hoje", "Mais vendidos", "2 vendidos", "Novos", "Em preparo", "Prontos"]) expect(h, name).toContain(t);
+      for (const t of ["Vendas de hoje", "2 vendidos", "Novos", "Em preparo", "Prontos"]) expect(h, name).toContain(t);
+      // na cozinha, o que mais sai vem com a chave de esgotado
+      const kitchen = slug === "lanches";
+      expect([h.includes("O que tem hoje"), h.includes("Mais vendidos")], name).toEqual([kitchen, !kitchen]);
+      expect(h.includes('role="switch" aria-checked="true" aria-label="Item'), name).toBe(kitchen);
       expect(h).not.toContain("Próximo<");
     }
   });

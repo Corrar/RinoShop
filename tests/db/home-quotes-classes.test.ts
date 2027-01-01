@@ -105,7 +105,7 @@ describe("orçamento", () => {
     const id = await make("Eletricista Beto");
     const old = await quote(id, "Caio Reis", { text: "Trocar a fiação\nda sala inteira", createdAt: ago(5) });
     for (const [i, name] of ["Dora Lins", "Enzo Melo", "Fábio Sá"].entries()) await quote(id, name, { createdAt: ago(4 - i) });
-    // marcados: período e hora, em ordem de verdade; o que passou, o novo e o cancelado ficam de fora
+    // marcados: período e hora, em ordem de verdade. Os de hoje ficam até concluir, mesmo com a hora passada; o de ontem, o novo e o cancelado ficam de fora
     await order(id, "Gil Noite", { preferredSlot: `${TODAY}|EVENING` });
     await order(id, "Hugo Tarde", { preferredSlot: `${TODAY}|14:00` });
     await order(id, "Iara Manhã", { preferredSlot: `${TODAY}|MORNING` });
@@ -122,8 +122,8 @@ describe("orçamento", () => {
     const r = await quotes(id);
     expect(r.cells).toEqual({ toAnswer: 4, waitingClient: 2, accepted: 2 });
     expect(r.covers).toContain("orcamento");
-    inOrder(r.html, ["4 orçamentos para responder", "Caio Reis", "Dora Lins", "Enzo Melo", "Ver todos", "Trabalhos marcados", "Hugo Tarde", "Hoje, às 14:00", "Gil Noite", "Hoje, à noite", "Esperando o cliente", "Nina Cinco", "há 5 dias", "Mara Cedo", "há 1 dia"]);
-    for (const no of ["Fábio", "Iara", "Jean", "Kátia", "Léo", "Olga", "Paulo"]) expect(r.html, no).not.toContain(no);
+    inOrder(r.html, ["4 orçamentos para responder", "Caio Reis", "Dora Lins", "Enzo Melo", "Ver todos", "Trabalhos marcados", "Iara Manhã", "Hoje, de manhã", "Hugo Tarde", "Hoje, às 14:00", "Gil Noite", "Hoje, à noite", "Esperando o cliente", "Nina Cinco", "há 5 dias", "Mara Cedo", "há 1 dia"]);
+    for (const no of ["Fábio", "Jean", "Kátia", "Léo", "Olga", "Paulo"]) expect(r.html, no).not.toContain(no);
     // numa linha só, e o toque abre o orçamento
     expect(r.html).toContain("Trocar a fiação da sala inteira");
     expect(r.html).toContain(`orcamento=${old.id}`);

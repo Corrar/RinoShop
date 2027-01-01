@@ -6,15 +6,17 @@
  */
 import type { PanelStore } from "./painel-kit";
 import { teachesByName } from "./service-kinds";
-import { KITS, type ShortcutKey, type TradeKit } from "./trade-kits";
+import { type ShortcutKey, type TradeKit } from "./trade-kits";
 import type { PackId, TradePack } from "./trade-packs";
+import { KITCHEN_SHORTCUTS, wordsOf } from "./home/words";
 import { SERVICE_CATEGORY_SLUGS } from "./verticals";
 
 /** A tela Agenda abre? Sem hora marcada funcionando, só para quem tem fichas; para os outros ela é um convite para ligar */
 export const agendaOpens = (s: { timed: boolean; kit: Pick<TradeKit, "people">; store: Pick<PanelStore, "clientsTermsAt"> }): boolean => s.timed || Boolean(s.kit.people && s.store.clientsTermsAt);
 
-export type HomeGroup = "clients" | "timed" | "quotes" | "classes" | "preorder" | "kitchen" | "fashion" | "garage" | "shop";
-export type HomeShortcut = ShortcutKey | "enrollments";
+export type HomeGroup = "clients" | "timed" | "period" | "quotes" | "classes" | "preorder" | "kitchen" | "fashion" | "garage" | "shop";
+/** `customers`: a área Clientes, só em quem tem (HomeUse.customers). `addons`: os complementos do açaí e as bordas da pizza */
+export type HomeShortcut = ShortcutKey | "enrollments" | "customers" | "addons";
 export type CellKey =
   | "coming" | "back" | "people"
   | "clients" | "free"
@@ -37,6 +39,8 @@ export type HomeUse = {
   classes: boolean;
   /** vende por encomenda (a maior parte do que está à venda, ou confeitaria com algum item assim) */
   preorder: boolean;
+  /** tem a área Clientes (/painel/clientes) */
+  customers?: boolean;
   /** nada à venda ainda: vale o que a profissão costuma usar */
   empty: boolean;
 };
@@ -49,13 +53,20 @@ export type Home = {
   bestTitle: "Mais vendidos" | "Mais pedidos" | null;
   shortcuts: readonly HomeShortcut[];
   cells: readonly CellKey[];
+  /** quem vem hoje, na palavra da profissão: "Paciente", "Pet". null = "Cliente" */
+  who: readonly [one: string, many: string] | null;
+  /** vive da agenda: o dia vazio também aparece, com o convite para a hora marcada. Nos outros, o bloco só vem com gente marcada */
+  byDay: boolean;
 };
 
-/** Vive da agenda: sem hora marcada, fica com os pedidos */
+/** Vive da agenda, com hora marcada ou só com o período do dia */
 const BY_HOUR: ReadonlySet<PackId> = new Set<PackId>([
   "nutri", "psico", "fisio", "dentist", "fono", "ocupacional", "podologia", "veterinaria", "banho-tosa", "adestrador",
   "barbeiro", "cabelo", "unhas", "cilios", "sobrancelhas", "estetica", "maquiagem", "depilacao", "massagem", "personal", "lava-jato",
 ]);
+export const livesByHour = (pack: Pick<TradePack, "id"> | null): boolean => pack !== null && BY_HOUR.has(pack.id);
+/** sem profissão reconhecida, a categoria já diz que o dia é de atender: salão de "cabelo e unhas", clínica */
+const BY_DAY: ReadonlySet<string> = new Set(["beleza", "saude"]);
 const TEACHES: ReadonlySet<PackId> = new Set<PackId>(["aulas", "idiomas"]);
 
 type HomeStore = Pick<PanelStore, "name" | "category" | "serviceKind" | "trade">;
@@ -69,9 +80,10 @@ function groupOf(s: HomeStore, kit: TradeKit, pack: TradePack | null, use: HomeU
   if (kit.id === "fashion") return "fashion";
   if (kit.id === "food") return use.preorder ? "preorder" : "kitchen";
   // quem trabalha por encomenda precisa ver o que é para hoje, seja qual for a profissão
-  const orders = use.preorder ? "preorder" : "shop";
-  // gravada no cadastro, a profissão que vive da agenda já fala de horário e convida a ligar a hora marcada
-  if (pack && BY_HOUR.has(pack.id)) return use.timed ? "timed" : use.classes ? "classes" : !use.preorder && s.trade === pack.id && kit.id !== "standard" ? "timed" : orders;
+  // em serviço o cliente escolhe o dia e o período, mesmo sem hora marcada. Pet shop sem profissão no nome também vende ração: segue com os pedidos
+  // e a nutricionista sem o cofre das fichas continua com os pedidos
+  const orders = use.preorder ? "preorder" : kit.id !== "standard" && pack?.id !== "nutri" && (pack || SERVICE_CATEGORY_SLUGS.has(s.category.slug)) ? "period" : "shop";
+  if (pack && BY_HOUR.has(pack.id)) return use.timed ? "timed" : use.classes ? "classes" : orders;
   if (pack && TEACHES.has(pack.id)) return use.classes || (use.empty && !use.timed) ? "classes" : use.timed ? "timed" : orders;
   if (pack) return use.quotes || (use.empty && !use.timed && use.takesQuotes) ? "quotes" : use.timed ? "timed" : orders;
   // sem profissão reconhecida: só o que a loja já usa
@@ -85,6 +97,7 @@ const QUEUE = ["new", "preparing", "ready"] as const;
 const CELLS: Record<HomeGroup, readonly CellKey[]> = {
   clients: ["coming", "back", "people"],
   timed: ["clients", "free", "back"],
+  period: ["clients", "dueTomorrow", "new"],
   quotes: ["toAnswer", "waitingClient", "accepted"],
   classes: ["lessons", "enrollments", "seats"],
   preorder: ["dueToday", "dueTomorrow", "dueWeek"],
@@ -95,34 +108,45 @@ const CELLS: Record<HomeGroup, readonly CellKey[]> = {
 };
 
 const SHORTCUTS: Partial<Record<HomeGroup, readonly HomeShortcut[]>> = {
-  // também na oficina e em quem marca hora, que têm outro kit
-  quotes: KITS.quote.shortcuts,
   classes: ["enrollments", "agenda", "services", "hours", "coupons", "share"],
   // foto do bolo pronto vende mais que promoção do dia
-  preorder: ["hours", "delivery", "works", "coupons", "printer", "share"],
+  preorder: ["hours", "delivery", "works", "customers", "share", "printer", "coupons"],
 };
-/** vive da agenda e ainda não ligou a hora marcada: a barra do celular não tem Agenda, o atalho leva a ligar */
-const TO_TURN_ON: readonly HomeShortcut[] = ["agenda", "hours", "works", "coupons", "loyalty", "share"];
 /** a regra da profissão não aceita cupom, brinde nem anúncio de preço */
 const NO_PROMO: readonly HomeShortcut[] = ["agenda", "hours", "services", "share", "printer", "team"];
-const NO_PROMO_QUOTES: readonly HomeShortcut[] = ["quotes", "agenda", "hours", "services", "share", "team"];
+const NO_PROMO_QUOTES: readonly HomeShortcut[] = ["quotes", "customers", "agenda", "hours", "services", "share", "team"];
 
 export function homeOf(store: HomeStore, kit: TradeKit, pack: TradePack | null, use: HomeUse): Home {
   const group = groupOf(store, kit, pack, use);
   const slug = store.category.slug;
   // pet shop que também dá banho vende ração: o dinheiro não é só de atendimento
   const onlyServes = pack !== null || SERVICE_CATEGORY_SLUGS.has(slug);
-  const shortcuts = group !== "clients" && pack?.careful.noPromo ? (group === "quotes" ? NO_PROMO_QUOTES : NO_PROMO) : group === "timed" && !use.timed ? TO_TURN_ON : (SHORTCUTS[group] ?? kit.shortcuts);
   const health = slug === "saude" || (pack ? pack.kind === "health" : store.serviceKind === "health");
+  const byDay = group === "timed" || (group === "period" && (pack ? BY_HOUR.has(pack.id) : BY_DAY.has(slug)));
+  const words = wordsOf(pack);
   return {
     group,
     salesTitle:
-      group === "clients" || (group === "timed" && onlyServes && health) ? "Consultas" : group === "timed" && onlyServes ? "Atendimentos" : group === "quotes" && onlyServes ? "Serviços" : "Vendas",
-    bestTitle: group === "clients" ? null : ["timed", "quotes", "classes"].includes(group) ? "Mais pedidos" : "Mais vendidos",
-    // onde ninguém consegue pedir orçamento, o atalho dele não leva a nada
-    shortcuts: use.quotes || use.takesQuotes ? shortcuts : shortcuts.map((k) => (k === "quotes" ? "services" : k)),
+      group === "clients" || (byDay && onlyServes && health) ? "Consultas" : byDay && onlyServes ? "Atendimentos" : (group === "quotes" || group === "period") && onlyServes ? "Serviços" : "Vendas",
+    // na cozinha, o que mais sai já está em "O que tem hoje", com a chave de esgotado
+    bestTitle: group === "clients" || group === "kitchen" ? null : ["timed", "period", "quotes", "classes"].includes(group) ? "Mais pedidos" : "Mais vendidos",
+    shortcuts: shortcutsOf(group, slug, kit, pack, use),
     cells: CELLS[group],
+    who: words?.who ?? (health && onlyServes ? ["Paciente", "Pacientes"] : null),
+    byDay,
   };
+}
+
+const SHOWN = 6;
+/** A lista da profissão, sem o que não abre nesta loja, completada com a do ramo */
+function shortcutsOf(group: HomeGroup, slug: string, kit: TradeKit, pack: TradePack | null, use: HomeUse): readonly HomeShortcut[] {
+  if (group === "clients" || group === "fashion" || group === "garage") return kit.shortcuts;
+  const own = pack?.careful.noPromo ? (group === "quotes" ? NO_PROMO_QUOTES : NO_PROMO) : (SHORTCUTS[group] ?? wordsOf(pack)?.shortcuts ?? (group === "kitchen" ? KITCHEN_SHORTCUTS[slug] : undefined) ?? kit.shortcuts);
+  // onde ninguém consegue pedir orçamento, o atalho dele não leva a nada
+  const quotes = use.quotes || use.takesQuotes;
+  const list = group === "quotes" ? ["quotes" as const, ...own] : own;
+  const open = [...list, ...(pack?.careful.noPromo ? [] : kit.shortcuts), "services" as const, "share" as const].filter((k) => (k !== "customers" || use.customers) && (k !== "quotes" || quotes));
+  return [...new Set(open)].slice(0, SHOWN);
 }
 
 /* ------------------------------ os três números ------------------------------ */
@@ -141,7 +165,8 @@ const CELL: Record<CellKey, readonly [one: string, many: string, href: string, a
   coming: ["Vem hoje", "Vêm hoje", "/painel/agenda"],
   back: ["Para voltar", "Para voltar", "/painel/agenda"],
   people: ["Paciente", "Pacientes", "/painel/pacientes"],
-  clients: ["Cliente hoje", "Clientes hoje", "/painel/agenda"],
+  // a palavra é a da profissão (Home.who)
+  clients: ["Cliente", "Clientes", "/painel/agenda"],
   free: ["Livre hoje", "Livres hoje", "/painel/agenda"],
   toAnswer: ["Para responder", "Para responder", QUOTES, true],
   waitingClient: ["Esperando o cliente", "Esperando o cliente", QUOTES],
@@ -167,22 +192,22 @@ const CELL: Record<CellKey, readonly [one: string, many: string, href: string, a
  * faltando algum, "Novos pedidos" ocupa o lugar. Nada é inventado.
  */
 export function cellsOf(
-  home: Pick<Home, "group" | "cells">,
+  home: Pick<Home, "group" | "cells"> & Partial<Pick<Home, "who">>,
   values: CellValues,
   queue: Record<(typeof QUEUE)[number], number>,
   about: { /** serviço não tem preparo: "Confirmados", como no quadro de Pedidos e na tela do cliente */ service: boolean; /** a tela Agenda abre (senão ela só convida a ligar a hora marcada) */ agenda: boolean; people: { one: string; many: string } | null },
 ): HomeCell[] {
-  const known: CellValues = { ...values, orders: values.orders ?? queue.new };
+  const known: CellValues = { new: queue.new, ...values, orders: values.orders ?? queue.new };
   const own = home.cells.filter((k) => known[k] !== undefined);
   const missing = own.length < home.cells.length;
-  // quem atende com hora não tem pedido pronto esperando: "Prontos" só enquanto existir algum
-  const line = home.group === "timed" && about.service && !queue.ready ? QUEUE.slice(0, 2) : QUEUE;
+  // serviço não tem pedido pronto esperando: "Prontos" só enquanto existir algum
+  const line = about.service && !queue.ready ? QUEUE.slice(0, 2) : QUEUE;
   const keys: readonly CellKey[] = !home.cells.some((k) => values[k] !== undefined) ? line : missing && !own.includes("orders") ? [...own, "orders"] : own;
   return keys.map((k) => {
     const raw = known[k] ?? queue[k as (typeof QUEUE)[number]];
     const value = typeof raw === "number" ? raw : raw.value;
     const [one, many, href, alert] = CELL[k];
-    const names = k === "people" && about.people ? about.people : { one, many };
+    const names = k === "people" && about.people ? about.people : k === "clients" ? { one: `${home.who?.[0] ?? one} hoje`, many: `${home.who?.[1] ?? many} hoje` } : { one, many };
     // a tela da agenda desligada não mostra aula nenhuma: os alunos estão nas matrículas
     const to = k === "lessons" && !about.agenda ? CELL.enrollments[2] : href;
     return {

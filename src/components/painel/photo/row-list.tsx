@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { Check, ChevronDown, Pencil, Plus, Trash2, TriangleAlert, X } from "lucide-react";
+import { Check, ChevronDown, ImageIcon, Pencil, Plus, Trash2, TriangleAlert, X } from "lucide-react";
 import { Input, Select, Textarea } from "@/components/ui/field";
 import { MAX_OPTION_GROUPS } from "@/lib/cart";
 import { UNIT, amountText } from "@/lib/measure";
@@ -78,6 +78,11 @@ function Row({ row: r, work, info, open, onEdit, onHold, onChange, onMove, disab
         <span className="min-w-0">
           <span className="block text-[15.5px] font-semibold leading-snug text-ink [overflow-wrap:anywhere]">{r.name.trim() || <span className="text-fg-3">Sem nome</span>}</span>
           {r.description && !open && <span className="line-clamp-2 text-[13px] leading-snug text-fg-2">{r.description}</span>}
+          {work.pics[r.key] && (
+            <span className="flex items-center gap-1 text-[13px] leading-snug text-fg-2">
+              <ImageIcon className="size-3.5 shrink-0" aria-hidden /> com foto
+            </span>
+          )}
           {(withText || extras.length > 0) && !open && <span className="block text-[13px] leading-snug text-fg-2">{[withText, ...extras.map((e) => e.text)].filter(Boolean).join(" · ")}</span>}
         </span>
         <span className="max-w-[130px] pt-px text-right text-[15px] font-semibold leading-snug tabular-nums text-ink">

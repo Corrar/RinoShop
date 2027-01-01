@@ -91,6 +91,16 @@ export default async function TermsPage() {
         <li>É proibido anunciar produtos ilegais, falsificados ou de venda controlada sem as exigências da lei.</li>
         <li>
           Os dados dos clientes recebidos nos pedidos só podem ser usados para atender aquele pedido. Quem atende pacientes também pode usá-los na ficha da pessoa.
+          Quem presta serviço ou faz encomendas vê a lista de quem já pediu, e pode chamar a pessoa de volta pelo WhatsApp. Se ela pedir para não ser chamada, a loja
+          precisa parar.
+        </li>
+        <li>
+          Nas anotações de clientes, a loja só pode guardar o que a pessoa autorizou, e nunca dado de saúde de paciente. Ela responde pelo que anota e por atender
+          quem pede para ver, corrigir ou apagar. Veja{" "}
+          <Link href="/privacidade#clientes" className="font-medium text-coral hover:underline">
+            lista de clientes da loja
+          </Link>
+          .
         </li>
         <li>
           Quem guarda fichas de pacientes é responsável pelo que anota, pela autorização do paciente quando for preciso, pelo tempo de guarda e por responder a quem

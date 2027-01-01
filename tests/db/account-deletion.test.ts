@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import { eraseAccount, isErasedEmail, REMOVED_CUSTOMER } from "@/lib/account-deletion";
+import { editCustomer } from "@/lib/clients/light";
 import { sealJson } from "@/lib/clients/secret";
 import { cpfHash, open, seal } from "@/lib/courier/secret";
 import { courierWorld, CPF } from "./courier-fixtures";
@@ -277,6 +278,30 @@ describe("eraseAccount", () => {
     expect((await eraseAccount(customer.id)).ok).toBe(true);
     expect((await db.order.findUniqueOrThrow({ where: { id: o.id } })).clientId).toBeNull();
     expect(await db.storeClient.count({ where: { id } })).toBe(1);
+  });
+
+  it("cliente: as fichas curtas dela saem das lojas em que pediu, com ou sem nono dígito; as de outra pessoa e de outra loja ficam", async () => {
+    const store = await newStore((await newUser("MERCHANT")).id);
+    const elsewhere = await newStore((await newUser("MERCHANT")).id);
+    const customer = await newUser();
+    const o = await newOrder(store.id, customer.id);
+    await db.order.update({ where: { id: o.id }, data: { customerPhone: "18999990077" } });
+    const card = async (storeId: string, phone: string, light = true) => (await db.storeClient.create({ data: { id: randomUUID(), storeId, name: "Caio Reis", phone, data: "x", light } })).id;
+    const gone = [await card(store.id, "18999990077"), await card(store.id, "1899990077")];
+    const kept = [await card(store.id, "18999990078"), await card(elsewhere.id, "18999990077"), await card(store.id, "18999990077", false)];
+    expect((await eraseAccount(customer.id)).ok).toBe(true);
+    expect(await db.storeClient.count({ where: { id: { in: gone } } })).toBe(0);
+    expect(await db.storeClient.count({ where: { id: { in: kept } } })).toBe(3);
+  });
+
+  it("cliente: a ficha curta que trocou de número também sai, pelo número antigo", async () => {
+    const store = await newStore((await newUser("MERCHANT")).id);
+    const customer = await newUser();
+    const o = await newOrder(store.id, customer.id);
+    await db.order.update({ where: { id: o.id }, data: { customerPhone: "18999990077" } });
+    expect(await editCustomer(store.id, o.id, "Caio Reis", "18999990079")).toMatchObject({ ok: true });
+    expect((await eraseAccount(customer.id)).ok).toBe(true);
+    expect(await db.storeClient.count({ where: { storeId: store.id } })).toBe(0);
   });
 
   it("cliente: as respostas de saúde que ainda esperavam a agenda dizer de quem eram saem; as da ficha certa ficam", async () => {

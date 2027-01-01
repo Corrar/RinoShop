@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { db } from "./db";
 import { hashPassword } from "./auth";
 import { dropWaiting } from "./clients/intake";
+import { dropCardsOf } from "./clients/light";
 import { OPEN_ORDER_STATUS } from "./constants";
 import { announce } from "./courier/notify";
 import { closeOffer } from "./courier/offer";
@@ -75,6 +76,8 @@ function buyerMarks(user: { email: string; phone: string | null }, orders: reado
  * - Matrículas e aulas saem inteiras. As da loja que sai também: quem estava em andamento é avisado antes.
  * - Fichas de pacientes saem inteiras com a loja da profissional. Quando quem sai é o cliente, a ficha fica com a
  *   profissional (é ela quem guarda) e o pedido deixa de apontar para ela.
+ * - As fichas curtas da área Clientes (StoreClient.light) saem junto, nas lojas em que a pessoa pediu: ninguém tem dever
+ *   de guardar aquilo.
  * - Favoritas, avaliações, cartões fidelidade, aparelhos de aviso, logins com Google/Apple
  *   e links de senha vão embora.
  * - Motoboy da rede: dias futuros desmarcados (a loja é avisada), cadastro, foto e CPF apagados. Contrato fechado
@@ -197,6 +200,8 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
           idemKey: null,
         },
       });
+      // depois dos pedidos: uma ficha que estava sendo criada agora a partir de um deles já aparece aqui
+      await dropCardsOf(tx, orders);
       // respostas de saúde que a agenda ainda não sabia de quem eram
       await dropWaiting(tx, [...new Set(orders.map((o) => o.storeId))], ids);
       // o motivo que a loja escreveu pode ter o nome da pessoa. O do cliente é um texto fixo, e fica
@@ -263,7 +268,7 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
       // quem se matriculou na escola (nome, telefone, responsável) e quem dava as aulas
       await tx.enrollment.deleteMany({ where: { storeId: { in: storeIds } } });
       await tx.courseClass.updateMany({ where: { storeId: { in: storeIds } }, data: { teacher: "" } });
-      // fichas de pacientes, com as consultas, avaliações, planos e relatórios (saem em cascata)
+      // fichas de pacientes, com as consultas, avaliações, planos e relatórios (saem em cascata), e as curtas da área Clientes
       await tx.storeClient.deleteMany({ where: { storeId: { in: storeIds } } });
       // garagem: cada veículo guarda o nome e o WhatsApp de quem negocia
       await tx.vehicle.deleteMany({ where: { storeId: { in: storeIds } } });

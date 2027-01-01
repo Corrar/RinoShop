@@ -94,7 +94,14 @@ describe("cada profissão", () => {
     expect(bar(await menu(await make("automotivo", { sellsVehicles: true })))).toEqual(["Início", "Pedidos", "Veículos"]);
     const salon = await make("beleza", { offersServices: true, booking: { mode: "TIME" } });
     const m = await menu(salon);
-    expect(bar(m)).toEqual(["Início", "Agenda", "Pedidos"]);
+    // vive da agenda: Clientes na barra, e Pedidos continua no Mais
+    expect(bar(m)).toEqual(["Início", "Agenda", "Clientes"]);
+    expect(hrefs(m)).toContain("/painel/pedidos");
+    // saúde fala em pacientes, no mesmo endereço
+    const psico = await menu(await make("saude", { trade: "psico", booking: { mode: "TIME" } }));
+    expect(bar(psico)).toEqual(["Início", "Agenda", "Pacientes"]);
+    expect(hrefs(psico)).toContain("/painel/clientes");
+    expect(hrefs(psico)).not.toContain("/painel/pacientes");
     expect(names(m).map((a) => a.text).join()).toContain("Serviços");
     // foto de antes e depois é bloqueada em saúde: o menu não convida ninguém a isso
     expect(m).not.toContain("antes e depois");
@@ -159,7 +166,7 @@ describe("nutricionista", () => {
     expect(hrefs(m)).toContain("/painel/agenda");
     const h = await home(id);
     expect(cells(h).map((c) => c.split(" /")[0])).toEqual(["0|Novos", "0|Em preparo", "0|Prontos"]);
-    expect(shortcuts(h)).toEqual(["Horários", "Entrega", "Promoção", "Cupons", "Impressora", "Divulgar"]);
+    expect(shortcuts(h)).toEqual(["Horários", "Entrega", "Adicionais", "Promoção", "Impressora", "Divulgar"]);
   });
   it("ficha de outra loja não entra na conta", async () => {
     await patient(await make("saude", NUTRI), "Outra Pessoa");

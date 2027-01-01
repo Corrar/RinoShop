@@ -10,6 +10,7 @@ import { quiet } from "@/lib/clients/server";
 import { hiddenAreas } from "@/lib/painel-kit";
 import { slotDay } from "@/lib/preferred-slot";
 import type { TradeKit } from "@/lib/trade-kits";
+import type { TradePack } from "@/lib/trade-packs";
 import { dayStart, localDayKey } from "@/lib/dates";
 import { zonedClock } from "@/lib/hours";
 import { DEFAULT_ZONE, type StoreZone } from "@/lib/store-zone";
@@ -313,9 +314,9 @@ export async function getRefBreakdown(storeId: string, days: number | null, tz: 
 // ---------------------------------------------------------------------------
 // Checklist "Sua loja pronta para vender" (passos em store-readiness.ts)
 // ---------------------------------------------------------------------------
-export async function getStoreChecklist(store: ReadinessStore & { id: string }, kit: TradeKit) {
+export async function getStoreChecklist(store: ReadinessStore & { id: string }, kit: TradeKit, pack: TradePack | null = null) {
   const counts = await readinessCounts([store.id]);
-  return checklistItems(store, counts.get(store.id) ?? { products: 0, withPhoto: 0, coupons: 0, shared: false }, kit);
+  return checklistItems(store, counts.get(store.id) ?? { products: 0, withPhoto: 0, coupons: 0, shared: false }, kit, pack);
 }
 
 // ---------------------------------------------------------------------------
@@ -341,7 +342,7 @@ export async function getClientsToday(storeId: string, tz: StoreZone, now = new 
   const [day, back, total] = await Promise.all([
     agenda ?? agendaDay(storeId, today, now),
     toReturn(storeId, today, now),
-    quiet("contar", () => db.storeClient.count({ where: { storeId, archivedAt: null } })),
+    quiet("contar", () => db.storeClient.count({ where: { storeId, light: false, archivedAt: null } })),
   ]);
   return { visits: day.items.filter((i) => i.status !== "MISSED").length, back: back.length, total };
 }

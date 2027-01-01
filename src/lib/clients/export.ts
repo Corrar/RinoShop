@@ -75,7 +75,7 @@ const VISIT: Record<string, string> = { BOOKED: "marcada", DONE: "feita", MISSED
 
 export async function* clientsExport(store: { id: string; state: string | null; proName: string | null; councilId: string | null }, now = new Date()): AsyncGenerator<string> {
   const tz = storeZone(store.state);
-  const ids = (await quiet("baixar as fichas", () => db.storeClient.findMany({ where: { storeId: store.id }, select: { id: true }, orderBy: [{ name: "asc" }, { id: "asc" }] }))).map((c) => c.id);
+  const ids = (await quiet("baixar as fichas", () => db.storeClient.findMany({ where: { storeId: store.id, light: false }, select: { id: true }, orderBy: [{ name: "asc" }, { id: "asc" }] }))).map((c) => c.id);
   yield `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>Fichas</title><style>${STYLE}</style></head><body><header><h1>Fichas de pacientes</h1><p>${esc([store.proName, store.councilId, `${ids.length} ${ids.length === 1 ? "ficha" : "fichas"}`, `baixado em ${br(localDayKey(now, tz))}`].filter(Boolean).join(" · "))}</p><p>São dados de saúde. Guarde este arquivo em lugar seguro.</p></header>`;
 
   for (let i = 0; i < ids.length; i += BATCH) {

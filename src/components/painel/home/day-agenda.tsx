@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ChevronRight, UserRoundCheck } from "lucide-react";
+import { CheckCheck, ChevronRight, UserRoundCheck } from "lucide-react";
+import type { ReactNode } from "react";
 import { buttonClass, ButtonLink } from "@/components/ui/button";
 import { dayName } from "@/lib/calendar-grid";
 import { ACCEPTED, agendaOpens } from "@/lib/home-kit";
@@ -8,28 +9,20 @@ import type { HomeCtx } from "@/lib/home/types";
 import { cn } from "@/lib/utils";
 import { ShareTimes } from "./share-times";
 
-const NAME = "truncate font-semibold leading-tight tracking-[-0.01em] text-ink";
-const DETAIL = "truncate text-[13px] leading-snug text-fg-2";
-const GO = "size-4 shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5";
+/* também no bloco por período (period-agenda.tsx) */
+export const NAME = "truncate font-semibold leading-tight tracking-[-0.01em] text-ink";
+export const DETAIL = "truncate text-[13px] leading-snug text-fg-2";
+export const GO = "size-4 shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5";
 
 /** Agenda de hoje: hora, nome e um toque (grupos clients e timed) */
 export function DayAgenda({ data, ctx }: { data: DayAgendaData; ctx: HomeCtx }) {
-  const { now, next, more, empty, hours, call, free } = data;
+  const { now, next, more, empty, hours, call, free, finish } = data;
   const agenda = agendaOpens(ctx);
   // sem horário de funcionamento o cliente não marca: vem antes de qualquer conselho, mesmo com gente marcada
   const step = hours ?? empty?.step;
   return (
     <section className="glass glass-flat overflow-hidden rounded-[28px] pb-1.5 pt-2.5" aria-labelledby="hoje">
-      <div className="flex min-h-11 items-center justify-between gap-3 pl-5 pr-2">
-        <h2 id="hoje" className="text-[19px] font-bold leading-tight tracking-[-0.025em] text-ink">
-          Hoje
-        </h2>
-        {agenda && (
-          <Link href="/painel/agenda" className="flex h-11 items-center gap-0.5 rounded-full px-3 text-[14px] font-semibold text-ink">
-            Ver agenda <ChevronRight className="size-4" aria-hidden />
-          </Link>
-        )}
-      </div>
+      <TodayHead more={agenda ? { href: "/painel/agenda", label: "Ver agenda" } : null} />
 
       {now.length > 0 && (
         <ul className="grid grid-cols-[minmax(0,1fr)] gap-2 px-2.5 pb-1.5 pt-1">
@@ -72,21 +65,45 @@ export function DayAgenda({ data, ctx }: { data: DayAgendaData; ctx: HomeCtx }) 
         </div>
       )}
 
-      {(call || free) && (
+      {(call || free || finish) && (
         <div className="divide-y divide-line-2 border-t border-line-2">
           {free && <ShareTimes {...free} day={ctx.today} tz={ctx.tz} />}
-          {call && (
-            <Link href={call.href} className="group flex min-h-[60px] items-center gap-3.5 px-4 py-2.5 transition-colors hover:bg-hover active:bg-hover sm:px-5">
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-ink/[.07] text-ink" aria-hidden>
-                <UserRoundCheck className="size-[19px]" />
-              </span>
-              <b className="min-w-0 flex-1 text-[15px] font-semibold leading-tight tracking-[-0.01em] text-ink">{call.count} para chamar de volta</b>
-              <ChevronRight className={GO} aria-hidden />
-            </Link>
-          )}
+          {finish && <FootRow href={finish.href} icon={<CheckCheck />} title={`${finish.count} para concluir`} />}
+          {call && <FootRow href={call.href} icon={<UserRoundCheck />} title={`${call.count} para chamar de volta`} />}
         </div>
       )}
     </section>
+  );
+}
+
+export function TodayHead({ more }: { more: { href: string; label: string } | null }) {
+  return (
+    <div className="flex min-h-11 items-center justify-between gap-3 pl-5 pr-2">
+      <h2 id="hoje" className="text-[19px] font-bold leading-tight tracking-[-0.025em] text-ink">
+        Hoje
+      </h2>
+      {more && (
+        <Link href={more.href} className="flex h-11 items-center gap-0.5 rounded-full px-3 text-[14px] font-semibold text-ink">
+          {more.label} <ChevronRight className="size-4" aria-hidden />
+        </Link>
+      )}
+    </div>
+  );
+}
+
+/** Uma linha no pé do cartão: ícone, título e o caminho */
+export function FootRow({ href, icon, title, hint }: { href: string; icon: ReactNode; title: string; hint?: string }) {
+  return (
+    <Link href={href} className="group flex min-h-[60px] items-center gap-3.5 px-4 py-2.5 transition-colors hover:bg-hover active:bg-hover sm:px-5">
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-ink/[.07] text-ink [&_svg]:size-[19px]" aria-hidden>
+        {icon}
+      </span>
+      <span className="grid min-w-0 flex-1 gap-0.5">
+        <b className="text-[15px] font-semibold leading-tight tracking-[-0.01em] text-ink">{title}</b>
+        {hint && <span className="text-[13px] leading-snug text-fg-2">{hint}</span>}
+      </span>
+      <ChevronRight className={GO} aria-hidden />
+    </Link>
   );
 }
 
@@ -124,21 +141,32 @@ function Row({ p, when }: { p: DayPerson; when?: string }) {
     <li className="group/item">
       <Link href={p.href} className="group flex min-h-[56px] items-stretch pl-5 pr-4 transition-colors hover:bg-hover active:bg-hover sm:pr-5">
         <b className="w-[46px] shrink-0 self-center text-[15px] font-bold tracking-[-0.02em] text-ink tabular-nums">{p.time}</b>
-        {/* a linha liga uma hora à outra */}
-        <span aria-hidden className="relative w-[22px] shrink-0">
-          <i className="absolute bottom-0 left-[6px] top-0 w-[1.5px] bg-line-2 group-first/item:top-1/2 group-last/item:bottom-1/2" />
-          <i className="absolute left-[3px] top-1/2 size-[7.5px] -translate-y-1/2 rounded-full bg-fg-3" />
-        </span>
+        <Rail />
         <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] content-center gap-0.5 py-2">
           <b className={cn(NAME, "text-[15.5px]")}>{p.name}</b>
           {detail && <span className={DETAIL}>{detail}</span>}
         </span>
-        {p.waiting ? (
-          <span className="ml-3 shrink-0 self-center rounded-full bg-coral px-3 py-1.5 text-[12.5px] font-semibold leading-none text-white">Responder</span>
-        ) : (
-          <ChevronRight className={cn(GO, "ml-2 self-center")} aria-hidden />
-        )}
+        <RowEnd waiting={p.waiting} />
       </Link>
     </li>
+  );
+}
+
+/** A linha que liga uma pessoa à outra. Fica dentro de um `group/item` */
+export function Rail() {
+  return (
+    <span aria-hidden className="relative w-[22px] shrink-0">
+      <i className="absolute bottom-0 left-[6px] top-0 w-[1.5px] bg-line-2 group-first/item:top-1/2 group-last/item:bottom-1/2" />
+      <i className="absolute left-[3px] top-1/2 size-[7.5px] -translate-y-1/2 rounded-full bg-fg-3" />
+    </span>
+  );
+}
+
+/** O fim da linha: Responder, ou a seta */
+export function RowEnd({ waiting }: { waiting: boolean }) {
+  return waiting ? (
+    <span className="ml-3 shrink-0 self-center rounded-full bg-coral px-3 py-1.5 text-[12.5px] font-semibold leading-none text-white">Responder</span>
+  ) : (
+    <ChevronRight className={cn(GO, "ml-2 self-center")} aria-hidden />
   );
 }

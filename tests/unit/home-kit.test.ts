@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { agendaOpens, cellsOf, homeOf, keepsSecret, type CellKey, type HomeGroup, type HomeUse } from "@/lib/home-kit";
 import { panelKit, type PanelStore } from "@/lib/painel-kit";
-import { packOf } from "@/lib/trade-packs";
+import { PACKS, packOf } from "@/lib/trade-packs";
 
 type Over = Partial<Omit<PanelStore, "category">>;
 const NONE: HomeUse = { timed: false, quotes: false, takesQuotes: true, classes: false, preorder: false, empty: false };
@@ -26,6 +26,13 @@ describe("a tabela do desenho", () => {
       ["Espaço Lia", "beleza", { timed: true }],
     ]],
     ["timed", "Consultas", ["clients", "free", "back"], [["Psicóloga Clara Reis", "saude", { timed: true }], ["Fisioterapeuta Ivo", "servicos", { timed: true }], ["Dentista Bia", "saude", { timed: true }]]],
+    // sem hora marcada, o dia é por período. Salão sem profissão no nome e clínica também vivem da agenda
+    ["period", "Atendimentos", ["clients", "dueTomorrow", "new"], [
+      ["Barbearia do Téo", "beleza"], ["Studio Olhar Sobrancelhas", "beleza"], ["Barbearia do Téo", "beleza", { empty: true }], ["Espaço do Beto", "beleza", {}, { trade: "barbeiro" }],
+      ["Banho e Tosa Totó", "pet", {}, { offersServices: true }], ["Personal Rui", "servicos"], ["Studio Lia Cabelo e Unhas", "beleza"], ["Espaço Lia", "beleza"],
+    ]],
+    ["period", "Consultas", ["clients", "dueTomorrow", "new"], [["Psicóloga Clara Reis", "saude"], ["Clínica Vida", "saude"]]],
+    ["period", "Serviços", ["clients", "dueTomorrow", "new"], [["Eletricista Beto", "servicos"], ["Mecânica do Ivo", "automotivo", {}, { offersServices: true }], ["Professora Rosa", "servicos"], ["Beto Reis", "servicos"]]],
     ["quotes", "Serviços", ["toAnswer", "waitingClient", "accepted"], [
       ...["Eletricista Beto", "Encanador Zeca", "Pedreiro Tião", "Pintor Davi", "Marcenaria Ipê", "Arquiteta Lara", "Lua Fotografia", "Decoração de festas Mel", "Silva Advocacia"].map((n): [string, string, Partial<HomeUse>] => [n, "servicos", { quotes: true }]),
       // marca a visita com hora, mas o dia começa pelo preço
@@ -58,31 +65,23 @@ describe("a tabela do desenho", () => {
 });
 
 describe("o que a loja usa de verdade", () => {
-  it("sem hora marcada não há agenda; quem só recebe pedidos fica com pedidos", () => {
-    expect(group("Barbearia do Téo", "beleza")).toBe("shop");
-    expect(group("Psicóloga Clara Reis", "saude")).toBe("shop");
-    expect(group("Eletricista Beto", "servicos")).toBe("shop");
+  it("sem hora marcada, o dia por período; com ela, a agenda. Quem vende produto fica com pedidos", () => {
     expect(group("Eletricista Beto", "servicos", { timed: true })).toBe("timed");
-    expect(group("Professora Rosa", "servicos")).toBe("shop");
     expect(group("Professora Rosa", "servicos", { timed: true })).toBe("timed");
-  });
-  it("a profissão gravada no cadastro já fala de horário, antes de ligar a hora marcada", () => {
-    const h = home("Espaço do Beto", "beleza", { empty: true }, { trade: "barbeiro" });
-    expect(h).toMatchObject({ group: "timed", salesTitle: "Atendimentos", bestTitle: "Mais pedidos" });
-    expect(h.shortcuts).toEqual(["agenda", "hours", "works", "coupons", "loyalty", "share"]);
-    expect(home("Clara Reis", "saude", {}, { trade: "psico" })).toMatchObject({ group: "timed", salesTitle: "Consultas" });
-    expect(home("Clara Reis", "saude", {}, { trade: "psico" }).shortcuts).not.toContain("coupons");
-    // ligada, tudo como sempre
-    expect(home("Espaço do Beto", "beleza", { timed: true }, { trade: "barbeiro" }).shortcuts).toEqual(home("Barbearia do Téo", "beleza", { timed: true }).shortcuts);
-    // turma, encomenda e pet shop que vende ração ficam com o que já usam; quem não marca hora também
+    expect(group("Pet Feliz", "pet", {}, { trade: "banho-tosa" })).toBe("shop");
+    expect(group("Pet Feliz", "pet", {}, { offersServices: true })).toBe("shop");
     expect(group("Personal Rui", "servicos", { classes: true }, { trade: "personal" })).toBe("classes");
     expect(group("Ateliê", "beleza", { preorder: true }, { trade: "maquiagem" })).toBe("preorder");
-    expect(group("Pet Feliz", "pet", {}, { trade: "banho-tosa" })).toBe("shop");
     expect(group("Beto Reis", "servicos", { empty: true }, { trade: "eletricista" })).toBe("quotes");
-    // loja antiga, sem a profissão gravada: nada muda
-    expect(home("Barbearia do Téo", "beleza", { empty: true })).toMatchObject({ group: "shop", salesTitle: "Vendas" });
   });
-  it("sem o cofre das fichas, a nutricionista usa a agenda ou os pedidos", () => {
+  it("o dia vazio só aparece em quem vive da agenda", () => {
+    for (const [name, slug] of [["Barbearia do Téo", "beleza"], ["Espaço Lia", "beleza"], ["Psicóloga Clara Reis", "saude"], ["Personal Rui", "servicos"]]) expect(home(name, slug).byDay, name).toBe(true);
+    for (const [name, slug] of [["Eletricista Beto", "servicos"], ["Beto Reis", "servicos"], ["Professora Rosa", "servicos"]]) expect(home(name, slug).byDay, name).toBe(false);
+  });
+  it("profissão gravada ou só no nome: o mesmo Início", () => {
+    expect(home("Espaço do Beto", "beleza", {}, { trade: "barbeiro" })).toEqual(home("Barbearia do Téo", "beleza"));
+  });
+  it("sem o cofre das fichas, a nutricionista usa a agenda", () => {
     expect(home("Nutricionista Lia", "saude", { timed: true }, {}, false)).toMatchObject({ group: "timed", salesTitle: "Consultas" });
     expect(home("Nutricionista Lia", "saude", {}, {}, false).group).toBe("shop");
   });
@@ -93,7 +92,7 @@ describe("o que a loja usa de verdade", () => {
 
 describe("loja sem profissão reconhecida", () => {
   it("continua com o Início de hoje: fila, vendas, mais vendidos e os atalhos do kit", () => {
-    for (const [name, slug, over] of [["Loja do Beto", "outros"], ["Mercado Bom Dia", "mercados"], ["Beto Reis", "servicos"], ["Espaço Lia", "beleza"], ["Casa do Eletricista", "casa-e-construcao"], ["Beto Reis", "servicos", { trade: "other" }]] as [string, string, Over?][]) {
+    for (const [name, slug, over] of [["Loja do Beto", "outros"], ["Mercado Bom Dia", "mercados"], ["Casa do Eletricista", "casa-e-construcao"]] as [string, string, Over?][]) {
       const h = home(name, slug, { empty: true }, over);
       expect(h, name).toMatchObject({ group: "shop", salesTitle: "Vendas", bestTitle: "Mais vendidos", cells: ORDERS });
       expect(h.shortcuts, name).toEqual(h.kit.shortcuts);
@@ -104,7 +103,7 @@ describe("loja sem profissão reconhecida", () => {
 describe("orçamento", () => {
   it("só abre o dia com orçamento quem consegue receber um, ou já recebeu", () => {
     for (const [name, slug] of [["Mecânica do Ivo", "automotivo"], ["Marcenaria Ipê", "casa-e-construcao"], ["Cuidadora Rosa", "saude"]] as const) {
-      expect(group(name, slug, { empty: true, takesQuotes: false }), name).toBe("shop");
+      expect(["shop", "period"], name).toContain(group(name, slug, { empty: true, takesQuotes: false }));
       expect(group(name, slug, { empty: true }), name).toBe("quotes");
       expect(group(name, slug, { quotes: true, takesQuotes: false }), name).toBe("quotes");
     }
@@ -126,9 +125,11 @@ it("segredo: saúde e advocacia, na mesma regra", () => {
 describe("títulos e atalhos", () => {
   it("os mais pedidos têm o nome certo, e quem atende paciente não mostra", () => {
     expect(home("Nutricionista Lia", "saude").bestTitle).toBeNull();
-    expect(home("Barbearia do Téo", "beleza", { timed: true }).bestTitle).toBe("Mais pedidos");
+    for (const timed of [true, false]) expect(home("Barbearia do Téo", "beleza", { timed }).bestTitle).toBe("Mais pedidos");
     expect(home("Eletricista Beto", "servicos", { quotes: true }).bestTitle).toBe("Mais pedidos");
-    expect(home("Pizzaria Sol", "pizzarias").bestTitle).toBe("Mais vendidos");
+    expect(home("Mercado Bom Dia", "mercados").bestTitle).toBe("Mais vendidos");
+    // na cozinha, o que mais sai está no bloco "O que tem hoje"
+    expect(home("Pizzaria Sol", "pizzarias").bestTitle).toBeNull();
   });
   it("profissão que não pode fazer promoção não vê cupom, brinde nem anúncio nos atalhos", () => {
     for (const h of [home("Psicóloga Clara Reis", "saude", { timed: true }), home("Psicóloga Clara Reis", "saude"), home("Silva Advocacia", "servicos", { quotes: true }), home("Nutricionista Lia", "saude")])
@@ -139,6 +140,22 @@ describe("títulos e atalhos", () => {
   it("a escola responde matrícula com um toque; a confeitaria mostra o que já fez", () => {
     expect(home("Escola de Idiomas Mundo", "servicos", { classes: true }).shortcuts[0]).toBe("enrollments");
     expect(home("Confeitaria da Nina", "acai-e-doces", { preorder: true }).shortcuts).toContain("works");
+  });
+  it("cada profissão com os seus, sem repetir nem passar de seis; Clientes só em quem tem a área", () => {
+    const own = (name: string, slug: string, use: Partial<HomeUse> = {}) => home(name, slug, { customers: true, ...use }).shortcuts;
+    const barber = own("Barbearia do Téo", "beleza");
+    expect(barber).toEqual(["customers", "services", "works", "hours", "loyalty", "share"]);
+    expect(own("Eletricista Beto", "servicos", { quotes: true }).slice(0, 3)).toEqual(["quotes", "customers", "works"]);
+    expect(own("Lua Fotografia", "servicos", { quotes: true }).slice(0, 3)).toEqual(["quotes", "works", "customers"]);
+    expect(own("Açaí do Porto", "acai-e-doces")).toContain("addons");
+    expect(own("Confeitaria da Nina", "acai-e-doces", { preorder: true })).toContain("customers");
+    // saúde não recebe o atalho, mesmo com a área ligada
+    expect(own("Psicóloga Clara Reis", "saude")).not.toContain("customers");
+    expect(home("Barbearia do Téo", "beleza").shortcuts).toEqual(["services", "works", "hours", "loyalty", "share", "coupons"]);
+    for (const id of Object.keys(PACKS)) {
+      const s = home("Loja", "servicos", { customers: true, quotes: true }, { trade: id }).shortcuts;
+      expect([s.length, new Set(s).size], id).toEqual([6, 6]);
+    }
   });
 });
 
@@ -168,7 +185,12 @@ describe("os três números", () => {
     expect(show(h, {}, { service: true })).toEqual(["2 Novos /painel/pedidos !", "1 Confirmados /painel/pedidos?aba=ACCEPTED"]);
     // pedido pronto que ficou de antes continua à vista
     expect(cellsOf(h, {}, { new: 0, preparing: 0, ready: 2 }, { service: true, agenda: true, people: null }).map((c) => c.label)).toEqual(["Novos", "Confirmados", "Prontos"]);
-    expect(show(home("Eletricista Beto", "servicos"), {}, { service: true })).toHaveLength(3);
+    // serviço não tem "Prontos" parado; cozinha tem
+    expect(show(home("Pet Feliz", "pet"), {}, { service: true })).toHaveLength(2);
+    expect(show(home("Lanches do Zé", "lanches"), {})).toHaveLength(3);
+    expect(show(home("Barbearia do Téo", "beleza"), { clients: 1, dueTomorrow: { value: 2, href: "/x" } })).toEqual(["1 Cliente hoje /painel/agenda", "2 Amanhã /x", "2 Novos /painel/pedidos !"]);
+    expect(show(home("Psicóloga Clara Reis", "saude"), { clients: 2, dueTomorrow: 0 })[0]).toBe("2 Pacientes hoje /painel/agenda");
+    expect(show(home("Banho e Tosa Totó", "pet", { timed: true }), { clients: 1, free: 2, back: 0 })[0]).toBe("1 Pet hoje /painel/agenda");
     expect(show(home("Lia Modas", "moda"), { low: 1, stale: 3 })).toEqual(["2 Novos pedidos /painel/pedidos !", "1 Acabando /painel/produtos?filtro=acabando", "3 Paradas /painel/produtos"]);
   });
 });
