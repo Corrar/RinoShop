@@ -124,6 +124,15 @@ describe("id de outra pessoa é não encontrado, e nada muda", () => {
     expect((await db.courierProfile.findUniqueOrThrow({ where: { id: joao.profile.id } })).pixChangedAt).not.toBeNull();
   });
 
+  it("dias e horários: guarda só os de quem está logado, limpa o que não existe e dá para apagar", async () => {
+    const week = async (id: string) => (await db.courierProfile.findUniqueOrThrow({ where: { id } })).week;
+    expect((await a.weekAction(["6N", "5N", "xx", "6N"])).ok).toBe(true);
+    expect(await week(joao.profile.id)).toEqual(["5N", "6N"]);
+    expect(await week(outro.profile.id)).toEqual([]);
+    expect((await a.weekAction([])).ok).toBe(true);
+    expect(await week(joao.profile.id)).toEqual([]);
+  });
+
   it("sem conta: manda entrar ou diz que a sessão acabou", async () => {
     me = null;
     await expect(a.declineAction("qualquer")).rejects.toBeInstanceOf(Redirect);

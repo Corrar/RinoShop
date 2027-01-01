@@ -10,6 +10,7 @@ import { addDays, periodRange, type DueLine, type EarningLine, type EarningsView
 import type { CourierProfilePage } from "./queries-courier";
 import { courierView, missingOf, missingText, whenText } from "./rules";
 import type { Items, JobTerms } from "./types";
+import { WEEK_CODES } from "./week";
 
 /** Dados inventados para o dono ver o app do motoboy (/motoboy/exemplo). Não lê o banco, e nada aqui é de pessoa ou loja de verdade */
 
@@ -75,6 +76,9 @@ export function exampleEarnings(now: Date): EarningsView {
   };
 }
 
+// os trabalhos do exemplo são à noite: qualquer dia combina
+const EXAMPLE_WEEK = WEEK_CODES.filter((c) => c.endsWith("N"));
+
 const terms = (days: JobTerms["days"], more: Partial<JobTerms> = {}): JobTerms => ({
   v: 1, tz, days, pay: "BOTH", dailyCents: 6000, perCents: 500, farCents: null, minCents: null, fuel: "COURIER", fuelCents: null, payWhen: "SAME_DAY", bike: "COURIER", storeBike: null, area: city.name,
   lateCents: null, needsBag: true, cardMachine: false, cash: false, cashMaxCents: null, snack: true, note: "", ...more,
@@ -97,9 +101,9 @@ export function exampleJobs(now: Date): JobsData {
     days: [agenda(1), agenda(2)],
     open: {
       cities: [city.name], canApply: true, message: null,
-      jobs: [{ ...termsView(terms([job], { pay: "DAILY", dailyCents: 9000, perCents: null }), false), code: "exemplo", kind: "OPEN", storeName: "Mercado Exemplo", city: city.name, until: at(now, 4, 18), days: [{ ...job, when: whenText([job], tz), free: true, busy: false }], deal: null }],
+      jobs: [{ ...termsView(terms([job], { pay: "DAILY", dailyCents: 9000, perCents: null }), false), code: "exemplo", kind: "OPEN", storeName: "Mercado Exemplo", city: city.name, until: at(now, 4, 18), days: [{ ...job, when: whenText([job], tz), free: true, busy: false }], deal: null, fits: true }],
     },
-    s: { key: "APPROVED", title: "Na rede", text: "", canAccept: true }, mode: "ON", abroad: false, pushKey: null, now: now.toISOString(),
+    s: { key: "APPROVED", title: "Na rede", text: "", canAccept: true }, mode: "ON", abroad: false, pushKey: null, now: now.toISOString(), week: EXAMPLE_WEEK,
   };
 }
 
@@ -111,7 +115,7 @@ export function exampleProfile(now: Date): CourierProfilePage {
   return {
     id: "exemplo", name: "Motoboy Exemplo", photo: null,
     situation: { ...courierView({ status: "APPROVED", statusReason: "", statusUntil: null, cnhExpires, checkedAt, citySlug: city.slug }, now), soon: false, answered: false },
-    check: null, asks: [], selfieCode: null, canAskPerson: false, checking: false, changeAnswer: null, city: city.name, alsoServes: [], available: true, checkedAt: checkedAt.toISOString(), cnhExpires: localDayKey(cnhExpires, tz),
+    check: null, asks: [], selfieCode: null, canAskPerson: false, checking: false, changeAnswer: null, city: city.name, alsoServes: [], week: EXAMPLE_WEEK, available: true, checkedAt: checkedAt.toISOString(), cnhExpires: localDayKey(cnhExpires, tz),
     items: itemViews({ items, hasBike: true }), missing, missingText: missingText(items, missing), hasBike: true, bikeModel: "Moto 160", plate: "ABC1D23", hasBag: true, dailyFrom: 6000, deliveryFrom: 500,
     pixSet: true, pixChangedAt: null, record: { days: 12, stores: 2, reviewed: 5, again: 5, noShows: 0 }, absences: [],
   };

@@ -22,6 +22,7 @@ import { inNetwork } from "./photo";
 import { confirmedBy, network } from "./gate";
 import { announce } from "./notify";
 import { CHECKING_NOW, cleanPlate, courierView, isDayKey, itemState, MONEY_LIMITS, openAsks, reais, refusedText, screenOne, sentence } from "./rules";
+import { cleanWeek } from "./week";
 import { askField, MAX_FIXES, shownFiles, type AskView, type CheckProgress, type CheckView } from "./check-view";
 import { courierSecretReady, cpfHash, emailCodeHash, open, seal } from "./secret";
 import type { Fail, FixAsk, Items, ItemState, Mode, Result, Tx } from "./types";
@@ -642,6 +643,13 @@ export async function signupView(userId: string, now: Date): Promise<SignupView>
 export async function setAvailable(userId: string, on: boolean): Promise<Result> {
   const { count } = await db.courierProfile.updateMany({ where: { userId }, data: { available: on === true } });
   return count ? { ok: true, message: on ? "Você aparece na lista das lojas." : "Você saiu da lista das lojas. Seus combinados continuam." } : NO_PROFILE;
+}
+
+/** Meus dias e horários: escolhe de quais vagas vem aviso e o que a loja lê no cartão. Não muda combinado nenhum */
+export async function setWeek(userId: string, input: unknown): Promise<Result> {
+  const week = cleanWeek(input);
+  const { count } = await db.courierProfile.updateMany({ where: { userId }, data: { week } });
+  return count ? { ok: true, message: week.length ? "Dias e horários salvos." : "Sem dias marcados: você recebe o aviso de todas as vagas." } : NO_PROFILE;
 }
 
 /** Funciona com a rede desligada: quem já trabalhou precisa receber. A loja vê a data da troca no acerto */

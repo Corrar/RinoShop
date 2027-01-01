@@ -18,6 +18,7 @@ import { askable, asksView, changeAnswerOf, checkOf, phoneCodeOf, situationOf, w
 import { courierRecord, NO_SHOW_ANSWER_H, type CourierRecord } from "./reviews";
 import { courierView, whenText } from "./rules";
 import type { ItemKey, JobTerms, Result } from "./types";
+import { matchesWeek } from "./week";
 
 /**
  * Leituras das telas do motoboy (/motoboys, /motoboys/meu, /motoboys/combinado, /m/<código>): uma função por tela, devolvendo objeto simples, com
@@ -35,6 +36,8 @@ export type JobCard = TermsView & {
   code: string; kind: "OPEN" | "URGENT"; storeName: string; city: string; until: string; days: JobDay[];
   /** a proposta ou o contrato dele nesta vaga */
   deal: { id: string; state: DealView["state"] } | null;
+  /** um dia com lugar cai nos dias e horários que ele marcou */
+  fits: boolean;
 };
 /** `canApply` falso: só vê, e `message` diz por quê */
 export type JobsView = { cities: string[]; canApply: boolean; message: string | null; jobs: JobCard[] };
@@ -88,9 +91,10 @@ export async function jobsForCourier(profileId: string, now: Date): Promise<Jobs
     const full = fullStarts(t.days, j.slots, taken.get(j.id)!);
     const deal = j.deals[0] && dealView(j.deals[0], "COURIER", now);
     if (full.size === t.days.length && !deal) return [];
-    return [{ ...jobTerms(t, view.canAccept), code: j.code, kind: j.kind as "OPEN" | "URGENT", storeName: j.store.name, city: j.store.city, until: jobUntil(j).toISOString(), days: jobDays(t, full, booked), deal: deal && { id: deal.id, state: deal.state } }];
+    return [{ ...jobTerms(t, view.canAccept), fits: matchesWeek(p.week, t.days.filter((d) => !full.has(d.start)), t.tz), code: j.code, kind: j.kind as "OPEN" | "URGENT", storeName: j.store.name, city: j.store.city, until: jobUntil(j).toISOString(), days: jobDays(t, full, booked), deal: deal && { id: deal.id, state: deal.state } }];
   });
-  return { cities: names, canApply: view.canAccept, message, jobs };
+  // as que combinam primeiro; dentro de cada parte fica a ordem de antes
+  return { cities: names, canApply: view.canAccept, message, jobs: [...jobs.filter((j) => j.fits), ...jobs.filter((j) => !j.fits)] };
 }
 
 /** A observação é texto livre da loja: só para quem pode trabalhar, e para o dono dela */
@@ -276,6 +280,8 @@ export async function courierContract(dealId: string, profileId: string): Promis
 export type AbsenceView = { dayId: string; dealId: string; storeName: string; when: string; reply: "CAME" | "PROBLEM" | null; canAnswer: boolean; answerUntil: string };
 export type CourierProfilePage = {
   id: string; name: string; photo: string | null; situation: { key: string; title: string; text: string; canAccept: boolean; soon: boolean; /** correção: já mandou de novo tudo o que pedimos */ answered: boolean };
+  /** os dias e horários que ele marcou; vazio = não marcou */
+  week: string[];
   /** o que está em conferência agora; null = nada */
   check: CheckView | null;
   /** o que falta corrigir; o que ele já mandou de novo sai da lista */
@@ -313,7 +319,7 @@ export async function courierProfileView(profileId: string, now: Date): Promise<
   const selfie = p.status === "FIX" && asks.some((a) => a.files.includes("SELFIE"));
   return {
     id: p.id, check: check && { stage: check.stage, since: check.since, files: check.files }, asks, selfieCode: selfie ? phoneCodeOf(await withPhoneCode(p)) : null, canAskPerson, name: p.publicName, photo: photo ? photoUrl(p.id) : null, situation, checking: inNetwork(p, now) && p.submittedAt !== null, changeAnswer,
-    city: servedCityBySlug(p.citySlug)?.name ?? "", alsoServes: alsoServes(p), available: p.available, checkedAt: p.checkedAt?.toISOString() ?? null, cnhExpires: p.cnhExpires?.toISOString().slice(0, 10) ?? null,
+    city: servedCityBySlug(p.citySlug)?.name ?? "", alsoServes: alsoServes(p), week: p.week, available: p.available, checkedAt: p.checkedAt?.toISOString() ?? null, cnhExpires: p.cnhExpires?.toISOString().slice(0, 10) ?? null,
     items: itemViews(p), ...missingFor(p, "ANY"),
     hasBike: p.hasBike, bikeModel: p.bikeModel, plate: p.plate, hasBag: p.hasBag, dailyFrom: p.dailyFrom, deliveryFrom: p.deliveryFrom,
     pixSet: p.pixSealed !== null, pixChangedAt: p.pixChangedAt?.toISOString() ?? null, record: records.get(p.id)!,

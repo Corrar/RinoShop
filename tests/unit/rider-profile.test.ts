@@ -19,7 +19,7 @@ const TITLES: Record<string, string> = { APPROVED: "Na rede", PENDING: "Em confe
 const view = (key: string, more: Partial<CourierProfilePage> = {}): CourierProfilePage => ({
   id: "p1", name: "Ivo", photo: null, situation: { key, title: TITLES[key], text: "Texto da situação.", canAccept: key === "APPROVED", soon: false, answered: false }, canAskPerson: false, checking: false, changeAnswer: null,
   check: null, asks: key === "FIX" ? [{ text: "O nome não é o da CNH.", files: [], field: "name" }] : [], selfieCode: null,
-  city: "Rinópolis", alsoServes: ["Tupã"], available: true, checkedAt: null, cnhExpires: "2029-05-10", items: [], missing: [], missingText: "Falta: curso de motofrete.", hasBike: true, bikeModel: "Honda CG 160", plate: "EXE1P01", hasBag: true,
+  city: "Rinópolis", alsoServes: ["Tupã"], week: [], available: true, checkedAt: null, cnhExpires: "2029-05-10", items: [], missing: [], missingText: "Falta: curso de motofrete.", hasBike: true, bikeModel: "Honda CG 160", plate: "EXE1P01", hasBag: true,
   dailyFrom: 8000, deliveryFrom: null, pixSet: true, pixChangedAt: null, record: { days: 0, stores: 0, again: 0, reviewed: 0 } as unknown as CourierProfilePage["record"], absences: [], ...more,
 });
 type Props = Parameters<typeof NetworkProfile>[0];

@@ -20,6 +20,7 @@ import { PLACES } from "./places";
 import { QUEUE_MAX, waitingCount } from "./profile";
 import { ANSWER_BY, courierView, dayText, employmentNotice, reais, termsSummary, whenText } from "./rules";
 import { parseDealTerms, parseJobTerms } from "./terms";
+import { jobWeek } from "./week";
 import type { NetworkEvent, Side } from "./types";
 
 /**
@@ -301,6 +302,8 @@ async function jobOpen(jobId: string, now: Date) {
         // pausa com data que já passou não vale mais (courierView)
         { OR: [{ status: "APPROVED" }, { status: "PAUSED", statusUntil: { lte: now } }] },
         { OR: [{ citySlug: city.slug }, { alsoCities: { has: city.slug } }] },
+        // quem marcou os dias só é chamado nos dele; quem não marcou recebe todas
+        { OR: [{ week: { isEmpty: true } }, { week: { hasSome: jobWeek(t.days, t.tz) } }] },
       ],
       mutes: { none: { storeId: store.id } },
       // vaga de um dia só: quem já tem combinado nesse horário não é chamado (pode estar pilotando)

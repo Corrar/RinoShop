@@ -4,6 +4,7 @@ import { Absences, canUpdate, ChangeNotes, OpenCase, ProfileCard, SeenByStore, S
 import { Verification } from "@/components/motoboy/verification";
 import { checkCard, checkState } from "@/components/motoboy/verification-rules";
 import { PixForm } from "@/components/motoboy/profile-panel";
+import { WeekRow } from "../jobs/week-row";
 import { EmergencyForm } from "./emergency-form";
 import { keepMoney, momentText } from "@/components/motoboy/text";
 import { card, Facts, softButton, Tag, type Tone } from "@/components/motoboy/ui";
@@ -75,6 +76,8 @@ export function NetworkProfile({ view: v, account, phone, bikeColor, emergency, 
         />
         {LOCKED[s.key] && <p className="text-[12.5px] leading-snug text-fg-2">{LOCKED[s.key]}</p>}
       </section>
+
+      <WeekRow week={v.week} />
 
       <section className="overflow-hidden rounded-[20px] vd">
         <SeenByStore view={v} tz={tz} />
