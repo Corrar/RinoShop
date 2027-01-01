@@ -358,6 +358,15 @@ describe("hora de voltar de quem tem ficha: vale a data que a profissional marco
     expect(await run(after(104))).toMatchObject({ sent: 0, pruned: 1 });
   });
 
+  it("a ficha curta da área Clientes não cala o lembrete do serviço; a de paciente, com a mesma pessoa, cala", async () => {
+    const who = { customerName: "Maria Lima", customerPhone: "18990000000" };
+    const id = await done(null, who);
+    await client({ light: true });
+    expect(await listed(day("2027-02-01"))).toEqual([id]);
+    await client();
+    expect(await listed(day("2027-02-01"))).toEqual([]);
+  });
+
   it("avisa no dia da ficha, e não no do serviço, com texto que não diz a loja; a ficha anota e ninguém recebe duas vezes", async () => {
     const c = await client();
     // a mesma conta, nos dois aparelhos dela

@@ -24,7 +24,7 @@ export const metadata: Metadata = { title: "Minha conta" };
 
 export default async function ContaPage() {
   const { user, store } = await requireMerchant();
-  const [settings, pending, clients] = await Promise.all([getSettings(), storePending(user.id, new Date()), db.storeClient.count({ where: { storeId: store.id } })]);
+  const [settings, pending, clients] = await Promise.all([getSettings(), storePending(user.id, new Date()), db.storeClient.count({ where: { storeId: store.id, light: false } })]);
   const leaving = leavingLines(pending);
   const publicHref = publicStoreHref(store);
   return (

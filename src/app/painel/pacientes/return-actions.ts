@@ -46,7 +46,7 @@ export async function undoNoReturn(id: unknown, day: unknown, planId?: unknown):
     if (day === null) return done(true);
   }
   if (!isDay(day)) return GONE;
-  const { count } = await quiet("devolver o retorno", () => db.storeClient.updateMany({ where: { id: clean, storeId: store.id, returnOn: null }, data: { returnOn: day } }));
+  const { count } = await quiet("devolver o retorno", () => db.storeClient.updateMany({ where: { id: clean, storeId: store.id, light: false, returnOn: null }, data: { returnOn: day } }));
   return done(count > 0);
 }
 

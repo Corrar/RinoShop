@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { ArrowRight, BadgePercent, Banknote, Bike, CalendarClock, Check, ChevronDown, ChevronRight, ClipboardList, Clock, ContactRound, Gift, GraduationCap, ImageOff, Images, Megaphone, MessageCircleQuestionMark, MessageSquareText, PackageCheck, PackagePlus, PackageX, Printer, QrCode, Star, TicketPercent, UserRoundCheck, UsersRound } from "lucide-react";
+import { ArrowRight, BadgePercent, Banknote, Bike, CalendarClock, Check, ChevronDown, ChevronRight, CirclePlus, ClipboardList, Clock, ContactRound, Gift, GraduationCap, ImageOff, Images, Megaphone, MessageCircleQuestionMark, MessageSquareText, PackageCheck, PackagePlus, PackageX, Printer, QrCode, Star, TicketPercent, UserRoundCheck, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { AcceptingSwitch } from "@/components/painel/accepting-switch";
 import { AlertsCard } from "@/components/painel/alerts-card";
@@ -11,6 +11,7 @@ import { Ring } from "@/components/painel/ring";
 import { SalesCard } from "@/components/painel/sales-card";
 import { HomeLead } from "@/components/painel/home/home-lead";
 import { LeadStepCard } from "@/components/painel/home/lead-parts";
+import { TradeAsk } from "@/components/painel/home/trade-ask";
 import { StoreStatusBanner } from "@/components/painel/status-banner";
 import { NextUp } from "@/components/painel/agenda/next-up";
 import { GuideInvite } from "@/components/painel/guide-invite";
@@ -27,13 +28,17 @@ import { requireMerchant } from "@/lib/auth";
 import { parseBooking, timeBookingOn } from "@/lib/booking";
 import { clientsReady } from "@/lib/clients/secret";
 import { deskDays } from "@/lib/courier/queries-store";
+import { peopleOf } from "@/lib/client-card";
+import { lightToCall } from "@/lib/clients/light";
 import { db } from "@/lib/db";
 import { discreetStore } from "@/lib/discreet-store";
 import { date, elapsedText, money, number } from "@/lib/format";
 import { ACCEPTED, agendaOpens, cellsOf, homeOf, keepsSecret, type HomeGroup, type HomeShortcut } from "@/lib/home-kit";
 import { loadLead } from "@/lib/home/lead";
+import { offPeriod } from "@/lib/home/period-agenda";
 import { NO_LEAD, type HomeCtx } from "@/lib/home/types";
 import { homeUse } from "@/lib/home/use";
+import { PRO_WORDS } from "@/lib/home/words";
 import { openState } from "@/lib/hours";
 import { orderPanelUrl } from "@/lib/order-details";
 import { acceptingNow, resumeText } from "@/lib/order-pause";
@@ -101,20 +106,24 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const day = slotDay(now, 0, tz);
   // quem tem ficha marca consulta mesmo sem abrir horários no app
   const agendaToday = byHour || kit.people ? agendaDay(store.id, day, now) : null;
+  const pack = packOf({ ...store, categorySlug: store.category.slug, timed: byHour });
   const loadHome = async () => {
     const extraCategory = store.extraCategoryId ? await db.category.findUnique({ where: { id: store.extraCategoryId }, select: { slug: true } }) : null;
     const discreet = discreetStore({ ...store, extraCategory });
-    const pack = packOf({ ...store, categorySlug: store.category.slug, timed: byHour });
-    const home = homeOf(store, kit, pack, await homeUse(store, kit, { timed: byHour, discreet }));
+    const use = await homeUse(store, kit, { timed: byHour, discreet });
+    const home = homeOf(store, kit, pack, use);
     const ctx: HomeCtx = { store, home, kit, pack, timed, discreet, inApp, now, today: day, tz, day: agendaToday };
-    const [lead, accepted] = await Promise.all([loadLead(ctx), home.group in OFF_LEAD ? db.order.groupBy({ by: ["status"], where: { storeId: store.id, channel: "APP", status: { in: ["ACCEPTED", "READY"] }, ...OFF_LEAD[home.group]!(day) }, _count: true }) : []]);
-    return { ctx, found: lead, accepted };
+    const calls = use.customers && store.status === "ACTIVE" && CALLS_BACK.has(home.group);
+    const [lead, toCall, bestSellers, accepted] = await Promise.all([loadLead(ctx), calls ? lightToCall(store.id, day).then((c) => c.count) : 0, home.bestTitle ? getBestSellers(store.id, tz, now) : [], home.group in OFF_LEAD ? db.order.groupBy({ by: ["status"], where: { storeId: store.id, channel: "APP", status: { in: ["ACCEPTED", "READY"] }, ...OFF_LEAD[home.group]!(day, now) }, _count: true }) : []]);
+    // uma linha só: a de Clientes. Os do retorno pelo serviço continuam no número "Para voltar", que abre a Agenda
+    const found = toCall && lead.block === "agenda" && lead.data ? { ...lead, data: { ...lead.data, call: null } } : lead;
+    return { ctx, found, toCall, bestSellers, accepted };
   };
-  const [{ ctx, found, accepted }, today, week, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, vehicleCount, soldOut, noPhoto, devices, pushKey, waitingOrders, bestSellers, quotes, stuck, desk, enrollments, agenda, onRequest, hidden] = await Promise.all([
+  const [{ ctx, found, toCall, bestSellers, accepted }, today, week, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, vehicleCount, soldOut, noPhoto, devices, pushKey, waitingOrders, quotes, stuck, desk, enrollments, agenda, onRequest, hidden] = await Promise.all([
     loadHome(),
     getStoreToday(store.id, tz, now),
     getDailySeries(store.id, 7, tz),
-    getStoreChecklist(store, kit),
+    getStoreChecklist(store, kit, pack),
     db.product.count({ where: { storeId: store.id } }),
     db.coupon.count({ where: { storeId: store.id, ...validCouponWhere(now) } }),
     db.review.count({ where: { storeId: store.id, reply: null, comment: { not: "" }, hiddenAt: null } }),
@@ -129,8 +138,6 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     pushPublicKey(),
     // a mais: os que já estão na agenda de hoje saem do cartão
     getWaitingOrders(store.id, now, WAITING + 4),
-    // quem atende paciente não mostra os mais pedidos (home.bestTitle)
-    kit.tabs.includes("clients") ? [] : getBestSellers(store.id, tz, now),
     getQuoteDesk(store.id),
     countStuckItems(store.id),
     deskDays(store.id, now),
@@ -147,15 +154,15 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const minAdPrice = cheapestAd?.pricePerDay ?? null;
   const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
   const service = kind === "service";
-  const { home, pack } = ctx;
+  const { home } = ctx;
   const agendaOn = agendaOpens(ctx);
-  const byAgenda = home.group === "clients" || home.group === "timed";
+  const byAgenda = home.group === "clients" || home.byDay;
   // suspensa ou recusada: o próximo passo é falar com o suporte, no aviso do topo
   const down = !live && store.status !== "PENDING";
   // bloco só com conselho cede o lugar ao que vem antes: cadastrar o primeiro item, ou o suporte
   const onlyAdvice = !found.data || found.advice || ("step" in found.data && found.data.step !== null);
-  // o convite para ligar a hora marcada vem junto do primeiro cadastro: um não atrapalha o outro
-  const lead = onlyAdvice && (down || (noItems && found.block !== "step")) ? { ...found, block: null, ...NO_LEAD, cells: found.cells } : found;
+  // o convite para a hora marcada vem junto do primeiro cadastro: um não atrapalha o outro
+  const lead = onlyAdvice && noItems && !down && found.block === "period" && found.data?.invite ? { ...found, data: { today: [], more: 0, empty: null, invite: true } } : onlyAdvice && (down || noItems) ? { ...found, block: null, ...NO_LEAD, cells: found.cells } : found;
   const first = noItems && onlyAdvice && !down && today.waiting === 0 ? firstStep(pack || service ? "serviço" : "produto", byAgenda ? "marcar" : "pedir") : null;
   // o nome do serviço pode dizer o que a pessoa trata: aqui aparecem só o nome dela e a hora
   const secret = keepsSecret(ctx);
@@ -176,9 +183,9 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const weekOrders = today.week.reduce((n, d) => n + d.orders, 0);
   // regra da profissão: nada de desconto nem de anúncio como propaganda
   const noPromo = kit.quiet.includes("ads") || Boolean(pack?.careful.noPromo);
-  const stepsLeft = noPromo ? checklist.items.filter((i) => i.key !== "cupom") : checklist.items;
+  const stepsLeft = checklist.items;
   const stepsDone = stepsLeft.filter((i) => i.done).length;
-  const photoStep = checklist.items.some((i) => i.key === "fotos" && !i.done);
+  const photoStep = stepsLeft.some((i) => i.key === "fotos" && !i.done);
 
   // nenhum aparelho do dono recebe aviso de pedido
   const alertsOff = live && !garageOnly && Boolean(pushKey) && devices === 0;
@@ -217,6 +224,13 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     });
   }
 
+  if (toCall) {
+    const at = attention.findIndex((i) => !i.urgent && i.key !== "entregar");
+    attention.splice(at < 0 ? attention.length : at, 0, { key: "voltar", label: `${number(toCall)} para chamar de volta`, hint: "Chegou o dia que você marcou.", href: "/painel/clientes?filtro=voltar" });
+  }
+  // o nome já diz a profissão: confirmar é um toque, e só quando não há ninguém esperando
+  const asksTrade = pack !== null && !store.trade && !down && !welcome && today.waiting === 0 && attention.length === 0 && !lead.pending;
+
   const promo = promoShortcut(inApp, pendingPromos, activePromos);
   type Shortcut = { href: string; icon: ReactNode; label: string; caption: string; alert?: boolean };
   const agendaShortcut: Shortcut = agendaOn
@@ -250,6 +264,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     },
     works: { href: "/painel/trabalhos", icon: <Images />, label: "Trabalhos", caption: "Fotos do que faz" },
     services: { href: "/painel/produtos", icon: <ClipboardList />, label: kit.items, caption: productCount ? `${productCount} ${productCount === 1 ? "cadastrado" : "cadastrados"}` : "Cadastrar" },
+    customers: { href: "/painel/clientes", icon: <ContactRound />, label: peopleOf(store).many, caption: "Quem já veio" },
+    addons: { href: "/painel/produtos/adicionais", icon: <CirclePlus />, label: "Adicionais", caption: "Extras do item" },
     clients: { href: "/painel/pacientes", icon: <ContactRound />, label: "Pacientes", caption: count("people") ? `${count("people")} ${count("people") === 1 ? "ficha" : "fichas"}` : "Cadastrar" },
     back: { href: "/painel/pacientes?filtro=voltar", icon: <UserRoundCheck />, label: "Para voltar", caption: count("back") ? `${count("back")} para chamar` : "Ninguém agora" },
     enrollments: {
@@ -266,14 +282,14 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const firstName = user.name.split(" ")[0];
 
   // "Tudo em dia" só quando é verdade: loja no ar, avisos ligados, sem passo pendente e sem pedido, orçamento nem matrícula esperando
-  const allDone = live && !alertsOff && waitingFor.length === 0 && toDeliver === 0 && !lead.pending && stepsDone === stepsLeft.length && today.waiting === 0 && quotes.newQuotes === 0 && enrollments.newEnrollments === 0;
+  const allDone = live && !alertsOff && waitingFor.length === 0 && toDeliver === 0 && toCall === 0 && !lead.pending && stepsDone === stepsLeft.length && today.waiting === 0 && quotes.newQuotes === 0 && enrollments.newEnrollments === 0;
   const hour = Number(date(now, { hour: "2-digit", hourCycle: "h23", timeZone: tz }).replace(/\D/g, ""));
   const greeting = hour < 5 || hour >= 18 ? "Boa noite" : hour < 12 ? "Bom dia" : "Boa tarde";
 
   const dayText = date(now, { weekday: "long", day: "numeric", month: "long", timeZone: tz });
 
   // só fala dos pedidos "de baixo" quando a fila está logo abaixo, no cartão; "Consultas pedidas hoje" é o que entrou pelo app
-  const nothingToday = queue > 0 && showsQueue ? "Nenhum pedido novo hoje. Os de baixo são de outros dias" : home.group === "timed" && home.salesTitle !== "Vendas" ? "Nenhum horário pedido hoje" : home.salesTitle === "Vendas" ? "Nenhum pedido ainda hoje" : "Nenhum pedido pelo app hoje";
+  const nothingToday = queue > 0 && showsQueue ? "Nenhum pedido novo hoje. Os de baixo são de outros dias" : home.byDay && home.salesTitle !== "Vendas" ? "Nenhum horário pedido hoje" : home.salesTitle === "Vendas" ? "Nenhum pedido ainda hoje" : "Nenhum pedido pelo app hoje";
 
   // computador: com bloco principal ou pedido esperando, eles ficam com a primeira coluna e as vendas abrem a segunda.
   // Sem eles, vendas na primeira, e os primeiros passos completam a coluna mais curta
@@ -356,8 +372,10 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
         {front && (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:col-start-1 lg:row-span-2 lg:row-start-1">
             {first && <LeadStepCard {...first} />}
-            <HomeLead lead={lead} ctx={ctx} />
+            {/* na cozinha, responder o pedido vem antes de mexer no cardápio */}
+            {home.group !== "kitchen" && <HomeLead lead={lead} ctx={ctx} />}
             {waitingRows.length > 0 && <Waiting orders={waitingRows} total={Math.max(waitingRows.length, today.waiting - answers.length)} service={service} />}
+            {home.group === "kitchen" && <HomeLead lead={lead} ctx={ctx} />}
           </div>
         )}
         {/* sempre no mesmo lugar da árvore: chegar pedido não apaga o dia que a pessoa escolheu no gráfico */}
@@ -375,6 +393,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
               </p>
             )
           )}
+          {asksTrade && <TradeAsk storeId={store.id} trade={pack.id} area={PRO_WORDS[pack.id].area} />}
           {/* loja sem nada: quem não sabe por onde começar conta o caso dela */}
           {noItems && !down && <GuideInvite />}
           {!side && steps}
@@ -430,14 +449,17 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   );
 }
 
+/** Quem marca a volta de cada pessoa na área Clientes */
+const CALLS_BACK: ReadonlySet<HomeGroup> = new Set(["period", "timed", "quotes", "preorder"]);
 /** quantos pedidos sem resposta o cartão mostra */
 const WAITING = 3;
 /** Grupos que não mostram a fila de pedidos: quais dos aceitos e prontos o bloco deles deixa de fora */
-const OFF_LEAD: Partial<Record<HomeGroup, (today: string) => Prisma.OrderWhereInput>> = {
+const OFF_LEAD: Partial<Record<HomeGroup, (today: string, now: Date) => Prisma.OrderWhereInput>> = {
   // a agenda mostra os que têm hora
   clients: () => NO_TIME,
   timed: () => NO_TIME,
   classes: () => NO_TIME,
+  period: offPeriod,
   // "Trabalhos marcados" mostra os de hoje em diante
   quotes: (today) => ({ OR: [{ preferredSlot: null }, { preferredSlot: { lt: today } }] }),
   fashion: () => ({}),
@@ -528,9 +550,10 @@ function BestSellers({ title, items, category, serviceKind }: { title: string; i
   );
 }
 
-type TodoItem = Omit<AttentionItem, "key"> & { key: AttentionKey | "entregar" };
+type TodoItem = Omit<AttentionItem, "key"> & { key: AttentionKey | "entregar" | "voltar" };
 const ATTENTION_ICON: Record<TodoItem["key"], ReactNode> = {
   entregar: <PackageCheck />,
+  voltar: <UserRoundCheck />,
   pix: <Banknote />,
   orcamento: <ClipboardList />,
   matricula: <GraduationCap />,

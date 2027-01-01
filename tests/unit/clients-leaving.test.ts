@@ -47,6 +47,14 @@ describe("política de privacidade", () => {
     expect(part).toMatch(/inteligência artificial/);
     expect(part).not.toMatch(/[—–]|prontuário/);
   });
+  it("a lista de clientes da loja tem a parte dela: cifrada, só da dona, e sai com a conta", async () => {
+    const part = (await page(Privacidade)).match(/<h2 id="clientes"[^>]*>[\s\S]*?(?=<h2)/)?.[0].replace(/<[^>]+>/g, " ") ?? "";
+    expect(part).toMatch(/cifradas/);
+    expect(part).toMatch(/só pode guardar o que você autorizou/);
+    expect(part).toMatch(/Se você excluir a sua conta/);
+    expect(part).not.toMatch(/[—–]/);
+    expect(await page(Excluir)).toMatch(/anotações que as lojas em que você pediu fizeram/);
+  });
   it("excluir a conta também diz", async () => {
     expect(await page(Excluir)).toContain("fichas de pacientes");
   });

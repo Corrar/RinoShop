@@ -21,9 +21,9 @@ function source(dir: string): string {
 }
 
 describe("os assuntos", () => {
-  it("são de 35 a 70, cada um com nome próprio", () => {
+  it("são de 35 a 75, cada um com nome próprio", () => {
     expect(ids.length).toBeGreaterThanOrEqual(35);
-    expect(ids.length).toBeLessThanOrEqual(70);
+    expect(ids.length).toBeLessThanOrEqual(75);
     expect(new Set(ids).size).toBe(ids.length);
     expect(new Set(GUIDE_TOPICS.map((t) => t.question)).size).toBe(ids.length);
   });
@@ -125,6 +125,10 @@ const REAL: [string, string][] = [
   ["tem como tirar foto do cardápio e cadastrar tudo?", "cardapio-inteiro"],
   ["posso mandar o pdf do cardapio?", "cardapio-inteiro"],
   ["da pra importar planilha?", "cardapio-inteiro"],
+  ["já tenho cardápio digital, dá pra trazer?", "trazer-pelo-link"],
+  ["como importo meu cardápio de outro site?", "trazer-pelo-link"],
+  ["dá pra copiar os produtos do meu site?", "trazer-pelo-link"],
+  ["tenho o link do meu cardápio, e agora?", "trazer-pelo-link"],
   ["como faço promoção?", "promocao"],
   ["como coloco desconto na terça", "promocao"],
   ["como faço leve 3 pague 2", "compre-e-leve"],

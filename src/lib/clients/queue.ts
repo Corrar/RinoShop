@@ -25,7 +25,7 @@ export type CallRow = { id: string; name: string; returnOn: string | null; calle
 export async function callQueue(storeId: string, rows: BackRow[]): Promise<CallRow[]> {
   const silent = rows.filter((r) => !r.phone).map((r) => r.id);
   // o telefone do responsável mora dentro da ficha: só abre a de quem não tem o próprio
-  const sealed = silent.length ? await quiet("ver o responsável", () => db.storeClient.findMany({ where: { storeId, id: { in: silent } }, select: { id: true, data: true } })) : [];
+  const sealed = silent.length ? await quiet("ver o responsável", () => db.storeClient.findMany({ where: { storeId, light: false, id: { in: silent } }, select: { id: true, data: true } })) : [];
   const guardians = new Map(sealed.map((s) => [s.id, openJson("client", storeId, s.id, s.data, clientDataSchema)?.guardian ?? null]));
   return rows.map((r) => ({ id: r.id, name: r.name, returnOn: r.returnOn, calledOn: r.calledOn ?? null, contact: contactOf(r, guardians.get(r.id) ?? null), ...(r.plan && { plan: r.plan }) }));
 }

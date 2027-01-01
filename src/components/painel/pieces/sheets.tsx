@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDownUp, FileSpreadsheet, ListPlus, Loader2, Percent, Plus, ScanText } from "lucide-react";
+import { ArrowDownUp, FileSpreadsheet, Link2, ListPlus, Loader2, Percent, Plus, ScanText } from "lucide-react";
 import { restockPiece } from "@/app/painel/produtos/piece-actions";
 import { toast } from "@/components/ui/toast";
 import { runAction } from "@/lib/safe-action";
@@ -113,6 +113,7 @@ export function MoreSheet({ empty, full, photo, onAuto, onClose }: { empty: bool
         {!full && <Action icon={<Plus />} label="Cadastrar uma peça" onClick={go("/painel/produtos/novo")} />}
         {!empty && <Action icon={<ArrowDownUp />} label="Organizar a loja" onClick={go("/painel/produtos/organizar")} />}
         {!full && photo && <Action icon={<ScanText />} label="Ler tabela de preços" onClick={go("/painel/produtos/foto")} />}
+        {!full && photo && <Action icon={<Link2 />} label="Trazer pelo link" onClick={go("/painel/produtos/link")} />}
         {!full && <Action icon={<FileSpreadsheet />} label="Importar planilha" onClick={go("/painel/produtos/importar")} />}
         <Action icon={<ListPlus />} label="Adicionais" onClick={go("/painel/produtos/adicionais")} />
         {onAuto && <Action icon={<Percent />} label="Baixar preço sozinho: ligado" onClick={onAuto} />}

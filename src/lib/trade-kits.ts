@@ -68,7 +68,8 @@ export function tradeOf(s: KitStore): Trade | null {
 export type KitId = "standard" | "food" | "fashion" | "garage" | "booking" | "quote" | "nutri";
 /** Atalho do Início; a tela dá o ícone e a legenda */
 export type ShortcutKey = "hours" | "agenda" | "delivery" | "coupons" | "loyalty" | "share" | "ads" | "deal" | "printer" | "quotes" | "works" | "clients" | "back" | "services" | "team";
-export type TabKey = "orders" | "agenda" | "items" | "vehicles" | "clients";
+/** customers: a área Clientes, que entra por client-card.ts */
+export type TabKey = "orders" | "agenda" | "items" | "vehicles" | "clients" | "customers";
 /** Itens de propaganda que somem do painel enquanto estiverem desligados. Ligados, continuam à vista para poder desligar */
 export type QuietKey = "coupons" | "deal" | "loyalty" | "ads" | "referral";
 

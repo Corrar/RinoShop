@@ -210,7 +210,8 @@ it("profissão que não faz promoção: sem destaque pago nem passo de cupom", a
     expect(p.text, t).not.toContain(t);
     expect(b.text, t).toContain(t);
   }
-  expect(p.text).toMatch(/\d\/7\b/);
+  // nem cupom, nem trabalho em foto: seis passos
+  expect(p.text).toMatch(/\d\/6\b/);
 });
 
 it("suspensa: o passo é o suporte; nada de cadastrar nem de falar com cliente, mas o pedido que espera continua", async () => {
@@ -223,4 +224,50 @@ it("suspensa: o passo é o suporte; nada de cadastrar nem de falar com cliente, 
   const busy = await page(id);
   expect(busy.text).toContain("1 pedido esperando você");
   expect(busy.html).not.toContain("Divulgar horários livres");
+});
+
+describe("chamar de volta", () => {
+  const CLIENTS = 'href="/painel/clientes?filtro=voltar"';
+  const marked = (storeId: string, returnOn: string, data: object = {}) => db.storeClient.create({ data: { id: randomUUID(), storeId, name: `Nina ${++n}`, phone: `1899000${1000 + n}`, data: "", light: true, returnOn, ...data } });
+  it("agenda por período, hora marcada, orçamentos e encomenda: uma linha, só quando há alguém", async () => {
+    const stores: [string, string, object, object][] = [["Barbearia do Téo", "beleza", {}, {}], ["Barbearia do Ivo", "beleza", TIMED, {}], ["Eletricista Beto", "servicos", {}, { priceType: "QUOTE" }], ["Confeitaria da Nina", "acai-e-doces", {}, { leadTimeDays: 2 }]];
+    for (const [name, slug, data, item] of stores) {
+      const id = await ready(name, slug, data, item);
+      await marked(id, "2099-01-01");
+      expect((await page(id)).html, name).not.toContain(CLIENTS);
+      await marked(id, today);
+      const { html, text } = await page(id);
+      expect(count(html, CLIENTS), name).toBe(1);
+      expect(text, name).toContain("1 para chamar de volta");
+      expect(text, name).not.toContain("Tudo em dia");
+      // nem o nome da pessoa
+      expect(text, name).not.toContain("Nina 1");
+      await db.store.update({ where: { id }, data: { status: "SUSPENDED" } });
+      expect((await page(id)).html, `${name} suspensa`).not.toContain(CLIENTS);
+    }
+  });
+  it("loja sem a área Clientes e ficha de paciente ficam de fora", async () => {
+    const market = await ready("Mercado Bom Dia", "mercados");
+    await marked(market, today);
+    const barber = await ready("Barbearia do Téo", "beleza");
+    await marked(barber, today, { light: false });
+    for (const id of [market, barber]) expect((await page(id)).text).not.toContain("para chamar de volta");
+  });
+  it("com retorno pelo serviço também: uma linha só, a de Clientes, e o da Agenda segue no número Para voltar", async () => {
+    const id = await ready("Barbearia do Téo", "beleza", TIMED);
+    const p = await product(id, { returnDays: 30 });
+    const ago = (d: number) => new Date(Date.now() - d * 86_400_000);
+    await order(id, { status: "COMPLETED", customerPhone: "18990007777", createdAt: ago(33), completedAt: ago(32), lines: { create: { productId: p.id, name: p.name, unitPrice: 100, qty: 1 } } });
+    const only = await page(id);
+    expect(count(only.text, "para chamar de volta")).toBe(1);
+    expect(count(only.html, 'href="/painel/agenda#agenda-voltar"')).toBe(2);
+    await marked(id, today);
+    await marked(id, today);
+    const both = await page(id);
+    expect(both.text).toContain("2 para chamar de volta");
+    expect(count(both.text, "para chamar de volta")).toBe(1);
+    expect(both.html).toContain(CLIENTS);
+    expect(both.text).toContain("1 Para voltar");
+    expect(count(both.html, 'href="/painel/agenda#agenda-voltar"')).toBe(1);
+  });
 });

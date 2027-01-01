@@ -81,7 +81,7 @@ async function byClient(rows: { id: string; storeId: string; clientId: string | 
   if (!rows.length) return new Set();
   const linked = rows.flatMap((r) => r.clientId ?? []);
   const [sheets, visits] = await Promise.all([
-    db.storeClient.findMany({ where: { storeId: { in: [...new Set(rows.map((r) => r.storeId))] }, OR: [{ returnOn: { not: null } }, { lastSeenOn: { not: null } }] }, select: { id: true, storeId: true, name: true, phone: true } }),
+    db.storeClient.findMany({ where: { storeId: { in: [...new Set(rows.map((r) => r.storeId))] }, light: false, OR: [{ returnOn: { not: null } }, { lastSeenOn: { not: null } }] }, select: { id: true, storeId: true, name: true, phone: true } }),
     linked.length ? db.storeVisit.findMany({ where: { clientId: { in: linked }, status: { in: ["BOOKED", "DONE"] } }, select: { clientId: true, slot: true } }) : [],
   ]);
   const decided = (r: (typeof rows)[number]) =>

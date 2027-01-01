@@ -8,7 +8,7 @@ import { getSettings } from "@/lib/settings";
 import { SUPPORT_INBOX } from "@/lib/support-inbox/resend";
 
 /** Atualize quando o texto desta página mudar */
-const UPDATED = "31 de dezembro de 2026";
+const UPDATED = "1 de janeiro de 2027";
 /** prazo para atender o pedido feito por e-mail (o mesmo da LGPD para responder ao titular) */
 const DEADLINE_DAYS = 15;
 
@@ -78,10 +78,11 @@ export default async function DeleteAccountPage() {
           Suas matrículas e aulas marcadas, inclusive as confirmadas. Se você ainda estuda na escola, avise direto com ela: a vaga
           fica livre para outra pessoa.
         </li>
+        <li>As anotações que as lojas em que você pediu fizeram sobre você na lista de clientes, com o WhatsApp dos seus pedidos.</li>
         <li>As buscas feitas com a conta deixam de ficar ligadas a você.</li>
         <li>
           <b>Lojista:</b> a loja sai do app e são apagados CPF ou CNPJ, razão social, telefone, WhatsApp, e-mail, redes sociais,
-          endereço, o link da agenda, o resultado da verificação do cadastro e, em escola, as matrículas recebidas. Quem atende saúde perde também as fichas de pacientes, com consultas e relatórios: baixe antes. A conexão com o Google Agenda é desfeita.
+          endereço, o link da agenda, o resultado da verificação do cadastro e, em escola, as matrículas recebidas. As anotações sobre os clientes saem junto. Quem atende saúde perde também as fichas de pacientes, com consultas e relatórios: baixe antes. A conexão com o Google Agenda é desfeita.
         </li>
       </ul>
 

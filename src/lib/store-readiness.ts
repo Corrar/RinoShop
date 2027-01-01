@@ -1,7 +1,9 @@
 import { parseHours } from "./hours";
 import { date } from "./format";
+import { PRO_WORDS } from "./home/words";
 import { KITS, type TradeKit } from "./trade-kits";
-import { storeKindOf } from "./verticals";
+import type { TradePack } from "./trade-packs";
+import { SERVICE_CATEGORY_SLUGS, storeKindOf } from "./verticals";
 
 /**
  * "Sua loja pronta para vender": os passos que levam a loja ao primeiro pedido. O painel
@@ -19,6 +21,7 @@ export type ReadinessStore = {
   catalogOnRequest: boolean;
   /** garagem: o catálogo são os veículos */
   sellsVehicles?: boolean;
+  category?: { slug: string };
 };
 
 export type ReadinessCounts = {
@@ -33,11 +36,15 @@ export type ReadinessCounts = {
   vehicles?: number;
   /** pacientes, nas profissões que têm ficha: só quantos */
   clients?: number;
+  /** trabalhos publicados, em quem presta serviço */
+  works?: number;
   /** baixou ou compartilhou o kit de divulgação, ou já recebeu visita pelo QR */
   shared: boolean;
 };
 
 export const READY_PRODUCTS = 5;
+/** quem atende faz poucas coisas: três serviços já enchem a loja */
+export const READY_SERVICES = 3;
 /** sem pedido há mais que isso: loja parada */
 export const STALLED_DAYS = 14;
 
@@ -53,13 +60,37 @@ export function missingItems(
   return storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service" ? "serviços" : "produtos";
 }
 
-/** `kit`: o da profissão (panelKit). A nutricionista atende, não expõe produto: os passos dela são outros */
-export function checklistItems(store: ReadinessStore, c: ReadinessCounts, kit: TradeKit = KITS.standard) {
+/** Só atende. Pet shop ou oficina sem profissão no nome também vende produto: segue com os passos de loja */
+const serves = (store: ReadinessStore, kit: TradeKit, pack: TradePack | null) => kit.items === "Serviços" && (pack !== null || SERVICE_CATEGORY_SLUGS.has(store.category?.slug ?? ""));
+
+/** Cadastrar e mostrar, na palavra da loja. `photo` null = a profissão não mostra trabalho em foto */
+function itemSteps(store: ReadinessStore, c: ReadinessCounts, kit: TradeKit, pack: TradePack | null): ChecklistItem[] {
+  if (serves(store, kit, pack)) {
+    const health = pack ? pack.kind === "health" : store.category?.slug === "saude";
+    const photo = pack ? PRO_WORDS[pack.id].photo : health ? null : "um trabalho que você fez";
+    const like = pack?.services.slice(0, 2).map((s) => s.name) ?? [];
+    return [
+      { key: "produtos", short: `cadastrar ${READY_SERVICES} serviços`, label: `Cadastre ${READY_SERVICES} serviços`, hint: like.length === 2 ? `Como ${like[0]} e ${like[1]}.` : "O cliente já sabe o que pedir.", done: c.products >= READY_SERVICES, href: "/painel/produtos" },
+      ...(photo ? [{ key: "fotos", short: "a foto de um trabalho", label: `Mostre ${photo}`, hint: "Quem vê seu trabalho confia. Pode ser do celular.", done: (c.works ?? 0) > 0, href: "/painel/trabalhos/novo" }] : []),
+    ];
+  }
+  const food = kit.items === "Cardápio";
+  const items = food ? "itens do cardápio" : "produtos ou serviços";
+  const few = food ? "itens" : "produtos";
+  return [
+    { key: "produtos", short: `cadastrar ${READY_PRODUCTS} ${items}`, label: `Cadastre ${READY_PRODUCTS} ${items}`, hint: "Com preço, o cliente já sabe o que pedir.", done: c.products >= READY_PRODUCTS, href: "/painel/produtos" },
+    { key: "fotos", short: `foto em ${READY_PRODUCTS} ${few}`, label: `Coloque foto em ${READY_PRODUCTS} ${few}`, hint: `${food ? "Prato" : "Produto"} com foto vende mais. Pode ser do celular.`, done: c.withPhoto >= READY_PRODUCTS, href: "/painel/produtos" },
+  ];
+}
+
+/** `kit`: o da profissão (panelKit). A nutricionista atende, não expõe produto: os passos dela são outros. `pack`: a profissão reconhecida */
+export function checklistItems(store: ReadinessStore, c: ReadinessCounts, kit: TradeKit = KITS.standard, pack: TradePack | null = null) {
   const hours = parseHours(store.openingHours);
   const care = kit.id === "nutri";
+  const service = serves(store, kit, pack);
   const items: ChecklistItem[] = [
     { key: "logo", short: "o logo", label: "Envie o logo", hint: "Lojas com logo recebem mais cliques.", done: Boolean(store.logoUrl), href: "/painel/loja?secao=visual" },
-    ...(care ? [] : [{ key: "capa", short: "a foto de capa", label: "Coloque uma foto de capa", hint: "A fachada ajuda o cliente a te achar.", done: Boolean(store.coverUrl), href: "/painel/loja?secao=visual" }]),
+    ...(care ? [] : [{ key: "capa", short: "a foto de capa", label: "Coloque uma foto de capa", hint: service ? "Você trabalhando, ou o seu espaço." : "A fachada ajuda o cliente a te achar.", done: Boolean(store.coverUrl), href: "/painel/loja?secao=visual" }]),
     { key: "horarios", short: "os horários", label: "Informe os horários", hint: "Mostramos “Aberto agora” automaticamente.", done: Object.values(hours).some((d) => d.length > 0), href: "/painel/loja?secao=horarios" },
     ...(store.sellsVehicles
       ? [
@@ -78,27 +109,11 @@ export function checklistItems(store: ReadinessStore, c: ReadinessCounts, kit: T
       ? []
       : care
       ? [{ key: "produtos", short: "cadastrar 1 serviço", label: "Cadastre seu primeiro serviço", hint: "A consulta, com preço e tempo.", done: c.products > 0, href: "/painel/produtos" }]
-      : [
-          {
-            key: "produtos",
-            short: `cadastrar ${READY_PRODUCTS} produtos ou serviços`,
-            label: `Cadastre ${READY_PRODUCTS} produtos ou serviços`,
-            hint: "Com preço, o cliente já sabe o que pedir.",
-            done: c.products >= READY_PRODUCTS,
-            href: "/painel/produtos",
-          },
-          {
-            key: "fotos",
-            short: `foto em ${READY_PRODUCTS} produtos`,
-            label: `Coloque foto em ${READY_PRODUCTS} produtos`,
-            hint: "Produto com foto vende mais. Pode ser do celular.",
-            done: c.withPhoto >= READY_PRODUCTS,
-            href: "/painel/produtos",
-          },
-        ]),
-    { key: "descricao", short: "a descrição", label: "Escreva uma descrição", hint: care ? "Conte como você atende em 2 ou 3 frases." : "Conte o que você vende em 2 ou 3 frases.", done: store.description.trim().length >= 20, href: "/painel/loja?secao=sobre" },
+      : itemSteps(store, c, kit, pack)),
+    { key: "descricao", short: "a descrição", label: "Escreva uma descrição", hint: care ? "Conte como você atende em 2 ou 3 frases." : `Conte o que você ${service ? "faz" : "vende"} em 2 ou 3 frases.`, done: store.description.trim().length >= 20, href: "/painel/loja?secao=sobre" },
     // cupom vale na sacola: veículo e loja só sob consulta não passam por ela
-    ...(care || store.sellsVehicles || (store.catalogOnRequest && c.products === 0) ? [] : [{ key: "cupom", short: "um cupom", label: "Crie um cupom", hint: "Um cupom de boas-vindas ajuda no primeiro pedido.", done: c.coupons > 0, href: "/painel/cupons/novo" }]),
+    // e há profissão em que o conselho não deixa usar desconto
+    ...(care || pack?.careful.noPromo || store.sellsVehicles || (store.catalogOnRequest && c.products === 0) ? [] : [{ key: "cupom", short: "um cupom", label: "Crie um cupom", hint: "Um cupom de boas-vindas ajuda no primeiro pedido.", done: c.coupons > 0, href: "/painel/cupons/novo" }]),
     // quem só guarda fichas de uma profissão antiga não é chamado a cadastrar mais
     ...(kit.people && kit.tabs.includes("clients")
       ? [{ key: "paciente", short: "cadastrar o primeiro paciente", label: "Cadastre seu primeiro paciente", hint: "Nome e WhatsApp já bastam.", done: (c.clients ?? 0) > 0, href: "/painel/pacientes/novo" }]

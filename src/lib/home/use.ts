@@ -1,5 +1,6 @@
 import "server-only";
 import { isCourseWhere } from "@/lib/courses-server";
+import { hasCustomers } from "@/lib/client-card";
 import { db } from "@/lib/db";
 import type { HomeUse } from "@/lib/home-kit";
 import { acceptsQuotes } from "@/lib/quote";
@@ -8,9 +9,10 @@ import { SWEETS_TRADE } from "@/lib/trade-packs";
 import { normalize } from "@/lib/utils";
 import { storeKindOf } from "@/lib/verticals";
 
-const SWEETS = /\b(confeit\w*|bolos?|doces?|docinhos|salgad\w*|encomendas?)\b/;
+/** quem vive de encomenda diz no nome: doce, salgado, caneca personalizada, lembrancinha */
+const MADE_TO_ORDER = /\b(confeit\w*|bolos?|doces?|docinhos|salgad\w*|encomendas?|personalizad[oa]s?|lembranc\w*)\b/;
 
-type UseStore = Pick<KitStore, "trade" | "categoryOther"> & { id: string; name: string; serviceKind: string | null; offersServices: boolean; catalogOnRequest: boolean; sellsVehicles: boolean; category: { slug: string } };
+type UseStore = Parameters<typeof hasCustomers>[0] & Pick<KitStore, "trade" | "categoryOther"> & { id: string; name: string; serviceKind: string | null; offersServices: boolean; catalogOnRequest: boolean; sellsVehicles: boolean; category: { slug: string } };
 
 /** O que a loja usa de verdade, em contas baratas. Ficha, roupa e garagem já dizem tudo no kit: não consulta o banco */
 export async function homeUse(store: UseStore, kit: TradeKit, { timed, discreet }: { timed: boolean; discreet: boolean }): Promise<HomeUse> {
@@ -32,10 +34,11 @@ export async function homeUse(store: UseStore, kit: TradeKit, { timed, discreet 
     timed,
     quotes: quote !== null || (takesQuotes && byPrice.some((p) => p.priceType === "QUOTE")),
     takesQuotes,
+    customers: hasCustomers(store),
     classes: course !== null,
     // padaria com um bolo por encomenda continua cozinha
     // a confeitaria do cadastro já começa pela encomenda, antes do primeiro item
-    preorder: (total === 0 && store.trade === SWEETS_TRADE) || (made > 0 && (made * 2 >= total || store.trade === SWEETS_TRADE || SWEETS.test(normalize(store.name)))),
+    preorder: (total === 0 && store.trade === SWEETS_TRADE) || (made > 0 && (made * 2 >= total || store.trade === SWEETS_TRADE || MADE_TO_ORDER.test(normalize(`${store.name} ${store.categoryOther ?? ""}`)))),
     empty: total === 0,
   };
 }

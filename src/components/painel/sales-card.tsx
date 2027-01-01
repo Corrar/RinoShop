@@ -58,6 +58,8 @@ export function SalesCard({
     setRange("dia");
   }
   const shown = range === "semana" ? week : day;
+  // dia sem venda encolhe, mas só por hoje: tocar em outro dia do gráfico não mexe no tamanho do cartão
+  const quiet = today.value === 0;
 
   return (
     <section aria-labelledby="vendas" className="glass @container rounded-[32px] p-5 sm:p-7">
@@ -84,21 +86,22 @@ export function SalesCard({
         )}
       </div>
 
-      <div aria-live="polite" className="relative">
+      {/* sete dias sem venda: uma linha, sem gráfico nem número gigante */}
+      <div aria-live="polite" className={cn("relative", !chart && "mt-1 flex items-baseline justify-between gap-3")}>
         {/* a chave recria a linha: o leitor de tela fala o valor inteiro, mesmo quando é igual ao anterior */}
         <p key={`${range}${day.key}`} className="sr-only">
           {prefix} {shown.figure}
         </p>
-        <p aria-hidden className="mt-1.5 flex items-baseline gap-1.5 whitespace-nowrap font-bold leading-none tracking-[-0.05em] text-ink tabular-nums">
-          {prefix && <span className="text-[min(26px,7.4cqi)] font-semibold tracking-[-0.02em] text-fg-2">{prefix}</span>}
-          <RollingNumber text={shown.figure} className="text-[min(64px,17cqi)]" />
+        <p aria-hidden className={cn(!chart && "order-last shrink-0", "mt-1.5 flex items-baseline gap-1.5 whitespace-nowrap font-bold leading-none tracking-[-0.05em] text-ink tabular-nums")}>
+          {prefix && <span className={cn(!chart ? "text-[15px]" : quiet ? "text-[18px]" : "text-[min(26px,7.4cqi)]", "font-semibold tracking-[-0.02em] text-fg-2")}>{prefix}</span>}
+          <RollingNumber text={shown.figure} className={!chart ? "text-[28px]" : quiet ? "text-[min(44px,12cqi)]" : "text-[min(64px,17cqi)]"} />
         </p>
         <p className="mt-1 text-[14px] leading-snug text-fg-2">{shown.note}</p>
       </div>
 
-      {chart && <DayBars label={`${title} por dia`} prefix={prefix} days={days} index={index} week={range === "semana"} onChoose={choose} />}
+      {chart && <DayBars label={`${title} por dia`} prefix={prefix} days={days} index={index} week={range === "semana"} low={quiet} onChoose={choose} />}
 
-      <ul className={cn("flex gap-2", chart ? "mt-4" : "mt-6")}>
+      <ul className="mt-4 flex gap-2">
         {cells.map((c) => (
           // nunca mais estreita que a palavra: "Confirmados" cabe inteira e as vizinhas cedem
           <li key={c.label} className="min-w-min flex-1">
@@ -121,11 +124,11 @@ export function SalesCard({
 }
 
 /** As sete barras. Peça à parte: a pílula se prende à trilha quando o gráfico aparece */
-function DayBars({ label, prefix, days, index, week, onChoose }: { label: string; prefix?: string; days: SalesDay[]; index: number; week: boolean; onChoose: (key: string) => void }) {
+function DayBars({ label, prefix, days, index, week, low, onChoose }: { label: string; prefix?: string; days: SalesDay[]; index: number; week: boolean; low: boolean; onChoose: (key: string) => void }) {
   const max = Math.max(1, ...days.map((d) => d.value));
   const { track, pill, lens, handlers } = useGlassPill<HTMLDivElement>(week ? null : days[index].key, { live: true, onPick: onChoose });
   return (
-    <div ref={track} role="radiogroup" aria-label={label} className="glass-track -mx-1.5 mt-5 flex h-[124px] items-stretch" {...handlers}>
+    <div ref={track} role="radiogroup" aria-label={label} className={cn("glass-track -mx-1.5 flex items-stretch", low ? "mt-3.5 h-[92px]" : "mt-5 h-[124px]")} {...handlers}>
       <GlassPill pill={pill} lens={lens} className="glass-pill-day" />
       {days.map((d, i) => {
         const on = !week && i === index;

@@ -45,7 +45,9 @@ export function TradeSelect({ value, onChange, slug }: { value: TradeChoice; onC
   const options = byName.filter((k) => k === value || tradeFits(k, [slug]));
   return (
     <Field label="Profissão" htmlFor="trade">
-      <Select id="trade" name="trade" value={value ?? NO_TRADE} onChange={(e) => onChange(e.target.value as NonNullable<TradeChoice>)}>
+      <Select id="trade" name="trade" value={value ?? ""} onChange={(e) => onChange(e.target.value as NonNullable<TradeChoice>)}>
+        {/* ninguém escolheu ainda: salvar assim não grava profissão */}
+        {value === null && <option value="">Escolha</option>}
         {options.map((k) => (
           <option key={k} value={k}>
             {tradeLabel(k)}

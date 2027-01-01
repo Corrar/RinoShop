@@ -64,7 +64,7 @@ import { CalendarLink } from "./calendar-link";
 import { GoogleCalendarConnect } from "./google-calendar-connect";
 import { SERVICE_KINDS, guessServiceKind, type ServiceKind } from "@/lib/service-kinds";
 import type { Agenda } from "@/lib/service-agenda";
-import { cleanPack, cleanTradeKey, PACKS, tradeLabel } from "@/lib/trade-packs";
+import { cleanPack, cleanTradeKey, packOf, PACKS, tradeLabel } from "@/lib/trade-packs";
 import { picksFromList, TradePicker, TradeSelect } from "./trade-picker";
 import { SERVICE_CATEGORY_SLUGS, storeKindOf } from "@/lib/verticals";
 import { keepsGps, nearestServedCity, streetLine } from "@/lib/store-location";
@@ -245,6 +245,8 @@ export function StoreForm({
   const pro = cleanTradeKey(trade);
   // barbearia e lava-jato não veem a pergunta; quem já tem profissão sempre pode trocar
   const asksTrade = Boolean(trade || store.trade) || kind === "health" || category?.slug === "saude" || category?.slug === "servicos";
+  // o nome já diz a profissão (o da loja salva, não o que está sendo digitado): quem respondeu Não no Início escolhe na lista inteira
+  const listsTrades = picksFromList(store.trade) || packOf({ ...store, trade: null, categorySlug: categories.find((c) => c.id === store.categoryId)?.slug }) !== null;
   function pickTrade(t: NonNullable<TradeChoice>) {
     setTrade(t);
     const pack = cleanPack(t);
@@ -970,7 +972,7 @@ export function StoreForm({
               />
             )}
             <CalendarLink initialUrl={store.calendarUrl} action={calendarAction} alternative={store.googleCalendar !== undefined} />
-            {picksFromList(store.trade) ? (
+            {listsTrades ? (
               <TradeSelect value={trade} onChange={pickTrade} slug={category?.slug} />
             ) : (
               asksTrade && <TradePicker label="Profissão" value={trade} onChange={pickTrade} />

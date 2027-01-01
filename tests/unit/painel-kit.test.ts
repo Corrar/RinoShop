@@ -9,6 +9,7 @@ import { painelCreateActions } from "@/lib/painel-app-mode";
 import { hiddenAreas, isShown, panelKit, type PanelStore } from "@/lib/painel-kit";
 import { activationMessage, checklistItems, itemsMessage } from "@/lib/store-readiness";
 import { KITS } from "@/lib/trade-kits";
+import { packOf } from "@/lib/trade-packs";
 import { itemsTitle } from "@/lib/verticals";
 import { nextStep, weeklyDigestPush } from "@/lib/weekly-digest";
 
@@ -99,6 +100,23 @@ describe("primeiros passos", () => {
   it("as outras lojas seguem com os de sempre", () => {
     for (const kit of [KITS.standard, KITS.food, KITS.booking]) expect(keys(kit)).toEqual(["logo", "capa", "horarios", "produtos", "fotos", "descricao", "cupom", "divulgar"]);
     expect(checklistItems(row, none)).toEqual(checklistItems(row, none, KITS.standard));
+  });
+  it("quem atende: três serviços e um trabalho, na palavra da profissão; conselho que proíbe não pede foto nem cupom", () => {
+    const pack = (name: string, slug: string) => packOf({ name, categorySlug: slug });
+    const list = (slug: string, name: string, c = none) => checklistItems({ ...row, category: { slug } }, c, KITS.booking, pack(name, slug)).items;
+    const barber = list("beleza", "Barbearia do Téo");
+    expect(barber.map((i) => i.key)).toEqual(["logo", "capa", "horarios", "produtos", "fotos", "descricao", "cupom", "divulgar"]);
+    expect(barber.find((i) => i.key === "produtos")?.label).toBe("Cadastre 3 serviços");
+    expect(barber.find((i) => i.key === "fotos")).toMatchObject({ label: "Mostre um corte que você fez", href: "/painel/trabalhos/novo", done: false });
+    expect(list("beleza", "Barbearia do Téo", { ...none, products: 3, works: 1 } as typeof none).filter((i) => i.done).map((i) => i.key)).toEqual(["produtos", "fotos"]);
+    expect(list("saude", "Psicóloga Clara Reis").map((i) => i.key)).toEqual(["logo", "capa", "horarios", "produtos", "descricao", "divulgar"]);
+    expect(list("saude", "Clínica Vida").map((i) => i.key)).not.toContain("fotos");
+    // pet shop sem profissão no nome vende produto também: passos de loja
+    expect(list("pet", "Pet Feliz").find((i) => i.key === "produtos")?.label).toBe("Cadastre 5 produtos ou serviços");
+  });
+  it("cozinha: itens do cardápio", () => {
+    const kit = panelKit(store("pizzarias"), true);
+    expect(checklistItems({ ...row, category: { slug: "pizzarias" } }, none, kit).items.find((i) => i.key === "produtos")?.label).toBe("Cadastre 5 itens do cardápio");
   });
   it("convite do admin e resumo da semana falam dos mesmos passos", () => {
     const { items } = checklistItems(row, none, KITS.nutri);

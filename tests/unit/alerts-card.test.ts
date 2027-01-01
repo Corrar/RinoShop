@@ -10,10 +10,11 @@ const { AlertsCard, deviceState } = await import("@/components/painel/alerts-car
 const { NotifyHelp, notifySteps } = await import("@/components/painel/notify-help");
 
 describe("cartão de avisos", () => {
-  it("sem aparelho: título, motivo e botão grande", () => {
+  it("sem aparelho: uma linha e um botão, sem o passo a passo aberto", () => {
     const html = renderToStaticMarkup(createElement(AlertsCard, { off: true, pushKey: "k" }));
-    expect(html).toContain("Ligue os avisos de pedido");
-    expect(html).toMatch(/<button[^>]*h-\[52px\][^>]*>.*Ligar avisos/);
+    expect(html).toContain("Avisos desligados");
+    expect(html).toMatch(/<button[^>]*h-11[^>]*>Ligar avisos/);
+    expect(html).not.toContain("<ol");
   });
   it("com aparelho inscrito: não aparece", () => {
     expect(renderToStaticMarkup(createElement(AlertsCard, { off: false, pushKey: "k" }))).toBe("");

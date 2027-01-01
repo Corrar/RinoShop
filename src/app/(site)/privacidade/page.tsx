@@ -299,6 +299,28 @@ export default async function PrivacyPage() {
         <li>Com autoridades, quando a lei ou uma ordem judicial exigir.</li>
       </ul>
 
+      <h2 id="clientes" className="scroll-mt-24">Lista de clientes da loja</h2>
+      <p>
+        Quem presta serviço ou faz encomendas vê no painel uma lista de quem pediu pelo {s.platformName} no último ano: nome, WhatsApp, última vez e quantas vezes veio. A
+        lista sai dos próprios pedidos.
+      </p>
+      <ul>
+        <li>
+          A loja pode anotar o que ajuda no atendimento, como o corte, a cor, uma alergia, a placa do carro ou o endereço do serviço, e também cadastrar à mão quem
+          ela já atende. Quem decide o que anotar é a loja, que só pode guardar o que você autorizou.
+        </li>
+        <li>As anotações ficam cifradas no banco. Sem cifra ficam o nome, o WhatsApp, o dia de voltar e o dia em que a loja chamou.</li>
+        <li>Em saúde e advocacia não há anotações, e a lista não mostra qual foi o serviço.</li>
+        <li>
+          Só a conta da dona da loja abre essa lista. O {s.platformName} não usa as anotações para mais nada: elas não vão para inteligência artificial, propaganda,
+          avisos nem e-mail.
+        </li>
+        <li>
+          As anotações ficam até a loja apagar ou sair do {s.platformName}. Se você excluir a sua conta, as que têm o WhatsApp dos seus pedidos são apagadas junto. Para
+          ver, corrigir ou apagar antes, fale com a loja ou com a gente.
+        </li>
+      </ul>
+
       <h2 id="pacientes" className="scroll-mt-24">Fichas de pacientes</h2>
       <p>
         Nutricionistas podem guardar no {s.platformName} a ficha de quem atendem: nome, WhatsApp, medidas, saúde, plano alimentar, consultas e relatórios.
@@ -420,7 +442,7 @@ export default async function PrivacyPage() {
         mudança; os aceitos, depois de 1 ano. Matrículas recusadas ou canceladas e aulas experimentais são apagadas depois de 1
         ano; os dias e horários em que você pode fazer as aulas saem antes, assim que o pedido termina. O pedido de matrícula
         ainda sem resposta, ou na lista de espera, fica até a escola responder ou você cancelar, pela sua conta ou pelo link
-        do pedido. A matrícula de quem estuda ou já estudou fica com a escola até ela apagar ou você excluir a conta. Os prazos menores (IP, erros, localização, entrega), os das fichas de pacientes e os da rede de motoboys estão descritos acima.
+        do pedido. A matrícula de quem estuda ou já estudou fica com a escola até ela apagar ou você excluir a conta. Os prazos menores (IP, erros, localização, entrega), os das fichas de pacientes, os das anotações de clientes e os da rede de motoboys estão descritos acima.
         Depois que a conta é excluída, em alguns casos fica por 12 meses um{" "}
         <a href="#codigo" className="font-medium text-coral hover:underline">
           código que não mostra os seus dados

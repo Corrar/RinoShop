@@ -18,6 +18,7 @@ import { siteUrl } from "@/lib/site";
 import { publicStoreHref } from "@/lib/store-live";
 import { sectionHref } from "@/lib/store-sections";
 import { storeKindOf } from "@/lib/verticals";
+import { workToShow } from "./show-work";
 import { NO_LEAD, type HomeCtx, type Lead } from "./types";
 
 export type DayPerson = {
@@ -55,6 +56,8 @@ export type DayAgendaData = {
   hours: Step | null;
   /** para chamar de volta; fora do ar, nada convida a falar com cliente */
   call: { count: number; href: string } | null;
+  /** sem ficha: atendidos de hoje que a loja ainda não concluiu. Concluir é o que conta a vinda e chama de volta depois */
+  finish: { count: number; href: string } | null;
   /** inícios que o cliente ainda consegue marcar hoje; `url` null = a loja não recebe pedido agora */
   free: { times: string[]; url: string | null } | null;
 };
@@ -143,7 +146,7 @@ export async function loadDayAgenda(ctx: HomeCtx): Promise<Lead<DayAgendaData>> 
   const open = day.items.filter((i) => !DONE.includes(i.status));
   const going = open.filter((i) => began(i, today, at) && endOf(i) > at);
   const ids = ctx.kit.people ? open.flatMap((i) => i.clientId ?? []) : [];
-  const seen = new Set(ids.length ? (await quiet("ver quem já foi avaliado", () => db.storeClient.findMany({ where: { storeId: store.id, id: { in: ids }, lastSeenOn: { gte: today } }, select: { id: true } }))).map((c) => c.id) : []);
+  const seen = new Set(ids.length ? (await quiet("ver quem já foi avaliado", () => db.storeClient.findMany({ where: { storeId: store.id, light: false, id: { in: ids }, lastSeenOn: { gte: today } }, select: { id: true } }))).map((c) => c.id) : []);
   const owes = (i: AgendaItem) => i.kind === "visit" || Boolean(ctx.kit.people && i.clientId);
   const late = open.filter((i) => owes(i) && !seen.has(i.clientId ?? "") && began(i, today, at) && endOf(i) <= at && at < endOf(i) + LATE_MINUTES).slice(-1);
   const current = (going.length ? going : late).slice(0, NOW_ROWS);
@@ -155,6 +158,8 @@ export async function loadDayAgenda(ctx: HomeCtx): Promise<Lead<DayAgendaData>> 
   const url = live && service && acceptingNow(store, now) ? siteUrl() + live : null;
   const down = store.status !== "ACTIVE" && store.status !== "PENDING";
   const back = people ? people.back : returns.length;
+
+  const undone = ctx.kit.people ? [] : open.filter((i) => i.orderId && i.status !== "NEW" && endOf(i) <= at);
 
   const findEmpty = async (): Promise<DayAgendaData["empty"]> => {
     const closed = !noHours && isOff(day);
@@ -171,7 +176,10 @@ export async function loadDayAgenda(ctx: HomeCtx): Promise<Lead<DayAgendaData>> 
       if (!services.minutes.length) return { label: services.total ? "Pôr o tempo dos serviços" : "Cadastrar um serviço", href: "/painel/produtos" };
       if (care) return { label: "Marcar consulta", href: "/painel/agenda?novo=1" };
       // fechado já diz quando abre; com horário livre, o convite é a linha dele
-      return closed || times?.length || !live ? null : { label: "Divulgar a loja", href: "/painel/divulgar" };
+      // concluir quem já foi atendido vem antes de conselho
+      if (closed || times?.length || !live || undone.length) return null;
+      const work = await workToShow(ctx);
+      return work ? { label: `Mostre ${work}`, href: "/painel/trabalhos/novo" } : { label: "Divulgar a loja", href: "/painel/divulgar" };
     };
     return {
       title: closed ? "Fechado hoje" : day.items.length ? "Por hoje é só" : "Ninguém marcado hoje",
@@ -197,12 +205,13 @@ export async function loadDayAgenda(ctx: HomeCtx): Promise<Lead<DayAgendaData>> 
       empty,
       hours: booking.mode === "TIME" && noHours && !down ? HOURS : null,
       call,
+      finish: undone.length ? { count: undone.length, href: undone.length === 1 ? orderPanelUrl(undone[0].orderId!) : ACCEPTED } : null,
       free: times?.length ? { times, url } : null,
     },
     cells,
     covers: ["next"],
-    pending: back > 0 || (!going.length && late.length > 0),
-    advice: Boolean(empty && !empty.next && !call && !people?.total),
+    pending: back > 0 || undone.length > 0 || (!going.length && late.length > 0),
+    advice: Boolean(empty && !empty.next && !call && !undone.length && !people?.total),
     answers: [...next, ...(empty?.next ? [empty.next] : [])].flatMap((p) => (p.waiting && p.orderId ? [p.orderId] : [])),
   };
 }

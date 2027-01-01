@@ -10,6 +10,7 @@ import { MAX_MONEY_CENTS, money, parseMoney } from "@/lib/format";
 import { UNIT } from "@/lib/measure";
 import { normalize } from "@/lib/utils";
 import type { StoreKind } from "@/lib/verticals";
+import type { LinkPhotoRow } from "../link/pending";
 
 /**
  * A lista em conferência no cadastro por foto ou PDF: itens, grupos e o que a pessoa já respondeu ou corrigiu. Regras
@@ -31,9 +32,11 @@ export type Work = PhotoList & {
   loose: Record<string, boolean>;
   /** grupo -> itens que a loja já tem, fora da lista, e que também recebem */
   shop: Record<string, string[]>;
+  /** linha -> endereço da foto dela na página do link, para trazer depois de gravar */
+  pics: Record<string, string>;
 };
 
-export const emptyWork = (): Work => ({ items: [], groups: [], questions: [], done: [], look: [], fine: [], kept: [], gone: [], loose: {}, shop: {} });
+export const emptyWork = (): Work => ({ items: [], groups: [], questions: [], done: [], look: [], fine: [], kept: [], gone: [], loose: {}, shop: {}, pics: {} });
 export const hasWork = (w: PhotoList) => w.items.length + w.groups.length > 0;
 
 /* ------------------------------ rascunho do aparelho ------------------------------ */
@@ -214,6 +217,16 @@ export function takeReading(w: Work, r: MenuReading, kind: StoreKind): Work {
     look: r.look.filter((l) => !live.has(l.key) && !w.kept.includes(l.key)),
   };
 }
+
+/** Liga a linha à foto que a página mostra perto dela. `had` = como a lista estava: quem já tinha número fica com a dele, porque a conta recomeça em cada página */
+export function withPics(w: Work, had: readonly PhotoRow[], photos: readonly { n: number; url: string }[]): Work {
+  const url = new Map(photos.map((p) => [p.n, p.url]));
+  const old = new Set(had.flatMap((r) => (r.photo != null ? [r.key] : [])));
+  const fresh = w.items.flatMap((r) => (r.photo != null && !old.has(r.key) && url.has(r.photo) ? [[r.key, url.get(r.photo)!] as const] : []));
+  return { ...w, pics: { ...w.pics, ...Object.fromEntries(fresh) } };
+}
+/** As fotos para trazer, com o nome e a seção com que cada item foi gravado */
+export const photosOf = (w: Work): LinkPhotoRow[] => w.items.flatMap((r) => (w.pics[r.key] ? [{ name: r.name, section: r.section, url: w.pics[r.key] }] : []));
 
 export type GroupAnswers = Parameters<typeof photoAddons>[1];
 export function toAddons(w: Work, answers: GroupAnswers, extra: Pick<PhotoAddons, "remove" | "sure">): PhotoAddons {

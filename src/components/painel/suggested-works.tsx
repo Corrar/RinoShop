@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { Check, ChevronRight, FileText, Images, MessageCircle } from "lucide-react";
 import { Emoji } from "@/components/brand/emoji";
@@ -43,7 +44,7 @@ const START: Partial<Record<ServiceKind, Start>> = {
 };
 
 /** Começo de quem vende pelo trabalho pronto: fotos (em Trabalhos realizados), serviços e orçamento */
-export function SuggestedWorks({ works, kind, nextHref, page }: { works: number; /** ramo da loja */ kind: ServiceKind | null; /** onde dizer o que faz */ nextHref: string; page?: boolean }) {
+export function SuggestedWorks({ works, kind, nextHref, page, aside }: { works: number; /** ramo da loja */ kind: ServiceKind | null; /** onde dizer o que faz */ nextHref: string; page?: boolean; /** outro caminho, logo embaixo do título */ aside?: ReactNode }) {
   const shown = works >= WORKS_GOAL;
   const { sub, does, sample } = (kind && START[kind]) || PARTY;
   const steps = [
@@ -68,6 +69,7 @@ export function SuggestedWorks({ works, kind, nextHref, page }: { works: number;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <StartHead page={page} title="Seu trabalho vende por foto" sub={sub} />
+      {aside}
       <ol className="grid grid-cols-[minmax(0,1fr)] divide-y divide-line rounded-[24px] bg-card px-4 py-1 shadow-float">
         {steps.map((s, i) => (
           <li key={s.title}>
