@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, Clock, Loader2, Plus, Wrench, X } from "lucide-react";
@@ -40,12 +40,15 @@ export function SuggestedReady({
   first,
   serviceStore,
   page,
+  aside,
 }: {
   menus: ReadyMenu[];
   first: ReadyMenu["key"];
   /** a loja já conta como de serviços (categoria ou chave ligada) */
   serviceStore: boolean;
   page?: boolean;
+  /** outro caminho, logo embaixo do título */
+  aside?: ReactNode;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState(first);
@@ -129,6 +132,7 @@ export function SuggestedReady({
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <StartHead page={page} title={menu.title} sub={`Marque o que você ${menu.key === "services" ? "faz" : "vende"}${priced ? " e acerte o preço" : ""}. Depois dá para mudar tudo.`} />
+      {aside}
       {menus.length > 1 && (
         <GlassTabs
           kind="radio"

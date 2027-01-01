@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef } from "react";
-import { Camera, FileText, ImagePlus, Loader2, X } from "lucide-react";
+import Link from "next/link";
+import { Camera, FileText, ImagePlus, Link2, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody } from "@/components/ui/card";
 import { isPdfFile } from "@/lib/product-photo/client";
@@ -77,6 +78,11 @@ export function Pick({ files, preparing, onFiles, onRemove, onRead, kind, childr
             <button type="button" onClick={() => pdf.current?.click()} disabled={preparing} className={line}>
               <FileText /> Enviar PDF
             </button>
+          )}
+          {files.length === 0 && (
+            <Link href="/painel/produtos/link" className={line}>
+              <Link2 /> Trazer pelo link
+            </Link>
           )}
           {files.length > 0 && (
             <Button type="button" size="lg" onClick={onRead} disabled={preparing}>

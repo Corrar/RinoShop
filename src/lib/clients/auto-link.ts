@@ -76,7 +76,7 @@ async function link(orderId: string): Promise<string | null> {
       // pode ser a ficha que ela abriu só com o nome
       if (near.length) return null;
       const name = o.customerName.trim().replace(/\s+/g, " ").slice(0, 80);
-      if (!name || (await tx.storeClient.count({ where: { storeId } })) >= MAX_CLIENTS) return null;
+      if (!name || (await tx.storeClient.count({ where: { storeId, light: false } })) >= MAX_CLIENTS) return null;
       clientId = randomUUID();
       await tx.storeClient.create({ data: { id: clientId, storeId, name, phone: phoneDigits(o.customerPhone).slice(0, 13), data: sealJson("client", storeId, clientId, clientDataSchema.parse({ auto: orderId })) } });
     }
@@ -111,7 +111,7 @@ export const orderGoneLater = (o: { id: string; storeId: string; clientId: strin
   });
 
 async function drop(storeId: string, clientId: string) {
-  const c = await db.storeClient.findFirst({ where: { id: clientId, storeId }, select: { data: true, updatedAt: true } });
+  const c = await db.storeClient.findFirst({ where: { id: clientId, storeId, light: false }, select: { data: true, updatedAt: true } });
   const data = c && openJson("client", storeId, clientId, c.data, clientDataSchema);
   // salvar pela tela tira a marca
   if (!data || !untouched(data)) return;

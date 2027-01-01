@@ -31,7 +31,7 @@ export type HomeCtx = {
   /** hoje na cidade da loja, "AAAA-MM-DD" */
   today: string;
   tz: StoreZone;
-  /** a agenda de hoje, já pedida pela página (use esta, não busque de novo); null = loja sem hora marcada nem fichas */
+  /** a agenda de hoje com hora, já pedida pela página (use esta, não busque de novo); null = loja sem hora marcada nem fichas */
   day: Promise<AgendaDay> | null;
 };
 

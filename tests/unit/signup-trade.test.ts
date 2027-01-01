@@ -197,6 +197,14 @@ describe("Profissão em Minha loja", () => {
     expect(barber).toContain('<option value="other">Outra</option>');
     expect(barber.match(/name="trade"/g)).toHaveLength(1);
     expect(barber).not.toMatch(/<option value="nutri"/);
+    // reconhecida só pelo nome: a lista inteira, sem nada escolhido por ela
+    for (const [slug, name] of [["beleza", "Barbearia do Téo"], ["servicos", "Eletricista Beto"]]) {
+      const known = html(slug, { name });
+      expect(known, name).toMatch(/<select[^>]*name="trade"/);
+      expect(known, name).toContain('<option value="" selected="">Escolha</option>');
+      expect(known.match(/name="trade"/g), name).toHaveLength(1);
+    }
+    expect(html("mercados", { name: "Mercado do Barbeiro" })).not.toContain('name="trade"');
     // trocou de categoria depois: ainda dá para mudar a profissão
     expect(html("beleza", { serviceKind: "beauty", trade: "nutri" })).toContain('name="trade"');
   });

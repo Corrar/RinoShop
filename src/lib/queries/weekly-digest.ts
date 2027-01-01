@@ -10,6 +10,7 @@ import { sendPushToUser } from "@/lib/push";
 import { readinessCounts } from "@/lib/queries/readiness";
 import { siteUrl } from "@/lib/site";
 import { checklistItems } from "@/lib/store-readiness";
+import { packOf } from "@/lib/trade-packs";
 import { STORE_ZONES, zoneStoreWhere, type StoreZone } from "@/lib/store-zone";
 import { digestWeek, weeklyDigestEmail, weeklyDigestPush, type WeekStats } from "@/lib/weekly-digest";
 import { weeklyEmailUrl } from "@/lib/weekly-email";
@@ -116,8 +117,9 @@ async function sendZone(
     try {
       const stats: WeekStats = { views: v.get(s.id) ?? 0, contacts: c.get(s.id) ?? 0, orders: o.get(s.id) ?? 0 };
       const kit = panelKit(s, clientsReady());
-      const { items } = checklistItems(s, counts.get(s.id) ?? { products: 0, withPhoto: 0, coupons: 0, shared: false }, kit);
-      const digest = { storeName: s.name, stats, items, loyaltyEnabled: s.loyaltyEnabled, garage: s.sellsVehicles, noPromo: kit.quiet.length > 0 };
+      const pack = packOf({ ...s, categorySlug: s.category.slug });
+      const { items } = checklistItems(s, counts.get(s.id) ?? { products: 0, withPhoto: 0, coupons: 0, shared: false }, kit, pack);
+      const digest = { storeName: s.name, stats, items, loyaltyEnabled: s.loyaltyEnabled, garage: s.sellsVehicles, noPromo: kit.quiet.length > 0 || Boolean(pack?.careful.noPromo) };
       if (via === "email") {
         const { subject, content } = weeklyDigestEmail({ ...digest, base: siteUrl(), stopUrl: weeklyEmailUrl(s.id) });
         const mail = buttonEmail(content);

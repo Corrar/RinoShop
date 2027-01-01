@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore, useTransition } from "react";
-import { BellOff, BellRing, Check } from "lucide-react";
+import { BellOff, Check } from "lucide-react";
 import { savePushSubscription, sendTestPush } from "@/app/painel/pedidos/actions";
 import { toast } from "@/components/ui/toast";
 import { reportActionFailure, runAction } from "@/lib/safe-action";
@@ -32,14 +32,16 @@ function watchDevice(change: () => void) {
 }
 
 /**
- * Início do painel: convite grande para ligar os avisos de pedido, enquanto nenhum aparelho do dono
+ * Início do painel: uma linha e um botão para ligar os avisos de pedido, enquanto nenhum aparelho do dono
  * os recebe (`off`). Salvar a inscrição refaz a página com `off` falso: quem acabou de ligar continua
  * vendo o cartão, agora com a confirmação e o teste. Na próxima visita ele não aparece mais.
+ * Onde o botão sozinho não resolve (iPhone, bloqueado, navegador antigo), ele abre o passo a passo.
  */
 export function AlertsCard({ off, pushKey }: { off: boolean; pushKey: string }) {
   // no servidor (e na primeira passada do navegador) vale o caso comum: o botão
   const device = useSyncExternalStore(watchDevice, readDevice, () => "ask" as const);
   const [on, setOn] = useState(false);
+  const [help, setHelp] = useState(false);
   const [busy, start] = useTransition();
 
   if (!off && !on && !busy) return null;
@@ -49,8 +51,8 @@ export function AlertsCard({ off, pushKey }: { off: boolean; pushKey: string }) 
     start(async () => {
       try {
         const permission = await Notification.requestPermission();
-        // bloqueou: o cartão troca para o passo a passo
-        if (permission === "denied") return;
+        // bloqueou agora: o passo a passo já abre
+        if (permission === "denied") return setHelp(true);
         if (permission !== "granted") {
           toast("Para receber os avisos, toque em Permitir quando o aparelho perguntar.", "info");
           return;
@@ -71,34 +73,30 @@ export function AlertsCard({ off, pushKey }: { off: boolean; pushKey: string }) 
 
   const test = () => start(async () => void (await runAction(() => sendTestPush())));
 
-  return (
-    <section className="glass glass-flat rounded-[28px] p-5 sm:p-6" aria-labelledby="ligar-avisos">
-      <div className="flex items-start gap-3.5" aria-live="polite">
-        <span className={cn("grid size-11 shrink-0 place-items-center rounded-full", on ? "bg-mint-soft text-mint" : "bg-coral-soft text-coral")}>
-          {on ? <Check className="size-[22px]" strokeWidth={2.6} aria-hidden /> : <BellOff className="size-[21px]" aria-hidden />}
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 id="ligar-avisos" className="text-[20px] font-bold leading-tight tracking-[-0.025em] text-ink">
-            {on ? "Avisos ligados neste aparelho" : "Ligue os avisos de pedido"}
-          </h2>
-          <p className="mt-1 text-[14.5px] leading-snug text-fg-2">
-            {on ? "Pedido novo avisa aqui mesmo com a tela apagada. Faça um teste para ver como chega." : "Você fica sabendo de cada pedido na hora, mesmo com a tela apagada."}
-          </p>
-        </div>
-      </div>
+  const stuck = !on && device !== "ask";
 
-      {on || device === "ask" ? (
+  return (
+    <section className="glass glass-flat rounded-[28px] py-3 pl-4 pr-3" aria-labelledby="ligar-avisos">
+      <div className="flex items-center gap-3">
+        <span className={cn("grid size-10 shrink-0 place-items-center rounded-full", on ? "bg-mint-soft text-mint" : "bg-coral-soft text-coral")}>
+          {on ? <Check className="size-5" strokeWidth={2.6} aria-hidden /> : <BellOff className="size-[19px]" aria-hidden />}
+        </span>
+        <h2 id="ligar-avisos" aria-live="polite" className="min-w-0 flex-1 text-[15px] font-semibold leading-tight tracking-[-0.01em] text-ink">
+          {on ? "Avisos ligados" : "Avisos desligados"}
+        </h2>
         <button
           type="button"
-          onClick={on ? test : enable}
+          onClick={on ? test : stuck ? () => setHelp(!help) : enable}
           disabled={busy}
-          className="mt-4 inline-flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-[16px] font-semibold text-on-ink transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-60"
+          {...(stuck && { "aria-expanded": help, "aria-controls": "como-ligar" })}
+          className="h-11 shrink-0 rounded-full bg-ink px-4 text-[14px] font-semibold text-on-ink transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-60"
         >
-          <BellRing className="size-5" aria-hidden />
-          {on ? (busy ? "Enviando…" : "Testar aviso") : busy ? "Ligando…" : "Ligar avisos"}
+          {on ? (busy ? "Enviando…" : "Testar") : stuck ? (help ? "Fechar" : "Como ligar") : busy ? "Ligando…" : "Ligar avisos"}
         </button>
-      ) : (
-        <div className="mt-4 rounded-[20px] bg-sunken p-4 text-[14px]">
+      </div>
+
+      {stuck && help && (
+        <div id="como-ligar" className="mr-1 mt-3 rounded-[20px] bg-sunken p-4 text-[14px]">
           {device === "unsupported" ? (
             <>
               <p className="font-semibold text-ink">Este navegador não recebe avisos</p>

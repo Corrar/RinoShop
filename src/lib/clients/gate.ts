@@ -32,7 +32,7 @@ const copySelect = { id: true, state: true, proName: true, councilId: true, dele
 /** Fichas de loja que saiu do app e ainda não foram apagadas (purgeClosedClients). `until`: o último dia inteiro para baixar */
 export async function keptClients(ownerId: string, now = new Date()) {
   if (!clientsReady()) return null;
-  const store = await db.store.findFirst({ where: { ownerId, deletedAt: { gt: new Date(now.getTime() - CLIENTS_KEEP_DAYS * DAY_MS) }, clients: { some: {} } }, orderBy: { deletedAt: "desc" }, select: copySelect });
+  const store = await db.store.findFirst({ where: { ownerId, deletedAt: { gt: new Date(now.getTime() - CLIENTS_KEEP_DAYS * DAY_MS) }, clients: { some: { light: false } } }, orderBy: { deletedAt: "desc" }, select: copySelect });
   return store && { store, until: slotDay(new Date(store.deletedAt!.getTime() + (CLIENTS_KEEP_DAYS - 1) * DAY_MS), 0, storeZone(store.state)) };
 }
 
@@ -41,6 +41,6 @@ export async function requireClientsCopy() {
   const user = await requireUser(["MERCHANT", "ADMIN"], "/painel");
   // a mesma loja de requireMerchant
   const live = await db.store.findFirst({ where: { ownerId: user.id, deletedAt: null }, orderBy: { createdAt: "asc" }, select: copySelect });
-  if (live && clientsReady() && (await db.storeClient.count({ where: { storeId: live.id } }))) return live;
+  if (live && clientsReady() && (await db.storeClient.count({ where: { storeId: live.id, light: false } }))) return live;
   return (await keptClients(user.id))?.store ?? (await requireClients()).store;
 }

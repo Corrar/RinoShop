@@ -24,7 +24,7 @@ export async function handleCheckRequest(user: { id: string; role: string } | nu
   const refused = await refuseEarly(user, req.length, MAX_CHECK_BODY, deps);
   if (refused || !user) return refused!;
   const body = (await req.read().catch(() => null)) as { images?: unknown; tickets?: unknown; draft?: unknown; kept?: unknown } | null;
-  const files = readSources(body?.images);
+  const files = readSources(body?.images, { text: true });
   if (!files.ok) return no(files.status, files.error);
   const draft = cleanDraft(body?.draft, noSection);
   if (!draft) return no(400, "Lista inválida. Leia as fotos de novo.");

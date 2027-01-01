@@ -3,7 +3,7 @@ import { isAndroidApp } from "@/lib/app-mode-server";
 import { daysText } from "@/lib/made-to-order";
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { ArrowDownUp, Camera, ChevronRight, ListPlus, ScanText, ClipboardList, FileSpreadsheet, Images, ListChecks, Plus, Search, X } from "lucide-react";
+import { ArrowDownUp, Camera, ChevronRight, ListPlus, Link2, ScanText, ClipboardList, FileSpreadsheet, Images, ListChecks, Plus, Search, X } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { itemsText, priceOptions } from "@/lib/addons";
 import { pricedOptions } from "@/lib/build";
@@ -20,6 +20,7 @@ import { ConvertAddons } from "@/components/painel/addons/convert";
 import { GuideInvite, GuideLink } from "@/components/painel/guide-invite";
 import { ItemCheckNotice } from "@/components/painel/item-check/notice";
 import { loadItemChecks } from "@/lib/item-check/server";
+import { LinkPhotos } from "@/components/painel/link/photos";
 import { PhotoWaiting } from "@/components/painel/photo/waiting";
 import { ItemArt } from "@/components/site/item-art";
 import { courseSummary } from "@/components/painel/courses/class-form";
@@ -157,11 +158,16 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
             )}
           </div>
         ) : empty && !store.catalogOnRequest ? (
-          // loja vazia: os caminhos ficam embaixo do começo; só a foto vem antes da lista pronta, que é comprida
+          // loja vazia: os caminhos ficam embaixo do começo; só a foto e o link vêm antes da lista pronta, que é comprida
           photoFirst && (
-            <Link href="/painel/produtos/foto" className={btn("dark")}>
-              <ScanText /> {photoLabel(storeKind)}
-            </Link>
+            <div className="grid gap-2.5 sm:flex sm:shrink-0">
+              <Link href="/painel/produtos/foto" className={btn("dark")}>
+                <ScanText /> {photoLabel(storeKind)}
+              </Link>
+              <Link href="/painel/produtos/link" className={btn("line")}>
+                <Link2 /> Trazer pelo link
+              </Link>
+            </div>
           )
         ) : (
           <div className="flex flex-wrap gap-2.5 sm:shrink-0">
@@ -178,6 +184,12 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
                 {storeKind === "food" ? "Ler cardápio" : "Ler tabela"}
               </Link>
             )}
+            {productPhotoEnabled() && (
+              <Link href="/painel/produtos/link" className={btn("line")}>
+                <Link2 />
+                Trazer pelo link
+              </Link>
+            )}
             <Link href="/painel/produtos/importar" className={btn("line")}>
               <FileSpreadsheet />
               Importar
@@ -191,6 +203,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
       </header>
 
       {productPhotoEnabled() && <PhotoWaiting storeSlug={store.slug} />}
+      {productPhotoEnabled() && <LinkPhotos storeSlug={store.slug} />}
       <SavedToast message={productSaved(sp.salvo, store.status, storeKind)} />
 
       {products.length > 0 && (
@@ -221,7 +234,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
       {store.catalogOnRequest && products.length > 0 && <OnRequestNote withOffers first={itemsFirst} />}
 
       {products.length === 0 ? (
-        store.catalogOnRequest ? <OnRequestNote withOffers={false} /> : <EmptyCatalog photoOn={productPhotoEnabled() && !photoFirst} kind={storeKind} start={byWorks || inline ? { works: !byWorks && storeKind !== "food" } : null} list={ready.first && (byWorks || !inline) ? (byWorks ? "Escolher numa lista pronta" : "Presto serviços: ver lista pronta") : null} />
+        store.catalogOnRequest ? <OnRequestNote withOffers={false} /> : <EmptyCatalog readOn={productPhotoEnabled() && !photoFirst} kind={storeKind} start={byWorks || inline ? { works: !byWorks && storeKind !== "food" } : null} list={ready.first && (byWorks || !inline) ? (byWorks ? "Escolher numa lista pronta" : "Presto serviços: ver lista pronta") : null} />
       ) : (
         <>
           {/* busca + filtros com contagem */}
@@ -520,7 +533,7 @@ function OnRequestNote({ withOffers, first = false }: { withOffers: boolean; /**
 }
 
 /** `start`: a tela já mostra um começo (lista pronta ou trabalhos), e aqui ficam os outros caminhos. `list`: botão que abre a lista pronta */
-function EmptyCatalog({ photoOn, kind, start, list }: { photoOn: boolean; kind: StoreKind; start: { works: boolean } | null; list: string | null }) {
+function EmptyCatalog({ readOn, kind, start, list }: { /** ler por foto ou pelo link, quando não está no alto */ readOn: boolean; kind: StoreKind; start: { works: boolean } | null; list: string | null }) {
   const links = (
     <>
       <Link href="/painel/produtos/novo" className={btn(start ? "line" : "dark")}>
@@ -531,9 +544,14 @@ function EmptyCatalog({ photoOn, kind, start, list }: { photoOn: boolean; kind: 
           <ListChecks /> {list}
         </Link>
       )}
-      {photoOn && (
+      {readOn && (
         <Link href="/painel/produtos/foto" className={btn("line")}>
           <ScanText /> {photoLabel(kind)}
+        </Link>
+      )}
+      {readOn && (
+        <Link href="/painel/produtos/link" className={btn("line")}>
+          <Link2 /> Trazer pelo link
         </Link>
       )}
       <Link href="/painel/produtos/importar" className={btn("line")}>

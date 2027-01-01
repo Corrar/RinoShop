@@ -15,6 +15,7 @@ import { productEmoji } from "@/lib/visuals";
 import { productSaved } from "@/app/painel/produtos/saved";
 import { openFrom, quietOf } from "./helper/view";
 import { oneNotice, pieceRow, tabFrom, uncounted } from "./list";
+import { LinkPhotos } from "@/components/painel/link/photos";
 import { PiecesList } from "./pieces-list";
 
 /** Painel › Peças: a lista da loja de roupa, da mais nova para a mais antiga */
@@ -45,6 +46,7 @@ export async function PiecesPage({ store, filtro, busca, salvo }: { store: Store
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5 sm:gap-6">
       <SavedToast message={productSaved(salvo, store.status, "fashion")} />
+      {photo && <LinkPhotos storeSlug={store.slug} />}
       <PiecesList
         pieces={rows}
         tab={start?.tab ?? tabFrom(filtro)}

@@ -107,7 +107,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
   ]);
   const leaving = tab === "seguranca" && courier ? await courierPending(courier.id, new Date()) : null;
   const shopLeaving = tab === "seguranca" && user.role === "MERCHANT" ? leavingLines(await storePending(user.id, new Date())) : [];
-  const clients = tab === "seguranca" && user.role === "MERCHANT" ? await db.storeClient.count({ where: { store: { ownerId: user.id, deletedAt: null } } }) : 0;
+  const clients = tab === "seguranca" && user.role === "MERCHANT" ? await db.storeClient.count({ where: { light: false, store: { ownerId: user.id, deletedAt: null } } }) : 0;
   const counts = { favorites, reviewCount, orderCount };
   const now = new Date();
   const current = TABS.find((t) => t.key === tab)!;

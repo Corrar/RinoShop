@@ -308,9 +308,14 @@ function joinReading(current: PhotoList, incoming: PhotoList, kept: readonly str
     if (r.priceType === "QUOTE") return { ...r, unsure: true };
     return r.price ? { ...r, alt: price, unsure: true } : { ...r, price, unsure: true };
   };
+  /** item que já estava na lista sem foto ganha a da página */
+  const shown = (r: PhotoRow): PhotoRow => {
+    const photo = r.photo ?? incoming.items.find((o) => o.photo && at.get(o.key) === r.key)?.photo;
+    return photo ? { ...r, photo } : r;
+  };
   const items = rows.map((r) => {
     // linha da lista: o que a pessoa tirou dela não volta, só entra grupo que ela ainda não viu
-    if (byKey.has(r.key)) return extra.get(r.key)?.length ? { ...priced(r), groups: [...new Set([...(r.groups ?? []), ...extra.get(r.key)!])] } : priced(r);
+    if (byKey.has(r.key)) return extra.get(r.key)?.length ? { ...priced(shown(r)), groups: [...new Set([...(r.groups ?? []), ...extra.get(r.key)!])] } : priced(shown(r));
     const { groups: _groups, ...rest } = r;
     void _groups;
     const own = keys(r);

@@ -6,7 +6,8 @@ import { makeVault, vaultReady } from "@/lib/vault";
 const vault = makeVault("vitraa-health");
 export const clientsReady = vaultReady;
 
-export type Place = "client" | "record" | "report" | "intake";
+/** light: a ficha curta de Clientes (light.ts). Uma não abre como a outra */
+export type Place = "light" | "client" | "record" | "report" | "intake";
 const field = (place: Place, storeId: string, id: string) => `${place}:${storeId}:${id}`;
 
 export const sealJson = (place: Place, storeId: string, id: string, value: unknown): string => vault.seal(JSON.stringify(value), field(place, storeId, id));

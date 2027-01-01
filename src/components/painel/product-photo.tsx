@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ImagePlus, Loader2, RotateCcw, Sparkles } from "lucide-react";
+import { AlertTriangle, ImagePlus, Link2, Loader2, RotateCcw, Sparkles } from "lucide-react";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Card, CardBody } from "@/components/ui/card";
 import { DraftNotice } from "@/components/ui/draft-notice";
@@ -12,6 +12,8 @@ import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import type { ImportState } from "@/app/painel/produtos/actions";
 import type { GroupQuestion } from "@/lib/addon-import-server";
 import { looseAddons, type LooseAddon } from "@/lib/addon-suspects";
+import { openLink, textFile } from "@/lib/link-read/client";
+import type { LinkPhoto } from "@/lib/link-read/types";
 import { failureMessage } from "@/lib/safe-action";
 import { isPdfFile, prepareFile, readMenu, repeatedKeys, type MenuSession } from "@/lib/product-photo/client";
 import { photoSummary, type ShopAddons } from "@/lib/product-photo/doubts";
@@ -23,6 +25,10 @@ import { importSection } from "@/lib/product-import";
 import { normalize } from "@/lib/utils";
 import { catalogWord, type StoreKind } from "@/lib/verticals";
 import { AskWindow } from "./addons/window";
+import { emptyLink } from "./link/link-box";
+import { keepPhotos } from "./link/pending";
+import { LinkPhotos } from "./link/photos";
+import { LinkStart, type LinkTrouble } from "./link/start";
 import { GroupCards, type Change, type Move, type OpenWindow } from "./photo/group-cards";
 import { Pick, type PickedFile } from "./photo/pick";
 import { Progress, type Stage } from "./photo/progress";
@@ -31,7 +37,7 @@ import { Section, type RowInfo } from "./photo/row-list";
 import { GroupAsk, LooseList } from "./photo/save-parts";
 import { forgetList, keepList, openList } from "./photo/saved";
 import { sureText } from "./photo/texts";
-import { answer as answerQuestion, answerFirst, askNow, askShop, emptyWork, groupLabel, groupState, groupsOf, hasWork, landedIn, pendingAsks, priceChange, renameSection, rowNotes, rowProblem, takeReading, toAddons, type GroupAnswers, type Work } from "./photo/work";
+import { answer as answerQuestion, answerFirst, askNow, askShop, emptyWork, groupLabel, groupState, groupsOf, hasWork, landedIn, pendingAsks, photosOf, priceChange, renameSection, rowNotes, rowProblem, takeReading, toAddons, withPics, type GroupAnswers, type Work } from "./photo/work";
 import { groupRows, type HeldRow } from "./photo-groups";
 
 type Step = "pick" | "reading" | "review" | "done";
@@ -41,16 +47,22 @@ type Halt = { answers: Answers } & ({ ask: GroupQuestion[]; /** quantas pergunta
 export type ExistingProduct = { id: string; name: string; section: string; price: number; promoPrice?: number | null; priceType: string; shown?: string; keeps?: boolean; /** cabe numa escolha de adicional (canBeChoice) */ choice?: boolean };
 
 const EMPTY = "Não encontrei produtos aí. Tente uma foto mais de perto, com os nomes e preços legíveis.";
+const TEXT_EMPTY = "Não achei itens nesse texto. Cole os nomes com os preços.";
 const FAIL = "Não consegui ler agora. Tente de novo ou use a planilha.";
 const LEAVE = "Ainda estou lendo. Se sair agora, a leitura para e você vai precisar enviar de novo. Sair desta tela?";
 const OFFLINE = "Sem internet. Confira sua conexão e tente de novo.";
+const LINK_EMPTY = "Abri a página, mas não achei os itens com preço.";
+const LINK_PHOTOS = "Essa página só tem fotos, sem itens para ler.";
 const offline = () => navigator.onLine === false;
 
 /** Rola até a parte da lista, depois que ela abrir */
 const show = (selector: string) =>
   requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector(selector)?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })));
 
-/** Cadastro por foto ou PDF: escolher, ler, responder as dúvidas, conferir e preencher a loja com um toque */
+/** De onde vem o que vai ser lido: os arquivos escolhidos, o texto colado ou o endereço de uma página */
+type Source = { files: string[]; /** texto colado, no começo pelo link */ text?: boolean } | { link: string };
+
+/** Cadastro por foto, PDF ou link: escolher, ler, responder as dúvidas, conferir e preencher a loja com um toque */
 export function ProductPhoto({
   action,
   existing,
@@ -58,6 +70,7 @@ export function ProductPhoto({
   maxProducts,
   storeSlug,
   kind,
+  link = false,
 }: {
   action: (rows: PhotoRow[], addons?: PhotoAddons) => Promise<ImportState>;
   /** produtos que a loja já tem */
@@ -67,12 +80,21 @@ export function ProductPhoto({
   maxProducts: number | null;
   storeSlug: string;
   kind: StoreKind;
+  /** começa pelo endereço da página, em vez da foto */
+  link?: boolean;
 }) {
   const router = useRouter();
   const [step, setStep] = useState<Step>("pick");
   const [stage, setStage] = useState<Stage>("reading");
   const [files, setFiles] = useState<PickedFile[]>([]);
   const [preparing, setPreparing] = useState(false);
+  const [address, setAddress] = useState(emptyLink);
+  const [pasted, setPasted] = useState("");
+  const [trouble, setTrouble] = useState<LinkTrouble | null>(null);
+  /** a leitura de agora começou abrindo uma página */
+  const [opening, setOpening] = useState(false);
+  /** o que acabou de entrar tem foto na página: elas vêm agora */
+  const [pictured, setPictured] = useState(false);
   const [work, setWork] = useState<Work>(emptyWork);
   const [state, setState] = useState<ImportState>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -192,39 +214,58 @@ export function ProductPhoto({
     setPreparing(false);
   };
 
-  const read = async () => {
-    if (offline()) return setState({ ok: false, message: OFFLINE });
+  const read = async (from: Source) => {
+    const stop = (text: string, photos = false) => {
+      setStep("pick");
+      if (!text) return;
+      if (link) setTrouble({ text, photos });
+      else setState({ ok: false, message: text });
+    };
+    if (offline()) return stop(OFFLINE);
     const ctrl = new AbortController();
     reading.current = ctrl;
     setState(null);
-    setStage("reading");
+    setTrouble(null);
+    setOpening("link" in from);
+    setStage("link" in from ? "opening" : "reading");
     setStep("reading");
+    let sent: string[];
+    let photos: LinkPhoto[] = [];
+    let short = false;
+    if ("link" in from) {
+      const page = await openLink(from.link, ctrl.signal);
+      if (reading.current !== ctrl) return;
+      if ("error" in page || !page.files.length) {
+        reading.current = null;
+        if ("error" in page) return stop(ctrl.signal.aborted ? "" : offline() ? OFFLINE : page.error);
+        return stop(page.photos.length ? LINK_PHOTOS : LINK_EMPTY, page.photos.length > 0);
+      }
+      sent = page.files;
+      photos = page.photos;
+      short = Boolean(page.cut);
+    } else sent = from.files;
     const r = await readMenu(
-      files.map((f) => f.url),
-      { signal: ctrl.signal, onStep: setStage, current: some ? { items: work.items, groups: work.groups } : undefined, session: some ? session.current : null, kept: work.kept, gone: work.gone, kind },
+      sent,
+      // outra página é conferida sozinha: as fotos de cada uma são numeradas do começo
+      { signal: ctrl.signal, onStep: setStage, current: some ? { items: work.items, groups: work.groups } : undefined, session: some && !photos.length ? session.current : null, kept: work.kept, gone: work.gone, kind },
     ).catch(() => ({ error: FAIL }));
     // a tela já fechou: o rascunho não pode mudar depois
     if (reading.current !== ctrl) return;
     reading.current = null;
-    if ("error" in r) {
-      setStep("pick");
-      if (r.error) setState({ ok: false, message: offline() ? OFFLINE : r.error });
-      return;
-    }
-    if (!hasWork(r)) {
-      setStep("pick");
-      return setState({ ok: false, message: EMPTY });
-    }
+    if ("error" in r) return stop(r.error && offline() ? OFFLINE : r.error);
+    if (!hasWork(r)) return stop("link" in from ? LINK_EMPTY : "text" in from ? TEXT_EMPTY : EMPTY, photos.length > 0);
     session.current = r.session;
-    setWork((w) => askShop(takeReading(w, r, kind), known));
+    setWork((w) => askShop(withPics(takeReading(w, r, kind), w.items, photos), known));
     setFiles([]);
+    setAddress(emptyLink);
+    setPasted("");
     setBack(null);
     const more = r.items.length + r.groups.length > work.items.length + work.groups.length;
     setNotice(
       [
         some && !more && "Não achei nada novo nesse envio.",
-        r.unread > 0 && `${r.unread === 1 ? "Uma parte não pôde ser lida" : `${r.unread} partes não puderam ser lidas`}. Envie de novo só ${r.unread === 1 ? "ela" : "elas"}.`,
-        r.cut && `A lista pode estar incompleta. ${files.length > 1 || isPdfFile(files[0].url) ? "Envie de novo a última página, sozinha." : "Envie outra foto, só com o final."}`,
+        r.unread > 0 && `${r.unread === 1 ? "Uma parte não pôde ser lida" : `${r.unread} partes não puderam ser lidas`}.${link ? "" : ` Envie de novo só ${r.unread === 1 ? "ela" : "elas"}.`}`,
+        (r.cut || short) && `A lista pode estar incompleta. ${link ? "Veja se falta algum item." : files.length > 1 || isPdfFile(files[0].url) ? "Envie de novo a última página, sozinha." : "Envie outra foto, só com o final."}`,
         !r.checked ? "Desta vez não deu para conferir tudo. Dê uma olhada nos preços." : r.guarded && "Fiquei em dúvida em vários itens. Dê uma olhada antes.",
       ]
         .filter(Boolean)
@@ -259,7 +300,12 @@ export function ProductPhoto({
       }
       sending.current = false;
       // mesmo que a pessoa já tenha saído da tela
-      if (r?.ok) forgetList(storeSlug);
+      if (r?.ok) {
+        forgetList(storeSlug);
+        const photos = photosOf(work);
+        if (photos.length) keepPhotos(storeSlug, photos);
+        setPictured(photos.length > 0);
+      }
       if (r?.code === "ASK" && r.ask?.length) return setHalt({ answers, ask: r.ask, of: r.ask.length });
       if (r?.code === "CONFIRM") return setHalt({ answers, text: r.message });
       setState(r);
@@ -289,24 +335,27 @@ export function ProductPhoto({
 
   if (step === "done")
     return (
-      <Card className="max-w-xl">
-        <CardBody className="grid justify-items-start gap-4">
-          <h2 className="text-[22px] font-bold tracking-[-0.02em] text-ink">{kind === "food" ? "Cardápio preenchido" : "Catálogo preenchido"}</h2>
-          <FormMessage state={state} />
-          <div className="flex flex-wrap gap-2.5">
-            <Link href="/painel/produtos" className={buttonClass("primary", "lg")}>
-              Ver produtos
-            </Link>
-            <Button type="button" variant="secondary" size="lg" onClick={() => (setState(null), setStep("pick"))}>
-              Enviar mais
-            </Button>
-          </div>
-          <p className="text-[13.5px] text-fg-2">A foto de cada produto você coloca depois, na edição do produto.</p>
-        </CardBody>
-      </Card>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        <Card className="max-w-xl">
+          <CardBody className="grid justify-items-start gap-4">
+            <h2 className="text-[22px] font-bold tracking-[-0.02em] text-ink">{kind === "food" ? "Cardápio preenchido" : "Catálogo preenchido"}</h2>
+            <FormMessage state={state} />
+            <div className="flex flex-wrap gap-2.5">
+              <Link href="/painel/produtos" className={buttonClass("primary", "lg")}>
+                Ver produtos
+              </Link>
+              <Button type="button" variant="secondary" size="lg" onClick={() => (setState(null), setStep("pick"))}>
+                {link ? "Trazer outro link" : "Enviar mais"}
+              </Button>
+            </div>
+            {!pictured && <p className="text-[13.5px] text-fg-2">A foto de cada produto você coloca depois, na edição do produto.</p>}
+          </CardBody>
+        </Card>
+        {pictured && <LinkPhotos storeSlug={storeSlug} auto />}
+      </div>
     );
 
-  if (step === "reading") return <Progress stage={stage} onCancel={() => reading.current?.abort()} />;
+  if (step === "reading") return <Progress stage={stage} link={opening} onCancel={() => reading.current?.abort()} />;
 
   if (step === "review") {
     const summary = photoSummary(work);
@@ -377,7 +426,7 @@ export function ProductPhoto({
           )}
           <div className="hidden gap-2.5 lg:grid">{bar}</div>
           <button type="button" onClick={() => (setState(null), setNotice(null), setStep("pick"))} disabled={pending} className="inline-flex min-h-11 items-center gap-1.5 justify-self-start text-[14px] font-semibold text-ink underline-offset-4 hover:underline">
-            <ImagePlus className="size-[18px]" /> Enviar mais uma página
+            {link ? <Link2 className="size-[18px]" /> : <ImagePlus className="size-[18px]" />} {link ? "Trazer outro link" : "Enviar mais uma página"}
           </button>
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:order-1">
@@ -477,10 +526,10 @@ export function ProductPhoto({
     );
   }
 
-  return (
-    <Pick files={files} preparing={preparing} onFiles={addFiles} onRemove={(i) => setFiles((p) => p.filter((_, k) => k !== i))} onRead={read} kind={kind}>
+  const top = (
+    <>
       {some && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] bg-sunken px-3.5 py-2 text-[13.5px] text-fg-2">
+        <div className={`flex flex-wrap items-center justify-between gap-2 rounded-[14px] px-3.5 py-2 text-[13.5px] text-fg-2 ${link ? "bg-card shadow-float" : "bg-sunken"}`}>
           <span>{photoSummary(work)} esperando você. O que enviar agora entra na mesma lista.</span>
           <button type="button" onClick={() => (setState(null), setStep("review"))} className="min-h-11 font-semibold text-ink underline underline-offset-2">
             Voltar para a lista
@@ -488,6 +537,17 @@ export function ProductPhoto({
         </div>
       )}
       {state && <FormMessage state={state} />}
+    </>
+  );
+  if (link)
+    return (
+      <LinkStart draft={address} onDraft={setAddress} trouble={trouble} text={pasted} onText={setPasted} onLink={(url) => read({ link: url })} onPaste={() => read({ files: [textFile(pasted)], text: true })} kind={kind}>
+        {top}
+      </LinkStart>
+    );
+  return (
+    <Pick files={files} preparing={preparing} onFiles={addFiles} onRemove={(i) => setFiles((p) => p.filter((_, k) => k !== i))} onRead={() => read({ files: files.map((f) => f.url) })} kind={kind}>
+      {top}
     </Pick>
   );
 }

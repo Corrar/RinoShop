@@ -40,7 +40,7 @@ async function makeStore(name: string, opts: { device?: boolean; status?: "ACTIV
     select: { id: true },
   });
   ids.users.push(owner.id);
-  const category = await db.category.findFirstOrThrow({ select: { id: true } });
+  const category = await db.category.findFirstOrThrow({ where: { slug: "mercados" }, select: { id: true } });
   const store = await db.store.create({
     data: {
       slug: `${TAG}-${ids.stores.length}`,

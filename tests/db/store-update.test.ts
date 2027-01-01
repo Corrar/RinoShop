@@ -357,6 +357,15 @@ describe("profissão em Minha loja", () => {
     expect(await send({ categoryId: id, trade: "eletricista", changed: "trade" })).toMatchObject({ ok: true });
     expect(await now()).toMatchObject({ trade: null, serviceKind: "beauty" });
   });
+  it("reconhecida só pelo nome: salvar sem escolher na lista não grava profissão", async () => {
+    const { id } = await db.category.findUniqueOrThrow({ where: { slug: "beleza" }, select: { id: true } });
+    await db.store.update({ where: { id: storeId }, data: { name: "Barbearia do Téo", categoryId: id, serviceKind: "beauty" } });
+    const same = { name: "Barbearia do Téo", categoryId: id, trade: "", serviceKind: "beauty" };
+    for (const changed of ["", "tagline", "name", null]) {
+      expect(await send({ ...same, tagline: "Oi", ...(changed !== null && { changed }) }), String(changed)).toMatchObject({ ok: true });
+      expect(await now(), String(changed)).toMatchObject({ trade: null, serviceKind: "beauty" });
+    }
+  });
   it("tela que não mudou, ou aberta antes do campo existir, deixa a profissão como está", async () => {
     await db.store.update({ where: { id: storeId }, data: { trade: "nutri" } });
     expect(await send({ trade: "", changed: "tagline", tagline: "Oi" })).toMatchObject({ ok: true });

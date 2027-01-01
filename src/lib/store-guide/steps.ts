@@ -10,7 +10,7 @@ export const STEP_INFO: Record<GuideStepId, StepInfo> = {
   agenda: { label: "Abrir a agenda", href: "/painel/agenda", icon: "CalendarClock", why: "O cliente escolhe um horário livre sem precisar perguntar." },
   course: { label: "Cadastrar curso ou aula", href: "/painel/produtos/novo", icon: "GraduationCap", why: "Escolha “Por mês (curso)” para cobrar mensalidade e receber matrícula." },
   vehicles: { label: "Mostrar veículos", href: "/painel/veiculos", icon: "Car", why: "Cada veículo tem página com fotos, ficha e contato para negociar." },
-  "read-menu": { label: "Ler minha lista", href: "/painel/produtos/foto", icon: "ScanText", why: "Mande a foto da sua lista e os itens entram de uma vez." },
+  "read-menu": { label: "Ler minha lista", href: "/painel/produtos/foto", icon: "ScanText", why: "Mande a foto ou o link da sua lista e os itens entram de uma vez." },
   "on-request": { label: "Vender sob consulta", href: sectionHref("tipo"), icon: "MessageCircleQuestion", why: "Com muitos produtos, o cliente pergunta o que quer e você responde." },
   delivery: { label: "Arrumar a entrega", href: sectionHref("entrega"), icon: "Bike", why: "Diga onde entrega e quanto cobra, para o cliente já saber." },
   hours: { label: "Arrumar os horários", href: sectionHref("horarios"), icon: "Clock", why: "Assim o cliente sabe em que dias e horas você atende." },

@@ -31,9 +31,9 @@ describe("scrubUrl", () => {
     expect(scrubUrl("https://vitraa.com.br/painel/agenda?novo=1&paciente=abc")).toBe("https://vitraa.com.br/painel/agenda?novo=1");
   });
 
-  it("área de pacientes, relatório e ficha não são medidos", () => {
-    for (const p of ["/painel/pacientes", "/painel/pacientes/abc/plano", "/relatorio/abc", "/ficha/abc"]) expect(isPrivatePath(p), p).toBe(true);
-    for (const p of ["/painel", "/painel/pacientes-novos", "/painel/pedidos/relatorio", "/loja/ficha"]) expect(isPrivatePath(p), p).toBe(false);
+  it("área de pacientes e de clientes, relatório e ficha não são medidos", () => {
+    for (const p of ["/painel/pacientes", "/painel/pacientes/abc/plano", "/painel/clientes", "/painel/clientes/abc", "/relatorio/abc", "/ficha/abc"]) expect(isPrivatePath(p), p).toBe(true);
+    for (const p of ["/painel", "/painel/pacientes-novos", "/painel/clientes-novos", "/painel/pedidos/relatorio", "/loja/ficha"]) expect(isPrivatePath(p), p).toBe(false);
   });
 
   it("URL estranha passa sem quebrar", () => {

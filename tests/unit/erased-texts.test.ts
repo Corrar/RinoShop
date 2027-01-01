@@ -116,8 +116,8 @@ describe("código de conta excluída nos textos", () => {
   });
 
   it("versão nova dos termos, e a rede de motoboys continua na dela", () => {
-    expect(legal.TERMS_VERSION).toBe("2026-12-31");
-    expect(legal.TERMS_UPDATED).toBe("31 de dezembro de 2026");
+    expect(legal.TERMS_VERSION).toBe("2027-01-01");
+    expect(legal.TERMS_UPDATED).toBe("1 de janeiro de 2027");
     expect(legal.COURIER_TERMS_VERSION).toBe("2026-12-27b");
     for (const h of [privacy, leave]) expect(h).toContain(`Atualizado em ${legal.TERMS_UPDATED}`);
   });

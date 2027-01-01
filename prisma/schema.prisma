@@ -922,7 +922,7 @@ model HiddenSearchTerm {
 model StoreEvent {
   id        String   @id @default(cuid())
   storeId   String
-  type      String // VIEW | WHATSAPP_CLICK | PHONE_CLICK | MAP_CLICK | INSTAGRAM_CLICK | COUPON_COPY | AD_IMPRESSION | AD_CLICK | FAVORITE | PRODUCT_ORDER | SHARE | KIT_SHARE (só servidor) | CART_ADD | CHECKOUT_TRY | CHECKOUT_BLOCK (funil)
+  type      String // VIEW | WHATSAPP_CLICK | PHONE_CLICK | MAP_CLICK | INSTAGRAM_CLICK | COUPON_COPY | AD_IMPRESSION | AD_CLICK | FAVORITE | PRODUCT_ORDER | SHARE | KIT_SHARE (só servidor) | CART_ADD | CHECKOUT_TRY | CHECKOUT_BLOCK (funil) | CUSTOMERS_TERMS (confirmação da área Clientes)
   source    String   @default("DIRECT") // HOME | SEARCH | CATEGORY | AD | COUPONS | DIRECT | FAVORITES | QR
   refId     String? // id de cupom/promoção/produto relacionado
   createdAt DateTime @default(now())
@@ -2265,7 +2265,7 @@ model ItemCheck {
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
 }
 
-/// Paciente da loja. Só o dono vê. Nome e telefone como no pedido; todo o resto vai cifrado em `data` (lib/clients/)
+/// Pessoa atendida pela loja. Só o dono vê. Nome e telefone como no pedido; todo o resto vai cifrado em `data` (lib/clients/)
 model StoreClient {
   /// criado no código: entra na conferência da cifra
   id         String    @id
@@ -2280,6 +2280,9 @@ model StoreClient {
   /// "AAAA-MM-DD": último dia em que foi chamado para voltar
   calledOn   String?
   archivedAt DateTime?
+  /// false = ficha de paciente; true = ficha curta da área Clientes (lib/clients/light.ts). Uma área nunca lê a outra.
+  /// Na curta, lastSeenOn é o dia em que o retorno foi marcado
+  light      Boolean   @default(false)
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 

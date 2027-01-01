@@ -38,6 +38,8 @@ export type PhotoRow = {
   leadDays?: number;
   /** a foto (ou outra foto) mostra também este preço: a loja escolhe */
   alt?: string;
+  /** número da foto da página (LinkPhoto.n); só em leitura de link */
+  photo?: number;
 };
 /** Leitura pronta para conferir */
 export type PhotoList = { items: PhotoRow[]; groups: PhotoGroup[] };
@@ -62,11 +64,13 @@ const aiItem = z.object({
   unit: z.enum(MEASURE_UNITS).optional().catch(undefined),
   minimum: z.string().optional().catch(undefined),
   leadDays: z.number().optional().catch(undefined),
+  photo: z.number().optional().catch(undefined),
 });
 
 const between = (v: number | undefined, max: number) => (v != null && Number.isInteger(v) && v >= 1 && v <= max ? v : undefined);
 export const cleanServes = (v: number | undefined) => between(v, SERVES_MAX);
 export const cleanLead = (v: number | undefined) => between(v, LEAD_DAYS_MAX);
+const cleanPhoto = (v: number | undefined) => between(v, 999);
 
 /** "500 g", "1 kg", "2" -> milésimos da medida; undefined = não dá para saber */
 export function readMinimum(unit: MeasureUnit, text: string): number | undefined {
@@ -104,7 +108,7 @@ export function cleanRow(it: unknown, noSection = DEFAULT_SECTION): { row: Omit<
   const min = d.unit && d.minimum ? readMinimum(d.unit, d.minimum) : undefined;
   let description = d.description.trim().slice(0, 400);
   if (d.minimum?.trim() && min == null) description = describe(description, `Pedido mínimo: ${clean(d.minimum, 40)}`);
-  const [serves, leadDays] = [cleanServes(d.serves), cleanLead(d.leadDays)];
+  const [serves, leadDays, photo] = [cleanServes(d.serves), cleanLead(d.leadDays), cleanPhoto(d.photo)];
   return {
     row: {
       name,
@@ -117,6 +121,7 @@ export function cleanRow(it: unknown, noSection = DEFAULT_SECTION): { row: Omit<
       ...(serves ? { serves } : {}),
       ...(d.unit ? { measure: { unit: d.unit, ...(min ? { min } : {}) } } : {}),
       ...(leadDays ? { leadDays } : {}),
+      ...(photo ? { photo } : {}),
     },
     ids: d.groups,
   };
@@ -133,7 +138,7 @@ export function joinTwin(keep: PhotoRow, other: PhotoRow): PhotoRow | null {
   void _alt;
   const promo = keep.promo || (price === other.price ? other.promo : undefined);
   const measure = keep.measure ?? (price === other.price ? other.measure : undefined);
-  const [serves, leadDays] = [keep.serves ?? other.serves, keep.leadDays ?? other.leadDays];
+  const [serves, leadDays, photo] = [keep.serves ?? other.serves, keep.leadDays ?? other.leadDays, keep.photo ?? other.photo];
   const groups = [...new Set([...(keep.groups ?? []), ...(other.groups ?? [])])];
   return {
     ...rest,
@@ -147,6 +152,7 @@ export function joinTwin(keep: PhotoRow, other: PhotoRow): PhotoRow | null {
     ...(leadDays ? { leadDays } : {}),
     ...(groups.length ? { groups } : {}),
     ...(alt ? { alt } : {}),
+    ...(photo ? { photo } : {}),
   };
 }
 
@@ -256,6 +262,7 @@ const draftRow = z.object({
   unsure: z.boolean().catch(true),
   groups: z.array(draftKey).max(PHOTO_MAX_GROUPS).optional(),
   alt: z.string().max(100).optional(),
+  photo: z.number().optional().catch(undefined),
   ...extraFields,
 });
 const sentDraft = z.object({ items: z.array(draftRow).max(PHOTO_MAX_ROWS), groups: z.array(z.unknown()).max(PHOTO_MAX_GROUPS) });
@@ -278,7 +285,7 @@ export function cleanDraft(input: unknown, noSection = DEFAULT_SECTION): PhotoLi
     items: p.data.items.map((r) => {
       const price = text(r.price);
       const own = [...new Set(r.groups?.filter((g) => known.has(g)))];
-      const [serves, leadDays, promo, alt] = [cleanServes(r.serves), cleanLead(r.leadDays), text(r.promo), text(r.alt)];
+      const [serves, leadDays, promo, alt, photo] = [cleanServes(r.serves), cleanLead(r.leadDays), text(r.promo), text(r.alt), cleanPhoto(r.photo)];
       return {
         key: r.key,
         // campo apagado enquanto a pessoa digita: a linha continua, para ela terminar
@@ -294,6 +301,7 @@ export function cleanDraft(input: unknown, noSection = DEFAULT_SECTION): PhotoLi
         ...(r.measure ? { measure: r.measure } : {}),
         ...(leadDays ? { leadDays } : {}),
         ...(alt ? { alt } : {}),
+        ...(photo ? { photo } : {}),
       };
     }),
     groups,

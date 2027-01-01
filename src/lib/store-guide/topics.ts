@@ -119,6 +119,14 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
     href: "/painel/produtos",
     label: "Abrir Produtos",
   },
+  {
+    id: "trazer-pelo-link",
+    question: "Já tenho tudo em outro site. Dá para trazer?",
+    words: ["cardapio digital", "importar cardapio", "importar cardapio digital", "trazer cardapio", "trago cardapio", "trazer produtos", "trazer site", "trago site", "copiar site", "copiar cardapio", "importar site", "importar link", "trazer link", "trazer pelo link", "trazer pelo site", "link do cardapio", "link cardapio digital", "cardapio outro site", "cardapio outro aplicativo", "tenho cardapio online", "cardapio na internet", "cardapio online", "tenho site", "migrar"],
+    answer: "Dá. Em Produtos, toque em “Trazer pelo link”, cole o link da sua página e confira os itens antes de salvar. As fotos vêm junto, quando o site deixa. Se a página não abrir, mande prints ou cole o texto. Para fotos do que você já fez, use o mesmo botão em Trabalhos realizados.",
+    href: "/painel/produtos/link",
+    label: "Trazer pelo link",
+  },
   /* ------------------------------ jeito de cobrar ------------------------------ */
   {
     id: "a-partir-de",

@@ -9,19 +9,19 @@ import type { ClientData } from "./types";
 
 /** o Postgres recusa o byte nulo, e os outros invisíveis só atrapalham a busca */
 const noControl = (v: string) => v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
-const line = (max: number) =>
+export const line = (max: number) =>
   z
     .string()
     .default("")
     .transform((v) => noControl(v).replace(/\s+/g, " ").trim())
     .pipe(z.string().max(max, `Use no máximo ${max} caracteres.`));
-const lines = (max: number) =>
+export const lines = (max: number) =>
   z
     .string()
     .default("")
     .transform((v) => cleanMultiline(noControl(v)))
     .pipe(z.string().max(max, `Use no máximo ${max} caracteres.`));
-const phone = z
+export const phone = z
   .string()
   .default("")
   .transform(phoneDigits)
