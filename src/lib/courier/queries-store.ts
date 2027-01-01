@@ -21,6 +21,7 @@ import { confirmedBy, network, sameWorld, storeCanHire } from "./gate";
 import { photosFor } from "./photo";
 import { SEALED } from "./profile";
 import { courierRecord, type CourierRecord } from "./reviews";
+import { listedNow } from "./away-text";
 import { courierView, reais, termsSummary, whenText } from "./rules";
 import { open } from "./secret";
 import { jobTermsFrom, parseDealTerms, toDealTerms } from "./terms";
@@ -98,8 +99,8 @@ async function cards(profiles: CourierProfile[], storeId: string, now: Date): Pr
 }
 
 const STORE_CITY = { id: true, ownerId: true, isTest: true, city: true, state: true } satisfies Prisma.StoreSelect;
-/** pausa com data acaba sozinha: a pessoa volta para a lista nessa hora */
-const inListWhere = (now: Date): Prisma.CourierProfileWhereInput => ({ available: true, OR: [{ status: "APPROVED" }, { status: "PAUSED", statusUntil: { lte: now } }] });
+/** pausa e folga com data acabam sozinhas: a pessoa volta para a lista nessa hora */
+const inListWhere = (now: Date): Prisma.CourierProfileWhereInput => ({ available: true, AND: [{ OR: [{ awayUntil: null }, { awayUntil: { lte: now } }] }, { OR: [{ status: "APPROVED" }, { status: "PAUSED", statusUntil: { lte: now } }] }] });
 
 /** `groups`: a ordem da tela. `message`: por que a lista não abre agora (loja sem liberação, pausada, com trava) */
 export type RidersView = { city: string; message: string | null; groups: { key: "WORKED" | "CITY" | "ALSO"; riders: RiderCard[] }[] };
@@ -158,7 +159,7 @@ export async function riderCard(storeId: string, profileId: string, now: Date): 
     ? `Você marcou para não chamar mais ${card.name}.`
     : !view.canAccept
       ? `A CNH de ${card.name} venceu.`
-      : !p.available
+      : !listedNow(p, now)
         ? `${card.name} não está disponível agora.`
         : city && (p.citySlug === city.slug || p.alsoCities.includes(city.slug))
           ? null

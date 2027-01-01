@@ -20,7 +20,15 @@ const GUIDE: { group: string; items: [string, string][] }[] = [
       ["O cliente não tem o código.", "Peça para ele abrir o pedido no Vitraa. Se não der, use a opção de pedir para a loja confirmar, embaixo do código."],
       ["O cliente quer pagar de outro jeito.", "Toque em “Cliente vai pagar de outro jeito” e escolha. A loja fica sabendo."],
       ["Não consegui entregar.", "Toque em “Não consegui entregar”, diga o motivo e espere a resposta da loja."],
+      ["Furou o pneu ou a moto quebrou.", "Pare em um lugar seguro e, no Início, toque em “Problema”. Todas as lojas com pedido na sua mão são avisadas de uma vez. Quando resolver, toque em “Já resolvi”."],
       ["Como aviso o cliente?", "Toque no balão ao lado do nome do cliente, escolha uma mensagem e envie pelo seu WhatsApp. Faça isso com a moto parada."],
+    ],
+  },
+  {
+    group: "Trabalhos",
+    items: [
+      ["Vou viajar. Como saio da lista?", "No Perfil, toque em “Tirar folga com data de volta”. No dia escolhido você volta sozinho. O que já combinou continua valendo."],
+      ["O app me lembra do trabalho?", "Lembra na véspera e no dia, se os avisos estiverem ligados. Em Trabalhos, “Pôr na agenda” guarda o dia na agenda do celular."],
     ],
   },
   {

@@ -3,6 +3,7 @@ import { purgeOffers } from "./courier/offer";
 import { purgeCourier } from "./courier/purge";
 import { db } from "./db";
 import { purgeEnrollments } from "./enrollments";
+import { purgeTroubles } from "./courier/trouble";
 import { purgeFails } from "./delivery-fail";
 import { purgeHandoffs } from "./handoff";
 import { purgeMarks } from "./erased-marks";
@@ -73,6 +74,7 @@ export async function purgeOldData(now = new Date()) {
   const tracks = await purgeTracks(now);
   const offers = await purgeOffers(now);
   const fails = await purgeFails(now);
+  const troubles = await purgeTroubles(now);
   const routes = await purgeRoutes(now);
   const windows = await db.rateLimit.deleteMany({ where: { resetAt: { lt: now } } });
   const erasedMarks = await purgeMarks(now);
@@ -90,6 +92,7 @@ export async function purgeOldData(now = new Date()) {
     handoffs,
     tracks,
     fails,
+    troubles,
     offers,
     routes,
     rateWindows: windows.count,

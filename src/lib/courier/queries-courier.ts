@@ -18,6 +18,8 @@ import { askable, asksView, changeAnswerOf, checkOf, phoneCodeOf, situationOf, w
 import { courierRecord, NO_SHOW_ANSWER_H, type CourierRecord } from "./reviews";
 import { courierView, whenText } from "./rules";
 import type { ItemKey, JobTerms, Result } from "./types";
+import { isAway, listedNow } from "./away-text";
+import { storeZone } from "@/lib/store-zone";
 import { matchesWeek } from "./week";
 
 /**
@@ -294,7 +296,7 @@ export type CourierProfilePage = {
   checking: boolean;
   /** a última mudança não passou, ou os documentos venceram na fila: o texto que ele precisa ler; null = nada */
   changeAnswer: string | null;
-  city: string; alsoServes: string[]; available: boolean; checkedAt: string | null; cnhExpires: string | null;
+  city: string; alsoServes: string[]; available: boolean; /** de folga até este dia ("2027-01-12"); null = não está */ awayUntil: string | null; checkedAt: string | null; cnhExpires: string | null;
   items: ItemView[]; missing: ItemKey[]; missingText: string;
   hasBike: boolean; bikeModel: string; plate: string | null; hasBag: boolean; dailyFrom: number | null; deliveryFrom: number | null;
   pixSet: boolean; pixChangedAt: string | null; record: CourierRecord; absences: AbsenceView[];
@@ -319,7 +321,7 @@ export async function courierProfileView(profileId: string, now: Date): Promise<
   const selfie = p.status === "FIX" && asks.some((a) => a.files.includes("SELFIE"));
   return {
     id: p.id, check: check && { stage: check.stage, since: check.since, files: check.files }, asks, selfieCode: selfie ? phoneCodeOf(await withPhoneCode(p)) : null, canAskPerson, name: p.publicName, photo: photo ? photoUrl(p.id) : null, situation, checking: inNetwork(p, now) && p.submittedAt !== null, changeAnswer,
-    city: servedCityBySlug(p.citySlug)?.name ?? "", alsoServes: alsoServes(p), week: p.week, available: p.available, checkedAt: p.checkedAt?.toISOString() ?? null, cnhExpires: p.cnhExpires?.toISOString().slice(0, 10) ?? null,
+    city: servedCityBySlug(p.citySlug)?.name ?? "", alsoServes: alsoServes(p), week: p.week, available: listedNow(p, now), awayUntil: isAway(p.awayUntil, now) ? localDayKey(p.awayUntil!, storeZone(servedCityBySlug(p.citySlug)?.uf)) : null, checkedAt: p.checkedAt?.toISOString() ?? null, cnhExpires: p.cnhExpires?.toISOString().slice(0, 10) ?? null,
     items: itemViews(p), ...missingFor(p, "ANY"),
     hasBike: p.hasBike, bikeModel: p.bikeModel, plate: p.plate, hasBag: p.hasBag, dailyFrom: p.dailyFrom, deliveryFrom: p.deliveryFrom,
     pixSet: p.pixSealed !== null, pixChangedAt: p.pixChangedAt?.toISOString() ?? null, record: records.get(p.id)!,

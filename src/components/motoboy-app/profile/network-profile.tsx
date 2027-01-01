@@ -47,7 +47,7 @@ export function NetworkProfile({ view: v, account, phone, bikeColor, emergency, 
     <>
       <Verification card={check} at="app" on={on} now={now} />
       {/* pausado ou fora da rede, "você pode trabalhar assim mesmo" não vale */}
-      <ProfileCard view={{ ...v, name: v.name || account, missingText: inSituation ? "" : v.missingText }} tag={<Tag tone={TONE[s.key] ?? "bad"} className="mt-1.5">{title}</Tag>} />
+      <ProfileCard tz={tz} view={{ ...v, name: v.name || account, missingText: inSituation ? "" : v.missingText }} tag={<Tag tone={TONE[s.key] ?? "bad"} className="mt-1.5">{title}</Tag>} />
 
       <div id="relato" className="grid scroll-mt-4 grid-cols-[minmax(0,1fr)] gap-3 empty:hidden">
         {!s.canAccept && !checkState(check) && <Situation on={on} view={v} answers caseInfo={inSituation ? caseInfo : null} at="app" />}

@@ -14,7 +14,7 @@ import * as days from "@/lib/courier/day";
 import { acceptDeal, applyToJob, counterDeal, declineDeal, saveEmergency, saveSafety, undoDeal, withdrawDeal, type Sign } from "@/lib/courier/deal";
 import type { ContractView } from "@/lib/courier/deal-view";
 import { gateFail, requireCourier, requireCourierUser, requireDayParty, requireDealParty } from "@/lib/courier/gate";
-import { confirmEmailCode, joinWaitlist, savePart, sendEmailCode, setAvailable, setPix, setWeek, submitProfile } from "@/lib/courier/profile";
+import { confirmEmailCode, joinWaitlist, savePart, sendEmailCode, setAvailable, setAway, setPix, setWeek, submitProfile } from "@/lib/courier/profile";
 import { previewApply, previewCounter } from "@/lib/courier/queries-courier";
 import { saveReview } from "@/lib/courier/reviews";
 import type { Result, Side, TermsSummary } from "./types";
@@ -85,6 +85,11 @@ export async function waitlistAction(citySlug: string): Promise<ActionResult> {
 export async function availableAction(on: boolean): Promise<ActionResult> {
   const user = await getCurrentUser();
   return user ? answer(await setAvailable(user.id, on === true)) : OUT;
+}
+
+export async function awayAction(day: string): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  return user ? answer(await setAway(user.id, text(day, 10))) : OUT;
 }
 
 export async function weekAction(week: string[]): Promise<ActionResult> {

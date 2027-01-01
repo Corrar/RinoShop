@@ -25,6 +25,7 @@ import { runAction } from "@/lib/safe-action";
 import { takeUrlParam } from "@/lib/url-param";
 import { cn, mapsLink, whatsappLink } from "@/lib/utils";
 import { doneOf, emptyOf, flatten, focusOf, moveStop, nearOrder, numbersOf, offersOf, pinsOf, placeOf, stepOf, stopsOf, summary } from "./board";
+import { TroubleCard } from "./trouble-card";
 import { BreakCard } from "./break-card";
 import { readBoard } from "./live";
 import { CardWay, LiveMap, OfferWay, useLeft } from "./live-map";
@@ -244,6 +245,8 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId, example = 
                   </div>
                 ))}
 
+                {board.trouble && open.length > 0 && <TroubleCard trouble={board.trouble} onChanged={reload} />}
+
                 {board.pause && <BreakCard pause={board.pause} onChanged={reload} />}
 
                 {gone && <Note tone="plain">{gone}</Note>}
@@ -319,6 +322,7 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId, example = 
                   </a>
                 )}
                 {!ride && !board.pause && board.stores.length > 0 && <BreakCard pause={null} onChanged={reload} />}
+                {!board.trouble && open.length > 0 && <TroubleCard trouble={null} onChanged={reload} />}
                 <EmergencyButton small />
               </div>
 

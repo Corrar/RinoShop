@@ -4,6 +4,7 @@ import { Bike, ChevronDown } from "lucide-react";
 import { orderNumber } from "@/lib/constants";
 import type { BoardOrder } from "@/lib/orders";
 import { cn } from "@/lib/utils";
+import { troubleText } from "./trouble-note";
 
 type Rider = { id: string; name: string; until?: string; pause?: string };
 type Tone = "free" | "road" | "wait" | "pause" | "alert";
@@ -21,6 +22,8 @@ export function ridersNow(couriers: Rider[], orders: BoardOrder[]): RiderNow[] {
     const fetch = mine.filter((o) => o.status === "ACCEPTED" && !o.offer?.waiting);
     const onRoad = road.filter((o) => !o.offer?.waiting);
     if (road.some((o) => o.fail?.state === "WAITING")) return { ...c, orders: mine, tone: "alert", text: "Não conseguiu entregar: responda no pedido" };
+    const trouble = mine.find((o) => o.courier?.trouble)?.courier?.trouble;
+    if (trouble) return { ...c, orders: mine, tone: "alert", text: `Avisou de um problema: ${trouble}` };
     const text = [
       c.pause,
       fetch.some((o) => o.offer?.arrived) && "na loja",
@@ -45,6 +48,7 @@ const DOT: Record<Tone, string> = { free: "bg-line-2", road: "bg-mint", wait: "b
 export function RidersNow({ couriers, orders, onOpen }: { couriers: Rider[]; orders: BoardOrder[]; onOpen: (id: string) => void }) {
   if (!couriers.length) return null;
   const riders = ridersNow(couriers, orders);
+  const troubles = [...new Set(orders.flatMap((o) => troubleText(o) ?? []))];
   return (
     <details className="group rounded-[22px] bg-card shadow-float">
       <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-2.5 [&::-webkit-details-marker]:hidden">
@@ -52,6 +56,9 @@ export function RidersNow({ couriers, orders, onOpen }: { couriers: Rider[]; ord
         <span className="min-w-0 flex-1 leading-tight">
           <b className="block text-[14.5px] font-semibold text-ink">Quem está entregando</b>
           <span className="text-[13px] text-fg-2">{ridersSummary(riders, orders)}</span>
+          {troubles.map((t) => (
+            <span key={t} className="mt-0.5 block text-[13px] font-semibold text-danger [overflow-wrap:anywhere]">{t}</span>
+          ))}
         </span>
         <ChevronDown className="size-4 shrink-0 text-fg-3 transition-transform group-open:rotate-180" aria-hidden />
       </summary>

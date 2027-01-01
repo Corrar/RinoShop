@@ -201,6 +201,19 @@ describe("vaga nova", () => {
     expect(toPush(no)).toEqual([]);
   });
 
+  it("quem está de folga não recebe; passada a data, recebe de novo", async () => {
+    const { store } = await w.store({ isTest: false });
+    const rider = async (awayUntil: Date) => {
+      const r = await w.rider({ isTest: false, awayUntil });
+      await subscribe(r.user.id);
+      return r.user;
+    };
+    const [out_, back] = [await rider(new Date(Date.now() + 5 * DAY)), await rider(new Date(Date.now() - HOUR))];
+    await deliver({ kind: "JOB_OPEN", jobId: (await makeJob(store.id, soon)).id });
+    expect(toPush(out_)).toEqual([]);
+    expect(toPush(back)).toHaveLength(1);
+  });
+
   it("encerrada, de convite, vencida ou com a rede desligada: ninguém recebe", async () => {
     const { store } = await w.store({ isTest: false });
     const { user } = await w.rider({ isTest: false });
@@ -644,6 +657,20 @@ describe("passada diária", () => {
     expect(toMail(user)).toHaveLength(2);
   });
 
+  it("véspera do trabalho: um aviso só, no celular; desmarcado, hoje ou depois de amanhã não avisam", async () => {
+    const { store, user, profile } = await pair();
+    const day = async (d: string, more: object = {}) => makeDay(await makeDeal(store.id, profile.id, at(d, 21)), at(d, 21), more);
+    await day("2035-03-10");
+    await day("2035-03-12");
+    await day("2035-03-11", { cancelledAt: at("2035-03-09") });
+    await day("2035-03-11");
+    for (let i = 0; i < 2; i++) await sendDailyNotices(at("2035-03-10"));
+    expect(toPush(user)).toHaveLength(1);
+    expect(toPush(user)[0]).toMatchObject({ title: `Amanhã tem trabalho: ${store.name}` });
+    expect(toPush(user)[0].body).toContain("das 18h17 às 23h17");
+    expect(toMail(user)).toEqual([]);
+  });
+
   it("lembrete da moto: perto e na hora, uma vez cada, só no celular", async () => {
     const { user } = await pair();
     await setKm(user.id, 1_000, at("2034-05-01"));
@@ -663,21 +690,23 @@ describe("passada diária", () => {
   it("8 dias em 30 avisam os dois lados; 7 não; o 9º no mesmo mês não repete", async () => {
     const { owner, store, user, profile } = await pair();
     const start = (n: number) => new Date(at("2033-08-01", 21).getTime() + n * 2 * DAY);
+    // a véspera do trabalho também avisa a pessoa; aqui só contam os de emprego
+    const often = (u: TestUser) => toPush(u).filter((n) => n.title.startsWith("Muitos dias"));
     const d = await makeDeal(store.id, profile.id, start(0));
     for (let n = 0; n < 7; n++) await makeDay(d, start(n));
     // desmarcado não conta
     await makeDay(d, start(20), { cancelledAt: new Date() });
     await sendDailyNotices(at("2033-08-10"));
-    expect([...toPush(owner), ...toPush(user)]).toEqual([]);
+    expect([...often(owner), ...often(user)]).toEqual([]);
     await makeDay(d, start(7));
     await sendDailyNotices(at("2033-08-10"));
     await sendDailyNotices(at("2033-08-10"));
-    expect(toPush(owner)[0].body).toContain("Vocês combinaram 8 dias no último mês.");
+    expect(often(owner)[0].body).toContain("Vocês combinaram 8 dias no último mês.");
     await makeDay(d, start(8));
     await sendDailyNotices(at("2033-08-12"));
-    expect([toPush(owner).length, toPush(user).length]).toEqual([1, 1]);
+    expect([often(owner).length, often(user).length]).toEqual([1, 1]);
     await sendDailyNotices(at("2033-09-02"));
-    expect(toPush(owner)).toHaveLength(1);
+    expect(often(owner)).toHaveLength(1);
   });
 
   it("documentos apagados por demora: a pessoa é avisada uma vez", async () => {

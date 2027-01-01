@@ -11,6 +11,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { BellRing, Bike, CalendarCheck, CalendarPlus, Check, ChefHat, Clock, MapPin, Pencil, Phone, ReceiptText, Store as StoreIcon, Trash2, Undo2, UserRound, X } from "lucide-react";
 import { changeText } from "@/lib/change-for";
+import { TroubleNote } from "./courier/trouble-note";
 import { PickupDesk } from "@/components/painel/courier/pickup-desk";
 import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import { cancelReasons } from "@/lib/order-details";
@@ -433,6 +434,7 @@ export function OrderDialog({
                     </div>
                   </div>
                 )}
+                <TroubleNote o={o} className="mt-3" />
                 {onPacked && <PickupDesk o={o} onPacked={onPacked} />}
                 {!open && o.courier && <p className="mt-2 text-[13px] text-fg-2">Entregador: {o.courier.name}</p>}
                 {confirmed && <p className="mt-1 text-[13px] text-fg-2">{confirmed}</p>}
