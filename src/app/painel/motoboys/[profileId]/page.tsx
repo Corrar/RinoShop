@@ -10,7 +10,7 @@ import { storeZone } from "@/lib/store-zone";
 import { cn } from "@/lib/utils";
 import { Back } from "@/components/painel/courier/back";
 import { RiderActions } from "@/components/painel/courier/rider-actions";
-import { cityText, offerText } from "@/components/painel/courier/rider-row";
+import { cityText, offerText, weekLine } from "@/components/painel/courier/rider-row";
 import { Missing } from "@/components/motoboy/missing";
 import { checkedText, cnhText, Empty, pillInk, recordText, RiderPhoto } from "@/components/painel/courier/ui";
 
@@ -53,6 +53,7 @@ export default async function MotoboyPerfilPage(props: { params: Promise<{ profi
           </div>
         </div>
         <p className="mt-4 text-[14.5px] leading-snug text-ink">{offerText(r)}</p>
+        {r.week.length > 0 && <p className="mt-1 text-[14px] leading-snug text-fg-2">{weekLine(r)}</p>}
         <p className="mt-1 text-[14px] leading-snug text-fg-2">{recordText(r.record)}</p>
         <details className="group mt-3 rounded-[18px] bg-sunken/70 px-3.5">
           <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 py-2.5 text-[13.5px] font-semibold leading-snug text-ink [&::-webkit-details-marker]:hidden">

@@ -1631,6 +1631,7 @@ model CourierProfile {
   phoneOkAt       DateTime?
   citySlug        String
   alsoCities      String[]      @default([])
+  week            String[]      @default([]) // dias e períodos em que costuma trabalhar: "5N" = sexta à noite (lib/courier/week.ts)
   available       Boolean       @default(true)
   hasBike         Boolean       @default(false)
   bikeModel       String        @default("")

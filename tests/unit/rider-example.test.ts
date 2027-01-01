@@ -103,3 +103,9 @@ describe("as telas", () => {
     expect(me).toContain("Aprovado");
   });
 });
+
+it("no exemplo, a vaga combina com os dias marcados", async () => {
+  const text = plain(await open("trabalhos"));
+  expect(text).toContain("Todos os dias à noite");
+  expect(text).toContain("Nos seus dias");
+});

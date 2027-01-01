@@ -371,7 +371,7 @@ export default async function PrivacyPage() {
       <ul>
         <li>
           <b>Cadastro do motoboy:</b> nome, CPF, nascimento, cidade, WhatsApp, validade da CNH, se tem moto e bolsa e, se você informar, foto, dados da moto, MEI,
-          valores, seguro e INSS. Também o contato de emergência e a chave Pix. CPF, contato de emergência e chave Pix ficam cifrados. Da loja, guardamos o nome e o CPF (cifrado) de quem assina por ela.
+          valores, os dias e horários em que costuma trabalhar, seguro e INSS. Também o contato de emergência e a chave Pix. CPF, contato de emergência e chave Pix ficam cifrados. Da loja, guardamos o nome e o CPF (cifrado) de quem assina por ela.
         </li>
         <li>
           <b>Documentos:</b> a CNH e, se mandar, o certificado do curso e o documento da moto. Ficam cifrados. Só o
@@ -394,7 +394,7 @@ export default async function PrivacyPage() {
         </li>
         <li>
           <b>Antes de contratar:</b> as lojas liberadas na rede veem nome, foto (se houver), cidades, validade da CNH, se tem moto e bolsa, os valores
-          pedidos, o que foi conferido, o que falta e o histórico na rede (dias, faltas e se chamariam de novo). O motoboy vê
+          pedidos, os dias e horários em que costuma trabalhar (se marcou), o que foi conferido, o que falta e o histórico na rede (dias, faltas e se chamariam de novo). O motoboy vê
           o nome e o endereço da loja, os dias, os valores e o histórico de pagamento dela.
         </li>
         <li>

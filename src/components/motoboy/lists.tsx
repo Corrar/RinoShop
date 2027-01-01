@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Bike, ChevronRight, Clock3 } from "lucide-react";
+import { Bike, CalendarCheck, ChevronRight, Clock3 } from "lucide-react";
 import type { DealView } from "@/lib/courier/deal-view";
 import type { DealRow as Deal, JobCard } from "@/lib/courier/queries-courier";
 import { type Place, PLACES } from "@/lib/courier/places";
@@ -33,6 +33,11 @@ export function JobRow({ job, now, at = "site" }: { job: JobCard; now: string; a
           <span className="inline-flex items-center gap-1">
             <Clock3 className="size-3.5" aria-hidden /> Até {momentText(job.until, now, t.tz)}
           </span>
+          {job.fits && (
+            <span className="inline-flex items-center gap-1 font-semibold text-ink">
+              <CalendarCheck className="size-3.5" aria-hidden /> Nos seus dias
+            </span>
+          )}
           {job.days.length > 1 && left < job.days.length && <span>{left === 1 ? "Falta 1 dia" : `Faltam ${left} dias`}</span>}
         </span>
         <ChevronRight className="size-[18px] shrink-0 text-fg-3" aria-hidden />
