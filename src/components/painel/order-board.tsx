@@ -50,6 +50,7 @@ import { NotifyHelp } from "./notify-help";
 import { AskWindow } from "./addons/window";
 import { FailBox, HelpStrip, OrderDialog, askedHelp, failWaits, refusedText, waitingFor } from "./order-dialog";
 import { RidersNow } from "./courier/riders-now";
+import { newTroubles, TroubleNote } from "./courier/trouble-note";
 import { arrivedText } from "./courier/pickup-desk";
 import { OrderWeighDialog, type WeighResult } from "./order-weigh-dialog";
 import { PauseDialog } from "./pause-dialog";
@@ -183,6 +184,7 @@ export function OrderBoard({
   const seen = useRef(new Set(initial.map((o) => o.id)));
   const rung = useRef<Set<string> | null>(null);
   /** quem já chegou para buscar e já foi avisado neste quadro */
+  const troubled = useRef(new Set<string>());
   const came = useRef(new Set(initial.flatMap((o) => (arrivedText(o) ? [`${o.id} ${o.courierId}`] : []))));
   const lastChime = useRef(0);
   const version = useRef<string | null>(null);
@@ -288,6 +290,9 @@ export function OrderBoard({
       came.current = new Set(data.orders.flatMap((o) => (arrivedText(o) ? [`${o.id} ${o.courierId}`] : [])));
       if (here.length && !fresh.length && !failed.length) playChime();
       for (const text of new Set(here.map((o) => arrivedText(o)!))) toast(`${text}.`);
+      const troubles = newTroubles(data.orders, troubled.current);
+      if (troubles.length && !fresh.length && !failed.length && !here.length) playChime();
+      for (const text of troubles) toast(`${text}.`);
       // orçamento toca uma vez, sem o alarme repetido de pedido
       announceQuote(slug, data.newestQuote, team);
       announceEnrollment(slug, data.newestEnrollment, team);
@@ -308,6 +313,7 @@ export function OrderBoard({
     if (rung.current) return;
     rung.current = new Set();
     newFails(initial, rung.current);
+    newTroubles(initial, troubled.current);
   }, [initial]);
 
   // aviso tocado com o papel saindo: a janela abre aqui, sem recarregar. O pedido pode ter acabado de chegar
@@ -1113,6 +1119,7 @@ export function OrderCard({
 
       {refused && <HelpStrip text={refused} onPick={onPick} className="mt-3.5" />}
       <FailBox o={o} busy={busy} onAnswer={answer} onPick={onPick} onCancel={onCancel} className="mt-3.5" />
+      <TroubleNote o={o} className="mt-3.5" />
 
       {tell && <TellButton href={tell} className="mt-3.5 w-full" />}
 

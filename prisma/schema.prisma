@@ -57,6 +57,7 @@ model User {
   courierEntries    CourierEntry[]
   cashAnswers       CashDrop[]
   riderBreak        RiderBreak?
+  riderTrouble      RiderTrouble?
   riderBike         RiderBike?
 }
 
@@ -1633,6 +1634,7 @@ model CourierProfile {
   alsoCities      String[]      @default([])
   week            String[]      @default([]) // dias e períodos em que costuma trabalhar: "5N" = sexta à noite (lib/courier/week.ts)
   available       Boolean       @default(true)
+  awayUntil       DateTime? // folga: fora da lista até este instante, e volta sozinho
   hasBike         Boolean       @default(false)
   bikeModel       String        @default("")
   bikeColor       String        @default("")
@@ -2154,6 +2156,17 @@ model RiderBreak {
   /// sem hora para voltar: `until` é só o limite
   open   Boolean  @default(false)
   user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Problema no caminho: vale por 6 horas ou até a pessoa marcar que resolveu (lib/courier/trouble-text.ts)
+model RiderTrouble {
+  userId String   @id
+  kind   String
+  note   String?
+  at     DateTime @default(now())
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([at])
 }
 
 model CashDrop {

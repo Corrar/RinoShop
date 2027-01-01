@@ -5,20 +5,21 @@ import { Loader2 } from "lucide-react";
 import { askPersonAction, availableAction, defenseAction, noShowAction, pixAction, reviewDecisionAction } from "@/app/(site)/motoboys/actions";
 import type { ActionResult } from "@/components/painel/action-state";
 import { Field, Input, Textarea } from "@/components/ui/field";
+import { dayText } from "@/lib/courier/rules";
 import { runAction } from "@/lib/safe-action";
 import { cn } from "@/lib/utils";
 import { card, inkButton, softButton, textButton } from "./ui";
 import { useAct } from "./use-act";
 
 /** "Disponível": só põe ou tira da lista das lojas */
-export function Available({ on: saved }: { on: boolean }) {
+export function Available({ on: saved, away = null }: { on: boolean; /** de folga até este dia */ away?: string | null }) {
   const { busy, act } = useAct();
   const [on, setOn] = useState(saved);
   return (
     <label className="flex min-h-[56px] cursor-pointer items-center justify-between gap-4">
       <span className="min-w-0">
         <span className="block text-[15px] font-semibold leading-tight text-ink">Disponível</span>
-        <span className="mt-0.5 block text-[12.5px] leading-snug text-fg-2">{on ? "As lojas te acham na lista." : "Você não aparece na lista. O que já combinou continua."}</span>
+        <span className="mt-0.5 block text-[12.5px] leading-snug text-fg-2">{on ? "As lojas te acham na lista." : away ? `De folga até ${dayText(away)}. Nesse dia você volta para a lista. Para voltar antes, ligue aqui.` : "Você não aparece na lista. O que já combinou continua."}</span>
       </span>
       <span className="relative inline-flex shrink-0">
         <input

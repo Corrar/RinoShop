@@ -10,6 +10,7 @@ import type { StoreZone } from "@/lib/store-zone";
 import { GlassCard } from "./glass-card";
 import { Learn } from "./learn";
 import { Missing } from "./missing";
+import { AwayButton } from "./away";
 import { AbsenceAnswer, AskPerson, Available, Contest, Defense, PixForm } from "./profile-panel";
 import { momentText } from "./text";
 import { card, GroupLabel, inkButton, Note, upper } from "./ui";
@@ -90,7 +91,7 @@ const LiquidFrame = ({ children }: { children: ReactNode }) => (
 const PlainFrame = ({ children }: { children: ReactNode }) => <section className={`${card} grid grid-cols-[minmax(0,1fr)] gap-3`}>{children}</section>;
 
 /** Foto, nome, o que já fez, "Disponível" e o que falta. `tag`: a situação, embaixo do nome */
-export function ProfileCard({ view: v, tag }: { view: CourierProfilePage; tag?: ReactNode }) {
+export function ProfileCard({ view: v, tz, tag }: { view: CourierProfilePage; tz: StoreZone; tag?: ReactNode }) {
   const r = v.record;
   const done = [r.days ? `${plural(r.days, "dia", "dias")} em ${plural(r.stores, "loja", "lojas")}` : "Nenhum dia trabalhado ainda", r.reviewed ? `em ${r.again} de ${r.reviewed} combinados, a loja chamaria de novo` : ""].filter(Boolean).join("; ");
   // no app, o cartão principal da tela é o de vidro líquido; no site, o branco de sempre
@@ -115,7 +116,8 @@ export function ProfileCard({ view: v, tag }: { view: CourierProfilePage; tag?: 
       </div>
       {v.situation.key === "APPROVED" && (
         <div className="border-t border-line pt-1">
-          <Available on={v.available} />
+          <Available key={`${v.available} ${v.awayUntil}`} on={v.available} away={v.awayUntil} />
+          {v.available && <AwayButton tz={tz} />}
         </div>
       )}
       {v.missingText && (
@@ -192,7 +194,7 @@ export function Profile({ view: v, tz, on }: { view: CourierProfilePage; tz: Sto
   return (
     <>
       <ChangeNotes view={v} on={on} />
-      <ProfileCard view={v} />
+      <ProfileCard view={v} tz={tz} />
       <PixForm set={v.pixSet} changed={v.pixChangedAt && dayIn(v.pixChangedAt, tz)} />
 
       <section className="overflow-hidden rounded-[20px] vd sm:rounded-[26px]">

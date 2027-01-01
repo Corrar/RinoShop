@@ -2,7 +2,7 @@ import "server-only";
 import { randomInt } from "node:crypto";
 import type { CourierFileKind, CourierProfile, Prisma } from "@prisma/client";
 import { z } from "zod";
-import { localDayKey } from "@/lib/dates";
+import { dayStart, localDayKey } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { documentError, validCnpj, validCpf } from "@/lib/document";
 import { buttonEmail, sendEmail } from "@/lib/email";
@@ -21,7 +21,8 @@ import { FILE_FRESH_MS, lockProfile, nextSent, noLeak } from "./files";
 import { inNetwork } from "./photo";
 import { confirmedBy, network } from "./gate";
 import { announce } from "./notify";
-import { CHECKING_NOW, cleanPlate, courierView, isDayKey, itemState, MONEY_LIMITS, openAsks, reais, refusedText, screenOne, sentence } from "./rules";
+import { CHECKING_NOW, cleanPlate, courierView, dayText, isDayKey, itemState, MONEY_LIMITS, openAsks, reais, refusedText, screenOne, sentence } from "./rules";
+import { awayLimits } from "./away-text";
 import { cleanWeek } from "./week";
 import { askField, MAX_FIXES, shownFiles, type AskView, type CheckProgress, type CheckView } from "./check-view";
 import { courierSecretReady, cpfHash, emailCodeHash, open, seal } from "./secret";
@@ -641,8 +642,19 @@ export async function signupView(userId: string, now: Date): Promise<SignupView>
 
 /** Escolha dele: só tira ou põe na lista */
 export async function setAvailable(userId: string, on: boolean): Promise<Result> {
-  const { count } = await db.courierProfile.updateMany({ where: { userId }, data: { available: on === true } });
+  const { count } = await db.courierProfile.updateMany({ where: { userId }, data: { available: on === true, awayUntil: null } });
   return count ? { ok: true, message: on ? "Você aparece na lista das lojas." : "Você saiu da lista das lojas. Seus combinados continuam." } : NO_PROFILE;
+}
+
+/** Folga com data de volta ("2027-01-12"): até lá é como desligar "Disponível" */
+export async function setAway(userId: string, day: string, now = new Date()): Promise<Result> {
+  const p = await db.courierProfile.findUnique({ where: { userId }, select: { citySlug: true } });
+  if (!p) return NO_PROFILE;
+  const tz = storeZone(servedCityBySlug(p.citySlug)?.uf);
+  const { min, max } = awayLimits(now, tz);
+  if (!isDayKey(day) || day < min || day > max) return no("Escolha um dia de amanhã até 90 dias.");
+  await db.courierProfile.updateMany({ where: { userId }, data: { available: true, awayUntil: dayStart(day, tz) } });
+  return { ok: true, message: `Folga marcada. Você volta para a lista em ${dayText(day)}.` };
 }
 
 /** Meus dias e horários: escolhe de quais vagas vem aviso e o que a loja lê no cartão. Não muda combinado nenhum */

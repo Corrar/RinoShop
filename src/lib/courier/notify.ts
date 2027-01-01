@@ -302,6 +302,7 @@ async function jobOpen(jobId: string, now: Date) {
         // pausa com data que já passou não vale mais (courierView)
         { OR: [{ status: "APPROVED" }, { status: "PAUSED", statusUntil: { lte: now } }] },
         { OR: [{ citySlug: city.slug }, { alsoCities: { has: city.slug } }] },
+        { OR: [{ awayUntil: null }, { awayUntil: { lte: now } }] },
         // quem marcou os dias só é chamado nos dele; quem não marcou recebe todas
         { OR: [{ week: { isEmpty: true } }, { week: { hasSome: jobWeek(t.days, t.tz) } }] },
       ],
@@ -666,6 +667,25 @@ async function cnhEnding({ now, mailer, left }: Run): Promise<number> {
   return sent;
 }
 
+/** Véspera do trabalho: dá tempo de se organizar ou de avisar a loja. Só no celular; no dia, a fila pergunta "Você vai?" */
+async function workTomorrow({ now, left }: Run): Promise<number> {
+  const rows = await db.courierDay.findMany({
+    where: { cancelledAt: null, arrivedAt: null, endedAt: null, startsAt: { gt: now, lt: new Date(now.getTime() + 2 * DAY_MS) }, profileId: { not: null } },
+    orderBy: { startsAt: "asc" },
+    ...DAY,
+  });
+  let sent = 0;
+  for (const d of rows) {
+    if (!left()) break;
+    const tz = zoneOf(d.deal);
+    if (mixed(d.deal) || localDayKey(d.startsAt, tz) !== localDayKey(new Date(now.getTime() + DAY_MS), tz)) continue;
+    const when = fullDay(d, tz);
+    const n: Notice = { title: `Amanhã tem trabalho: ${d.deal.storeName}`, body: `${when.charAt(0).toUpperCase()}${when.slice(1)}. Não vai poder? Avise a loja hoje.`, url: dealUrl(d.deal, "COURIER") };
+    if ((await tell(d.deal.profile?.user, "COURIER", `vespera-${d.id}`, n, { mail: "never", onceSec: 3 * DAY_S })) === "sent") sent++;
+  }
+  return sent;
+}
+
 /** Lembretes da moto, criados pela própria pessoa: um aviso por dia no máximo, e só no celular */
 async function bikeDue({ now, left }: Run): Promise<number> {
   const rows = await db.riderBike.findMany({ where: { care: { not: {} }, user: { active: true, pushSubscriptions: { some: {} } } }, include: { user: PERSON }, orderBy: { userId: "asc" } });
@@ -762,6 +782,7 @@ export async function sendDailyNotices(now = new Date(), budgetMs = 25_000) {
     });
   return {
     waiting: await part("espera", waitingProfiles(now)),
+    tomorrow: await part("véspera", workTomorrow(run)),
     docs: await part("documentos", docsGone(run)),
     cnh: await part("cnh", cnhEnding(run)),
     bike: await part("moto", bikeDue(run)),

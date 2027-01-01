@@ -50,7 +50,7 @@ export function exampleBoard(state: ExampleState, now: Date): RiderBoard {
       open: open[state],
       done: [{ id: "exemplo-99", number: 99, neighborhood: "Centro", completedAt: new Date(now.getTime() - HOUR).toISOString(), tz }],
     }],
-    days: [], now: now.toISOString(), center: city.center, earnedCents: 8700, cashCents: 0, available: true, pause: null, bike: state === "livre" ? "Troca de óleo: faltam 80 km" : null,
+    days: [], now: now.toISOString(), center: city.center, earnedCents: 8700, cashCents: 0, available: true, pause: null, trouble: null, bike: state === "livre" ? "Troca de óleo: faltam 80 km" : null,
   };
 }
 
@@ -115,7 +115,7 @@ export function exampleProfile(now: Date): CourierProfilePage {
   return {
     id: "exemplo", name: "Motoboy Exemplo", photo: null,
     situation: { ...courierView({ status: "APPROVED", statusReason: "", statusUntil: null, cnhExpires, checkedAt, citySlug: city.slug }, now), soon: false, answered: false },
-    check: null, asks: [], selfieCode: null, canAskPerson: false, checking: false, changeAnswer: null, city: city.name, alsoServes: [], week: EXAMPLE_WEEK, available: true, checkedAt: checkedAt.toISOString(), cnhExpires: localDayKey(cnhExpires, tz),
+    check: null, asks: [], selfieCode: null, canAskPerson: false, checking: false, changeAnswer: null, city: city.name, alsoServes: [], week: EXAMPLE_WEEK, available: true, awayUntil: null, checkedAt: checkedAt.toISOString(), cnhExpires: localDayKey(cnhExpires, tz),
     items: itemViews({ items, hasBike: true }), missing, missingText: missingText(items, missing), hasBike: true, bikeModel: "Moto 160", plate: "ABC1D23", hasBag: true, dailyFrom: 6000, deliveryFrom: 500,
     pixSet: true, pixChangedAt: null, record: { days: 12, stores: 2, reviewed: 5, again: 5, noShows: 0 }, absences: [],
   };

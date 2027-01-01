@@ -6,11 +6,13 @@ import { courierDeliveries, type Delivery, type DoneDelivery } from "@/lib/staff
 import { storeZone, type StoreZone } from "@/lib/store-zone";
 import { riderOf, type Rider } from "./app-access";
 import { riderBikeAlert } from "./bike";
+import { listedNow } from "./away-text";
 import { breakText } from "./break-text";
 import { earningsView } from "./earnings";
 import { cashInHand } from "./rides";
 import { courierToday, type TodayDay } from "./queries-courier";
 import { courierView } from "./rules";
+import { troubleOf } from "./trouble-text";
 
 /** Tela de entregas do app do motoboy: todas as lojas em que a pessoa entrega agora, da rede ou fixas */
 
@@ -33,6 +35,8 @@ export type RiderBoard = {
   pause: string | null;
   /** "Troca de óleo: faltam 80 km"; null = nenhum lembrete da moto perto */
   bike: string | null;
+  /** "o pneu furou": o problema que a pessoa avisou e ainda vale; null = nenhum */
+  trouble: string | null;
 };
 
 const pointOf = (s: { latitude: number | null; longitude: number | null } | null | undefined): Point | null => (s?.latitude == null || s.longitude == null ? null : { lat: s.latitude, lng: s.longitude });
@@ -59,16 +63,17 @@ export async function riderDeliveries(userId: string, now: Date): Promise<{ stor
 /** A tela inteira: as entregas, o que fica por cima do mapa e, para quem é da rede, o dia de hoje. `rider`: se a página já leu */
 export async function riderBoard(userId: string, now: Date, rider?: Pick<Rider, "jobs" | "profile">): Promise<RiderBoard> {
   const { jobs, profile } = rider ?? (await riderOf(userId, now));
-  const [stores, today, money, cashCents, rest, bike] = await Promise.all([listOf(jobs), profile ? courierToday(profile.id, now) : [], earningsView(userId, "dia", null, now), cashInHand(userId), db.riderBreak.findUnique({ where: { userId } }), riderBikeAlert(userId, now)]);
+  const [stores, today, money, cashCents, rest, bike, trouble] = await Promise.all([listOf(jobs), profile ? courierToday(profile.id, now) : [], earningsView(userId, "dia", null, now), cashInHand(userId), db.riderBreak.findUnique({ where: { userId } }), riderBikeAlert(userId, now), db.riderTrouble.findUnique({ where: { userId } })]);
   const places = today.length ? await db.courierDay.findMany({ where: { id: { in: today.map((d) => d.id) } }, select: { id: true, deal: { select: { store: { select: { latitude: true, longitude: true } } } } } }) : [];
   const days = today.map((d) => ({ ...d, ...placeOf(d.city), point: pointOf(places.find((p) => p.id === d.id)?.deal.store) }));
   const home = stores[0]?.store ?? (days[0] && { city: days[0].city, state: days[0].uf });
   const city = (home && servedCityByName(home.city, home.state)) ?? servedCityBySlug(profile?.citySlug) ?? DEFAULT_CITY;
   return {
     stores, days, now: now.toISOString(), center: city.center, earnedCents: money.receivedCents + money.incomeCents, cashCents,
-    available: profile && courierView(profile, now).key === "APPROVED" ? profile.available : null,
+    available: profile && courierView(profile, now).key === "APPROVED" ? listedNow(profile, now) : null,
     pause: breakText(rest, storeZone(home?.state), now),
     bike,
+    trouble: troubleOf(trouble, now),
   };
 }
 

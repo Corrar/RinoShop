@@ -16,6 +16,7 @@ import { recordRide } from "./courier/rides";
 import { GO_BACK, boardFail, closeFail, customerFail, failSelect } from "./delivery-fail";
 import type { BoardFail } from "./delivery-fail-text";
 import type { BoardOffer } from "./courier/offer-text";
+import { troubleOf } from "./courier/trouble-text";
 import type { OrderTrackView } from "./track-text";
 import { OPEN_ORDER_STATUS, ORDER_NEXT, type OrderStatus } from "@/lib/constants";
 import { orderPixAmount, orderPixView, type OrderPixView } from "@/lib/order-pix";
@@ -1931,7 +1932,7 @@ const boardSelect = {
   updatedAt: true,
   professionalName: true,
   courierId: true,
-  courier: { select: { name: true, role: true, userId: true, removedAt: true, endsAt: true } },
+  courier: { select: { name: true, role: true, userId: true, removedAt: true, endsAt: true, user: { select: { riderTrouble: true } } } },
   handoff: { select: boardHandoffSelect },
   track: { select: trackSelect },
   offer: { select: offerSelect },
@@ -1952,7 +1953,7 @@ const boardSelect = {
 
 export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelect }>, "items" | "storeId" | "whatsappTo" | "idemKey" | "userId" | "couponId" | "giftTitle" | "pixKey" | "slotMoves" | "store" | "courier" | "handoff" | "track" | "offer" | "fail" | "payFrom" | "payChangedById" | `${string}At`> & {
   /** quem leva. `access`: "ending" = o prazo acabou, mas ele ainda termina esta entrega; "gone" = não entra mais. Sem nada, está na equipe */
-  courier: { name: string; access?: "ending" | "gone" } | null;
+  courier: { name: string; access?: "ending" | "gone"; /** "o pneu furou": avisou de um problema com este pedido na mão */ trouble?: string } | null;
   /** confirmação da entrega; null = este pedido não pede código. O código não vem: só o cliente vê */
   handoff: BoardHandoff | null;
   /** "Estou chegando" e a última posição (null = nada a mostrar); a janela do pedido consulta as seguintes */
@@ -2044,6 +2045,11 @@ function courierAccess(c: NonNullable<BoardRow["courier"]>, status: string, now 
   return { access: finishing ? "ending" : "gone" };
 }
 
+function courierTrouble(c: NonNullable<BoardRow["courier"]>, status: string): { trouble?: string } {
+  const trouble = status === "ACCEPTED" || status === "READY" ? troubleOf(c.user?.riderTrouble, new Date()) : null;
+  return trouble ? { trouble } : {};
+}
+
 function toBoard(o: BoardRow, gifts: Map<string, string>, reach: OrderReach, names: Map<string, string>): BoardOrder {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- a tela não precisa destes
   const { userId, storeId, whatsappTo, idemKey, items, couponId, giftTitle, createdAt, updatedAt, slotMoves, acceptedAt, readyAt, completedAt, cancelledAt, pixKey, pixClaimedAt, paidAt, store, courier, handoff, track, offer, fail, payFrom, payChangedAt, payChangedById, ...rest } = o;
@@ -2052,7 +2058,7 @@ function toBoard(o: BoardRow, gifts: Map<string, string>, reach: OrderReach, nam
   const pix = orderPixView({ ...o, items: lines, pixKey, pixClaimedAt, paidAt, acceptedAt, slotMoves, store: { name: "", city: "" } });
   return {
     ...rest,
-    courier: courier && { name: courier.name, ...courierAccess(courier, o.status) },
+    courier: courier && { name: courier.name, ...courierAccess(courier, o.status), ...courierTrouble(courier, o.status) },
     handoff: boardHandoff(handoff),
     track: orderTrackView({ ...o, track }),
     offer: boardOffer({ ...o, offer }, (id) => names.get(id)),

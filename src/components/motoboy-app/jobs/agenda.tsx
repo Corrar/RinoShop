@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { ChevronRight, MapPin } from "lucide-react";
+import { CalendarPlus, ChevronRight, MapPin } from "lucide-react";
 import { DayCard } from "@/components/motoboy/day-card";
+import { workCalendarLink } from "@/lib/courier/day-calendar";
 import { PLACES } from "@/lib/courier/places";
 import { hourText, stageTag } from "@/components/motoboy/text";
 import { card, GroupLabel, softButton, Tag } from "@/components/motoboy/ui";
@@ -40,11 +41,16 @@ function NextDay({ day: d }: { day: RiderDay }) {
         </span>
         <ChevronRight className="size-[18px] shrink-0 text-fg-3" aria-hidden />
       </Link>
-      {d.route && (
-        <a href={d.route} target="_blank" rel="noopener noreferrer" className={softButton}>
-          <MapPin className="size-4" aria-hidden /> Como chegar
+      <div className="flex flex-wrap gap-2">
+        {d.route && (
+          <a href={d.route} target="_blank" rel="noopener noreferrer" className={`${softButton} flex-1`}>
+            <MapPin className="size-4" aria-hidden /> Como chegar
+          </a>
+        )}
+        <a href={workCalendarLink(d)} target="_blank" rel="noopener noreferrer" className={`${softButton} flex-1`}>
+          <CalendarPlus className="size-4" aria-hidden /> Pôr na agenda
         </a>
-      )}
+      </div>
     </article>
   );
 }
