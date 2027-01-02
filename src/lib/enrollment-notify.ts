@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "./db";
 import { buttonEmail, emailEnabled, sendEmail } from "./email";
 import { pacedMailer } from "./email-pace";
+import { emailProofSelect, mailPath } from "./email-proof";
 import { enrollHref, enrollPanelUrl, enrollStatusText } from "./enrollment";
 import { enrollToken } from "./enrollments";
 import { parseOffers } from "./lesson-context";
@@ -170,7 +171,7 @@ const customerSelect = {
   answeredAt: true,
   userId: true,
   storeId: true,
-  user: { select: { email: true, active: true } },
+  user: { select: { ...emailProofSelect, active: true } },
   store: { select: { name: true, state: true, deletedAt: true } },
   watches: { select: { id: true, endpoint: true, p256dh: true, auth: true } },
 } as const;
@@ -216,7 +217,7 @@ export async function tellCustomer(e: CustomerRow, news: CustomerNews, mailer = 
     title: news.title,
     intro: news.body.replace(/\n/g, " "),
     button: news.button ?? "Abrir no Vitraa",
-    url: `${siteUrl()}${url}`,
+    url: `${siteUrl()}${mailPath(e.user, url)}`,
     outro: "Você recebeu este e-mail porque pediu matrícula ou aula experimental pelo Vitraa.",
   });
   return (await mailer(e.user.email, news.title.replace(/\s+/g, " ").slice(0, 150), m.html, m.text, `matricula-resposta-${e.id}-${news.key}`)) ? "sent" : "failed";

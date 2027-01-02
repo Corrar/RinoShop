@@ -90,7 +90,7 @@ export async function mailedOrders(rows: readonly MailRow[], { current = false, 
  * mudança que não vai por e-mail). Nunca lança. O código de entrega não vai: só avisa onde ele está.
  */
 export async function emailOrderStatus(
-  o: News & { number: number | null; cancelReason: string | null; storeName: string; hasCode: boolean },
+  o: News & { number: number | null; cancelReason: string | null; storeName: string; hasCode: boolean; /** saúde e farmácia: nem a loja, nem o motivo */ discreet: boolean },
   msg: { title: string; body: string },
   path: string,
   { corrected = false, mailer = sendEmail } = {},
@@ -110,15 +110,15 @@ export async function emailOrderStatus(
       title: msg.title,
       intro:
         o.status === "CANCELLED"
-          ? o.cancelReason
+          ? o.cancelReason && !o.discreet
             ? `Motivo: ${o.cancelReason}`
             : "Abra o pedido para ver os detalhes."
           : `${msg.body.replace(/\s*\n\s*/g, " ")}${o.status === "READY" && o.hasCode ? " O código de entrega está na tela do pedido." : ""}`,
       button: "Ver meu pedido",
       url: `${siteUrl()}${path}`,
-      outro: `Você recebeu este e-mail porque fez este pedido em ${o.storeName}, pelo Vitraa. Para saber na hora pelo celular, ligue os avisos na tela do pedido.`,
+      outro: `Você recebeu este e-mail porque fez este pedido ${o.discreet ? "" : `em ${o.storeName}, `}pelo Vitraa. Para saber na hora pelo celular, ligue os avisos na tela do pedido.`,
     });
-    const subject = `${msg.title}${msg.title.includes(o.storeName) ? "" : ` · ${o.storeName}`}`.replace(/\s+/g, " ").slice(0, 150);
+    const subject = `${msg.title}${o.discreet || msg.title.includes(o.storeName) ? "" : ` · ${o.storeName}`}`.replace(/\s+/g, " ").slice(0, 150);
     const sent = counted.every((c) => c.ok) && (await mailer(to, subject, mail.html, mail.text, `pedido-status-${o.id}-${news}`).catch((e) => (console.error("e-mail: status do pedido", e), false)));
     if (sent) return true;
     // não saiu: não gasta a vez de ninguém, e o painel mostra à loja que o cliente não foi avisado

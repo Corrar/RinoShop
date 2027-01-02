@@ -544,7 +544,8 @@ export async function notifyOrderStatus(orderId: string, { corrected = false, ma
       const url = `/pedido/${o.id}${token ? `?t=${encodeURIComponent(token)}` : ""}`;
       // WhatsApp da loja conectada (só dentro da janela grátis de 24 h; não depende do push)
       const talked = await sendOrderStatusWhatsApp(o.id, msg);
-      const shown = discreetStore(o.store) ? discreetStatusPush({ status: o.status, mode: o.mode, service: kind === "service", visit: kind === "service" && isTimedSlot(o.preferredSlot), corrected }) : msg;
+      const discreet = discreetStore(o.store);
+      const shown = discreet ? discreetStatusPush({ status: o.status, mode: o.mode, service: kind === "service", visit: kind === "service" && isTimedSlot(o.preferredSlot), corrected }) : msg;
       const { sent, dead } = o.watches.length
         ? await deliverPush(o.watches, {
             ...shown,
@@ -556,7 +557,7 @@ export async function notifyOrderStatus(orderId: string, { corrected = false, ma
           })
         : { sent: 0, dead: [] };
       if (dead.length) await db.orderWatch.deleteMany({ where: { id: { in: dead } } });
-      const mailed = talked || sent ? null : await emailOrderStatus({ ...o, storeName: o.store.name, hasCode: Boolean(o.handoff?.code) }, msg, url, { corrected, mailer });
+      const mailed = talked || sent ? null : await emailOrderStatus({ ...o, storeName: o.store.name, hasCode: Boolean(o.handoff?.code), discreet }, discreet ? { title: shown.body.replace(/ Toque para ver\.$/, "").replace(/\.$/, ""), body: "Abra o pedido para ver os detalhes." } : msg, url, { corrected, mailer });
       // havia aparelho inscrito e o push não chegou (serviço fora do ar): o painel passa a dizer o e-mail, ou que ninguém avisou
       const lost = o.watches.length > 0 && !talked && !sent;
       if (lost && o.status === "READY" && !corrected) await markUndelivered(o);

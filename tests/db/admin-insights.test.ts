@@ -76,6 +76,9 @@ describe("loja de teste, recusada e excluída", () => {
     expect(overview2.health.newStores - overview.health.newStores).toBe(1);
     expect(plans2.activeStores - plans.activeStores).toBe(1);
     expect(plans2.freeActive - plans.freeActive).toBe(1);
+    // assinatura paga de loja de teste não é receita
+    await db.subscription.updateMany({ where: { store: { slug: `${TAG}-teste` } }, data: { status: "ACTIVE", currentPeriodEnd: new Date(Date.now() + 9e8) } });
+    expect((await getPlansBoard()).totalMrr).toBe(plans.totalMrr);
     expect(plans2.wouldHide - plans.wouldHide).toBe(0);
 
     const card = plans2.plans.find((p) => p.id === plan.id)!;

@@ -10,7 +10,8 @@ import { DeedCard, entriesOf, titleOf } from "@/components/painel/guide/deed-car
 import { MAX_ALL, MAX_DEEDS, parseDeeds } from "@/lib/store-guide/deeds/check";
 import { readDeeds } from "@/lib/store-guide/deeds/read";
 import type { DeedPlace } from "@/lib/store-guide/deeds/types";
-import { NO_UNDO, dropUndo, isUndo } from "@/lib/store-guide/deeds/undo";
+import { STORE_BUSY } from "@/lib/store-busy";
+import { NO_UNDO, dropUndo, isUndo, undoSpent } from "@/lib/store-guide/deeds/undo";
 import { answerDoubt, placeOf, readDoubt } from "@/lib/store-guide/doubt";
 import { localReply } from "@/lib/store-guide/local";
 import type { GuideStore } from "@/lib/store-guide/types";
@@ -162,6 +163,9 @@ describe("desfaz", () => {
     expect(dropUndo([a, b], a)).toEqual([b]);
     expect(dropUndo([a, b], structuredClone(b))).toEqual([a]);
     expect(dropUndo([], a)).toEqual([]);
+    // com a loja ocupada nada voltou: a ordem fica na pilha para tentar de novo
+    expect(undoSpent({ done: null, problems: [STORE_BUSY] })).toBe(false);
+    expect(undoSpent({ done: null, problems: ["Mudou depois"] })).toBe(true);
   });
   it("o cartão mostra o que voltou", () => {
     const done = { lines: [{ title: "Consulta", what: "Preço", before: "R$ 200,00", after: "R$ 180,00" }], undo: [{ kind: "price" as const, id: "c", from: 18_000, to: 20_000 }] };

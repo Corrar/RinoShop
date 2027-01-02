@@ -289,6 +289,27 @@ describe("profissão em Minha loja", () => {
     expect(await send({ trade: "pirata", changed: "trade" })).toMatchObject({ ok: true });
     expect((await now()).trade).toBeNull();
   });
+  describe("trocou de categoria", () => {
+    const cat = async (slug: string) => (await db.category.findUniqueOrThrow({ where: { slug }, select: { id: true } })).id;
+    it("nutricionista em Beleza continua nutricionista; eletricista, não", async () => {
+      const to = async (trade: string) => {
+        await db.store.update({ where: { id: storeId }, data: { categoryId: await cat("saude"), offersServices: false, trade } });
+        expect(await send({ categoryId: await cat("beleza"), changed: "categoryId" })).toMatchObject({ ok: true });
+        return (await now()).trade;
+      };
+      expect(await to("nutri")).toBe("nutri");
+      expect(await to("eletricista")).toBeNull();
+    });
+    it("o ramo de fotografia sai onde fotógrafo não cabe, e fica em Serviços", async () => {
+      const to = async (slug: string) => {
+        await db.store.update({ where: { id: storeId }, data: { categoryId: await cat("outros"), offersServices: false, serviceKind: "photo" } });
+        expect(await send({ categoryId: await cat(slug), changed: "categoryId" })).toMatchObject({ ok: true });
+        return (await now()).serviceKind;
+      };
+      expect(await to("pet")).toBeNull();
+      expect(await to("servicos")).toBe("photo");
+    });
+  });
   it("reconhecida pelo nome: trocar o nome guarda a profissão antes, e o painel não muda sem ela pedir", async () => {
     const named = (trade: string | null) => db.store.update({ where: { id: storeId }, data: { name: "Nutri Ana", trade, serviceKind: "health" } });
     await named(null);

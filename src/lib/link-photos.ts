@@ -4,9 +4,9 @@ import { PHOTOS_PER_HOUR, THUMBS_PER_HOUR } from "@/components/painel/link/limit
 import { storeCanUseAi } from "@/lib/ai-budget-server";
 import { fetchPublic } from "@/lib/link-read/fetch";
 import { productPhotoEnabled } from "@/lib/product-photo/enabled";
-import { rateLimit } from "@/lib/rate-limit";
+import { giveBackRateLimit, rateLimit } from "@/lib/rate-limit";
 import { sniffImageType } from "@/lib/storage";
-import { MAX_UPLOAD_BYTES } from "@/lib/upload-limits";
+import { MAX_UPLOAD_BYTES, PENDING_UPLOADS, PENDING_UPLOADS_S, PENDING_UPLOADS_TEXT, pendingUploadsKey } from "@/lib/upload-limits";
 
 const HOUR: Record<"fotos" | "miniaturas", number> = { fotos: PHOTOS_PER_HOUR, miniaturas: THUMBS_PER_HOUR };
 
@@ -14,7 +14,14 @@ const HOUR: Record<"fotos" | "miniaturas", number> = { fotos: PHOTOS_PER_HOUR, m
 export async function takeLinkPhotos(store: { id: string; status: string }, what: keyof typeof HOUR, n: number): Promise<string | null> {
   if (!productPhotoEnabled() || !storeCanUseAi(store.status)) return "Não dá para trazer fotos agora.";
   const { ok } = await rateLimit(`link-${what}:${store.id}`, HOUR[what], 3600, n);
-  return ok ? null : "Muitas fotos nesta hora. Continue mais tarde.";
+  if (!ok) return "Muitas fotos nesta hora. Continue mais tarde.";
+  // em análise vale o mesmo teto do envio comum (api/upload). Miniatura não é guardada
+  if (what === "fotos" && store.status === "PENDING" && !(await rateLimit(pendingUploadsKey(store.id), PENDING_UPLOADS, PENDING_UPLOADS_S, n)).ok) {
+    // a parte que não coube não gasta a vez de uma foto só
+    await giveBackRateLimit(pendingUploadsKey(store.id), n);
+    return PENDING_UPLOADS_TEXT;
+  }
+  return null;
 }
 
 const SIDE = 300;

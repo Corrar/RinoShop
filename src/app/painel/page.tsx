@@ -243,7 +243,9 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     ? { href: "/painel/agenda", icon: <CalendarClock />, label: "Agenda", caption: agenda?.next ? `${agenda.after + 1} ainda hoje` : "Dias e horários" }
     : home.group === "classes"
       ? { href: "/painel/aulas", icon: <CalendarClock />, label: "Aulas", caption: "Regras e horários" }
-      : { href: sectionHref(byHour ? "horarios" : "servico"), icon: <CalendarClock />, label: "Agenda", caption: byHour ? "Falta o horário" : "Dias e vagas" };
+      : service && !byHour
+        ? { href: "/painel/agenda", icon: <CalendarClock />, label: "Agenda", caption: "Quem vem em cada dia" }
+        : { href: sectionHref(byHour ? "horarios" : "servico"), icon: <CalendarClock />, label: "Agenda", caption: byHour ? "Falta o horário" : "Dias e vagas" };
   const team: Shortcut = { href: "/painel/equipe", icon: <UsersRound />, label: "Equipe", caption: "Quem ajuda na loja" };
   const count = (k: "back" | "people") => (typeof lead.cells[k] === "number" ? lead.cells[k] : 0);
   const allShortcuts: Record<HomeShortcut, Shortcut> = {

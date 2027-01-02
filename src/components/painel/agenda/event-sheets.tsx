@@ -239,7 +239,7 @@ export function ConflictSheet({ items, storeName, now, tz, onClose, onUndo }: { 
               <b className="truncate text-[15px] font-semibold text-ink">{i.name}</b>
               <span className="truncate text-[13px] text-fg-2">
                 {`${ddmm(i.day)}, `}
-                {i.time} · {i.services}
+                {i.part ?? i.time} · {i.services}
               </span>
             </span>
             <WhatsLink phone={i.phone} text={conflictText(i, storeName, now, tz)} label={`Falar com ${i.name} no WhatsApp`}>

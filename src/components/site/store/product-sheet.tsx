@@ -411,11 +411,12 @@ function ProductBody({ product: p, titleId, open, backRef }: { product: MenuProd
     }
     // com movimento: o item voa até a sacola (sem aviso por cima); sem movimento: aviso normal
     const flies = !reducedMotion();
-    if (add(p.id, single || measure ? 1 : qty, fullNote, opts.ids, answers, flies, much)) {
+    const pick = along.find((g) => !oneTap(g));
+    // sacola de outra loja: o aviso de troca guarda também o que vai junto
+    if (add(p.id, single || measure ? 1 : qty, fullNote, opts.ids, answers, flies, much, { ids: along.filter(oneTap).map((g) => g.id), next: pick?.id })) {
       for (const g of along) if (oneTap(g)) add(g.id, 1, "", [], undefined, true);
       if (flies) flyToCart(artRef.current);
       // o que vai junto e tem escolha obrigatória: a ficha dele abre em seguida, com o preço da promoção
-      const pick = along.find((g) => !oneTap(g));
       if (!pick) return done();
       sent.current = true;
       openProduct(pick.id);

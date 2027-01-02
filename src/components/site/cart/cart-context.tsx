@@ -63,6 +63,8 @@ import { QUOTE_OPEN_PARAM } from "@/components/site/quote/quote-form";
 type ItemInput = LineInput;
 type Conflict = {
   items: ItemInput[];
+  /** o que ia junto e pede escolha: a ficha dele abre depois da troca */
+  next?: string;
   /** "Pedir de novo": a sacola desta loja é trocada pelos itens do pedido */
   reorder: boolean;
   otherStoreId: string;
@@ -70,6 +72,8 @@ type Conflict = {
 };
 /** Pedido antigo a repetir (vem de /pedidos → "Pedir de novo") */
 export type ReorderInput = { orderId: string; lines: ItemInput[] };
+/** O que foi marcado para ir junto (compre e leve): `ids` entram num toque, `next` pede escolha */
+export type Along = { ids: readonly string[]; next?: string };
 /** quiet: só para leitor de tela (o item voando até a sacola já mostra) */
 export type Toast = { id: number; text: string; tone: "ok" | "info"; quiet?: boolean };
 
@@ -127,6 +131,8 @@ type Ctx = {
     quiet?: boolean,
     /** item por medida: em milésimos (2 kg = 2000) */
     amount?: number,
+    /** só para o aviso de troca de sacola guardar junto; sem ela, quem chama põe cada um */
+    along?: Along,
   ) => boolean;
   setQty: (key: string, qty: number) => void;
   /** item por medida: muda a quantidade; abaixo do mínimo, sai da sacola */
@@ -431,11 +437,11 @@ export function StorePageProvider({
   }, [store.id]);
 
   const add = useCallback(
-    (productId: string, qty: number, note = "", options: string[] = [], answers?: Record<string, string>, quiet = false, amount?: number) => {
+    (productId: string, qty: number, note = "", options: string[] = [], answers?: Record<string, string>, quiet = false, amount?: number, along?: Along) => {
       if (!enabled) return false;
       const other = otherCart();
       if (other) {
-        setConflict({ items: [{ productId, qty, note, options, answers, amount }], reorder: false, ...other });
+        setConflict({ items: [{ productId, qty, note, options, answers, amount }, ...(along?.ids ?? []).map((id) => ({ productId: id, qty: 1, note: "", options: [] }))], next: along?.next, reorder: false, ...other });
         return false;
       }
       doAdd(productId, qty, note, options, answers, quiet, amount);
@@ -455,6 +461,11 @@ export function StorePageProvider({
       activeCartStore.remove();
       if (c.reorder) doReorder(c.items);
       else for (const it of c.items) doAdd(it.productId, it.qty, it.note, it.options, it.answers, false, it.amount);
+      if (c.next) {
+        setOpenWith([]);
+        setEditKey(null);
+        setProductId(c.next);
+      }
     },
     [conflict, doAdd, doReorder],
   );

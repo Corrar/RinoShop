@@ -14,7 +14,7 @@ import type { StepsContext } from "@/lib/store-guide/steps";
 import type { CraftScreen } from "@/lib/store-guide/trade";
 import type { ReadyRow } from "@/lib/store-guide/deeds/ready";
 import type { Deed, DeedRead, DeedReply } from "@/lib/store-guide/deeds/types";
-import { MORE_UNDO, NO_UNDO, dropUndo, isUndo, undoesAll } from "@/lib/store-guide/deeds/undo";
+import { MORE_UNDO, NO_UNDO, dropUndo, isUndo, undoesAll, undoSpent } from "@/lib/store-guide/deeds/undo";
 import { isAnswer, isDeeds, type GuideItem, type GuideTalk } from "@/lib/store-guide/types";
 import type { StoreReview } from "@/lib/store-review/types";
 import { AnswerView } from "./answer";
@@ -202,7 +202,7 @@ export function StoreGuide({ storeId, trade, place, publicHref, ai, support, rev
       doing.current = false;
       setWaiting(false);
       if (!did) return;
-      unacts(last);
+      if (undoSpent(did)) unacts(last);
       if (last === readyUndo.current) setReadyKey((n) => n + 1);
     }
     window.scrollTo({ top: 0 });

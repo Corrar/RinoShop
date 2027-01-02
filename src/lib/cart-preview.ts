@@ -85,6 +85,8 @@ export async function getCartPreview(storeId: string, lines: PreviewLine[]): Pro
         promoPrice: p.promoPrice,
         available: views.get(p.id)!.available,
         options: views.get(p.id)!.options,
+        // adicional que acabou: a linha continua, sem ele, como na sacola da loja
+        gone: views.get(p.id)!.gone,
         priceType: p.priceType,
         measure: views.get(p.id)!.measure,
         requiresPrescription: p.requiresPrescription,

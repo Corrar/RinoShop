@@ -18,6 +18,12 @@ jobs:
     # imagem do Docker Hub, que às vezes recusa o download (limite de requisições) e derruba o CI
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # tudo em fila passou de 20 minutos: cada parte roda na própria máquina, com o próprio banco.
+    # os testes vão divididos em três, e juntos continuam sendo todos
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [codigo, testes 1/3, testes 2/3, testes 3/3]
     env:
       DATABASE_URL: postgresql://rino:rino@localhost:5432/rinoshop
       DIRECT_URL: postgresql://rino:rino@localhost:5432/rinoshop
@@ -46,12 +52,18 @@ jobs:
           npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
           npx tsx prisma/seed.ts
       - name: Lint
+        if: matrix.parte == 'codigo'
         run: npx eslint src tests --quiet
       - name: Tipos
+        if: matrix.parte == 'codigo'
         run: npm run typecheck
       - name: Testes
-        run: npm test
+        if: startsWith(matrix.parte, 'testes')
+        env:
+          PARTE: ${{ matrix.parte }}
+        run: npm test -- --shard="${PARTE#testes }"
       - name: Build
+        if: matrix.parte == 'codigo'
         run: npx next build
 
   secrets:

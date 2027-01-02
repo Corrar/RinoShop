@@ -320,6 +320,9 @@ describe("pela tela", () => {
     await db.store.update({ where: { id: storeId }, data: { trade: "nutri" } });
     expect(await run(list())).toBe("/painel");
     expect(await run(actions.setReturn(foreign, null))).toBe("/painel");
+    // com ficha curta guardada de antes, a dona ainda lê e apaga o que escreveu
+    ok(await saveCard(storeId, await order(newPhone()), { fields: {}, note: "antiga" }));
+    expect(await list()).toContain("Caio Reis");
   });
 });
 

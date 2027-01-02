@@ -213,6 +213,31 @@ describe("lembretes do horário marcado", () => {
     expect(mail.sent[0].text).toContain("Manicure com Ana.");
     expect((await row(id)).slotDayRemindedAt).not.toBeNull();
   });
+  it("e-mail nunca confirmado: o aviso sai, mas sem a chave que abre o pedido", async () => {
+    const id = await order({ userId: anaId });
+    expect(await remindCustomerSlot(id, at("2027-03-11", "15:00"))).toBe(true);
+    expect(mail.sent[0].text).not.toContain("?t=");
+    expect(mail.sent[0].text).toContain(`/entrar?next=${encodeURIComponent(`/pedido/${id}`)}`);
+    await db.user.update({ where: { id: anaId }, data: { emailConfirmedAt: new Date() } });
+    try {
+      const other = await order({ userId: anaId });
+      expect(await remindCustomerSlot(other, at("2027-03-11", "15:00"))).toBe(true);
+      expect(mail.sent[1].text).toContain(`/pedido/${other}?t=`);
+    } finally {
+      await db.user.update({ where: { id: anaId }, data: { emailConfirmedAt: null } });
+    }
+  });
+  it("saúde: o e-mail também não diz a loja, o serviço nem quem atende", async () => {
+    await db.store.update({ where: { id: storeId }, data: { trade: "nutri" } });
+    try {
+      const id = await order({ userId: anaId, professionalName: "Ana" });
+      expect(await remindCustomerSlot(id, at("2027-03-11", "15:00"))).toBe(true);
+      expect(mail.sent[0].subject).toBe("Seu horário: sexta, 12/03, às 15:00");
+      expect(mail.sent[0].text).not.toMatch(/Studio|Manicure|com Ana/);
+    } finally {
+      await db.store.update({ where: { id: storeId }, data: { trade: null } });
+    }
+  });
   it("sem aparelho e sem conta: não é erro, e o pedido não fica como lembrado", async () => {
     const id = await order();
     const q = queue();

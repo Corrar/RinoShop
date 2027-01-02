@@ -3,6 +3,7 @@ import { cartItemsText } from "./cart-reminder-rules";
 import { db } from "./db";
 import { discreetSelect, discreetStore } from "./discreet-store";
 import { buttonEmail, emailEnabled, sendEmail } from "./email";
+import { emailProofSelect, mailPath } from "./email-proof";
 import { touchReach } from "./order-touch";
 import { bookingOf, orderToken, readOrderItems } from "./orders";
 import { orderSlotDateText, parseSlot, slotDay } from "./preferred-slot";
@@ -22,7 +23,7 @@ export function slotSoonText(slot: string, now: Date, tz: StoreZone): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-type SlotOrder = { id: string; idemKey: string | null; user: { email: string; active: boolean } | null; watches: { id: string; endpoint: string; p256dh: string; auth: string }[] };
+type SlotOrder = { id: string; idemKey: string | null; user: (Parameters<typeof mailPath>[0] & { active: boolean }) | null; watches: { id: string; endpoint: string; p256dh: string; auth: string }[] };
 type SlotText = { slot: string; kind: SlotReminderKind; tz: StoreZone; title: string; /** vazio = "Toque para ver os detalhes." */ body: string; tag: string; eyebrow: string; intro: string; subject: string; /** o mesmo e-mail não sai duas vezes */ key: string };
 
 /** Manda o lembrete aos aparelhos que pediram aviso do pedido ou, sem nenhum, ao e-mail da conta. "none" = não há a quem mandar */
@@ -45,10 +46,9 @@ export async function tellSlot(o: SlotOrder, t: SlotText, now: Date): Promise<"s
     }
     if (push.sent) return "sent";
   }
-  const email = o.user?.active ? o.user.email : null;
-  if (email && emailEnabled()) {
-    const mail = buttonEmail({ eyebrow: t.eyebrow, title: "Lembrete do seu horário", intro: t.intro, button: "Ver meu horário", url: `${siteUrl()}${url}`, outro: "Para receber o lembrete no celular, ligue os avisos na tela do pedido." });
-    if (await sendEmail(email, t.subject.replace(/\s+/g, " ").slice(0, 150), mail.html, mail.text, t.key)) return "sent";
+  if (o.user?.active && emailEnabled()) {
+    const mail = buttonEmail({ eyebrow: t.eyebrow, title: "Lembrete do seu horário", intro: t.intro, button: "Ver meu horário", url: `${siteUrl()}${mailPath(o.user, url)}`, outro: "Para receber o lembrete no celular, ligue os avisos na tela do pedido." });
+    if (await sendEmail(o.user.email, t.subject.replace(/\s+/g, " ").slice(0, 150), mail.html, mail.text, t.key)) return "sent";
     errors++;
   }
   return errors ? "failed" : "none";
@@ -76,7 +76,7 @@ export async function remindCustomerSlot(orderId: string, now = new Date(), { re
       professionalName: true,
       pixClaimedAt: true,
       paidAt: true,
-      user: { select: { email: true, active: true } },
+      user: { select: { ...emailProofSelect, active: true } },
       watches: { select: { id: true, endpoint: true, p256dh: true, auth: true } },
       store: {
         select: {
@@ -101,7 +101,7 @@ export async function remindCustomerSlot(orderId: string, now = new Date(), { re
 
   try {
     const slot = o.preferredSlot!;
-    // farmácia e saúde: a tela bloqueada é vista por outras pessoas
+    // farmácia e saúde: a tela bloqueada e a caixa de e-mail são vistas por outras pessoas
     const discreet = discreetStore(o.store);
     const what = `${cartItemsText([...new Set(readOrderItems(o.items).map((i) => i.name))])}${o.professionalName ? ` com ${o.professionalName}` : ""}`;
     const change = slotChange({ ...o, tz }, bookingOf(o.store));
@@ -117,9 +117,9 @@ export async function remindCustomerSlot(orderId: string, now = new Date(), { re
         title: discreet ? `${slotSoonText(slot, now, tz)} você tem um horário` : `${slotSoonText(slot, now, tz)} · ${o.store.name}`,
         body: [discreet ? "" : what && `${what}.`, swap].filter(Boolean).join("\n"),
         tag: `lembra-${orderId}`,
-        eyebrow: o.store.name,
-        intro: `Seu horário é ${when}.${what ? ` ${what}.` : ""}${swap ? " Precisa trocar? Abra o pedido para remarcar." : ""}`,
-        subject: `Seu horário: ${when} · ${o.store.name}`,
+        eyebrow: discreet ? "Vitraa" : o.store.name,
+        intro: `Seu horário é ${when}.${what && !discreet ? ` ${what}.` : ""}${swap ? " Precisa trocar? Abra o pedido para remarcar." : ""}`,
+        subject: `Seu horário: ${when}${discreet ? "" : ` · ${o.store.name}`}`,
         key: `horario-${kind}-${orderId}-${slot}`,
       },
       now,

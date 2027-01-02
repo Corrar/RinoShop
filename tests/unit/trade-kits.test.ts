@@ -40,6 +40,8 @@ describe("kit do painel", () => {
     expect(kitOf({ categorySlug: "beleza" }).id).toBe("quote");
     expect(kitOf({ categorySlug: "mercados" }).id).toBe("standard");
     expect(kitOf({}).id).toBe("standard");
+    // deixou de prestar serviço com a hora marcada ainda ligada: painel de loja
+    expect(kitOf({ categorySlug: "pet", offersServices: false, timed: true }).id).toBe("standard");
   });
   it("seis atalhos em todos, sem repetir, e só quem tem ficha mostra pacientes", () => {
     for (const k of Object.values(KITS)) {

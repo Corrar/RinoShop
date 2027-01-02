@@ -80,7 +80,7 @@ describe("menu de cada profissão", () => {
       expect(m.create.map((a) => a.href).join(), pack.id).not.toMatch(/cupons|promocoes|destaques/);
     }
     // ligado antes: continua à vista, com o estado
-    const on = see(SHOPS.psicologa, { use: { coupons: 2, loyalty: true } });
+    const on = see(SHOPS.psicologa, { use: { coupons: 2, liveCoupons: 2, loyalty: true } });
     expect(on.groups.flatMap((g) => g.items).filter((i) => PROMO.includes(i.label)).map((i) => [i.label, i.note])).toEqual([["Cupons", "2 ativos"], ["Fidelidade", "Ligada"]]);
   });
   it("saúde sem profissão reconhecida: propaganda só em Ver tudo, e foto de trabalho também", () => {
@@ -95,11 +95,18 @@ describe("menu de cada profissão", () => {
   });
   it("o que importa aparece curto à direita", () => {
     const note = (s: PanelStore, label: string, o?: Opt) => see(s, o).all.find((i) => i.label === label)?.note;
-    expect(note(SHOPS.mercado, "Cupons", { use: { coupons: 1 } })).toBe("1 ativo");
+    expect(note(SHOPS.mercado, "Cupons", { use: { coupons: 3, liveCoupons: 1 } })).toBe("1 ativo");
+    expect(note(SHOPS.mercado, "Cupons", { use: { coupons: 1, liveCoupons: 0 } })).toBeUndefined();
     expect(note(SHOPS.mercado, "Promoção", { use: { deals: 2 } })).toBe("2 ativas");
     expect(note(SHOPS.mercado, "Fidelidade")).toBe("Desligada");
     expect(note(SHOPS.eletricista, "Agenda")).toBeUndefined();
     expect(note(SHOPS.fotografo, "Agenda")).toBeUndefined();
+  });
+  it("ficha curta guardada continua à mão em quem mudou de profissão ou de ramo", () => {
+    const labels = (s: PanelStore, use: MenuUse) => see(s, { use }).all.filter((i) => i.href === "/painel/clientes").map((i) => i.label);
+    expect(labels(SHOPS.nutri, { cards: true })).toEqual(["Fichas antigas"]);
+    expect(labels(SHOPS.nutri, {})).toEqual([]);
+    expect(labels(SHOPS.mercado, { cards: true })).toEqual(["Clientes"]);
   });
   it("no app Android: sem Destaques e sem pagamento pendente", () => {
     expect(see(SHOPS.mercado, { inApp: true }).all.map((i) => i.href)).not.toContain("/painel/destaques");

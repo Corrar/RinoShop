@@ -21,7 +21,7 @@ afterAll(async () => {
 const use = (id: string, over = {}) => menuUse({ id, loyaltyEnabled: false, referralEnabled: false, ...over }, "America/Sao_Paulo");
 
 it("loja nova: tudo zerado", async () => {
-  expect(await use(a)).toEqual({ coupons: 0, deals: 0, ads: 0, pendingAds: 0, unanswered: 0, works: false, couriers: false, loyalty: false, referral: false });
+  expect(await use(a)).toEqual({ coupons: 0, liveCoupons: 0, cards: false, deals: 0, ads: 0, pendingAds: 0, unanswered: 0, works: false, couriers: false, loyalty: false, referral: false });
 });
 it("conta o que está no ar; vencido, desligado, de uma pessoa ou de outra loja não entra", async () => {
   const now = Date.now();
@@ -34,5 +34,12 @@ it("conta o que está no ar; vencido, desligado, de uma pessoa ou de outra loja 
   const review = (comment: string, over = {}) => db.review.create({ data: { storeId: a, rating: 5, comment, userId: ownerId, ...over } });
   await Promise.all([review("Muito bom"), review(""), review("Oi", { reply: "Obrigada" }), review("x", { hiddenAt: new Date() })]);
   expect(await use(a, { loyaltyEnabled: true })).toMatchObject({ coupons: 2, ads: 2, pendingAds: 1, unanswered: 1, works: true, loyalty: true });
+  // à espera do dia, esgotado e entrega grátis em loja que não cobra entrega: a loja ainda tem, mas ninguém usa agora
+  await Promise.all([coupon("G", { startsAt: new Date(now + DAY) }), coupon("H", { maxUses: 2, uses: 2 }), coupon("I", { discountType: "FREE_DELIVERY" })]);
+  expect(await use(a)).toMatchObject({ coupons: 5, liveCoupons: 2 });
+  await db.store.update({ where: { id: a }, data: { deliveryAvailable: true, deliveryFee: 500 } });
+  expect(await use(a)).toMatchObject({ coupons: 5, liveCoupons: 3, cards: false });
+  await db.storeClient.create({ data: { id: randomUUID(), storeId: a, light: true, name: "x", data: "x" } });
+  expect((await use(a)).cards).toBe(true);
   expect(await use(b)).toMatchObject({ coupons: 1, works: false, unanswered: 0 });
 });
