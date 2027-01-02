@@ -149,6 +149,8 @@ function CartBody({ titleId, locked, onLock, skipRef }: { titleId: string; locke
   const slotChoices = useMemo(() => slotDays(new Date(`${today}T12:00:00Z`), store.tz), [today, store.tz]);
   // agenda do prestador: períodos fechados ou lotados (null = sem agenda ou ainda não carregou)
   const [agenda, setAgenda] = useState<DayAvailability[] | null>(null);
+  // períodos que a loja fechou na Agenda, mesmo sem vagas contadas
+  const [shut, setShut] = useState<readonly string[]>([]);
   // muda para buscar as vagas de novo (o servidor recusou: lotou, ou a loja mudou algo)
   const [agendaTick, setAgendaTick] = useState(0);
   // horário marcado: só os serviços com duração ocupam a agenda (a soma é o tempo do atendimento)
@@ -182,7 +184,7 @@ function CartBody({ titleId, locked, onLock, skipRef }: { titleId: string; locke
     const q = bookMinutes > 0 ? `?min=${bookMinutes}${timePro ? `&pro=${encodeURIComponent(timePro)}` : ""}` : "";
     fetch(`/api/loja/${store.slug}/agenda${q}`, { cache: "no-store", signal: ctrl.signal })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: { agenda?: boolean; mode?: string; pros?: TimePro[]; days?: (DayAvailability & TimeDay)[] } | null) => {
+      .then((d: { agenda?: boolean; mode?: string; pros?: TimePro[]; days?: (DayAvailability & TimeDay)[]; closed?: string[] } | null) => {
         if (!alive) return;
         if (!d) return setFailedReq(agendaReq);
         const time = d.mode === "time";
@@ -196,6 +198,7 @@ function CartBody({ titleId, locked, onLock, skipRef }: { titleId: string; locke
         }
         setTimeData(time ? { req: agendaReq, pro: timePro, days: d.agenda && Array.isArray(d.days) ? d.days : [] } : null);
         setAgenda(!time && d.agenda && Array.isArray(d.days) ? d.days : null);
+        setShut(Array.isArray(d.closed) ? d.closed : []);
       })
       // sem rede: com horário marcado, o seletor oferece tentar de novo; por período, fica livre e o
       // servidor confere no envio
@@ -228,7 +231,7 @@ function CartBody({ titleId, locked, onLock, skipRef }: { titleId: string; locke
       : "Não há horário livre nos próximos dias. Fale com a loja pelo WhatsApp.";
   // "Hoje, Manhã" depois do meio-dia: o período já passou
   const slotState = (day: string, period: SlotPeriod) =>
-    periodOver(day, period, new Date(at), store.tz) ? "past" : (agenda?.find((d) => d.day === day)?.periods[period] ?? "free");
+    periodOver(day, period, new Date(at), store.tz) ? "past" : shut.includes(`${day}|${period}`) ? "closed" : (agenda?.find((d) => d.day === day)?.periods[period] ?? "free");
   const dayOpen = (day: string) => SLOT_PERIODS.some((p) => slotState(day, p.id) === "free");
   // nenhuma vaga nos próximos dias
   const agendaFull = Boolean(agenda) && !slotChoices.some((d) => dayOpen(d.day));
@@ -498,6 +501,7 @@ function CartBody({ titleId, locked, onLock, skipRef }: { titleId: string; locke
         changeFor: draft.changeFor,
         expectedTotal: totals.total,
         ...(useTime ? { expectedMinutes: bookMinutes } : {}),
+        ...(lines.some((l) => l.monthly) ? { expectedVisits: lines.reduce((n, l) => n + (l.monthly?.visits ?? 0), 0) } : {}),
         preferredSlot,
         professionalId: useTime ? timePro : null,
         // com conta, o endereço da entrega fica guardado na conta (endereços salvos)

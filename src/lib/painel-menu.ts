@@ -20,8 +20,11 @@ export type AreaKey =
 
 /** O que a loja tem ligado, no ar ou pedindo atenção. Números, para a linha dizer "1 ativo" */
 export type MenuUse = {
-  coupons?: number; deals?: number; ads?: number; pendingAds?: number;
+  /** `coupons`: todos os que a loja ainda tem; `liveCoupons`: os que o cliente já pode usar */
+  coupons?: number; liveCoupons?: number; deals?: number; ads?: number; pendingAds?: number;
   loyalty?: boolean; referral?: boolean; works?: boolean; couriers?: boolean;
+  /** ficha curta guardada: a área Clientes continua à mão depois que a loja muda de profissão */
+  cards?: boolean;
   newOrders?: number; unanswered?: number; doors?: number;
 };
 export type MenuItem = { key: AreaKey; href: string; label: string; /** o que tem ali: dica no computador */ hint: string; /** estado curto, à direita */ note?: string; /** pede atenção */ badge?: number };
@@ -121,7 +124,8 @@ export function menuOf(a: MenuAbout): { /** as abas da barra do celular, entre I
     orders: { label: "Pedidos", hint: "Pedidos do app e orçamentos", badge: use.newOrders },
     agenda: { label: "Agenda", hint: "Quem vem hoje e os seus horários" },
     clients: { label: kit.people?.many ?? "Pacientes", hint: "Fichas, avaliações e planos" },
-    customers: { label: peopleOf(store).many, hint: "Quem já veio e quando volta" },
+    // quem passou a usar fichas de pacientes: as duas listas não se misturam, então não levam o mesmo nome
+    customers: kit.people ? { label: "Fichas antigas", hint: "O que você anotou antes" } : { label: peopleOf(store).many, hint: "Quem já veio e quando volta" },
     vehicles: { label: "Veículos", hint: "Carros, motos e caminhões à venda" },
     items: { label: kit.items, hint: kit.items === "Serviços" ? "O que você faz, com preço e tempo" : "O que você vende, com fotos e preços" },
     cash: { label: "Caixa", hint: "O que entrou, saiu e sobrou" },
@@ -129,7 +133,7 @@ export function menuOf(a: MenuAbout): { /** as abas da barra do celular, entre I
     reviews: { label: "Avaliações", hint: "O que os clientes dizem", badge: use.unanswered },
     share: { label: "Divulgar", hint: "QR code, imagem para status e link" },
     instagram: { label: "Instagram", hint: "Seus posts na página da loja" },
-    coupons: { label: "Cupons", hint: "Descontos para trazer clientes", note: count(use.coupons, "ativo", "ativos") },
+    coupons: { label: "Cupons", hint: "Descontos para trazer clientes", note: count(use.liveCoupons, "ativo", "ativos") },
     deal: { label: "Promoção", hint: "Desconto do dia, que entra sozinho na sacola", note: count(use.deals, "ativa", "ativas") },
     loyalty: { label: "Fidelidade", hint: "Selos que fazem o cliente voltar", note: use.loyalty ? "Ligada" : "Desligada" },
     ads: { label: "Destaques", hint: use.pendingAds ? `${use.pendingAds} esperando pagamento` : "Apareça primeiro no app", note: count(use.ads, "no ar", "no ar"), badge: use.pendingAds },
@@ -158,7 +162,7 @@ export function menuOf(a: MenuAbout): { /** as abas da barra do celular, entre I
   const waits = (k: AreaKey) => later.has(k) && !used[k];
 
   const item = (k: AreaKey): MenuItem => ({ key: k, href: HREF[k], ...say[k], badge: say[k].badge || undefined });
-  const off = (k: AreaKey) => k === "agenda" && !timed && !kit.people;
+  const off = (k: AreaKey) => (k === "agenda" && !timed && !kit.people) || (k === "customers" && Boolean(kit.people));
   const front = (["clients", ...FRONT[style]] as const).filter((k) => shows(k) && !later.has(k) && !off(k)).slice(0, FRONT_SIZE);
   const left = (k: AreaKey) => shows(k) && !front.includes(k);
   const kept = GROUPS.flatMap((g) => g.areas).filter((k) => left(k) && waits(k));
@@ -174,12 +178,12 @@ export function menuOf(a: MenuAbout): { /** as abas da barra do celular, entre I
   };
 }
 
-function read({ store, kit }: Pick<MenuAbout, "store" | "kit">) {
+function read({ store, kit, use }: Pick<MenuAbout, "store" | "kit" | "use">) {
   const timed = parseBooking(store.booking).mode === "TIME";
   const pack = packOf({ ...store, categorySlug: store.category.slug, timed });
   const service = storeKindOf({ ...store, categorySlug: store.category.slug }) === "service";
   // quem já marca hora ou tem fichas tem Agenda mesmo que o ramo não seja de serviço
-  return { timed, pack, style: styleOf(store, kit, pack), customers: hasCustomers(store), agenda: service || timed || Boolean(kit.people) || kit.tabs.includes("agenda") };
+  return { timed, pack, style: styleOf(store, kit, pack), customers: hasCustomers(store) || Boolean(use.cards), agenda: service || timed || Boolean(kit.people) || kit.tabs.includes("agenda") };
 }
 
 const hiddenOf = ({ kit, use }: Pick<MenuAbout, "kit" | "use">) =>

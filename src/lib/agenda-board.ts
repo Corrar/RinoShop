@@ -1,5 +1,6 @@
 import type { AgendaItem } from "./agenda-blocks";
 import { fromMinutes, toMinutes, type Professional } from "./booking";
+import { dayTitle } from "./calendar-grid";
 import { helloName } from "./first-name";
 import { minutesNow, slotDay, slotPassed, slotText } from "./preferred-slot";
 import type { StoreZone } from "./store-zone";
@@ -101,4 +102,4 @@ export const needsRemind = (i: AgendaItem, now: Date, tz?: StoreZone): boolean =
   !i.canNotify && !i.reminded && i.phone !== "" && ["ACCEPTED", "CONFIRMED", "BOOKED"].includes(i.status) && !slotPassed({ day: i.day, time: i.time }, now, tz);
 
 export const conflictText = (i: AgendaItem, storeName: string, now: Date, tz?: StoreZone): string =>
-  `${helloName(i.name)} Aqui é ${storeName}. Sobre o seu horário ${slotText(`${i.day}|${i.time}`, now, { tz })}: não vou conseguir atender nessa hora. Podemos marcar outra?`;
+  `${helloName(i.name)} Aqui é ${storeName}. Sobre o seu horário ${i.part ? `de ${dayTitle(i.day).toLocaleLowerCase("pt-BR")}, ${i.part}` : slotText(`${i.day}|${i.time}`, now, { tz })}: não vou conseguir atender ${i.part ? "nesse dia" : "nessa hora"}. Podemos marcar ${i.part ? "outro" : "outra"}?`;

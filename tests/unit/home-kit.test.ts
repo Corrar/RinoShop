@@ -78,6 +78,9 @@ describe("o que a loja usa de verdade", () => {
     for (const [name, slug] of [["Barbearia do Téo", "beleza"], ["Espaço Lia", "beleza"], ["Psicóloga Clara Reis", "saude"], ["Personal Rui", "servicos"]]) expect(home(name, slug).byDay, name).toBe(true);
     for (const [name, slug] of [["Eletricista Beto", "servicos"], ["Beto Reis", "servicos"], ["Professora Rosa", "servicos"]]) expect(home(name, slug).byDay, name).toBe(false);
   });
+  it("loja que deixou de prestar serviço e esqueceu a hora marcada ligada: Início de loja", () => {
+    expect(home("Casa do Bicho", "mercados", { timed: true }).group).toBe("shop");
+  });
   it("profissão gravada ou só no nome: o mesmo Início", () => {
     expect(home("Espaço do Beto", "beleza", {}, { trade: "barbeiro" })).toEqual(home("Barbearia do Téo", "beleza"));
   });

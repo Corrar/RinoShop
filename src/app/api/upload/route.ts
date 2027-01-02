@@ -2,12 +2,10 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { rateLimit, waitText } from "@/lib/rate-limit";
 import { saveUpload, UploadError } from "@/lib/storage";
-import { MAX_UPLOAD_BYTES, MAX_UPLOAD_TEXT } from "@/lib/upload-limits";
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_TEXT, PENDING_UPLOADS, PENDING_UPLOADS_S, PENDING_UPLOADS_TEXT, pendingUploadsKey } from "@/lib/upload-limits";
 import { db } from "@/lib/db";
 import { isFashion } from "@/lib/variants";
 
-/** fotos que uma loja em análise pode enviar antes da aprovação */
-const PENDING_UPLOADS = 8;
 /** envios por hora de quem vende veículos ou roupa (as outras lojas têm 60) */
 const MANY_UPLOADS = 240;
 
@@ -43,12 +41,9 @@ export async function POST(request: Request) {
     if (!store || store.status === "REJECTED" || store.status === "SUSPENDED" || store.status === "DELETED")
       return NextResponse.json({ error: "Sua loja não está ativa no Vitraa. Fale com o suporte." }, { status: 403 });
     if (store.status === "PENDING") {
-      const quota = await rateLimit(`upload:pending:${store.id}`, PENDING_UPLOADS, 30 * 24 * 60 * 60);
+      const quota = await rateLimit(pendingUploadsKey(store.id), PENDING_UPLOADS, PENDING_UPLOADS_S);
       if (!quota.ok)
-        return NextResponse.json(
-          { error: `Sua loja ainda está em análise: dá para enviar até ${PENDING_UPLOADS} fotos antes da aprovação. Assim que ela for aprovada, o envio fica liberado.` },
-          { status: 429 },
-        );
+        return NextResponse.json({ error: PENDING_UPLOADS_TEXT }, { status: 429 });
     }
   }
 

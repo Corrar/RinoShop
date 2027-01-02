@@ -104,10 +104,10 @@ export const hhmm = (minutes: number) => `${String(Math.floor(minutes / 60) % 24
 
 export const turnsOf = (hours: OpeningHours, weekday: number): Turns => hours[String(weekday)] ?? [];
 export const turnsText = (turns: Turns) => (turns.length ? turns.map(([a, b]) => (a === b ? "24 horas" : `${clockText(toMinutes(a))} às ${clockText(toMinutes(b))}`)).join(" e ") : "Fechado");
-/** O horário da semana com um dia trocado, no formato que a tela da loja grava (dia vazio some; todos vazios = fechada) */
-export function withDay(hours: OpeningHours, weekday: number, turns: Turns): OpeningHours {
+/** O horário da semana com um dia trocado, no formato que a tela da loja grava (dia vazio some; todos vazios = fechada, ou sem horário com `blank`) */
+export function withDay(hours: OpeningHours, weekday: number, turns: Turns, blank = false): OpeningHours {
   const next = Object.fromEntries(Object.entries({ ...hours, [weekday]: turns }).filter(([, t]) => (t as Turns).length)) as OpeningHours;
-  return Object.keys(next).length ? next : CLOSED_WEEK;
+  return Object.keys(next).length || blank ? next : CLOSED_WEEK;
 }
 /** Tira um pedaço do dia: [08-12, 14-18] sem a tarde = [08-12] */
 export function cutTurns(turns: Turns, start: number, end: number): Turns {
@@ -206,7 +206,7 @@ export function checkDeed(deed: Deed, place: DeedPlace): Checked {
       const day = upper(weekdayName(deed.weekday));
       if (sameTurns(now, deed.to)) return ready(deed.to.length ? `${day} já está das ${turnsText(deed.to)}.` : `${day} já está ${isHe(deed.weekday) ? "fechado" : "fechada"}.`);
       if (!sameTurns(now, deed.from)) return no(CHANGED);
-      if (place.timed && neverOpens(withDay(place.hours, deed.weekday, deed.to))) return no("Assim a loja ficaria sem nenhum horário para o cliente marcar.");
+      if (place.timed && neverOpens(withDay(place.hours, deed.weekday, deed.to, deed.blank))) return no("Assim a loja ficaria sem nenhum horário para o cliente marcar.");
       return good(deed);
     }
     case "about":
@@ -279,14 +279,14 @@ export function applyDeed(place: DeedPlace, deed: Deed, id = ""): DeedPlace {
     case "months": return change(deed.id, { months: deed.to, price: Math.min(...deed.to.map((m) => m.price)) });
     case "packs": return change(deed.id, { packs: deed.to, price: Math.min(...deed.to.map((p) => p.price)), lock: deed.to.length > 1 || deed.to[0].units > 1 ? "options" : null });
     case "add": return { ...place, items: [...place.items, { id, name: deed.name, price: deed.price, priceType: deed.priceType, minutes: deed.minutes, returnDays: deed.returnDays, on: true, empty: false, lock: deed.months ? "month" : deed.priceType === "QUOTE" ? "quote" : null, ...(deed.months ? { months: deed.months } : {}) }] };
-    case "hours": return { ...place, hours: withDay(place.hours, deed.weekday, deed.to) };
+    case "hours": return { ...place, hours: withDay(place.hours, deed.weekday, deed.to, deed.blank) };
     case "about": return { ...place, about: deed.to };
     default: return place;
   }
 }
 
-/** A ordem contrária. `made`: o id do que acabou de nascer (item ou bloqueio). null = é ela mesma um desfazer */
-export function undoOf(deed: Deed, made: string | null): Deed | null {
+/** A ordem contrária. `made`: o id do que acabou de nascer (item ou bloqueio). `before`: a loja antes da ordem. null = é ela mesma um desfazer */
+export function undoOf(deed: Deed, made: string | null, before?: Pick<DeedPlace, "hours">): Deed | null {
   switch (deed.kind) {
     case "price": return { kind: "price", id: deed.id, from: deed.to, to: deed.from, sure: true };
     case "time": case "return": return { kind: deed.kind, id: deed.id, from: deed.to, to: deed.from };
@@ -294,7 +294,7 @@ export function undoOf(deed: Deed, made: string | null): Deed | null {
     case "show": return { kind: "show", id: deed.id, from: deed.to, to: deed.from };
     case "months": return { kind: "months", id: deed.id, from: deed.to, to: deed.from };
     case "packs": return { kind: "packs", id: deed.id, from: deed.to, to: deed.from };
-    case "hours": return { kind: "hours", weekday: deed.weekday, from: deed.to, to: deed.from };
+    case "hours": return { kind: "hours", weekday: deed.weekday, from: deed.to, to: deed.from, ...(before && !Object.keys(before.hours).length ? { blank: true as const } : {}) };
     case "about": return { kind: "about", from: deed.to, to: deed.from };
     // nada é apagado: o item que acabou de entrar fica escondido
     case "add": return made ? { kind: "show", id: made, from: true, to: false, born: true } : null;
@@ -355,7 +355,7 @@ const schema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("add"), name: z.string().trim().max(80), price: cents, priceType: z.enum(["FIXED", "FROM", "QUOTE"]), minutes: count, returnDays: count, months: packs.nullable() }),
   z.object({ kind: z.literal("close"), ...span, sure }),
   z.object({ kind: z.literal("open"), block: id, ...span }),
-  z.object({ kind: z.literal("hours"), weekday: z.number().int().min(0).max(6), from: turns, to: turns, sure }),
+  z.object({ kind: z.literal("hours"), weekday: z.number().int().min(0).max(6), from: turns, to: turns, sure, blank: z.literal(true).optional() }),
   z.object({ kind: z.literal("about"), from: z.string().max(5000), to: z.string().max(800) }),
 ]);
 /** O que o navegador mandou, no formato certo. null = não é uma lista de ordens */

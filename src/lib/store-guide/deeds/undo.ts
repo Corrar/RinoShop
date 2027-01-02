@@ -1,5 +1,6 @@
 import { plain } from "@/lib/item-check/suggest";
-import type { Deed } from "./types";
+import { STORE_BUSY } from "@/lib/store-busy";
+import type { Deed, DeedReply } from "./types";
 
 /* ==========================================================================
    "Desfaz", escrito na conversa: volta a última ordem feita nesta visita, com
@@ -18,6 +19,9 @@ const words = (said: string) => plain(said).replace(/[^a-z0-9?]+/g, " ").replace
 /** Só o pedido de desfazer, sem dizer outra coisa: "desfaz a consulta" fala de um item, e "tem como desfazer?" é dúvida */
 export const isUndo = (said: string) => UNDO.test(words(said).replace(/^voce /, "").replace(/^(pode .+)\?$/, "$1"));
 export const undoesAll = (said: string) => /\btudo\b/.test(words(said));
+
+/** Esta ordem sai da pilha? Com a loja ocupada nada voltou: "desfaz" de novo tenta a mesma, e não a de antes dela */
+export const undoSpent = (reply: Pick<DeedReply, "done" | "problems">): boolean => reply.done !== null || !reply.problems.includes(STORE_BUSY);
 
 /** O botão Desfazer já voltou esta: sai da pilha (a mais nova primeiro) */
 export function dropUndo(stack: readonly Deed[][], undo: readonly Deed[]): Deed[][] {

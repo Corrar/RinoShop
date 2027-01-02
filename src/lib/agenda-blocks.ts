@@ -12,7 +12,8 @@ import { discreetSelect, discreetStore } from "./discreet-store";
 import { emailEnabled } from "./email";
 import { helloName } from "./first-name";
 import { readOrderItems } from "./orders";
-import { orderSlotText, parseSlot, slotDay, slotDays, slotPassed } from "./preferred-slot";
+import { orderSlotText, parseSlot, slotDay, slotDays, SLOT_PERIODS, slotPassed } from "./preferred-slot";
+import { periodShut } from "./service-agenda";
 import { storeZone, type StoreZone } from "./store-zone";
 
 /** A Agenda do painel: o dia com atendimentos, consultas, aulas e bloqueios. Tudo pela loja de quem está logado (storeId). */
@@ -43,6 +44,8 @@ export type AgendaItem = {
   number: number | null;
   day: string;
   time: string;
+  /** pedido por período, sem hora: "de manhã" (só em quem já estava marcado num dia que fechou) */
+  part?: string;
   minutes: number;
   name: string;
   phone: string;
@@ -61,7 +64,7 @@ export type AgendaItem = {
 };
 
 type Client = Prisma.TransactionClient | typeof db;
-type Ctx = { storeId: string; name: string; tz: StoreZone; pros: Professional[]; now: Date; /** saúde: a mensagem não diz o serviço */ discreet: boolean };
+type Ctx = { storeId: string; name: string; tz: StoreZone; pros: Professional[]; now: Date; openingHours: string; /** saúde: a mensagem não diz o serviço */ discreet: boolean };
 
 /** O nome do pacote da consulta: o que a marcou; sem saber qual foi, o que vale no dia ou o mais novo */
 function planName(kind: string, plans: { id: string; name: string; startsOn: string; endsOn: string; endedAt: Date | null }[], day: string): string {
@@ -174,7 +177,7 @@ export async function loadStore(tx: Client, storeId: string, now: Date) {
   const s = await tx.store.findUnique({ where: { id: storeId }, select: { state: true, openingHours: true, booking: true, ...discreetSelect } });
   if (!s) throw new AgendaError("Loja não encontrada.");
   const booking = parseBooking(s.booking);
-  const ctx: Ctx = { storeId, name: s.name, tz: storeZone(s.state), pros: booking.pros, now, discreet: discreetStore(s) };
+  const ctx: Ctx = { storeId, name: s.name, tz: storeZone(s.state), pros: booking.pros, now, openingHours: s.openingHours, discreet: discreetStore(s) };
   return { ctx, booking, openingHours: s.openingHours };
 }
 
@@ -196,13 +199,34 @@ function blockError(b: BlockInput, pros: Professional[], now: Date, tz: StoreZon
 export async function conflictsOf(tx: Client, c: Ctx, busy: Busy[]): Promise<AgendaItem[]> {
   const days = busy.map((b) => b.day).sort();
   if (!days.length) return [];
-  return (await itemsBetween(tx, c, days[0], days[days.length - 1])).filter((i) => {
+  const timed = (await itemsBetween(tx, c, days[0], days[days.length - 1])).filter((i) => {
     const start = toMinutes(i.time);
     return (
       !["COMPLETED", "DONE", "MISSED"].includes(i.status) &&
       !slotPassed({ day: i.day, time: i.time }, c.now, c.tz) &&
       busy.some((b) => b.day === i.day && start < b.end && b.start < start + i.minutes && (b.pro === null || i.proId === null || i.proId === b.pro))
     );
+  });
+  return [...timed, ...(await periodsIn(tx, c, busy))];
+}
+
+/** Pedidos por período (sem hora) em períodos que estes horários fecham por inteiro */
+async function periodsIn(tx: Client, c: Ctx, busy: Busy[]): Promise<AgendaItem[]> {
+  const spans = new Map<string, [number, number][]>();
+  for (const b of busy) if (b.pro === null) spans.set(b.day, [...(spans.get(b.day) ?? []), [b.start, b.end]]);
+  const days = [...spans.keys()].sort();
+  if (!days.length) return [];
+  const orders = await tx.order.findMany({
+    where: { storeId: c.storeId, status: { notIn: ["CANCELLED", "COMPLETED"] }, AND: [{ preferredSlot: { gte: days[0], lt: addDays(days[days.length - 1], 1) } }, { OR: SLOT_PERIODS.map((p) => ({ preferredSlot: { endsWith: `|${p.id}` } })) }] },
+    select: { id: true, clientId: true, number: true, status: true, items: true, preferredSlot: true, customerName: true, customerPhone: true },
+    orderBy: { preferredSlot: "asc" },
+  });
+  return orders.flatMap((o) => {
+    const s = parseSlot(o.preferredSlot);
+    const day = s && spans.get(s.day);
+    if (!day || s.period === undefined || slotPassed(s, c.now, c.tz) || !periodShut(day, s.period, openIntervals(c.openingHours, weekdayOf(s.day)))) return [];
+    const services = cartItemsText([...new Set(readOrderItems(o.items).map((i) => i.name))]);
+    return [{ kind: "order", id: o.id, orderId: o.id, enrollmentId: null, clientId: o.clientId, number: o.number, day: s.day, time: "00:00", part: SLOT_PERIODS.find((p) => p.id === s.period)!.text, minutes: DEFAULT_SLOT_MINUTES, name: o.customerName, phone: o.customerPhone, services, proId: null, proName: null, status: o.status, reminded: false, canNotify: false, remindText: "" }];
   });
 }
 

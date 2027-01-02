@@ -132,9 +132,14 @@ function PickPhotos({ photos, room, health, onEmpty }: { photos: LinkPhoto[]; ro
     setMarked([...marked, p.n]);
     if (!marked.length && !title.trim()) setTitle(p.label.trim().slice(0, 60));
   };
+  // a resposta se perdeu e a pessoa salvou de novo, sem mudar nada: é o mesmo trabalho
+  const attempt = useRef({ of: "", key: "" });
   const save = async () => {
     if (!title.trim()) return setNote("Dê um nome ao trabalho.");
     setNote(null);
+    const of = JSON.stringify([title, marked]);
+    if (attempt.current.of !== of) attempt.current = { of, key: crypto.randomUUID() };
+    const { key } = attempt.current;
     let id: string | null = null;
     let got = 0;
     let sent = 0;
@@ -142,7 +147,7 @@ function PickPhotos({ photos, room, health, onEmpty }: { photos: LinkPhoto[]; ro
     for (let at = 0; at < marked.length; at += PHOTOS_PER_TURN) {
       setSaving(at);
       const urls = marked.slice(at, at + PHOTOS_PER_TURN).flatMap((n) => photos.find((p) => p.n === n)?.url ?? []);
-      const r: WorkResult = await saveLinkWork({ id, title, urls }).catch((e) => ({ ok: false as const, message: failureMessage(e) }));
+      const r: WorkResult = await saveLinkWork({ id, key, title, urls }).catch((e) => ({ ok: false as const, message: failureMessage(e) }));
       if (!r.ok) {
         wrong = r.message;
         break;
@@ -152,6 +157,7 @@ function PickPhotos({ photos, room, health, onEmpty }: { photos: LinkPhoto[]; ro
       sent = at + urls.length;
     }
     setSaving(null);
+    if (id) attempt.current = { of: "", key: "" };
     if (!id) return setNote(wrong ?? "Essas fotos não abriram. Marque outras.");
     // parou no meio: as que nem foram pedidas continuam livres para outro trabalho
     setUsed(new Set([...used, ...marked.slice(0, sent)]));

@@ -88,7 +88,7 @@ function groupOf(s: HomeStore, kit: TradeKit, pack: TradePack | null, use: HomeU
   if (pack) return use.quotes || (use.empty && !use.timed && use.takesQuotes) ? "quotes" : use.timed ? "timed" : orders;
   // sem profissão reconhecida: só o que a loja já usa
   if (use.classes && teachesByName(s.name ?? "")) return "classes";
-  if (use.timed) return "timed";
+  if (use.timed && kit.id !== "standard") return "timed";
   if (kit.id !== "standard") return use.classes ? "classes" : use.quotes ? "quotes" : orders;
   return orders;
 }

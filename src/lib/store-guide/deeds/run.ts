@@ -16,6 +16,7 @@ import { packName } from "@/lib/item-check/build";
 import { buildMonthly, readMonthly, type Months } from "@/lib/monthly";
 import { slotDay } from "@/lib/preferred-slot";
 import { importSection } from "@/lib/product-import";
+import { inOtherCombo, isReward } from "@/lib/product-guards";
 import { lockProducts, lockStore } from "@/lib/product-import-save";
 import { storeZone } from "@/lib/store-zone";
 import { packOf } from "@/lib/trade-packs";
@@ -35,7 +36,7 @@ import type { Deed, DeedAsk, DeedPlace, DeedReply } from "./types";
 
 type Client = Prisma.TransactionClient | typeof db;
 const storeSelect = {
-  name: true, tagline: true, description: true, tags: true, trade: true, categoryOther: true, serviceKind: true, offersServices: true, sellsVehicles: true, state: true, openingHours: true, booking: true, clientsTermsAt: true,
+  name: true, tagline: true, description: true, tags: true, trade: true, categoryOther: true, serviceKind: true, offersServices: true, sellsVehicles: true, state: true, openingHours: true, booking: true, clientsTermsAt: true, loyaltyEnabled: true, loyaltyRewardType: true, loyaltyRewardProductId: true,
   category: { select: { slug: true } },
 } as const satisfies Prisma.StoreSelect;
 const itemSelect = { id: true, name: true, price: true, promoPrice: true, priceType: true, durationMin: true, returnDays: true, available: true, stock: true, options: true, measure: true, course: true, comboItems: true, build: true, monthly: true, section: true } as const satisfies Prisma.ProductSelect;
@@ -125,7 +126,7 @@ export async function runDeeds(storeId: string, pick: readonly Deed[] | ((about:
         out.done ??= { lines: [], undo: [] };
         out.done.lines.push(lineOf(deed, place));
         // desfazer anda de trás para a frente: a última ordem volta primeiro
-        const back = undoOf(deed, wrote.made);
+        const back = undoOf(deed, wrote.made, place);
         if (back) out.done.undo.unshift(back);
         place = applyDeed(place, deed, wrote.made ?? "");
         if (deed.kind === "close" || deed.kind === "open") touched.agenda = true;
@@ -167,6 +168,11 @@ async function write(tx: Prisma.TransactionClient, storeId: string, deed: Deed, 
       const old = await tx.product.findFirst({ where: { id: deed.id, storeId }, select: { price: true, options: true } });
       if (!old) return { problem: CHANGED };
       const form = readPacks(old);
+      // de preço fixo para quantidade: a mesma trava do cadastro, senão o combo sai de venda e o prêmio para de valer
+      if (!form && !(deed.to.length === 1 && deed.to[0].units === 1)) {
+        if (isReward(about, deed.id)) return { problem: "Este produto é o prêmio do cartão fidelidade. Escolha outro prêmio antes de vender por quantidade." };
+        if (await inOtherCombo(storeId, deed.id, tx)) return { problem: "Este produto faz parte de um combo. Tire ele do combo antes de vender por quantidade." };
+      }
       const rest = parseOptionGroups(old.options).filter((g) => !g.role);
       if (deed.to.length === 1 && deed.to[0].units === 1) return change(deed.id, { price: deed.to[0].price, options: rest });
       // a quantidade que já existia mantém o código dela: quem está com o item na sacola não perde a escolha
@@ -185,7 +191,7 @@ async function write(tx: Prisma.TransactionClient, storeId: string, deed: Deed, 
         await tx.store.update({ where: { id: storeId }, data: { description: deed.to } });
         return { made: null };
       }
-      const next = withDay(place.hours, deed.weekday, deed.to);
+      const next = withDay(place.hours, deed.weekday, deed.to, deed.blank);
       const days = deed.sure ? [] : await booked(closing(place, deed.weekday, next));
       if (days.length) return { ask: bookedAsk(deed, days) };
       await tx.store.update({ where: { id: storeId }, data: { openingHours: JSON.stringify(next) } });

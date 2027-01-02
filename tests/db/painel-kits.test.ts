@@ -135,7 +135,8 @@ describe("nutricionista", () => {
       expect(bar(m)).toEqual(["Início", "Agenda", "Pedidos"]);
       expect(m + h).not.toMatch(/pacientes/i);
       expect(cells(h)).toEqual([]);
-      expect(shortcuts(h)).toEqual(["Agenda", "Horários", "Serviços", "Divulgar", "Equipe", "Impressora"]);
+      // a Agenda já está na barra: não repete nos atalhos
+      expect(shortcuts(h)).toEqual(["Horários", "Serviços", "Divulgar", "Equipe", "Impressora"]);
     } finally {
       vi.unstubAllEnvs();
     }

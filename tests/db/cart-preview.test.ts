@@ -97,6 +97,13 @@ describe("getCartPreview", () => {
     expect(p?.subtotal).toBe(3 * 2490 + 8990);
   });
 
+  it("adicional que acabou: a linha continua, sem ele, como na sacola da loja", async () => {
+    const options = [{ id: "g1", name: "Extras", min: 0, max: 2, choices: [{ id: "bacon", name: "Bacon", price: 400, off: true }, { id: "ovo", name: "Ovo", price: 200 }] }];
+    const id = await product(store.id, "Xis da casa", 2000, { options });
+    const p = await getCartPreview(store.id, [{ productId: id, qty: 1, options: ["bacon", "ovo"] }]);
+    expect([p?.count, p?.subtotal]).toEqual([1, 2200]);
+  });
+
   it("farmácia: sem nomes nem fotos dos itens (só quantidade e total)", async () => {
     let farm = await db.category.findUnique({ where: { slug: "farmacias" }, select: { id: true } });
     if (!farm) {

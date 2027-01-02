@@ -71,7 +71,7 @@
       "zod": "$zod"
     },
     "@vercel/queue": {
-      "minimatch": "11.0.22"
+      "minimatch": "11.0.33"
     },
     "@prisma/config": {
       "effect": "3.22.6",
