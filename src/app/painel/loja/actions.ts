@@ -219,9 +219,14 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
   const switched = category.id !== store.categoryId || store.offersServices;
   if (!serves && (switched || (kept && !cleanTrade(kept)))) {
     const second = extraCategoryId ? await db.category.findUnique({ where: { id: extraCategoryId }, select: { slug: true } }) : null;
-    if (kept && !tradeFits(kept, [category.slug, second?.slug])) data.trade = null;
+    // em Beleza o campo Profissão continua na tela: a nutricionista que mudou para lá segue nutricionista
+    const stays = cleanTrade(kept) !== null && category.slug === "beleza";
+    if (kept && !stays && !tradeFits(kept, [category.slug, second?.slug])) data.trade = null;
     // o ramo de saúde sai junto: com ele, o nome antigo ("Nutri Ana") manteria o painel de pacientes na loja de comida
-    if (switched && (data.serviceKind ?? store.serviceKind) === "health" && !SERVICE_CATEGORY_SLUGS.has(category.slug) && second?.slug !== "saude") data.serviceKind = null;
+    const kindNow = data.serviceKind ?? store.serviceKind;
+    if (switched && kindNow === "health" && !SERVICE_CATEGORY_SLUGS.has(category.slug) && second?.slug !== "saude") data.serviceKind = null;
+    // e o de foto também: o campo Ramo some da tela, e o pet shop ficaria com o painel de fotógrafo
+    if (switched && kindNow === "photo" && !SERVICE_CATEGORY_SLUGS.has(category.slug) && !tradeFits("fotografo", [category.slug])) data.serviceKind = null;
   }
   // escolheu a profissão: o ramo acompanha, menos quando a pessoa marcou outro ramo na mesma tela
   const picked = cleanPack(data.trade);

@@ -92,9 +92,9 @@ export function makesSweets(s: Store): boolean {
  * lista dela é a de Pacientes, mesmo com o cofre desligado.
  */
 export function hasCustomers(s: Store): boolean {
-  const kit = kitOf({ ...about(s), timed: parseBooking(s.booking).mode === "TIME" } satisfies KitStore);
-  if (kit.people) return false;
-  return kit.id === "booking" || storeKindOf(about(s)) === "service" || packOf(about(s)) !== null || makesSweets(s);
+  const timed = parseBooking(s.booking).mode === "TIME";
+  if (kitOf({ ...about(s), timed } satisfies KitStore).people) return false;
+  return timed || storeKindOf(about(s)) === "service" || packOf(about(s)) !== null || makesSweets(s);
 }
 
 /** Vive da agenda: a segunda aba da barra do celular é Clientes. Pedido novo continua avisando no Início e no ponto do Mais */

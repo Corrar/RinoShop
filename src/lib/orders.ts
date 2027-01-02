@@ -39,7 +39,7 @@ import { BOOKING_DAYS_AHEAD, cleanSlot, isTimedSlot, parseSlot, slotDay, slotPas
 import { catalogWord, storeKindOf } from "@/lib/verticals";
 import { ANSWER_MAX, cleanAnswers, parseQuestions, type Answered } from "@/lib/service-questions";
 import { hasAgenda, parseAgenda, slotRefusal, type Agenda } from "@/lib/service-agenda";
-import { countSlots } from "@/lib/service-agenda-server";
+import { closedPeriods, countSlots } from "@/lib/service-agenda-server";
 import {
   BOOKING_GONE_MESSAGE,
   BOOKING_MISSING_MESSAGE,
@@ -180,6 +180,8 @@ export type OrderItem = {
   answers?: Answered[];
   /** serviço: duração aproximada (minutos) na hora do pedido */
   durationMin?: number | null;
+  /** por mês: quantas consultas ou aulas por mês a pessoa comprou (0 = sem número; pedido antigo não tem) */
+  monthVisits?: number;
   /**
    * o pedido baixou o estoque deste produto (gravado no JSON do pedido, nunca vai para a tela).
    * Cancelar devolve só o que foi baixado: o controle pode ter sido ligado depois do pedido.
@@ -223,6 +225,7 @@ export async function priceOrder(input: OrderInput & { preferredSlot?: string | 
       offersServices: true,
       serviceAgenda: true,
       booking: true,
+      clientsTermsAt: true,
       pixKey: true,
       payments: true,
       category: { select: { slug: true } },
@@ -399,6 +402,7 @@ export async function priceOrder(input: OrderInput & { preferredSlot?: string | 
     ...(l.measure ? { measure: l.measure } : {}),
     ...(l.answered?.length ? { answers: l.answered } : {}),
     ...(l.durationMin ? { durationMin: l.durationMin } : {}),
+    ...(l.monthly ? { monthVisits: l.monthly.visits ?? 0 } : {}),
     ...orderVariant(optionsById.get(l.productId), l.chosen),
     ...(views.get(l.productId)?.parts.length ? { parts: views.get(l.productId)!.parts } : {}),
   }));
@@ -443,6 +447,7 @@ export async function priceOrder(input: OrderInput & { preferredSlot?: string | 
     /** serviço usa a agenda dele; nas outras lojas a hora escolhida é um pedido agendado */
     isService,
     agenda,
+    files: store.clientsTermsAt !== null,
     booking,
     items,
     /** falta pesar algum item: o desconto combinado, para refazer a conta depois (null = nada a guardar) */
@@ -600,6 +605,7 @@ function readOrderItem(r: unknown): OrderItem | null {
     ...(measure ? { measure } : {}),
     ...(answers.length ? { answers } : {}),
     ...(typeof o.durationMin === "number" && o.durationMin > 0 ? { durationMin: o.durationMin } : {}),
+    ...(typeof o.monthVisits === "number" && o.monthVisits >= 0 ? { monthVisits: o.monthVisits } : {}),
   };
 }
 
@@ -636,6 +642,8 @@ export const checkoutSchema = orderInputSchema.extend({
   expectedTotal: z.number().int().min(0).max(1_000_000_00).optional(),
   /** tempo de atendimento que a sacola mostrou (horário marcado) */
   expectedMinutes: z.number().int().min(0).max(10_000).optional(),
+  /** por mês: quantas consultas por mês a sacola mostrou, somando os itens */
+  expectedVisits: z.number().int().min(0).max(10_000).optional(),
   /** serviço: dia e período em que o cliente prefere ser atendido ("AAAA-MM-DD|PERÍODO") */
   preferredSlot: z.string().max(24).nullable().optional(),
   /** horário marcado: profissional escolhida (null = sem preferência) */
@@ -937,6 +945,11 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
   // a loja mudou o tempo do serviço com a página aberta: o cliente escolheu o horário vendo outra duração
   if (timed && input.expectedMinutes != null && input.expectedMinutes !== slotMinutes)
     throw new OrderError("O tempo do atendimento mudou desde que você abriu a página. Atualize a página e escolha o horário de novo.");
+  const monthly = priced.items.filter((i) => i.monthVisits !== undefined);
+  if (input.expectedVisits != null && input.expectedVisits !== monthly.reduce((n, i) => n + i.monthVisits!, 0))
+    throw new OrderError("O número de consultas por mês mudou desde que você abriu a página. Atualize a página e confira antes de enviar.");
+  // cada pacote vira um acompanhamento na ficha, com o começo e a contagem dele
+  if (priced.files && monthly.length > 1) throw new OrderError("Cada pacote por mês vai num pedido. Deixe um na sacola e envie; depois, peça o outro.");
   const professionalId = timed ? input.professionalId?.trim() || null : null;
   if (professionalId && !priced.booking.pros.some((p) => p.id === professionalId))
     throw new OrderError("Essa profissional não está mais na agenda da loja. Atualize a página e escolha de novo.");
@@ -1012,7 +1025,7 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
         : input.changeFor
       : null;
 
-  const { acceptingOrders: _a, openingHours: _h, tz: _tz, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, hasZones: _hz, rewardStatus: _rs, rewardProductName: _rn, agenda, booking, schedulable: _sc, isService: _is, windows: _w, accepted: _ac, off: agreed, dealOver: _do, dealNeeds: _dn, ...data } = priced;
+  const { acceptingOrders: _a, openingHours: _h, tz: _tz, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, hasZones: _hz, rewardStatus: _rs, rewardProductName: _rn, agenda, files, booking, schedulable: _sc, isService: _is, windows: _w, accepted: _ac, off: agreed, dealOver: _do, dealNeeds: _dn, ...data } = priced;
   void _do;
   void _dn;
   void _ac;
@@ -1066,8 +1079,9 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
     if (data.loyaltyDiscount > 0 && !(userId && (await spendReward(tx, priced.storeId, userId))))
       throw new OrderError("O prêmio do cartão fidelidade acabou de ser usado em outro pedido. Confira a sacola e envie de novo.");
     // agenda do prestador: o período pode ter lotado enquanto a sacola estava aberta
-    if (periodAgenda) {
-      const refusal = slotRefusal(agenda, await countSlots(tx, priced.storeId, undefined, tz), slot, undefined, tz);
+    if (periodAgenda || (slot && !timed)) {
+      const closed = await closedPeriods(tx, { id: priced.storeId, openingHours: priced.openingHours, byHour: priced.isService && (timeMode || files) }, undefined, tz);
+      const refusal = slotRefusal(periodAgenda ? agenda : {}, periodAgenda ? await countSlots(tx, priced.storeId, undefined, tz) : {}, slot, undefined, tz, closed);
       if (refusal) throw new OrderError(refusal);
     }
     // horário marcado: confere de novo com a loja travada (outro cliente pode ter pego o horário)

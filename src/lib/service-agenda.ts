@@ -4,7 +4,7 @@
  * sábado de manhã. A loja continua confirmando cada pedido.
  * Puro (sem servidor); a contagem no banco fica em service-agenda-server.ts.
  */
-import { parseSlot, periodOver, slotDays } from "./preferred-slot";
+import { parseSlot, periodOver, slotDays, type SlotPeriod } from "./preferred-slot";
 import { DEFAULT_ZONE, type StoreZone } from "./store-zone";
 
 export const AGENDA_PERIODS = ["MORNING", "AFTERNOON", "EVENING"] as const;
@@ -41,9 +41,29 @@ export function parseAgenda(v: unknown): Agenda {
 
 export const hasAgenda = (a: Agenda) => WEEKDAYS.some((wd) => AGENDA_PERIODS.some((p) => (a[wd]?.[p] ?? 0) > 0));
 
+/** O miolo de cada período, em minutos: fechar das 8 às 12 já fecha a manhã */
+const CORE: Record<AgendaPeriod, readonly [number, number]> = { MORNING: [480, 720], AFTERNOON: [720, 1080], EVENING: [1080, 1320] };
+type Span = readonly [number, number];
+const covers = (spans: readonly Span[], [from, to]: Span) => {
+  let at = from;
+  for (const [a, b] of [...spans].sort((x, y) => x[0] - y[0])) if (a <= at) at = Math.max(at, b);
+  return at >= to;
+};
+/** Os bloqueios do dia tomam o período inteiro? Só conta o pedaço em que a loja abre; sem horário nele, o miolo */
+export function periodShut(spans: readonly Span[], period: SlotPeriod, open: readonly Span[]): boolean {
+  if (!spans.length) return false;
+  if (period === "ANY") return AGENDA_PERIODS.every((p) => periodShut(spans, p, open));
+  const [from, to] = CORE[period];
+  const attends = open.map(([a, b]) => [Math.max(a, from), Math.min(b, to)] as const).filter(([a, b]) => b > a);
+  return (attends.length ? attends : [CORE[period]]).every((s) => covers(spans, s));
+}
+/** "AAAA-MM-DD|PERÍODO" fechados por bloqueio (closedPeriods, em service-agenda-server.ts) */
+export type ClosedPeriods = ReadonlySet<string>;
+const NONE: ClosedPeriods = new Set();
+
 const weekdayOf = (day: string) => String(new Date(`${day}T12:00:00Z`).getUTCDay()) as Weekday;
 
-function dayState(a: Agenda, counts: SlotCounts, day: string, now: Date, tz: StoreZone): DayAvailability["periods"] {
+function dayState(a: Agenda, counts: SlotCounts, day: string, now: Date, tz: StoreZone, closed: ClosedPeriods): DayAvailability["periods"] {
   const free = { MORNING: "free", AFTERNOON: "free", EVENING: "free", ANY: "free" } as const;
   if (!hasAgenda(a)) return { ...free };
   const caps = a[weekdayOf(day)] ?? {};
@@ -52,8 +72,10 @@ function dayState(a: Agenda, counts: SlotCounts, day: string, now: Date, tz: Sto
   const left: AgendaPeriod[] = [];
   const periods = { ...free } as DayAvailability["periods"];
   for (const p of AGENDA_PERIODS) {
-    const cap = caps[p] ?? 0;
-    const n = counts[`${day}|${p}`] ?? 0;
+    const shut = closed.has(`${day}|${p}`);
+    const cap = shut ? 0 : (caps[p] ?? 0);
+    // quem já estava marcado num período que fechou não gasta a vaga dos outros
+    const n = shut ? 0 : (counts[`${day}|${p}`] ?? 0);
     periods[p] = cap <= 0 ? "closed" : n >= cap ? "full" : "free";
     // período de hoje que já acabou não tem vaga para "qualquer horário"
     if (periodOver(day, p, now, tz)) continue;
@@ -69,14 +91,16 @@ function dayState(a: Agenda, counts: SlotCounts, day: string, now: Date, tz: Sto
 }
 
 /** Os dias que o cliente pode escolher, com o estado de cada período */
-export function availability(a: Agenda, counts: SlotCounts, now = new Date(), tz: StoreZone = DEFAULT_ZONE): DayAvailability[] {
-  return slotDays(now, tz).map(({ day, label }) => ({ day, label, periods: dayState(a, counts, day, now, tz) }));
+export function availability(a: Agenda, counts: SlotCounts, now = new Date(), tz: StoreZone = DEFAULT_ZONE, closed = NONE): DayAvailability[] {
+  return slotDays(now, tz).map(({ day, label }) => ({ day, label, periods: dayState(a, counts, day, now, tz, closed) }));
 }
 
 /** Motivo para recusar o período escolhido (null = pode) */
-export function slotRefusal(a: Agenda, counts: SlotCounts, slot: string | null, now = new Date(), tz: StoreZone = DEFAULT_ZONE): string | null {
+export function slotRefusal(a: Agenda, counts: SlotCounts, slot: string | null, now = new Date(), tz: StoreZone = DEFAULT_ZONE, closed = NONE): string | null {
   const s = parseSlot(slot);
-  if (!s || s.period === undefined || !hasAgenda(a)) return null;
-  const state = dayState(a, counts, s.day, now, tz)[s.period];
+  if (!s || s.period === undefined) return null;
+  if (closed.has(`${s.day}|${s.period}`)) return CLOSED_MESSAGE;
+  if (!hasAgenda(a)) return null;
+  const state = dayState(a, counts, s.day, now, tz, closed)[s.period];
   return state === "closed" ? CLOSED_MESSAGE : state === "full" ? FULL_MESSAGE : null;
 }

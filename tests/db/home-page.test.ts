@@ -150,6 +150,11 @@ describe("a página", () => {
     expect(h).toContain("1 agendamento para atender");
     expect(h).not.toContain("Rui Lopes");
   });
+  it("serviço por período: o atalho Agenda abre a agenda; quem marca hora e não pôs o horário vai pôr", async () => {
+    expect(await page(await make("Advogada Rita", "servicos", { offersServices: true }))).toMatch(/href="\/painel\/agenda"[^>]*>(?:(?!<\/a>).)*Agenda/);
+    const html = await page(await make("Psicóloga Clara", "saude", { ...TIMED, openingHours: "{}" }));
+    expect(html).toContain("Falta o horário");
+  });
   it("professor e eletricista não recebem convite de hora marcada", async () => {
     for (const trade of ["aulas", "eletricista"]) expect(await page(await make("Lia Reis", "servicos", { trade }))).not.toContain("Ligue a hora marcada");
   });

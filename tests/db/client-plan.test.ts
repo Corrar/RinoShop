@@ -92,6 +92,12 @@ afterAll(async () => {
 });
 
 describe("nasce do pedido", () => {
+  it("vale o número de consultas que a pessoa comprou, mesmo que a loja mude o serviço antes de aceitar", async () => {
+    const items = (monthVisits: number) => [{ productId, name: "Acompanhamento nutricional", qty: 1, unitPrice: 60_000, note: "", options: chosen, monthVisits }] as Prisma.InputJsonValue;
+    expect(await row((await fromOrder({ items: items(4) })).id)).toMatchObject({ months: 3, visits: 12 });
+    await db.clientPlan.deleteMany({ where: { storeId } });
+    expect((await row((await fromOrder({ items: items(0) })).id))?.visits).toBeNull();
+  });
   it("com o nome, os meses, as consultas e o período; de novo, é o mesmo", async () => {
     const { orderId, id } = await fromOrder();
     expect(await row(id)).toMatchObject({ storeId, clientId: maria, orderId, name: "Acompanhamento nutricional", months: 3, visits: 3, startsOn: "2027-03-10", endsOn: "2027-06-10", endedAt: null });

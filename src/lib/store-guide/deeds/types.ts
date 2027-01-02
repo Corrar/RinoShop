@@ -42,7 +42,7 @@ export type Deed =
   | { kind: "close"; day: string; endDay: string; start: number; end: number; sure?: true }
   /** só para desfazer o `close`: tira aquele bloqueio */
   | { kind: "open"; block: string; day: string; endDay: string; start: number; end: number }
-  | { kind: "hours"; weekday: number; from: Turns; to: Turns; sure?: true }
+  | { kind: "hours"; weekday: number; from: Turns; to: Turns; sure?: true; /** só no desfazer: a loja não tinha horário nenhum, e volta a não ter */ blank?: true }
   /** texto da loja, só quando está vazio (ready.ts) */
   | { kind: "about"; from: string; to: string };
 

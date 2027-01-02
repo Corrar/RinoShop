@@ -87,9 +87,11 @@ async function soldIn(tx: Prisma.TransactionClient, storeId: string, raw: Prisma
     return months ? [{ ...i, months }] : [];
   });
   const products = items.length ? await tx.product.findMany({ where: { storeId, id: { in: items.map((i) => i.productId) } }, select: { id: true, monthly: true } }) : [];
-  for (const { productId, name, months } of items) {
+  for (const { productId, name, months, monthVisits } of items) {
     const monthly = parseMonthly(products.find((p) => p.id === productId)?.monthly);
-    if (monthly) return { name: cleanName(name), months, visits: monthly.visits && monthly.visits * months };
+    // vale o que a pessoa comprou, mesmo que a loja tenha mudado o serviço depois
+    const visits = monthVisits === undefined ? monthly?.visits : monthVisits || null;
+    if (monthly || monthVisits !== undefined) return { name: cleanName(name), months, visits: visits ? visits * months : null };
   }
   return null;
 }

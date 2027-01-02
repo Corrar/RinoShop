@@ -319,3 +319,16 @@ describe("link do pedido no painel", () => {
     expect(JSON.stringify(mine)).not.toMatch(new RegExp(`trackPath|${orderToken(o.idemKey!)}`));
   });
 });
+
+it("loja de saúde: o e-mail não diz a loja nem o motivo do cancelamento, como o aviso do celular", async () => {
+  await db.store.update({ where: { id: storeId }, data: { trade: "nutri" } });
+  try {
+    const o = await order({ status: "CANCELLED", cancelledAt: new Date(), cancelledBy: "STORE", cancelReason: "Depois do laudo" });
+    await notifyOrderStatus(o.id);
+    const sent = mail.sent.at(-1)!;
+    expect(sent.subject).toMatch(/foi cancelad[oa]$/);
+    expect(`${sent.subject} ${sent.html} ${sent.text}`).not.toMatch(/Pastelaria|laudo/);
+  } finally {
+    await db.store.update({ where: { id: storeId }, data: { trade: null } });
+  }
+});

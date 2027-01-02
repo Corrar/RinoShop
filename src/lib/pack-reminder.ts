@@ -3,6 +3,7 @@ import { packOrderSelect, packsOf } from "./clients/pack-visits";
 import { planOfKind } from "./clients/plan-mark";
 import { db } from "./db";
 import { discreetSelect, discreetStore } from "./discreet-store";
+import { emailProofSelect } from "./email-proof";
 import { inBackground } from "./google-wallet-sync";
 import { orderSlotDateText } from "./preferred-slot";
 import { rateLimit, resetRateLimit } from "./rate-limit";
@@ -31,7 +32,7 @@ async function load(visitId: string) {
   if (!v || !plan?.orderId) return null;
   const o = await db.order.findFirst({
     where: { id: plan.orderId, channel: "APP", store: { deletedAt: null } },
-    select: { ...packOrderSelect, idemKey: true, user: { select: { email: true, active: true } }, watches: { select: { id: true, endpoint: true, p256dh: true, auth: true } }, store: { select: { ...discreetSelect, state: true } } },
+    select: { ...packOrderSelect, idemKey: true, user: { select: { ...emailProofSelect, active: true } }, watches: { select: { id: true, endpoint: true, p256dh: true, auth: true } }, store: { select: { ...discreetSelect, state: true } } },
   });
   const seen = o && (await packsOf([o])).get(o.id)?.visits.find((x) => x.id === v.id);
   if (!o || !seen) return null;

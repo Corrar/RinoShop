@@ -110,6 +110,7 @@ function baseKit(s: KitStore): TradeKit {
   const kind = storeKindOf(s);
   if (kind === "food") return KITS.food;
   if (kind === "fashion") return KITS.fashion;
-  if (s.timed) return KITS.booking;
-  return kind === "service" ? KITS.quote : KITS.standard;
+  // quem deixou de prestar serviço guarda o horário marcado, mas o cliente já não marca: painel de loja
+  if (kind !== "service") return KITS.standard;
+  return s.timed ? KITS.booking : KITS.quote;
 }

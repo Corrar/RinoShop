@@ -536,7 +536,7 @@ export async function getPlansBoard(now: Date = new Date()) {
       /** qualquer loja, até a de teste e a excluída: deletePlan recusa enquanto uma apontar para o plano */
       inUse: mine.length > 0,
       mrr: mrr(
-        mine.map((s) => ({ ...s, plan: { priceMonthly: p.priceMonthly } })),
+        shops.map((s) => ({ ...s, plan: { priceMonthly: p.priceMonthly } })),
         now,
       ),
     };

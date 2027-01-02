@@ -199,6 +199,20 @@ describe("item novo", () => {
     session = other;
     expect((await doDeeds([{ kind: "packs", id: p.id, from, to }])).done).toBeNull();
   });
+  it("prêmio do cartão fidelidade e item de combo não passam a ser vendidos por quantidade", async () => {
+    const add = (name: string, over: object = {}) => db.product.create({ data: { storeId: mine, name, price: 300, ...over }, select: { id: true } });
+    const [prize, part] = [await add("Brinde de teste"), await add("Parte de teste")];
+    await add("Combo de teste", { comboItems: [{ productId: part.id, qty: 1 }] });
+    await db.store.update({ where: { id: mine }, data: { loyaltyEnabled: true, loyaltyRewardType: "PRODUCT", loyaltyRewardProductId: prize.id } });
+    try {
+      const turn = (key: string) => doDeeds([{ kind: "packs", id: key, from: [{ units: 1, price: 300 }], to: [{ units: 1, price: 300 }, { units: 100, price: 20_000 }] }]);
+      expect(await turn(prize.id)).toMatchObject({ done: null, problems: [expect.stringContaining("prêmio do cartão")] });
+      expect(await turn(part.id)).toMatchObject({ done: null, problems: [expect.stringContaining("parte de um combo")] });
+      for (const { id: key } of [prize, part]) expect(readPacks(await product(key))).toBeNull();
+    } finally {
+      await db.store.update({ where: { id: mine }, data: { loyaltyEnabled: false, loyaltyRewardProductId: null } });
+    }
+  });
   it("respeita o limite do plano", async () => {
     maxProducts = 2;
     const r = await say("cadastra drenagem por 90");
@@ -246,6 +260,13 @@ describe("agenda e horário", () => {
     expect(paths).toContain("/painel");
     await undoDeeds(r.done!.undo);
     expect(JSON.parse((await store()).openingHours)).toEqual(HOURS);
+  });
+  it("loja sem horário nenhum: desfazer volta a não ter horário, e não a loja fechada a semana toda", async () => {
+    await db.store.update({ where: { id: mine }, data: { openingHours: "{}" } });
+    const r = await doDeeds([1, 2].map((weekday) => ({ kind: "hours", weekday, from: [], to: [["08:00", "12:00"]] }) as Deed));
+    expect(Object.keys(JSON.parse((await store()).openingHours))).toEqual(["1", "2"]);
+    expect((await undoDeeds(r.done!.undo)).problems).toEqual([]);
+    expect(JSON.parse((await store()).openingHours)).toEqual({});
   });
   it("desfazer um dia aberto: se alguém já marcou nele, pergunta antes de fechar", async () => {
     const r = await doDeeds([{ kind: "hours", weekday: 6, from: [], to: [["08:00", "12:00"]] }]);

@@ -3,6 +3,7 @@ import { db } from "./db";
 import { discreetSelect, discreetStore } from "./discreet-store";
 import { buttonEmail, emailEnabled, sendEmail } from "./email";
 import { pacedMailer } from "./email-pace";
+import { emailProofSelect, mailPath } from "./email-proof";
 import { deliverPush, sendPushToDesk, sendPushToUser, type DeliveryOptions, type PushPayload } from "./push";
 import { photosText, quoteHref, quotePanelUrl, quotePriceText } from "./quote";
 import { quoteToken } from "./quotes";
@@ -147,7 +148,7 @@ export async function notifyQuoteCustomer(id: string, mailer = sendEmail) {
         answeredAt: true,
         userId: true,
         storeId: true,
-        user: { select: { email: true, active: true } },
+        user: { select: { ...emailProofSelect, active: true } },
         store: { select: { name: true, deletedAt: true } },
         watches: { select: { id: true, endpoint: true, p256dh: true, auth: true } },
       },
@@ -175,7 +176,7 @@ export async function notifyQuoteCustomer(id: string, mailer = sendEmail) {
       title,
       intro: answered ? `Preço: ${quotePriceText(q)}.${q.term ? ` Prazo: ${q.term}.` : ""} Abra para ver a resposta e aceitar ou recusar.` : "Abra para ver os detalhes ou procurar outra loja.",
       button: "Ver a resposta",
-      url: `${siteUrl()}${url}`,
+      url: `${siteUrl()}${mailPath(q.user, url)}`,
       outro: "Você recebeu este e-mail porque pediu um orçamento pelo Vitraa.",
     });
     await mailer(q.user.email, title.replace(/\s+/g, " ").slice(0, 150), m.html, m.text, `orcamento-resposta-${q.id}-${q.answeredAt?.getTime() ?? 0}-${q.status}`);

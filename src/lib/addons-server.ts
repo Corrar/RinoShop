@@ -10,6 +10,7 @@ import { db } from "./db";
 import { isTooBusy, retryLockConflict } from "./lock-retry";
 import { optionPriceError } from "./option-check";
 import { lockStore } from "./product-import-save";
+import { STORE_BUSY } from "./store-busy";
 
 /* ==========================================================================
    Grupos de adicionais da loja no banco. Toda gravação trava a loja (lockStore,
@@ -47,7 +48,7 @@ const CHANGED = "Este grupo mudou em outro aparelho. Atualize a página e tente 
 
 /** Tempo para gravar com a loja travada: uma importação grande segura a trava por alguns segundos */
 export const STORE_TX = { timeout: 20_000, maxWait: 10_000 } as const;
-export const STORE_BUSY = "A loja está sendo atualizada. Tente de novo em instantes.";
+export { STORE_BUSY };
 
 /** Trava a loja e roda tudo numa transação só */
 async function inStore<T>(storeId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {

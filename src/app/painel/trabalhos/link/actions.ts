@@ -1,5 +1,6 @@
 "use server";
 
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { MAX_PHOTO_URL, PHOTOS_PER_TURN, THUMBS_PER_TURN } from "@/components/painel/link/limits";
 import { requireMerchant } from "@/lib/auth";
@@ -13,7 +14,7 @@ import { deleteUpload } from "@/lib/storage";
 
 const address = z.string().min(1).max(MAX_PHOTO_URL);
 const thumbs = z.array(address).min(1).max(THUMBS_PER_TURN);
-const work = z.object({ id: z.string().max(40).nullish(), title: z.string().max(200), urls: z.array(address).min(1).max(PHOTOS_PER_TURN) });
+const work = z.object({ id: z.string().max(40).nullish(), /** a mesma enquanto as fotos e o nome forem os mesmos: a segunda tentativa acha o que a primeira gravou */ key: z.uuid().optional(), title: z.string().max(200), urls: z.array(address).min(1).max(PHOTOS_PER_TURN) });
 
 /** Miniaturas para escolher, na ordem pedida. Nada fica guardado */
 export async function linkThumbs(input: unknown): Promise<{ ok: true; list: (string | null)[] } | { ok: false; message: string }> {
@@ -23,6 +24,14 @@ export async function linkThumbs(input: unknown): Promise<{ ok: true; list: (str
   const no = await takeLinkPhotos(store, "miniaturas", urls.data.length);
   if (no) return { ok: false, message: no };
   return { ok: true, list: await Promise.all(urls.data.map((u) => linkThumb(u).catch(() => null))) };
+}
+
+/** O trabalho que a primeira tentativa já gravou com esta chave, nesta loja */
+async function savedWork(tx: Pick<Prisma.TransactionClient, "portfolioItem">, storeId: string, key: string): Promise<WorkResult | null> {
+  const made = await tx.portfolioItem.findUnique({ where: { id: key }, select: { storeId: true, images: true } });
+  // a chave nasce no aparelho: a de outra loja não diz nada dela
+  if (made && made.storeId !== storeId) return { ok: false, message: "Não deu para salvar. Tente de novo." };
+  return made && { ok: true, id: key, photos: Array.isArray(made.images) ? made.images.length : 0 };
 }
 
 export type WorkResult = { ok: true; /** null = nenhuma foto abriu, e o trabalho ainda não existe */ id: string | null; /** fotos que entraram agora */ photos: number } | { ok: false; message: string };
@@ -35,9 +44,11 @@ export async function saveLinkWork(input: unknown): Promise<WorkResult> {
   const { store } = await requireMerchant();
   const sent = work.safeParse(input);
   if (!sent.success) return { ok: false, message: "Não consegui salvar. Marque as fotos de novo." };
-  const { id, urls } = sent.data;
+  const { id, key, urls } = sent.data;
   const title = portfolioInput.shape.title.safeParse(sent.data.title);
   if (!id && !title.success) return { ok: false, message: title.error.issues[0].message };
+  const again = !id && key ? await savedWork(db, store.id, key) : null;
+  if (again) return again;
   const no = await takeLinkPhotos(store, "fotos", urls.length);
   if (no) return { ok: false, message: no };
 
@@ -55,10 +66,12 @@ export async function saveLinkWork(input: unknown): Promise<WorkResult> {
         await tx.portfolioItem.updateMany({ where: { id, storeId: store.id }, data: { images: [...old, ...used] } });
         return { ok: true, id, photos: used.length };
       }
+      const twin = key ? await savedWork(tx, store.id, key) : null;
+      if (twin) return twin;
       if ((await tx.portfolioItem.count({ where: { storeId: store.id } })) >= PORTFOLIO_MAX_ITEMS) return { ok: false, message: `Você chegou ao limite de ${PORTFOLIO_MAX_ITEMS} trabalhos.` };
       const last = await tx.portfolioItem.aggregate({ where: { storeId: store.id }, _max: { sortOrder: true } });
       used = brought;
-      const made = await tx.portfolioItem.create({ data: { storeId: store.id, kind: "GALLERY", title: title.data!, images: used, sortOrder: (last._max.sortOrder ?? -1) + 1 }, select: { id: true } });
+      const made = await tx.portfolioItem.create({ data: { ...(key && { id: key }), storeId: store.id, kind: "GALLERY", title: title.data!, images: used, sortOrder: (last._max.sortOrder ?? -1) + 1 }, select: { id: true } });
       return { ok: true, id: made.id, photos: used.length };
     });
     if (r.ok) {
