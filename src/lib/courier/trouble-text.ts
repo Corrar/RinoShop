@@ -20,4 +20,6 @@ export function troubleOf(t: { kind: string; note: string | null; at: Date } | n
   if (!t || !kind || t.at.getTime() <= now.getTime() - TROUBLE_HOURS * 3_600_000) return null;
   return kind.said || t.note;
 }
+/** O aviso neste pedido: só nos que estavam com a pessoa quando ela avisou */
+export const troubleIn = (t: (Parameters<typeof troubleOf>[0] & { orderIds: string[] }) | null | undefined, orderId: string, now: Date): string | null => (t?.orderIds.includes(orderId) ? troubleOf(t, now) : null);
 export const troubleLine = (name: string, trouble: string) => `${name} avisou de um problema: ${trouble}`;

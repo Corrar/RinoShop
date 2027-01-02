@@ -18,11 +18,12 @@ export async function setTrouble(userId: string, kind: TroubleKey, said: string,
     if (!orders.length) return null;
     const was = await tx.riderTrouble.findUnique({ where: { userId } });
     const same = was?.kind === kind && was.note === note && troubleOf(was, now) !== null;
-    const row = { kind, note, at: now };
+    const row = { kind, note, at: now, orderIds: orders.map((o) => o.id) };
     await tx.riderTrouble.upsert({ where: { userId }, create: { userId, ...row }, update: row });
     // o quadro da loja só lê de novo quando updatedAt muda
     await tx.order.updateMany({ where: { id: { in: orders.map((o) => o.id) } }, data: { updatedAt: now } });
-    return same ? [] : [...new Set(orders.map((o) => o.storeId))];
+    // repetir o mesmo motivo só avisa a loja do pedido que chegou depois
+    return [...new Set(orders.filter((o) => !same || !was.orderIds.includes(o.id)).map((o) => o.storeId))];
   });
 }
 
@@ -38,7 +39,7 @@ export async function notifyTrouble(userId: string, storeIds: string[], now = ne
     const text = troubleOf(t, now);
     if (!text) return;
     for (const storeId of storeIds) {
-      const orders = await db.order.findMany({ where: { ...inHand(userId, now), storeId }, orderBy: { number: "asc" }, select: { id: true, number: true, courier: { select: { name: true } } } });
+      const orders = await db.order.findMany({ where: { ...inHand(userId, now), storeId, id: { in: t!.orderIds } }, orderBy: { number: "asc" }, select: { id: true, number: true, courier: { select: { name: true } } } });
       if (!orders.length) continue;
       await sendPushToDesk(storeId, {
         title: `${orders[0].courier?.name ?? "O entregador"} avisou de um problema`,

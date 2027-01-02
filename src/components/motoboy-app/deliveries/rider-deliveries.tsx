@@ -245,7 +245,7 @@ export function RiderDeliveries({ board: base, ways, pushKey, openId, example = 
                   </div>
                 ))}
 
-                {board.trouble && open.length > 0 && <TroubleCard trouble={board.trouble} onChanged={reload} />}
+                {board.trouble && <TroubleCard trouble={board.trouble} onChanged={reload} />}
 
                 {board.pause && <BreakCard pause={board.pause} onChanged={reload} />}
 
