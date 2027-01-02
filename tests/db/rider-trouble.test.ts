@@ -85,6 +85,28 @@ describe("problema no caminho", () => {
     expect((await getOrderBoard(a.store.id))[0].courier?.trouble).toBeUndefined();
     expect((await riderBoard(joao.id, new Date())).trouble).toBeNull();
   });
+  it("vale só para os pedidos que estavam na mão: o seguinte, de outra loja, não herda", async () => {
+    const first = await order(a, "READY");
+    await troubleAction("TIRE", "");
+    await settle();
+    await db.order.update({ where: { id: first.id }, data: { status: "COMPLETED", completedAt: new Date() } });
+    await order(b, "READY");
+    expect((await getOrderBoard(b.store.id))[0].courier?.trouble).toBeUndefined();
+    // nada mais a resolver: o atalho volta, e o mesmo motivo avisa a loja nova
+    expect((await riderBoard(joao.id, new Date())).trouble).toBeNull();
+    pushes.length = 0;
+    await troubleAction("TIRE", "");
+    await settle();
+    expect(pushes.map((p) => p.to)).toEqual([b.owner.id]);
+    expect((await getOrderBoard(b.store.id))[0].courier?.trouble).toBe("o pneu furou");
+  });
+  it("a loja passou o pedido para outra pessoa: o aviso sai da tela de quem avisou", async () => {
+    const o = await order(a, "READY");
+    await troubleAction("TIRE", "");
+    await staff.assignCourier(a.store.id, o.id, null);
+    expect((await riderBoard(joao.id, new Date())).trouble).toBeNull();
+    expect((await getOrderBoard(a.store.id))[0].courier).toBeNull();
+  });
   it("sem pedido na mão, sem conta, motivo inventado ou Outro sem contar: recusa", async () => {
     expect((await troubleAction("TIRE", "")).ok).toBe(false);
     await order(a, "READY");

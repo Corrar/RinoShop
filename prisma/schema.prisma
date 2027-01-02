@@ -2190,11 +2190,12 @@ model RiderBreak {
 
 /// Problema no caminho: vale por 6 horas ou até a pessoa marcar que resolveu (lib/courier/trouble-text.ts)
 model RiderTrouble {
-  userId String   @id
-  kind   String
-  note   String?
-  at     DateTime @default(now())
-  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId   String   @id
+  kind     String
+  note     String?
+  at       DateTime @default(now())
+  orderIds String[] @default([]) // os pedidos na mão quando avisou: o seguinte não herda o aviso
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([at])
 }

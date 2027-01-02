@@ -73,7 +73,7 @@ export async function riderBoard(userId: string, now: Date, rider?: Pick<Rider, 
     available: profile && courierView(profile, now).key === "APPROVED" ? listedNow(profile, now) : null,
     pause: breakText(rest, storeZone(home?.state), now),
     bike,
-    trouble: troubleOf(trouble, now),
+    trouble: stores.flatMap((s) => s.open).some((d) => trouble?.orderIds.includes(d.id)) ? troubleOf(trouble, now) : null,
   };
 }
 

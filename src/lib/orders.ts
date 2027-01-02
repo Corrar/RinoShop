@@ -16,7 +16,7 @@ import { recordRide } from "./courier/rides";
 import { GO_BACK, boardFail, closeFail, customerFail, failSelect } from "./delivery-fail";
 import type { BoardFail } from "./delivery-fail-text";
 import type { BoardOffer } from "./courier/offer-text";
-import { troubleOf } from "./courier/trouble-text";
+import { troubleIn } from "./courier/trouble-text";
 import type { OrderTrackView } from "./track-text";
 import { OPEN_ORDER_STATUS, ORDER_NEXT, type OrderStatus } from "@/lib/constants";
 import { orderPixAmount, orderPixView, type OrderPixView } from "@/lib/order-pix";
@@ -2059,8 +2059,8 @@ function courierAccess(c: NonNullable<BoardRow["courier"]>, status: string, now 
   return { access: finishing ? "ending" : "gone" };
 }
 
-function courierTrouble(c: NonNullable<BoardRow["courier"]>, status: string): { trouble?: string } {
-  const trouble = status === "ACCEPTED" || status === "READY" ? troubleOf(c.user?.riderTrouble, new Date()) : null;
+function courierTrouble(c: NonNullable<BoardRow["courier"]>, o: { id: string; status: string }): { trouble?: string } {
+  const trouble = o.status === "ACCEPTED" || o.status === "READY" ? troubleIn(c.user?.riderTrouble, o.id, new Date()) : null;
   return trouble ? { trouble } : {};
 }
 
@@ -2072,7 +2072,7 @@ function toBoard(o: BoardRow, gifts: Map<string, string>, reach: OrderReach, nam
   const pix = orderPixView({ ...o, items: lines, pixKey, pixClaimedAt, paidAt, acceptedAt, slotMoves, store: { name: "", city: "" } });
   return {
     ...rest,
-    courier: courier && { name: courier.name, ...courierAccess(courier, o.status), ...courierTrouble(courier, o.status) },
+    courier: courier && { name: courier.name, ...courierAccess(courier, o.status), ...courierTrouble(courier, o) },
     handoff: boardHandoff(handoff),
     track: orderTrackView({ ...o, track }),
     offer: boardOffer({ ...o, offer }, (id) => names.get(id)),
